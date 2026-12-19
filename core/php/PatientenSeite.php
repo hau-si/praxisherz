@@ -54,7 +54,7 @@ final class PatientenSeite {
         $o = '<div class="vz">';
         $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
             . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
-            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name oder Nummer suchen' : 'Name, Geburtsdatum, Patientennummer oder Telefon') . '" aria-label="Suchen"></form>';
+            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name, Bereich oder Nummer suchen' : 'Name, Geburtsdatum, Patientennummer oder Telefon') . '" aria-label="Suchen"></form>';
         if ($art === 'patient') {
             $z = $d['zahlen'];
             $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
@@ -67,8 +67,10 @@ final class PatientenSeite {
         }
         $o .= '<div class="vz-zeilen">';
         $gewaehlt = (int)($d['eintrag']['rid'] ?? 0);
+        $bGewaehlt = (int)($d['bereich'] ?? 0);
+        $bereiche = $art === 'fest' ? Verzeichnis::bereicheVon(array_map(fn($z) => (int)$z['rid'], $d['liste'])) : [];
         foreach ($d['liste'] as $z) {
-            $an = (int)$z['rid'] === $gewaehlt;
+            $an = (int)$z['rid'] === $gewaehlt && !($art === 'fest' && ($bGewaehlt > 0 || !empty($d['bneu'])));
             $marken = '';
             if ($art === 'patient') {
                 if ($z['email'] !== '') $marken .= V::icon('mail');
@@ -76,15 +78,26 @@ final class PatientenSeite {
                 if ($z['rechnung'] === 'mail' || $z['dokumente'] === 'mail') $marken .= '<span class="tag ok">E-Mail-Wunsch</span>';
                 elseif ((int)$z['hand'] === 1) $marken .= '<span class="tag warn">geändert</span>';
             } elseif ($z['gruppe'] !== '') $marken = '<span class="tag">' . V::h($z['gruppe']) . '</span>';
-            $unter = $art === 'fest' ? implode(' · ', $z['telefone']) : self::datum((string)$z['geburt']);
+            $eigen = $art === 'fest' ? array_values(array_filter($bereiche[(int)$z['rid']] ?? [], fn($b) => (int)$b['pos'] === 0))[0] ?? null : null;
+            $unter = $art === 'fest' ? ($eigen ? self::wegeKurz($eigen) : implode(' · ', $z['telefone'])) : self::datum((string)$z['geburt']);
             $o .= '<a class="vz-zeile' . ($an ? ' an' : '') . '" href="' . self::adresse($d, ['id' => (int)$z['rid']]) . '"' . ($an ? ' aria-current="true"' : '') . '>'
-                . '<span class="vz-z1"><strong>' . V::h(Verzeichnis::name($z)) . '</strong>' . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
+                . '<span class="vz-z1"><strong>' . ($art === 'fest' ? self::symbol((string)($z['symbol'] ?? '')) : '') . V::h(Verzeichnis::name($z)) . '</strong>'
+                . ($art === 'fest' && ($z['kurz'] ?? '') !== '' ? '<small>' . V::h((string)$z['kurz']) . '</small>' : '') . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
                 . '<span class="vz-z2"><small>' . V::h($unter) . '</small><span class="vz-marken">' . $marken . '</span></span></a>';
+            // Bereiche der Einrichtung (Wahl des Nutzers 19.12.2026: Entwurf C): eingerückt darunter, jeder mit eigenen Nummern
+            foreach ($bereiche[(int)$z['rid']] ?? [] as $b) {
+                if ((int)$b['pos'] === 0) continue;
+                $ban = (int)$z['rid'] === $gewaehlt && (int)$b['bid'] === $bGewaehlt;
+                $o .= '<a class="vz-zeile vz-bereich' . ($ban ? ' an' : '') . '" href="' . self::adresse($d, ['id' => (int)$z['rid'], 'b' => (int)$b['bid']]) . '"' . ($ban ? ' aria-current="true"' : '') . '>'
+                    . '<span class="vz-z1"><strong>' . self::symbol((string)$b['symbol']) . V::h((string)$b['name']) . '</strong>' . ($b['kurz'] !== '' && $b['kurz'] !== $b['name'] ? '<small>' . V::h((string)$b['kurz']) . '</small>' : '') . '</span>'
+                    . '<span class="vz-z2"><small>' . V::h(self::wegeKurz($b)) . '</small></span></a>';
+            }
         }
         if (!$d['liste']) $o .= '<p class="leerstand">' . ($d['q'] !== '' || $d['filter'] !== '' ? 'Nichts gefunden.' : ($art === 'fest' ? 'Noch keine festen Nummern.' : 'Noch keine Patienten. Oben unter „Liste einlesen“ die Liste aus T2med einlesen.')) . '</p>';
         elseif ($art === 'patient' && $d['q'] === '' && $d['filter'] === '' && $d['zahlen']['alle'] > count($d['liste'])) $o .= '<p class="muted vz-mehr">Die ersten ' . count($d['liste']) . ' von ' . self::zahl($d['zahlen']['alle']) . '. Bitte suchen.</p>';
         $o .= '</div></section><div class="vz-rechts">';
-        if ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
+        if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
+        elseif ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
         else $o .= '<section class="card"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
             . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Liste aus T2med zuletzt eingelesen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
         return $o . '</div></div>';
@@ -106,16 +119,71 @@ final class PatientenSeite {
             . '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . V::icon('loeschen') . '</button>', '', 'inline');
     }
 
+    /** Kleines Symbol eines festen Eintrags oder Bereichs: Bild aus der Symboltabelle oder runde Marke mit dem Zeichen (Stockwerk). */
+    public static function symbol(string $s): string {
+        if ($s === '' || Verzeichnis::symbol($s) === '') return '';
+        return in_array($s, Verzeichnis::ZIFFERN, true) ? '<span class="vz-ziffer" title="Stockwerk ' . V::h($s) . '">' . V::h($s) . '</span>' : '<span class="vz-sym" title="' . V::h(Verzeichnis::SYMBOLE[$s]) . '">' . V::icon($s) . '</span>';
+    }
+
+    /** Eine Zeile „030 … · Fax 030 … · E-Mail · KIM“ für die Liste. */
+    private static function wegeKurz(array $b): string {
+        return implode(' · ', array_filter([(string)$b['telefon'], $b['fax'] !== '' ? 'Fax ' . $b['fax'] : '', $b['email'] !== '' ? 'E-Mail' : '', $b['kim'] !== '' ? 'KIM' : '']));
+    }
+
+    /** Auswahl des Symbols: kleine Knöpfe; $ziffern = auch die Zeichen für Stockwerke. */
+    private static function symbolWahl(string $an, bool $ziffern): string {
+        $o = '<fieldset class="vz-symwahl"><legend>Symbol</legend>';
+        foreach (Verzeichnis::SYMBOLE as $s => $text) {
+            $o .= '<label title="' . V::h($text) . '"><input type="radio" name="symbol" value="' . V::h($s) . '"' . ($s === $an ? ' checked' : '') . '><span>' . ($s === '' ? 'Ohne' : V::icon($s)) . '</span></label>';
+        }
+        if ($ziffern) foreach (Verzeichnis::ZIFFERN as $z) $o .= '<label title="Stockwerk ' . V::h($z) . '"><input type="radio" name="symbol" value="' . V::h($z) . '"' . ($z === $an ? ' checked' : '') . '><span class="z">' . V::h($z) . '</span></label>';
+        return $o . '</fieldset>';
+    }
+
+    /** Vier Felder Telefon, Fax, E-Mail, KIM (bei der Einrichtung heißt das E-Mail-Feld email_fest, damit es sich nicht mit Patienten mischt). */
+    private static function wegeFelder(array $w, bool $bereich): string {
+        return '<div class="vz-zwei">' . V::input('telefon', 'Telefon', 'tel', (string)($w['telefon'] ?? ''), 'maxlength="40" placeholder="030 1234560"')
+            . V::input('fax', 'Fax', 'tel', (string)($w['fax'] ?? ''), 'maxlength="40" placeholder="030 1234569"')
+            . V::input($bereich ? 'email' : 'email_fest', 'E-Mail', 'email', (string)($w['email'] ?? ''), 'maxlength="120"')
+            . '<label>KIM-Adresse' . V::hilfe('Adresse im sicheren Netz der Praxen und Kliniken (Kommunikation im Medizinwesen). Steht meist auf dem Briefkopf oder im Verzeichnis Ihres KIM-Anbieters.')
+            . '<input type="email" name="kim" maxlength="120" value="' . V::h((string)($w['kim'] ?? '')) . '"></label></div>';
+    }
+
     private function fest(?array $e, array $d): string {
-        $o = '<section class="card"><h3>' . V::h($e ? Verzeichnis::name($e) : 'Neue feste Nummer') . '</h3>';
+        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($e ? self::symbol((string)$e['symbol']) : '') . V::h($e ? Verzeichnis::name($e) : 'Neuer Eintrag') . '</h3>'
+            . ($e ? '<a class="ib haupt" href="' . self::adresse($d, ['id' => (int)$e['rid'], 'bneu' => 1]) . '" title="Bereich hinzufügen (z. B. Wohnbereich, Station, Stockwerk)" aria-label="Bereich hinzufügen">' . V::icon('plus') . '</a>' : '') . '</div>';
         $gruppen = '';
         foreach (array_keys($d['gruppen']) as $g) $gruppen .= '<option value="' . V::h((string)$g) . '">';
         $o .= $this->form('speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '"><div class="vz-zwei">'
-            . V::input('name', 'Name', 'text', (string)($e['nachname'] ?? ''), 'maxlength="80" required')
-            . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Apotheke"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
-            . self::nummernFelder($e['nummern'] ?? [], 'fest') . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . V::input('name', 'Name', 'text', (string)($e['nachname'] ?? ($d['vor']['name'] ?? '')), 'maxlength="80" required placeholder="z. B. Altenpflegeheim Kirchberg"')
+            . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung von Dokumenten, z. B. „APH Kirchberg“. Kommt ein Fax von einer Nummer dieses Eintrags, steht der Kurzname im Namen des Dokuments – bei einem Bereich mit dessen Kurznamen dahinter.')
+            . '<input type="text" name="kurz" maxlength="40" value="' . V::h((string)($e['kurz'] ?? '')) . '" placeholder="z. B. APH Kirchberg"></label>'
+            . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Pflegeheim"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
+            . self::symbolWahl((string)($e['symbol'] ?? ''), false)
+            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
             . '<button class="primary">Speichern</button>', '', 'vz-form');
+        if ($e && !$e['bereiche']) $o .= '<p class="muted small">Mehrere Wohnbereiche, Stationen oder Stockwerke mit eigenen Nummern? Mit dem „+“ oben einen Bereich hinzufügen.</p>';
         return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>';
+    }
+
+    /** Ein Bereich einer Einrichtung (eigener kleiner Eintrag mit Kurzname, Nummern, Adressen und Bemerkung). */
+    private function bereich(array $e, int $bid, array $d): string {
+        $b = null;
+        foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $b = $x;
+        $zurueck = self::adresse($d, ['id' => (int)$e['rid']]);
+        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($b ? self::symbol((string)$b['symbol']) . V::h((string)$b['name']) : 'Neuer Bereich') . '</h3>'
+            . '<a class="vz-gehoert" href="' . $zurueck . '">gehört zu: ' . V::h(Verzeichnis::name($e)) . '</a></div>';
+        if ($bid > 0 && !$b) return $o . '<p class="muted">Diesen Bereich gibt es nicht mehr.</p></section>';
+        $o .= $this->form('bereich-speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)($b['bid'] ?? 0) . '"><div class="vz-zwei">'
+            . V::input('name', 'Bereich', 'text', (string)($b['name'] ?? ''), 'maxlength="60" required placeholder="z. B. Wohnbereich Zwiesel"')
+            . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung, z. B. „WB Zwiesel“. Sie steht hinter dem Kurznamen der Einrichtung: „' . Verzeichnis::benennung($e) . ' WB Zwiesel“.')
+            . '<input type="text" name="kurz" maxlength="30" value="' . V::h((string)($b['kurz'] ?? '')) . '" placeholder="z. B. WB Zwiesel"></label></div>'
+            . self::symbolWahl((string)($b['symbol'] ?? ''), true)
+            . self::wegeFelder($b ?? [], true) . V::input('notiz', 'Bemerkung', 'text', (string)($b['notiz'] ?? ''), 'maxlength="200"')
+            . '<button class="primary">' . ($b ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . $zurueck . '">Abbrechen</a>', '', 'vz-form');
+        if ($b) $o .= '<div class="vz-reihe">' . $this->form('bereich-loeschen', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)$b['bid'] . '">'
+            . '<button class="ib rot" title="Bereich löschen" aria-label="Bereich löschen" data-loeschen="Bereich löschen?">' . V::icon('loeschen') . '</button>', '', 'inline') . '</div>';
+        return $o . '</section>';
     }
 
     /** Auswahl als Knopfreihe (Radios). */

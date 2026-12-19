@@ -362,6 +362,14 @@ final class Web {
                         $rid = Verzeichnis::speichern($rid, $r->post, $art, $wer);
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?' . http_build_query(array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid])));
+                    case 'bereich-speichern':
+                        $bid = Verzeichnis::bereichSpeichern($rid, (int)$r->field('bid', 12), $r->post, $wer);
+                        $this->flash('Gespeichert.');
+                        return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid, 'b' => $bid]));
+                    case 'bereich-loeschen':
+                        Verzeichnis::bereichLoeschen($rid, (int)$r->field('bid', 12), $wer);
+                        $this->flash('Bereich gelöscht.');
+                        return Response::redirect($p . '?' . http_build_query(['art' => 'fest', 'id' => $rid]));
                     case 'loeschen':
                         Verzeichnis::entfernen($rid);
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-eintrag-geloescht', '');
@@ -405,7 +413,9 @@ final class Web {
                 }
             } catch (\InvalidArgumentException $e) {
                 $fehler = $e->getMessage();
+                $bidF = (int)$r->field('bid', 12);
                 $r = new Request('GET', $p, array_filter(['art' => $art === 'fest' ? 'fest' : '', 'id' => $rid > 0 ? (string)$rid : '', 'neu' => $rid > 0 ? '' : ($aktion === 'speichern' ? '1' : ''),
+                    'b' => $aktion === 'bereich-speichern' && $bidF > 0 ? (string)$bidF : '', 'bneu' => $aktion === 'bereich-speichern' && $bidF === 0 ? '1' : '',
                     'ansicht' => in_array($aktion, ['einstellungen', 'regeln', 'alle-loeschen', 'import-anwenden'], true) ? ($aktion === 'import-anwenden' ? 'pruefen' : 'einstellungen') : '']));
             }
         }
@@ -422,7 +432,8 @@ final class Web {
             if ($eintrag && $eintrag['art'] !== $art) $eintrag = null;
             $filter = $r->get('filter', 10);
             $d = ['art' => $art, 'q' => $r->get('q', 100), 'filter' => isset(Verzeichnis::FILTER[$filter]) ? $filter : '', 'gruppe' => $r->get('gruppe', 40), 'gruppen' => Verzeichnis::gruppen(),
-                'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : []];
+                'zahlen' => Verzeichnis::zahlen(), 'stand' => $st, 'eintrag' => $eintrag, 'neu' => $r->get('neu', 2) === '1', 'verlauf' => $eintrag ? Verzeichnis::verlauf($id) : [],
+                'bereich' => (int)$r->get('b', 12), 'bneu' => $r->get('bneu', 2) === '1', 'vor' => ['name' => $r->get('name', 80), 'fax' => $r->get('fax', 40)]];
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }
@@ -1184,6 +1195,7 @@ final class Web {
         $zt = new Zeiten($this->db);
         if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
         $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
+        $this->verzeichnisUmstellen();
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
@@ -1831,7 +1843,22 @@ final class Web {
     /** Dienste, die die Startseite für Serverwerte benutzt (für Tests austauschbar). */
     public ?SystemStatus $system = null;
 
+    /**
+     * Nach einem Update mit neuer Fassung des Patientenverzeichnisses stellt die Basis die Datei einmal um (neue Spalten und Tabellen). Module
+     * öffnen sie nur lesend und sähen bis dahin kein Verzeichnis. Je Fassung einmal (gemerkt in den Einstellungen), wirft nie.
+     */
+    private function verzeichnisUmstellen(): void {
+        try {
+            if ($this->db->setting('verzeichnis.fassung') === (string)Verzeichnis::FASSUNG) return;
+            Verzeichnis::stand();
+            $this->db->store('verzeichnis.fassung', (string)Verzeichnis::FASSUNG);
+        } catch (\Throwable) {
+            // z. B. Datei gerade gesperrt: beim nächsten Aufruf erneut
+        }
+    }
+
     private function start(): Response {
+        $this->verzeichnisUmstellen();
         $uid = (int)$this->session['user_id'];
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $items = '';

@@ -197,7 +197,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
-            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -342,6 +342,9 @@ try {
                 case 'kontakt':
                     $kid = Faxen::kontaktSpeichern($id, $_POST);
                     dk_weiter($base . '/ausgang?bereich=buch&k=' . $kid, 'kontakt');
+                case 'kontakt-favorit':
+                    Faxen::favoritSetzen((string)($_POST['nummer'] ?? ''), ($_POST['an'] ?? '') === '1');
+                    dk_weiter($zurueck, 'gespeichert');
                 case 'kontakt-loeschen':
                     Faxen::kontaktLoeschen($id);
                     dk_weiter($base . '/ausgang?bereich=buch', 'kontakt-weg');

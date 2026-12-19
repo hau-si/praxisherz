@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 5;
+    public const FASSUNG = 6;
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
     public const RECHNUNG = ['' => 'Nicht festgelegt', 'post' => 'Post', 'postdup' => 'Post + Duplikat', 'mail' => 'E-Mail'];
     public const DOKUMENTE = ['' => 'Nicht festgelegt', 'nein' => 'Nur in der Praxis', 'mail' => 'Per E-Mail'];
@@ -38,6 +38,18 @@ final class Verzeichnis {
     /** Eine hochgeladene, noch nicht eingelesene Liste wird nach dieser Zeit gelöscht. */
     public const IMPORT_FRIST = 3600;
     public const MAX_TELEFONE = 8;
+    /** Feste Einträge: Bereiche je Einrichtung (z. B. Wohnbereiche eines Pflegeheims), kleine Symbole (Namen aus der Symboltabelle der Basis). */
+    public const MAX_BEREICHE = 30;
+    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',
+        'pflegedienst' => 'Pflegedienst', 'sanitaetshaus' => 'Sanitätshaus', 'physiotherapie' => 'Physiotherapie', 'person' => 'Person'];
+    /** Zeichen für Bereiche (Stockwerke): werden als kleine runde Marke mit dem Text gezeigt, nicht als Bild. */
+    public const ZIFFERN = ['UG', 'EG', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+    /** Gültiges Symbol eines festen Eintrags oder Bereichs ('' = keins): Name aus SYMBOLE oder Zeichen aus ZIFFERN. */
+    public static function symbol(mixed $v): string {
+        $v = is_string($v) ? $v : '';
+        return isset(self::SYMBOLE[$v]) || in_array($v, self::ZIFFERN, true) ? $v : '';
+    }
 
     private static function ordner(): string {
         $d = self::$ordner;
@@ -152,13 +164,17 @@ final class Verzeichnis {
      * Module die Datei nur lesend öffnen können.
      * Fassung 5 (Basis beta.359): anfrage = Zeit, zu der jemand den Fragebogen zur Einwilligung angefordert hat (0 = keine; das Modul Fragebogen
      * schickt ihn und meldet zurück), anfrage_stand = Grund, wenn es nicht ging (ANFRAGE_GRUND).
+     * Fassung 6 (Basis beta.401, Wunsch des Nutzers 19.12.2026): feste Einträge mit kurz (Kurzname für die Benennung) und symbol; Tabelle
+     * bereiche = Wege je Einrichtung: pos 0 = die Einrichtung selbst, pos ≥ 1 = Bereich (name, kurz, notiz), je Zeile telefon, fax, email, kim
+     * (wie eingegeben). Die Tabelle telefone bleibt das Suchregister über die Nummer (Anrufername, Suche) und wird für feste Einträge aus den
+     * Bereichen neu geschrieben (art = Bereich bzw. „Fax …“).
      */
     private static function schema(\PDO $pdo): void {
         if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG) return;
         $hat = static fn(string $tabelle): array => array_column($pdo->query("PRAGMA table_info($tabelle)")->fetchAll(), 'name');
         $p = $hat('patienten');
         foreach (['art' => "'patient'", 'quelle' => "'t2med'", 'hand' => '0', 'gruppe' => "''", 'notiz' => "''", 't2stand' => "''", 'email' => "''", 'handy' => "''", 'rechnung' => "''",
-            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''"] as $spalte => $vorgabe) {
+            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''"] as $spalte => $vorgabe) {
             if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . (in_array($spalte, ['hand', 'einw_zeit', 'geaendert', 'anfrage'], true) ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
@@ -170,7 +186,61 @@ final class Verzeichnis {
         $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_schluessel ON telefone(schluessel)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_rid ON telefone(rid)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS bereiche (bid INTEGER PRIMARY KEY, rid INTEGER NOT NULL, pos INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', kurz TEXT NOT NULL DEFAULT '', "
+            . "telefon TEXT NOT NULL DEFAULT '', fax TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', kim TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '')");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS bereiche_rid ON bereiche(rid)');
+        // Vorhandene feste Einträge: ihre Nummern werden Wege (erste Telefon- und erste Faxnummer = die Einrichtung selbst, weitere = Bereiche mit der bisherigen „Art“ als Namen).
+        foreach ($pdo->query("SELECT rid FROM patienten WHERE art = 'fest' AND rid NOT IN (SELECT rid FROM bereiche)")->fetchAll(\PDO::FETCH_COLUMN) as $rid) {
+            $t = $pdo->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
+            $t->execute([$rid]);
+            self::bereicheSchreiben($pdo, (int)$rid, self::bereicheAusNummern($t->fetchAll()));
+        }
         $pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
+    }
+
+    private const LEER = ['name' => '', 'kurz' => '', 'telefon' => '', 'fax' => '', 'email' => '', 'kim' => '', 'notiz' => '', 'symbol' => ''];
+
+    /** Nummern mit freier „Art“ (alte Form, tel[]/tel_art[]) als Wege: erste Telefon- und erste Faxnummer gehören zur Einrichtung, weitere werden Bereiche. */
+    private static function bereicheAusNummern(array $nummern): array {
+        $o = [self::LEER];
+        foreach ($nummern as $n) {
+            $art = (string)($n['art'] ?? '');
+            $fax = preg_match('/fax/i', $art) === 1;
+            $name = trim((string)preg_replace('/\b(fax|telefon|tel\.?|zentrale)\b[:\s-]*/iu', '', $art));
+            $feld = $fax ? 'fax' : 'telefon';
+            if ($name === '' && $o[0][$feld] === '') { $o[0][$feld] = (string)$n['original']; continue; }
+            if ($name === '' && !$fax && $o[0]['telefon'] !== '') $name = 'Weitere Nummer';
+            if ($name === '') $name = 'Fax';
+            $treffer = null;
+            foreach ($o as $i => $b) if ($i > 0 && $b['name'] === $name && $b[$feld] === '') { $treffer = $i; break; }
+            if ($treffer === null) { $o[] = ['name' => $name] + self::LEER; $treffer = count($o) - 1; }
+            $o[$treffer][$feld] = (string)$n['original'];
+        }
+        return array_slice($o, 0, self::MAX_BEREICHE + 1);
+    }
+
+    /** Wege eines festen Eintrags ersetzen (Zeile 0 = die Einrichtung) und das Suchregister telefone daraus neu schreiben. */
+    private static function bereicheSchreiben(\PDO $db, int $rid, array $bereiche, ?string $vorwahl = null): void {
+        $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
+        $st = $db->prepare('INSERT INTO bereiche (rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach (array_values($bereiche) as $pos => $b) $st->execute([$rid, $pos, $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'] ?? '']);
+        self::registerSchreiben($db, $rid, $vorwahl);
+    }
+
+    private static function registerSchreiben(\PDO $db, int $rid, ?string $vorwahl = null): void {
+        if ($vorwahl === null) {
+            $v = $db->query("SELECT v FROM meta WHERE k = 'ortsvorwahl'")->fetchColumn();
+            $vorwahl = is_string($v) ? $v : '';
+        }
+        $b = $db->prepare('SELECT name, kurz, telefon, fax FROM bereiche WHERE rid = ? ORDER BY pos, bid');
+        $b->execute([$rid]);
+        $nummern = [];
+        foreach ($b->fetchAll() as $z) {
+            $wie = $z['name'] !== '' ? $z['name'] : $z['kurz'];
+            if ($z['telefon'] !== '') $nummern[preg_replace('/\D/', '', $z['telefon'])] ??= ['original' => $z['telefon'], 'art' => mb_substr($wie, 0, 30)];
+            if ($z['fax'] !== '') $nummern[preg_replace('/\D/', '', $z['fax'])] ??= ['original' => $z['fax'], 'art' => mb_substr(trim('Fax ' . $wie), 0, 30)];
+        }
+        self::nummernSchreiben($db, $rid, array_values($nummern), $vorwahl);
     }
 
     /** @param list<array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}> $liste */
@@ -373,7 +443,74 @@ final class Verzeichnis {
         $z['nummern'] = $t->fetchAll();
         $z['telefone'] = array_column($z['nummern'], 'original');
         unset($z['suchname']);
+        if (($z['art'] ?? '') === 'fest') {
+            $alle = self::bereicheVon([(int)$z['rid']])[(int)$z['rid']] ?? [];
+            $z['wege'] = ($alle[0] ?? null) && (int)$alle[0]['pos'] === 0 ? array_shift($alle) : self::LEER;      // die Einrichtung selbst
+            $z['bereiche'] = $alle;
+        }
         return $z;
+    }
+
+    /** Wege fester Einträge je rid (Zeile mit pos 0 = die Einrichtung, danach die Bereiche). Ältere Datei ohne die Tabelle: leer. @param list<int> $rids */
+    public static function bereicheVon(array $rids): array {
+        $db = self::db();
+        if (!$db || !$rids) return [];
+        try {
+            $o = [];
+            foreach (array_chunk(array_map('intval', $rids), 400) as $teil) {
+                foreach ($db->query('SELECT * FROM bereiche WHERE rid IN (' . implode(',', $teil) . ') ORDER BY rid, pos, bid')->fetchAll() as $b) $o[(int)$b['rid']][] = $b;
+            }
+            return $o;
+        } catch (\PDOException) {
+            return [];
+        }
+    }
+
+    /** Name für die Benennung von Dokumenten: Kurzname der Einrichtung (sonst ihr Name), dahinter der Kurzname des Bereichs (sonst sein Name). */
+    public static function benennung(array $eintrag, ?array $bereich = null): string {
+        $haupt = trim((string)($eintrag['kurz'] ?? '')) !== '' ? (string)$eintrag['kurz'] : (string)($eintrag['nachname'] ?? $eintrag['name'] ?? '');
+        $b = $bereich ? (trim((string)$bereich['kurz']) !== '' ? (string)$bereich['kurz'] : (string)$bereich['name']) : '';
+        return trim($haupt . ' ' . $b);
+    }
+
+    /**
+     * Alle Wege der festen Einträge als flache Liste (für Module: Empfänger beim Faxen, Absender eines Faxes, KIM-Adresse): je Zeile
+     * rid, bid, name (Einrichtung), kurz, symbol, gruppe, bereich (Name des Bereichs, '' = Einrichtung selbst), bereich_kurz, bereich_symbol,
+     * telefon, fax, email, kim, notiz, benennung. $q: alle Wörter müssen in Name, Kurznamen, Bereich oder Gruppe vorkommen; Ziffern suchen in den Nummern.
+     */
+    public static function festWege(string $q = '', int $max = 2000): array {
+        $db = self::db();
+        if (!$db) return [];
+        try {
+            $zeilen = $db->query("SELECT p.rid, p.nachname AS name, p.kurz, p.symbol, p.gruppe, b.bid, b.pos, b.name AS bereich, b.kurz AS bereich_kurz, b.symbol AS bereich_symbol, b.telefon, b.fax, b.email, b.kim, b.notiz "
+                . "FROM patienten p JOIN bereiche b ON b.rid = p.rid WHERE p.art = 'fest' ORDER BY p.nachname COLLATE NOCASE, p.rid, b.pos, b.bid LIMIT 20000")->fetchAll();
+        } catch (\PDOException) {
+            return [];
+        }
+        $woerter = array_values(array_filter(preg_split('/\s+/', mb_strtolower(trim($q))) ?: [], fn($w) => $w !== ''));
+        $o = [];
+        foreach ($zeilen as $z) {
+            if ($z['telefon'] === '' && $z['fax'] === '' && $z['email'] === '' && $z['kim'] === '') continue;
+            $text = mb_strtolower($z['name'] . ' ' . $z['kurz'] . ' ' . $z['bereich'] . ' ' . $z['bereich_kurz'] . ' ' . $z['gruppe']);
+            $ziffern = preg_replace('/\D/', '', $z['telefon'] . ' ' . $z['fax']) ?? '';
+            foreach ($woerter as $w) {
+                $nur = preg_replace('/\D/', '', $w) ?? '';
+                if (!str_contains($text, $w) && !($nur !== '' && strlen($nur) >= 3 && str_contains($ziffern, ltrim($nur, '0')))) continue 2;
+            }
+            $z['benennung'] = self::benennung($z, (int)$z['pos'] > 0 ? ['kurz' => $z['bereich_kurz'], 'name' => $z['bereich']] : null);
+            $o[] = $z;
+            if (count($o) >= $max) break;
+        }
+        return $o;
+    }
+
+    /** Weg eines festen Eintrags zu einer Nummer ($feld fax | telefon), z. B. der Absender eines empfangenen Faxes; null = unbekannt. */
+    public static function festZurNummer(string $nummer, string $feld = 'fax'): ?array {
+        $vw = self::einstellungen()['ortsvorwahl'];
+        $k = self::schluessel($nummer, $vw);
+        if ($k === null || !in_array($feld, ['fax', 'telefon'], true)) return null;
+        foreach (self::festWege() as $w) if ($w[$feld] !== '' && self::schluessel((string)$w[$feld], $vw) === $k) return $w;
+        return null;
     }
 
     /** Gruppen der festen Nummern mit Anzahl (Apotheke => 2 …), nach Namen sortiert. */
@@ -523,7 +660,20 @@ final class Verzeichnis {
         if ($art === 'fest') {
             [$vor, $nach, $geb, $nr, $gruppe, $mail] = ['', self::text($p['name'] ?? '', 80), '', '', self::text($p['gruppe'] ?? '', 40), ''];
             if ($nach === '') throw new \InvalidArgumentException('Bitte einen Namen eintragen.');
-            if (!$nummern) throw new \InvalidArgumentException('Bitte mindestens eine Telefonnummer eintragen.');
+            // Neue Form: Wege der Einrichtung (telefon, fax, email, kim); alte Form (tel[] mit freier Art) wird umgesetzt. Bereiche bleiben erhalten.
+            $neueForm = array_key_exists('telefon', $p) || array_key_exists('fax', $p) || array_key_exists('kim', $p);
+            if ($neueForm) {
+                $wege = [self::wegePruefen($p, false)];
+                foreach ($alt['bereiche'] ?? [] as $b) $wege[] = $b;
+            } else {
+                $wege = self::bereicheAusNummern($nummern);
+                if ($alt) { $wege[0] += ['email' => '', 'kim' => '']; $wege[0]['email'] = (string)($alt['wege']['email'] ?? ''); $wege[0]['kim'] = (string)($alt['wege']['kim'] ?? ''); }
+            }
+            $hat = false;
+            foreach ($wege as $b) if ($b['telefon'] !== '' || $b['fax'] !== '' || $b['email'] !== '' || $b['kim'] !== '') $hat = true;
+            if (!$hat) throw new \InvalidArgumentException('Bitte mindestens eine Telefonnummer, Faxnummer, E-Mail- oder KIM-Adresse eintragen.');
+            $kurz = self::text($p['kurz'] ?? ($alt['kurz'] ?? ''), 40);
+            $symbol = array_key_exists('symbol', $p) ? self::symbol($p['symbol']) : (string)($alt['symbol'] ?? '');
         } else {
             [$vor, $nach, $gruppe] = [self::text($p['vorname'] ?? '', 80), self::text($p['nachname'] ?? '', 80), ''];
             if ($nach === '') throw new \InvalidArgumentException('Bitte den Nachnamen eintragen.');
@@ -572,11 +722,113 @@ final class Verzeichnis {
             $rid = (int)$db->lastInsertId();
             $was = ['Angelegt'];
         }
-        self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
+        if ($art === 'fest') {
+            $db->prepare('UPDATE patienten SET kurz = ?, symbol = ? WHERE rid = ?')->execute([$kurz, $symbol, $rid]);
+            self::bereicheSchreiben($db, $rid, $wege, $vorwahl);
+        } else {
+            self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
+        }
         if ($wer !== '' && $was) self::vermerk($db, $rid, $wer, implode(', ', array_unique($was)) . ($alt ? ' geändert' : ''), $jetzt);
         $db->commit();
         self::vorschauVerwerfen();
         return $rid;
+    }
+
+    /** Wege aus dem Formular prüfen (telefon, fax, email, kim, notiz; bei Bereichen name, kurz, symbol). */
+    private static function wegePruefen(array $p, bool $bereich): array {
+        $o = self::LEER;
+        foreach (['telefon' => 'Telefonnummer', 'fax' => 'Faxnummer'] as $f => $wort) {
+            $n = self::text($p[$f] ?? '', 40);
+            if ($n !== '' && (!preg_match('/^\+?[0-9 ()\/.-]{3,40}$/D', $n) || strlen(preg_replace('/\D/', '', $n) ?? '') < 3)) throw new \InvalidArgumentException($wort . ' „' . $n . '“: nur Ziffern, Leerzeichen, + ( ) / . und -.');
+            $o[$f] = $n;
+        }
+        if ($o['telefon'] !== '' && preg_replace('/\D/', '', $o['telefon']) === preg_replace('/\D/', '', $o['fax'])) throw new \InvalidArgumentException('Telefonnummer und Faxnummer sind gleich. Bitte bei „Telefon“ die Nummer eintragen, unter der jemand abnimmt.');
+        foreach (['email' => 'E-Mail-Adresse', 'kim' => 'KIM-Adresse'] as $f => $wort) {
+            $roh = self::text($p[$f === 'email' && !$bereich ? 'email_fest' : $f] ?? ($p[$f] ?? ''), self::EMAIL_MAX);
+            $o[$f] = self::email($roh);
+            if ($roh !== '' && $o[$f] === '') throw new \InvalidArgumentException('Die ' . $wort . ' sieht nicht gültig aus.');
+        }
+        if ($bereich) {
+            $o['name'] = self::text($p['name'] ?? '', 60);
+            $o['kurz'] = self::text($p['kurz'] ?? '', 30);
+            $o['notiz'] = self::text($p['notiz'] ?? '', 200);
+            $o['symbol'] = self::symbol($p['symbol'] ?? '');
+            if ($o['name'] === '' && $o['kurz'] !== '') $o['name'] = $o['kurz'];
+            if ($o['name'] === '') throw new \InvalidArgumentException('Bitte einen Namen für den Bereich eintragen (z. B. „Wohnbereich 1“).');
+        }
+        return $o;
+    }
+
+    /** Bereich einer Einrichtung anlegen ($bid = 0) oder ändern; liefert die Kennung des Bereichs. */
+    public static function bereichSpeichern(int $rid, int $bid, array $p, string $wer = ''): int {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'fest') throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        $b = self::wegePruefen($p, true);
+        $db = self::schreiben();
+        $alt = null;
+        foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $alt = $x;
+        if ($bid > 0 && !$alt) throw new \InvalidArgumentException('Diesen Bereich gibt es nicht mehr.');
+        if (!$alt && count($e['bereiche']) >= self::MAX_BEREICHE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_BEREICHE . ' Bereiche je Eintrag.');
+        $db->beginTransaction();
+        if ($alt) {
+            $db->prepare('UPDATE bereiche SET name = ?, kurz = ?, telefon = ?, fax = ?, email = ?, kim = ?, notiz = ?, symbol = ? WHERE bid = ?')
+                ->execute([$b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'], $bid]);
+        } else {
+            $pos = (int)$db->query('SELECT COALESCE(MAX(pos), 0) + 1 FROM bereiche WHERE rid = ' . $rid)->fetchColumn();
+            $db->prepare('INSERT INTO bereiche (rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$rid, max(1, $pos), $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol']]);
+            $bid = (int)$db->lastInsertId();
+        }
+        self::registerSchreiben($db, $rid);
+        $db->prepare('UPDATE patienten SET geaendert = ? WHERE rid = ?')->execute([time(), $rid]);
+        if ($wer !== '') self::vermerk($db, $rid, $wer, $alt ? 'Bereich geändert' : 'Bereich angelegt');
+        $db->commit();
+        return $bid;
+    }
+
+    public static function bereichLoeschen(int $rid, int $bid, string $wer = ''): void {
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $st = $db->prepare('DELETE FROM bereiche WHERE bid = ? AND rid = ? AND pos > 0');
+        $st->execute([$bid, $rid]);
+        if ($st->rowCount() > 0) {
+            self::registerSchreiben($db, $rid);
+            if ($wer !== '') self::vermerk($db, $rid, $wer, 'Bereich gelöscht');
+        }
+        $db->commit();
+    }
+
+    /**
+     * Festen Eintrag aus einem Modul übernehmen (Meldung mit `fest`: name, kurz, symbol, gruppe, notiz, telefon, fax, email, kim): nur neue –
+     * gibt es die Fax- oder Telefonnummer schon, wird höchstens eine fehlende Telefonnummer ergänzt. Für den einmaligen Umzug des Fax-Telefonbuchs.
+     */
+    private static function festMelden(array $f, string $modul): string {
+        $name = self::text($f['name'] ?? '', 80);
+        if ($name === '') return 'format';
+        try {
+            $w = self::wegePruefen(['telefon' => $f['telefon'] ?? '', 'fax' => $f['fax'] ?? '', 'email' => $f['email'] ?? '', 'kim' => $f['kim'] ?? ''], false);
+        } catch (\InvalidArgumentException) {
+            return 'format';
+        }
+        if ($w['telefon'] === '' && $w['fax'] === '') return 'format';
+        $da = $w['fax'] !== '' ? self::festZurNummer($w['fax'], 'fax') : self::festZurNummer($w['telefon'], 'telefon');
+        if ($da) {
+            if ($w['telefon'] === '' || $da['telefon'] !== '') return 'gleich';
+            $db = self::schreiben();
+            $db->beginTransaction();
+            $db->prepare('UPDATE bereiche SET telefon = ? WHERE bid = ?')->execute([$w['telefon'], (int)$da['bid']]);
+            self::registerSchreiben($db, (int)$da['rid']);
+            self::vermerk($db, (int)$da['rid'], 'Modul ' . $modul, 'Telefonnummer ergänzt');
+            $db->commit();
+            return 'ok';
+        }
+        try {
+            self::speichern(0, ['name' => $name, 'kurz' => $f['kurz'] ?? '', 'symbol' => $f['symbol'] ?? '', 'gruppe' => $f['gruppe'] ?? '', 'notiz' => $f['notiz'] ?? '',
+                'telefon' => $w['telefon'], 'fax' => $w['fax'], 'email' => $w['email'], 'kim' => $w['kim']], 'fest', 'Modul ' . $modul);
+        } catch (\InvalidArgumentException) {
+            return 'format';
+        }
+        return 'neu';
     }
 
     /**
@@ -686,6 +938,7 @@ final class Verzeichnis {
      */
     public static function melden(array $m, string $modul, ?int $jetzt = null): string {
         $jetzt ??= time();
+        if (($m['format'] ?? null) === 1 && is_array($m['fest'] ?? null)) return self::festMelden($m['fest'], $modul);
         if (($m['format'] ?? null) !== 1 || !is_array($m['patient'] ?? null)) return 'format';
         $p = $m['patient'];
         $t = static fn(string $k, int $max = 80): string => self::text($p[$k] ?? '', $max);
@@ -788,6 +1041,7 @@ final class Verzeichnis {
         if (!$db) return;
         $db->beginTransaction();
         $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM verlauf WHERE rid = ?')->execute([$rid]);
         $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
         $db->commit();

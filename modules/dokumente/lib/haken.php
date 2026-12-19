@@ -29,6 +29,9 @@ try {
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
+        // Telefonbuch: eigene Einträge einmal ans Verzeichnis der Praxis melden (feste Nummern der Basis)
+        $buch = Faxen::buchUmziehen();
+        if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
         $mailFertig = Patientenpost::abgleichen(dk_modul());
         if ($mailFertig) echo "E-Mails an Patienten: $mailFertig fertig.\n";

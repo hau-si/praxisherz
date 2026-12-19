@@ -1152,6 +1152,22 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-zeile { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 8px; color: inherit; text-decoration: none; border-left: 4px solid transparent; }
 .vz-zeile:hover { background: var(--grau-2); }
 .vz-zeile.an { background: var(--gruen-2); border-left-color: var(--teal); }
+/* Feste Einträge: Bereiche eingerückt, Symbol oder Stockwerk-Zeichen, Symbolwahl */
+.vz-zeile.vz-bereich { margin-left: 22px; padding-top: 5px; padding-bottom: 5px; }
+.vz-zeile.vz-bereich strong { font-weight: 600; font-size: 14px; }
+.vz-sym, .vz-ziffer { display: inline-flex; align-items: center; justify-content: center; vertical-align: -3px; margin-right: 6px; color: var(--teal); }
+.vz-sym svg { width: 16px; height: 16px; }
+.vz-ziffer { min-width: 20px; height: 20px; padding: 0 4px; border-radius: 999px; background: var(--gruen-2); font-size: 12px; font-weight: 700; box-sizing: border-box; }
+.vz-symwahl { border: 0; padding: 0; margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vz-symwahl legend { font-weight: 700; padding: 0; margin-bottom: 4px; }
+.vz-symwahl label { margin: 0; cursor: pointer; }
+.vz-symwahl input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.vz-symwahl span { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; color: var(--muted); box-sizing: border-box; }
+.vz-symwahl span.z { font-weight: 700; }
+.vz-symwahl span svg { width: 18px; height: 18px; }
+.vz-symwahl input:checked + span { border-color: var(--teal); background: var(--gruen-2); color: var(--teal); }
+.vz-symwahl input:focus-visible + span { outline: 2px solid var(--teal); outline-offset: 2px; }
+.vz-gehoert { font-size: 13px; color: var(--muted); }
 .vz-z1, .vz-z2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vz-z1 small, .vz-z2 small { color: var(--muted); }
 .vz-marken { display: flex; gap: 4px; align-items: center; color: var(--muted); }

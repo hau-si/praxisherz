@@ -717,4 +717,21 @@ check(Foto::aufraeumen() === 1 && Foto::seiten('anna') === [], 'liegen geblieben
 
 Wissen::vergessen();
 check(Wissen::gelerntZahl() === 0, 'Gelerntes vergessen');
+
+// ---- Absender eines Faxes steht im Verzeichnis der Praxis (feste Nummern): Benennung von dort (Wunsch des Nutzers 19.12.2026) ------------
+$wegeTest = [['rid' => 7, 'bid' => 71, 'pos' => 0, 'name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'symbol' => 'pflegeheim', 'gruppe' => 'Pflegeheim', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
+        'telefon' => '030 5550101', 'fax' => '030 5550199', 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => 'APH Kirchberg'],
+    ['rid' => 7, 'bid' => 72, 'pos' => 1, 'name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'symbol' => 'pflegeheim', 'gruppe' => 'Pflegeheim', 'bereich' => 'Wohnbereich Zwiesel', 'bereich_kurz' => 'WB Zwiesel', 'bereich_symbol' => 'EG',
+        'telefon' => '030 5550111', 'fax' => '030 5550100', 'email' => '', 'kim' => 'wb-zwiesel@heim.kim.example.org', 'notiz' => 'bis 15 Uhr', 'benennung' => 'APH Kirchberg WB Zwiesel']];
+PraxisherzDokumente\Faxen::$wege = fn(string $q) => $wegeTest;
+$c = PraxisherzDokumente\Faxen::zurFaxnummer('+49305550100');
+check($c !== null && $c['zentral'] === true && $c['telefon'] === '49305550111' && $c['name'] === 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel' && $c['benennung'] === 'APH Kirchberg WB Zwiesel' && (int)$c['id'] === -72, 'Absender aus dem Verzeichnis: ' . json_encode($c));
+Dokumente::setzen($idFax, ['kurz' => '', 'absender' => '']);
+Wissen::anwenden($idFax);
+$d = Dokumente::eins($idFax);
+check($d['kurz'] === 'APH Kirchberg WB Zwiesel' && $d['absender'] === 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel', 'Faxeingang: Benennung aus dem Verzeichnis: ' . $d['kurz'] . ' / ' . $d['absender']);
+check(str_contains(Dokumente::titel($d), 'APH Kirchberg WB Zwiesel'), 'Titel des Dokuments enthält Hauptname und Kurzname des Bereichs: ' . Dokumente::titel($d));
+PraxisherzDokumente\Faxen::$wege = fn(string $q) => null;
+check(PraxisherzDokumente\Faxen::zurFaxnummer('+49305550100') === null, 'ohne Verzeichnis und ohne eigenen Eintrag: unbekannt');
+PraxisherzDokumente\Faxen::$wege = null;
 echo "dokumente: Fachlogik ok\n";

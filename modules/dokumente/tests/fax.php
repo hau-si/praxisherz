@@ -191,4 +191,35 @@ $auftrag = glob("$dir/nachrichten/*.json");
 $mail = json_decode((string)file_get_contents($auftrag[0] ?? ''), true);
 check(is_array($mail) && str_contains(json_encode($mail, JSON_UNESCAPED_UNICODE), '2 neue Faxe') && !str_contains(json_encode($mail), '0309876543'), 'E-Mail nennt nur die Anzahl');
 
+
+// ---- Telefonbuch aus dem Verzeichnis der Praxis (feste Nummern der Basis), Favoriten bleiben hier, eigene Einträge ziehen um ------------
+$eigeneZahl = count(Faxen::kontakte());
+Faxen::$wege = fn(string $q) => [
+    ['rid' => 3, 'bid' => 31, 'pos' => 0, 'name' => 'Labor Beispiel', 'kurz' => '', 'symbol' => 'labor', 'gruppe' => 'Labor', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
+        'telefon' => '030 9876500', 'fax' => '030 9876543', 'email' => '', 'kim' => 'labor@kim.example.org', 'notiz' => '', 'benennung' => 'Labor Beispiel'],
+    ['rid' => 4, 'bid' => 41, 'pos' => 1, 'name' => 'Seniorenheim Beispielpark', 'kurz' => '', 'symbol' => 'sanitaetshaus', 'gruppe' => '', 'bereich' => 'Wohnbereich 1', 'bereich_kurz' => 'WB 1', 'bereich_symbol' => '1',
+        'telefon' => '', 'fax' => '030 7770001', 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => 'Seniorenheim Beispielpark WB 1'],
+    ['rid' => 5, 'bid' => 51, 'pos' => 0, 'name' => 'Nur Telefon', 'kurz' => '', 'symbol' => '', 'gruppe' => '', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
+        'telefon' => '030 1', 'fax' => '', 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => 'Nur Telefon']];
+$liste = Faxen::kontakte();
+$nachNr = array_column($liste, null, 'nummer');
+check(isset($nachNr['49309876543']) && $nachNr['49309876543']['zentral'] === true && $nachNr['49309876543']['kim'] === 'labor@kim.example.org' && $nachNr['49307770001']['name'] === 'Seniorenheim Beispielpark · Wohnbereich 1'
+    && $nachNr['49307770001']['symbol'] === 'sanitaetshaus' && !isset($nachNr['49301']), 'Empfänger aus dem Verzeichnis, nur mit Faxnummer: ' . json_encode(array_keys($nachNr)));
+check(count(array_filter($liste, fn($c) => $c['nummer'] === '49309876543')) === 1 && count(array_filter($liste, fn($c) => empty($c['zentral']))) === $eigeneZahl - 1, 'gleiche Faxnummer nur einmal; eigene Einträge bleiben bis zur Übernahme in der Liste');
+check((int)$nachNr['49309876543']['favorit'] === 1, 'Favorit des früheren Eintrags gilt für die Nummer weiter');
+Faxen::favoritSetzen('030 7770001', true);
+check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 1 && Faxen::kontakt(-41)['benennung'] === 'Seniorenheim Beispielpark WB 1', 'Favorit für einen Eintrag aus dem Verzeichnis');
+Faxen::favoritSetzen('030 7770001', false);
+check((int)array_column(Faxen::kontakte(), 'favorit', 'nummer')['49307770001'] === 0, 'Favorit zurückgenommen');
+check(Faxen::empfaenger([['name' => 'Seniorenheim Beispielpark · Wohnbereich 1', 'nummer' => '']])[0]['nummer'] === '49307770001', 'Empfänger nur mit Namen: Nummer aus dem Verzeichnis');
+// Umzug: jeder eigene Eintrag wird einmal gemeldet
+PraxisherzPatienten::$meldungen = "$dir/patienten-spool";
+mkdir(PraxisherzPatienten::$meldungen, 0770);
+check(Faxen::buchUmziehen() === $eigeneZahl && Faxen::buchUmziehen() === 0, 'eigene Einträge einmal gemeldet');
+$gemeldet = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob(PraxisherzPatienten::$meldungen . '/*.json') ?: []);
+check(count($gemeldet) === $eigeneZahl && ($gemeldet[0]['format'] ?? 0) === 1 && is_array($gemeldet[0]['fest'] ?? null) && ($gemeldet[0]['fest']['fax'] ?? '') !== ''
+    && in_array('Labor Beispiel', array_map(fn($m) => $m['fest']['name'], $gemeldet), true), 'Meldungen an das Verzeichnis: ' . json_encode($gemeldet[0] ?? null));
+Faxen::$wege = fn(string $q) => null;
+check(count(Faxen::kontakte()) === $eigeneZahl && Faxen::buchUmziehen() === 0, 'ohne Verzeichnis gilt das eigene Telefonbuch');
+Faxen::$wege = null;
 echo "dokumente: Fax-Ausgang ok\n";

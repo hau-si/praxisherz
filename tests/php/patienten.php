@@ -43,7 +43,8 @@ wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'tel' =>
 $apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'notiz' => 'Botendienst bis 17 Uhr', 'tel' => ['030 1234590', '030 1234591', ''], 'tel_art' => ['Telefon', 'Fax', '']], 'fest');
 $lab = Verzeichnis::speichern(0, ['name' => 'Labor Beispiel', 'gruppe' => 'Labor', 'tel' => ['1234593']], 'fest');
 $e = Verzeichnis::eintrag($apo);
-check($e['art'] === 'fest' && $e['nachname'] === 'Apotheke am Markt' && $e['gruppe'] === 'Apotheke' && $e['nummern'] === [['original' => '030 1234590', 'art' => 'Telefon'], ['original' => '030 1234591', 'art' => 'Fax']], 'feste Nummer gespeichert: ' . json_encode($e));
+check($e['art'] === 'fest' && $e['nachname'] === 'Apotheke am Markt' && $e['gruppe'] === 'Apotheke' && $e['nummern'] === [['original' => '030 1234590', 'art' => ''], ['original' => '030 1234591', 'art' => 'Fax']]
+    && $e['wege']['telefon'] === '030 1234590' && $e['wege']['fax'] === '030 1234591' && $e['bereiche'] === [], 'feste Nummer gespeichert: ' . json_encode($e));
 check(Verzeichnis::gruppen() === ['Apotheke' => 1, 'Labor' => 1] && count(Verzeichnis::liste('fest')) === 2 && count(Verzeichnis::liste('fest', '', 'Labor')) === 1, 'Gruppen und Liste');
 check(Verzeichnis::name(Verzeichnis::nachNummer('+49 30 1234590')) === 'Apotheke am Markt', 'Anrufer: feste Nummer erkannt');
 check(Verzeichnis::name(Verzeichnis::nachNummer('030 1234593')) === 'Labor Beispiel', 'Nummer ohne Vorwahl mit der Ortsvorwahl');
@@ -424,4 +425,67 @@ $g = json_decode((string)$env->db->setting(Groups::KEY), true);
 check(in_array('core:patienten', $g['MFA']['rechte'], true) && !in_array('core:patienten', $g['Empfang']['rechte'], true), 'Gruppe mit Telefonbuch-Recht bekommt Patienten: ' . json_encode($g));
 check((int)($env->db->one("SELECT allow FROM user_overrides WHERE user_id=? AND perm='core:patienten'", [$u])['allow'] ?? 0) === 1, 'Einzelrecht übernommen');
 check((int)$env->db->query('PRAGMA user_version')->fetchColumn() === Praxisherz\Core\Database::VERSION, 'Version 8');
+
+// ---- Feste Einträge mit Kurzname, Symbol, Bereichen, Fax, E-Mail und KIM (Wünsche des Nutzers 19.12.2026, Entwurf C) --------------------
+$aph = Verzeichnis::speichern(0, ['name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'gruppe' => 'Pflegeheim', 'symbol' => 'pflegeheim',
+    'telefon' => '030 5550100', 'fax' => '030 5550199', 'email_fest' => 'Info@Heim.example.org', 'kim' => ''], 'fest', 'Anna');
+$e = Verzeichnis::eintrag($aph);
+check($e['kurz'] === 'APH Kirchberg' && $e['symbol'] === 'pflegeheim' && $e['wege']['telefon'] === '030 5550100' && $e['wege']['fax'] === '030 5550199' && $e['wege']['email'] === 'info@heim.example.org'
+    && $e['nummern'] === [['original' => '030 5550100', 'art' => ''], ['original' => '030 5550199', 'art' => 'Fax']], 'fester Eintrag mit Wegen: ' . json_encode($e));
+wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Ohne alles', 'telefon' => '', 'fax' => ''], 'fest'), 'ohne Weg', 'mindestens eine');
+wirft(fn() => Verzeichnis::speichern(0, ['name' => 'Gleich', 'telefon' => '030 77', 'fax' => '03077'], 'fest'), 'Telefon gleich Fax', 'gleich');
+wirft(fn() => Verzeichnis::speichern(0, ['name' => 'KIM falsch', 'telefon' => '030 778', 'kim' => 'keine adresse'], 'fest'), 'KIM ungültig', 'KIM-Adresse');
+check(Verzeichnis::symbol('1') === '1' && Verzeichnis::symbol('EG') === 'EG' && Verzeichnis::symbol('sanitaetshaus') === 'sanitaetshaus' && Verzeichnis::symbol('<x>') === '', 'Symbole und Stockwerk-Zeichen');
+wirft(fn() => Verzeichnis::bereichSpeichern($aph, 0, ['name' => '', 'telefon' => '030 5550111']), 'Bereich ohne Namen', 'Namen für den Bereich');
+$wb = Verzeichnis::bereichSpeichern($aph, 0, ['name' => 'Wohnbereich Zwiesel', 'kurz' => 'WB Zwiesel', 'symbol' => 'EG', 'telefon' => '030 5550111', 'fax' => '030 5550119',
+    'kim' => 'wb-zwiesel@heim.kim.example.org', 'notiz' => 'Pflegedienstleitung bis 15 Uhr'], 'Anna');
+$wb2 = Verzeichnis::bereichSpeichern($aph, 0, ['name' => 'Wohnbereich Arber', 'symbol' => '1', 'telefon' => '030 5550121'], 'Anna');
+$e = Verzeichnis::eintrag($aph);
+check(count($e['bereiche']) === 2 && $e['bereiche'][0]['kurz'] === 'WB Zwiesel' && $e['bereiche'][0]['symbol'] === 'EG' && $e['bereiche'][1]['symbol'] === '1' && count($e['nummern']) === 5, 'Bereiche angelegt: ' . json_encode($e['bereiche']));
+check((int)(Verzeichnis::nachNummer('030 5550111')['rid'] ?? 0) === $aph && (int)(Verzeichnis::nachNummer('0305550119')['rid'] ?? 0) === $aph, 'Nummern der Bereiche im Suchregister (Anrufername)');
+$w = Verzeichnis::festZurNummer('+49 30 5550119');
+check($w !== null && (int)$w['bid'] === $wb && $w['benennung'] === 'APH Kirchberg WB Zwiesel' && $w['telefon'] === '030 5550111' && $w['kim'] === 'wb-zwiesel@heim.kim.example.org' && $w['bereich_symbol'] === 'EG', 'Weg zur Faxnummer eines Bereichs: ' . json_encode($w));
+check(Verzeichnis::festZurNummer('030 5550199')['benennung'] === 'APH Kirchberg' && Verzeichnis::festZurNummer('030 5550121', 'telefon')['benennung'] === 'APH Kirchberg Wohnbereich Arber'
+    && Verzeichnis::festZurNummer('030 0000000') === null, 'Benennung: Kurzname der Einrichtung, dahinter Kurzname oder Name des Bereichs');
+check(count(Verzeichnis::festWege('kirchberg')) === 3 && count(Verzeichnis::festWege('zwiesel')) === 1 && count(Verzeichnis::festWege('5550121')) === 1 && Verzeichnis::festWege('gibtsnicht') === [], 'Wege suchen');
+// Ändern der Einrichtung lässt die Bereiche stehen; die alte Form (tel[]) auch
+Verzeichnis::speichern($aph, ['name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'gruppe' => 'Pflegeheim', 'symbol' => 'pflegeheim', 'telefon' => '030 5550101', 'fax' => '030 5550199', 'email_fest' => '', 'kim' => ''], 'fest', 'Anna');
+$e = Verzeichnis::eintrag($aph);
+check(count($e['bereiche']) === 2 && $e['wege']['telefon'] === '030 5550101' && $e['wege']['email'] === '' && Verzeichnis::nachNummer('030 5550100') === null, 'Einrichtung geändert, Bereiche bleiben');
+Verzeichnis::bereichSpeichern($aph, $wb2, ['name' => 'Wohnbereich Arber', 'kurz' => 'WB Arber', 'symbol' => '1', 'telefon' => '030 5550122']);
+check(Verzeichnis::festZurNummer('030 5550122', 'telefon')['benennung'] === 'APH Kirchberg WB Arber' && Verzeichnis::nachNummer('030 5550121') === null, 'Bereich geändert');
+wirft(fn() => Verzeichnis::bereichSpeichern($aph, 99999, ['name' => 'x', 'telefon' => '030 1']), 'fremder Bereich', 'nicht mehr');
+Verzeichnis::bereichLoeschen($aph, $wb2, 'Anna');
+check(count(Verzeichnis::eintrag($aph)['bereiche']) === 1 && Verzeichnis::nachNummer('030 5550122') === null, 'Bereich gelöscht');
+// Übernahme aus einem Modul (Umzug des Fax-Telefonbuchs): nur Neues, fehlende Telefonnummer wird ergänzt
+check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muster', 'symbol' => 'arztpraxis', 'fax' => '030 1112223', 'notiz' => 'Hausarzt']], 'dokumente') === 'neu', 'fester Eintrag aus dem Modul angelegt');
+check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223']], 'dokumente') === 'gleich', 'gleiche Faxnummer nicht doppelt');
+check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Praxis Dr. Muster', 'fax' => '030 1112223', 'telefon' => '030 1112220']], 'dokumente') === 'ok' && Verzeichnis::festZurNummer('030 1112223')['telefon'] === '030 1112220'
+    && Verzeichnis::festZurNummer('030 1112223')['symbol'] === 'arztpraxis', 'Telefonnummer ergänzt');
+check(Verzeichnis::melden(['format' => 1, 'fest' => ['name' => '', 'fax' => '030 1']], 'dokumente') === 'format' && Verzeichnis::melden(['format' => 1, 'fest' => ['name' => 'Nur Name']], 'dokumente') === 'format', 'unvollständige Meldung');
+// Vorhandene feste Einträge einer älteren Datei (Fassung 5): Nummern werden Wege, „Fax“ in der Art wird die Faxnummer
+$apo = Verzeichnis::speichern(0, ['name' => 'Apotheke Alt', 'telefon' => '030 1234590'], 'fest');
+$db5 = new PDO('sqlite:' . Verzeichnis::datei());
+$db5->exec("DELETE FROM bereiche WHERE rid = $apo; DELETE FROM telefone WHERE rid = $apo; INSERT INTO telefone (rid, original, schluessel, art) VALUES ($apo, '030 1234590', '49301234590', ''), ($apo, '030 1234591', '49301234591', 'Fax'), ($apo, '030 1234595', '49301234595', 'Botendienst'); PRAGMA user_version = 5;");
+$db5 = null;
+Verzeichnis::zuruecksetzen();
+$e = Verzeichnis::eintrag($apo);
+check($e['wege']['telefon'] === '030 1234590' && $e['wege']['fax'] === '030 1234591' && count($e['bereiche']) === 1 && $e['bereiche'][0]['name'] === 'Botendienst' && $e['bereiche'][0]['telefon'] === '030 1234595', 'ältere Datei: Nummern werden Wege: ' . json_encode($e));
+// Seite: Liste mit eingerückten Bereichen, Eintrag mit „+“, Bereich mit Stockwerk-Zeichen, Aktionen
+$s = $b->get('/verwaltung/patienten?art=fest&id=' . $aph)->body;
+check(str_contains($s, 'vz-zeile vz-bereich') && str_contains($s, 'Wohnbereich Zwiesel') && str_contains($s, 'name="kurz"') && str_contains($s, 'value="APH Kirchberg"') && str_contains($s, 'name="email_fest"') && str_contains($s, 'name="kim"')
+    && str_contains($s, 'bneu=1') && str_contains($s, 'value="pflegeheim" checked') && str_contains($s, 'value="physiotherapie"') && !str_contains($s, 'value="EG"'), 'Seite fester Eintrag');
+$s = $b->get('/verwaltung/patienten?art=fest&id=' . $aph . '&b=' . $wb)->body;
+check(str_contains($s, 'value="bereich-speichern"') && str_contains($s, 'value="WB Zwiesel"') && str_contains($s, 'value="EG" checked') && str_contains($s, 'gehört zu: Altenpflegeheim Kirchberg') && str_contains($s, 'data-loeschen="Bereich löschen?"')
+    && str_contains($s, '<span class="vz-ziffer"'), 'Seite Bereich');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'bereich-speichern', 'art' => 'fest', 'rid' => (string)$aph, 'bid' => '0', 'name' => 'Verwaltung', 'kurz' => 'Verw.', 'symbol' => '2', 'telefon' => '030 5550130', 'fax' => '', 'email' => 'verwaltung@heim.example.org', 'kim' => '', 'notiz' => '']);
+check($r->status === 303 && str_contains((string)$r->header('Location'), 'art=fest&id=' . $aph . '&b=') && count(Verzeichnis::eintrag($aph)['bereiche']) === 2, 'Bereich über die Seite angelegt');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'bereich-speichern', 'art' => 'fest', 'rid' => (string)$aph, 'bid' => '0', 'name' => '', 'telefon' => '030 5550140']);
+check($r->status === 422 && str_contains($r->body, 'Namen für den Bereich') && str_contains($r->body, 'Neuer Bereich'), 'Fehler beim Bereich bleibt im Formular');
+$s = $b->get('/verwaltung/patienten?art=fest&neu=1&name=Praxis+Neu&fax=030+4445556')->body;
+check(str_contains($s, 'value="Praxis Neu"') && str_contains($s, 'value="030 4445556"'), 'neuer Eintrag aus einem Fax vorbelegt');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'bereich-loeschen', 'art' => 'fest', 'rid' => (string)$aph, 'bid' => (string)$wb]);
+check($r->status === 303 && count(Verzeichnis::eintrag($aph)['bereiche']) === 1, 'Bereich über die Seite gelöscht');
+Verzeichnis::entfernen($aph);
+check(Verzeichnis::festWege('kirchberg') === [], 'Eintrag samt Bereichen entfernt');
 echo "patienten ok\n";

@@ -126,6 +126,14 @@ final class Wissen {
             foreach (['art', 'kurz', 'absender'] as $f) if ($g[$f] !== '') $felder[$f] = $g[$f];
             $woher[] = 'bekannter Absender';
         }
+        // Absender eines Faxes steht im Verzeichnis der Praxis (feste Nummern): Name und Benennung von dort, z. B. „APH Kirchberg WB Zwiesel“
+        // (Kurzname der Einrichtung + Kurzname des Bereichs; Wunsch des Nutzers 19.12.2026). Geht vor Gelerntem und KI, hinter Regel und eArztbrief.
+        $c = $d['quelle'] === 'fax' ? Faxen::zurFaxnummer((string)$d['herkunft']) : null;
+        if ($c && !empty($c['zentral'])) {
+            $felder['absender'] = mb_substr((string)$c['name'], 0, 120);
+            if ((string)$c['benennung'] !== '') $felder['kurz'] = mb_substr((string)$c['benennung'], 0, 60);
+            $woher[] = 'Verzeichnis der Praxis';
+        }
         $r = self::regelFuer($d);
         if ($r) {
             foreach (['art', 'kurz', 'absender'] as $f) if (($r[$f] ?? '') !== '') $felder[$f] = $r[$f];

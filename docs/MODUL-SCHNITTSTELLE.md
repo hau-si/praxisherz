@@ -563,6 +563,22 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
 - **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 
+### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.403)
+
+Feste Einträge (Praxen, Pflegeheime, Labore …) haben Name, Kurzname, Gruppe, Symbol und Wege: Telefon, Fax, E-Mail, KIM-Adresse. Dazu
+beliebig viele **Bereiche** (Wohnbereich, Station, Stockwerk) mit eigenem Namen, Kurznamen, Symbol, Wegen und Bemerkung.
+
+- **Lesen:** `$k = PraxisherzPatienten::verzeichnis()`, dann `$k::festWege($suche)` – flache Liste aller Wege, je Zeile `rid`, `bid`,
+  `pos` (0 = die Einrichtung selbst, sonst Bereich), `name`, `kurz`, `symbol`, `gruppe`, `bereich`, `bereich_kurz`, `bereich_symbol`,
+  `telefon`, `fax`, `email`, `kim`, `notiz` und `benennung` (Kurzname der Einrichtung, sonst ihr Name, dahinter Kurzname des Bereichs,
+  sonst sein Name – z. B. „APH Kirchberg WB Zwiesel“). `$k::festZurNummer($nummer, 'fax'|'telefon')` liefert den Weg zu einer Nummer.
+  Vor dem Aufruf `method_exists($k, 'festWege')` prüfen (ältere Basis). Symbole: Namen aus `Verzeichnis::SYMBOLE` (Symboltabelle der
+  Basis) oder ein Zeichen aus `Verzeichnis::ZIFFERN` (UG, EG, 1–9; als kleine runde Marke zeigen, es gibt kein Bild dazu).
+- **Melden (nur zum Anlegen):** `PraxisherzPatienten::melden(['fest' => ['name' => …, 'kurz' => …, 'symbol' => …, 'gruppe' => …,
+  'notiz' => …, 'telefon' => …, 'fax' => …, 'email' => …, 'kim' => …]])`. Die Basis legt den Eintrag an, wenn sie die Faxnummer (sonst
+  die Telefonnummer) noch nicht kennt; kennt sie sie, ergänzt sie höchstens eine fehlende Telefonnummer. Geändert und gelöscht wird nur
+  auf der Seite der Basis. Gedacht für den einmaligen Umzug eigener Telefonbücher (Dokumente: Fax-Telefonbuch).
+
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
 Die Zugänge zu KI-Diensten liegen nur in der Basis (Einrichtung → Verbindungen → KI-Anbieter). Ein Modul mit der Verbindung `ki` bekommt in

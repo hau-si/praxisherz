@@ -44,6 +44,9 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-haken { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
 .dk-haken input { width: auto; margin: 0; }
 .dk-klein { margin: 0; font-size: 13px; color: #5c6e69; }
+.dk-buchzeile { display: flex; gap: 12px; margin: 0 0 6px; font-size: 14px; }
+.dk-buchzeile span { flex: 0 0 96px; color: #5c6e69; }
+.dk-knopfzeile { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .dk-kasten { margin: 0; }
 .dk-dringend { border: 1px solid #f3c9c3; background: #fbeeea; color: #7f1d1d; border-radius: 12px; padding: 12px 14px; }
 .dk-dringend strong { display: flex; align-items: center; gap: 6px; font-size: 15px; }

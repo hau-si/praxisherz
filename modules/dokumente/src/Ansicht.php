@@ -453,8 +453,13 @@ final class Ansicht {
             if ($tel !== '' && isset($k->menue()['apps']['/telefon/'])) {
                 $o .= '<a class="button secondary mit-icon" href="/telefon/?waehlen=' . rawurlencode(Faxen::anzeige($tel)) . '" title="Öffnet das Telefon mit der Telefonnummer von ' . dk_h((string)$kontakt['name']) . ' (' . dk_h(Faxen::anzeige($tel)) . ')">' . self::ico('anruf') . 'Absender anrufen</a>';
             } elseif ($tel === '' && $k->recht('fax')) {
+                $zentral = Faxen::zentralWege() !== null;
                 $ziel = $kontakt ? ['bereich' => 'buch', 'k' => (int)$kontakt['id']] : ['bereich' => 'buch', 'neu' => 1, 'nummer' => $faxnr, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80)];
-                $o .= '<a class="button secondary mit-icon" href="' . dk_h(dk_basis() . '/ausgang?' . http_build_query($ziel)) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Telefonbuch eine Telefonnummer eintragen.">'
+                $adresse = dk_basis() . '/ausgang?' . http_build_query($ziel);
+                // Mit zentralem Verzeichnis wird die Telefonnummer dort eingetragen (beim Eintrag bzw. Bereich, sonst ein neuer Eintrag mit Name und Faxnummer).
+                if ($zentral && $kontakt && !empty($kontakt['zentral'])) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'id' => (int)$kontakt['rid']] + ((int)$kontakt['pos'] > 0 ? ['b' => (int)$kontakt['bid']] : []));
+                elseif ($zentral && !$kontakt) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'neu' => 1, 'name' => $ziel['name'], 'fax' => Faxen::anzeige(Faxen::nummer($faxnr))]);
+                $o .= '<a class="button secondary mit-icon" href="' . dk_h($adresse) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Telefonbuch eine Telefonnummer eintragen.">'
                     . self::ico('anruf') . 'Telefonnummer hinterlegen</a>';
             }
         }

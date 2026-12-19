@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.403
+
+- **Feste Nummern mit Bereichen, Fax, E-Mail und KIM** (Wünsche des Nutzers 19.12.2026; Wahl: Entwurf C – jeder Bereich ein eigener kleiner
+  Eintrag): Unter Praxis → Patienten → Feste Nummern hat ein Eintrag jetzt Name, **Kurzname** (für die Benennung von Dokumenten, z. B.
+  „APH Kirchberg“), Gruppe, **Symbol** und die Felder Telefon, Fax, E-Mail und KIM-Adresse. Mit dem „+“ am Eintrag kommen **Bereiche** dazu
+  (Wohnbereich, Station, Stockwerk), jeder mit eigenem Namen, Kurznamen (z. B. „WB Zwiesel“), Nummern, Adressen, Bemerkung und Symbol; für
+  Stockwerke gibt es die Zeichen UG, EG, 1 bis 9. Die Bereiche stehen in der Liste eingerückt unter der Einrichtung. Neue Symbole:
+  Pflegedienst, Sanitätshaus, Physiotherapie.
+- Vorhandene feste Nummern werden von selbst umgestellt: die erste Telefon- und die erste Faxnummer gehören zur Einrichtung, weitere werden
+  Bereiche mit der bisherigen Bezeichnung als Namen. Der Anrufername im Telefon findet weiter alle Nummern.
+- **Das Fax-Telefonbuch des Moduls Dokumente zieht hierher um** (Dokumente ab beta.44): Module melden feste Einträge über den Meldeweg des
+  Verzeichnisses (`fest`), die Basis legt nur an, was sie über die Fax- oder Telefonnummer noch nicht kennt.
+- Nach einem Update stellt die Basis die Datei des Verzeichnisses beim nächsten Seitenaufruf von selbst um (vorher erst beim Öffnen von
+  Praxis → Patienten; Module sahen bis dahin kein Verzeichnis).
+- Die KIM-Adresse wird nur gespeichert; ein Versand per KIM ist noch nicht gebaut. Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.402
 
 - **Aufbewahrung der Sicherungen erklärt, mit Zeitstrahl** (Wunsch des Nutzers 20.12.2026): Unter Verwaltung → Sicherung → Aufbewahrung je Feld (Tägliche,
