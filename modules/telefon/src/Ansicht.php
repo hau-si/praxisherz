@@ -1012,7 +1012,7 @@ class Ansicht {
         $o .= '<p class="muted">Ein Klick auf ein Telefon meldet es sofort an oder ab. Das gilt bis zum nächsten Neustart der Telefonanlage; danach klingeln wieder die Standard-Telefone.</p>';
         if (!($d['bestaetigt'] ?? false)) $o .= '<p>' . self::tag('warn', 'Steuerung startet …') . ' <span class="muted">Die Anlage hat die Rufgruppen noch nicht bestätigt. Bitte in einer Minute neu laden.</span></p>';
         $o .= '<div class="tf-gruppen">';
-        foreach (['normal' => ['Normal', 'Taste 1: Patienten und alle anderen Anrufer'], 'specialist' => ['ROT', 'Taste 9: Krankenhäuser, Notärzte, Rettungsdienst, Kollegen']] as $g => [$titel, $hilfe]) {
+        foreach (['normal' => ['Normal', 'Taste 1: Patienten und alle anderen Anrufer'], 'specialist' => ['ROT', 'Taste 9: Krankenhäuser, Notärzte, Rettungsdienst, Kollegen – mit Vorrang, klingelt auch während eines Gesprächs']] as $g => [$titel, $hilfe]) {
             $an = count(array_filter($d['telefone'], fn($t) => $t[$g]['jetzt']));
             $o .= '<section class="card tf-gruppe' . ($g === 'specialist' ? ' tf-rot' : '') . '"><h2>' . $h($titel) . ' ' . self::tag($an ? 'ok' : 'err', $an === 1 ? '1 klingelt' : "$an klingeln")
                 . '</h2><p class="muted">' . $h($hilfe) . '</p><div class="tf-chips">';

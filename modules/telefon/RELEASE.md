@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.140
+
+- **Kürzere Ansagen im einfachen Ablauf** (Wunsch des Nutzers 19.12.2026): Menü „Rezept oder Überweisung: die 1. Termin: die 2. Persönlich sprechen: die 3.
+  Fachpersonal und Rettungsdienst: die 9.“, Hinweis auf die Aufnahme, Fragen und Abschluss in je einem kurzen Satz (`kzf_einfach.TEXTE` = `Einfach::TEXTE`).
+  Begrüßung und Notfallsatz von Kienzlefon werden mit dem einfachen Ablauf gekürzt („Praxis …, guten Tag.“, „Im Notfall wählen Sie eins eins zwei.“) – nur, wenn dort
+  noch die unveränderte Vorgabe steht (`anlage.ANSAGEN_KURZ`, `ansagen_kuerzen` in `kienzlefon_toml`); eigene Texte bleiben. Nach dem Update erzeugt das Modul die
+  geänderten Ansagen von selbst neu. Ablauf, Tasten und die Ansage „geschlossen“ unverändert. Nicht mit echtem Anruf, echter Sprachausgabe oder auf der VM geprüft.
+- **Taste 9 klingelt auch an besetzten Telefonen** (Wunsch des Nutzers 19.12.2026): Die Vorrang-Warteschlange (Rufgruppe „ROT“, Telefone wählbar auf der Seite
+  Rufgruppen) klopft jetzt an, wenn ein Telefon gerade im Gespräch ist (`anlage.rot_anklopfen`: `ringinuse=yes` nur in `[kienzlefon-sonder]` der Datei
+  `queues-kienzlefon.conf`; „Normal“ klopft weiter nicht an). Am Telefon selbst muss „Anklopfen“ eingeschaltet sein. Mit echtem Asterisk geprüft
+  (Mitglieder ohne „ringinuse disabled“), **nicht mit echten Telefonen im Gespräch** und nicht auf der VM.
+
 ## 0.1.0-beta.139
 
 - **Klingelton je Rufgruppe** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Einrichtung der Telefone je ein Klingelton für Anrufe aus der
