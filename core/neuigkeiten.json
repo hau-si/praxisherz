@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.381",
+    "punkte": [
+      {
+        "titel": "Telefon: Anliegen auf einen Blick",
+        "text": "Links lesen Sie Zusammenfassung und Verlauf, rechts antworten Sie: SMS mit einem Klick, Zurückrufen, in die Akte schreiben oder erledigen. Der Patient steht nur noch oben, jede Art hat ein eigenes Symbol. Warteschlange und Telefone finden Sie unter „Anrufe“.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.380",
     "punkte": [
       {

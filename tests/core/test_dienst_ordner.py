@@ -21,6 +21,8 @@ class Dienstordner(unittest.TestCase):
             if 'PraxisherzPatienten::melden' not in quellen:
                 continue
             for f, pfade in strenge_dienste(d.name):
+                if d.name == 'telefon' and 'php' not in f.read_text(encoding='utf-8'):
+                    continue   # Anlage, Fax, Whisper usw. führen nie PHP des Moduls aus; nur der KI-Dienst (haken.php) – so wenig Zugriff wie möglich
                 with self.subTest(dienst=f.name):
                     self.assertIn('-/var/spool/praxisherz/patienten', pfade.split(), f'{f.name}: Meldeordner des Patientenverzeichnisses fehlt in ReadWritePaths')
 

@@ -298,7 +298,7 @@ unlink("$dir/daten/kienzlefon/auftrag.json");
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]]));
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
-check(str_contains($o, 'Antwort per SMS') && str_contains($o, 'bitte rufen Sie uns wegen Ihres Terminwunsches zurück'), 'SMS-Formular mit Vorlage');
+check(!str_contains($o, 'SMS an den Patienten') && !str_contains($o, 'vorgang-sms'), 'Festnetznummer: keine SMS angeboten');
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-sms', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001', 'an' => '0170 1234567', 'text' => 'Bitte rufen Sie uns zurück.', 'erledigt' => '1']);
 check(str_contains($o, 'SMS wird verschickt') && str_contains($o, 'als erledigt markiert') && count(glob("$dir/nachrichten/*.json") ?: []) === 1, 'SMS beauftragt und erledigt');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge?bereich=erledigt', 'vorgaenge'), 'SMS wird verschickt …'), 'Stand an der Karte');
@@ -356,12 +356,13 @@ check(is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Papie
 aufruf($dir, '/telefon/vorgaenge?bereich=papierkorb', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-loeschen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_111500_000004']);
 clearstatcache();
 check(!is_dir("$dir/daten/kienzlefon/spool/ready/20261126_111500_000004"), 'Endgültig gelöscht samt Aufnahmen');
-// Startseite Entwurf B: Live-Spalte rechts, kein Knopf „Anrufe“, Statistik als eigener Knopf, nächste Schritte als Reiter
+// Startseite seit 19.12.2026: Anliegen breit, darüber die schmale Live-Leiste; Warteschlange und Telefone stehen auf der Seite „Anrufe“ (Knopf im Kopf)
 $o = aufruf($dir, '/telefon/', 'vorgaenge,anrufe,waehlen,statistik');
-check(str_contains($o, 'class="tf-arbeit tf-drei"') && str_contains($o, '<aside class="tf-seite"') && str_contains($o, 'data-quelle="/telefon/anrufe/stand?ziel=start"') && str_contains($o, 'Mein Telefon auswählen')
-    && str_contains($o, 'id="tf-leiste-stand"'), 'Startseite mit Live-Spalte');
-check(!str_contains($o, '/telefon/anrufe"><svg') && str_contains($o, '/telefon/statistik"><svg'), 'Kopf: Statistik statt Anrufe');
-check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'id="tf-anrufe-live"'), 'Live-Teil nur mit Recht „anrufe“');
+check(str_contains($o, 'class="tf-arbeit tf-zwei"') && str_contains($o, 'class="tf-leiste-live"') && !str_contains($o, '<aside class="tf-seite"') && !str_contains($o, 'id="tf-anrufe-live"') && str_contains($o, 'Mein Telefon auswählen')
+    && str_contains($o, 'id="tf-leiste-stand"') && !str_contains($o, 'data-tf-tabs') && !str_contains(aufruf($dir, '/telefon/', 'vorgaenge,anrufe,patienten'), 'id="tf-suche"'), 'Startseite mit Live-Leiste, ohne Suchfeld im Kopf');
+check(str_contains($o, '/telefon/anrufe"><svg') && !str_contains($o, '/telefon/statistik"><svg'), 'Kopf: Anrufe statt Statistik (höchstens fünf Knöpfe)');
+check(str_contains(aufruf($dir, '/telefon/statistik', 'vorgaenge,anrufe,statistik'), '/telefon/statistik"') && str_contains(aufruf($dir, '/telefon/anrufe', 'vorgaenge,anrufe,statistik'), '/telefon/statistik"'), 'Statistik bleibt über „Anrufe“ erreichbar');
+check(str_contains(aufruf($dir, '/telefon/anrufe', 'vorgaenge,anrufe'), 'id="tf-anrufe-live"'), 'Live-Teil auf der Seite „Anrufe“');
 check(str_contains(aufruf($dir, '/telefon/anrufe/stand?ziel=start', 'anrufe'), 'keine Verbindung'), 'Live-Teil für die Startseite');
 // Warteschlange an/ab im Browser: nur mit eigenem Recht, nur mit eigenem Telefon
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge,anrufe', 'benutzer', ['aktion' => 'warteschlange', 'praxisherz-csrf' => $csrf, 'an' => '0']), 'Dafür fehlt das Recht'), 'Warteschlange an/ab nur mit Recht');
@@ -451,7 +452,7 @@ $arzt = ['PRAXISHERZ_BENUTZER' => 'drbeispiel'] + $personen;
 $id = '20261126_091400_000001';
 $o = aufruf($dir, '/telefon/', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check($rc === 0 && str_contains($o, 'Rücksprache mit Arzt') && str_contains($o, '<option value="drbeispiel" selected>Dr. med. Erika Beispiel</option>') && preg_match('#<select name="an" required>(.*?)</select>#s', $o, $rsWahl) && !str_contains($rsWahl[1], 'value="mfa2"'), 'Rücksprache: nur Ärzte zur Wahl');
-check(str_contains($o, 'class="tf-patient mit-karte"') && str_contains($o, 'tf-knoepfe-haupt') && str_contains($o, 'tf-knoepfe-rund') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
+check(str_contains($o, 'class="tf-patient mit-karte"') && str_contains($o, 'tf-zw-wege') && str_contains($o, 'tf-knoepfe-rund') && str_contains($o, 'class="tf-art tf-art-') && !str_contains($o, '<h2 class="tf-name">Max Mustermann') && !str_contains($o, 'tf-anrufer') && str_contains($o, 'Max Mustermann') && str_contains($o, 'data-pk-nummer="4711"') && str_contains($o, 'pk-marke pk-akte neutral buch') && !str_contains($o, 'Maria Mustermann') && str_contains($o, 'Telefonnummer, Name'), 'Patient über Nummer und Name eindeutig');
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', [], 0, $personen), 'class="tf-patient"'), 'Patientenkasten nur mit Recht patienten');
 $o = aufruf($dir, '/telefon/', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-ruecksprache', 'praxisherz-csrf' => $csrf, 'id' => $id, 'an' => 'mfa2', 'frage' => 'x'], 0, $personen);
 check(str_contains($o, 'Bitte auswählen, an wen'), 'Rücksprache nur an Ärzte');

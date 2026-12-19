@@ -612,6 +612,11 @@ try {
         }
         // von Hand gewählter Patient (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“)
         $gewaehlt = $auswahl !== null && !isset($auswahl['fehler']) && ($darfPatienten || $darfVorgaenge) ? Vorgaenge::gewaehlt($k, $auswahl) : null;
+        // Handynummer aus dem Anliegen ins Patientenverzeichnis, wenn sie dort fehlt oder anders ist (gewählter oder sicher zugeordneter Patient)
+        if ($darfVorgaenge && $auswahl !== null && !isset($auswahl['fehler']) && ($auswahl['ort'] ?? '') === 'offen') {
+            $zu = $gewaehlt ?? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null);
+            try { if (Verzeichnis::handyUebernehmen($auswahl, $zu)) $meldung ??= 'Die Handynummer aus dem Anliegen wurde ins Patientenverzeichnis übernommen.'; } catch (Throwable) {}
+        }
         // Akteneintrag ohne Aufruf aus der Akte: nur mit Einstellung, Anmeldung der Basis und eindeutigem (oder gewähltem) Patienten im Telefonbuch
         $ohneAkte = $akte === null && $darfVorgaenge && ($patienten || $gewaehlt !== null) && $auswahl !== null && (Akte::gdt($k) || Akte::ohneAkteAn() && method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null)
             ? Akte::ohneAkteTreffer($auswahl, (array)$patienten, $gewaehlt) : null;

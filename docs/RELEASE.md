@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.381
+
+- Telefon beta.133: Anliegen neu aufgebaut (links lesen, rechts antworten), SMS nur mit Handynummer, Handynummer ins Patientenverzeichnis, Symbol je Art,
+  Startseite breiter. In der Basis: Vorschau-Daten des Telefons mit nachgestelltem SMS-Ausgang, Eintrag unter „Neu in Praxisherz“, Hinweise für neue
+  Sitzungen. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.380
 
 - Fragebogen beta.80 belegt Handynummer und E-Mail beim Schicken aus dem Patientenverzeichnis vor (Wunsch des Nutzers 19.12.2026); in der Basis nur

@@ -102,6 +102,7 @@ document.addEventListener('click', (e) => {
     if (w) { e.preventDefault(); waehlen(w.dataset.nummer); return; }
     const s = e.target.closest('.tf-suchen');
     if (s && box) { const f = box.querySelector('input'); f.value = s.dataset.suche; f.focus(); f.dispatchEvent(new Event('input')); }
+    else if (s) location.href = '/verwaltung/patienten?q=' + encodeURIComponent(s.dataset.suche || '');   // Startseite ohne Suchfeld oben: Patientenverzeichnis der Basis
   });
   if (box) {
     const feld = box.querySelector('input');

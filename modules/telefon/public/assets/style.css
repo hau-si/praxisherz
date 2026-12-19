@@ -392,3 +392,69 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 .tf-knoepfe-rund { flex-wrap: nowrap; flex: none; }
 .tf-knoepfe-haupt { justify-content: flex-start; align-items: center; margin: 10px 0 12px; }
+/* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */
+.tf-arbeit.tf-zwei { grid-template-columns: 340px minmax(0, 1fr); }
+.tf-leiste-live .tf-ws { margin: 0; }
+.tf-leiste-live .tf-waehlfeld { display: flex; gap: 6px; }
+.tf-leiste-live .tf-waehlfeld input { min-width: 0; margin: 0; }
+.tf-leiste-live .tf-waehlfeld button { flex: none; padding: 0 12px; margin: 0; }
+.tf-leiste-live .tf-waehlfeld button svg { width: 18px; height: 18px; }
+.tf-leiste-live #tf-leiste-stand { margin: 0; font-size: 13px; }
+.tf-leiste-mein { font-size: 13px; }
+/* Symbol je Art des Anliegens (Liste links und Kopf des Anliegens) */
+.tf-art { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: #eef4f1; color: #5c6e69; }
+.tf-art svg { width: 18px; height: 18px; }
+.tf-art-rz { background: #e5f3ed; color: #12695d; }
+.tf-art-ue { background: #e6eefb; color: #1f4f82; }
+.tf-art-tm { background: #fff8e6; color: #886100; }
+.tf-art-rr { background: #fbeeea; color: #993d2b; }
+.vg-zeile .vg-zeile-kopf { align-items: center; gap: 10px; }
+.vg-zeile .tf-zeile-text { flex: 1; min-width: 0; }
+.tf-zeile-wer { color: #12695d; font-weight: 600; }
+.tf-anl-kopf { display: flex; gap: 12px; align-items: center; min-width: 0; }
+.tf-anl-kopf .tf-art { width: 44px; height: 44px; border-radius: 12px; }
+.tf-anl-kopf .tf-art svg { width: 24px; height: 24px; }
+.tf-anl-kopf .tf-name { margin: 0; }
+/* Entwurf B vom 19.12.2026: links lesen (Zusammenfassung, Verlauf), rechts antworten (SMS, Rückruf, Akte, Abschluss) */
+.tf-zw { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; margin-top: 12px; }
+.tf-zw.tf-zw-eins { grid-template-columns: minmax(0, 1fr); }
+.tf-zw-links { min-width: 0; }
+.tf-zw .tf-anl-zwei { grid-template-columns: minmax(0, 1fr); }
+.tf-zw .tf-anl-zwei > .tf-ki-box { order: -1; }
+.tf-zw-wege { display: grid; gap: 10px; min-width: 0; position: sticky; top: 12px; }
+.tf-weg { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0; }
+.tf-weg.tf-sms { background: #f3faf7; border-color: #bfe0d2; }
+.tf-weg h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 14px; }
+.tf-weg h3 svg { width: 16px; height: 16px; }
+.tf-weg .tf-form { max-width: none; margin: 0; gap: 6px; }
+.tf-weg textarea { width: 100%; box-sizing: border-box; margin: 0; font-size: 14px; }
+.tf-weg .tf-form > button { width: 100%; justify-content: center; margin: 0; }
+.tf-weg .vg-chips { margin: 0; }
+.tf-sms-an { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #5c6e69; }
+.tf-sms-an input { margin: 0; padding: 4px 8px; min-height: 0; height: 32px; font-size: 14px; }
+.tf-weg-knopf { margin: 0; display: flex; }
+.tf-weg-knopf > button { width: 100%; justify-content: center; margin: 0; }
+.tf-weg-knopf small { font-weight: 400; opacity: .85; margin-left: 6px; }
+.tf-weg-zeile { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.tf-weg-zeile > form { margin: 0; display: flex; flex: 1; }
+.tf-weg-zeile > form > button { width: 100%; justify-content: center; margin: 0; }
+.tf-weg-zeile .tf-wv { flex: 2; }
+.tf-weg-zeile .tf-wv .tf-wv-form { flex: 1; }
+.tf-weg-zeile .tf-wv .tf-wv-haupt { width: 100%; justify-content: center; }
+.tf-weg .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 6px; font-size: 13px; }
+.tf-weg.tf-ae { background: #fbfcfb; padding: 12px; }
+.tf-ae-ziel { margin: 0 0 6px; font-size: 13px; }
+.tf-zw-wege .tf-rs { margin: 0; }
+@media (max-width: 1250px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
+.vg-zeile .tf-zeile-text strong, .vg-zeile .tf-zeile-text small { display: block; }
+.tf-weg .tf-ae-wahl { margin: 0; font-size: 13px; }
+.tf-weg .tf-ae-wahl input { margin: 0; width: auto; }
+.tf-weg.tf-ae { display: block; }
+.tf-weg.tf-ae textarea { font-size: 12px; margin: 0 0 6px; }
+.tf-weg-knopf > button.primary small { color: #ffffff; }
+.tf-leiste-mein { position: relative; }
+.tf-leiste-mein > summary { cursor: pointer; }
+.tf-leiste-pop { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; width: 320px; max-width: 90vw; background: #ffffff; border: 1px solid #cad8d2; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
+.tf-sms-an input { flex: 1; width: auto; }
+.tf-weg .tf-sms-zahl { margin: 0; }
+.tf-weg .tf-form label.tf-sms-an { display: flex; align-items: center; gap: 8px; }

@@ -159,15 +159,15 @@ check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(
 $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
-check(str_contains($html, 'In die Akte schreiben') && str_contains($html, 'passt') && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<details class="how tf-sms" open>'), 'SMS-Knöpfe (aufgeklappt bei Handynummer): ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">'), 'SMS-Karte mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
 // Ein Klick für Eintrag und Erledigt (Wunsch des Nutzers 11.12.2026): Vorschau „Erledigt von …“, Haken vorbelegt
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'ich_name' => 'Anna Muster', 'waehlen' => false, 'akte' => ['patient' => $p], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'In die Akte schreiben und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
+check(str_contains($html, 'In die Akte und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
 // ohne Aufruf aus der Akte: nur eindeutiger Treffer im Telefonbuch, der zum Anliegen passt
 $tb = ['nummer' => '04711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1960-02-01', 'sicher' => true, 'gruende' => ['name' => true, 'geburt' => true]];
 check(Akte::ohneAkteTreffer($v, [$tb]) === $tb, 'eindeutiger Treffer');
@@ -177,8 +177,8 @@ check(Akte::ohneAkteTreffer($v, [['geburt' => '1960-02-02'] + $tb]) === null && 
 check(Akte::ohneAkteTreffer(['daten' => ['nachname' => 'Mustermann']] + $v, [$tb]) === null, 'Anliegen ohne Geburtsdatum und Treffer nicht über die Nummer: keiner');
 Ansicht::$csrf = 'tok';   // sonst öffnet die Karte keine Akte (setzt im Betrieb public/index.php)
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['ohne' => $tb], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt')
-    && str_contains($html, 'pk-marke pk-akte neutral buch') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen (Karte „Telefonbuch“, kein T2med-Herz)');
+check(str_contains($html, 'geht in die Akte von <strong>') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte und erledigt')
+    && !str_contains($html, 'patient-karte') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen: eine Zeile statt einer zweiten Patientenkarte, kein T2med-Herz');
 // Patient von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): mehrere Treffer ⇒ „Diesen wählen“ und Suchfeld im Telefonbuch
 $tb2 = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06', 'sicher' => false, 'gruende' => ['nummer' => true]];
 $c = ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false], 'verzeichnis' => true, 'darf_waehlen_patient' => true];

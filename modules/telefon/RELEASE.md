@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.133
+
+- **Anliegen neu aufgebaut (Wahl des Nutzers 19.12.2026: Entwurf B „links lesen, rechts antworten“):** Der Patient steht nur noch in der Patientenkarte oben; der Kopf des Anliegens zeigt Symbol und Art (Rezept, Überweisung, Termin, Rückruf, Anliegen), den Namen des Anrufers nur, solange oben kein Patient zugeordnet ist. Links stehen Zusammenfassung, Angaben, Aufnahmen und der Verlauf mit Kommentarfeld (immer offen), rechts die Wege zum Patienten: SMS (vorbelegt aus den Antworttexten, „Senden und erledigt“), „Zurückrufen“, „In die Akte“, „Erledigt“ und „Wieder vorlegen“, Rücksprache mit Arzt. Die Reiter unter dem Anliegen und die dritte Patientenkarte am Akteneintrag entfallen (dort steht nur noch eine Zeile, wohin der Eintrag geht). Das Geburtsdatum steht nicht doppelt.
+- **SMS nur mit Handynummer:** Hat das Anliegen keine Handynummer (Rückrufnummer oder Nummer des Anrufers), erscheint keine SMS-Karte; von Hand geht es weiter über die Seite „SMS“.
+- **Handynummer ins Patientenverzeichnis:** Fehlt die Handynummer aus dem Anliegen im Verzeichnis oder ist sie dort anders, meldet das Telefon sie der Basis (`Verzeichnis::handyUebernehmen`; nur bei von Hand gewähltem oder sicher zugeordnetem Patienten mit Patientennummer, je Anliegen einmal, Merkliste `kontakt-gemeldet.json` ohne Nummern). Eine E-Mail-Adresse kennt ein Telefon-Anliegen nicht, deshalb wird keine übernommen.
+- **Symbol je Art** in der Liste links und im Kopf des Anliegens (`Ansicht::ART_SYMBOL`); die Liste zeigt außerdem, wer schon etwas dazugeschrieben hat.
+- **Startseite breiter:** Die rechte Spalte (Warteschlange, Telefone) steht nur noch auf der Seite „Anrufe“ (Knopf wieder im Kopf; „Statistik“ erreichen Sie von dort). Über der Startseite bleibt eine schmale Leiste mit Zustand der Anlage, Warteschlange an/ab, „Mein Telefon“ und dem Wählfeld. Das Suchfeld „Name oder Nummer suchen“ im Seitenkopf der Startseite ist weg (das Suchfeld der Liste bleibt).
+- Vorschau: SMS-Ausgang nachgestellt, damit die SMS-Karte im Bild erscheint. Nur Tests und Vorschau; nicht mit echtem Anruf, SMS-Versand, T2med oder auf der VM.
+
 ## 0.1.0-beta.132
 
 - **Anliegen (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026):** Die Patientenkarte steht ohne grünen Kasten und ohne Überschrift über dem Anliegen, wie in Kasse und Sono (`section.tf-patient.mit-karte`). Knopfzeile nach Entwurf B: „Zurückrufen“, „Erledigt“ und „Wieder vorlegen“ in einer Zeile unter dem Kopf (`.tf-knoepfe-haupt`), Übernehmen, Dringend und Löschen rund oben rechts neben dem Namen (`.tf-knoepfe-rund`).

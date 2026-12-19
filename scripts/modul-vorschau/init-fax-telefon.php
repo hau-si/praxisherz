@@ -10,6 +10,10 @@ putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
 require $root . '/modules/telefon/src/bootstrap.php';
 use PraxisherzTelefon\{Anlage, Vorgaenge};
 Anlage::$data = "$ziel/telefon";
+// Nachrichten-Ausgang nachgestellt: damit zeigt das Anliegen die SMS-Karte (verschickt wird in der Vorschau nichts)
+if (!is_dir("$ziel/verbindungen")) mkdir("$ziel/verbindungen", 0755, true);
+if (!is_dir("$ziel/telefon-ausgang")) mkdir("$ziel/telefon-ausgang", 0755, true);
+if (!is_file("$ziel/verbindungen/telefon.json")) file_put_contents("$ziel/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$ziel/telefon-ausgang", 'sms' => true, 'mail' => false]]));
 $tk = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
 if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::laden();

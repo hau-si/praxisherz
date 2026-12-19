@@ -173,6 +173,36 @@ final class Verzeichnis {
         return self::passende([$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max);
     }
 
+    /**
+     * Handynummer aus einem Anliegen ins Patientenverzeichnis der Basis melden, wenn sie dort fehlt oder anders ist (Wunsch des Nutzers
+     * 19.12.2026). Nur für einen von Hand gewählten oder sicher zugeordneten Patienten (zwei Merkmale) mit Patientennummer; je Anliegen
+     * und Nummer nur einmal (Merkliste ohne Inhalte: Kennung → Prüfsumme). true = gemeldet. Die Basis trägt ein und vermerkt die Herkunft.
+     */
+    public static function handyUebernehmen(array $v, ?array $p): bool {
+        if ($p === null || !class_exists('PraxisherzPatienten')) return false;
+        $nummer = ltrim((string)($p['nummer'] ?? ''), '0');
+        $d = (array)($v['daten'] ?? []);
+        $w = static fn(string $f): string => is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
+        $handy = Vorgaenge::handynummer($w('telefon')) ?: Vorgaenge::handynummer($w('id'));
+        if ($nummer === '' || $handy === '' || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return false;
+        try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return false; }
+        if ($z === null || Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy) return false;
+        $datei = Anlage::$data . '/kontakt-gemeldet.json';
+        $marke = substr(hash('sha256', $nummer . '|' . $handy), 0, 16);
+        return (bool)Anlage::gesperrt('kontakt', function () use ($datei, $marke, $v, $z, $nummer, $handy): bool {
+            $liste = is_file($datei) ? json_decode((string)file_get_contents($datei), true) : [];
+            if (!is_array($liste)) $liste = [];
+            if (($liste[(string)$v['id']] ?? '') === $marke) return false;
+            $geb = (string)($z['geburt'] ?? '');
+            $ok = \PraxisherzPatienten::melden(['patient' => ['nummer' => $nummer, 'vorname' => (string)($z['vorname'] ?? ''), 'nachname' => (string)($z['nachname'] ?? ''),
+                'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : ''], 'handy' => $handy, 'wer' => 'Modul Telefon (Anliegen)']);
+            if (!$ok) return false;
+            $liste[(string)$v['id']] = $marke;
+            Anlage::atomar($datei, (string)json_encode(array_slice($liste, -300, null, true)));
+            return true;
+        });
+    }
+
     public static function name(array $p): string {
         return trim($p['nachname'] . ($p['vorname'] !== '' ? ', ' . $p['vorname'] : ''), ', ') ?: 'Patient';
     }

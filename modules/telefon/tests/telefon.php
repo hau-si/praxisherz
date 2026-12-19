@@ -198,7 +198,8 @@ check($neueste !== null && $neueste['stand']['mal'] === 3 && Vorgaenge::stand($n
 check(count(Vorgaenge::fehlerZusammenfassen(Vorgaenge::liste($k, 'neu'))) === count($l) && Vorgaenge::stand($neueste['id'])['mal'] === 3, 'Zweiter Lauf ändert nichts');
 $html = $alle($l, 'neu', $k->csrf(), ['bereit' => true]);
 check(str_contains($html, 'Meldung der Telefonanlage') && str_contains($html, 'Modell fehlt') && str_contains($html, 'WORKER_FATAL · worker') && str_contains($html, '3-mal gemeldet')
-    && str_contains($html, 'Bitte zurückrufen') && substr_count($html, 'vorgang-sms') === 2, 'Ursache und Häufigkeit auf der Karte, SMS nur beim Anruf');
+    && str_contains($html, 'Bitte zurückrufen') && substr_count($html, 'vorgang-sms') === count(array_filter($l, fn($v) => $v['typ'] !== 'kienzlefon_error' && !isset($v['fehler'])
+        && (Vorgaenge::handynummer((string)($v['daten']['telefon'] ?? '')) ?: Vorgaenge::handynummer((string)($v['daten']['id'] ?? ''))) !== '')), 'Ursache und Häufigkeit auf der Karte, SMS nur beim Anruf mit Handynummer');
 foreach ($l as $v) if ($v['typ'] === 'kienzlefon_error') { Vorgaenge::loeschen($v['id']); }
 foreach (Vorgaenge::liste($k, 'papierkorb') as $v) if ($v['typ'] === 'kienzlefon_error') Vorgaenge::loeschen($v['id']);
 // SMS an Anrufer: Handynummer erkennen, Vorlage ohne Gesundheitsangaben, Auftrag im Nachrichten-Ausgang (nachgestellt).
@@ -220,7 +221,7 @@ wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SM
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
 $html = $alle($v, 'neu', $k->csrf(), $sms);
-check(str_contains($html, 'SMS verschickt') && str_contains($html, 'value="+4930123456"') === false && str_contains($html, 'name="aktion" value="vorgang-sms"'), 'SMS-Formular und Stand');
+check(str_contains($html, 'SMS verschickt') && str_contains($html, 'value="+4930123456"') === false, 'Stand der SMS sichtbar, bei Festnetz kein SMS-Formular');
 check(!str_contains($alle($v, 'neu', $k->csrf(), ['bereit' => false]), 'vorgang-sms'), 'ohne SMS-Zugang kein Formular');
 // Rufgruppen-Seite (Entwurf C) mit erfundenem Stand.
 $rg = ['bereit' => true, 'bestaetigt' => true, 'stand' => str_repeat('a', 64), 'revision' => 'r1:e:3', 'telefone' => [

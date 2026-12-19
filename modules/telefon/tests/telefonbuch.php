@@ -42,4 +42,17 @@ $agi = static fn(string $nr): string => trim((string)shell_exec('PRAXISHERZ_PATI
 check($agi('0301234590') === 'Apotheke am Markt' && $agi('1234567') === 'Mustermann, Max' && $agi('0309999999') === 'None', 'Anrufername aus dem Verzeichnis der Basis (auch ohne Vorwahl)');
 Verzeichnis::einstellungenSpeichern(['anrufername' => '', 'anrufakte' => '1']);
 check($agi('0301234590') === 'None', 'Anrufername ausgeschaltet');
+// Handynummer aus einem Anliegen ins Verzeichnis melden (Wunsch des Nutzers 19.12.2026): nur wenn sie fehlt oder anders ist, je Anliegen einmal
+$hDir = "$dir/handy"; mkdir("$hDir/spool", 0770, true);
+$hRid = zentral("$hDir/patienten", fn($v) => $v::speichern(0, ['nummer' => '4811', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985'], 'patient', 'Test'));
+PraxisherzPatienten::$meldungen = "$hDir/spool";
+$hV = ['id' => '20261219_084500_000001', 'daten' => ['telefon' => '0170 1234567', 'id' => '+4930123456']];
+$hP = ['nummer' => '4811', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1985-05-12'];
+check(Verzeichnis::handyUebernehmen($hV, null) === false && Verzeichnis::handyUebernehmen(['daten' => ['telefon' => '030 1234567']] + $hV, $hP) === false && !glob("$hDir/spool/*.json"), 'ohne Patienten oder mit Festnetznummer nichts gemeldet');
+check(Verzeichnis::handyUebernehmen($hV, $hP) === true && count($hM = glob("$hDir/spool/*.json") ?: []) === 1, 'neue Handynummer gemeldet');
+$hJ = json_decode((string)file_get_contents($hM[0]), true);
+check(($hJ['handy'] ?? '') === '+491701234567' && ($hJ['patient']['nummer'] ?? '') === '4811' && !isset($hJ['anlegen']) && !isset($hJ['email']), 'Meldung: nur die Handynummer zum bekannten Patienten');
+check(Verzeichnis::handyUebernehmen($hV, $hP) === false && count(glob("$hDir/spool/*.json") ?: []) === 1 && !str_contains((string)file_get_contents("$dir/daten/kontakt-gemeldet.json"), '1701234567'), 'je Anliegen nur einmal, Merkliste ohne Nummer');
+zentral("$hDir/patienten", fn($v) => $v::speichern($hRid, ['nummer' => '4811', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'handy' => '0170 1234567'], 'patient', 'Test'));
+check(Verzeichnis::handyUebernehmen(['id' => '20261219_090000_000002'] + $hV, $hP) === false, 'gleiche Nummer im Verzeichnis: nichts zu melden');
 echo "telefonbuch.php: alles in Ordnung\n";

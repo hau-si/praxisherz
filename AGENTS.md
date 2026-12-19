@@ -38,9 +38,16 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.380 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.43, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.96, Telefon 0.1.0-beta.132, QM (`qm`) 0.1.0-beta.25, Aufgaben (`tasks`) 0.1.0-beta.42, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.381 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.43, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.96, Telefon 0.1.0-beta.133, QM (`qm`) 0.1.0-beta.25, Aufgaben (`tasks`) 0.1.0-beta.42, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Telefon-Anliegen „links lesen, rechts antworten“ (Telefon beta.133, Basis beta.381; Wahl des Nutzers 19.12.2026: zweite Runde, Entwurf B; Symbol der Art im Anliegen, nicht in der Patientenkarte)
+
+- `Ansicht::anliegen` = Patientenkarte (`patientKasten`) + `section.tf-vorgang` mit Kopf (`.tf-anl-kopf`: `artSymbol`, Art als `h2.tf-name`, Name des Anrufers `.tf-anrufer` nur ohne Karte; runde Knöpfe `.tf-knoepfe-rund`) und `div.tf-zw` (**nicht `tf-b` – so heißen die Balken der Statistik**): links `.tf-zw-links` = `inhaltB` + Verlauf (immer offen), rechts `aside.tf-zw-wege` = SMS-Karte `section.tf-weg.tf-sms` (nur mit Handynummer, sonst gar nicht), „Zurückrufen“ (`.tf-weg-knopf`), Akteneintrag `section.tf-weg.tf-ae` (Zeile `.tf-ae-ziel` statt einer zweiten Patientenkarte), `.tf-weg-zeile` (Erledigt, Wiedervorlage), `details.tf-rs`. Keine Reiter (`data-tf-tabs`) mehr.
+- Startseite `div.tf-arbeit.tf-zwei` mit `Ansicht::liveLeiste` (Zustand, Warteschlange an/ab, „Mein Telefon“ als Aufklappfeld `.tf-leiste-pop`, Wählfeld); Warteschlange und Telefone nur auf `/telefon/anrufe` (Knopf „Anrufe“ im Kopf, dafür „Statistik“ nur von dort – höchstens fünf Knöpfe). Kein Suchfeld im Kopf der Startseite (`.tf-suchen` führt dort ins Patientenverzeichnis der Basis).
+- `Verzeichnis::handyUebernehmen($v, $p)` (im Router beim Anzeigen eines offenen Anliegens): meldet eine fehlende oder andere Handynummer über `PraxisherzPatienten::melden`; nur gewählter oder sicher zugeordneter Patient, je Anliegen einmal. Anliegen kennen keine E-Mail-Adresse.
+- Nur Tests und Vorschau (Vorschau mit nachgestelltem SMS-Ausgang), nicht auf der VM.
 
 ### Durchsicht der Gestaltung: Patient nur oben, ein Raster, „+“ im Spaltenkopf (Basis beta.379, Fragebogen beta.79, Telefon beta.132, Sono beta.43, Kasse beta.144, Signatur beta.96, Dokumente beta.42; Wahl des Nutzers 19.12.2026: 1B, 6A, 7B)
 
