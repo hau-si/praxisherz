@@ -95,7 +95,7 @@ final class Ansicht {
         if (self::$r['mitteilungen']) {
             $o .= '<details class="card hp-neu" id="neu"' . ($neuOffen ? ' open' : '') . '><summary><h2>Neue Mitteilung</h2></summary>' . self::formular(null) . '</details>';
         }
-        $o .= '<section class="card"><h2>Jetzt auf der Homepage</h2>';
+        $o .= '<section class="card"><div class="hp-kartenkopf"><h2>Jetzt auf der Homepage</h2>' . (self::$r['mitteilungen'] ? '<a class="ib haupt" data-neu href="' . self::h(self::u('/', ['neu' => 1])) . '#neu" title="Neue Mitteilung" aria-label="Neue Mitteilung">' . \PraxisherzModul::symbol('plus') . '</a>' : '') . '</div>';
         if (!$jetzt) $o .= '<p class="leerstand">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
         foreach ($jetzt as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section><section class="card"><h2>Geplant und ausgeschaltet</h2>';

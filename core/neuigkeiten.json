@@ -3,6 +3,12 @@
     "version": "0.22.0-beta.383",
     "punkte": [
       {
+        "titel": "Terminzettel: einfacher einzurichten",
+        "text": "Oben sehen Sie in drei Schritten, was zur Einrichtung noch fehlt. Ist alles eingerichtet, klappt der Bereich zu. Kalender-QR, Absage und Urlaube schalten Sie direkt am Baustein ein und aus; die Schriftgröße heißt jetzt Klein, Mittel, Groß, Sehr groß.",
+        "link": "/terminzettel/",
+        "modul": "terminzettel"
+      },
+      {
         "titel": "Kleinigkeiten angeglichen",
         "text": "Die Knopfleiste sitzt in QM und Homepage auf derselben Höhe wie überall. In Aufgaben ist „Neue Aufgabe“ jetzt das runde grüne „+“ oben rechts. QM beginnt mit „Meine Lesemappe“.",
         "link": "",

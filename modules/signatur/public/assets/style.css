@@ -159,9 +159,9 @@ button.ed-mini.breit { padding: 0 9px; }
 .us-dokwerkzeug { display: grid; gap: 8px; margin-bottom: 8px; }
 .us-dokwerkzeug input[type=search] { width: 100%; }
 .us-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.us-chip { border: 1px solid #dce5e2; background: #ffffff; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: inherit; }
+.us-chip { border: 1px solid #eef4f1; background: #eef4f1; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: #315f53; min-height: 0; }
 .us-chip.an { background: var(--teal, #12695d); border-color: var(--teal, #12695d); color: #ffffff; }
-.us-zuletzt .us-chip { background: #f1f5f4; }
+.us-zuletzt .us-chip { background: #ffffff; border-color: #dce5e2; }
 .us-dokzeile { display: flex; align-items: center; border-bottom: 1px solid #eef4f1; }
 .us-dokzeile .us-dok { flex: 1; border-bottom: 0 !important; }
 .us-stern { background: none; border: 0; padding: 8px; color: #8a9b96; cursor: pointer; }

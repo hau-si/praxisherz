@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.43
 
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten).
 - **„Neue Aufgabe“ als rundes grünes „+“** am Ende der Knopfleiste (wie „Neu“ in den anderen Modulen; vorher ein zweiter hervorgehobener Knopf, mit Einstellungen sechs Knöpfe). Suchfeld im Vorrat heißt wie bei der Bestellung „Artikel suchen oder Etikett scannen“. Auftrag des Nutzers 19.12.2026. Nur Tests und Vorschau.
 
 ## 0.1.0-beta.42

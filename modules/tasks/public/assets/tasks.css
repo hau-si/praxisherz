@@ -130,7 +130,7 @@ details.tk-pinneu textarea { width: 100%; box-sizing: border-box; }
 .tk-suchform { flex: 1 1 320px; margin: 0; }
 .tk-suchform input { width: 100%; margin: 0; }
 .tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tk .chip { display: inline-block; border: 1px solid #cad8d2; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #315f53; background: #ffffff; text-decoration: none; cursor: pointer; min-width: 0; }
+.tk .chip { display: inline-block; border: 1px solid #eef4f1; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #315f53; background: #eef4f1; text-decoration: none; cursor: pointer; min-width: 0; }
 .tk .chip.an, .tk .chip:hover { background: var(--teal); color: #ffffff; border-color: var(--teal); }
 ul.tk-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .tk-kachel { background: #ffffff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 90px; }
@@ -300,8 +300,8 @@ fieldset.tk-chips { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-
 fieldset.tk-chips legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 label.tk-chip { margin: 0 !important; cursor: pointer; }
 label.tk-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-label.tk-chip span { display: inline-block; border: 1px solid #cad8d2; border-radius: 999px; padding: 6px 14px; font-weight: 600; background: #ffffff; }
-label.tk-chip input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
+label.tk-chip span { display: inline-block; border: 1px solid #eef4f1; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #315f53; background: #eef4f1; }
+label.tk-chip input:checked + span { background: #12695d; border-color: #12695d; color: #ffffff; }
 label.tk-chip input:focus-visible + span { outline: 2px solid #2d6aa8; outline-offset: 2px; }
 .tk-ab-karten { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 12px 0 4px; }
 .tk-ab-karte { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; }

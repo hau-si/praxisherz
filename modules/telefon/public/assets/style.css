@@ -58,8 +58,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tf-rot h2 { color: #c0392b; }
 .tf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .tf-chips form { margin: 0; }
-.tf-chip { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: #ffffff; color: inherit; font: inherit; cursor: pointer; }
-.tf-chip.an { background: #e5f3ed; border-color: #12695d; font-weight: 700; color: #16503f; }
+.tf-chip { display: inline-block; border: 1px solid #eef4f1; border-radius: 999px; padding: 4px 12px; background: #eef4f1; color: #315f53; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.tf-chip.an { background: #12695d; border-color: #12695d; color: #ffffff; }
 .tf-rot .tf-chip.an { background: #fbeeea; border-color: #c0392b; color: #7f1d1d; }
 .tf-chip.aus { opacity: .5; cursor: not-allowed; border-style: dashed; }
 .tf-chip:focus-visible { outline: 2px solid #12695d; outline-offset: 2px; }

@@ -138,6 +138,7 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - **Breite 380 px**, rechts die Arbeitsfläche (`grid-template-columns: 380px minmax(0, 1fr)`).
 - **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann
   das Erledigte, zuletzt „Alle“) · Suchfeld · Filterchips (Art) · die Liste.
+  Chips sehen in allen Modulen gleich aus: gefüllt und rund (hellgrau-grün), die Auswahl dunkelgrün mit weißer Schrift; keine umrandeten oder eckigen Chips.
 - **Zeile:** farbiger Seitenstreifen links für den Zustand (`gruen` = offen/in Ordnung, `gelb` = wartet/zurückgestellt, `blau` = in
   Arbeit, `rot` = Fehler/storniert, `grau` = erledigt), Name fett, darunter klein Dokument bzw. Rechnungsnummer und Zeit, rechts Betrag oder
   Zustand. Die gewählte Zeile ist hellgrün hinterlegt (`aktiv`).

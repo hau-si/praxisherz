@@ -28,8 +28,17 @@ final class Ansicht {
         };
         $groessen = [];
         foreach (Seite::SIZES as $val => $label) $groessen[$val] = [str_replace('x', '×', $val), $label];
+        // Vier Stufen mit Namen statt sieben Kürzeln (Wahl des Nutzers 19.12.2026); ein früher gewählter anderer Wert bleibt als fünfte Möglichkeit stehen.
+        $stufen = static function (string $key) use ($values, $groessen): array {
+            $o = ['1x1' => ['Klein', 'Klein (1×1)'], '1x2' => ['Mittel', 'Mittel: doppelt hoch (1×2)'], '2x2' => ['Groß', 'Groß (2×2)'], '3x3' => ['Sehr groß', 'Sehr groß (3×3)']];
+            $jetzt = (string)$values[$key];
+            if (!isset($o[$jetzt]) && isset($groessen[$jetzt])) $o[$jetzt] = [$groessen[$jetzt][0], $groessen[$jetzt][1]];
+            return $o;
+        };
+        // Ein/Aus im Kopf des Bausteins: Der Haken gehört zum Formular; ein Klick darauf klappt nicht auf.
+        $schalter = fn(string $key, string $titel): string => '<label class="tz-schalter" title="' . $h($titel) . '"><input type="checkbox" id="f-' . $key . '" name="' . $key . '" value="1"' . ($values[$key] ? ' checked' : '') . ' aria-label="' . $h($titel) . '"><span></span></label>';
         $fett = fn(string $key): string => '<label class="tog" title="Fett drucken"><input type="checkbox" name="' . $key . '" value="1"' . ($values[$key] ? ' checked' : '') . '><span><b>F</b></span></label>';
-        $format = fn(string $sizeKey, string $boldKey, string $name): string => '<div class="fmt"><span class="sm">Schrift</span>' . $seg($sizeKey, $groessen, $name . ': Schriftgröße') . $fett($boldKey) . '</div>';
+        $format = fn(string $sizeKey, string $boldKey, string $name): string => '<div class="fmt"><span class="sm">Schrift</span>' . $seg($sizeKey, $stufen($sizeKey), $name . ': Schriftgröße') . $fett($boldKey) . '</div>';
         // Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3).
         tz_modul();
         $sym = static fn(string $name): string => '<span class="ico" aria-hidden="true">' . \PraxisherzModul::symbol($name, 'sym') . '</span>';
@@ -50,16 +59,15 @@ final class Ansicht {
             . '<div class="teil">' . $text('name_text', 'Praxisname (erste Zeile)') . $format('name_size', 'name_bold', 'Praxisname') . '</div>'
             . '<div class="teil">' . $area('address_text', 'Adressblock (Straße, Ort, Kontakt, eine Angabe je Zeile)', 3) . $format('address_size', 'address_bold', 'Adressblock') . '</div></div></details>'
             . '<details class="fold" id="termine"><summary><h2>' . $iTermine . ' Termine</h2></summary><div class="tz-body">'
-            . '<div class="teil">' . $text('heading', 'Überschrift') . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('heading_size', $groessen, 'Überschrift: Schriftgröße') . '</div></div>'
-            . '<div class="teil">' . $check('show_patient', 'Patientennamen drucken') . '<div class="fmt"><span class="sm">Terminliste</span>' . $seg('appointment_size', $groessen, 'Termine: Schriftgröße') . '</div></div></div></details>'
+            . '<div class="teil">' . $text('heading', 'Überschrift') . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('heading_size', $stufen('heading_size'), 'Überschrift: Schriftgröße') . '</div></div>'
+            . '<div class="teil">' . $check('show_patient', 'Patientennamen drucken') . '<div class="fmt"><span class="sm">Terminliste</span>' . $seg('appointment_size', $stufen('appointment_size'), 'Termine: Schriftgröße') . '</div></div></div></details>'
             . '<details class="fold" id="endtext"><summary><h2>' . $iEnde . ' Endtext</h2></summary><div class="tz-body">' . $area('footer_text', 'Text unter den Terminen (leer = keiner)', 3)
-            . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('footer_size', $groessen, 'Endtext: Schriftgröße') . '</div></div></details>'
-            . '<details class="fold" id="qr"><summary><h2>' . $iQr . ' Kalender-QR</h2></summary><div class="tz-body">' . $check('qr_enabled', 'Kalender-QR je Termin drucken')
+            . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('footer_size', $stufen('footer_size'), 'Endtext: Schriftgröße') . '</div><div class="teil">' . $check('cut', 'Bon nach dem Druck abschneiden') . '</div></div></details>'
+            . '<details class="fold" id="qr"><summary>' . $schalter('qr_enabled', 'Kalender-QR je Termin drucken') . '<h2>' . $iQr . ' Kalender-QR</h2></summary><div class="tz-body">'
             . '<div class="fmt"><span class="sm">Position</span>' . $seg('qr_position', ['below' => ['Unter', 'Unter dem Termin (mittig)'], 'right' => ['Rechts', 'Rechts neben dem Termin'], 'left' => ['Links', 'Links neben dem Termin']], 'Position des QR-Codes')
             . '<span class="sm">Größe</span>' . $seg('qr_size', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß'], 'Größe des QR-Codes') . '</div>'
             . $text('qr_summary', 'Kalender-Titel (Präfix)') . '</div></details>'
-            . '<details class="fold" id="absage"><summary><h2>' . $iQr . ' Absage per E-Mail' . \PraxisherzModul::hilfe('Unten auf dem Bon steht ein QR-Code. Wer ihn mit dem Handy scannt, bekommt eine vorbereitete E-Mail an die Praxis (Empfänger, Betreff und Text wie unten) und kann den Termin damit absagen. Keine Patientendaten eintragen.') . '</h2></summary><div class="tz-body">'
-            . $check('cancel_enabled', 'Absage-QR unten auf dem Bon drucken')
+            . '<details class="fold" id="absage"><summary>' . $schalter('cancel_enabled', 'Absage-QR unten auf dem Bon drucken') . '<h2>' . $iQr . ' Absage per E-Mail' . \PraxisherzModul::hilfe('Unten auf dem Bon steht ein QR-Code. Wer ihn mit dem Handy scannt, bekommt eine vorbereitete E-Mail an die Praxis (Empfänger, Betreff und Text wie unten) und kann den Termin damit absagen. Keine Patientendaten eintragen.') . '</h2></summary><div class="tz-body">'
             . $text('cancel_to', 'Empfänger (E-Mail-Adresse der Praxis)') . $text('cancel_subject', 'Betreff', 100)
             . $area('cancel_body', 'Nachrichtentext (höchstens 400 Zeichen)', 5)
             . '<div class="fmt" role="group" aria-label="Platzhalter einfügen"><span class="sm">Einfügen</span>'
@@ -69,40 +77,48 @@ final class Ansicht {
             . '<button type="button" class="zweit klein" data-platzhalter="{{erster_termin}}" title="Nur der erste Termin">Erster Termin</button></div>'
             . '<p class="muted klein-text">Die Knöpfe fügen den Platzhalter in das zuletzt angeklickte Feld (Betreff oder Text) ein. Im Betreff ist nur der Patient sinnvoll. Passt die Terminliste nicht mehr in den QR-Code, wird sie automatisch gekürzt, zuletzt weggelassen.</p>' . $text('cancel_caption', 'Aufforderung im Balken über dem QR-Code')
             . '<div class="fmt"><span class="sm">Größe</span>' . $seg('cancel_size', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß'], 'Größe des Absage-QR-Codes') . '</div></div></details>'
-            . '<details class="fold" id="urlaub"><summary><h2>' . $iEnde . ' Nächste Urlaube' . \PraxisherzModul::hilfe('Unten auf dem Bon stehen die nächsten Schließzeiten der Praxis (Urlaub, Fortbildung) mit den Vertretungspraxen. Gepflegt wird das unter Praxis → Öffnungszeiten; hier stellen Sie nur ein, ob und wie weit voraus gedruckt wird.') . '</h2></summary><div class="tz-body">'
-            . $check('urlaub_enabled', 'Nächste Urlaube mit Vertretung ganz unten drucken') . $text('urlaub_heading', 'Überschrift')
+            . '<details class="fold" id="urlaub"><summary>' . $schalter('urlaub_enabled', 'Nächste Urlaube mit Vertretung ganz unten drucken') . '<h2>' . $iEnde . ' Nächste Urlaube' . \PraxisherzModul::hilfe('Unten auf dem Bon stehen die nächsten Schließzeiten der Praxis (Urlaub, Fortbildung) mit den Vertretungspraxen. Gepflegt wird das unter Praxis → Öffnungszeiten; hier stellen Sie nur ein, ob und wie weit voraus gedruckt wird.') . '</h2></summary><div class="tz-body">'
+            . $text('urlaub_heading', 'Überschrift')
             . '<div class="fmt"><span class="sm">Zeitraum</span>' . $seg('urlaub_tage', Seite::URLAUB_TAGE, 'Zeitraum in die Zukunft') . '</div>'
-            . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('urlaub_size', $groessen, 'Urlaube: Schriftgröße') . '</div></div></details>'
-            . '<div class="tz-zeile">' . $check('cut', 'Bon abschneiden') . '</div>';
+            . '<div class="fmt"><span class="sm">Schrift</span>' . $seg('urlaub_size', $stufen('urlaub_size'), 'Urlaube: Schriftgröße') . '</div></div></details>';
         $printer = 'http://' . $host . ':631/printers/vTermine';
-        return '<header class="seitenkopf"><div><p class="eyebrow">Terminzettel</p><h1>Einstellungen</h1></div></header><div class="tz">'
-            . '<p class="muted tz-intro">In T2med wird die Terminliste (A6) an den virtuellen Drucker „vTermine“ geschickt. Das Ergebnis wird hier verarbeitet und über den Bondrucker gut lesbar ausgedruckt. Der Bondruck ist mit dem Modul automatisch aktiv. Den Drucker „vTermine“ richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>).</p>'
-            . ($meldung ? '<p class="notice" role="status">' . $h($meldung) . '</p>' : '') . ($fehler ? '<p class="error" role="alert">' . $h($fehler) . '</p>' : '')
-            . ($queue === '' ? '<p class="error">Noch kein Bondrucker zugeordnet: <a href="/verwaltung/drucker">Praxis → Drucker</a> → „Wofür welcher Drucker?“.</p>'
-                : '<p class="muted">Bondrucker: <strong>' . $h($queue) . '</strong> (Praxis → Drucker).</p>')
-            . '<div class="tz-gitter"><div class="tz-links"><form method="post" action="' . $h($base) . '/" class="stack" id="layout"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="speichern">'
-            . '<p class="muted">Papierbreite des Bondruckers: <strong>' . Seite::bonBreite() . ' mm</strong> – zentral einzustellen unter <a href="/verwaltung/drucker">Praxis → Drucker</a>.</p>'
+        // Einrichtung in drei Schritten (Wahl des Nutzers 19.12.2026: Entwurf B); ist alles eingerichtet, bleibt der Bereich zugeklappt.
+        $auftraege = Seite::druckauftraege();
+        $angekommen = $auftraege['letzter'] !== [];
+        $fertig = $queue !== '' && $angekommen;
+        $schritt = static fn(int $nr, bool $ok, string $text, string $knopf = ''): string => '<li class="tz-schritt' . ($ok ? ' ok' : '') . '"><span class="tz-nr" aria-hidden="true">' . ($ok ? \PraxisherzModul::symbol('haken') : $nr) . '</span><span>' . $text . '</span>' . $knopf . '</li>';
+        $probe = '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
+            . '<button class="zweit klein"' . ($queue === '' ? ' disabled' : '') . '>Probedruck</button></form>';
+        $einrichtung = '<details class="card tz-einr" id="einrichtung"' . ($fertig ? '' : ' open') . '><summary><h2>Einrichtung</h2>' . ($fertig ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag err">noch offen</span>') . '</summary><ol class="tz-schritte">'
+            . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker: <strong>' . $h($queue) . '</strong>, Papierbreite ' . Seite::bonBreite() . ' mm' : 'Bondrucker zuordnen (Praxis → Drucker → „Wofür welcher Drucker?“)', '<a class="button secondary small" href="/verwaltung/drucker">Zu den Druckern</a>')
+            . $schritt(2, $angekommen, $angekommen ? 'Terminliste aus T2med kommt an (Drucker „vTermine“)' : 'In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen und eine Terminliste drucken. Den Drucker richtet der Praxisherz-Agent am PC ein.', '<a class="button secondary small" href="/hilfe/arbeitsplatz">Arbeitsplätze</a>')
+            . $schritt(3, false, 'Probedruck mit Beispieldaten', $probe) . '</ol>';
+        $kopfHilfe = \PraxisherzModul::hilfe('In T2med wird die Terminliste (A6) an den virtuellen Drucker „vTermine“ geschickt. Das Ergebnis wird hier verarbeitet und über den Bondrucker gut lesbar ausgedruckt. Der Bondruck ist mit dem Modul automatisch aktiv.');
+        $html = '<header class="seitenkopf"><div><p class="eyebrow">Terminzettel</p><h1>Zettel gestalten' . $kopfHilfe . '</h1></div></header><div class="tz">'
+            . ($meldung ? '<p class="notice" role="status">' . $h($meldung) . '</p>' : '') . ($fehler ? '<p class="error" role="alert">' . $h($fehler) . '</p>' : '');
+        $gitter = '<div class="tz-gitter"><div class="tz-links"><form method="post" action="' . $h($base) . '/" class="stack" id="layout"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="speichern">'
             . $form . '<div class="tz-speichern"><button>Speichern</button><span class="muted">Gedruckt wird erst nach dem Speichern.</span></div></form>'
             . '<form method="post" action="' . $h($base) . '/" id="logoform"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"></form></div>'
             . '<aside class="tz-rechts"><h2>Vorschau (Beispieldaten)</h2><div id="vorschau" class="vorschau"><img id="bild" alt="Vorschau des Bons" hidden><p id="hinweis" class="muted">Wird geladen …</p></div><p id="ungespeichert" class="error" role="alert" hidden>Ungespeicherte Änderungen: Die Vorschau zeigt den Stand des Formulars. Gedruckt wird erst nach „Speichern“.</p>'
             . '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="zweit"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form></aside></div>'
-            . (static function () use ($h, $iLog): string {
-                $p = Seite::druckauftraege();
+            . '<button class="zweit"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form></aside></div>';
+        $einrichtung .= (static function () use ($h, $iLog, $auftraege): string {
+                $p = $auftraege;
                 $inhalt = ($p['letzter'] ? '<h3>Letzter Auftrag</h3><pre>' . $h(implode("\n", $p['letzter'])) . '</pre>' : '')
                     . ($p['frueher'] ? '<h3>' . ($p['letzter'] ? 'Davor' : 'Protokoll') . '</h3><pre>' . $h(implode("\n", $p['frueher'])) . '</pre>' : '')
                     ?: '<p class="muted leerstand">Noch kein Auftrag angekommen. Kommt nach dem Drucken aus T2med hier nichts an, erreicht der Auftrag den virtuellen Drucker „vTermine“ nicht (Arbeitsplatz, Treiber, Firewall). Am Windows-PC hilft im Praxisherz-Symbol der Taskleiste „Drucker prüfen“.</p>';
                 return '<details class="fold" id="protokoll"><summary><h2>' . $iLog . ' Druckaufträge und Dauer der Schritte</h2></summary><div class="tz-body">' . $inhalt . '</div></details>';
             })()
             . '<details class="fold" id="drucker"><summary><h2>' . $iDrucker . ' Drucker „vTermine“ auf den Arbeitsplätzen einrichten</h2></summary><div class="tz-body">'
-            . '<p>Diesen Drucker richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (<a href="/hilfe/arbeitsplatz">Einrichtung → Arbeitsplätze</a>). In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen.</p>'
+            . ''
             . '<details class="how"><summary>Von Hand einrichten (ohne Agent, Mac/Linux oder wenn etwas schiefgeht)</summary><ol>'
             . '<li>Windows: Drucker hinzufügen → „Freigegebenen Drucker über den Namen auswählen“: <code>' . $h($printer) . '</code> – Treiber „Microsoft IPP Class Driver“, Papier A6. Per IP-Adresse (z. B. aus dem VPN) statt des Namens: <code>http://&lt;IP-Adresse&gt;:631/printers/vTermine</code>.</li>'
             . '<li>Windows 11: Fehlt der Treiber „Microsoft IPP Class Driver“ oder akzeptiert Windows die Adresse nicht, PowerShell als Administrator öffnen und ausführen:<pre>' . $h("Enable-WindowsOptionalFeature -Online -FeatureName Printing-Foundation-InternetPrinting-Client -NoRestart | Out-Null\n# Druckspooler neu starten und auf den laufenden Dienst warten; alten Drucker entfernen (behebt „Das Handle ist ungültig“)\nRestart-Service Spooler -Force\n(Get-Service Spooler).WaitForStatus('Running', '00:00:30')\nStart-Sleep 3\nGet-Printer -Name \"Terminzettel\" -ErrorAction SilentlyContinue | Remove-Printer\nAdd-PrinterDriver -Name \"Microsoft IPP Class Driver\"\n\$url = \"" . $printer . "\"\n# Anschluss und Drucker anlegen, bis zu viermal (direkt nach dem Neustart des Spoolers ist der Anschluss manchmal noch nicht nutzbar)\nfor (\$i = 1; \$i -le 4 -and -not (Get-Printer -Name \"Terminzettel\" -ErrorAction SilentlyContinue); \$i++) {\n  Add-PrinterPort -Name \$url -ErrorAction SilentlyContinue\n  Start-Sleep 3\n  Add-Printer -Name \"Terminzettel\" -DriverName \"Microsoft IPP Class Driver\" -PortName \$url -ErrorAction SilentlyContinue\n}\nGet-Printer -Name \"Terminzettel\" | Select-Object Name, DriverName, PortName") . '</pre></li>'
             . '<li>Druckereigenschaften lassen sich nicht öffnen („Das Handle ist ungültig“) oder der Druck bleibt aus: Die Windows-Einrichtung ist veraltet, z. B. nach Neueinrichtung des Servers. Drucker entfernen und mit dem PowerShell-Skript oben neu einrichten (es startet den Druckspooler neu und entfernt den alten Drucker). Eine Meldung beim Löschen alter Anschlüsse („Anschluss unbekannt“) ist harmlos. Möglichst die IP-Adresse statt des Namens verwenden.</li>'
             . '<li>Mac: Drucker hinzufügen → <strong>vTermine</strong> wählen, als Treiber die Datei <a href="' . $h($base) . '/assets/vTermine-PDF.ppd" download>vTermine-PDF.ppd</a> verwenden.</li>'
             . '<li>In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen.</li>'
-            . '<li>Voraussetzung: Die <a href="/verwaltung/firewall">Firewall</a> der Basis (Einrichtung → Sicherheit) lässt Drucken (IPP, Port 631) aus dem Praxisnetz zu; der virtuelle Drucker ist per IPP immer freigegeben (Samba ist nur optional unter Praxis → Drucker).</li></ol></details></div></details>'
-            . '</div>';
+            . '<li>Voraussetzung: Die <a href="/verwaltung/firewall">Firewall</a> der Basis (Einrichtung → Sicherheit) lässt Drucken (IPP, Port 631) aus dem Praxisnetz zu; der virtuelle Drucker ist per IPP immer freigegeben (Samba ist nur optional unter Praxis → Drucker).</li></ol></details></div></details></details>';
+        // Solange etwas fehlt, steht die Einrichtung oben und offen; danach zugeklappt unter dem Zettel.
+        return $html . ($fertig ? $gitter . $einrichtung : $einrichtung . $gitter) . '</div>';
     }
 }

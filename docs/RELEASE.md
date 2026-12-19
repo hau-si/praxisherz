@@ -4,7 +4,9 @@
 
 - Durchsicht aller Module auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026), kleine Punkte: Knöpfe mit Symbol (`button.mit-icon`) haben jetzt denselben
   Abstand wie `.button.mit-icon`; QM beta.26 und Homepage beta.45 (Knopfleiste auf gleicher Höhe), Aufgaben beta.43 („Neue Aufgabe“ als rundes „+“),
-  Sono beta.44 (Marken, Suchfeld). Nur Tests und Vorschau.
+  Sono beta.44 (Marken, Suchfeld). Dazu nach Wahl des Nutzers: Filter-Chips in allen Modulen gefüllt und rund (auch Signatur beta.97, Telefon beta.134),
+  „Neu“ als rundes „+“ in Homepage und QM, Terminzettel beta.47 neu aufgebaut (Einrichtung in Schritten, Schalter je Baustein, Schriftgrößen mit Namen).
+  Nur Tests und Vorschau.
 
 ## 0.22.0-beta.382
 

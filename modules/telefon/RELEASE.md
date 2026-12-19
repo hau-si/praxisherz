@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.134
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Betrifft die Telefone auf der Seite Rufgruppen. Nur Tests.
+
 ## 0.1.0-beta.133
 
 - **Anliegen neu aufgebaut (Wahl des Nutzers 19.12.2026: Entwurf B „links lesen, rechts antworten“):** Der Patient steht nur noch in der Patientenkarte oben; der Kopf des Anliegens zeigt Symbol und Art (Rezept, Überweisung, Termin, Rückruf, Anliegen), den Namen des Anrufers nur, solange oben kein Patient zugeordnet ist. Links stehen Zusammenfassung, Angaben, Aufnahmen und der Verlauf mit Kommentarfeld (immer offen), rechts die Wege zum Patienten: SMS (vorbelegt aus den Antworttexten, „Senden und erledigt“), „Zurückrufen“, „In die Akte“, „Erledigt“ und „Wieder vorlegen“, Rücksprache mit Arzt. Die Reiter unter dem Anliegen und die dritte Patientenkarte am Akteneintrag entfallen (dort steht nur noch eine Zeile, wohin der Eintrag geht). Das Geburtsdatum steht nicht doppelt.

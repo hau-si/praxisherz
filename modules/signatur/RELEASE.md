@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.97
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Auf der Startseite gab es vorher zwei Größen. Nur Vorschau.
+
 ## 0.1.0-beta.96
 
 - **Rundes „+“ im Spaltenkopf „Vorgänge“** („Neuer Vorgang“, führt zur Dokumentwahl rechts; Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379). Nur Tests und Vorschau.

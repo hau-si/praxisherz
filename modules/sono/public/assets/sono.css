@@ -36,7 +36,7 @@
 
 /* Bausteine zum Anklicken */
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; }
-.chip, button.chip, a.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #dce5e2; background: #ffffff; font-size: 13px; font-weight: 600; color: #315f53; cursor: pointer; text-decoration: none; margin: 0; width: auto; }
+.chip, button.chip, a.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #eef4f1; background: #eef4f1; font-size: 13px; font-weight: 600; color: #315f53; cursor: pointer; text-decoration: none; margin: 0; width: auto; }
 .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .chip:has(input:checked), .chip.an, button.chip.an:disabled { background: #12695d; border-color: #12695d; color: #ffffff; opacity: 1; }
 .chip.auff:has(input:checked) { background: #fff0ca; border-color: #ecd28a; color: #6b4d00; }

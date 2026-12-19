@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.26
 
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). „Neues Dokument“ im Handbuch ist das runde grüne „+“.
 - **Einheitlicher Seitenkopf** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026): Die Knopfleiste sitzt auf derselben Höhe wie in den anderen Modulen, die Startseite heißt „Meine Lesemappe“ statt der Begrüßung, die Suchfelder heißen „Dokument suchen“ (Beispiele im Tooltip). Nur Tests und Vorschau.
 
 ## 0.1.0-beta.25

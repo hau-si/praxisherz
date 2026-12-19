@@ -2,6 +2,7 @@
 
 ## 0.1.0-beta.45
 
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). **„Neue Mitteilung“ ist das runde grüne „+“** im Kopf der Karte „Jetzt auf der Homepage“ (Wahl: Entwurf 4A); die eigene Karte darüber erscheint erst nach dem Klick.
 - **Knopfleiste auf derselben Höhe wie in den anderen Modulen** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026). Nur Vorschau.
 
 ## 0.1.0-beta.44

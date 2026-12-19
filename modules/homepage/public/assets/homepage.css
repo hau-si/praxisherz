@@ -29,6 +29,9 @@ details.hp-neu > summary::-webkit-details-marker { display: none; }
 details.hp-neu > summary::before { content: "+"; color: var(--teal); font-weight: 700; font-size: 18px; }
 details.hp-neu[open] > summary::before { content: "–"; }
 details.hp-neu > summary h2 { margin: 0; }
+details.hp-neu:not([open]) { display: none; }
+.hp-kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hp-kartenkopf h2 { margin: 0; }
 details.hp-neu[open] > summary { margin-bottom: 10px; }
 
 /* Zeilen mit Schalter */
@@ -42,10 +45,10 @@ details.hp-neu[open] > summary { margin-bottom: 10px; }
 .hp-form fieldset.hp-wahl { border: 0; margin: 12px 0 0; padding: 0; }
 .hp-form legend { padding: 0; margin: 0 0 6px; font-weight: 600; font-size: 14px; }
 .hp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-label.hp-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 13px; border: 1px solid #cad8d2; border-radius: 16px; background: #ffffff; color: #315f53;
+label.hp-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 4px 12px; border: 1px solid #eef4f1; border-radius: 999px; background: #eef4f1; color: #315f53;
   font-size: 13px; font-weight: 600; cursor: pointer; }
 label.hp-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-label.hp-chip:has(input:checked) { background: #e5f3ed; border-color: var(--teal); color: #16503f; }
+label.hp-chip:has(input:checked) { background: #12695d; border-color: #12695d; color: #ffffff; }
 label.hp-chip:has(input:checked)::before { content: "✓"; }
 label.hp-chip:has(input:focus-visible) { outline: 3px solid #a3d0c2; outline-offset: 2px; }
 label.hp-praxis { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; padding: 9px 11px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; font-weight: 400; cursor: pointer; }
