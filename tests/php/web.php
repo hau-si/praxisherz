@@ -225,7 +225,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(str_contains($page, 'Gruppen</h2>') && str_contains($page, 'Benutzer</h2>'), 'Benutzer und Gruppen nicht auf einer Seite');
     // Entwurf C: Benutzerliste, Gruppen als Kacheln darunter, „Benutzer anlegen“ und „Gruppe hinzufügen“ oben rechts.
     check(str_contains($page, 'class="benutzer-zeile" href="/verwaltung/benutzer/') && str_contains($page, 'class="card gruppen-kachel" href="/verwaltung/gruppen?name=MFA"')
-        && str_contains($page, 'href="/verwaltung/benutzer/neu">') && str_contains($page, 'href="/verwaltung/gruppen?neu=1">'), 'Benutzer und Gruppen: Liste, Kacheln oder Knöpfe oben fehlen');
+        && str_contains($page, 'class="ib haupt" href="/verwaltung/benutzer/neu"') && str_contains($page, 'class="ib haupt" href="/verwaltung/gruppen?neu=1"'), 'Benutzer und Gruppen: Liste, Kacheln oder das runde „+“ fehlen');
     $g1 = $b->get('/verwaltung/gruppen?name=MFA')->body;
     check(str_contains($g1, ' MFA</h2>') && !str_contains($g1, ' Arzt</h2>') && !str_contains($g1, 'Neue Gruppe</h2>'), 'Einzelne Gruppe');
     $g2 = $b->get('/verwaltung/gruppen?neu=1')->body;

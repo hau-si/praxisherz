@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.384
+
+- **Durchsicht der Basis-Seiten auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026 „alle sieben bauen“), erster Teil:** Rückfrage mit ✓/✕ jetzt auch bei
+  „Eintrag löschen“ (Schließung, Bereitschaftsdienst), „Praxis löschen“ (Vertretungspraxis), „Benutzer löschen“ und „Gruppe löschen“/„Auf Vorgabe
+  zurücksetzen“ – vorher wurde dort sofort gelöscht. Startseite, „Mein Konto“ und der Einrichtungs-Überblick haben die kleine Zeile über dem Titel
+  („Praxisherz“), der Titel springt nicht mehr. „Neu“ als rundes grünes „+“: Patient/feste Nummer anlegen, Benutzer anlegen, Gruppe hinzufügen;
+  „Benutzer und Gruppen“ hat oben die Reiter Benutzer | Gruppen. Die Seite „Gruppen“ zeigt je Gruppe eine zugeklappte Zeile (vorher alle Rechte aller
+  Gruppen untereinander). Erklärtexte von Aushang und Feiertagen stehen hinter dem „?“. Offen bis zur Wahl des Nutzers: Kopf der Öffnungszeiten
+  (sieben Knöpfe) und Praxisdaten. Nur Tests und Vorschau; Drucker, Sicherung, Module und T2med nicht durchgesehen.
+
 ## 0.22.0-beta.383
 
 - Durchsicht aller Module auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026), kleine Punkte: Knöpfe mit Symbol (`button.mit-icon`) haben jetzt denselben

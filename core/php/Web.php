@@ -2496,9 +2496,13 @@ final class Web {
     }
 
     /** Knöpfe oben rechts auf „Benutzer und Gruppen“ und den Gruppenseiten. */
-    private static function benutzerWerkzeuge(): string {
-        return '<a class="button mit-icon" href="/verwaltung/benutzer/neu">' . V::icon('st:plus') . 'Benutzer anlegen</a>'
-            . '<a class="button secondary mit-icon" href="/verwaltung/gruppen?neu=1">' . V::icon('st:plus') . 'Gruppe hinzufügen</a>';
+    private static function benutzerWerkzeuge(bool $gruppen = false): string {
+        return V::reiter('/verwaltung/benutzer', 'Benutzer', 'person', !$gruppen) . V::reiter('/verwaltung/gruppen', 'Gruppen', 'team', $gruppen);
+    }
+
+    /** Rundes grünes „+“ im Kopf einer Karte oder Liste (docs/MODUL-GESTALTUNG.md: „Neu“). */
+    private static function plus(string $href, string $titel): string {
+        return '<a class="ib haupt" href="' . V::h($href) . '" title="' . V::h($titel) . '" aria-label="' . V::h($titel) . '">' . V::icon('st:plus') . '</a>';
     }
 
     /** Benutzer und Gruppen (Entwurf C, 28.11.2026): Benutzerliste, darunter die Gruppen als Kacheln; Anlegen oben rechts. */
@@ -2526,8 +2530,8 @@ final class Web {
                 . '<span class="muted">' . count($mitglieder) . ' Mitglied' . (count($mitglieder) === 1 ? '' : 'er') . ($module ? ' · ' . V::h(implode(', ', $module)) : ' · keine Modulrechte') . '</span></a>';
         }
         return Response::html(V::page('Benutzer und Gruppen', V::notice($notice) . $this->rechteVorschlaege($groups)
-            . '<section class="card benutzer-liste"><h2>Benutzer</h2>' . $rows . '</section>'
-            . '<h2 id="gruppen">Gruppen</h2><div class="gruppen-raster">' . $kacheln . '</div>'
+            . '<section class="card benutzer-liste"><div class="kartenkopf"><h2>Benutzer</h2>' . self::plus('/verwaltung/benutzer/neu', 'Benutzer anlegen') . '</div>' . $rows . '</section>'
+            . '<div class="kartenkopf"><h2 id="gruppen">Gruppen</h2>' . self::plus('/verwaltung/gruppen?neu=1', 'Gruppe hinzufügen') . '</div><div class="gruppen-raster">' . $kacheln . '</div>'
             . '<p class="muted">Gruppen sind dauerhafte Rollen: Jede Änderung an einer Gruppe gilt sofort für alle Mitglieder. Beim Benutzer lassen sich einzelne Rechte abweichend erlauben oder entziehen.</p>',
             $this->nav(), $this->config->practice, null, ['werkzeuge' => self::benutzerWerkzeuge()]));
     }
@@ -2620,7 +2624,7 @@ final class Web {
             . (!$self && !$this->users->needsOtp($user) ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/link" class="box">' . V::csrf($this->session['csrf'])
                 . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button>Neuen Einrichtungslink erzeugen</button></form>'
                 : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
-            . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger">Benutzer löschen</button></form>' : '');
+            . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger" data-loeschen="Benutzer löschen?">Benutzer löschen</button></form>' : '');
         return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
 
@@ -2645,19 +2649,22 @@ final class Web {
         if (!$neu) {
             foreach ($groups->all() as $name => $g) {
                 if ($nur !== null && $name !== $nur) continue;
-                $body .= '<section class="card"><form method="post" action="/verwaltung/gruppen">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="speichern"><input type="hidden" name="name" value="' . V::h($name) . '">'
-                    . '<h2>' . V::role($name) . ' ' . V::h($name) . '</h2><p class="muted small">Mitglieder: ' . V::h(implode(', ', $this->users->members($name)) ?: 'keine') . '</p>' . $this->groupBoxes($name, $g) . '<button>Speichern</button></form>'
+                // Alle Gruppen: je Gruppe eine zugeklappte Zeile (die Seite war mit allen Rechten über 11 000 px lang); eine einzelne Gruppe ist offen.
+                $loeschbar = !isset($groups->defaults()[$name]);
+                $body .= '<details class="card klappkarte"' . ($nur !== null ? ' open' : '') . '><summary><h2>' . V::role($name) . ' ' . V::h($name) . '</h2><span class="muted small">Mitglieder: ' . V::h(implode(', ', $this->users->members($name)) ?: 'keine') . '</span></summary>'
+                    . '<form method="post" action="/verwaltung/gruppen">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="speichern"><input type="hidden" name="name" value="' . V::h($name) . '">'
+                    . $this->groupBoxes($name, $g) . '<button>Speichern</button></form>'
                     . '<form method="post" action="/verwaltung/gruppen" class="inline">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="zuruecksetzen"><input type="hidden" name="name" value="' . V::h($name) . '">'
-                    . '<button class="danger">' . (isset($groups->defaults()[$name]) ? 'Auf Vorgabe zurücksetzen' : 'Gruppe löschen') . '</button></form></section>';
+                    . '<button class="danger" ' . ($loeschbar ? 'data-loeschen="Gruppe löschen?"' : 'data-frage="Auf Vorgabe zurücksetzen?"') . '>' . ($loeschbar ? 'Gruppe löschen' : 'Auf Vorgabe zurücksetzen') . '</button></form></details>';
             }
         }
-        if ($neu || $nur === null) {
+        if ($neu) {
             $body .= '<section class="card" id="neu"><h2>Neue Gruppe</h2><form method="post" action="/verwaltung/gruppen">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="speichern">'
                 . V::input('name', 'Name der Gruppe', 'text', '', 'maxlength="30" required') . $this->groupBoxes('', ['admin' => [], 'rechte' => []]) . '<button>Anlegen</button></form></section>';
         }
         $body .= '<p><a href="/verwaltung/benutzer#gruppen">← Zurück zu Benutzer und Gruppen</a></p>';
         $titel = $neu ? 'Neue Gruppe' : ($nur !== null ? 'Gruppe ' . $nur : 'Gruppen');
-        return Response::html(V::page($titel, $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge()]), $error ? 422 : 200);
+        return Response::html(V::page($titel, $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge(true) . ($neu ? '' : self::plus('/verwaltung/gruppen?neu=1', 'Gruppe hinzufügen'))]), $error ? 422 : 200);
     }
 
     private function groupsAction(Request $r, string $admin): Response {

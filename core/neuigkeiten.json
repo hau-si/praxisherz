@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.384",
+    "punkte": [
+      {
+        "titel": "Löschen fragt jetzt überall nach",
+        "text": "Auch bei Schließungen, Bereitschaftsdiensten, Vertretungspraxen, Benutzern und Gruppen erscheint vor dem Löschen die Rückfrage mit ✓ und ✕. Neu anlegen geht überall über das runde grüne „+“.",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.383",
     "punkte": [
       {

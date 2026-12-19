@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.383 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.134, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.45, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.384 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.134, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.45, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Durchsicht der Basis-Seiten (Basis beta.384; Auftrag des Nutzers 19.12.2026 „alle sieben bauen“)
+
+- Gebaut: `data-loeschen` an „Eintrag löschen“ (Schließung, Bereitschaftsdienst), „Praxis löschen“, „Benutzer löschen“, „Gruppe löschen“ (`data-frage` bei „Auf Vorgabe zurücksetzen“) – **jeder rote Knopf der Basis braucht `data-loeschen` oder `data-frage`** (ohne: „Modul entfernen“, „Wiederherstellen“, „Zurück auf diese Version“ stehen in eigenen Aufklappbereichen; Patienten „Löschen“ verlangt eingetippten Text). `View::page`: ohne Gruppe steht „Praxisherz“ als kleine Zeile über dem Titel (nur Seiten mit Menü). `Web::plus($href, $titel)` = `a.ib.haupt`, `.kartenkopf` (Überschrift + „+“), `details.card.klappkarte` (zugeklappte Karte) in `core.css`; `Web::benutzerWerkzeuge($gruppen)` = Reiter Benutzer | Gruppen; `/verwaltung/gruppen` zeigt das Formular „Neue Gruppe“ nur noch mit `?neu=1`. Erklärtexte Aushang/Feiertage hinter `V::hilfe`.
+- **Offen, wartet auf die Wahl des Nutzers (Entwürfe gezeigt 19.12.2026):** Kopf der Öffnungszeiten mit höchstens fünf Knöpfen (3A Aushang zu den Einstellungen + „+“ am Kalender | 3B Urlaube als Umschalter im Kalender | 3C zwei Zeilen), Praxisdaten (5A ein Formular in zwei Spalten | 5B mit Vorschau | 5C Karten schmaler). Nicht durchgesehen: Drucker, Sicherung, Module, T2med (in der Vorschau HTTP 503 ohne Dienste).
 
 ### Durchsicht auf Einheitlichkeit, kleine Punkte (Basis beta.383, QM beta.26, Homepage beta.45, Sono beta.44, Aufgaben beta.43; Auftrag des Nutzers 19.12.2026 „alles bauen“)
 
