@@ -91,7 +91,7 @@ $r = $admin->get('/verwaltung/zeiten?ansicht=vertretung'); echo str_pad('vertret
 // Ebenen des Praxiskalenders aus dem Modul Personal (erfunden): Urlaube des Teams und Lehrpraxis
 $ebenenOrdner = sys_get_temp_dir() . '/ph-bild-kalender-' . bin2hex(random_bytes(4));
 mkdir($ebenenOrdner, 0700);
-file_put_contents($ebenenOrdner . '/kalender.json', json_encode(['format' => 1, 'von' => '2026-10-01', 'bis' => '2028-12-01', 'team' => [
+file_put_contents($ebenenOrdner . '/kalender.json', json_encode(['format' => 1, 'von' => '2026-10-01', 'bis' => '2028-12-01', 'personen' => [['name' => 'Ben Beispiel', 'login' => 'ben'], ['name' => 'Carla Beispiel', 'login' => 'carla'], ['name' => 'Dora Muster', 'login' => 'dora'], ['name' => 'Dr. Erika Beispiel', 'login' => 'erika']], 'team' => [
     ['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-02-08', 'bis' => '2027-02-19'],
     ['name' => 'Ben Beispiel', 'login' => 'ben', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-02-15', 'bis' => '2027-02-26'],
     ['name' => 'Dora Muster', 'login' => 'dora', 'art' => 'abwesend', 'halb' => '', 'von' => '2027-02-10', 'bis' => '2027-02-11'],
@@ -104,6 +104,8 @@ file_put_contents($ebenenOrdner . '/kalender.json', json_encode(['format' => 1, 
 ]], JSON_UNESCAPED_UNICODE));
 Praxisherz\Core\Kalenderebenen::$ordner = $ebenenOrdner;
 $r = $admin->get('/verwaltung/zeiten?ab=2026-12&von=2027-02-08&bis=2027-02-12'); echo str_pad('planer', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-planer', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?zeit=monat&ab=2027-02'); echo str_pad('kal-monat', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-monat', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?zeit=woche&woche=2027-02-08'); echo str_pad('kal-woche', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-woche', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);

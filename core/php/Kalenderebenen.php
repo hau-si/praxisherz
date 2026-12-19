@@ -27,7 +27,7 @@ final class Kalenderebenen {
     }
 
     /**
-     * @return ?array{team: list<array{name:string,login:string,art:string,halb:string,von:string,bis:string}>, lehr: list<array{name:string,art:string,von:string,bis:string}>}
+     * @return ?array{personen: list<array{name:string,login:string}>, team: list<array{name:string,login:string,art:string,halb:string,von:string,bis:string}>, lehr: list<array{name:string,art:string,von:string,bis:string}>}
      *         null = keine Datei (Modul Personal fehlt oder hat noch nichts gemeldet)
      */
     public static function lesen(): ?array {
@@ -35,7 +35,11 @@ final class Kalenderebenen {
         if (!@is_file($datei) || (int)@filesize($datei) > self::MAX_BYTES) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
         if (!is_array($d) || ($d['format'] ?? 0) !== 1) return null;
-        $o = ['team' => [], 'lehr' => []];
+        $o = ['team' => [], 'lehr' => [], 'personen' => []];
+        foreach (array_slice(is_array($d['personen'] ?? null) ? $d['personen'] : [], 0, 300) as $z) {
+            $name = is_array($z) ? self::text($z['name'] ?? null, 120) : '';
+            if ($name !== '') $o['personen'][] = ['name' => $name, 'login' => is_string($z['login'] ?? null) && preg_match('/^[a-z0-9._-]{1,64}$/D', $z['login']) ? $z['login'] : ''];
+        }
         foreach (['team', 'lehr'] as $ebene) {
             foreach (array_slice(is_array($d[$ebene] ?? null) ? $d[$ebene] : [], 0, self::MAX_ZEILEN) as $z) {
                 if (!is_array($z)) continue;

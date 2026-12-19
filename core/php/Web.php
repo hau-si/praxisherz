@@ -675,7 +675,7 @@ final class Web {
         $seite = new ZeitenSeite($z, (string)$this->session['csrf'], $this->zeitenNutzer(), $verteilt, is_array($g) && ($g['ort'] ?? '') !== '', is_array($g['letzte'] ?? null) ? $g['letzte'] : null);
         $seite->aushang = new Aushang($this->db, $z);
         $seite->ebenen = Kalenderebenen::lesen();
-        foreach ($seite->ebenen['team'] ?? [] as $e) {
+        foreach ([...($seite->ebenen['team'] ?? []), ...($seite->ebenen['personen'] ?? [])] as $e) {
             if ($e['login'] !== '' && !isset($seite->farben[$e['login']])) $seite->farben[$e['login']] = ($u = $this->users->byLogin($e['login'])) ? $this->users->farbe((int)$u['id']) : 0;
         }
         if ($verteilt === false && $this->connections) {

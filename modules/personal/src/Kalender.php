@@ -15,7 +15,7 @@ final class Kalender {
     public const VOR = 62;
     public const NACH = 730;
 
-    /** @return array{format:int,von:string,bis:string,team:list<array>,lehr:list<array>} */
+    /** @return array{format:int,von:string,bis:string,personen:list<array>,team:list<array>,lehr:list<array>} */
     public static function daten(): array {
         $heute = Urlaub::heute();
         $von = Zeiten::plus($heute, -self::VOR);
@@ -50,7 +50,10 @@ final class Kalender {
         foreach (Lehrpraxis::imPlan($von, $bis) as $p) {
             foreach ($p['zeiten'] as [$a, $b]) $lehr[] = ['name' => $p['name'], 'art' => Lehrpraxis::ARTEN[$p['art']] ?? 'Lehrpraxis', 'von' => max($a, $von), 'bis' => min($b, $bis)];
         }
-        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'team' => $team, 'lehr' => $lehr];
+        // Alle aktiven Personen (auch ohne Abwesenheit): der Monat des Kalenders zeigt je Person eine Zeile.
+        $alle = [];
+        foreach (Personal::liste(true, $heute) as $m) $alle[] = ['name' => trim($m['vorname'] . ' ' . $m['nachname']), 'login' => (string)$m['login']];
+        return ['format' => 1, 'von' => $von, 'bis' => $bis, 'personen' => $alle, 'team' => $team, 'lehr' => $lehr];
     }
 
     /** Datei schreiben, wenn sich etwas geändert hat. Ohne den Ordner (ältere Basis, Verbindung noch nicht verteilt) geschieht nichts. Wirft nie. */

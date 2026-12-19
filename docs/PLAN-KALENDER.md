@@ -31,13 +31,13 @@ später Patiententermine mit Schnittstelle zu T2med, buchbar über die Homepage 
 - „Eigenes Modul Kalender“: Der Kalender bleibt Seite der Basis, solange er nur Ebenen der Basis und des Personals zeigt. Ein eigenes Modul
   lohnt erst mit Patiententerminen (Stufe 4), weil dann Patientendaten, eigene Rechte und ein eigener Dienst dazukommen.
 
-## Stufe 3 – Monats- und Wochenraster
+## Stufe 3 – gebaut (Basis beta.390, Personal beta.61)
 
-- Umschalter Jahr | Monat | Woche (`?zeit=jahr|monat|woche&ab=`), gleiche Ebenen in jedem Raster.
-- **Monat:** sieben Spalten, je Tag Zeilen für Schließung, „Wir vertreten“, Team, Lehrpraxis, Bereitschaftsdienst; Klick öffnet den Tag.
-- **Woche:** Spalten Mo–So, Zeitachse 7–20 Uhr; Sprechzeiten als helle Fläche (aus `zeiten.woche`, Sonderöffnungen und stundenweise
-  Schließungen eingerechnet), Bereitschaftsdienste und Dienste aus dem Dienstplan als Balken. Dieses Raster ist die Grundlage für Termine.
-- Raster als eine Klasse mit Zellen aus „Ebene liefert Einträge je Tag bzw. je Zeitfenster“, damit Stufe 4 nur eine weitere Ebene ist.
+- Umschalter Jahr | Monat | Woche (`?zeit=monat&ab=JJJJ-MM`, `?zeit=woche&woche=<Tag>`), gleiche Ebenen in jeder Ansicht.
+- **Monat als Zeitstrahl:** je Zeile eine Ebene bzw. eine Person (Geschlossen, Wir vertreten, Sonderöffnung, Team, Lehrpraxis), je Tag eine Spalte.
+- **Woche als Zeitraster:** Spalte je Tag (Wochenende nur mit Sprechzeiten), Zeile je halbe Stunde, Sprechzeiten hell (Sonderöffnungen und
+  stundenweise Schließungen eingerechnet); im Tageskopf Schließung, Vertretung, Team und Lehrpraxis. Dieses Raster ist die Grundlage für Termine.
+- Noch nicht: Tagesansicht (erst mit Terminen sinnvoll), Dienste aus dem Dienstplan in der Woche, Bereitschaftsdienst im Raster.
 
 ## Stufe 4 – Patiententermine (wartet auf T2med)
 

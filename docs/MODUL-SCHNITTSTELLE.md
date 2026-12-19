@@ -841,10 +841,12 @@ prüft jede Angabe und speichert nichts.
 
 ```json
 {"format": 1, "von": "2026-10-18", "bis": "2028-12-18",
+ "personen": [{"name": "Carla Beispiel", "login": "carla"}],
  "team": [{"name": "Carla Beispiel", "login": "carla", "art": "urlaub", "halb": "", "von": "2027-02-08", "bis": "2027-02-19"}],
  "lehr": [{"name": "Mia Beispiel", "art": "Famulatur", "von": "2027-03-01", "bis": "2027-03-26"}]}
 ```
 
+- `personen` (ab Personal 0.1.0-beta.61, darf fehlen): alle aktiven Personen, damit der Monat je Person eine Zeile zeigt.
 - `team`: genehmigte Abwesenheiten aktiver Personen; `art` nur `urlaub` oder `abwesend` (alles andere, auch krank, heißt „abwesend“ – krank im
   Urlaub bleibt „urlaub“), `halb` leer, `vm` oder `nm`, `login` für die Farbe der Person (darf leer sein). Praxisurlaub fehlt.
 - `lehr`: geplante und geleistete Zeiten der Lehrpraxis mit der Art im Klartext.

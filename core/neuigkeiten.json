@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.390",
+    "punkte": [
+      {
+        "titel": "Praxiskalender: Monat und Woche",
+        "text": "Unter Öffnungszeiten können Sie den Kalender jetzt auf Monat oder Woche umschalten. Der Monat zeigt je Person eine Zeile – Sie sehen sofort, wer wann fehlt. Die Woche zeigt die Tage mit Uhrzeiten und Sprechzeiten.",
+        "link": "/verwaltung/zeiten?zeit=monat",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.389",
     "punkte": [
       {

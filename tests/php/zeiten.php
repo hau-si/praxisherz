@@ -225,6 +225,22 @@ function test_seite_und_recht(): void {
         && str_contains($kal, 'Urlaub: Carla Beispiel · abwesend: Ben &lt;b&gt;Beispiel (vormittags)') && str_contains($kal, 'Lehrpraxis: Mia Beispiel (Famulatur)')
         && !str_contains($kal, 'Ben <b>'), 'Kalender zeigt Team und Lehrpraxis, Namen maskiert');
     check(str_contains($m->get('/verwaltung/zeiten?von=' . $t1 . '&bis=' . $t2)->body, 'class="zt-wahl-team small">In dieser Zeit – Urlaub: Carla Beispiel'), 'Auswahl nennt, wer in der Zeit fehlt');
+    // Monat als Zeitstrahl und Woche als Zeitraster (Wahl des Nutzers 19.12.2026: Monat B, Woche A)
+    $eb2 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb2['personen'] = [['name' => 'Dora Muster', 'login' => 'dora'], ['name' => 'Carla Beispiel', 'login' => 'carla'], 'kaputt', ['name' => '']];
+    file_put_contents($eo . '/kalender.json', json_encode($eb2));
+    check(count(\Praxisherz\Core\Kalenderebenen::lesen()['personen']) === 2, 'Personenliste geprüft');
+    $mo = $m->get('/verwaltung/zeiten?zeit=monat&ab=' . substr($t1, 0, 7))->body;
+    $n = (int)date('t', (int)strtotime($t1 . ' 12:00:00'));
+    check(str_contains($mo, 'class="zt-zs tage-' . $n . '"') && str_contains($mo, 'data-zt-jahr="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '"') && substr_count($mo, ' data-d="') === $n
+        && str_contains($mo, '>Dora Muster</span>') && str_contains($mo, '>Carla Beispiel</span>') && str_contains($mo, 'title="Urlaub"') && str_contains($mo, '>Mia Beispiel (Famulatur)</span>')
+        && str_contains($mo, '<a href="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '" class="on"') && str_contains($mo, 'zt-grid zt-kal zt-weit'), 'Monat: Zeile je Person (auch ohne Abwesenheit) und Lehrpraxis, Tage anklickbar');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'class="zt-wo spalten-') && str_contains($wo, 'data-zt-jahr="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '"') && str_contains($wo, 'data-d="' . $t1 . '"')
+        && str_contains($wo, '<small class="zt-e-team">Urlaub: Carla Beispiel') && str_contains($wo, '<span class="c o') && str_contains($wo, '<span class="c"'), 'Woche: beginnt am Montag, Sprechzeiten hell, Team im Tageskopf');
+    $aw = $m->get('/verwaltung/zeiten?zeit=woche&von=' . $t1 . '&bis=' . $t2)->body;
+    check(str_contains($aw, 'data-d="' . $t1 . '"') && str_contains($aw, 'href="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '">Abbrechen'), 'Auswahl in der Woche: „Abbrechen“ führt in dieselbe Woche zurück');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=unsinn')->body, 'class="zt-jahr"'), 'unbekannte Ansicht zeigt das Jahr');
     file_put_contents($eo . '/kalender.json', '{"format":2}');
     check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');
     unlink($eo . '/kalender.json'); rmdir($eo);

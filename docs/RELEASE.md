@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.390
+
+- **Praxiskalender, dritte Stufe: Monat und Woche** (Wahl des Nutzers 19.12.2026: Monat als Zeitstrahl, Woche als Zeitraster): Über dem Kalender
+  unter Praxis → Öffnungszeiten steht ein Umschalter Jahr | Monat | Woche. Der **Monat** zeigt je Zeile, was gilt: Praxis geschlossen, wir
+  vertreten, darunter jede Person des Teams (mit dem Modul Personal ab beta.61) und die Lehrpraxis – so sieht man, wer wann fehlt. Die **Woche**
+  zeigt die Tage nebeneinander mit Uhrzeiten; die Sprechzeiten sind hell, im Kopf jedes Tages stehen Schließung, Vertretung und wer fehlt. In
+  beiden Ansichten lassen sich Tage oben anklicken oder überstreichen, um etwas einzutragen. In das Wochenraster kommen später die
+  Patiententermine. Noch nicht: Tagesansicht, Dienste aus dem Dienstplan. Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.389
 
 - **Praxiskalender, zweite Stufe: Ebenen „Team“ und „Lehrpraxis“** (Auftrag des Nutzers 19.12.2026): Mit dem Modul Personal (ab beta.60) zeigt der

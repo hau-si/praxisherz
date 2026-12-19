@@ -1,5 +1,10 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.61
+
+- **Praxiskalender der Basis:** Die Meldung an den Kalender enthält jetzt auch die Liste aller aktiven Personen (Name und Anmeldename), damit
+  der Monat dort je Person eine Zeile zeigt – auch für Personen ohne Abwesenheit. Nur Tests.
+
 ## 0.1.0-beta.60
 
 - **Urlaube und Lehrpraxis im Praxiskalender der Basis** (ab Basis beta.389): Das Modul meldet genehmigte Abwesenheiten (Name, Zeitraum, „Urlaub“
