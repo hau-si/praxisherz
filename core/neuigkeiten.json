@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.398",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte am Mac",
+        "text": "Der Praxisherz-Agent für den Mac kann jetzt einen Kartenleser ansprechen; damit ist das An- und Abmelden mit der Mitarbeiterkarte auch am Mac vorgesehen. Das ist noch nicht an einem Mac erprobt – bitte zuerst an einem Gerät ausprobieren.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.397",
     "punkte": [
       {
