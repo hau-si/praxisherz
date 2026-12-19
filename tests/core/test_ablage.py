@@ -803,6 +803,50 @@ class Nachrichten(Verbindungen):
         self.assertEqual(json.loads(datei.read_text())['mail'], {'ok': True, 'meldung': '', 'seit': 0, 'zeit': 3000})
         self.assertNotIn('Mail-Passwort-1', datei.read_text())
 
+    def test_guthaben_schwelle(self):
+        """Einmal am Tag: Guthaben abfragen; unter der Schwelle eine E-Mail je Unterschreitung, nach dem Aufladen wieder scharf."""
+        st = self.request({'action': 'grenzen', 'daten': {'warnung': '80', 'guthaben_sms': 'viel'}})
+        self.assertFalse(st['letzte']['ok'])
+        self.assertIn('ganzen Euro', st['letzte']['meldung'])
+        st = self.request({'action': 'grenzen', 'daten': {'warnung': '80', 'mail': 'leitung@example.org', 'guthaben_sms': '20', 'guthaben_briefe': '50'}})
+        self.assertEqual((st['grenzen']['guthaben_sms'], st['grenzen']['guthaben_briefe']), (20, 50))
+        stand = lambda: json.loads((self.t / 'state-verb' / 'status.json').read_text())['guthaben']  # noqa: E731
+        post = []
+        mail = lambda c, an, betreff, text: post.append((an, betreff, text))  # noqa: E731
+        werte = {'wert': 35.5}
+        with mock.patch.object(self.vb, '_sms_call', lambda c, was, daten: {'wert': werte['wert']}):
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # über der Schwelle; Letterxpress ist nicht eingerichtet
+            self.assertEqual((stand()['sms']['wert'], post), (35.5, []))
+            self.assertNotIn('letterxpress', stand())
+            werte['wert'] = 12.0
+            self.assertEqual(self.vb.guthaben_lauf(mail), ['seven.io (SMS)'])
+            self.assertEqual(post[0][0], ['leitung@example.org'])
+            self.assertIn('unter 20 €', post[0][1])
+            self.assertIn('12,00 €', post[0][2])
+            self.assertNotIn('SMS-Schluessel-1', post[0][2])
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # am nächsten Tag: keine zweite E-Mail
+            self.assertEqual(len(post), 1)
+            self.assertIn('gewarnt', stand()['sms'])
+            self.vb.sms_balance({'api_key': 'x'})                                 # Abfrage von Hand lässt den Merker stehen
+            self.assertIn('gewarnt', stand()['sms'])
+            werte['wert'] = 60.0
+            self.vb.guthaben_lauf(mail)                                           # aufgeladen: Merker weg
+            self.assertNotIn('gewarnt', stand()['sms'])
+            werte['wert'] = 3.0
+            self.assertEqual(self.vb.guthaben_lauf(mail), ['seven.io (SMS)'])
+            self.assertEqual(len(post), 2)
+
+            def kaputt(c, an, betreff, text):
+                raise self.vb.Fehler('Mailserver nicht erreichbar')
+            stand_alt = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+            stand_alt['guthaben']['sms'].pop('gewarnt')
+            (self.t / 'state-verb' / 'status.json').write_text(json.dumps(stand_alt))
+            self.assertEqual(self.vb.guthaben_lauf(kaputt), [])                   # Versand gescheitert: nicht als gewarnt merken
+            self.assertNotIn('gewarnt', stand()['sms'])
+        with mock.patch.object(self.vb, '_sms_call', side_effect=self.vb.Fehler('seven.io nicht erreichbar')):
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # Anbieter nicht erreichbar: letzter Wert bleibt
+            self.assertEqual(stand()['sms']['wert'], 3.0)
+
     def test_monatsgrenzen(self):
         """SMS der Module zählen je Monat, an der Grenze gesperrt; Warn-E-Mails für SMS und KI je Monat und Stufe einmal."""
         st = self.request({'action': 'grenzen', 'daten': {'sms': 'viele', 'warnung': '80'}})
@@ -810,7 +854,7 @@ class Nachrichten(Verbindungen):
         self.assertIn('ganze Zahl', st['letzte']['meldung'])
         self.request({'action': 'grenzen', 'daten': {'sms': '5', 'briefe': '20', 'ki': '10', 'warnung': '60', 'mail': 'leitung@example.org'}})
         k = json.loads((self.t / 'etc/nachrichten.json').read_text())
-        self.assertEqual(k['grenzen'], {'sms': 5, 'briefe': 20, 'ki': 10, 'warnung': 60, 'mail': 'leitung@example.org'})
+        self.assertEqual(k['grenzen'], {'sms': 5, 'briefe': 20, 'ki': 10, 'warnung': 60, 'mail': 'leitung@example.org', 'guthaben_sms': 0, 'guthaben_briefe': 0})
         self.assertEqual(json.loads((self.t / 'etc/ki.json').read_text())['grenze'], 10)
         gesendet = []
         for i in range(6):

@@ -2122,6 +2122,7 @@ final class Web {
         if ($this->connections) try {
             $st = $this->connections->status();
             $pending = (bool)$st['pending'];
+            $niedrig = $this->connections->guthabenNiedrig($st);
             foreach (['letterxpress' => ['st:post', 'Guthaben Letterxpress', 'Brief-Versand'], 'sms' => ['st:sms', 'Guthaben seven.io', 'SMS-Versand']] as $key => [$icon, $label, $sub]) {
                 if (empty($st[$key])) continue;
                 $g = $st['guthaben'][$key] ?? null;
@@ -2129,8 +2130,8 @@ final class Web {
                 $knopf = '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben', 'id' => $key === 'sms' ? 'sms' : '', 'zurueck' => 'start'])
                     . '<button class="icon-btn" title="Guthaben jetzt abfragen" aria-label="' . V::h($label) . ' aktualisieren"' . ($pending ? ' disabled' : '') . '>' . V::icon('st:aktualisieren') . '</button></form>';
                 $grp['Dienste'] .= $this->tile($icon, $label, $wert !== null ? number_format($wert, 2, ',', '.') . ' €' : ($g ? 'unbekannt' : 'noch nicht abgefragt'),
-                    $pending ? 'wird abgefragt …' : ($g ? $sub . ', abgefragt ' . V::date((int)($g['zeit'] ?? 0)) : $sub . ': mit dem Pfeil abfragen'),
-                    $wert !== null && $wert < 5 ? 'warn' : 'ok', null, $knopf);
+                    $pending ? 'wird abgefragt …' : (isset($niedrig[$key]) ? 'unter ' . $niedrig[$key]['schwelle'] . ' € – bitte aufladen' : ($g ? $sub . ', abgefragt ' . V::date((int)($g['zeit'] ?? 0)) : $sub . ': mit dem Pfeil abfragen')),
+                    isset($niedrig[$key]) ? 'bad' : ($wert !== null && $wert < 5 ? 'warn' : 'ok'), null, $knopf);
             }
         } catch (\Throwable) {
         }
@@ -3625,7 +3626,10 @@ final class Web {
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
-        $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
+        $niedrig = $this->con()->guthabenNiedrig($st);
+        $guthabenZeile = fn(string $key) => isset($niedrig[$key]) ? '<p class="error">Guthaben bei ' . V::h($niedrig[$key]['name']) . ': ' . number_format($niedrig[$key]['wert'], 2, ',', '.') . ' € – unter der Schwelle von '
+            . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen">Schwelle ändern</a></p>' : '';
+        $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . $guthabenZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
             . $this->tipInput('absender', 'Absendername (optional, höchstens 11 Zeichen)', 'Erscheint beim Empfänger als Absender, z. B. „Praxis“. Nur Buchstaben und Ziffern, keine Leerzeichen; leer = Standard von seven.io.', 'text', (string)($sms['absender'] ?? ''), 'maxlength="16" placeholder="Praxis"')
@@ -3636,7 +3640,7 @@ final class Web {
             . '</section>';
         // Letterxpress
         $lxp = $st['letterxpress'] ?? [];
-        $body .= '<section><h2>Letterxpress (Briefversand)</h2><p class="muted">Rechnungen und Briefe per Post. Zugang unter letterxpress.de im Kundenkonto → API anlegen. Module, die Post versenden, nutzen diese Verbindung. Im Testbetrieb wird nichts gedruckt oder verschickt.</p>'
+        $body .= '<section><h2>Letterxpress (Briefversand)</h2>' . $guthabenZeile('letterxpress') . '<p class="muted">Rechnungen und Briefe per Post. Zugang unter letterxpress.de im Kundenkonto → API anlegen. Module, die Post versenden, nutzen diese Verbindung. Im Testbetrieb wird nichts gedruckt oder verschickt.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('letterxpress')
             . $this->tipInput('username', 'Letterxpress Benutzername', 'Benutzername des Letterxpress-Kundenkontos.', 'text', (string)($lxp['username'] ?? ''), 'autocomplete="off" maxlength="200"')
             . $this->tipInput('api_key', 'Letterxpress API-Key', 'Im Letterxpress-Kundenbereich unter Mein Konto → Zugangsdaten → LXP API erzeugen. Er wird nach dem Speichern nie wieder angezeigt.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($lxp['schluessel_gesetzt'] ?? false))) . '"')
@@ -3782,6 +3786,11 @@ final class Web {
             . V::input('mail', 'E-Mail-Adresse für die Warnung', 'email', (string)$g['mail'], 'maxlength="200" placeholder="praxis@example.org"')
             . '<p class="hint">Die Warnung kommt einmal, wenn der eingestellte Anteil erreicht ist, und noch einmal, wenn die Grenze erreicht ist. '
             . 'Dafür muss der E-Mail-Versand eingerichtet sein. Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . '<h3 id="guthaben">Guthaben beim Anbieter</h3><div class="form-zwei">'
+            . V::input('guthaben_sms', 'seven.io: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_sms'] ?? 0), 'min="0" max="10000"')
+            . V::input('guthaben_briefe', 'Letterxpress: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_briefe'] ?? 0), 'min="0" max="10000"')
+            . '</div><p class="muted small hilfe-zeile">Praxisherz prüft das Guthaben einmal am Tag.' . V::hilfe('Liegt das Guthaben unter dem Betrag, steht es rot auf der Startseite und bei der Verbindung, '
+                . 'und es geht eine E-Mail an die Adresse oben (einmal, bis wieder aufgeladen ist). Wählen Sie einen Betrag, der noch für einige Tage reicht, z. B. die Hälfte der üblichen Aufladung.') . '</p>'
             . '<button>Speichern</button></form></section>';
     }
 
@@ -3885,7 +3894,7 @@ final class Web {
                     $what = 'mail'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
-                case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200)]); $what = 'grenzen'; break;
+                case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200), 'guthaben_sms' => $f('guthaben_sms', 6), 'guthaben_briefe' => $f('guthaben_briefe', 6)]); $what = 'grenzen'; break;
                 case 'uebersetzung': $c->saveUebersetzung(['api_key' => $f('api_key', 200)]); $what = 'uebersetzung'; break;
                 case 'ki':
                     $c->saveKi(['id' => $f('id', 8), 'name' => $f('name', 60), 'art' => $f('art', 10), 'url' => $f('url', 220), 'modell' => $f('modell', 90), 'modell_ton' => $f('modell_ton', 90),
