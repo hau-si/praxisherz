@@ -2,7 +2,7 @@
 
 ## 2.3.4-beta.145
 
-- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.398); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
+- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
 
 ## 2.3.4-beta.144
 

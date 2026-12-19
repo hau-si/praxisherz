@@ -1,11 +1,22 @@
 [
   {
-    "version": "0.22.0-beta.398",
+    "version": "0.22.0-beta.399",
     "punkte": [
       {
         "titel": "Mitarbeiterkarte am Mac",
         "text": "Der Praxisherz-Agent für den Mac kann jetzt einen Kartenleser ansprechen; damit ist das An- und Abmelden mit der Mitarbeiterkarte auch am Mac vorgesehen. Das ist noch nicht an einem Mac erprobt – bitte zuerst an einem Gerät ausprobieren.",
         "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.398",
+    "punkte": [
+      {
+        "titel": "Warnung bei niedrigem Guthaben",
+        "text": "Für seven.io (SMS) und Letterxpress (Briefe) können Sie einen Betrag festlegen. Praxisherz prüft das Guthaben einmal am Tag und warnt auf der Startseite und per E-Mail, wenn es darunter liegt.",
+        "link": "/verwaltung/verbindungen?v=grenzen#guthaben",
         "modul": "admin"
       }
     ]

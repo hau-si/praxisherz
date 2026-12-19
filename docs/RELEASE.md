@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.398
+## 0.22.0-beta.399
 
 - **Mitarbeiterkarte am Mac (Agent 2.14.0; Entscheidung des Nutzers 19.12.2026: Bibliothek purego einbinden):** `karte_darwin.go` spricht den
   Kartenleser über die Bibliothek von macOS an (PCSC.framework), geladen über purego 0.10.2 (The Ebitengine Authors, Apache-Lizenz 2.0), weil der
@@ -10,6 +10,16 @@
   Server). Hinweis und Urhebervermerk stehen im Anhang der `LICENSE` (alle fünf Kopien).
 - **Nur gebaut, nicht ausgeführt:** Es gab keinen Mac. Ungeprüft sind der Kartenleser selbst, ob der Dienst (root, LaunchDaemon) den Kartendienst
   von macOS nutzen darf, und ob die übrigen Funktionen des Mac-Agents mit purego unverändert laufen (purego greift beim Start in die Laufzeit ein).
+
+## 0.22.0-beta.398
+
+- **Warnung bei niedrigem Guthaben** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung → Verbindungen → Monatsgrenzen gibt es je Anbieter eine
+  Schwelle in Euro (seven.io, Letterxpress; 0 = nie warnen). Praxisherz fragt das Guthaben einmal am Tag ab (morgens). Liegt es unter der
+  Schwelle, steht es rot auf der Startseite, in der Kachel und bei der Verbindung, und es geht eine E-Mail an die Adresse für Warnungen –
+  einmal, bis wieder aufgeladen ist. Ist der Anbieter nicht erreichbar, bleibt der letzte Wert stehen.
+  Auf einem vorhandenen Server einmal `sudo bash installer/install.sh` ausführen (neuer Zeitgeber `praxisherz-guthaben.timer`); ohne ihn wird
+  nur gewarnt, wenn jemand das Guthaben von Hand abfragt. Nur mit nachgestellten Anbietern getestet, nicht mit echtem seven.io oder
+  Letterxpress, nicht auf der VM.
 
 ## 0.22.0-beta.397
 
