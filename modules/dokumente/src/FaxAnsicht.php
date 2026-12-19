@@ -209,8 +209,11 @@ final class FaxAnsicht {
         $o .= '</div></aside>';
         $id = $c ? (int)$c['id'] : 0;
         Ansicht::$zurueck = self::u($param($id ? ['k' => $id] : []));
+        // Neuer Eintrag aus einem empfangenen Fax („Telefonnummer hinterlegen“): Name und Faxnummer kommen vorbelegt aus der Adresse.
+        $vor = $neu ? ['name' => mb_substr(trim((string)($q['name'] ?? '')), 0, 80), 'nummer' => Faxen::nummer((string)($q['nummer'] ?? ''))] : [];
         $o .= '<section class="card dk-arbeit dk-buch"><h2>' . ($c ? dk_h($c['name']) : 'Neuer Eintrag') . '</h2>' . Ansicht::form('kontakt', $id,
-            Ansicht::feld('Name', 'name', (string)($c['name'] ?? ''), 'maxlength="80" required') . Ansicht::feld('Faxnummer', 'nummer', Faxen::anzeige((string)($c['nummer'] ?? '')), 'maxlength="40" inputmode="tel" required placeholder="030 1234567"')
+            Ansicht::feld('Name', 'name', (string)($c['name'] ?? $vor['name'] ?? ''), 'maxlength="80" required') . Ansicht::feld('Faxnummer', 'nummer', Faxen::anzeige((string)($c['nummer'] ?? $vor['nummer'] ?? '')), 'maxlength="40" inputmode="tel" required placeholder="030 1234567"')
+            . Ansicht::feld('Telefonnummer zum Anrufen (freiwillig)', 'telefon', Faxen::anzeige((string)($c['telefon'] ?? '')), 'maxlength="40" inputmode="tel" placeholder="030 1234560" title="„Absender anrufen“ an einem empfangenen Fax wählt diese Nummer, nie die Faxnummer."')
             . Ansicht::feld('Notiz (freiwillig)', 'notiz', (string)($c['notiz'] ?? ''), 'maxlength="200"')
             . self::symbolWahl((string)($c['symbol'] ?? ''))
             . '<label class="dk-haken"><input type="checkbox" name="favorit" value="1"' . ($c && (int)$c['favorit'] ? ' checked' : '') . '> Favorit ' . Ansicht::hilfe('Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.') . '</label>'

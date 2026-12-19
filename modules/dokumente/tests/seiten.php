@@ -240,6 +240,28 @@ check(str_contains($s, 'name="symbol" value="labor" checked') && str_contains($s
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => '<x>'])), 'ok=kontakt') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&k=1', 'anna'), 'name="symbol" value="" checked'), 'Telefonbuch: fremdes Symbol verworfen');
 aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor']);
 check(str_contains($s, 'Labor Beispiel') && str_contains($s, '0309876543') && str_contains($s, 'value="kontakt-loeschen"') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1', 'anna'), 'Neuer Eintrag'), 'Telefonbuch: Seite');
+// „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie die Faxnummer wählen, nur eine im Telefonbuch hinterlegte Telefonnummer.
+$mitTelefon = ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['apps' => ['/telefon/' => 'Telefon'], 'ids' => ['/telefon/' => 'telefon']]))];
+$dbAnruf = new PDO('sqlite:' . "$dir/daten/dokumente.db");
+$vorher = $dbAnruf->query('SELECT quelle, herkunft, absender FROM dokumente WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+$dbAnruf->prepare("UPDATE dokumente SET quelle = 'fax', herkunft = ?, absender = ? WHERE id = 1")->execute(['+49301112223', 'Praxis Dr. Muster']);
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(!str_contains($s, 'waehlen=') && str_contains($s, 'Telefonnummer hinterlegen') && str_contains($s, 'bereich=buch&amp;neu=1&amp;nummer=%2B49301112223&amp;name=Praxis+Dr.+Muster'), 'Fax ohne Eintrag: Faxnummer wird gewählt oder der Weg ins Telefonbuch fehlt');
+$s = aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1&nummer=%2B49301112223&name=Praxis+Dr.+Muster', 'anna');
+check(str_contains($s, 'value="Praxis Dr. Muster"') && str_contains($s, 'value="0301112223"') && str_contains($s, 'name="telefon"'), 'Telefonbuch: neuer Eintrag nicht vorbelegt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112223'])), 'fehler='), 'Telefonnummer gleich Faxnummer angenommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => 'abc'])), 'fehler='), 'ungültige Telefonnummer angenommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223'])), 'ok=kontakt'), 'Eintrag ohne Telefonnummer');
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(!str_contains($s, 'waehlen=') && preg_match('#bereich=buch&amp;k=\d+"[^>]*>.*?Telefonnummer hinterlegen#s', $s) === 1, 'Fax mit Eintrag ohne Telefonnummer: kein Weg zum Eintrag');
+$kidAnruf = (int)$dbAnruf->query("SELECT id FROM fax_kontakte WHERE nummer = '49301112223'")->fetchColumn();
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => (string)$kidAnruf, 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112220'])), 'ok=kontakt'), 'Telefonnummer speichern');
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(str_contains($s, 'href="/telefon/?waehlen=0301112220"') && !str_contains($s, 'waehlen=%2B49301112223') && !str_contains($s, 'Telefonnummer hinterlegen'), 'Absender anrufen wählt nicht die hinterlegte Telefonnummer');
+check(!str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'waehlen='), 'Absender anrufen ohne Modul Telefon');
+$dbAnruf->prepare('UPDATE dokumente SET quelle = ?, herkunft = ?, absender = ? WHERE id = 1')->execute([$vorher['quelle'], $vorher['herkunft'], $vorher['absender']]);
+$dbAnruf->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$kidAnruf]);
+$dbAnruf = null;
 $s = aufruf($dir, '/dokumente/ausgang?id=1', 'anna');
 check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && preg_match('/data-fx-wahl data-name="Labor Beispiel"[^>]*><span class="dk-ksym"/', $s) && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf mit Symbol, Telefonbuch als Vorschlag');
 // Senden

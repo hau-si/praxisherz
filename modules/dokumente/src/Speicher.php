@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 8;
+    public const VERSION = 9;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -175,6 +175,7 @@ final class Speicher {
             $pdo->exec("ALTER TABLE faxe ADD COLUMN geheim TEXT NOT NULL DEFAULT ''");
         }
         if ($v < 8) $pdo->exec("ALTER TABLE fax_kontakte ADD COLUMN symbol TEXT NOT NULL DEFAULT ''");   // kleines Symbol je Empfänger (Faxen::SYMBOLE)
+        if ($v < 9) $pdo->exec("ALTER TABLE fax_kontakte ADD COLUMN telefon TEXT NOT NULL DEFAULT ''");   // Telefonnummer zum Anrufen (nicht die Faxnummer), freiwillig
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }
