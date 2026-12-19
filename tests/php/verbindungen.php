@@ -89,9 +89,9 @@ function test_seite(): void {
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
     // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
-    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
+    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && !str_contains($leiste[1], 'Drittanbieter-Anbindung') && strpos($leiste[1], 'Drittanbieter') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');
-    check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"'), 'T2med: Formular unvollständig');
+    check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"') && str_contains($p->body, '<div class="form-zwei">') && str_contains($p->body, 'data-hilfe="Schlüssel der FHIR-Schnittstelle'), 'T2med: Formular unvollständig');
     check(str_contains($p->body, 'FHIR-Server antwortet') && preg_match('#<h2><svg class="h-ico"[^>]*>.*?</svg>Verbindung zu T2med \(FHIR\) <span class="tag ok">✓ eingerichtet</span></h2>#s', $p->body) === 1, 'T2med: Prüfung oder Status fehlt');
     check(!str_contains($p->body, '<script>') && str_contains($p->body, 'data-menu="praxis"') && !str_contains($p->body, 'data-menu="einrichten"'), 'T2med: Seitenleiste ohne Gruppe Einrichten');
     $p = $b->get('/verwaltung/t2med?reiter=funktionsleiste');
@@ -134,6 +134,7 @@ function test_zugang_je_modul(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
     check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check(str_contains($p->body, '<span class="t2-ohne">') && str_contains($p->body, 'class="small t2-freigabe"') && str_contains($p->body, '<details class="how"><summary>Was geht womit?</summary>'), 'Zugang: Datum nur mit Haken, Erklärungen zugeklappt');
     check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/alle.zip"')

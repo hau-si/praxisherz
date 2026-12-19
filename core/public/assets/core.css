@@ -936,8 +936,19 @@ ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 .vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
 /* „Neu“ in jeder Vorgangsspalte: rundes Plus im Spaltenkopf neben dem Drehpfeil (Wahl des Nutzers 19.12.2026, Entwurf A) */
+/* T2med → Zugang je Modul: Datum der Freigabe nur bei gesetztem Haken „Ohne Aufruf“ */
+.t2-ohne:not(:has(input[type=checkbox]:checked)) .t2-freigabe { display: none; }
+.t2-ohne .t2-freigabe { display: block; margin-top: 4px; }
+.hilfe-zeile { display: flex; align-items: center; gap: 4px; }
+.sich-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 0; }
+.t2-form { max-width: none; }
+/* Formularfelder in zwei Spalten (Drucker-Zuordnung, T2med); schmal: untereinander */
+.form-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+@media (max-width: 900px) { .form-zwei { grid-template-columns: 1fr; } }
+.dr-liste > .kartenkopf { padding: 14px 18px 4px; } table.dr-gefunden form.inline select { max-width: 260px; } table.dr-gefunden form.inline input { max-width: 220px; }
 .kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .kartenkopf h2 { margin: 0; }
+.kartenkopf > .hilfe-knopf { margin-right: auto; }
 details.klappkarte > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 details.klappkarte > summary::-webkit-details-marker { display: none; }
 details.klappkarte > summary::before { content: "▸"; color: var(--teal); }

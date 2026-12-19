@@ -50,6 +50,11 @@ function test_seite(): void {
     $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
     // Entwurf A: Reiter Drucker | Virtuelle Drucker | Zuordnung | Aufträge und Drehpfeil „Drucker suchen“.
     $haupt = $b->get('/verwaltung/drucker')->body;
+    // Durchsicht 19.12.2026: Hinzufügen nur über das „+“, Zuordnung in zwei Spalten
+    check(str_contains($haupt, 'href="/verwaltung/drucker?neu=1#neu"') && !str_contains($haupt, 'id="neu"') && !str_contains($haupt, 'name="adresse"'), 'Drucker: Hinzufügen steht ohne „+“ offen');
+    $neuSeite = $b->get('/verwaltung/drucker?neu=1')->body;
+    check(str_contains($neuSeite, 'id="neu"') && str_contains($neuSeite, 'name="adresse"') && str_contains($neuSeite, 'Netzwerk und USB durchsuchen'), 'Drucker: Karte „Drucker hinzufügen“ fehlt');
+    check(str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, '<div class="form-zwei">'), 'Drucker: Zuordnung nicht zweispaltig');
     check(str_contains($haupt, 'href="/verwaltung/drucker" aria-current="page"') && str_contains($haupt, 'href="/verwaltung/drucker?bereich=virtuell"') && str_contains($haupt, 'href="/verwaltung/drucker?bereich=zuordnung"')
         && str_contains($haupt, 'Aufträge<span class="zaehler">1</span>') && str_contains($haupt, 'value="suchen"><button class="secondary dreh"') && str_contains($haupt, 'class="mod-zeile"'), 'Seitenkopf der Druckerseite');
     $page = $b->get('/verwaltung/drucker?bereich=virtuell');
@@ -141,7 +146,7 @@ function test_auftraege_und_netz(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
     $page = $b->get('/verwaltung/drucker?bereich=auftraege')->body . $b->get('/verwaltung/drucker')->body;
-    check(str_contains($page, '<code>Bon-12</code>') && !str_contains($page, 'x; rm') && str_contains($page, 'Alle Aufträge von Bon abbrechen'), 'Aufträge');
+    check(str_contains($page, '<code>Bon-12</code>') && !str_contains($page, 'x; rm') && str_contains($page, 'Alle Aufträge von Bon abbrechen') && substr_count($page, 'data-loeschen=') >= 2, 'Aufträge');
     check(str_contains($page, 'Arbeitsgruppe: <strong>WORKGROUP') && !str_contains($page, 'Domäne'), 'Windows-Netz');
     $b->post('/verwaltung/drucker', ['aktion' => 'abbrechen', 'auftrag' => 'Bon-12']);
     check(req_p($env) === ['action' => 'abbrechen', 'auftrag' => 'Bon-12'], 'Abbrechen');

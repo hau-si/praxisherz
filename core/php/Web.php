@@ -3210,7 +3210,7 @@ final class Web {
         foreach ($st['installed'] as $m) {
             $hidden = '<input type="hidden" name="id" value="' . V::h($m['id']) . '">';
             $nutzer = array_values(array_map(fn($x) => (string)$x['id'], array_filter($st['installed'], fn($x) => in_array($m['id'], (array)($x['requires'] ?? []), true))));
-            $zustand = '<span class="muted">–</span>';
+            $zustand = '';   // Module ohne Dienste: nichts statt eines einzelnen Strichs
             $stopped = false;
             if ($m['dienste']) {
                 $active = count(array_filter($m['dienste'], fn($d) => $d['aktiv'] === true));
@@ -3271,11 +3271,11 @@ final class Web {
         $body .= $hinweise . '<div class="autozeile"><form method="post" action="/verwaltung/module">' . $csrf . '<input type="hidden" name="aktion" value="automatisch"><input type="hidden" name="an" value="' . ($st['auto'] ? '0' : '1') . '">'
             . '<button class="schalter' . ($st['auto'] ? ' an' : '') . '" role="switch" aria-checked="' . ($st['auto'] ? 'true' : 'false') . '" title="' . ($st['auto'] ? 'Automatische Updates ausschalten' : 'Automatische Updates einschalten') . '"' . $off . '></button></form>'
             . '<div><strong>Automatische Updates</strong> <span class="muted">· ' . ($st['auto'] ? 'nachts, nicht während einer Zahlung' : 'aus, nur von Hand') . ' · zuletzt geprüft: ' . V::date($st['checked_at'])
-            . ($st['error'] ? ' – GitHub nicht erreichbar: ' . V::h($st['error']) : '') . '</span></div></div>';
+            . ($st['error'] ? ' – GitHub nicht erreichbar: ' . V::h($st['error']) : '') . '</span></div>'
+            . V::hilfe('Module erweitern Praxisherz um Programme wie die Kasse. Jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten. Wer ein Modul nutzen darf, steht unter Praxis → Benutzer und Gruppen.') . '</div>';
         if ($updates) $body .= '<div class="upd-banner"><strong>' . count($updates) . ' Update' . (count($updates) === 1 ? '' : 's') . ' verfügbar</strong><span class="muted">– ' . V::h(implode(', ', array_map(fn($m) => (string)$m['name'], $updates))) . '</span></div>';
         $body .= $zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p>Noch keine Module installiert. Module erweitern Praxisherz um Programme wie die Kasse; jedes läuft unter einem eigenen Systembenutzer und sieht nur seine eigenen Daten.</p></section>';
         if ($weitere !== '') $body .= '<details class="fold"' . ($zeilen === '' ? ' open' : '') . '><summary><h2>Weitere Module <span class="tag">' . count($st['available']) . ' verfügbar</span></h2></summary><div class="card mod-liste">' . $weitere . '</div></details>';
-        $body .= '<p class="muted">Wer ein Modul nutzen darf, steht unter <a href="/verwaltung/benutzer">Benutzer und Gruppen</a>.</p>';
         $response = Response::html(V::page('Module', $body, $this->nav(), $this->config->practice, 'Einrichtung', $opts), $error ? 409 : 200);
         return $busy ? $response->with('Refresh', '4') : $response;
     }
@@ -3926,7 +3926,7 @@ final class Web {
     }
 
     // ---- T2med (Einrichtung → T2med): Reiter FHIR, GDT, Funktionsleiste ----------------------------------------------
-    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter-Anbindung', 'funktionsleiste' => 'Funktionsleiste'];
+    private const T2MED_REITER = ['fhir' => 'FHIR-Verbindung', 'zugang' => 'Zugang je Modul', 'gdt' => 'GDT', 'drittanbieter' => 'Drittanbieter', 'funktionsleiste' => 'Funktionsleiste'];
 
     private function t2medPage(?string $error, string $reiter): Response {
         if (!isset(self::T2MED_REITER[$reiter])) $reiter = 'fhir';
@@ -3948,19 +3948,19 @@ final class Web {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
             $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
-                . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Über diese Verbindung lesen die Module Patientendaten aus T2med und schreiben Dokumente und Einträge zurück. Sie wird einmal für alle Module eingetragen.</p>'
-                . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('t2med', $zurueck)
+                . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
+                . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
-                . '<label>Erlaubte fhirBasisUrl aus T2med – weitere Adressen (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
                 . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
-                . '<p class="muted small">Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Der Schlüssel ist an eine T2med-Version gebunden: Nach einem Update von T2med kann ein neuer nötig sein. Den Demo-Schlüssel von T2med nie im Praxisbetrieb verwenden. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.</p>'
+                . '<p class="muted small hilfe-zeile">Woher kommt der Schlüssel?' . V::hilfe('Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Der Schlüssel ist an eine T2med-Version gebunden: Nach einem Update von T2med kann ein neuer nötig sein. Den Demo-Schlüssel von T2med nie im Praxisbetrieb verwenden. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.') . '</p>'
                 . V::checkbox('api_key_entfernen', '1', 'Gespeicherten Schlüssel entfernen', false)
+                . '<label>Weitere erlaubte fhirBasisUrl aus T2med (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
+                . '<p class="muted small hilfe-zeile">Meist leer.' . V::hilfe('Die „erlaubte fhirBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter fhirBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.') . '</p></div><div>'
                 . '<label>Zertifikat des T2med-Servers (PEM, optional)' . (($t2['zertifikat'] ?? '') !== '' ? ' – gespeichert, SHA-256 <code>' . V::h(substr((string)$t2['zertifikat'], 0, 16)) . '…</code>' : '')
-                . '<textarea name="ca_pem" rows="3" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
+                . '<textarea name="ca_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
                 . V::checkbox('ca_entfernen', '1', 'Gespeichertes Zertifikat entfernen', false)
                 . V::checkbox('pin', '1', 'Nur genau dieses Zertifikat annehmen (Pinning)', (bool)($t2['pin'] ?? false))
-                . '<p class="muted small">Die „erlaubte fhirBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter fhirBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.</p>'
-                . '<button>Speichern</button></form>';
+                . '</div></div><button>Speichern</button></form>';
             if ($t2) {
                 $body .= '<h2>Zertifikat und Prüfung</h2><p>Zertifikat: ' . (($t2['zertifikat'] ?? '') !== '' ? '<code>' . V::h((string)$t2['zertifikat']) . '</code>' . ($t2['pin'] ? ' (fest hinterlegt)' : '') : '<strong>nicht hinterlegt</strong> (nur öffentlich beglaubigte Zertifikate werden angenommen)') . '</p>'
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('zertifikat-holen', $zurueck) . '<button>Zertifikat des Servers abrufen</button></form> '
@@ -3994,7 +3994,7 @@ final class Web {
                 . '<p class="muted">Den Agent richtet das Paket unter <a href="/hilfe/arbeitsplatz#paket">Einrichtung → Arbeitsplätze</a> ein (Windows). Welcher PC zum Browser gehört, erkennt Praxisherz, wenn der Agent die Seite öffnet (Mein Konto → Mein Arbeitsplatz).</p>';
             V::$status['Arbeitsplätze mit Agent'] = [(bool)array_filter($plaetze, fn($p) => $p['online']), 'verbunden', 'keiner verbunden'];
         } elseif ($reiter === 'drittanbieter') {
-            $body .= '<h2>Drittanbieter-Anbindung</h2>'
+            $body .= '<h2>Drittanbieter</h2>'
                 . '<p>Praxisherz ist in T2med ein Produkt mit einem Eintrag „Praxisherz“ und dem Schema <code>praxisherz://</code>. Welches Modul sich öffnet, sagt der Parameter <code>aktion</code>. Beim Aufruf schickt T2med Kontext, FHIR-Adresse und Zugriffsmarke mit (Platzhalter in der Adresse).</p>'
                 . '<h3>Einträge in T2med</h3><ol class="steps">'
                 . '<li>Den Eintrag „Praxisherz“ und die zusätzlichen Einstiege (Tabelle unten) legt T2med in der Drittanbieter-Verwaltung an. Die Liste der Einstiege ist Teil der Anlage 2.</li>'
@@ -4004,7 +4004,7 @@ final class Web {
                 . '<p class="muted">Die erlaubte FHIR-Adresse (fhirBasisUrl) und der API-Schlüssel stehen im Reiter „FHIR-Verbindung“. Danach den Knopf anlegen: Reiter „Funktionsleiste“.</p>';
         } else {
             $body .= '<h2>Knopf in der Funktionsleiste</h2>'
-                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter-Anbindung</a>).</p>'
+                . '<p>Ein Knopf in der Funktionsleiste von T2med öffnet ein Modul mit dem aktuellen Patienten, z. B. „Kartenzahlung“ für die Kasse oder „Unterschrift“ für Signatur. Die Einstiege legt T2med im Eintrag „Praxisherz“ an (Reiter <a href="/verwaltung/t2med?reiter=drittanbieter">Drittanbieter</a>).</p>'
                 . '<h3>Knopf anlegen</h3><ol class="steps">'
                 . '<li><strong>„Funktionsleisten verwalten“</strong> öffnen, eine Konfiguration anlegen oder bearbeiten (Name, Benutzer, Benutzergruppe, Station).</li>'
                 . '<li><strong>„Aktion hinzufügen“</strong>, den Einstieg über seine Bezeichnung (z. B. „Kasse“, „Sono: Archiv des Patienten“) suchen, Farbe und Kürzel oder Icon wählen und bestätigen.</li></ol>'
@@ -4234,7 +4234,7 @@ final class Web {
             . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> (Mac: <code>/Users/Shared/Praxisherz/GDT</code>) ab '
             . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. Linux bekommt vorerst nur den Starter (ohne Dienst).</p>';
         if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>T2med ruft Praxisherz über einen Eintrag „Praxisherz“ auf; die Einstiege in die Module stehen unter '
-            . '<a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter-Anbindung</a>.</p>';
+            . '<a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter</a>.</p>';
         $body .= '<h3>Paket laden</h3><p>Das Paket enthält Starterprogramm, Zertifikat, Starter-Schlüssel, die virtuellen Drucker der Module und das Einrichtungsskript. Schlägt etwas fehl, steht jeder Schritt unten unter „Von Hand einrichten“. Nur für Admins, nach der Einrichtung löschen.</p><p class="row-buttons">';
         if (is_file($this->clientDist() . '/' . self::SETUP_PROGRAMM)) {
             $body .= '<a class="button primary" href="/verwaltung/arbeitsplaetze/' . self::SETUP_DATEI . '">Windows: ' . self::SETUP_DATEI . '</a></p>'
@@ -4527,10 +4527,10 @@ final class Web {
      */
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
-        $o = '<h2>Zugang je Modul</h2><p>Jedes Modul spricht mit T2med auf genau einem Weg, hin und zurück: <strong>FHIR</strong> (Aufruf aus der Akte und/oder ohne Aufruf) '
-            . 'oder <strong>GDT</strong> (Dateien über den Praxisherz-Agent am PC). „Ohne Aufruf“ darf ein Modul erst nutzen, wenn T2med es für genau dieses Modul schriftlich freigegeben hat; '
+        $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Jedes Modul spricht mit T2med auf genau einem Weg: FHIR oder GDT.'
+            . V::hilfe('FHIR: Aufruf aus der Akte und/oder ohne Aufruf. GDT: Dateien über den Praxisherz-Agent am PC. „Ohne Aufruf“ darf ein Modul erst nutzen, wenn T2med es für genau dieses Modul schriftlich freigegeben hat; '
             . 'tragen Sie dafür das Datum der Freigabe ein. Bei GDT ist „ohne Aufruf“ eine Zusatzstufe: Ergebnisse gehen dann zuerst über die Anmeldung ohne Aufruf in die Akte, '
-            . 'geht das nicht (z. B. Anmeldung abgelaufen), wie bisher als GDT-Datei.</p>';
+            . 'geht das nicht (z. B. Anmeldung abgelaufen), wie bisher als GDT-Datei.') . '</p>';
         if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med.</p>';
         $stand = $st['t2med_zugang'] ?? [];
         $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
@@ -4542,8 +4542,9 @@ final class Web {
             $weg = '<label class="inline"><input type="radio" name="weg_' . $id . '" value="fhir"' . ($z['weg'] === 'fhir' ? ' checked' : '') . '> FHIR</label> '
                 . '<label class="inline"><input type="radio" name="weg_' . $id . '" value="gdt"' . ($z['weg'] === 'gdt' ? ' checked' : '') . '> GDT</label>';
             $aufruf = '<label class="inline"><input type="checkbox" name="aufruf_' . $id . '" value="1"' . (($roh['aufruf'] ?? true) === true ? ' checked' : '') . '> Mit Aufruf aus T2med</label>';
-            $ohne = '<label class="inline"><input type="checkbox" name="ohne_' . $id . '" value="1"' . (($roh['ohne'] ?? false) === true ? ' checked' : '') . '> Ohne Aufruf</label>'
-                . '<label class="small">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label>';
+            // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
+            $ohne = '<span class="t2-ohne"><label class="inline"><input type="checkbox" name="ohne_' . $id . '" value="1"' . (($roh['ohne'] ?? false) === true ? ' checked' : '') . '> Ohne Aufruf</label>'
+                . '<label class="small t2-freigabe">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
             if ($z['weg'] === 'gdt') {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
@@ -4566,20 +4567,20 @@ final class Web {
             . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Weg</th><th>FHIR: mit Aufruf</th><th>Ohne Aufruf (Device Flow)</th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
-            . '<h3>Was geht womit?</h3><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
+            . '<details class="how"><summary>Was geht womit?</summary><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
             . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Aufruf aus T2med)</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td></tr>'
             . '<tr><td>Dokument (PDF) in die Akte</td><td>ja</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td></tr>'
             . '<tr><td>Eintrag in die Karteikarte</td><td>ja, mit Kürzel</td><td>ja, als Befundtext des Geräts</td></tr>'
             . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>ja</td><td>nein (nur lesen)</td></tr>'
             . '<tr><td>Diagnosen</td><td>ja</td><td>nur im Text</td></tr>'
-            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>nur mit Freigabe durch T2med</td><td>ja, nach Patientennummer</td></tr></tbody></table>'
-            . '<h3>GDT-Gerät in T2med anlegen</h3><ol class="steps">'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>nur mit Freigabe durch T2med</td><td>ja, nach Patientennummer</td></tr></tbody></table></details>'
+            . '<details class="how"><summary>GDT-Gerät in T2med anlegen</summary><ol class="steps">'
             . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
             . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
             . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
-            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p>';
+            . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p></details>';
         V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
         return $o;
     }
@@ -4747,25 +4748,32 @@ final class Web {
                     . '<span class="muted mod-desc">' . ($q['managed'] ? 'von Praxisherz' : 'fremd') . '</span>'
                     . '<details class="mod-more"><summary class="icon-btn" title="Mehr" aria-label="Mehr zu ' . V::h($q['name']) . '">' . V::icon('st:mehr') . '</summary><div class="mod-menu">' . $menu . '</div></details></div>';
             }
-            $body .= ($zeilen !== '' ? '<section class="card mod-liste">' . $zeilen . '</section>' : '<section class="card"><p class="muted leerstand">Noch keine Drucker. Mit dem Drehpfeil oben das Netzwerk durchsuchen oder unten von Hand eintragen.</p></section>')
-                . '<p class="muted">Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.</p>';
+            $neu = $error !== null || ($this->req?->query['neu'] ?? '') === '1';
+            $kopf = '<div class="kartenkopf"><h2>Drucker der Praxis</h2>' . V::hilfe('Echte Drucker und Bondrucker, die in der Praxis stehen. Einmal hier eingerichtet, können alle Module sie nutzen; sie brauchen keine Freigabe.')
+                . self::plus('/verwaltung/drucker?neu=1#neu', 'Drucker hinzufügen') . '</div>';
+            $body .= '<section class="card mod-liste dr-liste">' . $kopf . ($zeilen !== '' ? $zeilen : '<p class="muted leerstand">Noch keine Drucker. Mit dem „+“ einen Drucker suchen oder von Hand eintragen.</p>') . '</section>';
             $found = '';
             foreach ($st['found'] as $f) {
                 $found .= '<tr><td>' . V::h($f['name']) . '</td><td>' . V::h($f['connection']) . '</td><td><form method="post" action="/verwaltung/drucker" class="inline">'
                     . $this->hidden('anlegen', ['adresse' => $f['uri']]) . '<select name="art">'
                     . implode('', array_map(fn($k, $l) => '<option value="' . V::h($k) . '"' . ($f['kind'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(Printers::KINDS), Printers::KINDS))
-                    . '</select> ' . V::input('name', 'Name', 'text', '', 'maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*"') . '<button' . $dis . '>Anlegen</button></form></td></tr>';
+                    . '</select> <input name="name" type="text" maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*" placeholder="Name (leer = Vorschlag)" aria-label="Name"> <button' . $dis . '>Anlegen</button></form></td></tr>';
             }
-            $body .= '<details class="fold" id="suchen"' . ($found !== '' ? ' open' : '') . '><summary><h2>Drucker suchen</h2></summary>'
-                . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('suchen') . '<button' . $dis . '>Netzwerk und USB durchsuchen</button></form>'
-                . ($st['searched'] ? '<p><small>Zuletzt gesucht: ' . V::date($st['searched']) . '</small></p>' : '')
-                . ($found !== '' ? '<table><tr><th>Gefunden</th><th>Anschluss</th><th></th></tr>' . $found . '</table>' : '') . '</details>';
             $kinds = implode('', array_map(fn($k, $l) => '<option value="' . V::h($k) . '">' . V::h($l) . '</option>', array_keys(Printers::KINDS), Printers::KINDS));
-            $body .= $fold('hand', 'Drucker von Hand eintragen', '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('anlegen')
-                . '<label>Art<select name="art">' . $kinds . '</select></label>'
-                . V::input('adresse', 'IP-Adresse oder Name des Druckers', 'text', '', 'placeholder="192.0.2.80" required maxlength="300"')
-                . V::input('name', 'Name der Warteschlange (leer = Vorschlag)', 'text', '', 'maxlength="40"')
-                . '<button' . $dis . '>Anlegen</button></form>', $error !== null);
+            // „+“ (19.12.2026): Suchen und Eintragen von Hand stehen nur nach dem Klick auf das „+“ (oder nach einer Suche) da, nicht dauernd aufgeklappt.
+            if ($neu) {
+                $body .= '<section class="card" id="neu"><div class="kartenkopf"><h2>Drucker hinzufügen</h2><a class="button secondary small" href="/verwaltung/drucker">Schließen</a></div>'
+                    . '<div class="form-zwei"><div><h3>Im Netzwerk suchen</h3><form method="post" action="/verwaltung/drucker">' . $this->hidden('suchen') . '<button' . $dis . '>Netzwerk und USB durchsuchen</button></form>'
+                    . ($st['searched'] ? '<p><small>Zuletzt gesucht: ' . V::date($st['searched']) . '</small></p>' : '') . '</div>'
+                    . '<div><h3>Von Hand eintragen</h3><form method="post" action="/verwaltung/drucker">' . $this->hidden('anlegen')
+                    . '<label>Art<select name="art">' . $kinds . '</select></label>'
+                    . V::input('adresse', 'IP-Adresse oder Name des Druckers', 'text', '', 'placeholder="192.0.2.80" required maxlength="300"')
+                    . V::input('name', 'Name der Warteschlange (leer = Vorschlag)', 'text', '', 'maxlength="40"')
+                    . '<button' . $dis . '>Anlegen</button></form></div></div>'
+                    . ($found !== '' ? '<table class="dr-gefunden"><tr><th>Gefunden</th><th>Anschluss</th><th></th></tr>' . $found . '</table>' : ($st['searched'] ? '<p class="muted">Bei der letzten Suche wurde kein weiterer Drucker gefunden.</p>' : '')) . '</section>';
+            } elseif ($found !== '') {
+                $body .= '<p class="notice">' . count($st['found']) . ' ' . (count($st['found']) === 1 ? 'Drucker' : 'Drucker') . ' im Netzwerk gefunden. <a href="/verwaltung/drucker?neu=1#neu">Hinzufügen</a></p>';
+            }
             if ($st['fileshares']) {
                 $fs = '<p>Module können einen Ordner anbieten, in den Arbeitsplätze Dateien ziehen. Die Anmeldung in Windows '
                     . 'erfolgt mit dem angezeigten Benutzer und einem Kennwort, das Sie hier vergeben (8 bis 64 Zeichen). Erreichbar nur, wenn die Firewall '
@@ -4811,18 +4819,18 @@ final class Web {
                 . implode('', array_map(static fn($k, $l) => '<option value="' . V::h($k) . '"' . ($et['groesse'] === $k ? ' selected' : '') . '>' . V::h($l) . '</option>', array_keys(self::ETIKETTEN), self::ETIKETTEN)) . '</select></label>'
                 . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
                 . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
-            $body .= '<section class="card"><h2>Wofür welcher Drucker?</h2><p class="muted">Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.</p>'
-                . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . $pick . '<button>Zuordnung speichern</button></form></section>';
+            $body .= '<section class="card"><div class="kartenkopf"><h2>Wofür welcher Drucker?</h2>' . V::hilfe('Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.') . '</div>'
+                . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form></section>';
         } else {
             $jobRows = '';
             foreach ($st['jobs'] as $j) {
                 $jobRows .= '<tr><td><code>' . V::h($j['id']) . '</code></td><td>' . V::h($j['drucker']) . '</td><td>' . V::h($j['benutzer']) . '</td><td>' . max(1, (int)($j['groesse'] / 1024)) . ' KB</td><td>'
                     . V::h($j['zeit']) . '</td><td><form method="post" action="/verwaltung/drucker" class="inline">' . $this->hidden('abbrechen', ['auftrag' => $j['id']])
-                    . '<button class="danger"' . $dis . '>Abbrechen</button></form></td></tr>';
+                    . '<button class="danger" data-loeschen="Auftrag abbrechen?"' . $dis . '>Abbrechen</button></form></td></tr>';
             }
             $body .= '<section class="card"><h2>Druckaufträge</h2>' . ($jobRows !== '' ? '<table><tr><th>Auftrag</th><th>Drucker</th><th>Von</th><th>Größe</th><th>Seit</th><th></th></tr>' . $jobRows . '</table>'
                 . implode('', array_map(fn($q) => '<form method="post" action="/verwaltung/drucker" class="inline">' . $this->hidden('alle-abbrechen', ['name' => $q])
-                    . '<button' . $dis . '>Alle Aufträge von ' . V::h($q) . ' abbrechen</button></form> ', array_values(array_unique(array_column($st['jobs'], 'drucker'))))) : '<p>Keine offenen Aufträge.</p>') . '</section>';
+                    . '<button class="secondary" data-loeschen="Alle Aufträge abbrechen?"' . $dis . '>Alle Aufträge von ' . V::h($q) . ' abbrechen</button></form> ', array_values(array_unique(array_column($st['jobs'], 'drucker'))))) : '<p>Keine offenen Aufträge.</p>') . '</section>';
         }
         $response = Response::html(V::page('Drucker', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
         return $busy ? $response->with('Refresh', '3') : $response;
@@ -4918,7 +4926,7 @@ final class Web {
         }
         $this->audit->write($admin, 'drucker-' . $a, $a === 'abbrechen' ? $r->field('auftrag', 60) : ($a === 'arbeitsgruppe' ? $r->field('arbeitsgruppe', 20) : ($a === 'dateifreigabe' ? $r->field('key', 60) . ($r->field('an') === '1' ? ' an' : ' aus') : $r->field('name', 60))));
         $this->flash('Auftrag an den Druckerdienst übergeben.');
-        return Response::redirect('/verwaltung/drucker' . (isset(self::DRUCKER_BEREICH[$a]) ? '?bereich=' . self::DRUCKER_BEREICH[$a] : ''));
+        return Response::redirect('/verwaltung/drucker' . (isset(self::DRUCKER_BEREICH[$a]) ? '?bereich=' . self::DRUCKER_BEREICH[$a] : ($a === 'suchen' ? '?neu=1#neu' : '')));
     }
 
     // ---- Einrichtungs-Überblick ----------------------------------------------------------------------------------
@@ -5022,8 +5030,9 @@ final class Web {
             . $this->hidden($action, $extra) . '<button' . ($class ? ' class="' . $class . '"' : '') . $dis . '>' . V::h($label) . '</button></form> ';
         $protokoll = ($req?->query['ansicht'] ?? '') === 'protokoll';
         $werkzeuge = V::reiter('/verwaltung/sicherung', 'Sicherung', 'st:backup', !$protokoll, count($st['warnungen']))
-            . V::reiter('/verwaltung/sicherung?ansicht=protokoll', 'Protokoll', 'st:liste', $protokoll)
-            . ($st['eingerichtet'] ? '<form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('jetzt') . '<button class="mit-icon button"' . $dis . '>' . V::icon('st:backup') . 'Jetzt sichern</button></form>' : '');
+            . V::reiter('/verwaltung/sicherung?ansicht=protokoll', 'Protokoll', 'st:liste', $protokoll);
+        // „Jetzt sichern“ stand in der Reiterzeile wie ein dritter Reiter; es ist die Hauptaktion der Zustandskarte (19.12.2026).
+        $jetzt = '<form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('jetzt') . '<button class="primary mit-icon"' . $dis . '>' . V::icon('st:backup') . 'Jetzt sichern</button></form> ';
         $opts = ['werkzeuge' => $werkzeuge];
         $body = V::error($error)
             . ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '')
@@ -5060,11 +5069,6 @@ final class Web {
             $response = Response::html(V::page('Sicherung', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 422 : 200);
             return $busy ? $response->with('Refresh', '3') : $response;
         }
-        if ($st['blatt']) {
-            $body .= '<div class="box wide notice"><p><strong>Schlüsselblatt jetzt drucken</strong> und im Praxistresor aufbewahren. Es enthält das Passwort der Sicherung.</p>'
-                . '<p><a class="button" href="/verwaltung/sicherung/blatt" target="_blank" rel="noopener">Blatt anzeigen und drucken</a></p>'
-                . $form('blatt-gedruckt', 'Blatt ist gedruckt – vom Server löschen') . '</div>';
-        }
         $l = $st['letzte_sicherung'];
         $kind = !$l ? 'new' : (($l['ok'] ?? false) ? 'ok' : 'err');
         $kopf = !$l ? 'Noch keine Sicherung gelaufen' : 'Letzte Sicherung ' . V::date((int)($l['zeit'] ?? 0)) . (($l['ok'] ?? false) ? ' – erfolgreich' : ' – fehlgeschlagen');
@@ -5074,9 +5078,10 @@ final class Web {
             . '<span class="muted">Zeitplan: ' . V::h($plan . ' um ' . $z['uhrzeit']) . ' · ' . count($st['schnappschuesse']) . ' Sicherungen vorhanden</span></div></div>'
             . '<table>' . $this->result($st['letzte_sicherung'], 'Letzte Sicherung') . $this->result($st['letzte_pruefung'], 'Letzte Prüfung')
             . $this->result($st['letzte_probe'], 'Probe-Wiederherstellung') . $this->result($st['letztes_aufraeumen'], 'Aufräumen') . '</table>'
-            . '<p class="muted">Nachts sichern, sonntags aufräumen und prüfen, am ersten Sonntag im Monat zusätzlich lesen und probeweise wiederherstellen.</p><p>'
+            . '<p class="sich-aktionen">' . $jetzt
             . $form('pruefen', 'Prüfen', 'secondary') . $form('pruefen', 'Prüfen und 5 % lesen', 'secondary', ['lesen' => '1'])
-            . $form('probe', 'Probe-Wiederherstellung', 'secondary') . $form('aufraeumen', 'Aufräumen', 'secondary') . '</p></section>';
+            . $form('probe', 'Probe-Wiederherstellung', 'secondary') . $form('aufraeumen', 'Aufräumen', 'secondary')
+            . V::hilfe('Nachts sichern, sonntags aufräumen und prüfen, am ersten Sonntag im Monat zusätzlich lesen und probeweise wiederherstellen.') . '</p></section>';
         $sel = fn(string $v, string $cur) => $v === $cur ? ' selected' : '';
         $days = '';
         foreach (['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] as $i => $d) $days .= '<option value="' . $i . '"' . $sel((string)$i, (string)$z['wochentag']) . '>' . $d . '</option>';
@@ -5105,14 +5110,17 @@ final class Web {
             . V::input('monthly', 'Monatliche', 'number', '12', 'min="0" max="1000"') . V::input('yearly', 'Jährliche', 'number', '3', 'min="0" max="1000"')
             . '<button' . $dis . '>Speichern</button></form>');
         $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
-            . $form('blatt-neu', 'Schlüsselblatt neu erzeugen'), $st['blatt'] ? '<span class="tag warn">noch nicht gedruckt</span>' : '<span class="tag ok">gedruckt</span>');
+            // Solange das Blatt auf dem Server liegt, steht hier (aufgeklappt) der einzige Ort zum Drucken – kein zweiter Kasten oben auf der Seite.
+            . ($st['blatt'] ? '<p><strong>Jetzt drucken</strong> und im Praxistresor aufbewahren.</p><p><a class="button" href="/verwaltung/sicherung/blatt" target="_blank" rel="noopener">Blatt anzeigen und drucken</a> '
+                . $form('blatt-gedruckt', 'Blatt ist gedruckt – vom Server löschen', 'secondary') . '</p>' : $form('blatt-neu', 'Schlüsselblatt neu erzeugen', 'secondary')),
+            $st['blatt'] ? '<span class="tag warn">noch nicht gedruckt</span>' : '<span class="tag ok">gedruckt</span>', (bool)$st['blatt']);
         $rows = '';
         $parts = '';
         foreach ($st['teile'] as $id => $name) $parts .= '<option value="' . V::h($id) . '">' . V::h($name) . '</option>';
         foreach (array_reverse(array_slice($st['schnappschuesse'], -20)) as $snap) {
             $rows .= '<tr><td><code>' . V::h((string)$snap['id']) . '</code></td><td>' . V::h(str_replace('T', ' ', (string)$snap['zeit'])) . '</td><td>'
                 . '<form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('wiederherstellen', ['snapshot' => (string)$snap['id']])
-                . '<select name="teil">' . $parts . '</select> <button class="danger"' . $dis . '>Wiederherstellen</button></form></td></tr>';
+                . '<select name="teil">' . $parts . '</select> <button class="danger" data-loeschen="Daten ersetzen?" title="Ersetzt die Daten des gewählten Teils durch den Stand dieser Sicherung"' . $dis . '>Wiederherstellen</button></form></td></tr>';
         }
         $body .= $fold('wiederherstellen', 'Vorhandene Sicherungen und Wiederherstellen', $form('schnappschuesse', 'Liste aktualisieren')
             . ($rows !== '' ? '<p><strong>Achtung:</strong> Wiederherstellen ersetzt die Daten des gewählten Teils durch den Stand der Sicherung; spätere Änderungen gehen verloren.</p>'

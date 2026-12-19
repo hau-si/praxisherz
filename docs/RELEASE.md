@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.392
+
+- **Durchsicht Drucker, Sicherung, Module, T2med** (Auftrag des Nutzers 19.12.2026 „alle neun bauen“):
+  - Drucker: „Drucker hinzufügen“ über das runde „+“ (Suchen und Eintragen von Hand stehen nicht mehr dauernd aufgeklappt; nach einer Suche
+    öffnet sich der Bereich von selbst), Zuordnung in zwei Spalten, Rückfrage vor „Abbrechen“ und „Alle Aufträge … abbrechen“.
+  - Sicherung: „Jetzt sichern“ ist Hauptknopf der Zustandskarte (stand in der Reiterzeile), das Schlüsselblatt steht nur noch an einer Stelle
+    (Bereich „Schlüsselblatt“, aufgeklappt, solange es nicht gedruckt ist), Rückfrage vor „Wiederherstellen“.
+  - Module: kein einzelner Strich mehr bei Modulen ohne Dienste, Erklärung hinter „?“. „Modul entfernen“ bleibt beim Eintippen des Namens.
+  - T2med: Reiter heißt „Drittanbieter“, FHIR-Verbindung in zwei Spalten mit den langen Erklärungen hinter „?“, „Zugang je Modul“ zeigt das
+    Datum der Freigabe erst mit gesetztem Haken „Ohne Aufruf“, „Was geht womit?“ und „GDT-Gerät in T2med anlegen“ sind zugeklappt.
+  - Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.391
 
 - **Praxiskalender: Dienste in der Woche** (Wahl des Nutzers 19.12.2026: Balken je Person mit Warnung im Tageskopf): Mit dem Modul Personal

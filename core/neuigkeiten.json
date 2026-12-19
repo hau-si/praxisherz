@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.392",
+    "punkte": [
+      {
+        "titel": "Drucker, Sicherung, Module und T2med aufgeräumt",
+        "text": "Einen Drucker fügen Sie jetzt über das runde „+“ hinzu. „Jetzt sichern“ steht direkt beim Zustand der Sicherung, und vor dem Wiederherstellen oder dem Abbrechen von Druckaufträgen fragt Praxisherz nach. Lange Erklärungen stehen hinter dem „?“.",
+        "link": "/verwaltung/drucker",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.391",
     "punkte": [
       {

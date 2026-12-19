@@ -48,7 +48,7 @@ function test_seite(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
     $p = $b->get('/verwaltung/sicherung');
-    check($p->status === 200 && str_contains($p->body, 'Schlüsselblatt jetzt drucken') && str_contains($p->body, '5 MB geprüft, 1 MB neu'), 'Seite unvollständig');
+    check($p->status === 200 && str_contains($p->body, 'Blatt anzeigen und drucken') && substr_count($p->body, 'Blatt anzeigen und drucken') === 1 && str_contains($p->body, 'data-loeschen="Daten ersetzen?"') && str_contains($p->body, '5 MB geprüft, 1 MB neu'), 'Seite unvollständig');
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, '<b>kaputt') && str_contains($p->body, 'pack &lt;b&gt;kaputt'), 'nicht maskiert');
     check(str_contains($p->body, '<code>abcdef12</code>') && !str_contains($p->body, '&lt;x&gt;'), 'Liste der Sicherungen falsch gefiltert');
     check(!str_contains($p->body, 'abcde-fghij'), 'Passwort auf der Übersichtsseite');
