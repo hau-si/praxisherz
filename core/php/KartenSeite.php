@@ -54,7 +54,7 @@ final class KartenSeite {
             . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $this->k->verzoegerung() . '" required></label>'
             . '<label>Passwort zusätzlich zur Karte ' . V::hilfe('Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
                 . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.') . '<select name="passwort">' . $art . '</select></label></div><div>'
-            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (Windows bleibt angemeldet)', $this->k->sichtschutz())
+            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (der PC bleibt angemeldet)', $this->k->sichtschutz())
             . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
                 . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'

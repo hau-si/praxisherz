@@ -115,6 +115,14 @@ func TestLinuxPlattform(t *testing.T) {
 	if p.Zertifizierungsstelle([]byte("kein Zertifikat")) == nil {
 		t.Fatal("Unlesbares angenommen")
 	}
+	// Symbol und Sichtschutz: Autostart für alle Benutzer
+	if err := p.Symbol("/opt/praxisherz-agent/praxisherz-starter"); err != nil {
+		t.Fatal(err)
+	}
+	auto, _ := os.ReadFile(filepath.Join(wurzel, "etc/xdg/autostart/praxisherz-symbol.desktop"))
+	if !strings.Contains(string(auto), "Exec=\"/opt/praxisherz-agent/praxisherz-starter\" --tray\n") || strings.Contains(string(auto), "MimeType") {
+		t.Fatalf("Autostart falsch: %s", auto)
+	}
 	if g := p.GDTOrdner(); g != filepath.Join(daten, "GDT") {
 		t.Fatal(g)
 	}

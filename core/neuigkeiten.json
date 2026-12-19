@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.400",
+    "punkte": [
+      {
+        "titel": "Sichtschutz und Symbol auch unter Linux und am Mac",
+        "text": "Wird die Mitarbeiterkarte abgenommen, deckt der Praxisherz-Agent jetzt auch an Linux-PCs und am Mac den Bildschirm mit der ruhigen Seite ab. Linux-PCs bekommen außerdem das Symbol in der Leiste mit dem Zustand des Agents. Am Linux-PC bitte das Paket unter Einrichtung → Arbeitsplätze neu laden und ausführen. Am Mac ist das noch nicht erprobt.",
+        "link": "/verwaltung/sicherheit?bereich=karten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.399",
     "punkte": [
       {

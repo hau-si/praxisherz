@@ -25,12 +25,15 @@ func main() {
 		return
 	}
 	// Für das Symbol in der Menüleiste (macOS, symbol-macos.js): Zustand als JSON, Knöpfe als eigene Aufrufe.
+	if len(os.Args) >= 2 && schutzBefehl(os.Args[1:], datenOrdner()) {
+		return
+	}
 	if len(os.Args) >= 2 {
 		switch os.Args[1] {
 		case "--ansicht":
 			fmt.Println(ansichtJSON(datenOrdner(), time.Now()))
-			// macOS: Das Symbol fragt alle 5 Sekunden; dabei auch nach Aufträgen von T2med auf dem GDT-Weg sehen (gdt.go).
-			if runtime.GOOS == "darwin" {
+			// macOS und Linux: Das Symbol fragt alle 5 Sekunden; dabei auch nach Aufträgen von T2med auf dem GDT-Weg sehen (gdt.go).
+			if runtime.GOOS != "windows" {
 				gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
 			}
 			return

@@ -5,7 +5,7 @@ package main
 // Linux: Der Agent läuft als systemd-Dienst „praxisherz-agent“ (root). Daten in /var/lib/praxisherz-agent (client.json, ca.crt,
 // status.json für alle lesbar wie unter Windows; agent.json nur root). Drucker über CUPS (cups_system.go), Zertifikat im
 // Zertifikatsspeicher des Systems und als Richtlinie für Chrome, Chromium und Firefox, Aufrufe aus T2med über einen Eintrag in
-// /usr/share/applications, Kartenleser über pcscd (karte_linux.go). Ein Symbol in der Taskleiste gibt es unter Linux nicht.
+// /usr/share/applications, Kartenleser über pcscd (karte_linux.go), Symbol und Sichtschutz über tray_linux.go.
 // Im Probelauf mit nachgestelltem System geprüft, nicht an einem Praxis-PC.
 
 import (
@@ -123,16 +123,24 @@ func (p *linuxPlattform) GDTOrdner() string {
 	return ordner
 }
 
-// Symbol: Unter Linux gibt es keines; der Anstoß-Ordner ist trotzdem für alle beschreibbar (--anstoss drucker-pruefen).
-func (p *linuxPlattform) Symbol(string) error {
+// autostartEintrag: startet das Symbol-Programm (Symbol in der Leiste und Sichtschutz, tray_linux.go) bei jeder grafischen Anmeldung.
+func autostartEintrag(programm string) string {
+	return strings.Replace(desktopEintrag(programm), "--url %u\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/"+Schema+";\n",
+		"--tray\nTerminal=false\nNoDisplay=true\nX-GNOME-Autostart-enabled=true\n", 1)
+}
+
+// Symbol: Anstoß-Ordner für alle Benutzer beschreibbar (wie unter Windows) und Autostart des Symbol-Programms für alle Benutzer.
+func (p *linuxPlattform) Symbol(programm string) error {
 	anstoss := filepath.Join(p.ordner, "anstoss")
 	if err := os.MkdirAll(anstoss, 0o755); err != nil {
 		return err
 	}
-	return os.Chmod(anstoss, 0o1777)
+	if err := os.Chmod(anstoss, 0o1777); err != nil {
+		return err
+	}
+	_, err := schreibeWennAnders(linuxPfad("/etc/xdg/autostart/praxisherz-symbol.desktop"), []byte(autostartEintrag(programm)), 0o644)
+	return err
 }
-
-func tray(string) error { return errors.New("Ein Symbol in der Taskleiste gibt es unter Linux nicht") }
 
 // einzigerDienst: Sperrdatei; ein zweiter Agent wartet höchstens eine Minute (nach einer Aktualisierung endet der alte gleich).
 var dienstSperre *os.File
@@ -158,5 +166,3 @@ func einzigerDienst() bool {
 
 // neuStarten: systemd startet den Dienst nach dem Ende selbst neu (Restart=always).
 func neuStarten(string) {}
-
-func protokollZeigen(ordner string) string { return protokollDatei(ordner) }

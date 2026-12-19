@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Praxisherz-Agent für Linux einrichten: Hintergrunddienst (Zertifikat, Drucker, Aufrufe aus T2med, Aktualisierung, Mitarbeiterkarte
-# am Kartenleser) und das Starterprogramm. Braucht einmal das Passwort (sudo) und systemd. Gleich mehrfach ausführbar: jede Zeile
+# am Kartenleser), Symbol in der Leiste mit Sichtschutz und das Starterprogramm. Braucht einmal das Passwort (sudo) und systemd. Gleich mehrfach ausführbar: jede Zeile
 # sagt „neu“, „aktualisiert“ oder „unverändert“. Im Probelauf mit nachgestelltem System geprüft, nicht an einem Praxis-PC.
 set -euo pipefail
 
@@ -139,6 +139,24 @@ rm -f -- "$dienst"
 sudo systemctl daemon-reload
 sudo systemctl enable --now praxisherz-agent.service >/dev/null 2>&1 || fehler 'Der Dienst praxisherz-agent ließ sich nicht starten (sudo systemctl status praxisherz-agent).'
 printf '%-13s %s\n' läuft 'Praxisherz-Agent (Zertifikat und Drucker richtet er in den nächsten Minuten selbst ein)'
+
+# Symbol in der Leiste und Sichtschutz: startet bei jeder grafischen Anmeldung (der Agent hält den Eintrag aktuell), jetzt einmal sofort.
+auto=$(mktemp)
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Praxisherz-Starter' "Exec=\"$prog\" --tray" 'Terminal=false' 'NoDisplay=true' \
+  'X-GNOME-Autostart-enabled=true' > "$auto"
+sudo install -d -o root -g root -m 755 /etc/xdg/autostart
+place "$auto" /etc/xdg/autostart/praxisherz-symbol.desktop 644 'Symbol und Sichtschutz (Start bei der Anmeldung)'
+rm -f -- "$auto"
+if /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0")' 2>/dev/null; then
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+    pkill -u "$(id -u)" -f "$prog --tray" 2>/dev/null || true
+    (nohup "$prog" --tray >/dev/null 2>&1 &)
+    printf '%-13s %s\n' läuft 'Symbol in der Leiste und Sichtschutz'
+  fi
+else
+  echo 'Hinweis: Für das Symbol in der Leiste und den Sichtschutz fehlt GTK für Python. Bei Bedarf nachinstallieren:'
+  echo '  Debian/Ubuntu:  sudo apt install python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1      Fedora:  sudo dnf install python3-gobject gtk3 libayatana-appindicator-gtk3'
+fi
 
 # Mitarbeiterkarte: Der Agent spricht den Kartenleser über den Kartendienst pcscd an.
 if [ -S /run/pcscd/pcscd.comm ] || command -v pcscd >/dev/null; then

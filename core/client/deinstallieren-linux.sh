@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Praxisherz-Agent von diesem Linux-PC entfernen: Dienst, Programm, Daten, Aufruf aus T2med, Zertifikat und Eintrag in /etc/hosts.
+# Praxisherz-Agent von diesem Linux-PC entfernen: Dienst, Symbol, Programm, Daten, Aufruf aus T2med, Zertifikat und Eintrag in /etc/hosts.
 # Die virtuellen Drucker bleiben (bei Bedarf in den Druckereinstellungen entfernen). Aufruf: sudo bash deinstallieren-linux.sh
 set -uo pipefail
 if [ "$(id -u)" != 0 ]; then echo 'Bitte mit sudo ausführen: sudo bash deinstallieren-linux.sh'; exit 1; fi
 systemctl disable --now praxisherz-agent.service 2>/dev/null
 rm -f /etc/systemd/system/praxisherz-agent.service
 systemctl daemon-reload 2>/dev/null
-rm -f /usr/share/applications/praxisherz-starter.desktop
+rm -f /usr/share/applications/praxisherz-starter.desktop /etc/xdg/autostart/praxisherz-symbol.desktop
+pkill -f '/opt/praxisherz-agent/praxisherz-starter --tray' 2>/dev/null
 command -v update-desktop-database >/dev/null && update-desktop-database /usr/share/applications 2>/dev/null
 # Zertifikat: Speicher des Systems und Richtlinien der Browser (die Firefox-Richtlinie nur, wenn sie vom Agent stammt).
 rm -f /etc/opt/chrome/policies/managed/praxisherz.json /etc/chromium/policies/managed/praxisherz.json

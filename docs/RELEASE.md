@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.400
+
+- **Sichtschutz und Symbol für Linux und macOS (Agent 2.15.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt – Aussehen wie unter Windows):**
+  Das Fenster zeichnet je System ein kleines Skript des Symbol-Programms (`--tray`); Inhalt und alles, was den Server braucht, kommen vom Agent-Programm
+  über neue Aufrufe (`schutz_skript.go`: `--schutz`, `--schutz-anmelden` mit Anmeldename und Passwort über die Standardeingabe, `--schutz-stempel`,
+  `--schutz-knopf`). Das Passwort liegt nie in einer Datei.
+- **Linux:** `symbol-linux.py` (GTK 3 für Python) zeigt das Symbol in der Leiste (AppIndicator, sonst das ältere Statussymbol; Menü wie am Mac:
+  Zustand, „Praxisherz öffnen“, „Drucker prüfen“, „Alte Drucker entfernen“, „Protokoll“) und den Sichtschutz über allen Bildschirmen (schwarz mit
+  Uhrzeit oder Praxisfarbe; „Ohne Karte anmelden“, „Pause beginnen“, „Ausstempeln“, „Abmelden“, „Herunterfahren“ je nach Einstellung). Start bei jeder
+  Anmeldung über `/etc/xdg/autostart/praxisherz-symbol.desktop`; nach einer Aktualisierung des Agents startet das Symbol-Programm sich neu. Auf dem
+  GDT-Weg sieht das Symbol jetzt auch unter Linux nach Aufträgen von T2med.
+- **macOS:** `symbol-macos.js` um den Sichtschutz erweitert (Fenster über allen Bildschirmen, dieselben Schaltflächen).
+- Kartenseite: „der PC bleibt angemeldet“ statt „Windows bleibt angemeldet“.
+- **Geprüft:** Sichtschutz unter Linux in einem nachgestellten Bildschirm (Xvfb): beide Aussehen, Anmeldefeld, Verschwinden nach dem Wegnehmen.
+  **Nicht geprüft:** das Symbol in einer echten Leiste (GNOME braucht dafür die Erweiterung für AppIndicator, bei Ubuntu vorhanden), Wayland (dort kann ein
+  Programm sich nicht selbst nach vorn zwingen), Stempeln/Anmelden/Abmelden gegen einen echten Server, und **alles am Mac** (nur Syntax geprüft).
+  Wie unter Windows ist der Sichtschutz ein Schutz vor Blicken, kein Ersatz für die Bildschirmsperre.
+
 ## 0.22.0-beta.399
 
 - **Mitarbeiterkarte am Mac (Agent 2.14.0; Entscheidung des Nutzers 19.12.2026: Bibliothek purego einbinden):** `karte_darwin.go` spricht den
