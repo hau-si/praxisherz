@@ -374,7 +374,7 @@ try {
                 'prov-schluessel-neu' => Anlage::provisionierungSchluesselNeu($cfg),
                 'nebenstelle-loeschen' => Anlage::nebenstelleLoeschen($cfg, (string)($_POST['nummer'] ?? '')),
                 'passwort-neu' => Anlage::nebenstellePasswortNeu($cfg, (string)($_POST['nummer'] ?? ''), $k),
-                'zugang-zeigen', 'verzeichnis-speichern', 'kanaele-beenden' => null,
+                'zugang-zeigen', 'verzeichnis-speichern', 'kanaele-beenden', 'telefon-neu' => null,
                 default => throw new InvalidArgumentException('Unbekannte Aktion.'),
             };
             if ($aktion === 'antworttexte-speichern') {
@@ -485,6 +485,8 @@ try {
                 $meldung = ['piper-einrichten' => 'Piper wird geladen (etwa 200 MB, einige Minuten). Der Stand steht unter Einstellungen → Sprachmenü und Stimme.',
                     'piper-entfernen' => 'Piper wird entfernt.', 'kokoro-einrichten' => 'Kokoro wird geladen (mehrere GB, kann lange dauern). Der Stand steht unter Einstellungen → Sprachmenü und Stimme.',
                     'kokoro-entfernen' => 'Kokoro wird entfernt.', 'ansagen-erzeugen' => 'Ansagen werden erzeugt. Der Stand steht unter Einstellungen → Sprachmenü und Stimme.'][$aktion];
+            } elseif ($aktion === 'telefon-neu') {
+                $meldung = Anlage::telefoneNeu($cfg, (string)($_POST['nummer'] ?? ''));
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');
                 $meldung = Anlage::kanaeleBeenden();

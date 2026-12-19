@@ -225,6 +225,11 @@ check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), '
 check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benutzer', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Das dürfen nur Admins'), 'Kanäle beenden nur für Admins');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
 check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
+// Telefone neu einrichten: nur Admins; Knopf je Telefon und für alle; ohne laufende Anlage eine klare Meldung.
+check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']), 'Das dürfen nur Admins'), 'Neu einrichten nur Admins');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']);
+check(str_contains($o, 'Die Telefonanlage läuft nicht.') && str_contains($o, 'Alle Telefone neu einrichten') && str_contains($o, 'value="telefon-neu"'), 'Neu einrichten ohne laufende Anlage, Knöpfe sichtbar');
+check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => '999']), 'Telefon unbekannt'), 'Neu einrichten: unbekanntes Telefon');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');
 // Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die
