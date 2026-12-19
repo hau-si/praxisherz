@@ -48,7 +48,7 @@ function test_startseite_kacheln_und_guthaben(): void {
     check(str_contains($p, 'Letzte Sicherung') && str_contains($p, 'in Ordnung') && str_contains($p, 'href="/verwaltung/sicherung"'), 'Sicherungs-Kachel');
     check(str_contains($p, '12,50 €') && str_contains($p, 'Guthaben Letterxpress') && str_contains($p, 'Guthaben seven.io') && str_contains($p, '3,20 €') && str_contains($p, '<div class="tile warn">'), 'Guthaben (unter 5 € = gelb)');
     check(substr_count($p, 'title="Guthaben jetzt abfragen"') === 2 && str_contains($p, 'name="zurueck" value="start"') && str_contains($p, 'name="id" value="sms"'), 'Aktualisieren-Knöpfe');
-    check(substr_count($p, "class=\"h-ico\"") === 4, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
+    check(substr_count($p, "class=\"h-ico\"") === 3, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms', 'zurueck' => 'start']);
     check($r->status === 303 && $r->header('Location') === '/' && req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms'], 'Abfrage des seven.io-Guthabens mit Rücksprung zur Startseite');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => '']);
@@ -159,8 +159,16 @@ function test_erste_schritte_fuer_neue_konten(): void {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $html = $b->get('/')->body;
-    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Erste Schritte <span class="tag">\d von 2</span>#', $html) === 1,
-        'Karte „Erste Schritte“ mit Zähler');
+    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Ihr Start mit Praxisherz <span class="tag">\d von 2</span>#', $html) === 1,
+        'Karte „Ihr Start“ mit Zähler');
+    check(!str_contains($html, 'Datensicherung einrichten') && !str_contains($html, 'class="es-wozu"'), 'ohne Adminrecht keine Einrichtungspunkte');
+    // Einführungstour: Daten auf der Startseite, von selbst nur bis „gesehen“; ohne Adminrecht kein Schritt zur Einrichtung
+    check(str_contains($html, '<script type="application/json" id="ph-tour" data-auto="1">') && str_contains($html, 'data-tour-start') && str_contains($html, 'action="/tour/gesehen"')
+        && str_contains($html, 'a.wechsel') && !str_contains($html, 'data-menu=\"einrichtung\"]'), 'Tour wird angeboten');
+    check($b->post('/tour/gesehen', [])->status === 204 && $env->db->setting('tour.gesehen.' . $bert) === '1', 'Tour als gesehen gemerkt');
+    $ohne = $b->get('/')->body;
+    check(str_contains($ohne, 'id="ph-tour">') && !str_contains($ohne, 'data-auto'), 'danach nicht mehr von selbst');
+    check(str_contains($b->get('/?tour=1')->body, 'id="ph-tour" data-auto="1"'), 'über ?tour=1 wieder');
     check(!str_contains($html, 'Arbeitsplatz erkennen'), 'ohne eingerichtete Arbeitsplätze kein Punkt dazu');
     $b->post('/erste-schritte/ausblenden', []);
     $danach = $b->get('/')->body;

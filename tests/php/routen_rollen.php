@@ -86,6 +86,7 @@ const ROUTEN = [
     'POST /neu/gelesen' => [['POST', '/neu/gelesen', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /konto/hinweise' => [['POST', '/konto/hinweise', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /erste-schritte/ausblenden' => [['POST', '/erste-schritte/ausblenden', K_ANGEMELDET, ['ok' => [200, 303]]]],
+    'POST /tour/gesehen' => [['POST', '/tour/gesehen', K_ANGEMELDET, ['ok' => [204]]]],
     'GET /gesperrt' => [['GET', '/gesperrt', K_ANGEMELDET, ['ok' => 303]]],
     'POST /konto/passwort' => [['POST', '/konto/passwort', K_ANGEMELDET, ['ok' => [303, 403, 422]]]],
     'GET /konto/otp' => [['GET', '/konto/otp', K_ANGEMELDET]],

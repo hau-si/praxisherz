@@ -121,6 +121,10 @@ function test_webseite(): void {
     $b->ip = '192.0.2.20';
     $page = $b->get('/verwaltung/firewall');
     check($page->status === 200 && str_contains($page->body, 'value="192.0.2.0/24" checked') && str_contains($page->body, 'value="beispiel/1"'), 'Firewall-Seite unvollständig');
+    // Durchsicht 19.12.2026: „Zustand: aus“ nicht doppelt zur Marke; der Kasten „noch offen“ nur auf dem Reiter, zu dem der Punkt gehört.
+    check(!str_contains($page->body, 'Zustand: <strong>aus'), 'Firewall: Zustand aus steht doppelt');
+    $sz = $b->get('/verwaltung/sicherheit?bereich=zugang')->body;
+    check(!str_contains($sz, 'Firewall eingeschaltet') && str_contains($sz, 'name="otp_pflicht"') && str_contains($sz, 'data-hilfe="Mit Haken'), 'Sicherheit → Zugang: fremder Kasten oder Hilfe fehlt');
     // Feste Ports der Basis stehen einzeln da (Port 8444 des Agents war nur in einem Satz versteckt), mit Zustand der geladenen Regeln.
     check(str_contains($page->body, 'data-fw-port="8444"') && str_contains($page->body, 'data-fw-port="443"') && str_contains($page->body, 'data-fw-port="80"'), 'feste Ports fehlen');
     file_put_contents(Firewall::$state . '/status.json', json_encode(['state' => 'active', 'message' => 'x', 'ports' => [80, 443]]));

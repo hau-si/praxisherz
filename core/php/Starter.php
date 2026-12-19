@@ -63,8 +63,9 @@ final class Starter {
      * @param array<string,string> $kontexte Aktion → Pfad auf dem Server (/starter/<modul>)
      * @param list<array{name:string,url:string,papier?:string}> $drucker virtuelle Drucker der Module (Einrichtung am Arbeitsplatz)
      * @param list<string> $ips IPv4-Adressen des Servers (Ausweg, wenn der PC den Servernamen nicht kennt)
+     * @param string $hier IPv4-Adresse, unter der der Server beim Laden des Pakets erreicht wurde (für die hosts-Datei des PCs)
      */
-    public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = []): array {
+    public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = [], string $hier = ''): array {
         $spec = self::SYSTEMS[$system] ?? throw new Problem('Unbekanntes Betriebssystem.', 404);
         if (!$kontexte) throw new Problem('Kein installiertes Modul wird aus T2med aufgerufen.', 404);
         $pem = @file_get_contents($this->certificate);
@@ -75,6 +76,9 @@ final class Starter {
         $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => $kontexte];
         $ips = array_values(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
         if ($ips) $client['server_ips'] = array_slice($ips, 0, 5);
+        // Adresse, über die der Browser den Server beim Laden des Pakets erreicht hat: Kennt der PC den Servernamen nicht, trägt das
+        // Einrichtungsskript ihn damit in die hosts-Datei ein (vorher scheiterte die Einrichtung ohne Eintrag im Router).
+        if (filter_var($hier, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && !str_starts_with($hier, '127.')) $client['hosts_ip'] = $hier;
         $files = [
             'client.json' => ['data' => json_encode($client, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", 'mode' => 0600],
             'schemas.txt' => ['data' => self::SCHEMA . "\n", 'mode' => 0644],
