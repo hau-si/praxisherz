@@ -67,6 +67,12 @@ $datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
 check(str_contains($o, '<option value="5062" selected>') && str_contains((string)file_get_contents($datei[0]), '{{HOST}}:5062</user_host>'), 'Port 5062 gespeichert und in der Einstellungsdatei');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060']);
 check(str_contains((string)file_get_contents($datei[0]), '{{HOST}}</user_host>'), 'Port zurück auf 5060');
+// Klingelton je Rufgruppe: in der Einstellungsdatei der Telefone
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'silent', 'klingelton_rot' => 'Ringer3', 'zeitserver' => '']);
+$x = (string)file_get_contents($datei[0]);
+check(str_contains($o, '<option value="silent" selected>') && str_contains($x, '<alert_group_ring_sound perm="R">silent</alert_group_ring_sound>') && str_contains($x, '<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>'), 'Klingelton je Rufgruppe gespeichert');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'kaputt', 'klingelton_rot' => 'standard']);
+check(!str_contains((string)file_get_contents($datei[0]), 'alert_'), 'Klingelton zurück auf Standard, Unsinn wird Standard');
 // Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);

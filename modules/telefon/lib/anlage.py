@@ -390,6 +390,13 @@ def check(cfg: dict) -> dict:
     if not netz['erlaubt']:
         netz['erlaubt'] = netz['lokal']
     out['netz'] = netz
+    kt = cfg.get('klingelton') if isinstance(cfg.get('klingelton'), dict) else {}
+    out['klingelton'] = {}
+    for gruppe in ('normal', 'rot'):
+        wert = str(kt.get(gruppe) or 'standard')
+        if wert not in KLINGELTOENE:
+            raise Fehler(f'Klingelton für {"ROT" if gruppe == "rot" else "Normal"}: ungültig.')
+        out['klingelton'][gruppe] = wert
     out['praxis'] = _name(cfg.get('praxis'), 'Praxisname', 60)   # leer: bisherigen Namen behalten (Aufruf aus einem Haken)
     return out
 
@@ -903,6 +910,44 @@ def klingeln_dialplan(c: dict) -> str:
                   ' same => n(los),Set(KF_QUEUE_RING_SECONDS=$[${ARG2}-${lauf}])\n'
                   ' same => n,ExecIf($[${KF_QUEUE_RING_SECONDS}<0]?Set(KF_QUEUE_RING_SECONDS=0))\n'
                   ' same => n(fertig),Return()\n')
+
+
+# Klingelton je Rufgruppe (Snom: Alert-Info „info=praxis-normal|praxis-rot“ → alert_group/alert_external_ring_sound); „standard“ = nichts ändern.
+KLINGELTOENE = ('standard', *(f'Ringer{i}' for i in range(1, 11)), 'silent')
+KLINGELTON_GOSUB = 'b(ph-klingelton^s^1)'
+KLINGELTON_KONTEXT = ('\n; Klingelton je Rufgruppe: setzt Alert-Info am Telefon-Kanal (vor dem Klingeln), wenn der Anruf aus Normal oder ROT kommt.\n'
+                      '[ph-klingelton]\nexten => s,1,GotoIf($["${PH_RUF}"=""]?ende)\n'
+                      ' same => n,Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})\n same => n(ende),Return()\n')
+
+
+def klingelton_anwenden(files: dict[str, str], c: dict, sonder: str = '', rot_dial: str = '') -> dict[str, str]:
+    """Anrufe aus der Warteschlange (Normal) und aus ROT (Sonderqueue, rotes Telefon) markieren, damit das Telefon den gewählten Klingelton spielt.
+    sonder: Name der Sonderqueue von Kienzlefon; rot_dial: Anfang des Dial() zum roten Telefon (beides leer ohne Sprachmenü)."""
+    kt = c.get('klingelton') or {}
+    an = {g: kt.get(g, 'standard') != 'standard' for g in ('normal', 'rot')}
+    if not any(an.values()):
+        return files
+    direkt = not c['kienzlefon']['aktiv']   # ohne Sprachmenü klingeln die Telefone direkt als PJSIP/<n> aus der Queue
+
+    def queue(m: re.Match) -> str:
+        gruppe = 'rot' if sonder and m['q'] == sonder else 'normal'
+        zeile = m[0]
+        if direkt and an[gruppe]:
+            zeile = re.sub(r'^( same => n,Queue\([^,)]+)(?:,([^,)]*))?', lambda z: f'{z[1]},{z[2] or ""}{KLINGELTON_GOSUB}', zeile, count=1)
+        return f' same => n,Set(__PH_RUF={gruppe if an[gruppe] else ""})\n{zeile}'
+
+    out = {}
+    for name, text in files.items():
+        if name.startswith('extensions'):
+            text = re.sub(r'^ same => n,Queue\((?P<q>[^,)\n]+)[^\n]*$', queue, text, flags=re.M)
+            # Mitgliedskontext von Kienzlefon: der eigentliche Rufversuch zum Telefon
+            text = text.replace(KLINGELN_DIAL_ALT, KLINGELN_DIAL_ALT[:-1] + ',' + KLINGELTON_GOSUB + ')')
+            if rot_dial and an['rot']:
+                text = text.replace(f' same => n,{rot_dial})', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB})')
+                text = text.replace(f' same => n,{rot_dial},U(', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB}U(')
+        out[name] = text
+    out['extensions-kfx-telefonie.conf'] = out.get('extensions-kfx-telefonie.conf', '') + KLINGELTON_KONTEXT
+    return out
 
 
 def klingeln_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
@@ -1452,7 +1497,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>{zeit}{admin}{update}
+    <tone_scheme perm="">GER</tone_scheme>{zeit}{admin}{klingel}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
@@ -1463,7 +1508,7 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
-def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '') -> str:
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
@@ -1473,6 +1518,13 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     # Eigener Admin-Zugang je Telefon: Webmenü (Benutzer admin) und Admin-PIN am Gerät; ersetzt die Abfrage beim ersten Start.
     admin = (f'\n    <http_user perm="R">admin</http_user>\n    <http_pass perm="R">{adm.group(1)}</http_pass>'
              f'\n    <admin_mode_password perm="R">{adm.group(2)}</admin_mode_password>') if adm else ''
+    # Klingelton je Rufgruppe: Normal über „alert_group“, ROT über „alert_external“ (Text im Alert-Info der Anlage, siehe klingelton_anwenden)
+    klingel = ''
+    for gruppe, art in (('normal', 'group'), ('rot', 'external')):
+        ton = (klingelton or {}).get(gruppe, 'standard')
+        if ton != 'standard':
+            klingel += (f'\n    <alert_{art}_ring_text perm="R">praxis-{gruppe}</alert_{art}_ring_text>'
+                        f'\n    <alert_{art}_ring_sound perm="R">{ton}</alert_{art}_ring_sound>')
     zeilen = ''
     for i, t in enumerate(tasten or []):
         telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
@@ -1495,7 +1547,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
                     '\n  </firmware-settings>')
         update = '\n    <update_policy perm="">auto_update</update_policy>'
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
-                               update=update, port=port, zeit=zeit, admin=admin)
+                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel)
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
@@ -1506,7 +1558,8 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'])
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'],
+                                                                                 pv['zeitserver'], c['klingelton'])
     written = []
     if root.is_dir():
         for folder in root.iterdir():
@@ -1532,7 +1585,13 @@ def anwenden(cfg: dict) -> dict:
     else:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
-    files = pfade_ersetzen(klingeln_anwenden(files, c))
+    files = klingeln_anwenden(files, c)
+    sonder = rot_dial = ''
+    if c['kienzlefon']['aktiv']:
+        from kienzlefon.config import load_config
+        kc = load_config(KZF_CONFIG)
+        sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
+    files = pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial))
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
