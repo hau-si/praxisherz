@@ -61,7 +61,7 @@ class Ansicht {
     public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
-        'nebenstelle-mac' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'einrichtung', 'tasten-speichern' => 'tasten', 'nebenstelle-tasten' => 'tasten',
+        'nebenstelle-mac' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'einrichtung', 'firmware-pruefen' => 'einrichtung', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'einrichtung', 'tasten-speichern' => 'tasten', 'nebenstelle-tasten' => 'tasten',
         'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'ki',
         'einfach-speichern' => 'e-ablauf'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
@@ -312,9 +312,10 @@ class Ansicht {
         return preg_match('/^[0-9a-f]{12}$/D', $mac) ? implode(':', str_split($mac, 2)) : $mac;
     }
 
-    protected static function haken(string $name, string $label, bool $an, string $tipp = ''): string {
+    protected static function haken(string $name, string $label, bool $an, string $tipp = '', string $symbol = ''): string {
         $id = 'tf-h-' . preg_replace('/[^a-z0-9]+/', '-', strtolower($name));
-        return '<label class="check"' . ($tipp !== '' ? ' for="' . $id . '"' : '') . '><input type="checkbox" name="' . $name . '" value="1"' . ($tipp !== '' ? ' id="' . $id . '"' : '') . ($an ? ' checked' : '') . '> ' . tf_h($label)
+        return '<label class="check"' . ($tipp !== '' ? ' for="' . $id . '"' : '') . '><input type="checkbox" name="' . $name . '" value="1"' . ($tipp !== '' ? ' id="' . $id . '"' : '') . ($an ? ' checked' : '') . '> '
+            . ($symbol !== '' ? '<span class="tf-haken-sym" aria-hidden="true">' . self::sym($symbol) . '</span>' : '') . tf_h($label)
             . ($tipp !== '' ? ' ' . self::hilfe($tipp) : '') . '</label>';
     }
 
@@ -328,7 +329,7 @@ class Ansicht {
     }
 
     /** SMS an den Anrufer (Nachrichten-Ausgang der Basis): Stand der letzten SMS und ein aufklappbares Formular mit Textvorschlag. */
-    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms): string {
+    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms, bool $akte = false): string {
         $h = 'tf_h';
         $st = $sms['stand'][$v['id']] ?? null;
         $o = '';
@@ -358,7 +359,8 @@ class Ansicht {
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
-            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
+            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
+            . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
             . '<button class="primary mit-icon" type="submit" data-handy="an">' . self::sym('senden') . ($offen ? 'Senden und erledigt' : 'SMS senden') . '</button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen. Die Texte ändern Sie unter Einstellungen → Antworttexte.') . '</small></form></section>';
     }
@@ -615,9 +617,46 @@ class Ansicht {
     public const ART_SYMBOL = ['rezeptbestellung' => ['tablette', 'rz'], 'ueb_req' => ['arztpraxis', 'ue'], 'termin' => ['kalender', 'tm'], 'rueckruf_details' => ['anruf', 'rr'],
         'rueckruf_tel_grund' => ['anruf', 'rr'], 'sonstiges' => ['notiz', 'an'], 'mehrere_anliegen' => ['liste', 'an'], 'kienzlefon_error' => ['warnung', 'rr']];
     protected static function artSymbol(array $v): string {
-        [$sym, $klasse] = self::ART_SYMBOL[(string)($v['typ'] ?? '')] ?? ['notiz', 'an'];
-        if (str_contains(Vorgaenge::typText($v), 'Rezept')) [$sym, $klasse] = ['tablette', 'rz'];   // auch „Rezept/Überweisung“ aus dem einfachen Ablauf
+        $arten = self::erkannteArten($v);
+        if (count($arten) > 1) {
+            // Mehrere erkannte Anliegen (z. B. Rezept und Überweisung): Mischsymbol mit bis zu drei kleinen Zeichen (Wunsch des Nutzers 19.12.2026)
+            $innen = '';
+            foreach (array_slice($arten, 0, 3) as $t) {
+                [$sym, $klasse] = self::ART_SYMBOL[$t];
+                $innen .= '<span class="tf-art-teil tf-art-' . $klasse . '">' . self::sym($sym) . '</span>';
+            }
+            return '<span class="tf-art tf-art-mix" aria-hidden="true">' . $innen . '</span>';
+        }
+        [$sym, $klasse] = $arten ? self::ART_SYMBOL[$arten[0]] : (self::ART_SYMBOL[(string)($v['typ'] ?? '')] ?? ['notiz', 'an']);
         return '<span class="tf-art tf-art-' . $klasse . '" aria-hidden="true">' . self::sym($sym) . '</span>';
+    }
+
+    /**
+     * Erkannte Arten eines Anliegens (rezeptbestellung, ueb_req, termin, rueckruf_details): aus der Art laut Telefonmenü, den Teilanliegen,
+     * den Feldern (Medikamente → Rezept, Fachrichtung → Überweisung) und dem Anfang der KI-Zusammenfassung. Leer = unbekannt.
+     */
+    public static function erkannteArten(array $v): array {
+        $typ = (string)($v['typ'] ?? '');
+        $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
+        $arten = [];
+        $dazu = static function (string $t) use (&$arten): void { if (isset(self::ART_SYMBOL[$t]) && !in_array($t, $arten, true)) $arten[] = $t; };
+        if (in_array($typ, ['rezeptbestellung', 'ueb_req', 'termin', 'rueckruf_details', 'rueckruf_tel_grund'], true)) $dazu($typ === 'rueckruf_tel_grund' ? 'rueckruf_details' : $typ);
+        foreach ((array)($d['anliegen_liste'] ?? []) as $a) if (is_array($a)) $dazu((string)($a['typ'] ?? ''));
+        $voll = static fn($x): bool => is_scalar($x) && !in_array(trim((string)$x), ['', 'unbekannt'], true);
+        if ($voll($d['medikamente'] ?? null)) $dazu('rezeptbestellung');
+        if ($voll($d['fachrichtung'] ?? null)) $dazu('ueb_req');
+        // KI-Zusammenfassung: „Rezept …“, „Überweisung …“, „Termin …“ (die Anweisung verlangt die Art); nur die ersten zwei Sätze
+        $ki = Akte::kiKommentar($v, 'ki');
+        if ($ki !== null) {
+            $anfang = mb_strtolower(implode(' ', array_slice(preg_split('/(?<=[.!?])\s+/u', Ki::ohneMarkdown((string)$ki['text'])) ?: [], 0, 2)));
+            if (preg_match('/\brezept/u', $anfang)) $dazu('rezeptbestellung');
+            if (preg_match('/überweisung/u', $anfang)) $dazu('ueb_req');
+            if (preg_match('/\btermin/u', $anfang)) $dazu('termin');
+            if (!$arten && preg_match('/rückruf/u', $anfang)) $dazu('rueckruf_details');
+        }
+        // Einfacher Ablauf (Taste 1): mindestens Rezept, wenn sonst nichts erkannt ist
+        if (!$arten && str_contains(Vorgaenge::typText($v), 'Rezept')) $dazu('rezeptbestellung');
+        return $arten;
     }
 
     /**
@@ -750,12 +789,19 @@ class Ansicht {
                 . '</section>';
         }
         // Rechts antworten: zuerst die SMS (Standardweg, nur mit Handynummer), dann Rückruf, Akte, Abschluss, Rücksprache
-        if (!$nur && !$fehlerfall) $wege .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []));
+        // Akteneintrag beim Erledigen möglich (Wunsch des Nutzers 19.12.2026): Patient aus T2med passt oder eindeutiger Patient ohne Aufruf aus der Akte
+        $ak = is_array($c['akte'] ?? null) ? $c['akte'] : [];
+        $akteGeht = !$nur && !$fehlerfall && (is_array($ak['ohne'] ?? null)
+            || (is_array($ak['patient'] ?? null) && Akte::passtZu($v, $ak['patient'], is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null)));
+        if (!$nur && !$fehlerfall) $wege .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht);
         if (($c['waehlen'] ?? false) && $rueckruf !== null && !$nur) $wege .= $formular('anrufen', '<button class="' . (str_contains($wege, 'tf-weg tf-sms') ? 'secondary' : 'primary') . ' mit-icon" type="submit">'
             . self::symbol('/anrufe') . 'Zurückrufen <small>' . $h($rueckruf) . '</small></button>', 'tf-weg-knopf', ['nummer' => $rueckruf]);
         if (($c['akte'] ?? null) !== null && !$nur && !$fehlerfall) $wege .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null);
         if ($offen && !$nur) {
-            $wege .= '<div class="tf-weg-zeile">' . $textKnopf('vorgang-erledigt', 'haken', 'Erledigt', 'secondary') . (is_array($c['wv'] ?? null) ? self::wvKnopf((array)$c['wv'], $formular) : '') . '</div>';
+            $erledigtKnopf = $akteGeht
+                ? $formular('vorgang-erledigt', self::haken('akte', 'Auch in die Akte', true, '', 'dokument') . '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>', 'tf-erledigt-akte')
+                : $textKnopf('vorgang-erledigt', 'haken', 'Erledigt', 'secondary');
+            $wege .= '<div class="tf-weg-zeile">' . $erledigtKnopf . (is_array($c['wv'] ?? null) ? self::wvKnopf((array)$c['wv'], $formular) : '') . '</div>';
         } elseif (!$nur) {
             $wege .= '<div class="tf-weg-zeile">' . $textKnopf('vorgang-offen', 'oeffnen', ($v['ort'] ?? '') === 'papierkorb' ? 'Wiederherstellen' : 'Wieder öffnen', 'secondary') . '</div>';
         }
@@ -891,19 +937,20 @@ class Ansicht {
         // Bei offenen Anliegen steht „Erledigt“ schon als Vorschau mit dem eigenen Namen bereit (ein Klick für Eintrag und Erledigt).
         $bs = Akte::bausteine($v, $offen ? $ichName : null);
         $namen = ['ki' => 'KI-Zusammenfassung', 'text' => 'Transkription', 'erledigt' => 'Erledigt, von wem und wann'];
+        $symbole = ['ki' => 'stern', 'text' => 'notiz', 'erledigt' => 'haken'];
         $vorgabe = [isset($bs['ki']) ? 'ki' : 'text', 'erledigt'];
         $wahl = '';
         foreach ($namen as $n => $titel) {
             $da = isset($bs[$n]);
             $wahl .= '<label class="tf-ae-wahl' . ($da ? '' : ' muted') . '"><input type="checkbox" data-akte-teil="' . $n . '" data-text="' . $h($bs[$n] ?? '') . '"'
-                . ($da && in_array($n, $vorgabe, true) ? ' checked' : '') . ($da ? '' : ' disabled') . '> ' . $h($titel)
+                . ($da && in_array($n, $vorgabe, true) ? ' checked' : '') . ($da ? '' : ' disabled') . '> <span class="tf-haken-sym" aria-hidden="true">' . self::sym($symbole[$n]) . '</span>' . $h($titel)
                 . ($da ? '' : ' <small>(' . ($n === 'erledigt' ? 'erst nach „Erledigt“' : ($n === 'ki' ? 'noch keine' : 'leer')) . ')</small>') . '</label>';
         }
         $o = '<section class="tf-weg tf-ae" data-ae data-kopf="' . $h($bs['kopf']) . '"><h3>' . self::sym('dokument') . ' In die Akte</h3><div class="tf-ae-kopf">' . $wahl
             . (is_array($st['akte'] ?? null) ? ' ' . self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '') . '</div>';
         $text = '<textarea name="text" rows="5" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
-        $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true) : '')
+        $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
             . '<button class="secondary mit-icon" type="submit">' . self::sym('dokument') . ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben') . '</button>';
         $p = $akte['patient'] ?? null;
         $ohne = $akte['ohne'] ?? null;

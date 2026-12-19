@@ -98,6 +98,15 @@ final class Ki {
     public static function umwandelnAn(?\PraxisherzModul $k = null): bool { return self::zustand($k)['umwandeln']; }
 
     /** Hängt an die Anweisung, wenn der Name mitgeht (hebt „Nennen Sie keine Namen“ der Vorgabe auf). */
+    /** Immer angehängt (auch an eine eigene Anweisung): daran erkennt Praxisherz dringende Anliegen und markiert sie (Wunsch des Nutzers 19.12.2026). */
+    public const DRINGEND_ANWEISUNG = "\nIst das Anliegen eilig (z. B. akute oder starke Beschwerden, Medikament ist schon oder in den nächsten Tagen aus, Rückruf noch heute nötig), "
+        . "beginnen Sie die Antwort mit dem Wort „DRINGEND:“. Sonst beginnen Sie nie mit diesem Wort.";
+
+    /** Beginnt die Antwort der KI mit „DRINGEND“ (auch fett oder mit Warnzeichen davor)? */
+    public static function dringend(string $antwort): bool {
+        return preg_match('/^[\s*_#>\-–„"\'!\x{26A0}\x{FE0F}]*dringend\b/iu', $antwort) === 1;
+    }
+
     public const NAME_ERLAUBT = 'Der Name des Anrufers darf in der Zusammenfassung stehen.';
 
     /** Vor- und Nachname des Anrufers aus dem Anliegen (KI-Text oder Whisper), ohne Platzhalter wie „(Aufnahme anhören)“. */
@@ -230,7 +239,7 @@ final class Ki {
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es noch keinen Text und keine Aufnahme (Whisper arbeitet vielleicht noch).');
         $zeilen = ['Art laut Telefonmenü: ' . $typ];
         // Name des Anrufers nur mit der Einstellung „namen“ (Wunsch des Nutzers 16.12.2026: darf auch in die Zusammenfassung)
-        $anweisung = self::prompt($e);
+        $anweisung = self::prompt($e) . self::DRINGEND_ANWEISUNG;
         if ($e['namen'] && ($name = self::anrufer($v)) !== '') {
             $zeilen[] = 'Name des Anrufers: ' . $name;
             $anweisung .= "\n" . self::NAME_ERLAUBT;
@@ -238,6 +247,10 @@ final class Ki {
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? self::umwandeln($k, $e, $t['datei']) : $t['text']);
         $antwort = trim($k->kiWarten($k->kiText($e['zusammen'], $anweisung, implode("\n", $zeilen), ['modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]), self::ZEIT));
         Vorgaenge::kommentieren($k, $id, mb_substr($antwort, 0, 1900), 'ki', 'KI');
+        // Von der KI als dringend erkannt: Anliegen als dringend markieren (nur an, nie aus – das bleibt dem Team)
+        if (self::dringend($antwort)) {
+            try { Vorgaenge::dringend($id, true); } catch (\Throwable) { /* Anliegen inzwischen erledigt oder gelöscht */ }
+        }
         return $antwort;
     }
 

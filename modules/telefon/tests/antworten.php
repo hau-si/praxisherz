@@ -163,11 +163,16 @@ check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') &&
 check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">'), 'SMS-Karte mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
+check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
 // Ein Klick für Eintrag und Erledigt (Wunsch des Nutzers 11.12.2026): Vorschau „Erledigt von …“, Haken vorbelegt
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'ich_name' => 'Anna Muster', 'waehlen' => false, 'akte' => ['patient' => $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'In die Akte und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
+check(substr_count($html, 'name="akte" value="1" checked') === 1 && str_contains($html, 'tf-erledigt-akte') && str_contains($html, 'tf-haken-sym'), '„Erledigt“ schreibt auf Wunsch auch in die Akte, Haken mit Symbol');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p],
+    'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
+check(substr_count($html, 'name="akte" value="1" checked') === 2 && str_contains($html, 'Auch in die Akte (mit dem Text der SMS)'), 'SMS und Erledigt: je ein Haken „Auch in die Akte“');
 // ohne Aufruf aus der Akte: nur eindeutiger Treffer im Telefonbuch, der zum Anliegen passt
 $tb = ['nummer' => '04711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1960-02-01', 'sicher' => true, 'gruende' => ['name' => true, 'geburt' => true]];
 check(Akte::ohneAkteTreffer($v, [$tb]) === $tb, 'eindeutiger Treffer');
@@ -300,4 +305,12 @@ $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
     'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
+// Erkannte Arten und Mischsymbol (Wunsch des Nutzers 19.12.2026)
+$basis = ['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']], 'kommentare' => []];
+check(Ansicht::erkannteArten($basis) === ['rezeptbestellung'], 'einfacher Ablauf ohne Weiteres: Rezept');
+$ki = static fn(string $t): array => ['kommentare' => [['art' => 'ki', 'text' => $t]]] + $basis;
+check(Ansicht::erkannteArten($ki('Überweisung zur Kardiologie. Nicht dringend.')) === ['ueb_req'], 'KI: Überweisung');
+check(Ansicht::erkannteArten($ki('**Rezept** für Ramipril und Überweisung zum Orthopäden.')) === ['rezeptbestellung', 'ueb_req'], 'KI: Rezept und Überweisung');
+check(Ansicht::erkannteArten(['typ' => 'termin', 'daten' => ['medikamente' => 'Ramipril 5 mg'], 'kommentare' => []]) === ['termin', 'rezeptbestellung'], 'Art und Feld');
+check(Ansicht::erkannteArten(['typ' => 'sonstiges', 'daten' => [], 'kommentare' => []]) === [], 'unbekannt');
 echo "antworten.php: alles in Ordnung\n";

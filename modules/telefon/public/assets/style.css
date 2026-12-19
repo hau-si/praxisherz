@@ -459,3 +459,12 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-weg .tf-sms-zahl { margin: 0; }
 .tf-weg .tf-form label.tf-sms-an { display: flex; align-items: center; gap: 8px; }
 .tf-klein { font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.tf-haken-sym { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--muted); }
+.tf-haken-sym svg { width: 15px; height: 15px; }
+.tf-erledigt-akte { display: flex; flex-direction: column; gap: 6px; }
+/* Mischsymbol: mehrere erkannte Anliegen (Rezept, Überweisung, Termin) als kleine Zeichen in einem Feld */
+.tf-art-mix { background: #eef4f1; gap: 1px; padding: 2px; flex-wrap: wrap; }
+.tf-art-mix .tf-art-teil { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; }
+.tf-art-mix .tf-art-teil svg { width: 11px; height: 11px; }
+.tf-anl-kopf .tf-art-mix .tf-art-teil { width: 19px; height: 19px; border-radius: 4px; }
+.tf-anl-kopf .tf-art-mix .tf-art-teil svg { width: 14px; height: 14px; }

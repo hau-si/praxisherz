@@ -1,5 +1,36 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.143
+
+- **Firmware über einen Link und Hinweis auf neue Firmware** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung der Telefone → Firmware ein Feld
+  „Link zur Firmware (snom.com)“: Praxisherz lädt die Datei selbst (Dienst praxisherz-telefon-ansagen, Auftrag `firmware-laden`; nur https auf
+  `*.snom.com`, Modell und Version aus dem Dateinamen, höchstens 300 MB) und stellt sie wie eine hochgeladene bereit (`firmware/<MODELL>.json` mit Version).
+  Einmal am Tag (Pflege 03:17) und per Knopf „Jetzt nach neuer Firmware suchen“ (Auftrag `firmware-pruefen`) liest Praxisherz die Firmware-Seite von
+  Snom, nimmt die neuesten Versionsnummern 10.1.x und prüft je Modell (bereitgestellt oder an einem Telefon gesehen), ob die Datei unter
+  `https://downloads.snom.com/fw/<v>/bin/snom<M>-<v>-SIP-r.bin` liegt. Ist sie neuer als die bereitgestellte bzw. die der Telefone, steht ein Hinweis
+  mit Knopf „Herunterladen“ (mit Rückfrage) da. Installiert wird nie von selbst. Ändert Snom die Seite, steht das als Hinweis da; der Link geht weiter.
+  Tests `test_ansagen.FirmwareLink`, `tests/seiten.php`. Nicht gegen die echten Snom-Server geprüft.
+
+## 0.1.0-beta.142
+
+- **„Erledigt“ und „Senden und erledigt“ schreiben auf Wunsch auch in die Akte** (Wunsch des Nutzers 19.12.2026): Steht der Patient fest (in T2med
+  aufgerufen und passend, oder eindeutig ohne Aufruf aus der Akte), tragen beide Knöpfe einen Haken „Auch in die Akte“ (vorbelegt). Der Eintrag ist der
+  Vorschlag aus „In die Akte“ (KI-Zusammenfassung bzw. Transkription, „Erledigt von …“), bei der SMS dazu „SMS an <Nummer>: <Text>“. Ohne festen
+  Patienten bleibt es wie bisher; ein Fehler beim Eintrag steht in der Meldung, das Erledigen gilt trotzdem.
+- **Neue Stimme = alle Ansagen neu, auch Urlaub, Vertretung, Feiertage** (Hinweis des Nutzers 19.12.2026: nach dem Wechsel der Google-Stimme sprachen
+  diese noch mit der alten): Die Prüfsummen der Ansagen enthalten jetzt Sprachausgabe, Stimme und Tempo (`kzf_einfach.stimme_kennung`, Google aus
+  `google-tts.conf`), ebenso die Sonderansagen aus den Öffnungszeiten (`metadata.json` „stimme“, Stand des Abgleichs) und das Gespräch mit der KI.
+  „Alle neu erzeugen“ spricht mit `PRAXISHERZ_ALLE_NEU=1` auch diese neu (über `lib/zeiten-abgleich`); Rückfrage nennt das. Beim Speichern einer
+  anderen Stimme, eines anderen Tempos oder einer anderen Sprachausgabe fragt die Seite vorher nach (app.js setzt `data-frage`).
+- **Symbol nach erkannter Art** (Wunsch des Nutzers 19.12.2026): Das Symbol eines Anliegens (Liste und Kopf) folgt der erkannten Art: Art laut
+  Telefonmenü, Teilanliegen, Felder (Medikamente → Rezept, Fachrichtung → Überweisung) und Anfang der KI-Zusammenfassung („Rezept …“, „Überweisung …“,
+  „Termin …“). Mehrere erkannte Arten zeigt ein Mischsymbol mit bis zu drei kleinen Zeichen. `Ansicht::erkannteArten`.
+- **Kleine Symbole an den Haken** (Wunsch des Nutzers): Erledigt (Haken), Akte (Dokument), KI-Zusammenfassung (Stern), Transkription (Notiz).
+  Tests `tests/antworten.php` (Anzeige); der Eintrag selbst nutzt `Akte::schreiben`/`schreibenOhneAkte` wie bisher.
+- **Dringend von der KI erkannt → Anliegen dringend markiert** (Wunsch des Nutzers 19.12.2026): An die Anweisung der Zusammenfassung (auch an eine eigene)
+  hängt `Ki::DRINGEND_ANWEISUNG`: Eilige Anliegen beginnen mit „DRINGEND:“. Beginnt die Antwort so (`Ki::dringend`, auch fett oder mit Warnzeichen davor), setzt
+  Praxisherz das Anliegen auf dringend (nur an, nie aus); es steht damit oben. Gilt für Knopf und Automatik. Test `tests/ki.php`.
+
 ## 0.1.0-beta.141
 
 - **Anklopfen an den Snom-Telefonen von selbst an** (Wunsch des Nutzers 19.12.2026): Die Einstellungsdatei der Telefone setzt `call_waiting` auf `on`

@@ -357,6 +357,20 @@ def _ton(generator, satz: str, ziel: Path, name: str) -> None:
     os.replace(wav, ziel.with_suffix('.wav'))
 
 
+def stimme_kennung(config) -> str:
+    """Sprachausgabe samt Stimme und Tempo (Google: aus google-tts.conf; sonst die Stimme aus kienzlefon.toml). Ändert sie sich, werden alle
+    Ansagen neu erzeugt, auch die aus den Öffnungszeiten (Urlaub, Vertretung) – sonst sprächen sie mit der alten Stimme (Hinweis des Nutzers 19.12.2026)."""
+    engine = str(config.tts.engine)
+    teile = [engine, str(getattr(config.tts, 'voice', ''))]
+    if engine == 'google':
+        try:
+            text = Path(config.tts.google_config).read_text(encoding='utf-8')
+        except OSError:
+            text = ''
+        teile += re.findall(r'^(?:VOICE|RATE|LANG)=(.*)$', text, flags=re.M)
+    return '|'.join(teile)
+
+
 def _pruef(satz: str, engine: str) -> str:
     return hashlib.sha256(f'{engine}\n{satz}'.encode()).hexdigest()[:16]
 
@@ -375,11 +389,12 @@ def erzeugen(config, kzf_daten: Path, paket: dict | None, jetzt: datetime | None
         return 'einfacher Ablauf aus'
     from kienzlefon.prompts import PromptGenerator
     gen = PromptGenerator(config)
-    engine = str(config.tts.engine)
+    engine = stimme_kennung(config)
     ordner = kzf_daten / ORDNER
     ordner.mkdir(mode=0o750, exist_ok=True)
+    alle = os.environ.get('PRAXISHERZ_ALLE_NEU') == '1'   # „Alle neu erzeugen“: nichts wiederverwenden
     try:
-        stand = json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
+        stand = {} if alle else json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         stand = {}
     neu = 0
@@ -402,7 +417,7 @@ def erzeugen(config, kzf_daten: Path, paket: dict | None, jetzt: datetime | None
             pw = _pruef(x['text'], engine)
             x['datei'] = pw
             dateien.add(pw)
-            if not (zu / f'{pw}.ulaw').is_file():
+            if alle or not (zu / f'{pw}.ulaw').is_file():
                 _ton(gen, x['text'], zu / pw, f'zu-{pw[:8]}')
         for f in zu.iterdir():
             if f.is_file() and f.name.split('.')[0] not in dateien and not f.name.startswith('.'):

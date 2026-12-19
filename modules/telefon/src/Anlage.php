@@ -480,10 +480,10 @@ final class Anlage {
     }
 
     // ---- Ansagen und Piper (optional nachgeladen, lib/ansagen-auftrag über praxisherz-telefon-ansagen.path) ------------
-    public const AUFTRAEGE = ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'erzeugen', 'whisper-einrichten', 'whisper-entfernen'];
+    public const AUFTRAEGE = ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'erzeugen', 'whisper-einrichten', 'whisper-entfernen', 'firmware-laden', 'firmware-pruefen'];
 
     /** Auftrag für den Ansagen-Dienst ablegen (einer zur Zeit). */
-    public static function auftrag(string $aktion, bool $alle = false): void {
+    public static function auftrag(string $aktion, bool $alle = false, array $extra = []): void {
         if (!in_array($aktion, self::AUFTRAEGE, true)) throw new \InvalidArgumentException('Unbekannter Auftrag.');
         $dir = self::$data . '/kienzlefon';
         if (!is_dir($dir)) mkdir($dir, 0700, true);
@@ -492,7 +492,7 @@ final class Anlage {
         if ($aktion === 'erzeugen' && !self::ttsBereit()) throw new \InvalidArgumentException(match (self::laden()['kienzlefon']['tts'] ?? 'piper') {
             'google' => 'Erst den Google-Schlüssel eintragen und speichern.', 'kokoro' => 'Erst Kokoro einrichten.', default => 'Erst Piper einrichten.' });
         $tmp = "$dir/.auftrag." . bin2hex(random_bytes(4));
-        file_put_contents($tmp, (string)json_encode(['aktion' => $aktion, 'alle' => $alle]));
+        file_put_contents($tmp, (string)json_encode(['aktion' => $aktion, 'alle' => $alle] + $extra));
         chmod($tmp, 0600);
         rename($tmp, "$dir/auftrag.json");
     }
@@ -665,13 +665,30 @@ final class Anlage {
     }
 
     /** Hochgeladene Firmware je Modell: [modell => [groesse, zeit, sha256]]. */
+    /** Firmware über einen Link von snom.com laden lassen (Dienst praxisherz-telefon-ansagen); Modell und Version stehen im Dateinamen. */
+    public static function firmwareLink(string $url, string $modell = ''): void {
+        $url = trim($url);
+        if (!preg_match('#^https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin$#D', $url)) throw new \InvalidArgumentException('Bitte einen https-Link von snom.com auf eine .bin-Datei eintragen.');
+        if (!preg_match('/snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-[0-9.]+-SIP/i', basename($url), $m)) throw new \InvalidArgumentException('Im Link steht kein Snom-Modell mit Version (z. B. snomD735-10.1.215.13-SIP-r.bin).');
+        $modell = strtoupper(trim($modell));
+        if ($modell !== '' && $modell !== strtoupper($m[1])) throw new \InvalidArgumentException('Der Link gehört zu ' . strtoupper($m[1]) . ', nicht zu ' . $modell . '.');
+        self::auftrag('firmware-laden', false, ['url' => $url, 'modell' => strtoupper($m[1])]);
+    }
+
+    /** Hinweis auf neuere Firmware (lib/ansagen-auftrag firmware-pruefen, täglich und auf Knopfdruck): ['zeit', 'modelle' => [M => [version, url]], 'fehler']. */
+    public static function firmwareNeu(): array {
+        $d = json_decode((string)@file_get_contents(self::firmwareOrdner() . '/neu.json'), true);
+        return is_array($d) ? $d + ['zeit' => 0, 'modelle' => [], 'fehler' => ''] : ['zeit' => 0, 'modelle' => [], 'fehler' => ''];
+    }
+
     public static function firmwareListe(): array {
         $out = [];
         foreach (glob(self::firmwareOrdner() . '/*.bin') ?: [] as $f) {
             $m = basename($f, '.bin');
             if (!preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) || is_link($f)) continue;
             $info = json_decode((string)@file_get_contents(self::firmwareOrdner() . '/' . $m . '.json'), true);
-            $out[$m] = ['groesse' => (int)filesize($f), 'zeit' => (int)filemtime($f), 'sha256' => is_array($info) ? (string)($info['sha256'] ?? '') : '', 'name' => is_array($info) ? (string)($info['name'] ?? '') : ''];
+            $out[$m] = ['groesse' => (int)filesize($f), 'zeit' => (int)filemtime($f), 'sha256' => is_array($info) ? (string)($info['sha256'] ?? '') : '', 'name' => is_array($info) ? (string)($info['name'] ?? '') : '',
+                'version' => is_array($info) ? (string)($info['version'] ?? '') : ''];
         }
         ksort($out);
         return $out;

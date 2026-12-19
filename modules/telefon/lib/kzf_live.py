@@ -232,8 +232,8 @@ def erzeugen(config, kzf: Path, daten: Path) -> str:
     neu = 0
     for name in TEXTE:
         satz = text(e, name)
-        pw = hashlib.sha256(f'{config.tts.engine}\n{satz}'.encode()).hexdigest()[:16]
-        if stand.get(name) == pw and (ordner / f'{name}.ulaw').is_file():
+        pw = hashlib.sha256(f'{kzf_einfach.stimme_kennung(config)}\n{satz}'.encode()).hexdigest()[:16]
+        if os.environ.get('PRAXISHERZ_ALLE_NEU') != '1' and stand.get(name) == pw and (ordner / f'{name}.ulaw').is_file():
             continue
         kzf_einfach._ton(gen, satz, ordner / name, f'live-{name}')
         stand[name] = pw

@@ -88,12 +88,19 @@ $text = Ki::zusammenfassen($k, '20261210_091400_000001');
 check($text === 'Rezept für Ramipril 5 mg, 100 Stück. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung');
 $a = $gesendet[0][0];
 $alles = json_encode($a, JSON_UNESCAPED_UNICODE);
-check($a['art'] === 'text' && $a['anbieter'] === '0a0a0a0a' && $a['modell'] === 'gpt-4.1' && $a['anweisung'] === Ki::PROMPT && str_contains($a['text'], 'Ramipril') && str_contains($a['text'], 'Rezept/Überweisung'), 'Anliegen und Anweisung an den gewählten Anbieter');
+check($a['art'] === 'text' && $a['anbieter'] === '0a0a0a0a' && $a['modell'] === 'gpt-4.1' && $a['anweisung'] === Ki::PROMPT . Ki::DRINGEND_ANWEISUNG && str_contains($a['text'], 'Ramipril') && str_contains($a['text'], 'Rezept/Überweisung'), 'Anliegen und Anweisung an den gewählten Anbieter');
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
 $v = Vorgaenge::liste($k)[0];
 $kom = end($v['kommentare']);
 check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && $kom['name'] === 'KI', 'Ergebnis als Kommentar');
 check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
+check(Vorgaenge::liste($k)[0]['stand']['dringend'] === false, '„Nicht dringend“ markiert nicht');
+// Von der KI als dringend erkannt: Anliegen wird dringend markiert
+PraxisherzModul::$kiNachbau = fn() => '**DRINGEND:** Blutdruckmittel ist heute aus, Patient hat Kopfschmerzen.';
+Ki::zusammenfassen($k, '20261210_091400_000001');
+check(Vorgaenge::liste($k)[0]['stand']['dringend'] === true, 'Dringend von der KI erkannt und markiert');
+foreach (['DRINGEND: x' => true, "\u{26A0}\u{FE0F} Dringend – Rückruf" => true, 'Nicht dringend.' => false, 'Rezept, dringend erbeten' => false] as $t => $soll) check(Ki::dringend($t) === $soll, "dringend erkennen: $t");
+Vorgaenge::dringend('20261210_091400_000001', false);
 // Fehler des Anbieters: Meldung ohne Inhalte
 PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key provided');
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }

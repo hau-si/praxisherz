@@ -61,7 +61,7 @@ final class EinstAnsicht extends Ansicht {
         else $o .= $knopf('piper-entfernen', 'Piper entfernen', 'danger', 'Piper und die Stimme löschen? Erzeugte Ansagen bleiben.');
         if ($tts === 'kokoro' || Anlage::kokoroBereit()) $o .= Anlage::kokoroBereit() ? $knopf('kokoro-entfernen', 'Kokoro entfernen', 'danger', 'Kokoro löschen? Erzeugte Ansagen bleiben.')
             : $knopf('kokoro-einrichten', 'Kokoro einrichten', 'primary', 'Kokoro-Thorsten jetzt laden? Das sind mehrere GB (PyTorch, Modell) und dauert lange.');
-        if (Anlage::ttsBereit()) $o .= $knopf('ansagen-erzeugen', 'Geänderte Ansagen erzeugen', 'primary') . $knopf('ansagen-erzeugen', 'Alle neu erzeugen', 'secondary', 'Alle Ansagen neu erzeugen? Das dauert einige Minuten.', ['alle' => '1']);
+        if (Anlage::ttsBereit()) $o .= $knopf('ansagen-erzeugen', 'Geänderte Ansagen erzeugen', 'primary') . $knopf('ansagen-erzeugen', 'Alle neu erzeugen', 'secondary', 'Alle Ansagen neu sprechen lassen – auch Urlaub, Vertretung, Feiertage und den einfachen Ablauf? Das dauert einige Minuten (bei Google viele Anfragen).', ['alle' => '1']);
         $o .= '</div>';
         return $o . self::auftragStand();
     }
@@ -713,6 +713,28 @@ final class EinstAnsicht extends Ansicht {
             }
             $opt = '';
             foreach ($modelle as $m) $opt .= '<option value="' . $h($m) . '">';
+            // Hinweis auf neuere Firmware (täglich geprüft; nur Hinweis, Laden per Knopf) und Laden über einen Link von snom.com
+            $neu = Anlage::firmwareNeu();
+            $hinweise = '';
+            foreach ((array)$neu['modelle'] as $m => $x) {
+                if (!is_array($x) || !preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', (string)$m)) continue;
+                $da = (string)($fw[$m]['version'] ?? '');
+                if ($da !== '' && version_compare($da, (string)$x['version'], '>=')) continue;
+                // ohne bereitgestellte Datei: kein Hinweis, wenn alle Telefone dieses Modells schon so neu sind
+                $laufend = array_filter(Anlage::provStand(), fn($p) => $p['modell'] === $m && $p['firmware'] !== '');
+                if ($da === '' && $laufend && !array_filter($laufend, fn($p) => version_compare($p['firmware'], (string)$x['version'], '<'))) continue;
+                $hinweise .= '<li>' . self::tag('warn', 'neu') . ' <strong>' . $h((string)$m) . '</strong>: Firmware ' . $h((string)$x['version']) . ($da !== '' ? ' (bereitgestellt: ' . $h($da) . ')' : '')
+                    . '<form method="post" class="tf-inline" data-frage="Firmware ' . $h((string)$x['version']) . ' für ' . $h((string)$m) . ' laden? Die Telefone installieren sie bei ihrem nächsten Abruf (nachts oder mit „Neu einrichten“). Ein Update kann schiefgehen – erst an einem Telefon ausprobieren.">'
+                    . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-link"><input type="hidden" name="url" value="' . $h((string)$x['url']) . '">'
+                    . '<button class="small" type="submit">Herunterladen</button></form></li>';
+            }
+            $inhalt .= ($hinweise !== '' ? '<ul class="tf-fw-neu">' . $hinweise . '</ul>' : '')
+                . '<p class="muted">' . ((int)$neu['zeit'] > 0 ? 'Zuletzt nach neuer Firmware gesucht: ' . $h(date('d.m.Y H:i', (int)$neu['zeit'])) . '. ' : '') . $h((string)$neu['fehler']) . '</p>'
+                . '<form method="post" class="tf-form tf-schmal"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-link">'
+                . '<label>Link zur Firmware (snom.com)<input name="url" maxlength="400" placeholder="https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin"></label>'
+                . '<button class="primary" type="submit">Über Link laden</button></form>'
+                . '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-pruefen"><button class="small secondary" type="submit">Jetzt nach neuer Firmware suchen</button></form>'
+                . '<p class="muted">Oder die Datei selbst hochladen:</p>';
             $inhalt .= '<div class="tf-form tf-schmal"><label>Modell<input data-fw-modell list="tf-fw-modelle" maxlength="10" placeholder="z. B. D735" autocomplete="off"></label><datalist id="tf-fw-modelle">' . $opt . '</datalist>'
                 . '<label>Firmware-Datei<input type="file" data-fw-datei></label><button type="button" class="primary" data-fw-senden>Hochladen</button>'
                 . '<progress class="progress" data-fw-balken max="100" value="0" hidden></progress><p class="muted" data-fw-stand role="status"></p></div>'
