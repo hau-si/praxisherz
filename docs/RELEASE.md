@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.386
+
+- **Praxisdaten: ein Formular in zwei Spalten** (Wahl des Nutzers 19.12.2026: Entwurf 5A): Name und Anschrift stehen links in einer Karte mit einem
+  „Speichern“ (Aktion `stamm`; der Name geht nur bei Änderung an den Root-Dienst), das Logo rechts; die Erklärtexte stehen hinter dem „?“, die Felder
+  sind nicht mehr über die ganze Seite breit. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.385
 
 - **Eigener KI-Server ohne „Denkmodus“** (Messung des Nutzers 19.12.2026 an seinem KI-Rechner, RTX 3060 mit Ollama und Gemma 4 12B QAT: über

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.386",
+    "punkte": [
+      {
+        "titel": "Praxisdaten in einem Formular",
+        "text": "Name und Anschrift der Praxis stehen jetzt zusammen und werden mit einem Klick gespeichert; das Logo steht daneben.",
+        "link": "/verwaltung/praxis",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.384",
     "punkte": [
       {

@@ -912,13 +912,13 @@ final class Web {
             . '<input type="hidden" name="aktion" value="' . $kind . '">' . $fields . '<button>' . $button . '</button></form>';
         $body = V::error($error) . V::notice($notice);
         if ($bereich === 'anschrift') {
-            $body .= '<section class="card"><h2>Name der Praxis</h2>' . $form('name',
-                    V::input('praxis', 'Name der Praxis (erscheint auf Belegen, Bons und im Kopf von Praxisherz)', 'text', $this->config->practice, 'maxlength="60" placeholder="Praxis Dr. Beispiel"'), 'Name speichern') . '</section>'
-                . '<section class="card"><h2>Anschrift</h2>' . $form('anschrift',
-                    V::input('street', 'Straße und Hausnummer', 'text', $a['street'], 'maxlength="80" autocomplete="street-address"')
+            // Ein Formular in zwei Spalten mit einem „Speichern“ (Wahl des Nutzers 19.12.2026: Entwurf 5A); das Logo liest der Browser, deshalb eigenes Formular rechts.
+            $body .= '<div class="praxis-zwei"><section class="card"><div class="kartenkopf"><h2>Name und Anschrift</h2>' . V::hilfe('Der Name erscheint auf Belegen, Bons und im Kopf von Praxisherz. Die Anschrift steht auf Rechnungen und Belegen.') . '</div>' . $form('stamm',
+                    V::input('praxis', 'Name der Praxis', 'text', $this->config->practice, 'maxlength="60" placeholder="Praxis Dr. Beispiel"')
+                    . V::input('street', 'Straße und Hausnummer', 'text', $a['street'], 'maxlength="80" autocomplete="street-address"')
                     . V::input('city', 'PLZ und Ort', 'text', $a['city'], 'maxlength="80"')
-                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Anschrift speichern') . '</section>'
-                . $this->logoKarte();
+                    . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Speichern') . '</section>'
+                . $this->logoKarte() . '</div>';
         } elseif ($bereich === 'konto') {
             $body .= '<section class="card"><h2>Kontodaten für Überweisungen</h2>' . $form('konto',
                 V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
@@ -932,7 +932,7 @@ final class Web {
         }
         $body .= '<p class="muted">Diese Angaben gelten für alle Module (Rechnungen, Belege, Überweisungs-QR, Bons).</p>';
         $filled = fn(bool $ok) => [$ok, 'ausgefüllt', 'nicht ausgefüllt'];
-        V::$status = ['Name der Praxis' => [$this->config->practice !== '', 'eingetragen', 'nicht eingetragen'], 'Anschrift' => $filled($a['street'] !== '' && $a['city'] !== ''), 'Kontodaten für Überweisungen' => $filled($m['iban'] !== ''), 'Steuer' => $filled($m['tax_id'] !== '' || $m['small_business'])];
+        V::$status = ['Name und Anschrift' => [$this->config->practice !== '' && $a['street'] !== '' && $a['city'] !== '', 'eingetragen', $this->config->practice === '' ? 'Name fehlt' : 'Anschrift fehlt'], 'Kontodaten für Überweisungen' => $filled($m['iban'] !== ''), 'Steuer' => $filled($m['tax_id'] !== '' || $m['small_business'])];
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
     }
 
@@ -945,7 +945,7 @@ final class Web {
     /** Karte „Praxislogo für Briefkopf“: Die Datei liest der Browser und schickt sie als Text im Formular (die Basis nimmt keine Datei-Uploads an). */
     private function logoKarte(): string {
         $logo = $this->praxisLogo();
-        $o = '<section class="card" id="logo"><h2>Praxislogo für Briefkopf</h2><p class="lead">Erscheint im Kopf von Dokumenten der Module, zum Beispiel auf dem Sonographiebefund. PNG oder JPEG, höchstens 300 KB; am besten quer und mit hellem oder durchsichtigem Grund.</p>';
+        $o = '<section class="card" id="logo"><div class="kartenkopf"><h2>Praxislogo für Briefkopf</h2>' . V::hilfe('Erscheint im Kopf von Dokumenten der Module, zum Beispiel auf dem Sonographiebefund. PNG oder JPEG, höchstens 300 KB; am besten quer und mit hellem oder durchsichtigem Grund.') . '</div>';
         if ($logo) $o .= '<p><img class="praxis-logo" alt="Praxislogo" src="data:image/' . $logo[0] . ';base64,' . V::h($logo[1]) . '"></p>';
         $o .= '<form method="post" action="/verwaltung/praxis" data-logo-form>' . V::csrf($this->session['csrf']) . '<input type="hidden" name="aktion" value="logo"><input type="hidden" name="typ"><input type="hidden" name="daten">'
             . '<label>Bilddatei wählen<input type="file" accept="image/png,image/jpeg" data-logo-datei></label><p class="muted" data-logo-meldung role="status"></p><button disabled>' . ($logo ? 'Logo ersetzen' : 'Logo speichern') . '</button></form>';
@@ -970,16 +970,20 @@ final class Web {
                 $this->audit->write($admin, 'praxislogo', $daten === '' ? 'entfernt' : 'gespeichert');
                 return $this->practicePage(null, $daten === '' ? 'Praxislogo entfernt.' : 'Praxislogo gespeichert. Die Module bekommen es gleich.', 'anschrift');
             }
-            if ($kind === 'anschrift') {
+            if ($kind === 'anschrift' || $kind === 'stamm') {
                 $in = [];
                 foreach (['street' => 80, 'city' => 80, 'contact' => 120] as $k => $max) {
                     $v = trim($r->field($k, $max + 1));
                     if (mb_strlen($v) > $max || preg_match('/[\x00-\x1f\x7f<>]/', $v)) throw new Problem('Anschrift: Angaben zu lang oder mit unerlaubten Zeichen.', 422);
                     $in[$k] = $v;
                 }
+                // „stamm“ = Name und Anschrift zusammen: der Name geht nur bei Änderung an den Root-Dienst (und wird dort geprüft), erst danach wird die Anschrift gespeichert.
+                $name = $kind === 'stamm' ? trim($r->field('praxis', 200)) : $this->config->practice;
+                $neuerName = $name !== '' && $name !== $this->config->practice;
+                if ($neuerName) { $this->srv()->save(implode("\n", $this->config->hostnames), $name, false); $this->audit->write($admin, 'praxisname', $name); }
                 $this->db->store('praxis.anschrift', json_encode($in, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
                 $this->audit->write($admin, 'praxisanschrift', '');
-                return $this->practicePage(null, 'Anschrift gespeichert.', 'anschrift');
+                return $this->practicePage(null, $kind === 'stamm' ? 'Gespeichert.' . ($neuerName ? ' Der neue Name erscheint gleich überall.' : '') : 'Anschrift gespeichert.', 'anschrift');
             }
             if ($kind === 'name') {
                 // Der Name steckt in der Serverkonfiguration (Root-Dienst): Servernamen bleiben unverändert, nur der Praxisname wechselt.
@@ -1000,7 +1004,7 @@ final class Web {
             $this->db->store('praxis.stammdaten', json_encode($m, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
             $this->audit->write($admin, 'praxisdaten-gespeichert', $kind);
         } catch (Problem $e) {
-            return $this->practicePage($e->getMessage(), null, $kind === 'name' ? 'anschrift' : $kind);
+            return $this->practicePage($e->getMessage(), null, in_array($kind, ['name', 'stamm'], true) ? 'anschrift' : $kind);
         }
         return $this->practicePage(null, $kind === 'konto' ? 'Kontodaten gespeichert.' : 'Steuerangaben gespeichert.', $kind);
     }

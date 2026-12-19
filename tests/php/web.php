@@ -282,7 +282,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     preg_match('/(\\d+) von (\\d+) nötigen/', $b->get('/')->body, $c2);
     check($c2[2] === $c0[2], 'Wieder beachten wirkt nicht');
     $prax = $b->get('/verwaltung/praxis')->body . $b->get('/verwaltung/praxis?bereich=konto')->body;
-    check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Anschrift <span class="tag opt">nicht ausgefüllt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
+    check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Name und Anschrift <span class="tag opt">Anschrift fehlt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
     check(str_contains($b->get('/konto')->body, 'Authenticator-App</h2><span class="tag ok fold-status">eingerichtet</span>'), 'Konto: Statusschild der Authenticator-App fehlt');
     // Sicherheit (Entwurf A): Reiter Firewall | Zugang | Passwörter | Protokoll, je Reiter ein Bereich.
     $page = $b->get('/verwaltung/sicherheit')->body;
