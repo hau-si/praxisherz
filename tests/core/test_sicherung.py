@@ -151,6 +151,12 @@ class Sichern(Umgebung):
         s = self.status()
         self.assertTrue(s['letzte_sicherung']['ok'])
         self.assertFalse(any('36 Stunden' in w or 'fehlt' in w for w in s['warnungen']), s['warnungen'])
+        # Platzbedarf je Teil (Wunsch des Nutzers 20.12.2026): die Basis mit Datenbankstand, CA und Protokoll; das Passwort zählt nicht mit
+        self.assertGreater(s['platz']['teile']['core'], 0)
+        self.assertGreater(s['platz']['zeit'], 0)
+        if REAL:
+            self.assertGreater(s['platz']['ziel']['belegt'], 0)
+            self.assertEqual(s['platz']['ziel']['anzahl'], 1)
 
     def test_falsches_passwort(self):
         self.ready()
@@ -829,6 +835,7 @@ class Anfragen(Umgebung):
         self.assertEqual(s['warnungen'], [])
         s = self.request({'action': 'aufbewahren', 'aufbewahren': {'daily': 14, 'weekly': 8, 'monthly': 24, 'yearly': 10}})
         self.assertEqual(self.s.settings()['aufbewahren']['daily'], 14)
+        self.assertEqual(self.s.read_status()['aufbewahren'], {'daily': 14, 'weekly': 8, 'monthly': 24, 'yearly': 10})   # für die Anzeige
         for bad in ({'action': 'aufbewahren', 'aufbewahren': {'daily': -1, 'weekly': 1, 'monthly': 1, 'yearly': 1}},
                     {'action': 'aufbewahren', 'aufbewahren': {'daily': 0, 'weekly': 0, 'monthly': 0, 'yearly': 0}},
                     {'action': 'wiederherstellen', 'teil': '../core', 'snapshot': 'latest'}, {'action': 'loeschen'}, 'kein json'):

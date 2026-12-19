@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.402
+
+- **Aufbewahrung der Sicherungen erklärt, mit Zeitstrahl** (Wunsch des Nutzers 20.12.2026): Unter Verwaltung → Sicherung → Aufbewahrung je Feld (Tägliche,
+  Wöchentliche, Monatliche, Jährliche) ein Fragezeichen mit Erklärung, ein Einleitungssatz und ein Zeitstrahl (SVG, heute rechts, logarithmisch zurück
+  bis mindestens drei Jahre) mit einem farbigen Punkt je behaltener Sicherung; darunter „Zurückholen lässt sich: … – höchstens N Sicherungen bleiben.“
+  `core.js` zeichnet beim Ändern neu. Behoben: Das Formular zeigte immer die Vorgaben (7/4/12/3) statt der gespeicherten Zahlen; `sicherung.set_status`
+  schreibt jetzt `aufbewahren` in den Status (Speichern aktualisiert ihn), `Backup::status()['aufbewahren']`.
+- **Platzbedarf der Sicherung** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt „Platzbedarf“: je Teil (Basis, Module) die Datenmenge der letzten
+  Sicherung vor Kompression als Balken, größter zuerst (`sicherung.teile_groesse`, Status `platz.teile`); darunter „Alle vorhandenen Sicherungen“ je Ziel
+  (NAS, Onlinespeicher): Anzahl, belegter Platz (`restic stats --mode raw-data`) und „einzeln zusammen“ (`--mode restore-size`), mit Erklärung.
+  Gemessen nach jeder Sicherung; vorher steht „Steht nach der nächsten Sicherung hier.“
+
 ## 0.22.0-beta.401
 
 - **Sichtschutz und Symbol für Linux und macOS (Agent 2.15.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt – Aussehen wie unter Windows):**

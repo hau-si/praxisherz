@@ -137,6 +137,7 @@ def set_status(**changes) -> dict:
     s['zeit'] = int(time.time())
     s['warnungen'] = warnings(s)
     s['zeitplan'], s['mail_an'] = schedule(), settings().get('mail_an') or []   # für die Anzeige (Einstellungen sind nur root lesbar)
+    s['aufbewahren'] = {**KEEP_DEFAULT, **{k: v for k, v in (settings().get('aufbewahren') or {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     s['online'] = online_public()                                               # ohne Zugangsdaten
     _write(STATE / 'status.json', s, 0o644)
     return s
@@ -591,6 +592,9 @@ def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[s
     try:
         with Repo(o) as repo:
             out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths)
+            belegung = _belegung(repo)
+        if belegung:
+            set_status(platz={**(read_status().get('platz') or {}), 'online_neu': belegung})
         summary = next((json.loads(line) for line in reversed(out.splitlines()) if '"summary"' in line), {})
         set_status(online_sicherung={'ok': True, 'zeit': int(time.time()), 'dauer': int(time.time() - started), 'snapshot': summary.get('snapshot_id', '')[:16],
                                      'bytes': summary.get('total_bytes_processed', 0), 'neu': summary.get('data_added', 0), 'hinweise': notes})
@@ -716,6 +720,48 @@ def _system_stand(ordner: Path, registry: list[dict], notes: list[str]) -> None:
         notes.append('Die Liste der Drucker ließ sich nicht lesen; sie fehlt in dieser Sicherung.')
 
 
+def _belegung(repo) -> dict:
+    """Alle vorhandenen Sicherungen eines Ziels: belegter Platz (komprimiert, ohne Doppeltes), Summe ihrer vollen Größen und Anzahl. Fehler → leer."""
+    try:
+        roh = json.loads(repo.ok('stats', '--json', '--mode', 'raw-data'))
+        voll = json.loads(repo.ok('stats', '--json', '--mode', 'restore-size', *FILTER))
+        return {'belegt': int(roh.get('total_size', 0)), 'voll': int(voll.get('total_size', 0)), 'anzahl': int(voll.get('snapshots_count', 0) or 0)}
+    except (Fehler, OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return {}
+
+
+def _groesse(pfade: list[str], ausschluss: list[str]) -> int:
+    """Bytes der Dateien unter den Pfaden (ohne Verknüpfungen und Ausschlüsse), wie sie in die Sicherung gehen (vor Kompression)."""
+    aus = tuple(ausschluss)
+    n = 0
+    for p in pfade:
+        for wurzel, ordner, dateien in os.walk(p):
+            if wurzel.startswith(aus):
+                ordner[:] = []
+                continue
+            for d in dateien:
+                f = os.path.join(wurzel, d)
+                try:
+                    st = os.lstat(f)
+                except OSError:
+                    continue
+                if not f.startswith(aus) and stat.S_ISREG(st.st_mode):
+                    n += st.st_size
+    return n
+
+
+def teile_groesse(excludes: list[str]) -> dict:
+    """Platzbedarf je Teil (Basis und Module mit Sicherung) vor Kompression – für die Anzeige „was wie viel braucht“ (Wunsch des Nutzers 20.12.2026)."""
+    stand = STATE / 'stand'
+    basis = [str(stand / 'core'), str(stand / 'patienten'), str(stand / SYSTEM), str(PRAXISHERZ_ETC), str(DATA / 'core')]
+    out = {'core': _groesse([p for p in basis if os.path.exists(p)], excludes)}
+    for m in _registry():
+        b = m.get('backup')
+        if b:
+            out[m['module']['id']] = _groesse([p for p in b.get('paths', []) if Path(p).exists()], excludes)
+    return out
+
+
 def prepare() -> tuple[list[str], list[str], list[str]]:
     """Stimmige Kopien anlegen. Liefert (Pfade, Ausschlüsse, Hinweise)."""
     stand = STATE / 'stand'
@@ -769,10 +815,15 @@ def backup() -> dict:
     exfile = Path(tempfile.mkstemp(prefix='praxisherz-ausschluss-')[1])
     exfile.write_text('\n'.join(excludes) + '\n')
     try:
+        teile = teile_groesse(excludes)
+    except OSError:
+        teile = {}
+    try:
         fehler = None
         try:
             with Repo(s['ziel']) as repo:
                 out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths)
+                belegung = _belegung(repo)   # alle vorhandenen Sicherungen im Ziel
         except (Fehler, OSError, subprocess.SubprocessError) as e:
             set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e)), 'hinweise': notes})
             fehler = e
@@ -785,7 +836,8 @@ def backup() -> dict:
     summary = next((json.loads(line) for line in reversed(out.splitlines()) if '"summary"' in line), {})
     result = {'ok': True, 'zeit': int(time.time()), 'dauer': int(time.time() - started), 'snapshot': summary.get('snapshot_id', '')[:16],
               'bytes': summary.get('total_bytes_processed', 0), 'neu': summary.get('data_added', 0), 'hinweise': notes}
-    set_status(letzte_sicherung=result)
+    alt = read_status().get('platz') or {}
+    set_status(letzte_sicherung=result, platz={'teile': teile, 'zeit': int(time.time()), 'ziel': belegung, 'online': alt.get('online_neu') or alt.get('online') or {}})
     return result
 
 
@@ -1407,6 +1459,7 @@ def dispatch(req: dict) -> str:
         if not isinstance(keep, dict) or set(keep) != set(KEEP_DEFAULT) or not all(isinstance(v, int) and 0 <= v <= 1000 for v in keep.values()) or not any(keep.values()):
             raise Fehler('Aufbewahrung ungültig.')
         _write(ETC / 'einstellungen.json', {**settings(), 'aufbewahren': keep}, 0o600)
+        set_status()   # die Seite zeigt die gespeicherten Zahlen
         return 'Aufbewahrung gespeichert.'
     if a == 'nas-schnappschuesse':
         _write(ETC / 'einstellungen.json', {**settings(), 'nas_schnappschuesse': req.get('bestaetigt') is True}, 0o600)

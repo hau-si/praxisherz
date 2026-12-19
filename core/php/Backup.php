@@ -31,11 +31,33 @@ final class Backup {
             'letzte_probe' => is_array($s['letzte_probe'] ?? null) ? $s['letzte_probe'] : null, 'letztes_aufraeumen' => is_array($s['letztes_aufraeumen'] ?? null) ? $s['letztes_aufraeumen'] : null,
             'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null, 'laeuft' => (string)($s['laeuft'] ?? ''),
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
-            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null),
+            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null),
+            'platz' => self::platz($s['platz'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
             'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
             'online_pruefung' => is_array($s['online_pruefung'] ?? null) ? $s['online_pruefung'] : null,
             'letzte_mail' => is_array($s['letzte_mail'] ?? null) ? $s['letzte_mail'] : null, 'export' => $this->exportInfo($s['export'] ?? null), 'teile' => $parts, 'pending' => is_file($this->request()), 'service' => is_file(self::$unit)];
+    }
+
+    /** Gespeicherte Aufbewahrung (gleich KEEP_DEFAULT in sicherung.py, wenn noch nichts gespeichert ist). */
+    public const AUFBEWAHREN = ['daily' => 7, 'weekly' => 4, 'monthly' => 12, 'yearly' => 3];
+    /** Platzbedarf je Teil (Bytes vor Kompression) und belegter Platz im Ziel; null, solange noch keine Sicherung lief. */
+    private static function platz(mixed $p): ?array {
+        if (!is_array($p) || !is_array($p['teile'] ?? null)) return null;
+        $teile = [];
+        foreach ($p['teile'] as $id => $b) if (is_string($id) && preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $id) && is_int($b) && $b >= 0) $teile[$id] = $b;
+        arsort($teile);
+        $ziel = static function (mixed $z): ?array {
+            if (!is_array($z) || !is_int($z['belegt'] ?? null)) return null;
+            return ['belegt' => max(0, $z['belegt']), 'voll' => is_int($z['voll'] ?? null) ? max(0, $z['voll']) : 0, 'anzahl' => is_int($z['anzahl'] ?? null) ? max(0, $z['anzahl']) : 0];
+        };
+        return ['teile' => $teile, 'zeit' => (int)($p['zeit'] ?? 0), 'ziel' => $ziel($p['ziel'] ?? null), 'online' => $ziel($p['online'] ?? null)];
+    }
+
+    private static function aufbewahren(mixed $a): array {
+        $out = self::AUFBEWAHREN;
+        if (is_array($a)) foreach ($out as $k => $_) if (is_int($a[$k] ?? null) && $a[$k] >= 0 && $a[$k] <= 1000) $out[$k] = $a[$k];
+        return $out;
     }
 
     /** Angaben zum Onlinespeicher für die Anzeige; Zugangsdaten stehen nie im Status. */
