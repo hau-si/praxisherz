@@ -329,7 +329,7 @@ class Ansicht {
     }
 
     /** SMS an den Anrufer (Nachrichten-Ausgang der Basis): Stand der letzten SMS und ein aufklappbares Formular mit Textvorschlag. */
-    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms, bool $akte = false): string {
+    protected static function smsTeil(array $v, string $bereich, string $csrf, array $sms, bool $akte = false, ?array $patient = null): string {
         $h = 'tf_h';
         $st = $sms['stand'][$v['id']] ?? null;
         $o = '';
@@ -348,7 +348,7 @@ class Ansicht {
         if ($nr === '') return $o;   // ohne Handynummer keine SMS anbieten (Wunsch des Nutzers 19.12.2026); von Hand geht es über die Seite „SMS“
         $b = $h(tf_basis());
         // Antworttexte (Telefon → Einstellungen → Antworttexte): passende als Knöpfe, ein Klick setzt den Text ein (app.js, data-sms-text).
-        $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), $sms['antworttexte'] ?? null);
+        $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => (string)($sms['praxis'] ?? '')]), $sms['antworttexte'] ?? null, $patient);
         $erster = $texte[0]['text'] ?? Vorgaenge::smsVorlage((string)$v['typ'], (string)($sms['praxis'] ?? ''));
         $chips = '';
         foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
@@ -799,7 +799,8 @@ class Ansicht {
         $ak = is_array($c['akte'] ?? null) ? $c['akte'] : [];
         $akteGeht = !$nur && !$fehlerfall && (is_array($ak['ohne'] ?? null)
             || (is_array($ak['patient'] ?? null) && Akte::passtZu($v, $ak['patient'], is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null)));
-        if (!$nur && !$fehlerfall) $wege .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht);
+        $zugeordnet = is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : (is_array($c['zugeordnet'] ?? null) ? $c['zugeordnet'] : null);
+        if (!$nur && !$fehlerfall) $wege .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht, $zugeordnet);
         if (($c['waehlen'] ?? false) && $rueckruf !== null && !$nur) $wege .= $formular('anrufen', '<button class="' . (str_contains($wege, 'tf-weg tf-sms') ? 'secondary' : 'primary') . ' mit-icon" type="submit">'
             . self::symbol('/anrufe') . 'Zurückrufen <small>' . $h($rueckruf) . '</small></button>', 'tf-weg-knopf', ['nummer' => $rueckruf]);
         if (($c['akte'] ?? null) !== null && !$nur && !$fehlerfall) $wege .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null);

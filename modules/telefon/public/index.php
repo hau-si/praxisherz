@@ -676,7 +676,9 @@ try {
                 'wahl' => Wiedervorlage::wahl($k->benutzer()), 'ich' => $k->benutzer(), 'personen' => $k->personen()] : null,
             'aerzte' => $darfVorgaenge ? Vorgaenge::aerzte($k->personen(), $k->benutzer()) : [], 'verzeichnis' => $darfPatienten && Verzeichnis::stand()['anzahl'] > 0,
             'akte' => $akte !== null ? ['patient' => $akte['patient'], 'bis' => (int)$akte['bis']] : ($darfVorgaenge ? ($ohneAkte !== null ? ['ohne' => $ohneAkte] : []) : null), 'akte_neu' => isset($_GET['akte']),
-            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
+            'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt,
+            // sicher zugeordneter Patient aus dem Telefonbuch (für den Namen in der SMS, wenn das Anliegen keinen lesbaren Namen hat)
+            'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
             'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {

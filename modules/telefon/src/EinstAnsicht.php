@@ -706,6 +706,9 @@ final class EinstAnsicht extends Ansicht {
                     $zahl = count(array_filter($cfg['nebenstellen'], fn($n) => (string)($n['modell'] ?? '') === $m && ($n['mac'] ?? '') !== ''));
                     $inhalt .= '<tr><td><strong>' . $h($m) . '</strong></td><td>' . $h($f['name'] !== '' ? $f['name'] : $m . '.bin') . ($f['sha256'] !== '' ? '<br><small class="muted" title="Prüfsumme SHA-256: ' . $h($f['sha256']) . '">SHA-256 ' . $h(substr($f['sha256'], 0, 16)) . '…</small>' : '')
                         . '</td><td>' . number_format($f['groesse'] / 1048576, 1, ',', '.') . ' MB</td><td>' . $h(date('d.m.Y H:i', $f['zeit'])) . '</td><td>' . ($zahl > 0 ? $zahl : self::tag('warn', 'keines')) . '</td><td>'
+                        . ($zahl > 0 ? '<form method="post" class="tf-inline" data-frage="Alle ' . $zahl . ' Telefone ' . $h($m) . ' holen jetzt ihre Einstellungen, installieren die Firmware und starten neu (einige Minuten nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
+                            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="modell:' . $h($m) . '">'
+                            . '<button class="small" type="submit">Jetzt installieren</button></form> ' : '')
                         . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-loeschen"><input type="hidden" name="modell" value="' . $h($m) . '">'
                         . self::loeschKnopf('Firmware löschen', 'Firmware für ' . $m . ' löschen?') . '</form></td></tr>';
                 }
