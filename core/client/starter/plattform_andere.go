@@ -1,4 +1,4 @@
-//go:build !windows && !darwin
+//go:build !windows && !darwin && !linux
 
 package main
 
@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 )
 
-// Andere Systeme: Der Agent ist zurzeit nur für Windows gedacht. Hier gibt es die Schnittstelle ohne Systemeingriffe
-// (Tests und spätere macOS-/Linux-Fassung).
+// Andere Systeme (weder Windows, macOS noch Linux): die Schnittstelle ohne Systemeingriffe.
+// Dort gibt es nur den Starter.
 type anderePlattform struct{ ordner string }
 
 func neuePlattform(ordner string) Plattform { return &anderePlattform{ordner: ordner} }

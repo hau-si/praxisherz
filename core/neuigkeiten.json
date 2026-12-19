@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.397",
+    "punkte": [
+      {
+        "titel": "Linux-PCs: Agent als Dienst und Mitarbeiterkarte",
+        "text": "Das Paket für Linux richtet jetzt wie unter Windows einen Hintergrunddienst ein: Er hält Zertifikat, Drucker und den Aufruf aus T2med aktuell. Mit Kartenleser und dem Kartendienst pcscd funktioniert dort auch das An- und Abmelden mit der Mitarbeiterkarte. Bitte das Paket unter Einrichtung → Arbeitsplätze neu laden und am Linux-PC ausführen.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.395",
     "punkte": [
       {

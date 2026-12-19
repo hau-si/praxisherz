@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.397
+
+- **Praxisherz-Agent für Linux (Agent 2.13.0; Wunsch des Nutzers 19.12.2026):** Bisher richtete das Linux-Paket nur den Starter für einen Benutzer ein.
+  Jetzt läuft der Agent wie unter Windows und macOS als Hintergrunddienst (`praxisherz-agent.service`, root; Programm `/opt/praxisherz-agent`,
+  Daten `/var/lib/praxisherz-agent`): eigener Zugang je PC, Selbstaktualisierung, Aufruf `praxisherz://` für alle Benutzer
+  (`/usr/share/applications`), Zertifizierungsstelle im Speicher des Systems und als Richtlinie für Chrome, Chromium und Firefox, virtuelle Drucker
+  über CUPS, „Akte öffnen“ über GDT (`/var/lib/praxisherz-agent/GDT`). `install-linux.sh` ist dafür neu geschrieben (braucht `sudo` und systemd,
+  entfernt die frühere Einrichtung je Benutzer), neu `deinstallieren-linux.sh`.
+- **Mitarbeiterkarte unter Linux:** `karte_linux.go` spricht den Kartendienst `pcscd` über dessen Socket (Protokoll 4:4 von pcsc-lite, ohne
+  C-Bibliothek). Damit gehen An- und Abmelden mit der Karte und „Rechner sperren“ (`loginctl lock-sessions`) auch an Linux-PCs. Den Sichtschutz,
+  das Symbol in der Taskleiste, das Fenster „Akte öffnen“ beim Anruf und die Anmeldung in T2med gibt es dort nicht.
+- Der Drucker-Teil für CUPS steht jetzt gemeinsam für macOS und Linux in `cups_system.go` (macOS: nur verschoben).
+- **Geprüft:** Kartenleser gegen einen echten `pcscd` 2.0 mit nachgestelltem Leser und nachgestellter Karte (Leser auflisten, verbinden, Befehle senden);
+  Einrichten und Entfernen im Probelauf mit nachgestelltem `sudo`/`systemctl`. **Nicht geprüft:** echter Leser und echte Karte, ein Linux-PC mit systemd
+  und Bildschirm, pcsc-lite 2.3 (Ubuntu 26.04), die Richtlinie `CACertificates` in Chrome, macOS. **macOS hat weiter keinen Kartenleser.**
+
 ## 0.22.0-beta.396
 
 - **Servername auch im Linux-Paket (Wunsch des Nutzers 19.12.2026):** `install-linux.sh` prüft wie die Pakete für Windows und Mac, ob der PC den
