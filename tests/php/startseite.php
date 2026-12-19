@@ -221,7 +221,7 @@ function test_startseite_ohne_einrichtung(): void {
     [$b] = admin_browser($env);
     $b->web = function () use ($b, $c, $env) { $w = $b->defaultWeb(null, null, $c, new Backup($env->db, $env->modules)); $w->system = new SystemStatus('/gibt/es/nicht', '/gibt/es/nicht', '/gibt/es/nicht'); return $w; };
     $p = $b->get('/')->body;
-    check(str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'Guthaben') && !str_contains($p, 'Temperatur') && $b->get('/')->status === 200, 'Ohne Verbindungen keine Guthaben-Kacheln, Sicherung als nicht eingerichtet');
+    check(str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'Guthaben seven.io') && !str_contains($p, 'Guthaben Letterxpress') && !str_contains($p, 'Temperatur') && $b->get('/')->status === 200, 'Ohne Verbindungen keine Guthaben-Kacheln, Sicherung als nicht eingerichtet');
     $env->user('bert');
     $m = new Browser($env);
     $m->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);

@@ -295,9 +295,52 @@ def _balance_record(key: str, value: float | None) -> None:
     except (OSError, ValueError):
         old = {}
     g = old.get('guthaben', {})
-    g[key] = {'wert': value, 'zeit': int(time.time())}
+    alt = g.get(key) if isinstance(g.get(key), dict) else {}
+    g[key] = {'wert': value, 'zeit': int(time.time())} | ({'gewarnt': alt['gewarnt']} if 'gewarnt' in alt else {})
     old['guthaben'] = g
     _write(STATE / 'status.json', old, 0o644)
+
+
+def guthaben_lauf(mail=None) -> list[str]:
+    """Einmal am Tag (praxisherz-guthaben.timer): Guthaben bei seven.io und Letterxpress abfragen und merken; unter der Schwelle
+    (grenzen.guthaben_sms/guthaben_briefe, in Euro) geht je Unterschreitung eine E-Mail an grenzen.mail. Liefert die Namen der gewarnten Dienste."""
+    mail = mail or send_mail
+    gewarnt = []
+    with sperre():
+        config = load()
+        g = grenzen_mod.normal(config.get('grenzen'))
+        for feld, (key, name) in grenzen_mod.GUTHABEN.items():
+            c = config.get(key)
+            if not c:
+                continue
+            try:
+                wert = sms_balance(c) if key == 'sms' else letterxpress_balance(c)
+                if key != 'sms':
+                    _balance_record(key, wert)
+            except Fehler:
+                continue          # Anbieter nicht erreichbar: morgen wieder, der letzte Wert bleibt stehen
+            try:
+                st = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                continue
+            eintrag = st.get('guthaben', {}).get(key)
+            if not isinstance(eintrag, dict):
+                continue
+            niedrig = grenzen_mod.guthaben_niedrig(wert, g[feld])
+            if not niedrig:
+                if eintrag.pop('gewarnt', None) is not None:
+                    _write(STATE / 'status.json', st, 0o644)
+                continue
+            if eintrag.get('gewarnt') or not g['mail'] or not config.get('mail'):
+                continue
+            try:
+                mail(config.get('mail'), [g['mail']], *grenzen_mod.guthaben_mail(name, float(wert), g[feld]))
+            except Fehler:
+                continue          # Versand gescheitert: beim nächsten Lauf erneut
+            eintrag['gewarnt'] = int(time.time())
+            _write(STATE / 'status.json', st, 0o644)
+            gewarnt.append(name)
+    return gewarnt
 
 
 def test_letterxpress(c: dict | None) -> str:

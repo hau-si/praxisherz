@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.99
 
-- **Drucken vor und nach der Unterschrift** (Wünsche des Nutzers 19.12.2026, ein Drucker-Knopf gleich wie in der Kasse; Basis ab 0.22.0-beta.398). Bisher wurden die beiden
+- **Drucken vor und nach der Unterschrift** (Wünsche des Nutzers 19.12.2026, ein Drucker-Knopf gleich wie in der Kasse; Basis ab 0.22.0-beta.400). Bisher wurden die beiden
   Haken nur gespeichert, gedruckt hat die Signatur nichts. Jetzt in der rechten Spalte ein Drucker: Ein Klick druckt das gewählte Dokument mit den
   Angaben des Patienten sofort am Praxisdrucker (Exemplar zum Mitlesen, ohne Vorgang anzulegen). Ohne Klick gilt „danach drucken“ (daneben ab- oder anwählbar): Das
   unterschriebene PDF kommt dann von selbst aus dem Praxisdrucker, je Vorgang einmal (Pad-Dienst oder die nächste geöffnete Seite). Die Vorwahl dafür steht

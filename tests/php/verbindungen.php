@@ -545,7 +545,29 @@ function test_monatsgrenzen(): void {
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '30', 'mail' => '']);
     check($r->status === 422 && anfragen_v($env) === [], 'Warnung unter 50 % angenommen');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']);
-    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
+    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org', 'guthaben_sms' => '', 'guthaben_briefe' => '']], 'Auftrag Monatsgrenzen');
+}
+
+function test_guthaben_schwelle(): void {
+    // Wunsch des Nutzers 19.12.2026: Schwelle je Anbieter; darunter roter Hinweis bei der Verbindung, in der Kachel und auf der Startseite.
+    [$env, $c] = con_env(['grenzen' => ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => 'leitung@example.org', 'guthaben_sms' => 20, 'guthaben_briefe' => 50],
+        'sms' => ['anbieter' => 'seven', 'absender' => 'Praxis', 'schluessel_gesetzt' => true], 'letterxpress' => ['username' => 'praxis', 'modus' => 'live', 'schluessel_gesetzt' => true],
+        'guthaben' => ['sms' => ['wert' => 12.5, 'zeit' => time()], 'letterxpress' => ['wert' => 80.0, 'zeit' => time()]]]);
+    check(array_keys($c->guthabenNiedrig()) === ['sms'] && $c->guthabenNiedrig()['sms']['schwelle'] === 20, 'niedriges Guthaben nicht erkannt');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $s = $b->get('/verwaltung/verbindungen?v=sms')->body;
+    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen"'), 'Hinweis bei der SMS-Verbindung fehlt');
+    check(!str_contains($b->get('/verwaltung/verbindungen?v=letterxpress')->body, 'unter der Schwelle'), 'Letterxpress über der Schwelle gewarnt');
+    $alle = $b->get('/verwaltung/verbindungen')->body;
+    check(str_contains($alle, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=sms"') || str_contains($alle, 'fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"'), 'Kachel SMS nicht rot');
+    $g = $b->get('/verwaltung/verbindungen?v=grenzen')->body;
+    check(str_contains($g, 'name="guthaben_sms" value="20"') && str_contains($g, 'name="guthaben_briefe" value="50"') && str_contains($g, 'einmal am Tag'), 'Felder der Schwellen fehlen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => '', 'guthaben_sms' => '-3', 'guthaben_briefe' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Schwelle angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => 'leitung@example.org', 'guthaben_sms' => '25', 'guthaben_briefe' => '40']);
+    $auftrag = req_v($env)['daten'];
+    check($auftrag['guthaben_sms'] === '25' && $auftrag['guthaben_briefe'] === '40', 'Auftrag ohne Schwellen');
 }
 
 function test_ki_rechner(): void {

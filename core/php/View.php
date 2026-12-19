@@ -67,6 +67,7 @@ final class View {
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
+        ['Guthaben-Warnung (seven.io, Letterxpress)', '/verwaltung/verbindungen?v=grenzen#guthaben', 'Verbindungen', 'guthaben schwelle aufladen warnung limit letterxpress seven sms briefe'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
         ['Auftragsverarbeitung (AVV)', '/verwaltung/verbindungen', 'Verbindungen', 'avv auftragsverarbeitung vertrag dsgvo datenschutz art 28'],

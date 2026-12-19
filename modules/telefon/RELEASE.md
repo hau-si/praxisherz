@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.144
+
+- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
+
 ## 0.1.0-beta.143
 
 - **Firmware über einen Link und Hinweis auf neue Firmware** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung der Telefone → Firmware ein Feld
