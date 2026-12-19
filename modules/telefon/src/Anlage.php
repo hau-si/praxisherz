@@ -128,6 +128,8 @@ final class Anlage {
     public static function telefoneNeu(array $cfg, string $nummer): string {
         $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
         $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
+        // „modell:D735“: alle Telefone dieses Modells (Knopf an der Firmware)
+        if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => (string)($n['modell'] ?? '') === $mm[1] && ($n['mac'] ?? '') !== '')));
         if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
         $d = self::python('telefone-neu', ['nummern' => $ziele]);
         if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));

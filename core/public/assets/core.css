@@ -1269,3 +1269,22 @@ details.es-wozu dd { margin: 0; }
 .platz-balken svg { width: 100%; height: 10px; display: block; }
 .platz-leer { fill: var(--grau-3); }
 .platz-voll { fill: var(--gruen-6); }
+
+/* „Mit KI erstellen“: Assistent in drei Schritten (Praxisherz.kiAssistent in core.js) */
+.ki-as { border-color: var(--gruen-8); margin: 12px 0; }
+.ki-as-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.ki-as-kopf h2 { margin: 0; font-size: 18px; }
+.ki-as-schritte { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; padding: 0; }
+.ki-as-schritte li { padding: 4px 12px; border-radius: 999px; background: var(--grau-3); color: var(--grau-9); font-size: 13px; font-weight: 600; }
+.ki-as-schritte li.an { background: var(--gruen-8); color: var(--weiss); }
+.ki-as-text { width: 100%; }
+.ki-as-zeile { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.ki-as-zeile select, .ki-as-zeile input[type="text"] { flex: 1; min-width: 200px; margin: 0; }
+.ki-as-extern { margin-top: 8px; }
+.ki-as-hinweis { font-size: 13px; margin: 8px 0 0; }
+.ki-as-titel { margin: 0 0 8px; font-size: 16px; }
+.ki-as-vorschau { list-style: none; margin: 0 0 4px; padding: 0; max-height: 360px; overflow-y: auto; }
+.ki-as-vorschau li { padding: 8px 10px; border: 1px solid var(--grau-4); border-radius: 8px; margin-bottom: 6px; font-size: 14px; }
+.ki-as-vorschau small { color: var(--grau-9); }
+.ki-as-stand { margin: 10px 0 0; font-size: 13px; }
+.ki-as-stand:empty { display: none; }

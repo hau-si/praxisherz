@@ -1,12 +1,40 @@
 [
   {
-    "version": "0.22.0-beta.403",
+    "version": "0.22.0-beta.405",
     "punkte": [
       {
         "titel": "Feste Nummern mit Bereichen, Fax, E-Mail und KIM",
         "text": "Unter Patienten → Feste Nummern können Sie zu einer Einrichtung jetzt Bereiche anlegen, zum Beispiel die Wohnbereiche eines Pflegeheims – jeder mit eigener Telefon- und Faxnummer, E-Mail- und KIM-Adresse. Dazu kommen ein Kurzname für die Benennung von Dokumenten und ein Symbol. Das Fax-Telefonbuch aus dem Modul Dokumente zieht von selbst hierher um.",
         "link": "/verwaltung/patienten?art=fest",
         "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.404",
+    "punkte": [
+      {
+        "titel": "Akte des Anrufers auch an Linux-PCs und am Mac",
+        "text": "Klingelt das Telefon an Ihrem Arbeitsplatz und kennt Praxisherz die Nummer, erscheint jetzt auch an Linux-PCs und am Mac rechts unten das kleine Fenster mit „Akte öffnen“. Am Mac ist das noch nicht erprobt.",
+        "link": "/telefon/einstellungen?b=verzeichnis",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.403",
+    "punkte": [
+      {
+        "titel": "Vorlagen mit KI erstellen",
+        "text": "Fragebögen, Scores, Vorlagen der Signatur und Mitteilungen für die Homepage können Sie von der KI entwerfen lassen: Knopf „Mit KI“, kurz beschreiben, Anbieter wählen, Ergebnis ansehen und nachbessern lassen. Übernommen wird immer ausgeschaltet – bitte prüfen, bevor Sie einschalten. An die KI geht nur Ihre Beschreibung.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Telefon: Antworten von der KI vorbereitet",
+        "text": "Zu Anliegen der Art „Sonstiges“ kann die KI bis zu drei kurze Antworten vorbereiten. Sie stehen über dem SMS-Feld; antippen übernimmt den Text, geschickt wird erst von Ihnen. Einschalten: Telefon → Einstellungen → KI, „Antworten vorschlagen mit“.",
+        "link": "",
+        "modul": "telefon"
       }
     ]
   },

@@ -305,6 +305,10 @@ $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
     'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
+// Ohne Whisper: Name aus dem zugeordneten Patienten statt „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
+$ohne = ['typ' => 'rezeptbestellung', 'daten' => ['vorname' => Vorgaenge::OHNE_TEXT, 'nachname' => Vorgaenge::OHNE_TEXT]];
+check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis']) === 'Guten Tag, Ihr Rezept liegt bereit.', 'ohne Name keine Platzhalter im Text');
+check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis'], null, ['vorname' => 'Max', 'nachname' => 'Mustermann']) === 'Guten Tag Max Mustermann, Ihr Rezept liegt bereit.', 'Name vom zugeordneten Patienten');
 // Erkannte Arten und Mischsymbol (Wunsch des Nutzers 19.12.2026)
 $basis = ['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']], 'kommentare' => []];
 check(Ansicht::erkannteArten($basis) === ['rezeptbestellung'], 'einfacher Ablauf ohne Weiteres: Rezept');

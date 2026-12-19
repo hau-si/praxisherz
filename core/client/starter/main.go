@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -41,6 +42,18 @@ func main() {
 			// Aufträge von T2med auf dem GDT-Weg jetzt abarbeiten (z. B. wenn T2med beim Gerät dieses Programm startet).
 			gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
 			return
+		case "--anruf-wahl":
+			// Klick im Fenster „Anruf“ der Skripte (macOS, Linux): <Kennung> <Nr>; der Dienst öffnet die Akte (anruf.go).
+			if len(os.Args) == 4 && anrufKennungRe.MatchString(os.Args[2]) {
+				if nr, err := strconv.Atoi(os.Args[3]); err == nil && nr >= 0 && nr < AnrufMax {
+					if err := AnrufWahlSchreiben(datenOrdner(), os.Args[2], nr); err != nil {
+						fmt.Println("Nicht möglich: " + err.Error())
+						os.Exit(1)
+					}
+					return
+				}
+			}
+			os.Exit(2)
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")

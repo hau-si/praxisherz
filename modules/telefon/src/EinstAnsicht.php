@@ -265,6 +265,8 @@ final class EinstAnsicht extends Ansicht {
             . self::auswahl('umwandeln', 'Aufnahmen in Text umwandeln mit', $wahl, $e['umwandeln'])
             . self::feld('modell_ton', 'Anderes Modell für die Umwandlung (freiwillig)', $e['modell_ton'], self::kiLeer('ton', 'Leer = das Modell für Aufnahmen, das beim Anbieter in der Basis eingetragen ist.'), 'text', ' maxlength="80" list="tf-ki-ton"')
             . self::kiListen('tf-ki')
+            . self::auswahl('antwort', 'Antworten vorschlagen mit (nur Anliegen „Sonstiges“)', $wahl, $e['antwort'])
+            . '<p class="muted">Ist hier ein Anbieter gewählt, bereitet Praxisherz zu jedem neuen Anliegen „Sonstiges“ bis zu drei kurze Antworten vor. Sie stehen als Vorschläge über dem SMS-Feld; geschickt wird nichts von selbst. An die KI geht nur der Text des Anliegens, nie Name, Geburtsdatum oder Nummern.</p>'
             . self::haken('namen', 'Name des Anrufers (Vor- und Nachname) mit in Text umwandeln', $e['namen'], 'Die Aufnahme des Namens geht dann ebenfalls an den Anbieter für „Aufnahmen in Text umwandeln“. '
                 . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Telefonbuch zuordnen. Der Name geht dann auch an die Zusammenfassung. Vorgabe: aus.')
             . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
@@ -704,6 +706,9 @@ final class EinstAnsicht extends Ansicht {
                     $zahl = count(array_filter($cfg['nebenstellen'], fn($n) => (string)($n['modell'] ?? '') === $m && ($n['mac'] ?? '') !== ''));
                     $inhalt .= '<tr><td><strong>' . $h($m) . '</strong></td><td>' . $h($f['name'] !== '' ? $f['name'] : $m . '.bin') . ($f['sha256'] !== '' ? '<br><small class="muted" title="Prüfsumme SHA-256: ' . $h($f['sha256']) . '">SHA-256 ' . $h(substr($f['sha256'], 0, 16)) . '…</small>' : '')
                         . '</td><td>' . number_format($f['groesse'] / 1048576, 1, ',', '.') . ' MB</td><td>' . $h(date('d.m.Y H:i', $f['zeit'])) . '</td><td>' . ($zahl > 0 ? $zahl : self::tag('warn', 'keines')) . '</td><td>'
+                        . ($zahl > 0 ? '<form method="post" class="tf-inline" data-frage="Alle ' . $zahl . ' Telefone ' . $h($m) . ' holen jetzt ihre Einstellungen, installieren die Firmware und starten neu (einige Minuten nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
+                            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="modell:' . $h($m) . '">'
+                            . '<button class="small" type="submit">Jetzt installieren</button></form> ' : '')
                         . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-loeschen"><input type="hidden" name="modell" value="' . $h($m) . '">'
                         . self::loeschKnopf('Firmware löschen', 'Firmware für ' . $m . ' löschen?') . '</form></td></tr>';
                 }

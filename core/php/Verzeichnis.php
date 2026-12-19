@@ -164,7 +164,7 @@ final class Verzeichnis {
      * Module die Datei nur lesend öffnen können.
      * Fassung 5 (Basis beta.359): anfrage = Zeit, zu der jemand den Fragebogen zur Einwilligung angefordert hat (0 = keine; das Modul Fragebogen
      * schickt ihn und meldet zurück), anfrage_stand = Grund, wenn es nicht ging (ANFRAGE_GRUND).
-     * Fassung 6 (Basis beta.401, Wunsch des Nutzers 19.12.2026): feste Einträge mit kurz (Kurzname für die Benennung) und symbol; Tabelle
+     * Fassung 6 (Basis beta.405, Wunsch des Nutzers 19.12.2026): feste Einträge mit kurz (Kurzname für die Benennung) und symbol; Tabelle
      * bereiche = Wege je Einrichtung: pos 0 = die Einrichtung selbst, pos ≥ 1 = Bereich (name, kurz, notiz), je Zeile telefon, fax, email, kim
      * (wie eingegeben). Die Tabelle telefone bleibt das Suchregister über die Nummer (Anrufername, Suche) und wird für feste Einträge aus den
      * Bereichen neu geschrieben (art = Bereich bzw. „Fax …“).

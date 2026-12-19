@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.44
 
-- **Das Telefonbuch steht jetzt im Verzeichnis der Praxis** (Praxis → Patienten → Feste Nummern, Basis ab beta.403; Wunsch des Nutzers
+- **Das Telefonbuch steht jetzt im Verzeichnis der Praxis** (Praxis → Patienten → Feste Nummern, Basis ab beta.405; Wunsch des Nutzers
   19.12.2026): Empfänger beim Faxen, Favoriten-Knöpfe und der Reiter „Telefonbuch“ lesen von dort – auch Bereiche einer Einrichtung
   („Seniorenheim … · Wohnbereich 1“). Geändert und neu angelegt wird im Verzeichnis; im Reiter „Telefonbuch“ merkt man nur noch Favoriten.
   Die bisherigen Einträge werden von selbst dorthin übernommen (samt Symbol, Bemerkung und Telefonnummer) und bleiben bis dahin in der Liste.

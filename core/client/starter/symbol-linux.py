@@ -1,4 +1,4 @@
-# Praxisherz: Symbol in der Leiste und Sichtschutz unter Linux, gestartet von „praxisherz-starter --tray“ (tray_linux.go).
+# Praxisherz: Symbol in der Leiste, Sichtschutz und Fenster „Anruf“ unter Linux, gestartet von „praxisherz-starter --tray“ (tray_linux.go).
 # Inhalt und Logik kommen vom Starterprogramm („--ansicht“, „--schutz“, schutz_skript.go); hier wird nur gezeichnet und es werden die
 # Knöpfe weitergereicht. Das Passwort des zweiten Wegs geht über die Standardeingabe an das Starterprogramm, nie in eine Datei.
 # Braucht GTK 3 für Python (python3-gi, gir1.2-gtk-3.0); für das Symbol AppIndicator (gir1.2-ayatanaappindicator3-0.1), sonst das
@@ -369,16 +369,100 @@ class Schutz:
                 self.meldung.set_text(text or 'Nicht möglich.')
 
 
+# ---- Fenster „Anruf“: Akte des Anrufers öffnen ------------------------------------------------------------------------------------
+class Anruf:
+    """Klingelt das Telefon dieses Arbeitsplatzes und kennt Praxisherz die Nummer, legt der Agent anruf.json ab (nur Anzeigetexte).
+    Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet."""
+
+    def __init__(self):
+        self.fenster = None
+        self.kennung = ''   # gerade angezeigt
+        self.weg = ''       # geschlossen oder Akte gewählt: dieser Anruf erscheint nicht wieder
+
+    def lesen(self):
+        try:
+            with open(os.path.join(DATEN, 'anruf.json'), encoding='utf-8') as f:
+                d = json.loads(f.read(16384))
+            kennung, patienten = d.get('kennung'), d.get('patienten')
+            if (isinstance(kennung, str) and len(kennung) == 16 and all(c in '0123456789abcdef' for c in kennung) and isinstance(patienten, list)
+                    and 1 <= len(patienten) <= 3 and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
+                return kennung, str(d.get('titel') or 'Anruf')[:120], patienten
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+        return '', '', []
+
+    def schliessen(self):
+        if self.fenster is not None:
+            self.fenster.destroy()
+        self.fenster, self.kennung = None, ''
+
+    def tick(self):
+        kennung, titel, patienten = self.lesen()
+        if not kennung:
+            self.weg = ''
+            self.schliessen()
+        elif kennung != self.kennung and kennung != self.weg:
+            self.schliessen()
+            self.oeffnen(kennung, titel, patienten)
+        return True
+
+    def zu(self):
+        self.weg = self.kennung
+        self.schliessen()
+
+    def wahl(self, nr):
+        lauf(['--anruf-wahl', self.kennung, str(nr)])
+        self.zu()
+
+    def oeffnen(self, kennung, titel, patienten):
+        self.kennung = kennung
+        f = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
+        f.set_title('Anruf – Praxisherz')
+        f.set_keep_above(True)
+        f.set_accept_focus(False)
+        f.set_focus_on_map(False)
+        f.set_skip_taskbar_hint(True)
+        f.set_resizable(False)
+        f.set_border_width(14)
+        f.connect('delete-event', lambda *_: self.zu() or True)
+        kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        kopf = Gtk.Label()
+        kopf.set_markup('<b>' + GLib.markup_escape_text(titel) + '</b>')
+        kopf.set_xalign(0)
+        kasten.pack_start(kopf, False, False, 0)
+        for nr, text in enumerate(patienten):
+            zeile = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+            name = Gtk.Label(label=text)
+            name.set_xalign(0)
+            zeile.pack_start(name, True, True, 0)
+            knopf = Gtk.Button(label='Akte öffnen')
+            knopf.connect('clicked', lambda _b, n=nr: self.wahl(n))
+            zeile.pack_end(knopf, False, False, 0)
+            kasten.pack_start(zeile, False, False, 0)
+        f.add(kasten)
+        f.show_all()
+        # rechts unten auf dem Hauptbildschirm, über der Leiste
+        anzeige = Gdk.Display.get_default()
+        monitor = anzeige.get_primary_monitor() or anzeige.get_monitor(0)
+        if monitor:
+            g = monitor.get_workarea()
+            breite, hoehe = f.get_size()
+            f.move(g.x + g.width - breite - 24, g.y + g.height - hoehe - 48)
+        self.fenster = f
+
+
 def main():
     if not PROG:
         sys.exit('Aufruf nur über „praxisherz-starter --tray“.')
     symbol = Symbol()
     schutz = Schutz()
+    anruf = Anruf()
     symbol.aktualisieren()
     if not symbol.neustart:
         schutz.tick()
         GLib.timeout_add_seconds(5, symbol.aktualisieren)
         GLib.timeout_add(500, schutz.tick)
+        GLib.timeout_add(1000, anruf.tick)
         Gtk.main()
     if symbol.neustart:
         sys.exit(ENDE_NEUSTART)

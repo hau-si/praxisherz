@@ -945,6 +945,15 @@ class EinrichtungTelefone(unittest.TestCase):
             text = datei.read_text(encoding='utf-8')
             self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', text)
             self.assertIn('auto_update', text)
+            # Über einen Link von snom.com geladen: das Telefon holt sie direkt dort per https
+            url = 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin'
+            (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
+            (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': 'https://example.org/snomD735-1.bin'}))
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))
+            (Path(d) / 'firmware' / 'D735.json').unlink()
             with self.assertRaises(a.Fehler):
                 a.check({**cfg, 'nebenstellen': [{**cfg['nebenstellen'][0], 'modell': '../x'}]})
             cfg['tasten'] = []

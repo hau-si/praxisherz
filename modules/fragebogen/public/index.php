@@ -236,6 +236,19 @@ try {
         $text = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
         $json(['ok' => true] + \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum')));
     }
+    if ($rel === '/ki-entwurf') {
+        // Fragebogen oder Score von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „vorlagen“.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!class_exists('PraxisherzKiEntwurf')) $json(['error' => 'Dafür ist eine neuere Basis nötig (Einrichtung → Updates).'], 422);
+        $ki = \PraxisherzFragebogen\KiEntwurf::class;
+        if (($_GET['art'] ?? '') === 'score') {
+            \PraxisherzKiEntwurf::route($k, $ki::SCORE, [$ki, 'score'],
+                static fn(array $e): string => $base . '/vorlagen?art=scores&score=' . $ki::scoreSpeichern($e, $wer) . '&ok=ki');
+        }
+        \PraxisherzKiEntwurf::route($k, $ki::BOGEN, [$ki, 'bogen'], static fn(array $e): string => $base . '/vorlagen?id=' . $ki::bogenSpeichern($e, $wer) . '&ok=ki');
+    }
     if ($rel === '/auswahl') {
         // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);

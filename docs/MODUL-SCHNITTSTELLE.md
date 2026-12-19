@@ -563,7 +563,7 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
 - **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 
-### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.403)
+### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.405)
 
 Feste Einträge (Praxen, Pflegeheime, Labore …) haben Name, Kurzname, Gruppe, Symbol und Wege: Telefon, Fax, E-Mail, KIM-Adresse. Dazu
 beliebig viele **Bereiche** (Wohnbereich, Station, Stockwerk) mit eigenem Namen, Kurznamen, Symbol, Wegen und Bemerkung.
@@ -600,6 +600,22 @@ anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bea
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
 
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
+
+### „Mit KI erstellen“ (ab `core_api = "12"`)
+
+Module, die Vorlagen von der KI entwerfen lassen, nutzen den gemeinsamen Assistenten (beschreiben → prüfen → übernehmen):
+
+- **Seite:** ein Knopf `<button type="button" data-ki-entwurf="<pfad>/ki-entwurf" data-ki-csrf="…" data-ki-ziel="<CSS-Auswahl>" data-ki-titel="Fragebogen"
+  data-ki-platz="Beispieltext">`. `core.js` (`Praxisherz.kiAssistent`) setzt den Assistenten hinter das Ziel und schickt JSON an die Route
+  (Kopf `X-Praxisherz-Csrf`): `{aktion: "anbieter"}`, `{aktion: "start", beschreibung, anbieter, extern_ok[, vorher, wunsch]}`, `{aktion: "stand", job}`,
+  `{aktion: "uebernehmen", entwurf}`.
+- **Route des Moduls:** prüft Recht und CSRF und ruft `PraxisherzKiEntwurf::route($k, $anweisung, $pruefen, $speichern)`. `$anweisung` verlangt vom Modell
+  JSON; `$pruefen(array $json)` liefert `['titel', 'vorschau' => [[Text, klein], …], 'entwurf' => array]` oder wirft `InvalidArgumentException` – es muss
+  auch einen schon geprüften Entwurf annehmen (Übernehmen schickt ihn zurück, er wird erneut geprüft); `$speichern(array $entwurf)` speichert
+  **ausgeschaltet** und liefert die Adresse zum Bearbeiten.
+- **Regeln:** In die Anweisung gehören das Format und Verbote (keine erfundenen Zahlen, kein geschützter Wortlaut). Hinaus geht nur die Beschreibung der
+  Anwender; nie Patientendaten in einen Auftrag. Externe Anbieter nur mit dem Haken im Assistenten. Ergebnisse nur als Text anzeigen. Das Modul braucht
+  die Verbindung `ki` in `module.toml`.
 
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 

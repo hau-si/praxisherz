@@ -5,8 +5,8 @@
 [module]
 id = "fragebogen"
 name = "Fragebogen"
-version = "0.1.0-beta.80"
-core_api = "11"
+version = "0.1.0-beta.81"
+core_api = "12"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
 [system]
@@ -122,6 +122,11 @@ required = false
 [[connections]]
 id = "arbeitsplatz"
 purpose = "Versand und Antworten der Vertretungsanfragen an die Basis melden (Antwort geht in den Urlaub)"
+required = false
+
+[[connections]]
+id = "ki"
+purpose = "Fragebögen und Scores von einem KI-Anbieter der Basis entwerfen lassen (nur die Beschreibung, nie Patientendaten)"
 required = false
 
 [[connections]]

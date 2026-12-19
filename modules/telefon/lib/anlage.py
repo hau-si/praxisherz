@@ -1582,8 +1582,14 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     firmware = update = ''
     modell = x.get('modell') or ''
     if modell and schluessel and (firmware_ordner() / f'{modell}.bin').is_file():
-        firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
-                    '\n  </firmware-settings>')
+        # Über einen Link von snom.com geladen: das Telefon holt sie dort per https (neuere Snom-Firmware lehnt Updates über http teils ab);
+        # sonst (hochgeladen) vom Einrichtungsdienst.
+        try:
+            quelle = str(json.loads((firmware_ordner() / f'{modell}.json').read_text(encoding='utf-8')).get('url') or '')
+        except (OSError, ValueError, AttributeError):
+            quelle = ''
+        adresse = quelle if re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin'
+        firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
         update = '\n    <update_policy perm="">auto_update</update_policy>'
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
                                update=update, port=port, zeit=zeit, admin=admin, klingel=klingel)

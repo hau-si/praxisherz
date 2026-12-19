@@ -135,6 +135,7 @@ step 'Modul Fragebogen (modules/fragebogen/tests)'
 if command -v node >/dev/null; then php modules/fragebogen/tests/fragebogen.php; else echo 'node fehlt – Test mit Verschlüsselung im Browser übersprungen.'; fi
 php modules/fragebogen/tests/seiten.php
 php modules/fragebogen/tests/scores.php
+php modules/fragebogen/tests/ki.php
 python3 -B -m unittest -q modules/fragebogen/tests/test_mlkem.py
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/fragebogen/tests/fragebogen.php; fi
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/fragebogen/module.toml | head -1)" modules/fragebogen/VERSION || { echo 'modules/fragebogen/VERSION passt nicht zu module.toml'; exit 1; }
