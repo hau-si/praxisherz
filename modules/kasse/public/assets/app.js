@@ -39,7 +39,7 @@
     teilen: null, empfaenger: null, mailAnfrage: null,
     bonFuer: null,               // Zahlung, zu der die Druckmeldung gehört
     quittung: {},                // Zahlung → Hinweis zur Quittung
-    ablageVersucht: new Set(), druckVersucht: new Set(),
+    ablageVersucht: new Set(), druckVersucht: new Set(), danach: new Map(),
     rechnungen: {gesehen: null, spaeter: new Set(), stempel: '', zahlart: new Map()},
     freiGefuellt: false,         // freie Eingabe einmal mit dem Patienten des Tabs (Telefonbuch/von Hand) vorbelegt
   };
@@ -242,37 +242,59 @@
     try { anfrage = JSON.parse(sessionStorage.getItem(schluessel) || 'null'); } catch { anfrage = null; }
     const passt = anfrage && anfrage.invoice_id === rechnung.id && (anfrage.method || 'card') === art;
     if (!passt) anfrage = {invoice_id: rechnung.id, method: art, request_id: neueId()};
+    anfrage.druck_danach = danachWunsch(rechnung);
     sessionStorage.setItem(schluessel, JSON.stringify(anfrage));
     return [schluessel, anfrage];
   }
 
   /**
-   * Druck-Symbol an der Rechnung (Entwurf A): druckt das Original sofort am Praxisdrucker, damit der Patient die Rechnung schon vor dem
-   * Bezahlen in der Hand hat; daneben steht dann „gedruckt HH:MM“. Nach der Zahlung druckt die Kasse sie nicht noch einmal.
+   * Rechnung drucken (ein Drucker-Knopf, gleich wie in der Signatur): Klick druckt das Original sofort am Praxisdrucker; ohne Klick
+   * druckt die Kasse nach der Zahlung von selbst (Vorwahl aus Einstellungen → Zahlung & Druck), „nicht drucken“ wählt das für diese
+   * Rechnung ab. Schon gedruckt ⇒ danach nie noch einmal; ein zweiter Druck nur nach Rückfrage.
    */
   const vorabMoeglich = rechnung => !!(Z.stand.print?.office && rechnung.letter?.postable);
-  function vorabDruck(rechnung) {
-    const box = knoten('div', '', 'vorab-druck');
-    const knopf = knoten('button', '', 'ib' + (rechnung.printed_at ? ' an' : ''));
-    knopf.type = 'button';
-    const titel = rechnung.printed_at ? 'Rechnung noch einmal drucken' : 'Rechnung jetzt drucken (vor dem Bezahlen)';
-    knopf.title = titel;
-    knopf.setAttribute('aria-label', titel);
-    knopf.append(symbol('drucken'));
-    box.append(knopf);
-    if (rechnung.printed_at) {
-      const marke = knoten('span', ' gedruckt ' + new Date(rechnung.printed_at * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), 'tag ok');
-      marke.prepend(symbol('haken'));
-      box.append(marke);
+  const uhr = zeit => new Date(zeit * 1000).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'});
+  /** Wunsch für den Druck nach der Zahlung: ja | nein. Wurde die Rechnung schon vorher gedruckt, immer nein (nie doppelt). */
+  function danachWunsch(rechnung) {
+    if (!vorabMoeglich(rechnung)) return '';
+    if (rechnung.printed_at) return 'nein';
+    const w = Z.danach.get(rechnung.id);
+    return w !== undefined ? w : (Z.stand.print?.t2med_auto ? 'ja' : 'nein');
+  }
+  function druckWeg(rechnung) {
+    const box = knoten('div', '', 'dw');
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Rechnung drucken');
+    const schon = !!rechnung.printed_at, an = danachWunsch(rechnung) === 'ja';
+    const vor = knoten('button', '', 'dw-p' + (schon ? ' fertig' : ''));
+    const titel = schon ? 'Rechnung noch einmal drucken' : 'Rechnung jetzt drucken (vor dem Bezahlen)';
+    vor.type = 'button'; vor.title = titel; vor.setAttribute('aria-label', titel);
+    vor.append(symbol('drucken'));
+    const text = knoten('span', '', 'dw-txt');
+    text.append(knoten('b', schon ? 'Gedruckt ' + uhr(rechnung.printed_at) : 'Jetzt drucken'),
+      knoten('span', schon ? 'danach nicht noch einmal' : an ? 'sonst danach von selbst' : 'danach kein Ausdruck'));
+    box.append(vor, text);
+    if (!schon) {
+      // Ausnahme für diese Rechnung: den Ausdruck nach der Zahlung ab- oder anwählen (Vorwahl: Einstellungen → Zahlung & Druck).
+      const wahl = knoten('button', an ? 'nicht drucken' : 'danach drucken', 'dw-x');
+      wahl.type = 'button';
+      wahl.setAttribute('aria-pressed', an ? 'true' : 'false');
+      wahl.title = an ? 'Diese Rechnung nach der Zahlung nicht drucken' : 'Diese Rechnung nach der Zahlung von selbst drucken';
+      wahl.onclick = () => { Z.danach.set(rechnung.id, an ? 'nein' : 'ja'); box.replaceWith(druckWeg(rechnung)); };
+      box.append(wahl);
     }
-    knopf.onclick = () => sperrend(async () => {
-      knopf.setAttribute('aria-busy', 'true');
-      try {
-        const antwort = await api('rechnung_vorab', {invoice_id: rechnung.id, nochmal: !!rechnung.printed_at});
-        if (antwort.message) meldung(antwort.message, true);
-      } finally { knopf.removeAttribute('aria-busy'); }
-      await laden();
-    });
+    vor.onclick = async () => {
+      if (schon && !await rueckfrage(box, {titel: 'Noch einmal drucken?', ja: 'Ja, noch einmal drucken',
+        zeilen: [['Rechnung', rechnung.number || ''], ['Stand', 'Schon gedruckt um ' + uhr(rechnung.printed_at) + ' Uhr']]})) return;
+      await sperrend(async () => {
+        vor.setAttribute('aria-busy', 'true');
+        try {
+          const antwort = await api('rechnung_vorab', {invoice_id: rechnung.id, nochmal: schon});
+          if (antwort.message) meldung(antwort.message, true);
+        } finally { vor.removeAttribute('aria-busy'); }
+        await laden();
+      });
+    };
     return box;
   }
 
@@ -313,7 +335,7 @@
     if (neu) karte.classList.add('invoice-new');
     const zeile = knoten('div', '', 'invoice-line');
     zeile.append(knoten('span', `Rechnung ${rechnung.number} vom ${datumDE(rechnung.invoice_date)}${neu ? ' – neu' : ''}`), knoten('strong', betrag));
-    if (vorabMoeglich(rechnung)) zeile.append(vorabDruck(rechnung));
+    if (vorabMoeglich(rechnung)) zeile.append(druckWeg(rechnung));
 
     const bezahlen = art => () => sperrend(async () => {
       const [schluessel, anfrage] = rechnungsAnfrage(rechnung, art);
@@ -342,7 +364,7 @@
     };
     ausloeser.later.onclick = () => sperrend(async () => {
       // Ist der Rechnungsdruck eingeschaltet, kommt die Rechnung jetzt einmal auf den Praxisdrucker (für die Überweisung).
-      const antwort = await api('invoice_later', {invoice_id: rechnung.id});
+      const antwort = await api('invoice_later', {invoice_id: rechnung.id, druck_danach: danachWunsch(rechnung)});
       if (antwort.message) meldung(antwort.message, true);
       Z.rechnungen.spaeter.add(rechnung.id);
       await laden();
@@ -1186,7 +1208,13 @@
       : a.status === 'failed' ? 'Rechnungs-PDF nicht abgelegt: ' + a.error : 'Rechnungs-PDF wird im Netzwerkordner abgelegt …';
     if (a.status === 'pending' && !Z.ablageVersucht.has(z.id)) { Z.ablageVersucht.add(z.id); rechnungAblegen(z.id); }
   }
-  beiKlick('invoice-print', () => rechnungDrucken(Z.stand.payment.id, true));
+  beiKlick('invoice-print', async () => {
+    // Zweiter Druck nur nach Rückfrage (Wunsch des Nutzers 19.12.2026); nach einem Fehlschlag ohne Frage.
+    const d = Z.stand.payment.invoice_print;
+    if (d?.status !== 'failed' && !await rueckfrage(feld('invoice-print').parentElement, {titel: 'Noch einmal drucken?', ja: 'Ja, noch einmal drucken',
+      zeilen: [['Stand', 'Die Rechnung wurde schon gedruckt.']]})) return;
+    rechnungDrucken(Z.stand.payment.id, true);
+  });
   beiKlick('invoice-export', () => rechnungAblegen(Z.stand.payment.id));
 
   // ---- Laden ----------------------------------------------------------------------------------------------------------------
@@ -1346,7 +1374,7 @@
     // drucken (wenn eingeschaltet) und zurück zur Auswahl.
     const id = Z.stand.payment.invoice_id, rechnung = (Z.stand.invoices || []).find(r => r.id === id);
     if (rechnung && Z.stand.print?.t2med_spaeter && !rechnung.printed_at) {
-      const antwort = await api('invoice_later', {invoice_id: id});
+      const antwort = await api('invoice_later', {invoice_id: id, druck_danach: danachWunsch(rechnung)});
       if (antwort.message) meldung(antwort.message, true);
     }
     if (id) Z.rechnungen.spaeter.add(id);
@@ -1383,6 +1411,8 @@
 
   beiKlick('receipt-print', async () => {
     if (!Z.stand.printing_enabled || !belegMoeglich()) return;
+    if (['submitted', 'simulated'].includes(Z.stand.payment.beleg_auto) && Z.bonFuer !== Z.stand.payment.id
+      && !await rueckfrage(feld('receipt-print').parentElement, {titel: 'Noch einmal drucken?', ja: 'Ja, noch einmal drucken', zeilen: [['Stand', 'Der Beleg wurde schon von selbst gedruckt.']]})) return;
     const zahlung = Z.stand.payment.id, schluessel = 'ks-print-' + Z.besuch + '-' + zahlung;
     // Auch nach Neuladen prüft ein weiterer Klick bei verlorener Antwort denselben Auftrag.
     let auftrag = sessionStorage.getItem(schluessel);

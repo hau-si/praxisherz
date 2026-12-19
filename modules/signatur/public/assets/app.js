@@ -267,20 +267,14 @@
   }
   // Pad und Druck-Haken je Browser merken und beim nächsten Vorgang vorbelegen (Wunsch des Nutzers 11.12.2026: weniger Klicks).
   // Die Vorwahl nach Arbeitsplatz (Server) geht beim Pad vor; gemerkt wird erst beim Absenden.
-  var DRUCK = 'sg-druck';
   (function () {
     var form = document.getElementById('n-form'), pad = document.getElementById('n-pad');
     if (!form) return;
     if (pad && !pad.value) {
       try { var p = localStorage.getItem(PADWAHL); if (p && pad.querySelector('option[value="' + parseInt(p, 10) + '"]')) pad.value = String(parseInt(p, 10)); } catch (e) { /* ohne localStorage */ }
     }
-    var haken = ['druck_vorher', 'druck_nachher'].map(function (n) { return form.querySelector('input[name="' + n + '"]'); }).filter(Boolean);
-    try { var d = JSON.parse(localStorage.getItem(DRUCK) || '{}'); haken.forEach(function (h) { if (d[h.name] === true) h.checked = true; }); } catch (e) { /* ohne localStorage */ }
     form.addEventListener('submit', function () {
-      try {
-        if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value);
-        var d = {}; haken.forEach(function (h) { d[h.name] = h.checked; }); localStorage.setItem(DRUCK, JSON.stringify(d));
-      } catch (e) { /* ohne localStorage */ }
+      try { if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value); } catch (e) { /* ohne localStorage */ }
     });
   })();
   // #uebergabe=<base64url-JSON> aus der Kasse. Das Fragment geht nie an den Server; geprüft wird die Liste beim Anlegen noch einmal.
@@ -583,4 +577,69 @@
   });
   suche.addEventListener('input', zeigen);
   zeigen();
+
+  // ---- Drucken vor oder nach der Unterschrift (ein Drucker-Knopf wie in der Kasse) --------------------------------------------
+  // Klick: sofort drucken (Dokument zum Mitlesen); sonst danach von selbst, „nicht drucken“ wählt es ab. Zweiter Druck nur nach Nachfrage.
+  var druckBasis = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  function druckAnfrage(daten) {
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]'), feld = document.querySelector('input[name="praxisherz-csrf"]');
+    var csrf = meta ? meta.getAttribute('content') : (feld ? feld.value : '');
+    return fetch(druckBasis + '/druck', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf }, body: JSON.stringify(daten) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Drucken nicht möglich (HTTP ' + r.status + ').'); return j; }); });
+  }
+  function druckMeldung(text, ok) {
+    if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok);
+  }
+  /** Kleine Rückfrage direkt am Knopf: derselbe Knopf wird für 6 s zu „Noch einmal?“; der zweite Klick bestätigt. */
+  function nachfragen(knopf, frage) {
+    if (knopf.dataset.bestaetigt === '1') { delete knopf.dataset.bestaetigt; return true; }
+    var alt = knopf.title;
+    knopf.dataset.bestaetigt = '1'; knopf.classList.add('fragt'); knopf.title = frage + ' (noch einmal klicken)';
+    druckMeldung(frage + ' Zum Bestätigen noch einmal auf den Drucker klicken.', true);
+    setTimeout(function () { if (knopf.dataset.bestaetigt === '1') { delete knopf.dataset.bestaetigt; knopf.classList.remove('fragt'); knopf.title = alt; } }, 6000);
+    return false;
+  }
+  (function () {
+    var dw = document.querySelector('[data-dw]'), form = document.getElementById('n-form');
+    if (!dw || !form) return;
+    var vor = dw.querySelector('[data-dw-vor]'), nach = dw.querySelector('[data-dw-nach]'), haken = dw.querySelector('input[name="druck_nachher"]');
+    var titel = dw.querySelector('[data-dw-titel]'), text = dw.querySelector('[data-dw-text]'), gedruckt = '';
+    function schluessel() { var f = new FormData(form); return [f.get('vorlage_id'), f.get('patient'), f.get('geburtsdatum')].join('|'); }
+    function zeigen() {
+      var schon = gedruckt !== '' && gedruckt.split('@')[0] === schluessel();
+      vor.classList.toggle('fertig', schon);
+      titel.textContent = schon ? 'Gedruckt ' + gedruckt.split('@')[1] : 'Jetzt drucken';
+      text.textContent = haken.checked ? (schon ? 'danach auch unterschrieben' : 'sonst danach von selbst') : (schon ? 'danach nicht noch einmal' : 'danach kein Ausdruck');
+      nach.textContent = haken.checked ? 'nicht drucken' : (schon ? 'danach auch drucken' : 'danach drucken');
+      nach.setAttribute('aria-pressed', haken.checked ? 'true' : 'false');
+    }
+    form.addEventListener('change', zeigen);
+    nach.addEventListener('click', function () { haken.checked = !haken.checked; zeigen(); });
+    vor.addEventListener('click', function () {
+      var f = new FormData(form), felder = {};
+      f.forEach(function (w, n) { if (typeof w === 'string' && n !== 'praxisherz-csrf' && n !== 'aktion') felder[n] = w; });
+      if (!felder.vorlage_id) { druckMeldung('Bitte zuerst links ein Dokument wählen.', false); return; }
+      if (!felder.patient) { druckMeldung('Bitte zuerst den Patienten wählen.', false); return; }
+      var schon = gedruckt !== '' && gedruckt.split('@')[0] === schluessel();
+      if (schon && !nachfragen(vor, 'Schon gedruckt um ' + gedruckt.split('@')[1] + ' Uhr. Noch einmal drucken?')) return;
+      vor.classList.remove('fragt'); vor.setAttribute('aria-busy', 'true');
+      druckAnfrage({ art: 'vorher', felder: felder }).then(function (j) { gedruckt = schluessel() + '@' + j.zeit; haken.checked = false; zeigen(); druckMeldung('Dokument gedruckt.', true); })
+        .catch(function (e) { druckMeldung(e.message, false); }).then(function () { vor.removeAttribute('aria-busy'); });
+    });
+    zeigen();
+  })();
+  document.addEventListener('click', function (ev) {
+    var k = ev.target.closest ? ev.target.closest('[data-druck]') : null;
+    if (!k) return;
+    ev.preventDefault();
+    var frage = k.getAttribute('data-druck-frage') || '';
+    if (frage && !nachfragen(k, frage)) return;
+    k.classList.remove('fragt'); k.setAttribute('aria-busy', 'true');
+    druckAnfrage({ art: 'vorgang', id: parseInt(k.getAttribute('data-druck'), 10), nochmal: frage !== '' }).then(function (j) {
+      k.classList.remove('rot'); k.classList.add('an');
+      k.setAttribute('data-druck-frage', 'Schon gedruckt um ' + j.zeit + ' Uhr. Noch einmal drucken?');
+      k.title = 'Gedruckt um ' + j.zeit + ' – noch einmal drucken';
+      druckMeldung('Gedruckt.', true);
+    }).catch(function (e) { druckMeldung(e.message, false); }).then(function () { k.removeAttribute('aria-busy'); });
+  });
 })();

@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.400
+## 0.22.0-beta.401
 
 - **Sichtschutz und Symbol für Linux und macOS (Agent 2.15.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt – Aussehen wie unter Windows):**
   Das Fenster zeichnet je System ein kleines Skript des Symbol-Programms (`--tray`); Inhalt und alles, was den Server braucht, kommen vom Agent-Programm
@@ -17,6 +17,13 @@
   **Nicht geprüft:** das Symbol in einer echten Leiste (GNOME braucht dafür die Erweiterung für AppIndicator, bei Ubuntu vorhanden), Wayland (dort kann ein
   Programm sich nicht selbst nach vorn zwingen), Stempeln/Anmelden/Abmelden gegen einen echten Server, und **alles am Mac** (nur Syntax geprüft).
   Wie unter Windows ist der Sichtschutz ein Schutz vor Blicken, kein Ersatz für die Bildschirmsperre.
+
+## 0.22.0-beta.400
+
+- **Gestaltungsregel „Drucken vor und nach einem Vorgang“** (Wunsch des Nutzers 19.12.2026; Kasse 2.3.4-beta.146, Signatur 0.1.0-beta.99): ein Drucker-Knopf `.dw` –
+  Klick druckt sofort, sonst danach von selbst nach der Vorwahl in den Einstellungen, daneben „nicht drucken“; vorher gedruckt heißt danach nicht noch einmal, vor jedem
+  zweiten Druck eine Rückfrage. Beschrieben in
+  `docs/MODUL-GESTALTUNG.md`, Eintrag unter „Neu in Praxisherz“. Die Basis selbst ist sonst unverändert.
 
 ## 0.22.0-beta.399
 

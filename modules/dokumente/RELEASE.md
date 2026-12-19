@@ -1,5 +1,12 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.43
+
+- **„Absender anrufen“ wählt nicht mehr die Faxnummer** (Wunsch des Nutzers 19.12.2026): Im Telefonbuch (Ausgang → Telefonbuch) gibt es je
+  Eintrag zusätzlich das freiwillige Feld „Telefonnummer zum Anrufen“. An einem empfangenen Fax ruft „Absender anrufen“ nur diese Nummer an.
+  Fehlt sie, steht dort „Telefonnummer hinterlegen“: Der Knopf öffnet den Eintrag des Absenders im Telefonbuch oder einen neuen Eintrag, bei
+  dem Name und Faxnummer schon eingetragen sind. Eine Telefonnummer, die gleich der Faxnummer ist, wird abgelehnt. Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.42
 
 - Das „+“ im Spaltenkopf (Posteingang, Ausgang, Telefonbuch) ist grün gefüllt wie in den anderen Modulen (Wahl des Nutzers 19.12.2026: Entwurf A). Nur Vorschau.

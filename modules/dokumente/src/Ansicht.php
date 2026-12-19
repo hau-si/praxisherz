@@ -444,8 +444,20 @@ final class Ansicht {
             if ($andere !== '') $o .= $auf('plus', 'Anhängen', self::form('anhaengen', $id, '<label class="dk-feld"><span>Dieses Dokument kommt hinten dran</span><select name="anderes" required><option value="">Bitte wählen</option>' . $andere . '</select></label>'
                 . '<p class="dk-klein">Für Sendungen, die in mehreren Teilen ankamen. Das angehängte Dokument wandert in den Papierkorb.</p><button class="button secondary" data-frage="Zusammenfügen?">Zusammenfügen</button>'));
         }
-        $nummer = $d['quelle'] === 'fax' && preg_match('/^\+?[0-9]{5,20}$/D', (string)$d['herkunft']) ? (string)$d['herkunft'] : '';
-        if ($nummer !== '' && $status !== 'papierkorb' && isset($k->menue()['apps']['/telefon/'])) $o .= '<a class="button secondary mit-icon" href="/telefon/?waehlen=' . rawurlencode($nummer) . '" title="Öffnet das Telefon mit der Nummer des Absenders (' . dk_h($nummer) . '). Faxnummer und Telefonnummer können sich unterscheiden.">' . self::ico('anruf') . 'Absender anrufen</a>';
+        // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Telefonbuch beim Absender steht;
+        // fehlt sie, führt der Knopf zum Eintrag (oder zu einem neuen, mit Name und Faxnummer vorbelegt).
+        $faxnr = $d['quelle'] === 'fax' && preg_match('/^\+?[0-9]{5,20}$/D', (string)$d['herkunft']) ? (string)$d['herkunft'] : '';
+        if ($faxnr !== '' && $status !== 'papierkorb') {
+            $kontakt = Faxen::zurFaxnummer($faxnr);
+            $tel = (string)($kontakt['telefon'] ?? '');
+            if ($tel !== '' && isset($k->menue()['apps']['/telefon/'])) {
+                $o .= '<a class="button secondary mit-icon" href="/telefon/?waehlen=' . rawurlencode(Faxen::anzeige($tel)) . '" title="Öffnet das Telefon mit der Telefonnummer von ' . dk_h((string)$kontakt['name']) . ' (' . dk_h(Faxen::anzeige($tel)) . ')">' . self::ico('anruf') . 'Absender anrufen</a>';
+            } elseif ($tel === '' && $k->recht('fax')) {
+                $ziel = $kontakt ? ['bereich' => 'buch', 'k' => (int)$kontakt['id']] : ['bereich' => 'buch', 'neu' => 1, 'nummer' => $faxnr, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80)];
+                $o .= '<a class="button secondary mit-icon" href="' . dk_h(dk_basis() . '/ausgang?' . http_build_query($ziel)) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Telefonbuch eine Telefonnummer eintragen.">'
+                    . self::ico('anruf') . 'Telefonnummer hinterlegen</a>';
+            }
+        }
         if ($status === 'erledigt') $o .= self::form('oeffnen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wieder öffnen</button>', 'inline');
         if ($status === 'papierkorb') $o .= self::form('wiederherstellen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wiederherstellen</button>', 'inline')
             . self::form('loeschen', $id, '<button class="button secondary" data-loeschen="Endgültig löschen?">Endgültig löschen</button>', 'inline');

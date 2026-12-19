@@ -130,6 +130,16 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
+### Drucken vor oder nach einem Vorgang (gewählt am 19.12.2026, ein Drucker-Knopf `.dw`)
+
+- **Ein runder Drucker-Knopf** (`.dw-p`): Klick **druckt sofort** (Rechnung vor dem Bezahlen, Dokument zum Mitlesen). Daneben zwei Zeilen (`.dw-txt`):
+  „Jetzt drucken“ / „Gedruckt 14:32“ und darunter, was sonst geschieht („sonst danach von selbst“, „danach kein Ausdruck“, „danach nicht noch einmal“).
+- Ohne Klick druckt das Modul **danach von selbst**, wenn das in den **Einstellungen des Moduls vorgewählt** ist; der kleine Textknopf rechts (`.dw-x`,
+  „nicht drucken“ / „danach drucken“) ändert das für diesen einen Vorgang.
+- **Vorher gedruckt ⇒ danach nicht von selbst noch einmal. Vor jedem zweiten Druck wird nachgefragt.**
+- Die Stile stehen gleichlautend in `modules/kasse/public/assets/style.css` und `modules/signatur/public/assets/style.css` (die Kasse lädt `core.css` im iframe
+  nicht). Druckaufträge nie mit Patientendaten im Titel.
+
 ### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
 
 Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften, Telefon: Anliegen) und für künftige Module.

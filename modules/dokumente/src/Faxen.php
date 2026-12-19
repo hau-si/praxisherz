@@ -96,6 +96,15 @@ final class Faxen {
         return $s->fetch() ?: null;
     }
 
+    /** Eintrag des Telefonbuchs zu einer Faxnummer (z. B. Absender eines empfangenen Faxes), sonst null. */
+    public static function zurFaxnummer(string $nummer): ?array {
+        $n = self::nummer($nummer);
+        if ($n === '') return null;
+        $s = Speicher::pdo()->prepare('SELECT * FROM fax_kontakte WHERE nummer = ?');
+        $s->execute([$n]);
+        return $s->fetch() ?: null;
+    }
+
     /** Kleine Symbole für Empfänger im Telefonbuch (Namen aus der Symboltabelle der Basis); '' = keins. */
     public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor', 'person' => 'Person'];
 
@@ -109,13 +118,18 @@ final class Faxen {
         $s->execute([$n, $id]);
         if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Telefonbuch.');
         $symbol = (string)($p['symbol'] ?? '');
-        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1, isset(self::SYMBOLE[$symbol]) ? $symbol : ''];
+        // Telefonnummer zum Anrufen (Wunsch des Nutzers 19.12.2026): „Absender anrufen“ wählt nie die Faxnummer, nur diese.
+        $roh = self::zeile($p['telefon'] ?? '', 40);
+        $tel = $roh === '' ? '' : self::nummer($roh);
+        if ($roh !== '' && $tel === '') throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
+        if ($tel !== '' && $tel === $n) throw new \InvalidArgumentException('Telefonnummer und Faxnummer sind gleich. Bitte die Nummer eintragen, unter der jemand abnimmt.');
+        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1, isset(self::SYMBOLE[$symbol]) ? $symbol : '', $tel];
         if ($id > 0) {
             if (!self::kontakt($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ?, symbol = ? WHERE id = ?')->execute([...$werte, $id]);
+            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ?, symbol = ?, telefon = ? WHERE id = ?')->execute([...$werte, $id]);
             return $id;
         }
-        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol) VALUES (?, ?, ?, ?, ?)')->execute($werte);
+        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol, telefon) VALUES (?, ?, ?, ?, ?, ?)')->execute($werte);
         return (int)$pdo->lastInsertId();
     }
 

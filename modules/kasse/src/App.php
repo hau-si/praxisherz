@@ -1474,7 +1474,8 @@ final class App {
     public function invoiceLater(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
         $this->db->query('UPDATE invoice_inbox SET transfer_at = COALESCE(transfer_at, ?) WHERE id = ?', [time(), $rechnungId]);
-        if (!$this->printSettings()['t2med_spaeter']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
+        $wunsch = self::druckWunsch($input);
+        if ($wunsch === 'nein' || ($wunsch === '' && !$this->printSettings()['t2med_spaeter']) || !$this->printSettings()['office']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
         return $this->rechnungAusdrucken($rechnungId, false);
     }
     /** Druck-Symbol an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
@@ -2372,12 +2373,20 @@ final class App {
         if (empty($payment['invoice_json'])) return null;   // ohne lokale Rechnung nur der SumUp-Beleg
         return $settings[$settings['app_target']] ? $settings['app_target'] : null;
     }
+    /** Schalter „Danach drucken“ der Kassenansicht: '' = nach Einstellung, sonst ja | nein. */
+    private static function druckWunsch(array $input): string {
+        $w = $input['druck_danach'] ?? '';
+        return is_string($w) && in_array($w, ['ja', 'nein'], true) ? $w : '';
+    }
     /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
         // Nur die Einstellung der Praxis (Einstellungen → Zahlung & Druck); die Kasse fragt bei der Zahlung nicht mehr.
         $druck = $this->printSettings();
         $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
+        // T2med-Rechnung: Der Schalter „Danach“ an der Rechnung geht vor (ja | nein). Schon vorher gedruckt ⇒ autoPrint druckt nie erneut.
+        $wunsch = !empty($payment['inbox_id']) ? self::druckWunsch($input) : '';
+        if ($wunsch !== '') $wanted = $wunsch === 'ja';
         $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [$wanted && $this->printTarget($payment) ? 1 : 0, $paymentId]);
     }
     /** Druckt die Rechnung höchstens einmal von selbst (oder erneut mit $again); Fehler werden gespeichert, nicht geworfen. */
