@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.141
+
+- **Anklopfen an den Snom-Telefonen von selbst an** (Wunsch des Nutzers 19.12.2026): Die Einstellungsdatei der Telefone setzt `call_waiting` auf `on`
+  (Ton und Anzeige), damit ein Anruf über die Taste 9 (Rufgruppe „ROT“) auch während eines Gesprächs ankommt. Die Telefone übernehmen das beim nächsten
+  Abruf ihrer Einstellungen (Neustart des Telefons). Am Telefon bleibt es änderbar. Name und Werte der Einstellung aus der Snom-Dokumentation,
+  **nicht an einem echten Telefon geprüft**.
+
 ## 0.1.0-beta.140
 
 - **Kürzere Ansagen im einfachen Ablauf** (Wunsch des Nutzers 19.12.2026): Menü „Rezept oder Überweisung: die 1. Termin: die 2. Persönlich sprechen: die 3.

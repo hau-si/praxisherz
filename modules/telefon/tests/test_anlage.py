@@ -484,6 +484,7 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertIn('[ph-klingelton]', tel)
         self.assertIn('Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})', tel)
         xml = self.a.snom_datei(c['nebenstellen'][0], [], '', '', c['klingelton'])
+        self.assertIn('<call_waiting perm="">on</call_waiting>', xml)   # Anklopfen an: Taste 9 (ROT) klingelt auch im Gespräch
         self.assertIn('<alert_group_ring_text perm="R">praxis-normal</alert_group_ring_text>\n    <alert_group_ring_sound perm="R">silent</alert_group_ring_sound>', xml)
         self.assertIn('<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>', xml)
         # Nur ROT: Normal bleibt unverändert (PH_RUF leer, kein Alert-Info)

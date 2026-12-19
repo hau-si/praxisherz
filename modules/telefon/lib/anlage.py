@@ -1535,7 +1535,8 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>{zeit}{admin}{klingel}{update}
+    <tone_scheme perm="">GER</tone_scheme>
+    <call_waiting perm="">on</call_waiting>{zeit}{admin}{klingel}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
