@@ -864,6 +864,14 @@ ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 .vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
 /* „Neu“ in jeder Vorgangsspalte: rundes Plus im Spaltenkopf neben dem Drehpfeil (Wahl des Nutzers 19.12.2026, Entwurf A) */
+.kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
+.kartenkopf h2 { margin: 0; }
+details.klappkarte > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+details.klappkarte > summary::-webkit-details-marker { display: none; }
+details.klappkarte > summary::before { content: "▸"; color: var(--teal); }
+details.klappkarte[open] > summary::before { content: "▾"; }
+details.klappkarte > summary h2 { margin: 0; }
+details.klappkarte[open] > summary { margin-bottom: 14px; }
 .vg-kopf-knoepfe { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .vg-kopf-knoepfe form { margin: 0; display: inline-flex; }
 .vg-reiter { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }

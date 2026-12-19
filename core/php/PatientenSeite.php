@@ -22,7 +22,7 @@ final class PatientenSeite {
             . V::reiter(self::PFAD . '?art=fest', 'Feste Nummern', 'adressbuch', $ansicht === '' && $art === 'fest')
             . V::reiter(self::PFAD . '?ansicht=einlesen', 'Liste einlesen', 'import', $ansicht === 'einlesen' || $ansicht === 'pruefen')
             . V::reiter(self::PFAD . '?ansicht=einstellungen', 'Einstellungen', 'einstellungen', $ansicht === 'einstellungen')
-            . '<a class="button secondary mit-icon" href="' . self::PFAD . ($art === 'fest' ? '?art=fest&amp;neu=1' : '?neu=1') . '">' . V::icon('plus') . ($art === 'fest' ? 'Feste Nummer' : 'Patient anlegen') . '</a>';
+            . '<a class="ib haupt" href="' . self::PFAD . ($art === 'fest' ? '?art=fest&amp;neu=1' : '?neu=1') . '" title="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '">' . V::icon('plus') . '</a>';
     }
 
     private function form(string $aktion, string $inhalt, string $extra = '', string $klasse = ''): string {
