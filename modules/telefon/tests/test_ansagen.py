@@ -227,3 +227,48 @@ class Whisper(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FirmwareLink(unittest.TestCase):
+    """Firmware über einen Link von snom.com und Suche nach neuer Firmware (Wunsch des Nutzers 19.12.2026); ohne Netz: nur Prüfungen und Seite aus Datei."""
+
+    def setUp(self):
+        import importlib.util
+        import os
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        seite = self.t / 'seite.html'
+        seite.write_text('<p>10.1.184.14 Release</p><p>10.1.215.13 Release</p><p>Version 8.9.3.80</p>')
+        alt = {k: os.environ.get(k) for k in ('PRAXISHERZ_DATEN', 'PRAXISHERZ_FW_SEITE')}
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in alt.items()])
+        os.environ['PRAXISHERZ_DATEN'] = str(self.t / 'daten')
+        os.environ['PRAXISHERZ_FW_SEITE'] = seite.as_uri()
+        loader = importlib.machinery.SourceFileLoader('ansagen_auftrag_fw', str(MODUL / 'lib' / 'ansagen-auftrag'))
+        spec = importlib.util.spec_from_loader('ansagen_auftrag_fw', loader)
+        self.a = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.a)
+
+    def test_link_pruefen(self):
+        for url, text in (('http://downloads.snom.com/fw/x/snomD735-10.1.1.1-SIP-r.bin', 'https'),
+                          ('https://downloads.example.org/snomD735-10.1.1.1-SIP-r.bin', 'snom.com'),
+                          ('https://snom.com.example.org/snomD735-10.1.1.1-SIP-r.bin', 'snom.com'),
+                          ('https://downloads.snom.com/fw/x/firmware.bin', 'kein Snom-Modell')):
+            with self.assertRaises(ValueError) as e:
+                self.a.firmware_laden(url)
+            self.assertIn(text, str(e.exception))
+        with self.assertRaises(ValueError) as e:
+            self.a.firmware_laden('https://downloads.snom.com/fw/10.1.215.13/bin/snomD785-10.1.215.13-SIP-r.bin', 'D735')
+        self.assertIn('gehört zu D785', str(e.exception))
+
+    def test_neue_version_suchen(self):
+        stand = self.t / 'daten' / 'prov-stand'
+        stand.mkdir(parents=True)
+        (stand / '000413a1b2c3.json').write_text(json.dumps({'modell': 'D735', 'firmware': '10.1.184.14'}))
+        gefragt = []
+        self.a._vorhanden = lambda url: gefragt.append(url) or '10.1.215.13' in url
+        self.assertEqual(self.a.firmware_pruefen(), 'D735: 10.1.215.13')
+        self.assertEqual(gefragt[0], 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin')
+        neu = json.loads((self.t / 'daten' / 'firmware' / 'neu.json').read_text())
+        self.assertEqual(neu['modelle'], {'D735': {'version': '10.1.215.13', 'url': gefragt[0]}})
+        (self.t / 'seite.html').write_text('<p>umgebaut</p>')
+        self.assertIn('keine Version gefunden', self.a.firmware_pruefen())

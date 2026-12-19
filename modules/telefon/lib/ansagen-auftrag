@@ -16,6 +16,7 @@ Auftrag <daten>/kienzlefon/auftrag.json: {"aktion": "piper-einrichten" | "piper-
 Stand   <daten>/kienzlefon/auftrag-status.json: {"aktion", "stand": "laeuft" | "fertig" | "fehler", "meldung", "zeit"}
 """
 import hashlib
+import re
 import json
 import os
 import shutil
@@ -72,6 +73,102 @@ def laden(url: str, ziel: Path) -> str:
             f.write(chunk)
     os.replace(part, ziel)
     return h.hexdigest()
+
+
+# ---- Firmware der Telefone über einen Link (Wunsch des Nutzers 19.12.2026) ------------------------------------------------------------------
+FIRMWARE = DATA / 'firmware'
+FW_MAX = 300 * 1024 * 1024
+FW_LINK = re.compile(r'^https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin$')
+FW_NAME = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-([0-9]{1,3}(?:\.[0-9]{1,4}){2,4})-SIP', re.I)
+FW_SEITE = os.environ.get('PRAXISHERZ_FW_SEITE', 'https://service.snom.com/display/wiki/Firmware+Update+Center')
+FW_VORLAGE = 'https://downloads.snom.com/fw/{v}/bin/snom{m}-{v}-SIP-r.bin'
+FW_VERSION = re.compile(r'\b(10\.1\.[0-9]{1,4}\.[0-9]{1,3})\b')
+
+
+def _version(v: str) -> tuple:
+    return tuple(int(x) for x in v.split('.'))
+
+
+def firmware_laden(url: str, modell: str = '') -> str:
+    """Firmware von snom.com laden und als <MODELL>.bin bereitstellen (wie hochgeladen); Modell und Version aus dem Dateinamen."""
+    if not FW_LINK.match(url or ''):
+        raise ValueError('Nur https-Links von snom.com auf eine .bin-Datei.')
+    m = FW_NAME.search(url.rsplit('/', 1)[-1])
+    if not m:
+        raise ValueError('Im Link steht kein Snom-Modell mit Version (z. B. snomD735-10.1.215.13-SIP-r.bin).')
+    aus_link = m.group(1).upper()
+    modell = (modell or aus_link).strip().upper()
+    if not re.fullmatch(r'[A-Z][A-Z0-9]{1,9}', modell) or modell != aus_link:
+        raise ValueError(f'Der Link gehört zu {aus_link}, nicht zu {modell}.')
+    FIRMWARE.mkdir(mode=0o750, parents=True, exist_ok=True)
+    ziel = FIRMWARE / f'{modell}.bin'
+    part = FIRMWARE / f'.{modell}.bin.part'
+    h = hashlib.sha256()
+    n = 0
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, part.open('wb') as f:  # noqa: S310 – nur https auf snom.com (FW_LINK)
+            while chunk := r.read(1 << 20):
+                n += len(chunk)
+                if n > FW_MAX:
+                    raise RuntimeError('Datei größer als 300 MB; abgebrochen.')
+                h.update(chunk)
+                f.write(chunk)
+        if n < 1024 * 1024:
+            raise RuntimeError('Datei zu klein für eine Firmware.')
+        os.chmod(part, 0o640)
+        os.replace(part, ziel)
+    finally:
+        part.unlink(missing_ok=True)
+    info = {'sha256': h.hexdigest(), 'name': url.rsplit('/', 1)[-1][:120], 'version': m.group(2), 'url': url}
+    tmp = FIRMWARE / f'.{modell}.json.neu'
+    tmp.write_text(json.dumps(info) + '\n', encoding='utf-8')
+    os.replace(tmp, FIRMWARE / f'{modell}.json')
+    return f'Firmware {m.group(2)} für {modell} geladen ({n / 1048576:.1f} MB).'
+
+
+def _vorhanden(url: str) -> bool:
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, method='HEAD'), timeout=30) as r:  # noqa: S310 – feste Adresse von Snom
+            return r.status == 200
+    except OSError:
+        return False
+
+
+def firmware_pruefen() -> str:
+    """Neueste Version auf der Firmware-Seite von Snom suchen; je Modell (bereitgestellt oder an einem Telefon gesehen) prüfen, ob die Datei
+    unter der üblichen Adresse liegt. Nur ein Hinweis (firmware/neu.json), installiert wird nie von selbst."""
+    modelle = {p.stem for p in FIRMWARE.glob('*.bin')} if FIRMWARE.is_dir() else set()
+    for f in (DATA / 'prov-stand').glob('*.json') if (DATA / 'prov-stand').is_dir() else []:
+        try:
+            m = str(json.loads(f.read_text(encoding='utf-8')).get('modell') or '')
+        except (OSError, ValueError):
+            continue
+        if re.fullmatch(r'[A-Z][A-Z0-9]{1,9}', m):
+            modelle.add(m)
+    ergebnis = {'zeit': int(time.time()), 'modelle': {}, 'fehler': ''}
+    try:
+        with urllib.request.urlopen(FW_SEITE, timeout=60) as r:  # noqa: S310 – feste https-Adresse von Snom
+            seite = r.read(5 * 1024 * 1024).decode('utf-8', 'replace')
+        versionen = sorted(set(FW_VERSION.findall(seite)), key=_version, reverse=True)
+    except OSError as e:
+        versionen = []
+        ergebnis['fehler'] = f'Firmware-Seite von Snom nicht erreichbar: {str(e)[:120]}'
+    if not versionen and not ergebnis['fehler']:
+        ergebnis['fehler'] = 'Auf der Firmware-Seite von Snom keine Version gefunden (Seite geändert?). Link bitte von Hand eintragen.'
+    for modell in sorted(modelle):
+        for v in versionen[:6]:   # die neuesten zuerst; nicht jede Version gibt es für jedes Modell
+            url = FW_VORLAGE.format(v=v, m=modell)
+            if _vorhanden(url):
+                ergebnis['modelle'][modell] = {'version': v, 'url': url}
+                break
+    FIRMWARE.mkdir(mode=0o750, parents=True, exist_ok=True)
+    tmp = FIRMWARE / '.neu.json.neu'
+    tmp.write_text(json.dumps(ergebnis) + '\n', encoding='utf-8')
+    os.chmod(tmp, 0o640)
+    os.replace(tmp, FIRMWARE / 'neu.json')
+    if ergebnis['fehler']:
+        return ergebnis['fehler']
+    return ', '.join(f'{m}: {x["version"]}' for m, x in ergebnis['modelle'].items()) or 'Keine passende Firmware gefunden.'
 
 
 def piper_einrichten() -> str:
@@ -157,7 +254,9 @@ def main() -> int:
     aktion = str(auftrag.get('aktion') or '')
     arbeit = {'piper-einrichten': piper_einrichten, 'piper-entfernen': piper_entfernen, 'kokoro-einrichten': kokoro_einrichten,
               'kokoro-entfernen': kokoro_entfernen, 'whisper-einrichten': whisper_einrichten, 'whisper-entfernen': whisper_entfernen,
-              'erzeugen': lambda: erzeugen(auftrag.get('alle') is True)}.get(aktion)
+              'erzeugen': lambda: erzeugen(auftrag.get('alle') is True),
+              'firmware-laden': lambda: firmware_laden(str(auftrag.get('url') or ''), str(auftrag.get('modell') or '')),
+              'firmware-pruefen': firmware_pruefen}.get(aktion)
     if arbeit is None:
         melden(aktion[:30], 'fehler', 'Unbekannter Auftrag.')
         return 1
@@ -166,7 +265,7 @@ def main() -> int:
         melden(aktion, 'fertig', arbeit())
         return 0
     except (OSError, RuntimeError, subprocess.SubprocessError, ValueError) as e:
-        melden(aktion, 'fehler', str(e))
+        melden(aktion, 'fehler', str(e)[:300])
         return 1
 
 
