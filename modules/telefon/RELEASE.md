@@ -1,5 +1,17 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.139
+
+- **Klingelton je Rufgruppe** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Einrichtung der Telefone je ein Klingelton für Anrufe aus der
+  Warteschlange (Normal) und aus ROT (Sonderqueue, rotes Telefon): wie am Telefon, Klingelton 1–10 oder lautlos. Die Anlage setzt vor jedem `Queue()`
+  `__PH_RUF=normal|rot` (Sonderqueue von Kienzlefon = rot) und vor dem Dial zum roten Telefon `rot`; der Rufversuch zum Telefon (Mitgliedskontext von
+  Kienzlefon, rotes Telefon; ohne Sprachmenü Queue-Option `b()`) läuft über `ph-klingelton`, das `Alert-Info: <http://127.0.0.1>;info=praxis-<gruppe>`
+  setzt. Die Einstellungsdatei der Snom-Telefone ordnet `praxis-normal` über `alert_group_ring_text/sound` und `praxis-rot` über
+  `alert_external_ring_text/sound` zu. Ohne Einstellung bleibt alles wie bisher. `anlage.klingelton_anwenden`, `Anlage::KLINGELTOENE`.
+- **Webmenü des Telefons öffnen**: In „Zugang“ (nach frischer Bestätigung) ein Knopf, der das Webmenü des Telefons mit Benutzer `admin` und dessen
+  Passwort öffnet (Adresse aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen); geht nur, wenn der PC das Telefon erreicht.
+  Tests `test_anlage…test_klingelton_je_rufgruppe`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.138
 
 - **Lampen-Tasten (BLF) in der Schreibweise von MikoPBX/3CX** (Hinweis des Nutzers 19.12.2026: dort leuchtete die Lampe einer freien Nebenstelle grün,

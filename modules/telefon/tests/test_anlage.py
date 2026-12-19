@@ -467,6 +467,40 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertIn('timeout=19\n', (etc / 'queues-kfx.conf').read_text())
         self.assertNotIn('ph-klingeln', (etc / 'extensions-kienzlefon.conf').read_text())
 
+    def test_klingelton_je_rufgruppe(self):
+        """Klingelton für Normal und ROT (Wunsch des Nutzers 19.12.2026): Anrufe tragen Alert-Info, die Telefone ordnen den Klingelton zu."""
+        b = self.cfg()
+        b['klingelton'] = {'normal': 'silent', 'rot': 'Ringer3'}
+        c = self.a.check(b)
+        self.assertEqual(c['klingelton'], {'normal': 'silent', 'rot': 'Ringer3'})
+        self.a.anwenden(b)
+        etc = self.tmp / 'asterisk' / 'etc'
+        ivr = (etc / 'extensions-kienzlefon.conf').read_text()
+        self.assertIn(self.a.KLINGELN_DIAL_ALT[:-1] + ',b(ph-klingelton^s^1))', ivr)
+        self.assertIn(' same => n,Set(__PH_RUF=normal)\n same => n,Queue(praxis', ivr)
+        self.assertIn(' same => n,Set(__PH_RUF=rot)\n same => n,Queue(kienzlefon-sonder', ivr)
+        self.assertNotIn(self.a.KLINGELN_DIAL_ALT + '\n', ivr)
+        tel = (etc / 'extensions-kfx-telefonie.conf').read_text()
+        self.assertIn('[ph-klingelton]', tel)
+        self.assertIn('Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})', tel)
+        xml = self.a.snom_datei(c['nebenstellen'][0], [], '', '', c['klingelton'])
+        self.assertIn('<alert_group_ring_text perm="R">praxis-normal</alert_group_ring_text>\n    <alert_group_ring_sound perm="R">silent</alert_group_ring_sound>', xml)
+        self.assertIn('<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>', xml)
+        # Nur ROT: Normal bleibt unverändert (PH_RUF leer, kein Alert-Info)
+        b['klingelton'] = {'normal': 'standard', 'rot': 'Ringer2'}
+        self.a.anwenden(b)
+        ivr = (etc / 'extensions-kienzlefon.conf').read_text()
+        self.assertIn(' same => n,Set(__PH_RUF=)\n same => n,Queue(praxis', ivr)
+        self.assertNotIn('alert_group', self.a.snom_datei(c['nebenstellen'][0], [], '', '', self.a.check(b)['klingelton']))
+        # Ohne Einstellung: nichts geändert
+        b['klingelton'] = {}
+        self.a.anwenden(b)
+        self.assertNotIn('PH_RUF', (etc / 'extensions-kienzlefon.conf').read_text())
+        self.assertNotIn('ph-klingelton', (etc / 'extensions-kfx-telefonie.conf').read_text())
+        b['klingelton'] = {'normal': 'laut'}
+        with self.assertRaises(self.a.Fehler):
+            self.a.check(b)
+
     def test_toml_set(self):
         t = '[a]\n# Kommentar\nx = 1\n\n[b]\ny = "z"\n'
         t = self.a.toml_set(t, 'a', 'x', 5)

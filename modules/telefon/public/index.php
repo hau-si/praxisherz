@@ -501,7 +501,13 @@ try {
                 if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
                 $nr = (string)($_POST['nummer'] ?? '');
                 $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k), 'admin' => Anlage::nebenstelleAdmin($cfg, $nr, $k)];
-                foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) $zugang['port'] = (int)($n['port'] ?? 5060);
+                foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) {
+                    $zugang['port'] = (int)($n['port'] ?? 5060);
+                    // Adresse fürs Webmenü: aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen
+                    $adr = (string)(Anlage::status()['adressen'][$nr] ?? '');
+                    $ip = $adr !== '' ? (string)preg_replace('/:[0-9]+$/', '', $adr) : (string)(Anlage::provStand()[(string)($n['mac'] ?? '')]['ip'] ?? '');
+                    $zugang['ip'] = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? $ip : '';
+                }
             } else {
                 $r = Anlage::speichern($neu, $k);
                 $stimmeAlt = ($cfg['kienzlefon']['google']['stimme'] ?? '') . '|' . ($cfg['kienzlefon']['google']['tempo'] ?? '');

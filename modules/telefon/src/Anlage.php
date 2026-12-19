@@ -602,8 +602,17 @@ final class Anlage {
         if ($aktiv && !preg_match('/^[0-9a-f]{32}$/D', $schluessel)) $schluessel = bin2hex(random_bytes(16));
         $zeit = trim((string)($p['zeitserver'] ?? ($cfg['provisionierung']['zeitserver'] ?? '')));
         $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit];
+        foreach (['normal', 'rot'] as $g) {
+            $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
+            $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';
+        }
         return $cfg;
     }
+
+    /** Klingeltöne der Snom-Telefone je Rufgruppe (gleich KLINGELTOENE in lib/anlage.py). */
+    public const KLINGELTOENE = ['standard' => 'wie am Telefon eingestellt', 'Ringer1' => 'Klingelton 1', 'Ringer2' => 'Klingelton 2', 'Ringer3' => 'Klingelton 3',
+        'Ringer4' => 'Klingelton 4', 'Ringer5' => 'Klingelton 5', 'Ringer6' => 'Klingelton 6', 'Ringer7' => 'Klingelton 7', 'Ringer8' => 'Klingelton 8',
+        'Ringer9' => 'Klingelton 9', 'Ringer10' => 'Klingelton 10', 'silent' => 'lautlos (nur Anzeige und Lampe)'];
 
     /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
     public const TASTEN_MAX = 24;

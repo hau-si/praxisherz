@@ -661,6 +661,9 @@ final class EinstAnsicht extends Ansicht {
                 . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd>'
                 . (($zugang['admin']['passwort'] ?? '') !== '' ? '<dt>Webmenü des Telefons</dt><dd>Benutzer <code>admin</code>, Passwort <code>' . $h($zugang['admin']['passwort']) . '</code></dd>'
                     . '<dt>Admin-PIN am Telefon</dt><dd><code>' . $h($zugang['admin']['pin']) . '</code></dd>' : '') . '</dl>'
+                . ((($zugang['admin']['passwort'] ?? '') !== '' && ($zugang['ip'] ?? '') !== '')
+                    ? '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . $h('http://admin:' . rawurlencode($zugang['admin']['passwort']) . '@' . $zugang['ip'] . '/') . '">Webmenü des Telefons öffnen (angemeldet)</a> '
+                        . '<span class="muted">Adresse ' . $h($zugang['ip']) . '; geht nur, wenn dieser PC das Telefon direkt erreicht.</span></p>' : '')
                 . '<p class="muted">Webmenü-Passwort und Admin-PIN setzt die automatische Einrichtung (mit MAC-Adresse) beim nächsten Start des Telefons.</p>'
                 . '<p class="muted">Nur hier sichtbar und nach dem Neuladen wieder verborgen. Nicht aufschreiben oder weitergeben.</p></div>';
         }
@@ -675,6 +678,9 @@ final class EinstAnsicht extends Ansicht {
             $mitMac = count(array_filter($cfg['nebenstellen'], fn($n) => ($n['mac'] ?? '') !== ''));
             $adresse = 'http://' . $server . ':8780/' . $pv['schluessel'] . '/{mac}.xml';
             $form = self::haken('aktiv', 'Telefone mit eingetragener MAC-Adresse automatisch einrichten (Snom)', (bool)$pv['aktiv'], 'Schaltet den Einrichtungsdienst (Port 8780) ein: Telefone mit eingetragener MAC-Adresse und der richtigen Adresse holen sich Benutzer, Passwort, Server und Namen selbst. Aus = Dienst liefert nichts und alle Einstellungsdateien werden gelöscht.')
+                . self::auswahl('klingelton_normal', 'Klingelton bei Anrufen aus der Warteschlange (Normal)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['normal'] ?? 'standard'))
+                . self::auswahl('klingelton_rot', 'Klingelton bei Anrufen aus ROT (Fachpersonal, rotes Telefon)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['rot'] ?? 'standard'))
+                . '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung, nach „Alle Telefone neu einrichten“. Interne Anrufe klingeln wie am Telefon eingestellt.</p>'
                 . self::feld('zeitserver', 'Zeitserver der Telefone', (string)($pv['zeitserver'] ?? ''), 'Leer = de.pool.ntp.org. Die Telefone stellen damit Uhrzeit und Datum (Anrufliste).', 'text', ' maxlength="253" placeholder="de.pool.ntp.org"');
             $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu tragen Sie unter „Telefone“ bei jedem Telefon die MAC-Adresse ein '
                 . '(steht auf dem Gerät und im Webmenü des Telefons) und geben dem Telefon einmal die Adresse unten. Der Dienst ist nur aus den Praxisnetzen erreichbar: '
