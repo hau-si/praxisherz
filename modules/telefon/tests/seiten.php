@@ -90,6 +90,18 @@ file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
 $xml = (string)file_get_contents($datei[0]);
 check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+// Firmware über Link (nur snom.com) und Hinweis auf neue Firmware
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-link', 'praxisherz-csrf' => $csrf, 'url' => 'https://example.org/snomD735-10.1.1.1-SIP-r.bin']);
+check(str_contains($o, 'https-Link von snom.com') && !is_file($dir . '/daten/kienzlefon/auftrag.json'), 'Firmware-Link nur von snom.com');
+@unlink($dir . '/daten/kienzlefon/auftrag-status.json');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-link', 'praxisherz-csrf' => $csrf, 'url' => 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin']);
+$auf = json_decode((string)@file_get_contents($dir . '/daten/kienzlefon/auftrag.json'), true);
+check(($auf['aktion'] ?? '') === 'firmware-laden' && ($auf['modell'] ?? '') === 'D735' && str_contains((string)($auf['url'] ?? ''), 'snomD735-10.1.215.13'), 'Firmware-Link als Auftrag: ' . json_encode($auf));
+@unlink($dir . '/daten/kienzlefon/auftrag.json');
+file_put_contents($dir . '/daten/firmware/neu.json', json_encode(['zeit' => time(), 'fehler' => '', 'modelle' => ['D735' => ['version' => '10.9.1.1', 'url' => 'https://downloads.snom.com/fw/10.9.1.1/bin/snomD735-10.9.1.1-SIP-r.bin']]]));
+$o = aufruf($dir, '/telefon/einstellungen?b=einrichtung', '', 'admin');
+check(str_contains($o, 'Firmware 10.9.1.1') && str_contains($o, 'Herunterladen') && str_contains($o, 'Jetzt nach neuer Firmware suchen'), 'Hinweis auf neue Firmware');
+unlink($dir . '/daten/firmware/neu.json');
 $o = aufruf($dir, '/telefon/einstellungen?b=einrichtung', '', 'admin');
 check(str_contains($o, 'Firmware der Telefone') && str_contains($o, '<strong>D735</strong>') && str_contains($o, 'data-tf-firmware="/telefon/firmware"'), 'Firmware in der Liste');
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', 'nebenstellen', 'benutzer', ['x' => '1']), 'nur Admins'), 'Firmware hochladen nur Admins');

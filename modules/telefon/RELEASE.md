@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.143
+
+- **Firmware über einen Link und Hinweis auf neue Firmware** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung der Telefone → Firmware ein Feld
+  „Link zur Firmware (snom.com)“: Praxisherz lädt die Datei selbst (Dienst praxisherz-telefon-ansagen, Auftrag `firmware-laden`; nur https auf
+  `*.snom.com`, Modell und Version aus dem Dateinamen, höchstens 300 MB) und stellt sie wie eine hochgeladene bereit (`firmware/<MODELL>.json` mit Version).
+  Einmal am Tag (Pflege 03:17) und per Knopf „Jetzt nach neuer Firmware suchen“ (Auftrag `firmware-pruefen`) liest Praxisherz die Firmware-Seite von
+  Snom, nimmt die neuesten Versionsnummern 10.1.x und prüft je Modell (bereitgestellt oder an einem Telefon gesehen), ob die Datei unter
+  `https://downloads.snom.com/fw/<v>/bin/snom<M>-<v>-SIP-r.bin` liegt. Ist sie neuer als die bereitgestellte bzw. die der Telefone, steht ein Hinweis
+  mit Knopf „Herunterladen“ (mit Rückfrage) da. Installiert wird nie von selbst. Ändert Snom die Seite, steht das als Hinweis da; der Link geht weiter.
+  Tests `test_ansagen.FirmwareLink`, `tests/seiten.php`. Nicht gegen die echten Snom-Server geprüft.
+
 ## 0.1.0-beta.142
 
 - **„Erledigt“ und „Senden und erledigt“ schreiben auf Wunsch auch in die Akte** (Wunsch des Nutzers 19.12.2026): Steht der Patient fest (in T2med

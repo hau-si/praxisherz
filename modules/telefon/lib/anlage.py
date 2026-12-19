@@ -1857,6 +1857,14 @@ def pflege(now: float | None = None) -> int:
                 pass
     if running():
         rx('logger rotate')
+    # Einmal am Tag nach neuer Firmware der Telefone suchen lassen (nur Hinweis; Dienst praxisherz-telefon-ansagen, der darf ins Netz)
+    try:
+        cfg = json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))
+        if (cfg.get('provisionierung') or {}).get('aktiv') is True and not (KZF_DATA / 'auftrag.json').exists():
+            KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+            write(KZF_DATA / 'auftrag.json', json.dumps({'aktion': 'firmware-pruefen'}) + '\n', 0o600)
+    except (OSError, ValueError, AttributeError):
+        pass
     return removed
 
 

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# Praxisherz-Starter für den angemeldeten Linux-Benutzer einrichten (erneutes Ausführen aktualisiert).
+# Praxisherz-Agent für Linux einrichten: Hintergrunddienst (Zertifikat, Drucker, Aufrufe aus T2med, Aktualisierung, Mitarbeiterkarte
+# am Kartenleser) und das Starterprogramm. Braucht einmal das Passwort (sudo) und systemd. Gleich mehrfach ausführbar: jede Zeile
+# sagt „neu“, „aktualisiert“ oder „unverändert“. Im Probelauf mit nachgestelltem System geprüft, nicht an einem Praxis-PC.
 set -euo pipefail
 
 fehler() { echo "$1" >&2; exit 1; }
@@ -15,14 +17,10 @@ case "$maschine" in
   *) fehler "Nicht unterstützte Architektur: $maschine" ;;
 esac
 
-daten="${XDG_DATA_HOME:-$HOME/.local/share}"
-target="$daten/praxisherz-starter"
-anwendungen="$daten/applications"
-
-for datei in client.json server.crt schemas.txt; do
-  [ -f "$datei" ] || fehler 'client.json, schemas.txt und server.crt aus dem Paket fehlen.'
+for datei in client.json ca.crt server.crt schemas.txt; do
+  [ -f "$datei" ] || fehler "$datei fehlt im Paket. Bitte das Paket auf dem Server neu laden."
 done
-hash xdg-mime 2>/dev/null || fehler 'Das Paket xdg-utils fehlt (z. B. sudo apt install xdg-utils).'
+command -v systemctl >/dev/null || fehler 'Dieser PC hat kein systemd; der Praxisherz-Agent braucht es für seinen Hintergrunddienst.'
 
 programm="praxisherz-starter-linux-$arch"
 if [ ! -f "$programm" ] || [ ! -f SHA256SUMS ]; then
@@ -36,36 +34,49 @@ done < SHA256SUMS
 read -r ist _ < <(sha256sum -- "$programm")
 if [ -z "$soll" ] || [ "$soll" != "$ist" ]; then fehler 'Prüfsumme stimmt nicht.'; fi
 
-umask 077
-mkdir -p -- "$target" "$anwendungen"
+echo 'Für die Einrichtung fragt Linux jetzt nach dem Passwort dieses Benutzers (beim Tippen unsichtbar).'
+sudo -v
+
+prog_ordner=/opt/praxisherz-agent
+prog="$prog_ordner/praxisherz-starter"
+daten=/var/lib/praxisherz-agent
+einheit=/etc/systemd/system/praxisherz-agent.service
 
 # Idempotent: jede Zeile sagt „neu“, „aktualisiert“ oder „unverändert“.
 place() { # Quelle Ziel Modus Beschriftung
-  if [ -f "$2" ] && cmp -s "$1" "$2"; then printf '%-13s %s\n' unverändert "$4"; return; fi
-  had=no; [ -f "$2" ] && had=yes
-  install -m "$3" "$1" "$2"
+  if sudo test -f "$2" && sudo cmp -s "$1" "$2"; then printf '%-13s %s\n' unverändert "$4"; return; fi
+  had=no; sudo test -f "$2" && had=yes
+  sudo install -o root -g root -m "$3" "$1" "$2"
   printf '%-13s %s\n' "$([ $had = yes ] && echo aktualisiert || echo neu)" "$4"
 }
-place "$programm" "$target/praxisherz-starter" 700 Starterprogramm
-place client.json "$target/client.json" 600 'Einstellungen und Schlüssel'
-place server.crt "$target/server.crt" 644 'Zertifikat (Datei)'
 
-# Pfad für die Exec-Zeile der .desktop-Datei maskieren (Backslash zuerst, dann " $ ` und %).
-exec_pfad=$target
-for zeichen in "\\" '"' '$' '`'; do exec_pfad=${exec_pfad//"$zeichen"/\\$zeichen}; done
-exec_pfad=${exec_pfad//%/%%}
+# Laufenden Agent anhalten, damit das Programm ersetzt werden kann.
+sudo systemctl stop praxisherz-agent.service 2>/dev/null || true
+sudo install -d -o root -g root -m 755 "$prog_ordner" "$daten"
+sudo install -d -o root -g root -m 1777 "$daten/anstoss"
+place "$programm" "$prog" 755 'Programm (Starter und Agent)'
+place client.json "$daten/client.json" 644 'Einstellungen und Schlüssel'
+place ca.crt "$daten/ca.crt" 644 'Zertifizierungsstelle von Praxisherz (Datei)'
+place server.crt "$daten/server.crt" 644 'Zertifikat des Servers (Datei)'
 
-# Aufrufe aus T2med: nur das Schema praxisherz:// (welches Modul, sagt der Parameter „aktion“).
-schemes=$(grep -E '^praxisherz$' schemas.txt || true)
-[ -n "$schemes" ] || fehler 'schemas.txt enthält keine Einträge.'
-mime=''
-for s in $schemes; do mime+="x-scheme-handler/$s;"; done
-eintrag="$anwendungen/praxisherz-starter.desktop"
-printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Praxisherz-Starter' \
-  "Exec=\"$exec_pfad/praxisherz-starter\" --url %u" 'Terminal=false' 'NoDisplay=true' "MimeType=$mime" > "$eintrag"
-chmod 644 -- "$eintrag"
-if hash update-desktop-database 2>/dev/null; then update-desktop-database -- "$anwendungen"; fi
-for s in $schemes; do xdg-mime default praxisherz-starter.desktop "x-scheme-handler/$s"; echo "Eingerichtet: $s"; done
+# Frühere Einrichtung nur für den Benutzer (ohne Dienst): entfernen, sonst gäbe es zwei Einträge für den Aufruf aus T2med.
+benutzer_daten="${XDG_DATA_HOME:-$HOME/.local/share}"
+if [ -d "$benutzer_daten/praxisherz-starter" ] || [ -f "$benutzer_daten/applications/praxisherz-starter.desktop" ]; then
+  rm -f -- "$benutzer_daten/applications/praxisherz-starter.desktop"
+  for f in praxisherz-starter client.json server.crt starter.log; do rm -f -- "$benutzer_daten/praxisherz-starter/$f"; done
+  rmdir -- "$benutzer_daten/praxisherz-starter" 2>/dev/null || true
+  if command -v update-desktop-database >/dev/null; then update-desktop-database -- "$benutzer_daten/applications" 2>/dev/null || true; fi
+  printf '%-13s %s\n' entfernt 'frühere Einrichtung nur für diesen Benutzer'
+fi
+
+# Aufruf aus T2med: Eintrag für alle Benutzer (der Agent hält ihn später selbst aktuell).
+grep -qx 'praxisherz' schemas.txt || fehler 'schemas.txt enthält keine Einträge.'
+eintrag=$(mktemp)
+printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Praxisherz-Starter' "Exec=\"$prog\" --url %u" 'Terminal=false' 'NoDisplay=true' \
+  'MimeType=x-scheme-handler/praxisherz;' > "$eintrag"
+place "$eintrag" /usr/share/applications/praxisherz-starter.desktop 644 'Aufruf praxisherz'
+rm -f -- "$eintrag"
+if command -v update-desktop-database >/dev/null; then sudo update-desktop-database /usr/share/applications 2>/dev/null || true; fi
 
 # Servername: Kennt dieser PC den Namen des Servers nicht (kein Eintrag im Router/DNS), trägt das Skript ihn in /etc/hosts ein –
 # mit der Adresse, unter der der Server antwortet (aus dem Zertifikat bzw. die Adresse, über die das Paket geladen wurde).
@@ -97,16 +108,47 @@ if [ -n "$servername" ] && ! printf '%s' "$servername" | grep -Eq '^[0-9]+(\.[0-
   fi
 fi
 
-# Virtuelle Drucker (drucker.txt: Name|Adresse|Papier je Zeile) über CUPS einrichten
-if [ -f drucker.txt ] && grep -q '|' drucker.txt && command -v lpadmin >/dev/null; then
-  while IFS='|' read -r name url _; do
-    [ -n "$name" ] || continue
-    cups="ipp://${url#http://}"
-    if lpstat -v "$name" 2>/dev/null | grep -qF "$cups"; then printf '%-13s %s\n' unverändert "Drucker $name"; continue; fi
-    if sudo lpadmin -p "$name" -E -v "$cups" -m everywhere; then printf '%-13s %s\n' neu "Drucker $name"
-    else printf 'Drucker %s nicht eingerichtet (Anleitung: Seite „Arbeitsplätze“ von Praxisherz).\n' "$name"; fi
-  done < drucker.txt
+# Beim Server anmelden (eigener Zugang dieses PCs, liegt nur für root lesbar im Datenordner).
+if sudo test -f "$daten/agent.json"; then
+  printf '%-13s %s\n' unverändert 'Anmeldung beim Server'
+elif sudo "$prog" --anmelden; then
+  printf '%-13s %s\n' neu 'Anmeldung beim Server'
+else
+  fehler 'Anmeldung beim Server fehlgeschlagen. Ist der Server erreichbar? Sonst das Paket auf der Seite „Arbeitsplätze“ neu laden.'
 fi
-echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden.'
-echo "Im Browser noch $target/server.crt als vertrauenswürdiges Zertifikat importieren."
-echo 'Der Starter selbst erkennt den Server schon am Fingerabdruck seines Zertifikats.'
+
+# Dienst: startet beim Hochfahren und nach Ende oder Aktualisierung neu. Zertifikat (System, Chrome, Firefox) und Drucker richtet
+# er in den nächsten Minuten selbst ein.
+dienst=$(mktemp)
+cat > "$dienst" <<EINHEIT
+[Unit]
+Description=Praxisherz-Agent (Zertifikat, Drucker, Aufrufe aus T2med, Mitarbeiterkarte)
+After=network-online.target pcscd.socket
+Wants=network-online.target
+
+[Service]
+ExecStart=$prog --dienst
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
+EINHEIT
+place "$dienst" "$einheit" 644 'Dienst praxisherz-agent'
+rm -f -- "$dienst"
+sudo systemctl daemon-reload
+sudo systemctl enable --now praxisherz-agent.service >/dev/null 2>&1 || fehler 'Der Dienst praxisherz-agent ließ sich nicht starten (sudo systemctl status praxisherz-agent).'
+printf '%-13s %s\n' läuft 'Praxisherz-Agent (Zertifikat und Drucker richtet er in den nächsten Minuten selbst ein)'
+
+# Mitarbeiterkarte: Der Agent spricht den Kartenleser über den Kartendienst pcscd an.
+if [ -S /run/pcscd/pcscd.comm ] || command -v pcscd >/dev/null; then
+  printf '%-13s %s\n' vorhanden 'Kartendienst pcscd (für die Anmeldung mit Mitarbeiterkarte)'
+else
+  echo 'Hinweis: Für die Anmeldung mit Mitarbeiterkarte fehlt der Kartendienst. Bei Bedarf nachinstallieren:'
+  echo '  Debian/Ubuntu:  sudo apt install pcscd libccid      Fedora:  sudo dnf install pcsc-lite ccid'
+fi
+[ -f deinstallieren-linux.sh ] && sudo install -o root -g root -m 755 deinstallieren-linux.sh "$prog_ordner/deinstallieren-linux.sh"
+echo
+echo 'Arbeitsplatz eingerichtet. Das Paket kann gelöscht werden; künftig aktualisiert sich alles selbst.'
+echo "Akte öffnen: in T2med beim GDT-Gerät Telefonaufruf als Importdatei $daten/GDT/AUFRUFi.gdt eintragen."
+echo "Entfernen: sudo bash $prog_ordner/deinstallieren-linux.sh"
