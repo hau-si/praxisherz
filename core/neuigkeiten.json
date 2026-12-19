@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.394",
+    "punkte": [
+      {
+        "titel": "E-Mail-Versand über eigenen Mailserver speichern",
+        "text": "Der Zugang zu einem eigenen Mailserver (SMTP) ließ sich auf der Seite nicht speichern. Das ist behoben. Die Seiten Verbindungen, Dienste, Updates und Sicherheit sind außerdem übersichtlicher: Formulare in zwei Spalten, Erklärungen hinter dem „?“.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.393",
     "punkte": [
       {

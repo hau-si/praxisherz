@@ -82,6 +82,13 @@ function test_seite(): void {
     $p = $b->get('/verwaltung/verbindungen');
     check(str_contains($p->body, 'class="card verb-kachel" href="/verwaltung/verbindungen?v=mail"') && str_contains($p->body, 'href="/verwaltung/verbindungen?v=ablage"') && !str_contains($p->body, 'name="host"'), 'Verbindungen als Kacheln');
     check(str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'name="host"') && str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'Alle Verbindungen</a>'), 'Verbindung öffnet sich allein');
+    // Fehler seit 23.11.2026: dem SMTP-Formular fehlte die öffnende Klammer – „Speichern“ hing an keinem Formular, ein Stück Code stand als Text auf der Seite.
+    $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail"(?:(?!</form>).)*name="host"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, '>form method='), 'SMTP-Formular ist kein Formular');
+    check(str_contains($m, '<div class="form-zwei">') && str_contains($p->body, 'class="muted hilfe-zeile verb-intro"') && !str_contains($m, 'verb-intro'), 'Verbindungen: zwei Spalten, Einleitung nur in der Übersicht');
+    $ab = $b->get('/verwaltung/verbindungen?v=ablage')->body;
+    check(preg_match('#<details class="fold" id="ziel-neu"( open)?>#', $ab) === 1 && str_contains($ab, 'id="ziel-form"'), 'Netzwerkspeicher: Formular nicht im Aufklappbereich');
     $p->body = verb_alle($b);
     check($p->status === 200 && !str_contains($p->body, 'name="base_url"') && str_contains($p->body, 'href="/verwaltung/t2med"'), 'Verbindungen: T2med steht jetzt unter Einrichtung → T2med');
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, 'Steuer<b>') && str_contains($p->body, 'Steuer&lt;b&gt;büro'), 'Inhalte nicht maskiert');

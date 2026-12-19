@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.394
+
+- **Behoben: SMTP-Server ließ sich auf der Seite nicht speichern.** Im Formular unter Einrichtung → Verbindungen → E-Mail-Versand fehlte seit dem
+  23.11.2026 ein Zeichen; „Speichern“ hing an keinem Formular, und ein Stück Code stand als Text auf der Seite. Gmail war nicht betroffen.
+- **Durchsicht Verbindungen, Dienste, Updates, Sicherheit** (Auftrag des Nutzers 19.12.2026 „alle neun bauen“):
+  - Verbindungen: Einleitung hinter „?“, SMTP, Netzwerkspeicher und KI-Anbieter in zwei Spalten, lange Erklärungen hinter „?“; „Ziel hinzufügen
+    oder ändern“ beim Netzwerkspeicher ist zugeklappt, sobald es ein Ziel gibt.
+  - Dienste: Erklärung hinter „?“ über der Liste.
+  - Updates: Rückfrage vor „Zurück auf diese Version“.
+  - Sicherheit: Firewall nennt den Modulnamen bei den Ports nur noch einmal und wiederholt „Zustand: aus“ nicht; Zugang, Karten und Passwörter
+    mit Erklärungen hinter „?“, Karten und Passwörter in zwei Spalten; der Kasten „Auf dieser Seite noch offen“ steht nur noch auf dem Reiter,
+    zu dem der Punkt gehört.
+  - Nur Tests und Vorschau, nicht auf der VM; nicht mit echtem Mailserver.
+
 ## 0.22.0-beta.393
 
 - **Eingaben bleiben nach einer Fehlermeldung stehen** (Meldung des Nutzers 19.12.2026: viele Masken der Einstellungen waren nach einer Fehlermeldung

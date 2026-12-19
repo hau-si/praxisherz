@@ -60,7 +60,7 @@ function test_seite_und_menue(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, $up);
     $page = $b->get('/verwaltung/updates');
-    check($page->status === 200 && str_contains($page->body, 'Basis 9.0.0') && str_contains($page->body, 'Zurück auf eine frühere Version'), 'Seite unvollständig');
+    check($page->status === 200 && str_contains($page->body, 'Basis 9.0.0') && str_contains($page->body, 'Zurück auf eine frühere Version') && str_contains($page->body, 'data-loeschen="Daten zurücksetzen?"'), 'Seite unvollständig');
     check(str_contains($page->body, 'update-state new') && str_contains($page->body, 'Neue Version verfügbar: Basis 9.0.0') && !str_contains($page->body, '<h2>Verfügbar</h2>'), 'Statussymbol „neue Version“ fehlt oder eigene Karte „Verfügbar“');
     check(!str_contains($page->body, '<script>x') && str_contains($page->body, '&lt;script&gt;x'), 'Release-Notizen nicht maskiert');
     check(str_contains($page->body, 'Updates<span class="zaehler">1</span>') && str_contains($page->body, 'class="secondary dreh"') && str_contains($page->body, '<summary><h2>Kanal und Signaturprüfung')
