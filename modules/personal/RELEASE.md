@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.59
+
+- **Fehlerbehebung Unterschrift am Pad:** Bestand die zufällige Kennung eines Auftrags nur aus Ziffern (etwa einer von 2000), ging der Auftrag
+  verloren – die Seite zeigte „wartet“ nicht, und das unterschriebene PDF wäre nicht in die Akte gekommen. Aufgefallen durch einen gescheiterten
+  Prüflauf auf GitHub. Mit Test.
+
 ## 0.1.0-beta.58
 
 - **Wir vertreten andere Praxen:** Tage aus dem Paket `zeiten` der Basis (`vertreten`, ab Basis beta.374) stehen in `praxistage` (Art `vertreten`,
