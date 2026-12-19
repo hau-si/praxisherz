@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.44
+
+- **Kleinigkeiten in der Liste und der Befundkarte** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026): Die Marken „Am Gerät“ und „Bilder da“ brechen nicht mehr um, das Suchfeld heißt „Name oder Nummer suchen“ (Eingabetaste sucht weiter in allen), das Symbol am Knopf „Normalbefund“ hat Abstand (Basis ab 0.22.0-beta.382). Nur Tests und Vorschau.
+
 ## 0.1.0-beta.43
 
 - **„Neue Untersuchung“ als rundes „+“ im Spaltenkopf** (`#so-plus`, Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379) statt des breiten Knopfs über der Liste. Nur Tests und Vorschau.

@@ -129,7 +129,7 @@ final class Ansicht {
             }
         }
         // „Neue Aufgabe“ auf jeder Seite (Wunsch des Nutzers 16.12.2026: war unter Einstellungen versteckt)
-        if (self::$r['listen'] && $route !== '/aufgabe') $o .= '<a class="button primary mit-icon tk-neu" href="' . tk_h(self::u('/aufgabe')) . '">' . self::ico('plus') . 'Neue Aufgabe</a>';
+        if (self::$r['listen'] && $route !== '/aufgabe') $o .= '<a class="ib haupt tk-neu" href="' . tk_h(self::u('/aufgabe')) . '" title="Neue Aufgabe" aria-label="Neue Aufgabe">' . self::ico('plus') . '</a>';
         return $o . '</nav></header>' . $unter;
     }
 
@@ -934,7 +934,7 @@ final class Ansicht {
 
         $l = '<section class="card tk-vneu-wahl"><h2>Aus der Bestellung übernehmen</h2>'
             . '<form method="get" action="' . tk_h(self::u('/vorrat')) . '" class="tk-vneu-suche" role="search"><input type="hidden" name="ort" value="' . $oid . '"><input type="hidden" name="neu" value="1">'
-            . '<input type="search" name="scan" maxlength="' . Scan::MAX . '" placeholder="Artikel suchen oder QR-Etikett scannen" aria-label="Bestellartikel suchen oder QR-Etikett scannen" autocomplete="off" data-scanfeld="senden" data-vneu-suche' . ($gew ? '' : ' autofocus') . '></form>';
+            . '<input type="search" name="scan" maxlength="' . Scan::MAX . '" placeholder="Artikel suchen oder Etikett scannen" aria-label="Bestellartikel suchen oder QR-Etikett scannen" autocomplete="off" data-scanfeld="senden" data-vneu-suche' . ($gew ? '' : ' autofocus') . '></form>';
         foreach (Bestellung::nachGruppen($artikel) as $g) {
             $l .= '<section class="tk-kgruppe" data-vneu-gruppe><h3>' . tk_h($g['name']) . '</h3><ul class="tk-kacheln tk-vneu-kacheln">';
             foreach ($g['artikel'] as $a) {

@@ -110,7 +110,7 @@ final class Ansicht {
         }
         // Tippen filtert die Liste; Enter sucht auf dem Server in allen Untersuchungen (die Liste zeigt ohne Suche nur die letzten Tage).
         $o .= '</div><form method="get" action="' . sono_h(self::u('/')) . '" class="so-suchform" role="search"><input type="hidden" name="bereich" value="alle"><input type="search" name="q" id="so-suche" value="' . sono_h(self::$suche)
-            . '" placeholder="Name oder Nummer (Enter: alle)" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
+            . '" placeholder="Name oder Nummer suchen" title="Mit der Eingabetaste in allen Untersuchungen suchen" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
             . (self::$suche === '' ? '<p class="so-tage">' . ($bereich === 'offen' ? 'Alle offenen' : 'Letzte ' . Studien::LISTE_TAGE . ' Tage') . ' · <a href="' . sono_h(self::u('/vorgaenge')) . '">Alle in „Vorgänge“</a></p>'
                 : '<p class="so-tage">Suche in allen Untersuchungen · <a href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '">Suche aufheben</a></p>') . '<div class="vg-liste" id="so-liste">';
         foreach ($liste as $s) {

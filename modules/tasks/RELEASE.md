@@ -1,5 +1,9 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.43
+
+- **„Neue Aufgabe“ als rundes grünes „+“** am Ende der Knopfleiste (wie „Neu“ in den anderen Modulen; vorher ein zweiter hervorgehobener Knopf, mit Einstellungen sechs Knöpfe). Suchfeld im Vorrat heißt wie bei der Bestellung „Artikel suchen oder Etikett scannen“. Auftrag des Nutzers 19.12.2026. Nur Tests und Vorschau.
+
 ## 0.1.0-beta.42
 
 - **„Aus anderen Modulen“ in „Mein Tag“** (Wunsch des Nutzers 17.12.2026: nichts doppelt führen): je Modul eine Zeile mit Zahl und Link –

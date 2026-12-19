@@ -663,8 +663,8 @@ main > .seitenkopf { display: flex; justify-content: space-between; align-items:
 main > .seitenkopf h1 { margin: 6px 0 0; }
 main > .seitenkopf .start-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 main > .seitenkopf .start-tools form.inline { margin: 0; }
-.button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
-.button.mit-icon .ico { width: 18px; height: 18px; }
+.button.mit-icon, button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
+.button.mit-icon .ico, button.mit-icon .ico { width: 18px; height: 18px; }
 button.dreh, form.inline > button.dreh { width: 42px; height: 42px; min-height: 0; padding: 0; display: inline-grid; place-items: center; border-radius: 50%; background: var(--weiss); border: 1px solid var(--line); color: var(--gruen-9); }
 button.dreh:hover { background: var(--gruen-2); }
 button.dreh .ico { width: 20px; height: 20px; }

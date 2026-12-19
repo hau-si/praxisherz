@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.381 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.43, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.96, Telefon 0.1.0-beta.133, QM (`qm`) 0.1.0-beta.25, Aufgaben (`tasks`) 0.1.0-beta.42, Homepage (`homepage`) 0.1.0-beta.44, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.382 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.58, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.46, Signatur 0.1.0-beta.96, Telefon 0.1.0-beta.133, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.45, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Durchsicht auf Einheitlichkeit, kleine Punkte (Basis beta.382, QM beta.26, Homepage beta.45, Sono beta.44, Aufgaben beta.43; Auftrag des Nutzers 19.12.2026 „alles bauen“)
+
+- Aufgaben: „Neue Aufgabe“ = `a.ib.haupt.tk-neu` am Ende der Knopfleiste (bleibt auf jeder Seite, Wunsch vom 16.12.2026). QM-Startseite heißt „Meine Lesemappe“ (keine Begrüßung). Suchfelder nur „… suchen“, Beispiele im `title`. `button.mit-icon` hat denselben Abstand wie `.button.mit-icon`.
+- **Offen, wartet auf die Wahl des Nutzers (Entwürfe gezeigt 19.12.2026):** Terminzettel neu (A Zettel anklicken | B Schritte oben + Bausteine mit Schalter | C zwei Reiter; in allen Schriftgröße als Klein/Mittel/Groß/Sehr groß statt 1×1…4×4), ein Chip-Bauteil der Basis für alle Module (1A gefüllt rund | 1B umrandet | 1C eckig; heute acht eigene Klassen `tk-chip`, `qm-chip`, `hp-chip`, `us-chip`, `tf-chip`, `pe-chip`, `sc-chip`, Sono `.chips`), „Neu“ auf der Homepage (4A „+“ im Kartenkopf | 4B neben der Leiste | 4C lassen), danach „+“ auch in Personal („Nachtragen“) und QM („Neues Dokument“).
 
 ### Telefon-Anliegen „links lesen, rechts antworten“ (Telefon beta.133, Basis beta.381; Wahl des Nutzers 19.12.2026: zweite Runde, Entwurf B; Symbol der Art im Anliegen, nicht in der Patientenkarte)
 

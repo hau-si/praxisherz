@@ -2,7 +2,7 @@
 main.modul { max-width: 1400px; }   /* docs/MODUL-GESTALTUNG.md */
 .hp h2 { font-size: 16px; }
 .hp-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
-.hp-kopf h1 { margin-bottom: 4px; }
+.hp-kopf h1 { margin: 6px 0 0; }
 .hp-werkzeuge { display: flex; flex-wrap: wrap; gap: 8px; }
 .hp-mit-symbol { gap: 7px; }
 .hp-unsichtbar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

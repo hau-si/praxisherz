@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.382
+
+- Durchsicht aller Module auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026), kleine Punkte: Knöpfe mit Symbol (`button.mit-icon`) haben jetzt denselben
+  Abstand wie `.button.mit-icon`; QM beta.26 und Homepage beta.45 (Knopfleiste auf gleicher Höhe), Aufgaben beta.43 („Neue Aufgabe“ als rundes „+“),
+  Sono beta.44 (Marken, Suchfeld). Nur Tests und Vorschau.
+
 ## 0.22.0-beta.381
 
 - Telefon beta.133: Anliegen neu aufgebaut (links lesen, rechts antworten), SMS nur mit Handynummer, Handynummer ins Patientenverzeichnis, Symbol je Art,

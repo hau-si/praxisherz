@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.382",
+    "punkte": [
+      {
+        "titel": "Kleinigkeiten angeglichen",
+        "text": "Die Knopfleiste sitzt in QM und Homepage auf derselben Höhe wie überall. In Aufgaben ist „Neue Aufgabe“ jetzt das runde grüne „+“ oben rechts. QM beginnt mit „Meine Lesemappe“.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.381",
     "punkte": [
       {

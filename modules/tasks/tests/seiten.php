@@ -578,7 +578,7 @@ foreach (['install', 'health', 'update'] as $h) {
 }
 // Zeitfenster, Wochenraster, „Neue Aufgabe“ (Entwurf B, 16.12.2026)
 $o = aufruf($dir, '/tasks/', 'erika', '', 'admin');
-check(str_contains($o, 'class="button primary mit-icon tk-neu" href="/tasks/aufgabe"') && !str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'tk-neu'), '„Neue Aufgabe“ im Seitenkopf nur mit Recht „listen“');
+check(str_contains($o, 'class="ib haupt tk-neu" href="/tasks/aufgabe"') && !str_contains(aufruf($dir, '/tasks/', 'anna', 'abhaken'), 'tk-neu'), '„Neue Aufgabe“ im Seitenkopf nur mit Recht „listen“');
 check(str_contains(aufruf($dir, '/tasks/raster', 'anna', 'abhaken'), '#CODE=403') && str_contains(aufruf($dir, '/tasks/aufgabe', 'anna', 'abhaken'), '#CODE=403'), 'Wochenraster und Aufgabenformular nur mit Recht');
 $o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin');
 check(str_contains($o, 'id="zeitfenster"') && str_contains($o, 'Vormittag 07:30–12:30 und Nachmittag 14:00–18:00 anlegen') && str_contains($o, 'href="/tasks/raster"'), 'Listen: Zeitfenster und Verweis aufs Wochenraster');

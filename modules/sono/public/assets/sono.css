@@ -75,7 +75,7 @@
 .so-wl div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eef4f1; }
 .so-wl dt { color: #5c6e69; }
 .so-wl dd { margin: 0; font-weight: 700; white-space: nowrap; }
-.so-spalte .vg-zeile-kopf .tag { white-space: nowrap; flex: none; }
+#so-spalte .vg-zeile-kopf .tag { white-space: nowrap; flex: none; }
 .so-beu { margin-top: 8px !important; }
 .so-mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .so-mini img { width: 100%; height: auto; display: block; border-radius: 4px; }

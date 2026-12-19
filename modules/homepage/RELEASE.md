@@ -1,5 +1,9 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.45
+
+- **Knopfleiste auf derselben Höhe wie in den anderen Modulen** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026). Nur Vorschau.
+
 ## 0.1.0-beta.44
 
 - **Offene Stellen und Bewerbungen über die Homepage (Auftrag des Nutzers 13.12.2026):** Stellen mit dem Haken „Auf der Homepage zeigen“ aus dem

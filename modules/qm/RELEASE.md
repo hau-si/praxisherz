@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.26
+
+- **Einheitlicher Seitenkopf** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026): Die Knopfleiste sitzt auf derselben Höhe wie in den anderen Modulen, die Startseite heißt „Meine Lesemappe“ statt der Begrüßung, die Suchfelder heißen „Dokument suchen“ (Beispiele im Tooltip). Nur Tests und Vorschau.
+
 ## 0.1.0-beta.25
 
 - **„Mein Tag“ im Modul Aufgaben** zeigt je Person die Zahl der Dokumente zum Lesen mit Link in die Lesemappe (Wunsch des Nutzers 17.12.2026).
