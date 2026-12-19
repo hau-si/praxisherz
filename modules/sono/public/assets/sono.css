@@ -10,8 +10,6 @@
 .so-gitter.mit-oben .so-mitte { grid-column: 2; grid-row: 2; }
 .so-gitter.mit-oben .so-rechts { grid-column: 3; grid-row: 2; }
 .so-zurueck { display: none; margin: 0 0 10px; }
-.so-neu { margin: 0 0 10px; }
-.so-neu .button { width: 100%; justify-content: center; }
 .vg-liste a.vg-zeile { display: block; text-decoration: none; color: inherit; }
 .vg-liste a.vg-zeile[hidden] { display: none; }
 .so-suchform { margin: 0; }

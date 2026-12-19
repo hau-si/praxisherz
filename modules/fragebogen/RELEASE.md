@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.79
+
+- **Patient nur noch oben (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026: Entwurf B):** Auf „Schicken“ gab es den Patienten zweimal – oben die Patientenkarte, rechts noch einmal Name, Geburtsdatum und Geschlecht. Der zweite Kasten ist weg. Handynummer und E-Mail (dazu Geburtsdatum und Geschlecht nur, solange sie fehlen) hängen jetzt unten an der Patientenkarte (`Ansicht::kontaktFelder`, Felder mit `form="fb-einladen"`); ohne Patienten meldet „Schicken“: „Bitte oben einen Patienten wählen.“ Bei der Anmeldung zur Lehrpraxis erscheint dort nur die E-Mail.
+- **Scores im selben Raster wie die anderen Module:** links die Spalte „Scores“ (Suche, Fachgebiete, Liste), rechts oben die Patientenkarte, darunter Score, „Angaben für alle Scores“, Mappe und Verlauf. Der Kasten „Patient“ ist eine Zeile „Für Formeln rechnen als“ unter der Karte.
+- Rundes „+“ im Spaltenkopf „Fragebögen“ (führt zu „Neuen Fragebogen schicken“; Basis ab 0.22.0-beta.379).
+- Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.1.0-beta.78
 
 - **Einwilligung kam nicht im Patientenverzeichnis an:** Antworten holt meist der Dienst `praxisherz-fragebogen-abgleich`.

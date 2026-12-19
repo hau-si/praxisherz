@@ -54,45 +54,42 @@
       if (f === 'geschlecht') {
         if (p) i.value = p.geschlecht || '';
       } else if (f === 'name' || f === 'geburtsdatum') {
-        if (p) { i.value = p[f] || ''; i.readOnly = true; } else if (i.readOnly) { i.value = ''; i.readOnly = false; }
+        if (p) { i.value = p[f] || ''; i.readOnly = f === 'name' || !!p[f]; } else { i.value = ''; i.readOnly = false; }
       } else if (p && !i.value && p[f]) {
         i.value = p[f];
       }
     });
-    var quelle = document.querySelector('[data-fb-quelle]');
-    if (quelle) { quelle.textContent = p ? '' : 'von Hand – oder in T2med „Fragebogen“ klicken'; if (p && window.Praxisherz && window.Praxisherz.t2medMarke) quelle.appendChild(window.Praxisherz.t2medMarke()); else if (p) quelle.textContent = '(aus T2med)'; }
     document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
-    // Steht der Patient schon fest (aus T2med oder gewählt), genügt rechts eine Zeile mit Name und Geburtsdatum; es bleiben Handynummer und E-Mail.
+    // Der Patient steht nur oben in der Karte (Wahl des Nutzers 19.12.2026). Darunter hängen Handynummer und E-Mail, dazu Geburtsdatum
+    // und Geschlecht nur, solange sie fehlen. Ohne Patienten bleibt der Streifen zu (außer bei der Anmeldung zur Lehrpraxis: E-Mail).
     var kurz = function () {
       var felder = document.querySelector('[data-fb-felder]');
-      var zeile = document.querySelector('[data-fb-kurz]');
       var n = document.querySelector('[data-fb-feld="name"]');
       var g = document.querySelector('[data-fb-feld="geburtsdatum"]');
       var s = document.querySelector('[data-fb-feld="geschlecht"]');
-      if (!felder || !zeile || !n) return;
-      var fest = n.readOnly && n.value !== '';
+      var nr = document.querySelector('[data-fb-nummer]');
+      var satz = document.querySelector('[data-fb-ablage-satz]');
+      if (!felder || !n) return;
+      var fest = n.value !== '';
       felder.classList.toggle('kurz', fest);
-      felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '');
+      felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '' && g.readOnly);
       felder.classList.toggle('kurz-geschlecht', fest && !!p && !!s && s.value !== '');
-      zeile.hidden = !fest;
-      zeile.textContent = fest ? n.value + (g && datumDe(g.value) ? ' · geb. ' + datumDe(g.value) : '') : '';
+      if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
     // Ohne Patienten aus T2med: dieselbe Auswahl wie in den anderen Modulen (Telefonbuch oder von Hand), füllt die Felder zum Schicken.
     if (!p && karte && karte.hasAttribute('data-wahl') && window.Praxisherz && window.Praxisherz.patientWahl) {
       var feld = function (n) { return document.querySelector('[data-fb-feld="' + n + '"]'); };
-      window.Praxisherz.patientWahl(karte, {modul: 'fragebogen', csrf: csrf, ablage: karte.getAttribute('data-ablage') || '',
+      window.Praxisherz.patientWahl(karte, {modul: 'fragebogen', csrf: csrf,
         waehlen: function (w) {
-          if (feld('name')) { feld('name').value = w.name; feld('name').readOnly = true; }
+          if (feld('name')) feld('name').value = w.name;
           if (feld('geburtsdatum')) { feld('geburtsdatum').value = w.geburtsdatum; feld('geburtsdatum').readOnly = !!w.geburtsdatum; }
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = w.nummer || ''; });
-          if (quelle) quelle.textContent = w.quelle === 'telefonbuch' ? '(aus dem Telefonbuch)' : '(von Hand gewählt)';
           kurz();
         },
         entfernen: function () {
-          ['name', 'geburtsdatum'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; } });
+          ['name', 'geburtsdatum', 'telefon', 'email'].forEach(function (n) { var i = feld(n); if (i) { i.value = ''; i.readOnly = false; } });
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
-          if (quelle) quelle.textContent = 'von Hand – oder in T2med „Fragebogen“ klicken';
           kurz();
         }});
     }
@@ -806,9 +803,11 @@
     // Nur Anmeldungen zur Lehrpraxis gewählt: Name und Geburtsdatum sind keine Pflicht, die E-Mail-Adresse schon (der Server prüft ebenso).
     function lehrPruefen() {
       var lehr = folge.length > 0 && folge.every(function (id) { var k = kachel(id); return k && k.hasAttribute('data-fb-lehr'); });
-      ['name', 'geburtsdatum'].forEach(function (f) { var i = form.querySelector('[data-fb-feld="' + f + '"]'); if (i) i.required = !lehr; });
-      var m = form.querySelector('[data-fb-feld="email"]');
+      var m = form.elements.email;
       if (m) m.required = lehr;
+      var strich = document.querySelector('[data-fb-felder]');
+      if (strich) strich.classList.toggle('lehr', lehr);
+      form.setAttribute('data-fb-lehr-nur', lehr ? '1' : '');
       var hinweis = form.querySelector('[data-fb-lehr-info]');
       if (hinweis) hinweis.hidden = !lehr;
     }
@@ -846,7 +845,15 @@
     form.addEventListener('submit', function (e) {
       if (folgeFeld) folgeFeld.value = folge.join(',');
       var knopf = e.submitter;
-      if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst links einen Fragebogen anhaken.', teil); }
+      if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst links einen Fragebogen anhaken.', teil); return; }
+      // Der Patient kommt aus der Karte oben; ohne ihn (außer bei der Anmeldung zur Lehrpraxis) wird nichts geschickt.
+      var pk = document.getElementById('fb-patient'), el = form.elements;
+      if (knopf && knopf.name === 'weg' && form.getAttribute('data-fb-lehr-nur') !== '1') {
+        if (!el.name || el.name.value === '') {
+          e.preventDefault(); fehler('Bitte oben einen Patienten wählen.', pk || teil);
+          var sf = pk && pk.querySelector('input[type="search"]'); if (sf) sf.focus();
+        } else if (el.geburtsdatum && el.geburtsdatum.value === '') { e.preventDefault(); fehler('Bitte das Geburtsdatum eintragen.', pk || teil); el.geburtsdatum.focus(); }
+      }
     });
 
     // ---- Abschnitte (Favoriten, Kategorien) und Suche --------------------------------------------------------------------------

@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.379",
+    "punkte": [
+      {
+        "titel": "Überall gleich bedienen",
+        "text": "Der Patient steht in jedem Modul nur noch oben in der Patientenkarte – im Fragebogen hängen Handynummer und E-Mail direkt daran, die Scores haben links ihre Liste wie die anderen Module. Neues legen Sie überall mit dem runden grünen „+“ im Kopf der linken Spalte an.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Telefon: aufgeräumtes Anliegen",
+        "text": "„Zurückrufen“, „Erledigt“ und „Wieder vorlegen“ stehen in einer Zeile; Übernehmen, Dringend und Löschen finden Sie rund oben rechts neben dem Namen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.377",
     "punkte": [
       {

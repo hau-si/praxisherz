@@ -145,7 +145,7 @@ final class Ansicht {
         // Linke Spalte
         $o = '<main class="modul dk dk-weit">' . self::kopfzeile($route, $z) . $meldung . '<div class="dk-raster" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . ($modus === 'vidieren' ? 'Zur Ansicht' : 'Dokumente') . '</strong>';
-        if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
+        if ($modus === 'eingang' && self::$r['eingang']) $o .= '<label class="ib haupt" title="Dokument hochladen (PDF oder Bild)" aria-label="Dokument hochladen">' . self::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>'
             . '<a class="ib" href="' . dk_h(self::u('/foto')) . '" title="Dokument fotografieren (am Handy)" aria-label="Dokument fotografieren">' . self::ico('bild') . '</a>';
         if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<button type="button" class="ib" data-dk-mehrere title="Mehrere Dokumente wählen (erledigen oder in den Papierkorb)" aria-label="Mehrere Dokumente wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>';

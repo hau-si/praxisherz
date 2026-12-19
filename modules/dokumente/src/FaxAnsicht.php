@@ -49,8 +49,8 @@ final class FaxAnsicht {
         if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt die Telefonanlage: Das Modul Telefon ist nicht installiert (Einrichtung → Module). Entwürfe lassen sich vorbereiten, aber noch nicht senden.</p>';
         $o .= '<div class="dk-raster" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
         $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>Ausgang</strong>';
-        if ($bereich === 'buch') $o .= '<a class="ib" href="' . dk_h(self::u(['bereich' => 'buch', 'neu' => 1])) . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
-        else $o .= '<label class="ib" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
+        if ($bereich === 'buch') $o .= '<a class="ib haupt" href="' . dk_h(self::u(['bereich' => 'buch', 'neu' => 1])) . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
+        else $o .= '<label class="ib haupt" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(Ansicht::u('/ausgang/hochladen')) . '" data-dk-danach="fax-hochgeladen"></label>';
         $o .= '</div><nav class="vg-reiter" aria-label="Bereich">';
         foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u(['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text

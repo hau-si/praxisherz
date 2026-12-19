@@ -33,6 +33,8 @@ nav.menu a.current { background: var(--gruen-2); color: var(--gruen-10); font-we
 .side-foot { margin-top: auto; padding: 0 10px; }
 .side-foot button.link { color: var(--muted); font-weight: 500; text-decoration: none; font-size: 13px; }
 .side-foot button.link:hover { color: var(--teal); text-decoration: underline; }
+/* Platz für den Rollbalken immer freihalten: sonst springen Breite und Knopfleiste beim Wechsel zwischen kurzen und langen Seiten (19.12.2026) */
+html { scrollbar-gutter: stable; }
 main { flex: 1 1 0; min-width: 0; max-width: 1400px; padding: 32px 40px 48px; }
 .solo { max-width: 560px; margin: 0 auto; padding: 40px 24px; }
 .solo .brand { padding: 0; margin-bottom: 26px; }
@@ -861,6 +863,9 @@ ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 .vg-spalte { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .vg-kopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .vg-kopf strong, .vg-kopf h2 { margin: 0; font-size: 16px; }
+/* „Neu“ in jeder Vorgangsspalte: rundes Plus im Spaltenkopf neben dem Drehpfeil (Wahl des Nutzers 19.12.2026, Entwurf A) */
+.vg-kopf-knoepfe { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.vg-kopf-knoepfe form { margin: 0; display: inline-flex; }
 .vg-reiter { display: flex; gap: 14px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
 .vg-reiter .vg-tab { min-height: 0; padding: 6px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--grau-9); font-size: 13px; font-weight: 700; cursor: pointer; margin-bottom: -1px; text-decoration: none; }
 .vg-reiter .vg-tab.on, .vg-reiter .vg-tab[aria-current] { color: var(--teal); border-bottom-color: var(--teal); }

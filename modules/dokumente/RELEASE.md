@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.42
+
+- Das „+“ im Spaltenkopf (Posteingang, Ausgang, Telefonbuch) ist grün gefüllt wie in den anderen Modulen (Wahl des Nutzers 19.12.2026: Entwurf A). Nur Vorschau.
+
 ## 0.1.0-beta.41
 
 - Hintergrunddienste (Verarbeiten, Post, KI) dürfen in den Meldeordner des Patientenverzeichnisses schreiben (`ReadWritePaths`), wie die

@@ -212,6 +212,15 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
+  - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
+    Angaben zum Patienten (Fragebogen: Handynummer, E-Mail, fehlendes Geburtsdatum oder Geschlecht), hängen sie als schmaler Streifen unten
+    an der Karte und erscheinen erst, wenn ein Patient gewählt ist. Ohne Patienten meldet die Aktion „Bitte oben einen Patienten wählen.“
+  - **Raster:** links die Spalte mit der Liste des Moduls (380 px), rechts oben die Karte, darunter die Arbeitsfläche – auch dort, wo links
+    keine Vorgänge stehen (Scores: links die Liste der Scores).
+  - **„Neu“ in der linken Spalte** ist ein rundes grünes „+“ (`.ib.haupt`, mit `title` und `aria-label`) im Spaltenkopf, in
+    `span.vg-kopf-knoepfe` vor dem Drehpfeil. Keine breiten Knöpfe und keine gestrichelten Zeilen über der Liste.
+  - **Knöpfe an einem Vorgang:** die Hauptschritte mit Symbol und Text in einer Zeile unter dem Kopf des Vorgangs; Nebenaktionen
+    (Übernehmen, Dringend, Löschen) als runde Symbolknöpfe oben rechts neben dem Namen (Telefon-Anliegen, Entwurf B vom 19.12.2026).
   - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
     `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
     (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Patientenverzeichnis der Basis (Praxis → Patienten) klappen darunter auf

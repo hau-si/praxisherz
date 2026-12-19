@@ -241,15 +241,13 @@
           info: [p.geburtsdatum ? 'geb. ' + datumDe(p.geburtsdatum) : '', p.alter !== null ? p.alter + ' Jahre' : 'Alter unbekannt', g || (t.geschlecht === 'd' ? 'divers' : 'Geschlecht unbekannt')].filter(Boolean).join(' · ')}));
         wahlBox = null;
         if (g) { karte.hidden = true; return; }
-        karte.appendChild(el('h2', '', 'Patient'));
         karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
         return;
       }
       wahlAnlegen(oben);
-      karte.appendChild(el('h2', '', 'Patient'));
       karte.appendChild(geschlechtWahl('Für Formeln rechnen als'));
       karte.appendChild(el('p', 'muted klein', p.merkbar ? (p.alter !== null ? p.alter + ' Jahre. ' : '') + 'Angaben und Verlauf werden für diesen Patienten gemerkt.'
-        : 'Ohne Patienten können Sie rechnen und den Text kopieren; gemerkt wird dann nichts. Patient oben im Telefonbuch suchen oder in T2med aufrufen.'));
+        : 'Ohne Patienten können Sie rechnen und den Text kopieren; gemerkt wird dann nichts.'));
     }
     function geschlechtWahl(text) {
       var l = el('label', '', text);

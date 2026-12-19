@@ -286,15 +286,6 @@ ol.fb-gliederung > li.an button.fb-gl-knopf { font-weight: 700; }
 .fb-zuletzt-knopf { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: #1d2b27; font-size: 13px; font-weight: 500; cursor: pointer; }
 .fb-zuletzt-knopf .ico { width: 14px; height: 14px; color: #12695d; }
 .fb-korb { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfb; min-width: 0; }
-.fb-korb .fb-raster { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 8px; }
-.fb-korb .fb-raster label:first-child { grid-column: 1 / -1; }
-.fb-korb .fb-raster label { font-size: 13px; }
-.fb-korb-patient { margin: 0 0 6px; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
-.fb-korb-patient[hidden] { display: none; }
-.fb-patient-felder.kurz label:has([data-fb-feld="name"]), .fb-patient-felder.kurz-geb label:has([data-fb-feld="geburtsdatum"]), .fb-patient-felder.kurz-geschlecht label:has([data-fb-feld="geschlecht"]) { display: none; }
-.fb-patient-felder.kurz:not(.kurz-geb) label:has([data-fb-feld="geburtsdatum"]), .fb-patient-felder.kurz-geb:not(.kurz-geschlecht) label:has([data-fb-feld="geschlecht"]) { grid-column: 1 / -1; }
-.fb-korb .fb-raster input, .fb-korb .fb-raster select { margin: 2px 0 6px; padding: 4px 8px; height: 36px; min-height: 0; font-size: 14px; }
-.fb-korb .fb-patient-felder legend small { display: block; font-size: 12px; }
 .fb-korb h3 { margin: 6px 0 4px; font-size: 15px; }
 .fb-korb [data-fb-korb-info] { margin: 4px 0; }
 .fb-korb-liste { list-style: none; margin: 0; padding: 0; counter-reset: korb; }
@@ -321,3 +312,17 @@ ol.fb-gliederung > li.an button.fb-gl-knopf { font-weight: 700; }
   .fb-ws { grid-template-columns: minmax(0, 1fr); }
   .fb-korb { position: static; }
 }
+/* Patient nur oben: Kontaktfelder hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026) */
+.fb-pk { min-width: 0; }
+.fb-pk-kontakt { display: none; margin: -1px 0 0; padding: 4px 16px 2px 128px; min-width: 0; background: #ffffff; border: 1px solid #dce5e2; border-top: 1px solid #e3ebe8; border-radius: 0 0 14px 14px; }
+.fb-pk-kontakt.kurz, .fb-pk-kontakt.lehr { display: block; }
+.fb-pk:has(.fb-pk-kontakt.kurz) .patient-karte, .fb-pk:has(.fb-pk-kontakt.lehr) .patient-karte { border-radius: 14px 14px 0 0; margin-bottom: 0; }
+.fb-pk-kontakt .fb-raster { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-end; }
+.fb-pk-kontakt .fb-raster label { display: flex; flex-direction: column; margin: 0; flex: 0 1 170px; min-width: 130px; }
+.fb-pk-kontakt .fb-raster label { font-size: 13px; }
+.fb-pk-kontakt .fb-raster label input, .fb-pk-kontakt .fb-raster label select { margin: 2px 0 6px; padding: 4px 8px; height: 36px; min-height: 0; font-size: 14px; box-sizing: border-box; }
+.fb-pk-kontakt.kurz-geb label:has([data-fb-feld="geburtsdatum"]), .fb-pk-kontakt.kurz-geschlecht label:has([data-fb-feld="geschlecht"]) { display: none; }
+.fb-pk-kontakt.lehr:not(.kurz) label:not(:has([data-fb-feld="email"])) { display: none; }
+.fb-pk-kontakt .ph-ablage { margin: 0 0 4px; }
+.fb-pk-kontakt .ph-ablage[hidden] { display: none; }
+@media (max-width: 760px) { .fb-pk-kontakt { padding-left: 16px; } }

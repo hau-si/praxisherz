@@ -101,8 +101,9 @@ final class Ansicht {
 
     // ---- linke Spalte -------------------------------------------------------------------------------------------------------
     public static function spalte(string $bereich, array $liste, int $aktiv, array $zaehler, array $dienst, array $geraete): string {
-        $o = '<aside class="vg-spalte" id="so-spalte"><div class="vg-kopf"><h2>Untersuchungen</h2><a class="ib" href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></div>';
-        if (!empty(self::$r['auftrag'])) $o .= '<p class="so-neu"><a class="button primary mit-icon" href="' . sono_h(self::u('/', ['neu' => 1])) . '">' . self::ico('plus') . 'Neue Untersuchung</a></p>';
+        $o = '<aside class="vg-spalte" id="so-spalte"><div class="vg-kopf"><h2>Untersuchungen</h2><span class="vg-kopf-knoepfe">'
+            . (!empty(self::$r['auftrag']) ? '<a class="ib haupt" id="so-plus" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Neue Untersuchung" aria-label="Neue Untersuchung">' . self::ico('plus') . '</a>' : '')
+            . '<a class="ib" href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></span></div>';
         $o .= '<div class="vg-reiter">';
         foreach (['offen' => ['Offen', $zaehler['offen']], 'fertig' => ['Fertig', null], 'alle' => ['Alle', null]] as $b => [$t, $n]) {
             $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . sono_h(self::u('/', ['bereich' => $b])) . '">' . $t . ($n ? '<span class="n">' . (int)$n . '</span>' : '') . '</a>';

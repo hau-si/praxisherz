@@ -45,7 +45,7 @@ $kopf = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
 // Zugang und leere Seite
 check(code(aufruf($dir, '/sono/', '')) === 403, 'ohne Recht kein Zugang');
 $o = aufruf($dir, '/sono/', ALLE);
-check(code($o) === 200 && str_contains($o, 'Neue Untersuchung') && str_contains($o, 'sono.js') && !str_contains($o, 'style="'), 'Startseite');
+check(code($o) === 200 && str_contains($o, 'Neue Untersuchung') && str_contains($o, 'id="so-plus"') && !str_contains($o, 'class="so-neu"') && str_contains($o, 'sono.js') && !str_contains($o, 'style="'), 'Startseite');
 check(code(aufruf($dir, '/sono/einstellungen', ALLE)) === 403 && code(aufruf($dir, '/sono/einstellungen', ALLE, 'admin')) === 200, 'Einstellungen nur für Admins');
 check(code(aufruf($dir, '/sono/bausteine', 'auftrag')) === 403 && code(aufruf($dir, '/sono/bausteine', ALLE)) === 200, 'Bausteine nur mit Recht');
 check(code(aufruf($dir, '/sono/gibtsnicht', ALLE)) === 404, '404');

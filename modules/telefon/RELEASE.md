@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.132
+
+- **Anliegen (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026):** Die Patientenkarte steht ohne grünen Kasten und ohne Überschrift über dem Anliegen, wie in Kasse und Sono (`section.tf-patient.mit-karte`). Knopfzeile nach Entwurf B: „Zurückrufen“, „Erledigt“ und „Wieder vorlegen“ in einer Zeile unter dem Kopf (`.tf-knoepfe-haupt`), Übernehmen, Dringend und Löschen rund oben rechts neben dem Namen (`.tf-knoepfe-rund`).
+- Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.1.0-beta.131
 
 - **Wiedervorlage** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf B): Am Anliegen legt „Morgen wieder vorlegen“ es mit einem Klick auf den nächsten

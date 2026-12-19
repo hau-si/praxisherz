@@ -683,24 +683,27 @@ class Ansicht {
         $kopf = '<div><div class="tf-marken">' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
             . '<span class="tag ' . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? 'err' : 'ok') . '">' . $h($typ) . '</span></div><h2 class="tf-name">' . $h(self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''))) . '</h2>'
             . '<div class="muted">' . $h(self::uhr((string)$v['zeit'])) . ($anrufer !== '' && $anrufer !== 'unbekannt' ? ' · Anruf von ' . $h($anrufer) : '') . '</div></div>';
-        // Knöpfe: Hauptaktion mit Text, Rest rund (docs/MODUL-GESTALTUNG.md, Knöpfe A)
+        // Knöpfe (Wahl des Nutzers 19.12.2026, Entwurf B): die Hauptschritte mit Text in einer Zeile unter dem Kopf ($k),
+        // Übernehmen, Dringend und Löschen rund oben rechts neben dem Namen ($kr).
         $k = '';
+        $kr = '';
         $rueckruf = Anrufe::nummerNormal(self::wert($d['telefon'] ?? '')) ?? Anrufe::nummerNormal($anrufer);
         if (($c['waehlen'] ?? false) && $rueckruf !== null && !$nur) $k .= $textKnopf('anrufen', '/anrufe', 'Zurückrufen', 'primary', ['nummer' => $rueckruf]);
         if ($offen && !$nur) {
             $k .= $textKnopf('vorgang-erledigt', 'haken', 'Erledigt', 'secondary');
             if (is_array($c['wv'] ?? null)) $k .= self::wvKnopf((array)$c['wv'], $formular);
             $eigen = $st['status'] === 'bearbeitung' && $st['bearbeiter'] === $ich;
-            if (!$eigen) $k .= $rund('vorgang-uebernehmen', 'person', $st['status'] === 'ruecksprache' ? 'Rücksprache zurückholen und selbst bearbeiten' : 'Übernehmen');
-            $k .= $rund('vorgang-dringend', 'flagge', $st['dringend'] ? 'Nicht mehr dringend' : 'Als dringend markieren', $st['dringend'] ? 'haupt' : '', ['an' => $st['dringend'] ? '0' : '1']);
+            if (!$eigen) $kr .= $rund('vorgang-uebernehmen', 'person', $st['status'] === 'ruecksprache' ? 'Rücksprache zurückholen und selbst bearbeiten' : 'Übernehmen');
+            $kr .= $rund('vorgang-dringend', 'flagge', $st['dringend'] ? 'Nicht mehr dringend' : 'Als dringend markieren', $st['dringend'] ? 'haupt' : '', ['an' => $st['dringend'] ? '0' : '1']);
         } elseif (!$nur) {
             $k .= $textKnopf('vorgang-offen', 'oeffnen', ($v['ort'] ?? '') === 'papierkorb' ? 'Wiederherstellen' : 'Wieder öffnen', 'secondary');
         }
-        if (!$nur) $k .= $formular('vorgang-loeschen', ($v['ort'] ?? '') === 'papierkorb' ? self::loeschKnopf('Endgültig löschen', 'Endgültig löschen?') : self::loeschKnopf('In den Papierkorb', 'In den Papierkorb?'), 'inline');
+        if (!$nur) $kr .= $formular('vorgang-loeschen', ($v['ort'] ?? '') === 'papierkorb' ? self::loeschKnopf('Endgültig löschen', 'Endgültig löschen?') : self::loeschKnopf('In den Papierkorb', 'In den Papierkorb?'), 'inline');
         // Patient oben über dem Anliegen (wie die Patientenkarte der anderen Module)
         $o = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
             (bool)($c['darf_waehlen_patient'] ?? false), $formular) : '';
-        $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . '<div class="tf-knoepfe">' . $k . '</div></header>';
+        $o .= '<section class="card tf-vorgang' . ($st['dringend'] ? ' tf-dringend' : '') . '"><header>' . $kopf . ($kr !== '' ? '<div class="tf-knoepfe tf-knoepfe-rund">' . $kr . '</div>' : '') . '</header>'
+            . ($k !== '' ? '<div class="tf-knoepfe tf-knoepfe-haupt">' . $k . '</div>' : '');
         if ($offen && is_array($st['wv'] ?? null)) $o .= self::wvHinweis($st['wv'], $nur ? null : $formular);
         // Stand: in Bearbeitung, zur Rücksprache, Antwort zurück
         if ($offen && $st['status'] === 'bearbeitung') {
@@ -974,13 +977,13 @@ class Ansicht {
         if ($gewaehlt !== null) {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
-            $o .= $karte($gewaehlt, $info, $darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : '');
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($gewaehlt, $info, $darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : '');
             return $o . ($suche !== '' ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : '') . '</section>';
         }
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
-            $o .= $karte($z['p'], 'automatisch zugeordnet, passt: ' . self::gruende($z['p']['gruende']));
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], 'automatisch zugeordnet, passt: ' . self::gruende($z['p']['gruende']));
             if ($suche !== '') $o .= '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>';
             return $o . '</section>';
         }

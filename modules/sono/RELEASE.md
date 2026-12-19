@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.43
+
+- **„Neue Untersuchung“ als rundes „+“ im Spaltenkopf** (`#so-plus`, Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379) statt des breiten Knopfs über der Liste. Nur Tests und Vorschau.
+
 ## 0.1.0-beta.42
 
 - **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); eine FHIR-Übergabe trägt den Patienten mit, damit ein Modul mit Weg GDT ihn übernehmen kann. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.

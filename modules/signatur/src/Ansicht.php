@@ -119,7 +119,8 @@ final class Ansicht {
         $farbe = ['wartet' => 'gelb', 'am_pad' => 'blau', 'unterschrieben' => 'gruen', 'uebertragen' => 'gruen', 'fehler' => 'rot', 'abgebrochen' => 'grau'];
         $zahl = ['offen' => 0, 'erledigt' => 0, 'archiv' => 0];
         foreach ($offene as $v) $zahl[$gruppe($v)]++;
-        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></div>'
+        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><span class="vg-kopf-knoepfe"><a class="ib haupt vg-plus" href="' . $h(sg_basis()) . '/#n-form" title="Neuer Vorgang" aria-label="Neuer Vorgang">' . self::sym('plus') . '</a>'
+            . '<a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></span></div>'
             . '<div class="vg-reiter" role="tablist">';
         foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt', 'archiv' => 'Archiv', 'alle' => 'Alle'] as $id => $text) {
             $links .= '<button type="button" class="vg-tab' . ($id === 'offen' ? ' on' : '') . '" role="tab" aria-selected="' . ($id === 'offen' ? 'true' : 'false') . '" data-vg-reiter="' . $id . '">' . $text

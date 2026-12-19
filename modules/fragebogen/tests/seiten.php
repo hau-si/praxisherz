@@ -100,7 +100,8 @@ check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in der Vorlagenlist
 $o = aufruf($dir, '/fragebogen/', 'einladen');
 check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 // Kacheln beim Einladen (Entwurf C + Gruppen aus B): Stern und Reihenfolge je Benutzer, Gruppen, mehrere Bögen in einer Einladung
-check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
+check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'fb-pk-kontakt') && str_contains($o, 'form="fb-einladen" data-fb-feld="email"') && str_contains($o, 'id="fb-einladen"')
+    && substr_count($o, 'name="name"') === 1 && !str_contains($o, 'von Hand – oder in T2med') && str_contains($o, 'vg-kopf-knoepfe') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
 $aufn = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'einladen', []), '#CODE=403'), 'Auswahl ohne CSRF');
@@ -369,7 +370,7 @@ check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
 // Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
-check(str_contains($o, 'id="sc-daten"') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
+check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte">') && str_contains($o, '<div class="sc-pk"><div id="sc-pkarte">') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
 $j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
 check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
 check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]), '#CODE=422'), 'unvollständig wird nicht gemerkt');

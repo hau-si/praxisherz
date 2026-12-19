@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.379
+
+- **Durchsicht der Gestaltung (Wünsche des Nutzers 19.12.2026):** `html { scrollbar-gutter: stable; }` – der Platz für den Rollbalken bleibt auf jeder Seite
+  frei, damit Breite und Knopfleiste beim Wechsel zwischen kurzen und langen Seiten nicht springen (bisher nur in Dokumente). Neues Bauteil
+  `span.vg-kopf-knoepfe` im Kopf der Vorgangsspalte: „Neu“ ist in allen Modulen ein rundes grünes „+“ (`.ib.haupt`) vor dem Drehpfeil.
+  Regeln in `docs/MODUL-GESTALTUNG.md` ergänzt (Patient nur in der Karte oben, Raster, „+“, Knopfzeile am Vorgang).
+  Module dazu: Fragebogen beta.79, Telefon beta.132, Sono beta.43, Kasse beta.144, Signatur beta.96, Dokumente beta.42. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.378
 
 - Test `tests/core/test_dienst_ordner.py`: Hintergrunddienste von Modulen, die ins Patientenverzeichnis melden, brauchen

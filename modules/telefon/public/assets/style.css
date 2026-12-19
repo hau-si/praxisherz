@@ -385,3 +385,10 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-wv-hinweis > span { flex: 1; min-width: 0; }
 .tf-wv-hinweis form { margin: 0; }
 .tf-wv-hinweis.dran { background: #fff8e6; border-color: #ecd28a; color: #6b4d00; }
+/* Patient wie in den anderen Modulen: die Karte der Basis ohne Hülle über dem Anliegen (Wahl des Nutzers 19.12.2026) */
+.tf-detail > .tf-patient.mit-karte { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 12px; }
+.tf-patient.mit-karte .patient-karte { margin-bottom: 0; }
+.tf-patient.mit-karte .tf-panders { margin: 4px 2px 0; font-size: 13px; }
+/* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
+.tf-knoepfe-rund { flex-wrap: nowrap; flex: none; }
+.tf-knoepfe-haupt { justify-content: flex-start; align-items: center; margin: 10px 0 12px; }
