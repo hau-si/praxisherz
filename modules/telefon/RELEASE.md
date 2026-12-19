@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.138
+
+- **Lampen-Tasten (BLF) in der Schreibweise von MikoPBX/3CX** (Hinweis des Nutzers 19.12.2026: dort leuchtete die Lampe einer freien Nebenstelle grün,
+  Eintrag `<sip:12@…;user=phone>|*20*`): Die Einstellungsdatei schreibt jetzt `blf <sip:202@HOST;user=phone>|*8` (bei Port 5062 mit `:5062`);
+  Codes (Warteschlange, Ruhe, Umleitung) und Parkplätze ohne Vorwahl. Druck auf die Taste, während die Nebenstelle klingelt, holt den Anruf heran:
+  neuer Wählplan `_*8XXX`/`_*8XXXX` → `PickupChan(PJSIP/<Nummer>)`. Ob die Lampe damit grün leuchtet, ist mit einem echten Telefon noch nicht geprüft.
+
 ## 0.1.0-beta.137
 
 - **Admin-Zugang je Telefon** (Wahl des Nutzers 19.12.2026, Punkt 1): Jedes Telefon bekommt ein eigenes Webmenü-Passwort (Benutzer `admin`, 20 Zeichen) und

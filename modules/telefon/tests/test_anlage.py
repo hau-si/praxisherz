@@ -807,7 +807,7 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertEqual(c['nebenstellen'][0]['port'], 5062)
             xml = a.snom_datei(c['nebenstellen'][0], [{'art': 'blf', 'ziel': '202', 'name': 'B'}])
             self.assertIn('{{HOST}}:5062</user_host>', xml)
-            self.assertIn('blf sip:202@{{HOST}}:5062', xml)
+            self.assertIn('blf &lt;sip:202@{{HOST}}:5062;user=phone&gt;|*8', xml)
             self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)   # alter Outbound-Proxy wird geleert
             self.assertNotIn('http_pass', xml)
             cfg['nebenstellen'][0]['admin'] = 'abcdefghijkmnpqr2345:12345678'
@@ -885,14 +885,14 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIsNone(c['nebenstellen'][0]['tasten'])
             a.provisionierung_schreiben(c)
             text = datei.read_text(encoding='utf-8')
-            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf sip:{zweite}@{{{{HOST}}}}</fkey>', text)
+            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf &lt;sip:{zweite}@{{{{HOST}}}};user=phone&gt;|*8</fkey>', text)
             self.assertIn('<fkey idx="2" context="active" label="Labor &amp; Co" perm="">speed 0301234567</fkey>', text)
             self.assertNotIn('idx="1"', text.split('functionKeys')[1])
             cfg['nebenstellen'][0]['tasten'] = [{'art': 'kurzwahl', 'ziel': '112', 'name': 'Notruf'}]
             a.provisionierung_schreiben(a.check(cfg))
             text = datei.read_text(encoding='utf-8')
             self.assertIn('speed 112', text)
-            self.assertNotIn('blf sip:', text)
+            self.assertNotIn('blf &lt;sip:', text)
             cfg['nebenstellen'][0]['tasten'] = []   # eigene leere Liste = keine Tasten an diesem Telefon
             a.provisionierung_schreiben(a.check(cfg))
             self.assertNotIn('functionKeys', datei.read_text(encoding='utf-8'))
@@ -1012,10 +1012,12 @@ class Lampen(unittest.TestCase):
                               ('parken', '701', 'Parken 701')])
             x = c['nebenstellen'][0]
             xml = a.snom_datei(x, c['tasten'])
-            for wert in (f'blf sip:*41{n1}@{{{{HOST}}}}', f'blf sip:*42{n1}@{{{{HOST}}}}', 'speed *8', 'blf sip:703@{{HOST}}', 'blf sip:701@{{HOST}}'):
+            for wert in (f'blf &lt;sip:*41{n1}@{{{{HOST}}}};user=phone&gt;', f'blf &lt;sip:*42{n1}@{{{{HOST}}}};user=phone&gt;', 'speed *8',
+                         'blf &lt;sip:703@{{HOST}};user=phone&gt;', 'blf &lt;sip:701@{{HOST}};user=phone&gt;'):
                 self.assertIn(f'perm="">{wert}</fkey>', xml)
             alles = '\n'.join(a.render(c).values())
             self.assertIn(f'exten => *41{n1},hint,Custom:kfxdnd{n1}\n', alles)
+            self.assertIn('exten => _*8XXX,1,NoOp(Anruf von ${EXTEN:2} heranholen)\n same => n,PickupChan(PJSIP/${EXTEN:2})\n', alles)
             self.assertIn(f'exten => *42{n1},hint,Custom:kfxcf{n1}\n', alles)
             self.assertIn(f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n1})}}${{KFX_CF}}"="1"]?um)\n', alles)
             self.assertIn(f' same => n,Goto(kfx-phone-local,{n2},1)\n', alles)
@@ -1059,7 +1061,7 @@ class Lampen(unittest.TestCase):
                 xml = a.snom_datei(x, c['tasten'])
                 if x['warteschlange']:
                     self.assertIn(hint, alles)
-                    self.assertIn(f'label="Warteschlange" perm="">blf sip:*40{x["nummer"]}@{{{{HOST}}}}</fkey>', xml)
+                    self.assertIn(f'label="Warteschlange" perm="">blf &lt;sip:*40{x["nummer"]}@{{{{HOST}}}};user=phone&gt;</fkey>', xml)
                 else:
                     self.assertNotIn(hint, alles)
                     self.assertNotIn('*40', xml)

@@ -780,7 +780,12 @@ def render_extensions(c: dict) -> tuple[str, str]:
             ' same => n(aus),NoOp(${DB_DELETE(kfxdnd/${KFX_N})})\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=NOT_INUSE)\n'
             f' same => n,UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{RUHE_CODE}X.,1,Goto({RUHE_CODE},1)\n\n')
     # Klingelnden Anruf eines anderen Telefons heranholen (alle Telefone sind in einer Gruppe)
-    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n\n'
+    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n'
+    # Gezielt heranholen: Lampen-Taste einer Nebenstelle wählt beim Klingeln HOLEN_CODE + Nummer (Snom „blf …|*8“)
+    for muster in ('XXX', 'XXXX'):
+        nr = f'${{EXTEN:{len(HOLEN_CODE)}}}'
+        out += f'exten => _{HOLEN_CODE}{muster},1,NoOp(Anruf von {nr} heranholen)\n same => n,PickupChan(PJSIP/{nr})\n same => n,Hangup()\n'
+    out += '\n'
     # Parken: Weiterleiten an PARK_EXT parkt, die Nummer des Parkplatzes holt den Anruf zurück; nur wenn die Nummern frei sind.
     if not {x['nummer'] for x in c['nebenstellen']} & {PARK_EXT, *PARK_PLAETZE}:
         out += f'exten => {PARK_EXT},1,NoOp(Anruf parken)\n same => n,Park(default,s)\n same => n,Hangup()\n'
@@ -1470,6 +1475,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
              f'\n    <admin_mode_password perm="R">{adm.group(2)}</admin_mode_password>') if adm else ''
     zeilen = ''
     for i, t in enumerate(tasten or []):
+        telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
         if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
             continue
         if t['art'] in ('warteschlange', 'ruhe', 'umleitung'):
@@ -1478,7 +1484,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
             t = {**t, 'art': 'kurzwahl', 'ziel': HOLEN_CODE}
         elif t['art'] == 'parken':
             t = {**t, 'art': 'blf'}
-        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}{port}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
+        # Schreibweise wie bei MikoPBX/3CX: <sip:…;user=phone>|Vorwahl fürs Heranholen
+        wert = (f'blf <sip:{t["ziel"]}@{{{{HOST}}}}{port};user=phone>' + (f'|{HOLEN_CODE}' if telefon else '')) if t['art'] == 'blf' else f'speed {t["ziel"]}'
         zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
     block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''
     firmware = update = ''
