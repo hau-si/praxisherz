@@ -81,6 +81,12 @@ class Rufgruppen(unittest.TestCase):
         self.assertIn('[kienzlefon-control]', (etc / 'manager_kienzlefon_control.conf').read_text())
         self.assertIn('Mitgliedschaft verwaltet durch Kienzlefon Control API', (etc / 'queues-kienzlefon.conf').read_text())
         self.assertEqual(oct((t / 'kienzlefon' / 'control-ami.json').stat().st_mode & 0o777), '0o600')
+        # Vorrang-Warteschlange (Taste 9) klopft an, die normale nicht
+        sonder = (etc / 'queues-kienzlefon.conf').read_text()
+        self.assertIn('[kienzlefon-sonder]', sonder)
+        self.assertIn('ringinuse=yes', sonder)
+        self.assertNotIn('ringinuse=no', sonder)
+        self.assertNotIn('ringinuse=yes', (etc / 'queues-kfx.conf').read_text())
         conf = str(etc / 'asterisk.conf')
         p = subprocess.Popen([ASTERISK, '-f', '-n', '-C', conf], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(lambda: (p.poll() is None and p.send_signal(signal.SIGTERM), p.wait(10)))
@@ -103,6 +109,10 @@ class Rufgruppen(unittest.TestCase):
         queue = rx('queue show praxis')
         for n in ('201', '202', '203'):
             self.assertIn(f'PJSIP/{n}', queue)
+        self.assertIn('ringinuse disabled', queue)                    # Normal klopft nicht an
+        rot = rx('queue show kienzlefon-sonder')
+        self.assertIn('PJSIP/', rot, rot)
+        self.assertNotIn('ringinuse disabled', rot)                   # ROT (Taste 9) klingelt auch an besetzten Telefonen
         # Warteschlange an/ab (Meldung des Nutzers 14.12.2026): Die Mitglieder sind Local-Kanäle; Browser (Anrufe::mitglied) und Taste *40 treffen sie.
         php = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\{Ami, Anrufe}; $ami = Ami::verbinden(); $ort = Anrufe::mitglied($ami, "202");'
                ' $r = $ami->aktion("QueuePause", ["Interface" => (string)$ort, "Paused" => "true", "Reason" => "Praxisherz"]); echo $ort, "|", $r[0]["response"] ?? "";')

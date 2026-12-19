@@ -28,6 +28,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import tomllib
 import sys
 import time
 from pathlib import Path
@@ -1109,6 +1110,26 @@ def national(nummer: str) -> str:
     return n if re.fullmatch(r'0[1-9][0-9]{4,15}', n) else ''
 
 
+# Kürzere Begrüßung für den einfachen Ablauf (Wunsch des Nutzers 19.12.2026): nur die unveränderte Vorgabe wird ersetzt, eigene Texte bleiben.
+ANSAGEN_KURZ = {
+    'greeting_open': ('Guten Tag, Sie sind verbunden mit der Praxis {praxisname}. Die Praxis ist momentan geöffnet.', 'Praxis {praxisname}, guten Tag.'),
+    'greeting_closed': ('Guten Tag, Sie sind verbunden mit der Praxis {praxisname}. Die Praxis ist momentan geschlossen.',
+                        'Praxis {praxisname}, guten Tag. Wir haben gerade geschlossen.'),
+    'emergency': ('Bei lebensbedrohlichen Notfällen wählen Sie bitte sofort die eins eins zwei.', 'Im Notfall wählen Sie eins eins zwei.'),
+}
+
+
+def ansagen_kuerzen(text: str) -> str:
+    try:
+        ansagen = tomllib.loads(text).get('ansagen', {})
+    except (ValueError, AttributeError):
+        return text
+    for name, (alt, neu) in ANSAGEN_KURZ.items():
+        if ansagen.get(name) == alt:
+            text = toml_set(text, 'ansagen', name, neu)
+    return text
+
+
 def kienzlefon_toml(c: dict) -> str:
     """kienzlefon.toml: die gespeicherte Fassung (später aus den Seiten des Moduls) bzw. die Vorlage von Kienzlefon, mit den Ordnern
     des Moduls und den Angaben der Anlage. Geheimnisse (rotes Telefon) werden einmal erzeugt und bleiben."""
@@ -1170,6 +1191,8 @@ def kienzlefon_toml(c: dict) -> str:
     # Ohne „audio_beilegen“ behält Kienzlefon die Tonaufnahmen im Spool (spool/ready/<id>/audio); die Seite „Vorgänge“ spielt sie ab,
     # die Pflege löscht sie nach TON_TAGE Tagen. Mit true/false würde der Worker sie sofort löschen bzw. in ein Paket für die App legen.
     text = toml_entfernen(text, 'telepraxis', 'audio_beilegen')
+    if (c['kienzlefon'].get('einfach') or {}).get('an') is not False:
+        text = ansagen_kuerzen(text)
     if 'CHANGE_ME_RED_PHONE_SECRET' in text:
         text = toml_set(text, 'asterisk', 'rotes_telefon_passwort', secrets.token_hex(16))
     return text
@@ -1259,6 +1282,21 @@ def kienzlefon_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
                 # Einbindungen mit dem Pfad des Arbeitsordners (z. B. features-kienzlefon.conf) auf /etc/asterisk zurückführen.
                 out[name] = path.read_text(encoding='utf-8').replace(f'{staging}/', '/etc/asterisk/').replace(f'{staging.resolve()}/', '/etc/asterisk/')
     return out
+
+
+SONDER_DATEI = 'queues-kienzlefon.conf'
+
+
+def rot_anklopfen(files: dict[str, str]) -> dict[str, str]:
+    """Vorrang-Warteschlange (Taste 9, Rufgruppe ROT): klingelt auch an Telefonen, die gerade im Gespräch sind (Anklopfen; Wunsch des
+    Nutzers 19.12.2026). Nur diese Warteschlange – „Normal“ (praxis) klopft weiter nicht an. Die Datei erzeugt Kienzlefon mit ringinuse=no."""
+    text = files.get(SONDER_DATEI)
+    if text is None:
+        return files
+    neu, n = re.subn(r'(?ms)^(\[[^\]\n]+\]\n(?:(?!^\[).)*?^weight=\d+\n(?:(?!^\[).)*?^)ringinuse=no$', r'\1ringinuse=yes', text, count=1)
+    if n != 1:
+        raise Fehler('Vorrang-Warteschlange: Die Vorlage von Kienzlefon hat sich geändert (ringinuse). Bitte den Fehler melden.')
+    return {**files, SONDER_DATEI: neu}
 
 
 def pfade_ersetzen(files: dict[str, str]) -> dict[str, str]:
@@ -1493,7 +1531,7 @@ def anwenden(cfg: dict) -> dict:
     else:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
-    files = pfade_ersetzen(klingeln_anwenden(files, c))
+    files = pfade_ersetzen(rot_anklopfen(klingeln_anwenden(files, c)))
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)

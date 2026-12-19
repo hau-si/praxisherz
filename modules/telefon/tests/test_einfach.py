@@ -68,6 +68,30 @@ class Einstellungen(unittest.TestCase):
         self.assertEqual(ke.FUNKTIONEN, d['f'])
 
 
+class KurzeBegruessung(unittest.TestCase):
+    def test_nur_die_vorgabe_wird_gekuerzt(self):
+        import anlage
+        alt = {n: a for n, (a, _) in anlage.ANSAGEN_KURZ.items()}
+        beispiel = (MODUL / 'kienzlefon' / 'config' / 'kienzlefon.toml.example').read_text(encoding='utf-8')
+        import tomllib
+        vorher = tomllib.loads(beispiel)['ansagen']
+        for n in alt:                       # die alten Texte sind genau die Vorgabe von Kienzlefon
+            self.assertEqual(vorher[n], alt[n])
+        nachher = tomllib.loads(anlage.ansagen_kuerzen(beispiel))['ansagen']
+        for n, (_, neu) in anlage.ANSAGEN_KURZ.items():
+            self.assertEqual(nachher[n], neu)
+            self.assertLess(len(neu), len(alt[n]))
+        self.assertEqual({k: v for k, v in nachher.items() if k not in alt}, {k: v for k, v in vorher.items() if k not in alt})
+        eigen = anlage.toml_set(beispiel, 'ansagen', 'greeting_open', 'Eigene Begrüßung der Praxis.')
+        self.assertEqual(tomllib.loads(anlage.ansagen_kuerzen(eigen))['ansagen']['greeting_open'], 'Eigene Begrüßung der Praxis.')
+
+    def test_texte_kurz(self):
+        for name, (_, satz) in ke.TEXTE.items():
+            if name.endswith('_menue'):
+                self.assertLessEqual(len(satz), 50, name)
+                self.assertIn('{taste}', satz)
+
+
 class Zeiten(unittest.TestCase):
     e = ke.pruefen({})
 
@@ -233,7 +257,7 @@ class Ablauf(unittest.TestCase):
     def test_hinweis_vor_aufnahme(self):
         k = self.anruf('0309999999', {'greeting_open': '1'}, offen=True, telefon=True)
         self.assertLess(k.gespielt.index('hinweis'), k.gespielt.index('name'))
-        self.assertIn('legen Sie bitte auf', ke.TEXTE['hinweis'][1])
+        self.assertIn('bitte auflegen', ke.TEXTE['hinweis'][1])
         self.assertNotIn('KI', ke.TEXTE['hinweis'][1])    # die Vorgabe nennt keine KI (lokale KI, Wunsch des Nutzers 16.12.2026)
 
     def test_geschlossen_ohne_taste_mit_hinweis(self):
