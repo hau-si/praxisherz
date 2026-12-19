@@ -406,6 +406,10 @@ function test_ki_anbieter(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Keller', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'zeiten' => 'praxis', 'vorlauf' => '45', 'wol' => 'AA:BB:CC:DD:EE:01']);
     $a = req_v($env);
     check(($a['daten']['zeiten'] ?? '') === 'praxis' && $a['daten']['vorlauf'] === '45' && $a['daten']['wol'] === 'AA:BB:CC:DD:EE:01', 'KI: Praxiszeiten nicht übergeben: ' . json_encode($a));
+    check(!isset($a['daten']['denken']), 'Denkmodus ohne Haken gesetzt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Gründlich', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'denken' => '1']);
+    check((req_v($env)['daten']['denken'] ?? null) === true, 'Denkmodus nicht übergeben');
+    check(str_contains($seite, 'name="denken"'), 'Haken Denkmodus fehlt');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
     $a = req_v($env);
     check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');

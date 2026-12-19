@@ -64,6 +64,7 @@ final class Connections {
         $d = ['id' => (string)($in['id'] ?? ''), 'name' => trim((string)($in['name'] ?? '')), 'art' => (string)($in['art'] ?? ''), 'url' => trim((string)($in['url'] ?? '')),
             'modell' => trim((string)($in['modell'] ?? '')), 'modell_ton' => trim((string)($in['modell_ton'] ?? '')), 'schluessel' => trim((string)($in['schluessel'] ?? '')),
             'schluessel_entfernen' => ($in['schluessel_entfernen'] ?? false) === true, 'datenschutz' => ($in['datenschutz'] ?? false) === true];
+        if (($in['denken'] ?? false) === true) $d['denken'] = true;
         // Eigener Server nur zu den Praxiszeiten (Wunsch des Nutzers 17.12.2026); geprüft wird in ki.py.
         if (($in['zeiten'] ?? '') === 'praxis') $d += ['zeiten' => 'praxis', 'vorlauf' => trim((string)($in['vorlauf'] ?? '')), 'wol' => trim((string)($in['wol'] ?? ''))];
         $plaetze = trim((string)($in['plaetze'] ?? ''));

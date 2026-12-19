@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.385
+
+- **Eigener KI-Server ohne „Denkmodus“** (Messung des Nutzers 19.12.2026 an seinem KI-Rechner, RTX 3060 mit Ollama und Gemma 4 12B QAT: über
+  `/v1/chat/completions` 747 Wörter in 18 s, mit `reasoning_effort: none` 28 Wörter in 0,8 s): Bei Anbietern der Art „Eigener oder anderer Server“
+  schickt der KI-Dienst `reasoning_effort: "none"`. Lehnt ein Server die Angabe ab (HTTP 400), fragt er einmal ohne (wie bei der JSON-Vorgabe).
+  Externe Anbieter bekommen die Angabe nicht. Neuer Haken je Anbieter **„Denkmodus“** (Vorgabe aus, Feld `denken`): gründlicher, etwa zehnmal
+  langsamer, gedacht als zweiter Eintrag nur für Dokumente, nie fürs Telefon. Tests `test_ablage.Ki`, `tests/php/verbindungen.php`.
+  Nicht gegen andere Server als Ollama geprüft (vLLM, LM Studio, llama.cpp).
+
 ## 0.22.0-beta.384
 
 - **Durchsicht der Basis-Seiten auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026 „alle sieben bauen“), erster Teil:** Rückfrage mit ✓/✕ jetzt auch bei

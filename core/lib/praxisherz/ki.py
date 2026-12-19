@@ -174,6 +174,8 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
         except ValueError as e:
             raise Fehler(str(e)) from None
         neu.update({'zeiten': 'praxis', 'vorlauf': v, 'wol': mac})
+    if art == 'lokal' and d.get('denken') is True:
+        neu['denken'] = True        # Denkmodus an (gründlicher, etwa zehnmal langsamer), z. B. als zweiter Eintrag nur für Dokumente
     if d.get('plaetze') not in (None, ''):
         try:
             n = int(d['plaetze'])
@@ -249,7 +251,7 @@ def fuer_ansicht(ki: dict | None) -> dict:
     """Für die Seite der Basis: alles außer dem Schlüssel."""
     ki = normal(ki)
     return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
-                          'zeiten': a.get('zeiten') or '', 'vorlauf': ki_zeiten.vorlauf(a), 'wol': a.get('wol') or '',
+                          'zeiten': a.get('zeiten') or '', 'vorlauf': ki_zeiten.vorlauf(a), 'wol': a.get('wol') or '', 'denken': a.get('denken') is True,
                           'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
 
 
@@ -386,7 +388,14 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
         if job.get('json'):
             body['response_format'] = {'type': 'json_object'}
             body['temperature'] = 0
+        if a.get('art') == 'lokal' and a.get('denken') is not True:
+            # Eigener Server ohne „Denkmodus“: Gemma 4 unter Ollama dachte sonst vor jeder Antwort nach – 747 statt 28 Wörter, 18 statt 0,8 s
+            # (Messung des Nutzers 19.12.2026). Zusammenfassen und Erfassen brauchen das nicht, das Gespräch am Telefon verträgt es nicht.
+            body['reasoning_effort'] = 'none'
         code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        if code == 400 and 'reasoning_effort' in body:     # Server kennt die Angabe nicht: noch einmal ohne
+            del body['reasoning_effort']
+            code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
             del body['response_format']
             code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])

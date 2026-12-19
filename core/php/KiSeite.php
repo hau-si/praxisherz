@@ -120,6 +120,8 @@ final class KiSeite {
             . '<label class="check"><input type="radio" name="zeiten" value="praxis"' . ($praxis ? ' checked' : '') . '> Nur zu den Praxiszeiten (Praxis → Öffnungszeiten)</label>'
             . V::input('vorlauf', 'Arbeit beginnt so viele Minuten vor Praxisbeginn (0 bis 240)', 'number', (string)(int)($a['vorlauf'] ?? 30), 'min="0" max="240"')
             . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"')
+            . '<label class="check"><input type="checkbox" name="denken" value="1"' . (($a['denken'] ?? false) === true ? ' checked' : '') . '> '
+            . 'Denkmodus: gründlicher, aber etwa zehnmal langsamer – nur für Dokumente sinnvoll, nie fürs Telefon</label>'
             . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
             . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein (im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
             . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';

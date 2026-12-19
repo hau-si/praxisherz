@@ -882,6 +882,32 @@ class Ki(Verbindungen):
     def ergebnis(self, name, ordner=None):
         return json.loads((ordner or self.aus).joinpath(f'{name}.ergebnis').read_text())
 
+    def test_ohne_denkmodus_und_rueckfall(self):
+        """Kennt ein eigener Server „reasoning_effort“ nicht (HTTP 400), fragt der Dienst noch einmal ohne; externe Anbieter bekommen die Angabe nie."""
+        koerper = []
+
+        def http(url, kopf, roh, zeit):
+            d = json.loads(roh)
+            koerper.append(d)
+            if 'reasoning_effort' in d:
+                return 400, json.dumps({'error': {'message': 'unknown field reasoning_effort'}}).encode()
+            return 200, json.dumps({'choices': [{'message': {'content': 'Kurz.'}}]}).encode()
+        self.auftrag('20261219-1800-a', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x', 'json': True})
+        self.assertEqual(self.ki.abarbeiten(5, http=http), 1)
+        self.assertEqual(self.ergebnis('20261219-1800-a')['text'], 'Kurz.')
+        self.assertEqual([('reasoning_effort' in d, 'response_format' in d) for d in koerper], [(True, True), (False, True)])
+        a = {'id': 'a1', 'art': 'ionos', 'modell': 'm', 'schluessel': 'x', 'bestaetigt': {'wer': 'x'}}
+        koerper.clear()
+        self.ki.fragen(a, {'art': 'text', 'anweisung': 'x', 'text': 'x'}, http=http)
+        self.assertNotIn('reasoning_effort', koerper[0])
+        # Denkmodus ausdrücklich an (zweiter Eintrag, etwa nur für Dokumente): keine Angabe, das Modell denkt wie es will
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'name': 'KI-Server gründlich', 'denken': True}})
+        g = next(x for x in st['ki']['anbieter'] if x['name'] == 'KI-Server gründlich')
+        self.assertIs(g['denken'], True)
+        koerper.clear()
+        self.ki.fragen({**g, 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1'}, {'art': 'text', 'anweisung': 'x', 'text': 'x'}, http=http)
+        self.assertNotIn('reasoning_effort', koerper[0])
+
     def test_nur_praxiszeiten(self):
         """Eigener Server nur zu den Praxiszeiten: außerhalb antwortet der Dienst mit „beschäftigt“ (Module versuchen es später), ohne den Server zu fragen."""
         zeiten = {'format': 1, 'stand': 'ab' * 16, 'woche': {'sprech': {t: ['08:00-12:00'] for t in ('mo', 'di', 'mi', 'do', 'fr')}}, 'ereignisse': []}
@@ -969,6 +995,7 @@ class Ki(Verbindungen):
         self.assertEqual(url, 'http://192.0.2.20:11434/v1/chat/completions')
         self.assertNotIn('Authorization', kopf)
         self.assertEqual(json.loads(koerper)['model'], 'llama3.1:8b')
+        self.assertEqual(json.loads(koerper)['reasoning_effort'], 'none')            # eigener Server ohne Denkmodus (19.12.2026)
         self.assertIn(b'whisper-large', self.anfragen[1][2])
         self.assertIn(b'RIFF erfundene Aufnahme', self.anfragen[1][2])
         stand = (self.t / 'state-ki' / 'stand.json').read_text()
