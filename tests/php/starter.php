@@ -85,6 +85,9 @@ function test_seite_und_paket(): void {
     check(preg_match('/"server_ips": \[\s*"192\.0\.2\.5"\s*\]/', $zip->body) === 1, 'Paket nennt die IP-Adresse des Servers (falls der PC den Namen nicht kennt)');
     check(!str_contains(json_encode($st->files('linux', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [], ['x', '::1'])['client.json']), 'server_ips'), 'nur gültige IPv4-Adressen');
     check($b->get('/verwaltung/arbeitsplaetze/amiga.zip')->status === 404, 'unbekanntes System');
+    // Adresse beim Laden des Pakets: für die hosts-Datei des PCs (nur gültige IPv4, nie die eigene Schleife)
+    $hier = fn(string $ip) => json_decode($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [], [], $ip)['client.json']['data'], true);
+    check(($hier('192.0.2.7')['hosts_ip'] ?? '') === '192.0.2.7' && !isset($hier('127.0.0.1')['hosts_ip']) && !isset($hier('x')['hosts_ip']) && !isset($hier('')['hosts_ip']), 'hosts_ip im Paket');
     $mitDrucker = $st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [['name' => 'vKasse', 'url' => 'http://praxisherz.example.org:631/printers/vKasse', 'papier' => 'A4']]);
     check(($mitDrucker['drucker.txt']['data'] ?? '') === "vKasse|http://praxisherz.example.org:631/printers/vKasse|A4\n" && isset($mitDrucker['install-drucker.ps1']), 'Paket ohne Druckerliste');
     check(!isset($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org')['drucker.txt']), 'drucker.txt ohne Drucker');

@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.393 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.394 (Agent 2.12.4), Dokumente (`dokumente`) 0.1.0-beta.42, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.80, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.144, Terminzettel 1.3.0-beta.47, Signatur 0.1.0-beta.97, Telefon 0.1.0-beta.141, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.47, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Einführung: Liste „Ihr Start“, Tour, Servername am PC (Basis beta.394; Wunsch des Nutzers 19.12.2026, Wahl: Entwurf C mit der Tour aus A)
+
+- **Liste „Ihr Start mit Praxisherz“** = `Web::ersteSchritte` (`section#erste-schritte`, ganz oben auf der Startseite; die Karte `#assistent-start` gibt es nicht mehr): `startPunkteAdmin()` (Zustand aus `assistentStand()`, T2med aus `con()->status()`, je Punkt `stufe` noetig|empfohlen, `wozu|brauchen|so`) + `ersteSchrittePunkte()`; `details.es-wozu`, die erste offene Zeile aufgeklappt. **Neue nötige Einrichtung der Basis ⇒ dort mit Erklärung eintragen.**
+- **Tour** = `Web::tourSchritte($admin)` (ziel = CSS-Auswahl, '' = mittig) → `tourDaten()` (`script#ph-tour`, `data-auto` solange `tour.gesehen.<uid>` fehlt oder `?tour=1`) → letzter Block in `core.js` (`.tour-decke|.tour-rahmen|.tour-blase`; Schritte ohne sichtbares Ziel entfallen), `POST /tour/gesehen` (204). **Ändert sich die Seitenleiste (Auswahlen `details[data-menu=…]`, `#menu-suche`, `a.side-person`, `a.wechsel`), die Tour mitziehen.**
+- **Servername:** `Starter::files(…, $ips, $hier)` → `hosts_ip` (Adresse beim Laden des Pakets, `SERVER_ADDR`); `install-windows.ps1` `ServernameSichern` und `install-macos.command` tragen den Namen vor `--anmelden` in die hosts-Datei ein (Marke „# Praxisherz“), Deinstallation entfernt die Zeile. **Nicht unter Windows/Mac ausgeführt**, nicht auf der VM.
 
 ### Eingaben bleiben nach einer Fehlermeldung (Basis beta.393; Meldung des Nutzers 19.12.2026 „viele Masken löschen alle Eingaben, z. B. Verbindungen“)
 

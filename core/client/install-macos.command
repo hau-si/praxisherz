@@ -92,6 +92,31 @@ else
   echo 'Zertifikat nicht eingetragen (abgelehnt). Bitte das Skript erneut ausführen und die Rückfrage von macOS bestätigen.'
 fi
 
+# Servername: Kennt dieser Mac den Namen des Servers nicht (kein Eintrag im Router/DNS), trägt das Skript ihn in /etc/hosts ein –
+# mit der Adresse, unter der der Server antwortet (aus dem Zertifikat bzw. die Adresse, über die das Paket geladen wurde).
+einzeilig=$(tr -d '\n' < client.json)
+servername=$(printf '%s' "$einzeilig" | sed -nE 's#.*"server_url"[[:space:]]*:[[:space:]]*"https://([^"/:]+).*#\1#p')
+if [ -n "$servername" ] && ! printf '%s' "$servername" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+  if [ -n "$(dscacheutil -q host -a name "$servername" 2>/dev/null)" ]; then
+    printf '%-13s %s\n' unverändert "Servername $servername (dieser Mac kennt ihn)"
+  else
+    eingetragen=nein
+    for ip in $(printf '%s' "$einzeilig" | grep -Eo '"(server_ips|hosts_ip)"[^]}]*' | grep -Eo '[0-9]+(\.[0-9]+){3}' || true); do
+      if nc -z -G 3 "$ip" 443 2>/dev/null; then
+        printf '\n%s\t%s\t# Praxisherz\n' "$ip" "$servername" | sudo tee -a /etc/hosts >/dev/null
+        sudo dscacheutil -flushcache 2>/dev/null || true
+        printf '%-13s %s\n' neu "Servername $servername in /etc/hosts ($ip)"
+        eingetragen=ja; break
+      fi
+    done
+    if [ "$eingetragen" = nein ]; then
+      echo "Dieser Mac kennt den Servernamen $servername nicht, und unter keiner bekannten Adresse antwortet der Server."
+      echo 'Bitte Praxisherz an diesem Mac im Browser über die IP-Adresse des Servers öffnen, das Paket dort neu laden und erneut ausführen – oder den Namen im Router eintragen.'
+      exit 1
+    fi
+  fi
+fi
+
 # Beim Server anmelden (eigener Zugang dieses Macs, liegt nur für root lesbar im Datenordner).
 if sudo test -f "$daten/agent.json"; then
   printf '%-13s %s\n' unverändert 'Anmeldung beim Server'

@@ -31,6 +31,8 @@ sudo rm -f /Library/LaunchDaemons/de.praxisherz.agent.plist /Library/LaunchAgent
 printf '%-13s %s\n' entfernt 'Hintergrunddienst und Symbol in der Menüleiste'
 '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister' -u /Applications/Praxisherz-Starter.app 2>/dev/null
 sudo rm -rf /Applications/Praxisherz-Starter.app
+# Eigener Eintrag des Servernamens (Marke „# Praxisherz“, vom Einrichten) wieder aus /etc/hosts.
+sudo sed -i '' '/# Praxisherz$/d' /etc/hosts 2>/dev/null || true
 printf '%-13s %s\n' entfernt 'Hilfs-App für die Aufrufe aus T2med'
 
 read -r -p 'Soll auch das Zertifikat von Praxisherz entfernt werden? (j/n) ' antwort

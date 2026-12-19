@@ -1,5 +1,25 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.394
+
+- **Einführung nach der Neuinstallation (Wunsch des Nutzers 19.12.2026; Wahl: Entwurf C mit der Tour aus A):** Die Startseite beginnt mit der Liste
+  „Ihr Start mit Praxisherz“ (`Web::ersteSchritte`, ersetzt die Karten „Neu hier?“ und „Erste Schritte“). Admins sehen dort die nötigen
+  Einrichtungen (`startPunkteAdmin`: Praxisname, Module, erster Praxis-PC, T2med – nur mit Modulen, die aus T2med starten –, Datensicherung; Konten
+  als „empfohlen“), jede offene Zeile mit „Wozu?“ (Wozu, Sie brauchen, So geht es) und „Einrichten“; darunter für alle die eigenen Schritte
+  (Name, E-Mail-Adresse, Arbeitsplatz). Erledigt wird nach dem tatsächlichen Zustand, „Ausblenden“ bleibt je Person.
+- **Einführungstour:** Beim ersten Öffnen der Startseite bietet eine Sprechblase die Tour an (`tourSchritte`, `tourDaten`, `core.js`): Anwendungen,
+  Praxis, Einrichtung (nur Admins), Suche, Mein Konto, Benutzer wechseln, „Ihr Start“ – der jeweilige Teil ist markiert. Tasten ←/→/Esc.
+  Jedes Ende merkt `tour.gesehen.<uid>` (`POST /tour/gesehen`); erneut über „Kurze Tour“ in der Liste, die Suche („Tour“) oder `/?tour=1`.
+  Am Handy entfallen die Schritte der Seitenleiste.
+- **Servername am PC (Meldung des Nutzers 19.12.2026: ohne bekannten Namen scheiterte die Einrichtung des Agents):** Das Paket enthält jetzt die
+  Adresse, über die es geladen wurde (`hosts_ip` in `client.json`). `install-windows.ps1` (`ServernameSichern`) und `install-macos.command` prüfen
+  vor der Anmeldung des Agents, ob der PC den Servernamen kennt; wenn nicht, tragen sie ihn mit einer Adresse, unter der der Server auf Port 443
+  antwortet, in die hosts-Datei ein (Zeile mit der Marke „# Praxisherz“; ein eigener Eintrag mit toter Adresse wird ersetzt). Antwortet keine
+  Adresse, bricht die Einrichtung mit einer klaren Meldung ab. Das Entfernen nimmt die Zeile wieder heraus. Seite Arbeitsplätze und Assistent
+  erklären den Weg (am neuen PC über die IP-Adresse öffnen, Paket dort laden). Linux-Paket unverändert.
+- Tests `tests/php/startseite.php`, `module.php`, `starter.php`, `routen_rollen.php`, `tests/core/test_windows_skripte.py`; Liste und Tour in Chromium
+  (PC und 390 px) angesehen. **Nicht unter Windows oder auf einem Mac ausgeführt, nicht auf der VM.**
+
 ## 0.22.0-beta.393
 
 - **Eingaben bleiben nach einer Fehlermeldung stehen** (Meldung des Nutzers 19.12.2026: viele Masken der Einstellungen waren nach einer Fehlermeldung

@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.394",
+    "punkte": [
+      {
+        "titel": "Einführungstour und „Ihr Start“",
+        "text": "Die Startseite zeigt neuen Personen eine kurze Tour durch Praxisherz. Darunter steht die Liste „Ihr Start“: Sie nennt, was noch einzurichten ist, und erklärt unter „Wozu?“ jeden Punkt. Die Tour starten Sie jederzeit neu, indem Sie in der Suche „Tour“ eintippen.",
+        "link": "/?tour=1",
+        "modul": ""
+      },
+      {
+        "titel": "Neuer PC: Servername wird von selbst eingetragen",
+        "text": "Kennt ein neuer PC den Namen des Servers noch nicht, trägt das Einrichtungspaket ihn jetzt selbst ein. Öffnen Sie Praxisherz an dem PC dafür über die IP-Adresse des Servers und laden Sie das Paket dort.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.393",
     "punkte": [
       {

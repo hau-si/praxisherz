@@ -36,6 +36,13 @@ if (Test-Path $cfgDatei) {
         }
     } catch { Say 'Hinweis' 'Einstellungen nicht lesbar, virtuelle Drucker werden nicht gesucht.' }
 }
+# Eigener Eintrag des Servernamens in der hosts-Datei (Marke „# Praxisherz“, vom Einrichten): wieder entfernen.
+try {
+    $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+    $zeilen = @([IO.File]::ReadAllLines($hosts, [Text.Encoding]::Default))
+    $bleibt = @($zeilen | Where-Object { $_ -notmatch '^\s*\d+\.\d+\.\d+\.\d+\s+\S+\s+# Praxisherz\s*$' })
+    if ($bleibt.Count -ne $zeilen.Count) { [IO.File]::WriteAllLines($hosts, [string[]]$bleibt, [Text.Encoding]::Default); Say 'entfernt' 'Servername aus der hosts-Datei von Windows' }
+} catch { Say 'Hinweis' 'Die hosts-Datei von Windows ließ sich nicht ändern.' }
 $druckerWeg = $false
 if ($drucker.Count) {
     Write-Host 'Diese virtuellen Drucker von Praxisherz sind eingerichtet:'

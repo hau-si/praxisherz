@@ -1946,3 +1946,90 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     feld.value = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
   });
 })();
+
+// Einführungstour (Wahl des Nutzers 19.12.2026: Entwurf A): Sprechblasen auf der echten Oberfläche. Schritte kommen von der Startseite
+// (#ph-tour, JSON: ziel = CSS-Auswahl oder '', titel, text). Schritte, deren Ziel fehlt oder unsichtbar ist (Handy, fehlende Rechte),
+// entfallen. Von selbst startet sie nur mit data-auto (noch nie gesehen oder ?tour=1); jedes Ende merkt „gesehen“.
+(function () {
+  var daten = document.getElementById('ph-tour');
+  if (!daten) return;
+  var alle;
+  try { alle = JSON.parse(daten.textContent); } catch (e) { return; }
+  if (!Array.isArray(alle) || !alle.length) return;
+  var form = document.getElementById('ph-tour-form');
+  var decke = null, rahmen = null, blase = null, schritte = [], nr = 0;
+  var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text) e.textContent = text; return e; };
+  var ziel = function (s) { var z = s.ziel ? document.querySelector(s.ziel) : null; return z && z.getClientRects().length ? z : null; };
+  var merken = function () {
+    if (form) fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form)) }).catch(function () {});
+  };
+  var legen = function () {
+    if (!blase) return;
+    var z = ziel(schritte[nr]);
+    var bw = blase.offsetWidth, bh = blase.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var klemme = function (wert, min, max) { return Math.max(min, Math.min(wert, Math.max(min, max))); };
+    if (!z) {
+      rahmen.hidden = true; decke.classList.add('dunkel');
+      blase.style.left = Math.round((vw - bw) / 2) + 'px'; blase.style.top = Math.round(Math.max(16, (vh - bh) / 2)) + 'px';
+      return;
+    }
+    var r = z.getBoundingClientRect();
+    rahmen.hidden = false; decke.classList.remove('dunkel');
+    rahmen.style.left = (r.left - 6) + 'px'; rahmen.style.top = (r.top - 6) + 'px'; rahmen.style.width = (r.width + 12) + 'px'; rahmen.style.height = (r.height + 12) + 'px';
+    var links, oben;
+    if (r.right + 24 + bw <= vw) { links = r.right + 24; oben = klemme(r.top, 16, vh - bh - 16); }
+    else if (r.left - 24 - bw >= 0) { links = r.left - 24 - bw; oben = klemme(r.top, 16, vh - bh - 16); }
+    else {
+      // Weder rechts noch links Platz (Handy): darunter, sonst darüber; passt beides nicht (Ziel höher als der Bildschirm), unten am Rand.
+      links = klemme(r.left, 16, vw - bw - 16);
+      oben = r.bottom + 18 + bh <= vh ? r.bottom + 18 : (r.top - 18 - bh >= 16 ? r.top - 18 - bh : Math.max(16, vh - bh - 84));
+    }
+    blase.style.left = Math.round(links) + 'px'; blase.style.top = Math.round(oben) + 'px';
+  };
+  var ende = function () {
+    [decke, rahmen, blase].forEach(function (e) { if (e) e.remove(); });
+    decke = rahmen = blase = null;
+    document.removeEventListener('keydown', taste, true);
+    window.removeEventListener('resize', legen); window.removeEventListener('scroll', legen, true);
+    merken();
+  };
+  var zeigen = function (n) {
+    nr = n;
+    var s = schritte[nr], z = ziel(s);
+    if (z && z.scrollIntoView) z.scrollIntoView({ block: z.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center' });
+    blase.textContent = '';
+    blase.appendChild(el('span', 'tag', nr === 0 ? 'Einführung' : 'Schritt ' + nr + ' von ' + (schritte.length - 1)));
+    var h = el('h2', '', s.titel); h.id = 'tour-titel'; blase.appendChild(h);
+    blase.appendChild(el('p', '', s.text));
+    var fuss = el('div', 'tour-fuss'), punkte = el('div', 'tour-punkte');
+    schritte.forEach(function (_, i) { if (i > 0) punkte.appendChild(el('i', i <= nr ? 'an' : '')); });
+    fuss.appendChild(punkte);
+    if (nr > 0) { var zurueck = el('button', 'secondary', 'Zurück'); zurueck.type = 'button'; zurueck.addEventListener('click', function () { zeigen(nr - 1); }); fuss.appendChild(zurueck); }
+    var letzter = nr === schritte.length - 1;
+    var weiter = el('button', 'primary', nr === 0 ? 'Tour starten' : letzter ? 'Fertig' : 'Weiter'); weiter.type = 'button';
+    weiter.addEventListener('click', function () { if (letzter) ende(); else zeigen(nr + 1); });
+    fuss.appendChild(weiter); blase.appendChild(fuss);
+    if (!letzter) { var aus = el('button', 'link', nr === 0 ? 'Jetzt nicht – später über die Suche („Tour“) starten' : 'Tour beenden'); aus.type = 'button'; aus.addEventListener('click', ende); blase.appendChild(aus); }
+    legen();
+    weiter.focus();
+  };
+  var taste = function (e) {
+    if (!blase) return;
+    if (e.key === 'Escape') { e.preventDefault(); ende(); }
+    else if (e.key === 'ArrowRight' && nr < schritte.length - 1) { e.preventDefault(); zeigen(nr + 1); }
+    else if (e.key === 'ArrowLeft' && nr > 0) { e.preventDefault(); zeigen(nr - 1); }
+  };
+  var start = function () {
+    if (blase) return;
+    schritte = alle.filter(function (s) { return !s.ziel || ziel(s); });
+    if (schritte.length < 2) return;
+    decke = el('div', 'tour-decke'); rahmen = el('div', 'tour-rahmen'); blase = el('div', 'tour-blase');
+    blase.setAttribute('role', 'dialog'); blase.setAttribute('aria-modal', 'true'); blase.setAttribute('aria-labelledby', 'tour-titel');
+    document.body.appendChild(decke); document.body.appendChild(rahmen); document.body.appendChild(blase);
+    document.addEventListener('keydown', taste, true);
+    window.addEventListener('resize', legen); window.addEventListener('scroll', legen, true);
+    zeigen(0);
+  };
+  document.querySelectorAll('[data-tour-start]').forEach(function (k) { k.hidden = false; k.addEventListener('click', start); });
+  if (daten.getAttribute('data-auto') === '1') start();
+})();

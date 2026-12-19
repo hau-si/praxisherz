@@ -147,7 +147,11 @@ function test_einrichtungsassistent(): void {
         ['id' => 'qm', 'name' => 'QM <b>', 'version' => '1.0.0', 'description' => 'Handbuch', 'path' => '/qm', 'source' => 'mitgeliefert', 'signed' => null]]]);
     $b = module_browser($env, $store);
     $start = $b->get('/')->body;
-    check(str_contains($start, '<section class="card" id="assistent-start">') && str_contains($start, 'href="/verwaltung/assistent"'), 'Startseite bietet den Assistenten an');
+    // Liste „Ihr Start“ (19.12.2026): Einrichtungspunkte mit Erklärung, die erste offene Zeile aufgeklappt, Tour mit dem Schritt „Einrichtung“
+    check(str_contains($start, '<section class="card" id="erste-schritte">') && str_contains($start, 'href="/hilfe/arbeitsplatz?einrichten=1"') && str_contains($start, '<span class="tag err">nötig</span>')
+        && substr_count($start, '<details class="es-wozu" open>') === 1 && str_contains($start, '<dt>Sie brauchen</dt>') && str_contains($start, 'Datensicherung einrichten')
+        && str_contains($start, 'Konten für das Team anlegen</strong> <span class="tag warn">empfohlen</span>'), 'Startseite: Liste „Ihr Start“ mit Erklärungen');
+    check(str_contains($start, 'id="ph-tour" data-auto="1"') && str_contains($start, 'data-menu=\\"einrichtung\\"]'), 'Tour für Admins mit dem Schritt „Einrichtung“');
     $s = $b->get('/verwaltung/assistent?schritt=1')->body;
     check(str_contains($s, '<ol class="as-schritte">') && substr_count($s, '<li class="') === 5 && str_contains($s, 'aria-current="step"><b>') && str_contains($s, 'Schritt 1 von 5') && str_contains($s, 'name="aktion" value="praxis"'), 'Schritt 1 mit Leiste');
     check($b->post('/verwaltung/assistent', ['aktion' => 'praxis', 'praxis' => ' '])->status === 422, 'leerer Praxisname abgelehnt');
@@ -179,7 +183,7 @@ function test_einrichtungsassistent(): void {
     // Abschluss: merkt sich „durchlaufen“, Startseite bietet den Assistenten nicht mehr an
     $ende = $b->get('/verwaltung/assistent?schritt=6')->body;
     check(str_contains($ende, 'Fast geschafft') && str_contains($ende, 'Noch offen: ') && str_contains($ende, 'href="/verwaltung/einrichtung"') && $env->db->setting('assistent.fertig') === '1', 'Abschlussseite nennt Offenes');
-    check(!str_contains($b->get('/')->body, 'id="assistent-start"'), 'nach dem Durchlauf kein Hinweis mehr auf der Startseite');
+    check(str_contains($b->get('/')->body, 'Datensicherung einrichten'), 'Offenes bleibt auch nach dem Durchlauf in der Liste „Ihr Start“');
     [$bert] = $env->user('bert');
     $c = new Browser($env);
     $c->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);

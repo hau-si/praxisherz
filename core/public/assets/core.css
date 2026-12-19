@@ -1203,3 +1203,28 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .ki-rechner-zeiten small { display: block; color: var(--grau-9); }
 .ki-rechner .actions { margin: 0 0 10px; }
 pre.ki-befehl { white-space: pre-wrap; word-break: break-all; background: var(--grau-2); border-radius: 6px; padding: 8px 10px; font-size: 13px; }
+
+/* Liste „Ihr Start mit Praxisherz“ (Entwurf C, 19.12.2026): jede offene Zeile erklärt sich unter „Wozu?“ */
+.es-knoepfe { display: flex; align-items: center; gap: 8px; }
+#erste-schritte .progress { margin: 10px 0 2px; }
+ul.es-liste li { align-items: flex-start; }
+ul.es-liste .es-box { margin-top: 1px; }
+details.es-wozu { margin-top: 4px; }
+details.es-wozu > summary { cursor: pointer; color: var(--muted); font-size: 13px; width: fit-content; }
+details.es-wozu dl { display: grid; grid-template-columns: 110px 1fr; gap: 4px 14px; margin: 8px 0 2px; padding: 12px 14px; background: var(--gruen-1); border: 1px solid var(--gruen-4); border-radius: 12px; }
+details.es-wozu dt { color: var(--muted); font-weight: 600; }
+details.es-wozu dd { margin: 0; }
+@media (max-width: 760px) { details.es-wozu dl { grid-template-columns: 1fr; } ul.es-liste li > span:nth-child(2) { flex-basis: calc(100% - 40px); } ul.es-liste li > a.button { margin-left: 34px; } }
+
+/* Einführungstour (Entwurf A): Sprechblase neben dem markierten Teil der Oberfläche; core.js setzt die Lage */
+.tour-decke { position: fixed; inset: 0; z-index: 70; }
+.tour-decke.dunkel { background: rgba(29, 43, 39, .45); }
+.tour-rahmen { position: fixed; z-index: 71; border-radius: 12px; box-shadow: 0 0 0 4px var(--gelb-4), 0 0 0 9999px rgba(29, 43, 39, .45); pointer-events: none; }
+.tour-blase { position: fixed; z-index: 72; width: min(430px, calc(100vw - 32px)); background: var(--weiss); border-radius: 16px; padding: 18px 20px; box-shadow: 0 12px 40px rgba(29, 43, 39, .3); }
+.tour-blase h2 { margin: 8px 0 6px; font-size: 18px; }
+.tour-blase p { margin: 0 0 10px; }
+.tour-fuss { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.tour-punkte { display: flex; gap: 6px; flex: 1; }
+.tour-punkte i { width: 8px; height: 8px; border-radius: 999px; background: var(--grau-6); }
+.tour-punkte i.an { background: var(--teal); }
+.tour-blase button.link { color: var(--muted); font-size: 13px; margin-top: 10px; padding: 0; }

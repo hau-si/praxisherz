@@ -31,6 +31,19 @@ class FruehereFassung(unittest.TestCase):
     def test_deinstallation(self):
         self.pruefen('deinstallieren.ps1')
 
+    def test_servername_in_hosts(self):
+        """Kennt der PC den Servernamen nicht, trägt das Einrichten ihn in die hosts-Datei ein – vor der Anmeldung des Agents
+        (Meldung des Nutzers 19.12.2026: ohne bekannten Namen scheiterte die Einrichtung); das Entfernen nimmt die Zeile wieder heraus."""
+        s = (CLIENT / 'install-windows.ps1').read_text(encoding='utf-8-sig')
+        self.assertEqual(len(re.findall(r'^ServernameSichern\s*$', s, re.M)), 1)
+        self.assertLess(s.index('\nServernameSichern\n'), s.index('--anmelden'))
+        for teil in ("drivers\\etc\\hosts", '# Praxisherz', '$cfg.hosts_ip', '$cfg.server_ips', 'flushdns'):
+            self.assertIn(teil, s)
+        weg = (CLIENT / 'deinstallieren.ps1').read_text(encoding='utf-8-sig')
+        self.assertIn('# Praxisherz', weg)
+        mac = (CLIENT / 'install-macos.command').read_text(encoding='utf-8')
+        self.assertLess(mac.index('/etc/hosts'), mac.index('--anmelden'))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -275,6 +275,7 @@ final class Web {
             'POST /neu/gelesen' => fn() => $this->neuGelesen(),
             'POST /konto/hinweise' => fn() => $this->saveTon($r),
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
+            'POST /tour/gesehen' => fn() => $this->tourGesehen(),
             'GET /gesperrt' => fn() => $this->gesperrtSeite(),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
@@ -754,8 +755,11 @@ final class Web {
             . '<details class="how"><summary>Firefox (eigener Zertifikatsspeicher)</summary><ol class="steps"><li>Einstellungen → Datenschutz &amp; Sicherheit → Zertifikate → Zertifikate anzeigen → '
             . 'Zertifizierungsstellen → Importieren → „Dieser CA vertrauen, um Websites zu identifizieren“.</li></ol></details></details>';
         $namen = ''
-            . '<h2 id="name">2. Den Namen von Praxisherz bekannt machen (immer nötig)</h2>'
-            . '<p>Praxisherz heißt <strong>' . V::h($name) . '</strong> und hat die Adresse <strong>' . V::h($ip) . '</strong>. Damit der Name funktioniert, gibt es zwei Wege:</p>'
+            . '<h2 id="name">2. Den Namen von Praxisherz bekannt machen</h2>'
+            . '<p>Praxisherz heißt <strong>' . V::h($name) . '</strong> und hat die Adresse <strong>' . V::h($ip) . '</strong>. Jeder PC muss diesen Namen kennen, sonst findet er den Server nicht.</p>'
+            . '<p class="notice">Das Paket für Windows und Mac erledigt das selbst: Kennt der PC den Namen nicht, trägt es ihn bei der Einrichtung in die Datei hosts ein. '
+            . 'Öffnen Sie Praxisherz dafür an dem neuen PC zuerst über die Adresse <strong>https://' . V::h($ip) . '</strong> und laden Sie das Paket dort. '
+            . 'Der Eintrag im Router bleibt der bessere Weg – er gilt auch für Handys, Tablets und Geräte ohne Paket.</p>'
             . '<details class="how" open><summary>Einmal im Router (empfohlen, gilt für alle PCs)</summary>' . $routerText . '</details>'
             . '<details class="how"><summary>Oder auf jedem PC in der Datei hosts</summary><ol class="steps">'
             . '<li>Windows: Startmenü → „Editor“ mit der rechten Maustaste → <strong>Als Administrator ausführen</strong>.</li>'
@@ -783,7 +787,7 @@ final class Web {
             $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
             $body = ($this->starter !== null ? $this->arbeitsplatzListe() : '')
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
-                . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (immer nötig)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
+                . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . str_replace('class="lead"', 'class="muted"', $lead);
@@ -1849,7 +1853,8 @@ final class Web {
         // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
         if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
             . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
-        $body = $this->neuKarte() . $this->ersteSchritte() . $this->kalenderKarte($uid) . $body;
+        $ihrStart = $this->ersteSchritte();   // steht ganz oben, auch über Einrichtung und Server-Zustand der Admins
+        $body = $this->neuKarte() . $this->kalenderKarte($uid) . $body . $this->tourDaten();
         if ((int)$this->session['user_admin'] === 1) {
             $server = '';
             try {
@@ -1865,14 +1870,12 @@ final class Web {
                     . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.'
                     . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
             } catch (\Throwable) { /* ohne Überblick keine Karte */ }
+            // Der frühere Kasten „Neu hier? Einrichtung in fünf Schritten“ ist in der Liste „Ihr Start“ aufgegangen (ersteSchritte).
             $assistent = '';
-            if ($this->db->setting('assistent.fertig') !== '1' && in_array(false, $this->assistentStand(), true)) {
-                $assistent = '<section class="card" id="assistent-start"><div class="neu-kopf"><div><h2>Neu hier? Einrichtung in fünf Schritten</h2><p class="muted">Praxisname, erstes Konto, Module, erster PC und Datensicherung – je Bildschirm eine Frage.</p></div>'
-                    . '<a class="button primary" href="/verwaltung/assistent">Assistent starten</a></div></section>';
-            }
             // Entwurf A (28.11.2026): Einrichtung und Server-Zustand oben nebeneinander, Module darunter.
             $body = $assistent . ($setup !== '' || $server !== '' ? '<div class="start-oben">' . $setup . $server . '</div>' : '') . $body;
         }
+        $body = $ihrStart . $body;
         $vorname = preg_split('/\s+/u', trim((string)($this->session['display'] ?: $this->session['login'])))[0] ?? '';
         $response = Response::html(V::page($vorname !== '' ? 'Guten Tag, ' . $vorname : 'Start', $body, $this->nav(), $this->config->practice, '', ['breit' => true]));
         // Wird gerade ein Guthaben abgefragt, nach kurzer Zeit neu laden, damit der neue Wert erscheint.
@@ -1946,19 +1949,97 @@ final class Web {
         return $p;
     }
 
+    /**
+     * Punkte der Einrichtung für Admins in der Liste „Ihr Start“ (Wahl des Nutzers 19.12.2026: Entwurf C): je Punkt, wozu er nötig ist,
+     * was man dafür braucht und wie es geht. Erledigt nach dem tatsächlichen Zustand (wie der Assistent), nie nach Klicks.
+     * @return list<array<string,mixed>>
+     */
+    private function startPunkteAdmin(): array {
+        $st = $this->assistentStand();
+        $t2med = false;
+        try { $t2med = ($this->con()->status()['t2med'] ?? null) !== null; } catch (\Throwable) { /* ohne Verbindungen offen */ }
+        $braucht = false;
+        try { $braucht = (bool)$this->modules->starters(); } catch (\Throwable) { /* ohne Module kein Punkt */ }
+        $p = [
+            ['titel' => 'Praxisname eintragen', 'text' => 'Steht oben links, auf Belegen und Terminzetteln.', 'link' => '/verwaltung/assistent?schritt=1', 'fertig' => $st[1], 'stufe' => 'noetig',
+                'wozu' => 'Am Namen erkennen alle, dass sie auf dem richtigen Server sind; Belege und Ausdrucke tragen ihn.', 'brauchen' => 'Nichts weiter · 1 Minute', 'so' => 'Namen eintragen, speichern.'],
+            ['titel' => 'Module wählen', 'text' => 'Kasse, Telefon, Dokumente und weitere – nur was Sie nutzen.', 'link' => '/verwaltung/assistent?schritt=3', 'fertig' => $st[3], 'stufe' => 'noetig',
+                'wozu' => 'Die Basis allein kann wenig: Jede Aufgabe (kassieren, telefonieren, Post bearbeiten) ist ein Modul. Sie können später jederzeit weitere hinzufügen.', 'brauchen' => 'Internet am Server · je Modul etwa 1 Minute', 'so' => 'Module anhaken, „Gewählte installieren“.'],
+            ['titel' => 'Den ersten Praxis-PC verbinden', 'text' => 'Ein kleines Programm richtet den PC in einem Durchgang ein.', 'link' => '/hilfe/arbeitsplatz?einrichten=1', 'fertig' => $st[4], 'stufe' => 'noetig',
+                'wozu' => 'Der Praxisherz-Agent macht den Servernamen am PC bekannt, hinterlegt das Zertifikat (sonst warnt der Browser), richtet die Drucker ein und sorgt dafür, dass ein Klick in T2med die richtige Seite öffnet.',
+                'brauchen' => 'Adminrechte am PC · etwa 3 Minuten je PC', 'so' => 'Am neuen PC Praxisherz über die IP-Adresse des Servers öffnen, das Paket laden, doppelt anklicken und die Rückfrage von Windows bestätigen. Den Servernamen trägt das Paket selbst ein.'],
+        ];
+        if ($braucht) $p[] = ['titel' => 'T2med verbinden', 'text' => 'Damit Patient und Akte aus T2med ankommen.', 'link' => '/verwaltung/t2med', 'fertig' => $t2med, 'stufe' => 'noetig',
+            'wozu' => 'Ohne Verbindung kennt Praxisherz keinen Patienten aus T2med und kann nichts in die Akte schreiben (Zahlung, unterschriebenes Dokument, Befund).',
+            'brauchen' => 'Adresse des T2med-Servers und den API-Schlüssel Ihrer Praxis · etwa 10 Minuten', 'so' => 'Adresse und Schlüssel eintragen, Zertifikat übernehmen, danach in T2med den Aufruf „Praxisherz“ anlegen (steht auf der Seite).'];
+        $p[] = ['titel' => 'Datensicherung einrichten', 'text' => 'Sichert jede Nacht von selbst.', 'link' => '/verwaltung/sicherung', 'fertig' => $st[5], 'stufe' => 'noetig',
+            'wozu' => 'Ohne Sicherung sind bei einem Defekt des Servers alle Daten verloren – Rechnungen, Dokumente, Einstellungen.', 'brauchen' => 'Ein Ziel außerhalb des Servers (Netzlaufwerk oder Onlinespeicher) und einen Drucker für das Passwortblatt · etwa 10 Minuten',
+            'so' => 'Ziel wählen, Passwortblatt ausdrucken und sicher verwahren, erste Sicherung starten.'];
+        $p[] = ['titel' => 'Konten für das Team anlegen', 'text' => 'Jede Person meldet sich mit eigenem Namen an.', 'link' => '/verwaltung/assistent?schritt=2', 'fertig' => $st[2], 'stufe' => 'empfohlen',
+            'wozu' => 'Mit eigenen Konten sehen Sie, wer was erledigt hat, und jede Person bekommt nur die Rechte, die sie braucht. Ein gemeinsames Konto für alle ist nicht vorgesehen.',
+            'brauchen' => 'Namen der Mitarbeitenden · 1 Minute je Konto', 'so' => 'Anmeldename und Namen eintragen, Gruppe wählen; das Passwort wählt die Person selbst über einen einmaligen Link.'];
+        return $p;
+    }
+
+    /** Schritte der Einführungstour (Entwurf A: Sprechblasen auf der echten Oberfläche); `ziel` = CSS-Auswahl, '' = mittig. Fehlt das Ziel, entfällt der Schritt. */
+    private function tourSchritte(bool $admin): array {
+        $t = [
+            ['ziel' => '', 'titel' => 'Willkommen bei Praxisherz', 'text' => 'Diese kurze Tour zeigt in einer Minute, wo was liegt. Sie können sie jederzeit beenden und später über die Suche („Tour“) wieder starten.'],
+            ['ziel' => 'details[data-menu="anwendungen"]', 'titel' => 'Anwendungen: die tägliche Arbeit', 'text' => 'Hier stehen die Module, zum Beispiel Kasse, Telefon oder Dokumente. Eine Zahl daneben heißt: Dort wartet etwas auf Sie. Die Reihenfolge ändern Sie durch Ziehen.'],
+            ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Öffnungszeiten und Urlaube, Konten für das Team und die Drucker.'
+                . ($admin ? ' Nötig zum Start: ein eigenes Konto für jede Person.' : '')],
+        ];
+        if ($admin) $t[] = ['ziel' => 'details[data-menu="einrichtung"]', 'titel' => 'Einrichtung: einmal einstellen', 'text' => 'Praxisdaten, Arbeitsplätze (die PCs), die Verbindung zu T2med, Datensicherung, Updates und Module. Das meiste stellen Sie einmal ein und fassen es dann selten an.'];
+        $t[] = ['ziel' => '#menu-suche', 'titel' => 'Suche: der schnellste Weg', 'text' => 'Tippen Sie, was Sie suchen – eine Seite oder eine Einstellung, zum Beispiel „Urlaub“ oder „Drucker“. Mit Strg + K springen Sie von überall hierher.'];
+        $t[] = ['ziel' => 'a.side-person', 'titel' => 'Mein Konto', 'text' => 'Ihr Name, Passwort, E-Mail-Adresse und Ihre Farbe. Hier melden Sie sich auch ab.'];
+        $t[] = ['ziel' => 'a.wechsel', 'titel' => 'Benutzer wechseln', 'text' => 'Übergibt den PC an die nächste Person, ohne etwas zu schließen. So arbeitet jede Person unter ihrem eigenen Namen.'];
+        $t[] = ['ziel' => '#erste-schritte', 'titel' => 'Ihr Start: was noch zu tun ist', 'text' => $admin ? 'Diese Liste zeigt die nötigen Einrichtungen. Jede Zeile erklärt unter „Wozu?“, warum sie nötig ist und was Sie dafür brauchen; „Einrichten“ führt direkt hin. Erledigtes hakt Praxisherz selbst ab.'
+            : 'Diese Liste zeigt, was Sie für sich noch einstellen sollten. Erledigtes hakt Praxisherz selbst ab.'];
+        return $t;
+    }
+
+    /** Daten der Tour für core.js (Startseite). Von selbst angeboten wird sie, solange die Person sie nicht gesehen hat, oder mit ?tour=1. */
+    private function tourDaten(): string {
+        $uid = (int)$this->session['user_id'];
+        $auto = $this->db->setting('tour.gesehen.' . $uid) !== '1' || ($this->req?->query['tour'] ?? '') === '1';
+        $json = json_encode($this->tourSchritte((int)$this->session['user_admin'] === 1), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
+        return '<script type="application/json" id="ph-tour"' . ($auto ? ' data-auto="1"' : '') . '>' . $json . '</script>'
+            . '<form method="post" action="/tour/gesehen" id="ph-tour-form" hidden>' . V::csrf($this->session['csrf']) . '</form>';
+    }
+
+    private function tourGesehen(): Response {
+        $this->db->store('tour.gesehen.' . (int)$this->session['user_id'], '1');
+        return new Response(204, '');
+    }
+
+    /** Liste „Ihr Start mit Praxisherz“ (Entwurf C): Einrichtung für Admins, darunter die eigenen ersten Schritte; jede offene Zeile erklärt sich. */
     private function ersteSchritte(): string {
         $uid = (int)$this->session['user_id'];
         if ($this->db->setting('einarbeitung.aus.' . $uid) === '1') return '';
-        $punkte = $this->ersteSchrittePunkte();
+        $admin = (int)$this->session['user_admin'] === 1;
+        $punkte = [];
+        if ($admin) { try { $punkte = $this->startPunkteAdmin(); } catch (\Throwable) { $punkte = []; } }
+        $punkte = array_merge($punkte, $this->ersteSchrittePunkte());
         $offen = count(array_filter($punkte, fn($x) => !$x['fertig']));
         if ($offen === 0) return '';
-        $o = '<section class="card" id="erste-schritte"><div class="neu-kopf"><h2>Erste Schritte <span class="tag">' . (count($punkte) - $offen) . ' von ' . count($punkte) . '</span></h2>'
-            . '<form method="post" action="/erste-schritte/ausblenden">' . V::csrf($this->session['csrf']) . '<button class="secondary small">Ausblenden</button></form></div><ul class="es-liste">';
+        $fertig = count($punkte) - $offen;
+        $o = '<section class="card" id="erste-schritte"><div class="neu-kopf"><h2>Ihr Start mit Praxisherz <span class="tag">' . $fertig . ' von ' . count($punkte) . '</span></h2><div class="es-knoepfe">'
+            . '<button type="button" class="secondary small" data-tour-start hidden>Kurze Tour</button>'
+            . '<form method="post" action="/erste-schritte/ausblenden">' . V::csrf($this->session['csrf']) . '<button class="secondary small">Ausblenden</button></form></div></div>'
+            . '<progress class="progress" value="' . (int)round(100 * $fertig / count($punkte)) . '" max="100" aria-label="Fortschritt">' . $fertig . ' von ' . count($punkte) . '</progress><ul class="es-liste">';
+        $auf = true;   // die erste offene Zeile mit Erklärung ist aufgeklappt
         foreach ($punkte as $x) {
-            $o .= '<li class="' . ($x['fertig'] ? 'fertig' : 'offen') . '"><span class="es-box" aria-hidden="true">' . ($x['fertig'] ? '✓' : '') . '</span><span><strong>' . V::h($x['titel']) . '</strong> <small class="muted">' . V::h($x['text']) . '</small></span>'
-                . ($x['fertig'] ? '<span class="tag ok">erledigt</span>' : '<a class="button small" href="' . V::h($x['link']) . '">Öffnen</a>') . '</li>';
+            $stufe = (string)($x['stufe'] ?? '');
+            $marke = $x['fertig'] ? '' : ($stufe === 'noetig' ? ' <span class="tag err">nötig</span>' : ($stufe === 'empfohlen' ? ' <span class="tag warn">empfohlen</span>' : ''));
+            $wozu = '';
+            if (!$x['fertig'] && isset($x['wozu'])) {
+                $wozu = '<details class="es-wozu"' . ($auf ? ' open' : '') . '><summary>Wozu?</summary><dl><dt>Wozu</dt><dd>' . V::h($x['wozu']) . '</dd><dt>Sie brauchen</dt><dd>' . V::h($x['brauchen']) . '</dd><dt>So geht es</dt><dd>' . V::h($x['so']) . '</dd></dl></details>';
+                $auf = false;
+            }
+            $o .= '<li class="' . ($x['fertig'] ? 'fertig' : 'offen') . '"><span class="es-box" aria-hidden="true">' . ($x['fertig'] ? '✓' : '') . '</span><span><strong>' . V::h($x['titel']) . '</strong>' . $marke . ' <small class="muted">' . V::h($x['text']) . '</small>' . $wozu . '</span>'
+                . ($x['fertig'] ? '<span class="tag ok">erledigt</span>' : '<a class="button small' . ($stufe === 'noetig' ? ' primary' : '') . '" href="' . V::h($x['link']) . '">' . ($stufe !== '' ? 'Einrichten' : 'Öffnen') . '</a>') . '</li>';
         }
-        return $o . '</ul><p class="muted es-tipps">Gut zu wissen: <kbd>Strg</kbd> + <kbd>K</kbd> sucht in allen Seiten. „Benutzer wechseln“ unten links übergibt den PC an die nächste Person, ohne etwas zu schließen.</p></section>';
+        return $o . '</ul>' . ($admin ? '<p class="muted es-tipps">Alles Weitere (Kartenleser, Firewall, zweiter Admin …) steht unter <a href="/verwaltung/einrichtung">Einrichtung</a>, das Wichtigste zuerst.</p>' : '') . '</section>';
     }
 
     private function ersteSchritteAus(): Response {
@@ -2995,7 +3076,7 @@ final class Web {
                 . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
                 . ($karten === '' ? '<p class="muted leerstand">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
         } elseif ($schritt === 4) {
-            $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus.</p>'
+            $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus. Kennt der PC den Namen des Servers noch nicht, öffnen Sie Praxisherz dort über die IP-Adresse des Servers – den Namen trägt das Paket dann selbst ein.</p>'
                 . ($stand[4] ? $erledigt('Mindestens ein Arbeitsplatz ist verbunden.') : '')
                 . '<p class="actions"><a class="button primary mit-icon" href="/hilfe/arbeitsplatz?einrichten=1">' . V::icon('st:herunter') . 'Paket und Anleitung öffnen</a></p>' . $fuss('');
         } elseif ($schritt === 5) {
@@ -4699,7 +4780,7 @@ final class Web {
     private function starterSetup(string $admin): Response {
         $exe = $this->clientDist() . '/' . self::SETUP_PROGRAMM;
         if (!is_file($exe)) return Response::html(V::page('Arbeitsplätze einrichten', V::error('Auf dem Server liegen keine Starterprogramme für Windows. Bitte das ZIP-Paket nehmen.'), $this->nav()), 404);
-        $files = $this->st()->files('windows', $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps());
+        $files = $this->st()->files('windows', $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps(), (string)($_SERVER['SERVER_ADDR'] ?? ''));
         $out = (string)file_get_contents($exe);
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
         $this->audit->write($admin, 'starter-paket-geladen', 'windows-setup');
@@ -4708,7 +4789,7 @@ final class Web {
     }
 
     private function starterPaket(string $system, string $admin): Response {
-        $files = $this->st()->files($system, $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps());
+        $files = $this->st()->files($system, $this->starterKontexte(), $this->serverUrl(), $this->starterDrucker(), $this->serverIps(), (string)($_SERVER['SERVER_ADDR'] ?? ''));
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
         $this->audit->write($admin, 'starter-paket-geladen', $system);
