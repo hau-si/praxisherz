@@ -630,7 +630,7 @@ final class EinstAnsicht extends Ansicht {
                     : $h(self::macAnzeige((string)($n['mac'] ?? '')))) . '</td>'
                 . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . '</td><td class="tf-knoepfe">';
             if ($admin) {
-                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
+                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['telefon-neu', 'Neu einrichten', 'small secondary', 'Telefon ' . $n['nummer'] . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?'], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
                     $liste .= '<form method="post"' . ($frage !== '' ? ' data-frage="' . $h($frage) . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="' . $a . '">'
                         . '<input type="hidden" name="nummer" value="' . $h($n['nummer']) . '"><button class="' . $kl . '" type="submit">' . $t . '</button></form>';
                 }
@@ -641,6 +641,11 @@ final class EinstAnsicht extends Ansicht {
         }
         $liste .= '</table>';
         $inhalt = ($cfg['nebenstellen'] ? $liste : '<p class="muted leerstand">Noch keine Telefone.</p>');
+        if ($admin && $cfg['nebenstellen']) {
+            $inhalt .= '<form method="post" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
+                . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
+                . '<button class="small secondary" type="submit">Alle Telefone neu einrichten</button> <span class="muted">Nötig nach Änderungen an Tasten, Port oder Firmware; sonst übernehmen die Telefone sie erst beim nächsten Start.</span></form>';
+        }
         if ($zugang) {
             $inhalt .= '<div class="card tf-zugang"><h3>Zugang für Telefon ' . $h($zugang['nummer']) . '</h3><dl><dt>Server (Registrar)</dt><dd><code>' . $h($server) . '</code>, Port ' . (int)($zugang['port'] ?? 5060) . ', UDP</dd>'
                 . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd></dl>'

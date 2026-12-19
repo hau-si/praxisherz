@@ -939,7 +939,7 @@ MODULES = (
     'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_outbound_publish', 'res_pjsip_exten_state',
     'res_pjsip_dialog_info_body_generator', 'res_pjsip_pidf_body_generator', 'res_pjsip_xpidf_body_generator',
     'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
-    'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration',
+    'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration', 'res_pjsip_notify',
     'res_pjsip_nat', 'res_pjsip_caller_id', 'res_pjsip_sdp_rtp', 'res_pjsip_dtmf_info', 'res_pjsip_rfc3326', 'res_pjsip_dlg_options',
     'res_pjsip_header_funcs', 'res_pjsip_path', 'res_pjsip_acl', 'res_pjsip_empty_info', 'res_pjsip_refer', 'res_pjsip_diversion',
     'res_pjsip_logger', 'chan_pjsip',
@@ -985,6 +985,8 @@ def base_files() -> dict[str, str]:
         'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen (anlage.py pflege).\n'
                         '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'),
         'cdr.conf': '[general]\nenable=no\n',
+        # Knopf „Neu einrichten“: Snom holt die Einstellungsdatei neu und startet neu (SIP NOTIFY check-sync).
+        'pjsip_notify.conf': '[snom-neu]\nEvent=>check-sync\\;reboot=true\n',
         'cel.conf': '[general]\nenable=no\n',
         'http.conf': '[general]\nenabled=no\n',
         'rtp.conf': f'[general]\nrtpstart={RTP_START}\nrtpend={RTP_END}\nicesupport=no\n',
@@ -1593,6 +1595,29 @@ def kanaele() -> list[dict]:
     return liste
 
 
+def telefone_neu(job: dict) -> dict:
+    """Telefone neu einrichten lassen (Knopf, nur Admins): angemeldete Telefone ohne laufendes Gespräch bekommen „check-sync“,
+    holen die Einstellungsdatei neu und starten neu. job: {'nummern': ['201', …]} (die Seite kennt die Telefone der Praxis)."""
+    if not running():
+        raise Fehler('Die Telefonanlage läuft nicht.')
+    ziele = job.get('nummern')
+    if not isinstance(ziele, list) or not 1 <= len(ziele) <= 100 or not all(isinstance(n, str) and NEBENSTELLE.match(n) for n in ziele):
+        raise Fehler('Telefon unbekannt.')
+    belegt = {k['kanal'].split('/', 1)[1].rsplit('-', 1)[0] for k in kanaele() if k['kanal'].startswith('PJSIP/')}
+    _, kontakte = rx('pjsip show contacts')
+    angemeldet = set(re.findall(r'Contact:\s+([0-9]{2,8})/sip:\S+\s+\S+\s+(?:Avail|NonQual)', kontakte))
+    ergebnis = {'ok': True, 'neu': [], 'gespraech': [], 'abgemeldet': []}
+    for n in ziele:
+        if n in belegt:
+            ergebnis['gespraech'].append(n)
+        elif n not in angemeldet:
+            ergebnis['abgemeldet'].append(n)
+        else:
+            code, _ = rx(f'pjsip send notify snom-neu endpoint {n}')
+            (ergebnis['neu'] if code == 0 else ergebnis['abgemeldet']).append(n)
+    return ergebnis
+
+
 def kanaele_beenden() -> dict:
     """Alle offenen Kanäle auflegen (Knopf „Offene Gespräche beenden“, nur Admins): räumt Kanäle auf, deren Ende nicht ankam."""
     if not running():
@@ -2011,6 +2036,10 @@ def main(argv: list[str]) -> int:
             job = json.loads(raw) if raw.strip() else {}
             r = wartemusik_einrichten(job) if action == 'wartemusik' else wartemusik_entfernen() if action == 'wartemusik-entfernen' else wartemusik_stand()
             print(json.dumps(r, ensure_ascii=False))
+            return 0
+        if action == 'telefone-neu':
+            raw = sys.stdin.read(10_000)
+            print(json.dumps(telefone_neu(json.loads(raw) if raw.strip() else {}), ensure_ascii=False))
             return 0
         if action in ('kanaele', 'kanaele-beenden'):
             print(json.dumps({'kanaele': kanaele()} if action == 'kanaele' else kanaele_beenden(), ensure_ascii=False))

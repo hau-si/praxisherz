@@ -1095,3 +1095,31 @@ class OffeneKanaele(unittest.TestCase):
         self.assertEqual(mod.kanaele(), [])
         with self.assertRaises(mod.Fehler):
             mod.kanaele_beenden()
+
+    def test_telefone_neu_einrichten(self):
+        """Knopf „Neu einrichten“: nur angemeldete Telefone ohne Gespräch bekommen check-sync."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        protokoll = t / 'aufrufe.txt'
+        ersatz = t / 'asterisk'
+        ersatz.write_text('#!/bin/sh\n'
+                          f'echo "$4" >> {protokoll}\n'
+                          'case "$4" in\n'
+                          '  "core show version") echo "Asterisk 22.5.0" ;;\n'
+                          '  "core show channels concise") echo "PJSIP/203-0000000b!kfx-phone-local!s!3!Up!Dial!x!!!!3!60!!1700000000.12" ;;\n'
+                          '  "pjsip show contacts")\n'
+                          '    echo "  Contact:  201/sip:201@192.0.2.7:5062;line=abc            0a1b2c3d4e Avail        12.345"\n'
+                          '    echo "  Contact:  203/sip:203@192.0.2.9:5060                     0a1b2c3d4f Avail         3.000" ;;\n'
+                          'esac\n')
+        ersatz.chmod(0o755)
+        mod = load(t)
+        mod.ASTERISK = str(ersatz)
+        self.assertEqual(mod.telefone_neu({'nummern': ['201', '202', '203']}), {'ok': True, 'neu': ['201'], 'gespraech': ['203'], 'abgemeldet': ['202']})
+        aufrufe = protokoll.read_text().splitlines()
+        self.assertIn('pjsip send notify snom-neu endpoint 201', aufrufe)
+        self.assertFalse(any('endpoint 20' in a and not a.endswith('201') for a in aufrufe))
+        for schlecht in ({'nummern': ['201; core stop now']}, {'nummern': []}, {}):
+            with self.assertRaises(mod.Fehler):
+                mod.telefone_neu(schlecht)
+        self.assertIn('Event=>check-sync\\;reboot=true', mod.base_files()['pjsip_notify.conf'])
+        self.assertIn('res_pjsip_notify', mod.MODULES)

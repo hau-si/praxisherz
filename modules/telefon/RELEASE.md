@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.136
+
+- **Telefone aus Praxisherz neu einrichten** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Telefone hat jedes Telefon den Knopf **„Neu einrichten“**,
+  darunter **„Alle Telefone neu einrichten“** (nur Admins, mit Rückfrage). Die Anlage schickt dem Telefon ein SIP-NOTIFY `check-sync;reboot=true`
+  (`pjsip_notify.conf` `[snom-neu]`, Modul `res_pjsip_notify`): Das Snom holt die Einstellungsdatei neu und startet neu. Telefone im Gespräch und nicht
+  angemeldete Telefone werden ausgelassen und in der Meldung genannt. `anlage.py telefone-neu` (`{'nummern': [...]}`), `Anlage::telefoneNeu`.
+  Tests `test_anlage…test_telefone_neu_einrichten`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.135
 
 - **Zweiter Port 5062 für Telefone im VPN** (Fall des Nutzers 19.12.2026: Snom im Homeoffice über WireGuard hinter einem UniFi-Router; Einrichtung per HTTP

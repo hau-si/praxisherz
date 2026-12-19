@@ -88,6 +88,20 @@ final class Anlage {
         return array_values(array_filter((array)($d['kanaele'] ?? []), 'is_array'));
     }
 
+    /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
+    public static function telefoneNeu(array $cfg, string $nummer): string {
+        $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
+        $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
+        if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
+        $d = self::python('telefone-neu', ['nummern' => $ziele]);
+        if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
+        $teile = [];
+        if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu und startet neu (etwa eine Minute).';
+        if ($d['gespraech'] ?? []) $teile[] = 'Im Gespräch, darum ausgelassen: ' . implode(', ', $d['gespraech']) . '.';
+        if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort Stecker ziehen und wieder einstecken).';
+        return implode(' ', $teile);
+    }
+
     /** Alle offenen Kanäle auflegen (hängengebliebene Gespräche). Liefert die Meldung für die Seite. */
     public static function kanaeleBeenden(): string {
         $d = self::python('kanaele-beenden', null);
