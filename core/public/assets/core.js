@@ -1292,6 +1292,109 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (ok) setTimeout(function () { m.remove(); }, 6000);
     return m;
   };
+  // „Mit KI erstellen“ (Assistent in drei Schritten: beschreiben, prüfen, übernehmen; Wahl des Nutzers 19.12.2026: Entwurf B).
+  // Knopf: <button data-ki-entwurf="<Route des Moduls>" data-ki-csrf="…" data-ki-titel="Fragebogen" data-ki-platz="Beispiel …">.
+  // Die Route beantwortet JSON-Anfragen {aktion: anbieter|start|stand|uebernehmen} (PraxisherzKiEntwurf der Modulhilfe).
+  // Gespeichert wird erst bei „übernehmen“; alle Texte der KI nur als textContent.
+  window.Praxisherz.kiAssistent = function (knopf) {
+    var url = knopf.getAttribute('data-ki-entwurf'), was = knopf.getAttribute('data-ki-titel') || 'Entwurf';
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]');
+    var csrf = knopf.getAttribute('data-ki-csrf') || (meta ? meta.getAttribute('content') : '') || '';
+    var alt = document.querySelector('section.ki-as'); if (alt) alt.remove();
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+    var box = el('section', 'card ki-as'); box.setAttribute('aria-label', was + ' mit KI erstellen');
+    var schritte = el('ol', 'ki-as-schritte'), namen = ['Beschreiben', 'Prüfen', 'Übernehmen'];
+    namen.forEach(function (n, i) { schritte.appendChild(el('li', '', (i + 1) + ' ' + n)); });
+    var zu = el('button', 'ib ki-as-zu'); zu.type = 'button'; zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen'); zu.appendChild(window.Praxisherz.symbol ? window.Praxisherz.symbol('schliessen') : document.createTextNode('×'));
+    var kopf = el('div', 'ki-as-kopf'); kopf.appendChild(el('h2', '', was + ' mit KI erstellen')); kopf.appendChild(zu);
+    var inhalt = el('div', 'ki-as-inhalt'), stand = el('p', 'ki-as-stand muted'); stand.setAttribute('role', 'status'); stand.setAttribute('aria-live', 'polite');
+    box.appendChild(kopf); box.appendChild(schritte); box.appendChild(inhalt); box.appendChild(stand);
+    var ziel = knopf.getAttribute('data-ki-ziel') ? document.querySelector(knopf.getAttribute('data-ki-ziel')) : (knopf.closest('.start-tools, .fb-werkzeuge, header, p, div') || knopf);
+    ziel.insertAdjacentElement('afterend', box);
+    var z = { beschreibung: '', anbieter: '', externOk: false, entwurf: null, liste: [], uhr: 0, zu: false };
+    zu.addEventListener('click', function () { z.zu = true; clearTimeout(z.uhr); box.remove(); knopf.focus(); });
+    function schritt(n) { Array.prototype.forEach.call(schritte.children, function (li, i) { li.className = i === n ? 'an' : (i < n ? 'fertig' : ''); }); }
+    function melden(text, fehler) { stand.textContent = text || ''; stand.className = 'ki-as-stand ' + (fehler ? 'error' : 'muted'); }
+    function frage(daten) {
+      return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1' }, body: JSON.stringify(daten) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Nicht möglich (HTTP ' + r.status + ').'); return j; }); });
+    }
+    function warten(job, seit) {
+      if (z.zu) return;
+      frage({ aktion: 'stand', job: job }).then(function (j) {
+        if (j.wartet) {
+          if (Date.now() - seit > 180000) { melden('Die KI antwortet nicht. Bitte später noch einmal versuchen.', true); beschreiben(); return; }
+          melden('Die KI arbeitet … (' + Math.round((Date.now() - seit) / 1000) + ' s)');
+          z.uhr = setTimeout(function () { warten(job, seit); }, 1500);
+          return;
+        }
+        z.entwurf = j.entwurf; pruefen(j);
+      }).catch(function (e) { melden(e.message, true); if (z.entwurf) pruefenKnoepfe(true); else beschreiben(); });
+    }
+    function starten(extra) {
+      var daten = { aktion: 'start', beschreibung: z.beschreibung, anbieter: z.anbieter, extern_ok: z.externOk };
+      if (extra) { daten.vorher = z.entwurf; daten.wunsch = extra; }
+      inhalt.setAttribute('aria-busy', 'true'); Array.prototype.forEach.call(inhalt.querySelectorAll('button, textarea, select, input'), function (e) { e.disabled = true; });
+      melden('Die KI arbeitet …');
+      frage(daten).then(function (j) { warten(j.job, Date.now()); }).catch(function (e) { melden(e.message, true); if (extra) pruefenKnoepfe(true); else beschreiben(); });
+    }
+    function pruefenKnoepfe(an) { inhalt.removeAttribute('aria-busy'); Array.prototype.forEach.call(inhalt.querySelectorAll('button, textarea, select, input'), function (e) { e.disabled = !an; }); }
+    function beschreiben() {
+      schritt(0); inhalt.textContent = ''; inhalt.removeAttribute('aria-busy');
+      var text = el('textarea', 'ki-as-text'); text.rows = 4; text.maxLength = 2000; text.value = z.beschreibung; text.placeholder = knopf.getAttribute('data-ki-platz') || 'Was soll erstellt werden?'; text.setAttribute('aria-label', 'Beschreibung');
+      var wahl = el('select'); wahl.setAttribute('aria-label', 'KI-Anbieter');
+      z.liste.forEach(function (a) { var o = el('option', '', a.name + (a.extern ? ' (extern)' : ' (im Praxisnetz)')); o.value = a.id; wahl.appendChild(o); });
+      try { var gemerkt = localStorage.getItem('ph-ki-anbieter'); if (!z.anbieter && gemerkt) z.anbieter = gemerkt; } catch (e) { /* ohne Speicher */ }
+      if (z.anbieter && wahl.querySelector('option[value="' + z.anbieter.replace(/[^a-f0-9]/g, '') + '"]')) wahl.value = z.anbieter;
+      var extern = el('label', 'check ki-as-extern'), haken = el('input'); haken.type = 'checkbox'; haken.checked = z.externOk;
+      extern.appendChild(haken); extern.appendChild(document.createTextNode(' Die Beschreibung darf an diesen externen Anbieter gehen. Sie enthält keine Patientendaten.'));
+      var los = el('button', 'primary', 'Entwurf erstellen'); los.type = 'button';
+      var zeile = el('div', 'ki-as-zeile'); zeile.appendChild(wahl); zeile.appendChild(los);
+      function externZeigen() { var a = z.liste.filter(function (x) { return x.id === wahl.value; })[0]; extern.hidden = !(a && a.extern); }
+      wahl.addEventListener('change', externZeigen); externZeigen();
+      inhalt.appendChild(text); inhalt.appendChild(zeile); inhalt.appendChild(extern);
+      inhalt.appendChild(el('p', 'muted ki-as-hinweis', 'An die KI geht nur Ihre Beschreibung – bitte keine Namen oder andere Patientendaten eintragen. Der Entwurf wird erst gespeichert, wenn Sie ihn übernehmen, und bleibt ausgeschaltet, bis Sie ihn geprüft haben.'));
+      los.addEventListener('click', function () {
+        z.beschreibung = text.value.trim(); z.anbieter = wahl.value; z.externOk = !extern.hidden && haken.checked; z.entwurf = null;
+        if (z.beschreibung.length < 5) { melden('Bitte kurz beschreiben, was erstellt werden soll.', true); text.focus(); return; }
+        if (!extern.hidden && !haken.checked) { melden('Bitte bestätigen, dass die Beschreibung an den externen Anbieter gehen darf.', true); return; }
+        try { localStorage.setItem('ph-ki-anbieter', z.anbieter); } catch (e) { /* ohne Speicher */ }
+        starten('');
+      });
+      text.focus();
+    }
+    function pruefen(j) {
+      schritt(1); inhalt.textContent = ''; inhalt.removeAttribute('aria-busy'); melden('Noch nichts gespeichert.');
+      inhalt.appendChild(el('h3', 'ki-as-titel', j.titel || was));
+      var liste = el('ul', 'ki-as-vorschau');
+      (j.vorschau || []).forEach(function (v) { var li = el('li'); li.appendChild(el('strong', '', v[0])); if (v[1]) li.appendChild(el('small', '', ' · ' + v[1])); liste.appendChild(li); });
+      inhalt.appendChild(liste);
+      var wunsch = el('input'); wunsch.type = 'text'; wunsch.maxLength = 500; wunsch.placeholder = 'Nachbessern, z. B. „kürzer“ oder „Frage nach Allergien ergänzen“'; wunsch.setAttribute('aria-label', 'Änderungswunsch');
+      var aendern = el('button', 'secondary', 'Ändern lassen'), nehmen = el('button', 'primary', 'Als Entwurf übernehmen'), neuB = el('button', 'secondary small', 'Neu beschreiben');
+      aendern.type = nehmen.type = neuB.type = 'button';
+      var zeile = el('div', 'ki-as-zeile'); zeile.appendChild(wunsch); zeile.appendChild(aendern); zeile.appendChild(nehmen);
+      inhalt.appendChild(zeile); inhalt.appendChild(neuB);
+      aendern.addEventListener('click', function () { if (wunsch.value.trim() === '') { melden('Bitte eintragen, was geändert werden soll.', true); wunsch.focus(); return; } starten(wunsch.value.trim()); });
+      wunsch.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); aendern.click(); } });
+      neuB.addEventListener('click', function () { melden(''); beschreiben(); });
+      nehmen.addEventListener('click', function () {
+        schritt(2); pruefenKnoepfe(false); melden('Wird gespeichert …');
+        frage({ aktion: 'uebernehmen', entwurf: z.entwurf }).then(function (a) { location.href = a.url; }).catch(function (e) { schritt(1); pruefenKnoepfe(true); melden(e.message, true); });
+      });
+    }
+    melden('KI-Anbieter werden geladen …');
+    frage({ aktion: 'anbieter' }).then(function (j) {
+      z.liste = j.anbieter || [];
+      if (!z.liste.length) { schritt(0); melden('Es ist noch kein KI-Anbieter eingerichtet. Das geht unter Einrichtung → Verbindungen → KI.', true); return; }
+      melden(''); beschreiben();
+    }).catch(function (e) { melden(e.message, true); });
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+    return box;
+  };
+  document.addEventListener('click', function (ev) {
+    var k = ev.target.closest ? ev.target.closest('[data-ki-entwurf]') : null;
+    if (k) { ev.preventDefault(); window.Praxisherz.kiAssistent(k); }
+  });
   // Patient dieses Tabs für alle Module (Kasse, Signatur, Sono, Fragebogen): Wer einen Patienten aus T2med öffnet, merkt ihn hier
   // (ohne Token: nur Modul, Pfad, Verweis, CSRF-Marke des Moduls und Anzeige). Ein anderes Modul holt ihn sich beim nächsten Öffnen mit
   // dem T2med-Zugang über eine einmalige Übergabe des Servers. Neuer Aufruf aus T2med = neuer Patient; „Entfernen“ = vergessen.

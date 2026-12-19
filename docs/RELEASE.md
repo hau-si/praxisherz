@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.403
+## 0.22.0-beta.404
 
 - **„Akte öffnen“ beim Anruf unter Linux und macOS (Agent 2.16.0; Wunsch des Nutzers 19.12.2026):** Klingelt das Telefon des Arbeitsplatzes und
   kennt Praxisherz die Nummer (ein bis drei Patienten), zeigen jetzt auch `symbol-linux.py` und `symbol-macos.js` rechts unten das Fenster „Anruf“ mit
@@ -9,6 +9,15 @@
 - **Geprüft:** unter Linux in einem nachgestellten Bildschirm (Fenster erscheint, Klick legt die Auswahl für den Dienst ab, Fenster schließt).
   **Nicht geprüft:** mit echtem Anruf, mit T2med, unter Wayland, am Mac (nur Syntax).
 - **Nicht gebaut:** die Anmeldung in T2med mit der Karte unter Linux und macOS (Entscheidung des Nutzers steht aus, siehe `docs/KARTENANMELDUNG.md`).
+
+## 0.22.0-beta.403
+
+- **„Mit KI erstellen“ für Module** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B): gemeinsamer Assistent in drei Schritten – beschreiben, prüfen (mit
+  „Ändern lassen“), übernehmen. `Praxisherz.kiAssistent` in `core.js` (Knopf `[data-ki-entwurf]`), Klasse `PraxisherzKiEntwurf` in der Modulhilfe
+  (**core_api 12**; `anfrage`, `route`, `json`). Hinaus geht nur die Beschreibung; externe Anbieter nur mit Haken bei jeder Anfrage; gespeichert wird erst
+  beim Übernehmen, und die Module speichern ausgeschaltet. Den Anbieter wählt man im Assistenten aus den KI-Verbindungen der Basis (zuletzt gewählter je Browser gemerkt).
+  Genutzt von Fragebogen 0.1.0-beta.81 (Bögen und Scores), Signatur 0.1.0-beta.100 und Homepage 0.1.0-beta.48. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- Nur mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht mit einem echten KI-Dienst** und nicht auf der VM.
 
 ## 0.22.0-beta.402
 

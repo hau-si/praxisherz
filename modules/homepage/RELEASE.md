@@ -1,5 +1,12 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.48
+
+- **Mitteilungen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, **core_api 12**): Neben dem „+“ steht ein
+  Stern-Knopf. Beschreiben, Anbieter wählen, Ergebnis ansehen, nachbessern lassen; übernommen wird als **ausgeschaltete** freie Mitteilung (Leiste und Kasten),
+  Zeitraum und Ort stellen Sie danach ein (`KiEntwurf`, Route `POST /homepage/ki-entwurf`, Recht „Mitteilungen“). Neue Verbindung `ki` (freiwillig).
+- Nicht mit einem echten KI-Dienst, nicht mit WordPress, nicht auf der VM.
+
 ## 0.1.0-beta.47
 
 - **Abweichende Uhr: Meldungen nennen die Uhr der Homepage** (Angabe des Nutzers 19.12.2026: der Praxisserver geht richtig, der Webspace womöglich falsch).

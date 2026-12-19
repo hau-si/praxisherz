@@ -912,4 +912,20 @@ foreach (array_merge(glob("$dir/austausch/*/*") ?: [], glob("$dir/austausch/*/.*
 foreach (glob("$dir/austausch/*") ?: [] as $d) rmdir($d);
 rmdir("$dir/austausch");
 
+// KI-Entwurf einer Vorlage: geprüft, ausgeschaltet gespeichert, nur erlaubte Bausteine
+$kiJ = ['titel' => 'Reiseimpfberatung', 'art' => 'igel', 'bloecke' => [['typ' => 'text', 'text' => "# Reiseimpfberatung\n\nPatient: {{patient}}, Kosten: {{betrag}} €"],
+    ['typ' => 'ankreuz', 'text' => 'Ich wurde über die Kosten informiert.', 'pflicht' => true], ['typ' => 'bild', 'datei' => 'x'], ['typ' => 'patientendaten', 'felder' => ['email']],
+    ['typ' => 'einzel', 'frage' => 'Einverstanden?', 'optionen' => ['Ja', 'Nein'], 'einwilligung' => ['ja', 'nein']]]];
+$kiP = \PraxisherzSignatur\KiEntwurf::pruefen($kiJ);
+check(count($kiP['entwurf']['bloecke']) === 3 && !isset($kiP['entwurf']['bloecke'][2]['einwilligung']) && $kiP['vorschau'][1][1] === 'Ankreuzfeld · Pflicht', 'KI-Entwurf: nur erlaubte Bausteine, ohne Einwilligungs-Bedeutung');
+$kiId = \PraxisherzSignatur\KiEntwurf::speichern($kiP['entwurf']);
+$kiV = Seite::vorlage($kiId);
+check($kiV && !(int)$kiV['aktiv'] && $kiV['art'] === 'igel' && $kiV['titel'] === 'Reiseimpfberatung', 'KI-Entwurf als ausgeschaltete Vorlage');
+wirft(fn() => \PraxisherzSignatur\KiEntwurf::pruefen(['titel' => 'X', 'bloecke' => [['typ' => 'text', 'text' => 'Hallo {{geheim}}']]]), 'KI-Entwurf mit unbekanntem Platzhalter');
+wirft(fn() => \PraxisherzSignatur\KiEntwurf::pruefen(['titel' => '', 'bloecke' => [['typ' => 'text', 'text' => 'Hallo']]]), 'KI-Entwurf ohne Titel');
+check(mb_strlen(\PraxisherzSignatur\KiEntwurf::ANWEISUNG) < 8000, 'Anweisung passt in einen Auftrag');
+Ansicht::$editorVorlage = 'neu';
+check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null), 'data-ki-entwurf="'), 'Editor: Knopf „Mit KI erstellen“');
+Ansicht::$editorVorlage = '';
+Seite::vorlageLoeschen($kiId);
 echo "Signatur-Tests grün.\n";

@@ -352,11 +352,17 @@ class Ansicht {
         $erster = $texte[0]['text'] ?? Vorgaenge::smsVorlage((string)$v['typ'], (string)($sms['praxis'] ?? ''));
         $chips = '';
         foreach ($texte as $i => $t) $chips .= '<button type="button" class="vg-chip' . ($i === 0 ? ' on' : '') . '" data-sms-text="' . $h($t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        // Bis zu drei von der KI vorbereitete Antworten (nur „Sonstiges“): antippen übernimmt den Text ins Feld – geprüft und geschickt wird von Hand.
+        $kiChips = '';
+        foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h($t) . '" title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
+        $kiKnopf = $kiChips === '' && Ki::fuerAntwort($v) && in_array($bereich, ['neu', 'bearbeitung', 'offen'], true) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
         $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
         // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
+            . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
@@ -575,7 +581,7 @@ class Ansicht {
             $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ);
             $aktiv = $auswahl !== null && $auswahl['id'] === $v['id'];
             // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
-            $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['ki', 'kitext'], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
+            $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['ki', 'kitext', 'kisms'], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
             $wer = implode(', ', array_slice($leute, 0, 2)) . (count($leute) > 2 ? ' …' : '');
             $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-suche="' . $h($suche) . '"'
                 . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf">' . self::artSymbol($v) . '<span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']))
@@ -775,7 +781,7 @@ class Ansicht {
             self::$ohneGeburt = false;
             // Verlauf (Wunsch des Nutzers 17.12.2026): Kommentare immer sichtbar, Ältestes zuerst; Frage und Antwort der Rücksprache sind gekennzeichnet.
             // KI-Zusammenfassung und KI-Text stehen oben beim Anliegen, nicht noch einmal hier.
-            $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext'], true)));
+            $kom = array_values(array_filter($v['kommentare'] ?? [], fn($x) => !in_array($x['art'] ?? '', ['ki', 'kitext', 'kisms'], true)));
             $zeilen = '';
             foreach ($kom as $x) {
                 $art = ['frage' => 'Rücksprache: ', 'antwort' => 'Antwort: '][$x['art'] ?? ''] ?? '';

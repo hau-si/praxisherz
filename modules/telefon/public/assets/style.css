@@ -468,3 +468,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-art-mix .tf-art-teil svg { width: 11px; height: 11px; }
 .tf-anl-kopf .tf-art-mix .tf-art-teil { width: 19px; height: 19px; border-radius: 4px; }
 .tf-anl-kopf .tf-art-mix .tf-art-teil svg { width: 14px; height: 14px; }
+
+.tf-ki-vor { margin: 6px 0 4px; font-size: 13px; }
+.tf-ki-chip svg { width: 13px; height: 13px; vertical-align: -2px; }

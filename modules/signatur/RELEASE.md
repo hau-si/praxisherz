@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.100
+
+- **Vorlagen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Im Editor steht unter „+ Neue Vorlage“
+  der Knopf „Mit KI erstellen“. Beschreiben, Anbieter wählen, Ergebnis ansehen, nachbessern lassen, als **ausgeschaltete** Vorlage übernehmen. Die KI darf nur
+  Text, Ankreuzfelder, Auswahl, Listen, Trennlinie und Seitenumbruch anlegen (keine Bilder, keine Patientendaten-Felder, keine Bedeutung für Versand oder
+  Einwilligung); unbekannte Platzhalter werden abgelehnt (`KiEntwurf`, Route `POST /signatur/ki-entwurf`, Recht „Vorlagen“). Neue Verbindung `ki` (freiwillig).
+- Inhalt und Rechtliches eines KI-Entwurfs prüft die Praxis. Nicht mit einem echten KI-Dienst, nicht am Pad, nicht auf der VM.
+
 ## 0.1.0-beta.99
 
 - **Drucken vor und nach der Unterschrift** (Wünsche des Nutzers 19.12.2026, ein Drucker-Knopf gleich wie in der Kasse; Basis ab 0.22.0-beta.400). Bisher wurden die beiden

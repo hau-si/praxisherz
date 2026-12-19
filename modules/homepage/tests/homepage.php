@@ -255,4 +255,12 @@ check($st['ok'] === false && str_contains($st['meldung'], 'nicht erreichbar') &&
 Homepage::trennen();
 check(!Homepage::eingerichtet() && Homepage::nachAenderung($k) === null, 'getrennt: nur vormerken');
 
+// KI-Entwurf einer Mitteilung: gesäubert, als ausgeschaltete freie Mitteilung gespeichert
+$kiP = \PraxisherzHomepage\KiEntwurf::pruefen(['titel' => 'Grippeimpfstoff ist da', 'text' => 'Impfung ohne Termin in der offenen Sprechstunde.', 'farbe' => 'pink', 'symbol' => 'spritze', 'orte' => ['fenster'], 'von' => 'x']);
+check($kiP['entwurf'] === ['titel' => 'Grippeimpfstoff ist da', 'text' => 'Impfung ohne Termin in der offenen Sprechstunde.', 'farbe' => 'standard', 'symbol' => 'spritze'], 'KI-Entwurf gesäubert: ' . json_encode($kiP['entwurf'], JSON_UNESCAPED_UNICODE));
+$kiId = \PraxisherzHomepage\KiEntwurf::speichern($kiP['entwurf'], 'anna');
+$kiM = array_values(array_filter(Mitteilungen::alle(), fn($m) => (int)$m['id'] === $kiId))[0] ?? null;
+check($kiM && !$kiM['aktiv'] && $kiM['art'] === 'frei' && $kiM['orte'] === ['leiste', 'kasten'], 'KI-Entwurf als ausgeschaltete Mitteilung');
+wirft(fn() => \PraxisherzHomepage\KiEntwurf::pruefen(['titel' => 'Nur Titel']), 'KI-Entwurf ohne Text');
+check(mb_strlen(\PraxisherzHomepage\KiEntwurf::ANWEISUNG) < 8000, 'Anweisung passt in einen Auftrag');
 echo "Homepage: alle Tests bestanden.\n";

@@ -1,5 +1,15 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.81
+
+- **Fragebögen und Scores mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Unter Vorlagen steht bei
+  Fragebögen und bei Scores der Knopf „Mit KI“. Sie beschreiben, was gebraucht wird, wählen den KI-Anbieter, sehen das Ergebnis, lassen nachbessern und
+  übernehmen es als **ausgeschalteten** Entwurf in den Editor. An die KI geht nur Ihre Beschreibung. Die Antwort läuft durch dieselbe Prüfung wie ein Import
+  (`KiEntwurf::bogen|score`, Route `POST /fragebogen/ki-entwurf[?art=score]`, Recht „Vorlagen“); Fragebögen ohne Unterschrift, Bedingungen und Rechenfelder,
+  Scores ohne Verfasser und mit dem Hinweis „ohne Gewähr“. Neue Verbindung `ki` (freiwillig).
+- **Von der KI entworfene Scores sind nicht geprüft:** Punktwerte, Formeln und Grenzen vor dem Einschalten mit der Originalarbeit vergleichen.
+  Nicht mit einem echten KI-Dienst geprüft (ob ein Modell gültige Formeln liefert, zeigt erst die Praxis), nicht auf der VM.
+
 ## 0.1.0-beta.80
 
 - **Handynummer und E-Mail aus dem Patientenverzeichnis vorbelegt** (Wunsch des Nutzers 19.12.2026): Ist oben ein Patient gewählt (Telefonbuch, von Hand oder aus T2med), fragt die Seite `POST /fragebogen/kontakt` (JSON, CSRF-Marke im Kopf, Recht „einladen“) und trägt Handynummer und E-Mail in die leeren Felder unter der Patientenkarte ein (`Zentral::kontakt`: über die Patientennummer, sonst Name und Geburtsdatum bei genau einem Treffer; ohne eigenes Handyfeld die erste Handynummer unter den Telefonnummern, Festnetz nie). Was Sie selbst eingetragen haben, bleibt; beim Entfernen des Patienten werden beide Felder geleert. Nur Tests und Vorschau (dort mit nachgestellter Antwort), nicht auf der VM.

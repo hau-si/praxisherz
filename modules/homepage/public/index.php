@@ -77,6 +77,16 @@ try {
         echo $zip;
         exit;
     }
+    if ($rel === '/ki-entwurf') {
+        // Mitteilung von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „mitteilungen“.
+        $antwort = static function (array $d, int $code): never { header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
+        if ($methode !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['mitteilungen']) $antwort(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!class_exists('PraxisherzKiEntwurf')) $antwort(['error' => 'Dafür ist eine neuere Basis nötig (Einrichtung → Updates).'], 422);
+        $ki = \PraxisherzHomepage\KiEntwurf::class;
+        \PraxisherzKiEntwurf::route($k, $ki::ANWEISUNG, [$ki, 'pruefen'], static function (array $e) use ($ki, $wer, $base): string { $id = $ki::speichern($e, $wer); return $base . '/?id=' . $id . '&ok=ki#m' . $id; });
+    }
     if ($rel === '/vorschau') {
         // Vorschau beim Tippen: Formular (noch nicht gespeichert) an Stelle der gespeicherten Mitteilung zeigen.
         if ($methode !== 'POST') { http_response_code(405); exit; }

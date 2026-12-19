@@ -1725,3 +1725,103 @@ final class PraxisherzPatienten {
         return @rename("$dir/.$name.neu", "$dir/$name.json");
     }
 }
+
+
+/**
+ * „Mit KI erstellen“ (core_api 12): gemeinsamer Ablauf für Module, die Vorlagen von der KI entwerfen lassen – beschreiben, prüfen,
+ * übernehmen. Die Seite (Praxisherz.kiAssistent in core.js) schickt JSON-Anfragen an eine Route des Moduls, das Modul reicht sie hierher.
+ * Hinaus geht nur die Beschreibung der Anwender (keine Patientendaten – darauf weist der Assistent hin); externe Anbieter nur mit
+ * Zustimmung bei jeder Anfrage. Gespeichert wird erst bei „übernehmen“, und dann vom Modul ausgeschaltet.
+ */
+final class PraxisherzKiEntwurf {
+    public const MAX_BESCHREIBUNG = 2000;
+    public const MAX_WUNSCH = 500;
+    public const MAX_ENTWURF = 60000;
+
+    /**
+     * $in: ['aktion' => anbieter|start|stand|uebernehmen, …]. $anweisung: Auftrag an das Modell (verlangt JSON). $pruefen: fn(array $json): array
+     * mit ['titel' => string, 'vorschau' => list<array{0: string, 1: string}>, 'entwurf' => array] – wirft InvalidArgumentException, wenn die
+     * Antwort nicht taugt. $speichern: fn(array $entwurf): string liefert die Adresse des gespeicherten (ausgeschalteten) Entwurfs.
+     * Liefert die Antwort für die Seite; Fehler als InvalidArgumentException bzw. RuntimeException mit Text für die Anwender.
+     */
+    public static function anfrage(PraxisherzModul $k, array $in, string $anweisung, callable $pruefen, callable $speichern): array {
+        $aktion = (string)($in['aktion'] ?? '');
+        if ($aktion === 'anbieter') {
+            $liste = [];
+            foreach ($k->kiAnbieter() as $a) if ($a['bereit']) $liste[] = ['id' => $a['id'], 'name' => $a['name'], 'extern' => $a['extern']];
+            return ['anbieter' => $liste];
+        }
+        if ($aktion === 'start') {
+            $text = self::zeilen($in['beschreibung'] ?? '', self::MAX_BESCHREIBUNG);
+            if (mb_strlen($text) < 5) throw new InvalidArgumentException('Bitte kurz beschreiben, was erstellt werden soll.');
+            $a = $k->kiAnbieterMit(is_string($in['anbieter'] ?? null) ? $in['anbieter'] : '');
+            if (!$a || !$a['bereit']) throw new InvalidArgumentException('Bitte einen KI-Anbieter wählen (Einrichtung → Verbindungen → KI).');
+            if ($a['extern'] && ($in['extern_ok'] ?? false) !== true) throw new InvalidArgumentException('Bitte bestätigen, dass die Beschreibung an den externen Anbieter gehen darf.');
+            $inhalt = "Beschreibung:\n" . $text;
+            $wunsch = self::zeilen($in['wunsch'] ?? '', self::MAX_WUNSCH);
+            if (is_array($in['vorher'] ?? null) && $wunsch !== '') {
+                $alt = (string)json_encode($in['vorher'], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                if (strlen($alt) > self::MAX_ENTWURF) throw new InvalidArgumentException('Der Entwurf ist zu groß.');
+                $inhalt .= "\n\nBisheriger Entwurf (JSON):\n" . $alt . "\n\nÄnderungswunsch:\n" . $wunsch . "\n\nGib den ganzen geänderten Entwurf im selben JSON-Format zurück.";
+            }
+            return ['job' => $k->kiText($a['id'], $anweisung, $inhalt, ['json' => true, 'modell' => PraxisherzModul::kiModell('', $a, 'lang')])];
+        }
+        if ($aktion === 'stand') {
+            $e = $k->kiErgebnis(is_string($in['job'] ?? null) ? $in['job'] : '');
+            if ($e['stand'] === 'wartet') return ['wartet' => true];
+            if ($e['stand'] === 'fehler') throw new RuntimeException($e['meldung'] !== '' ? $e['meldung'] : 'Die KI hat nicht geantwortet.');
+            if ($e['stand'] !== 'fertig') throw new RuntimeException('Der Auftrag ist nicht mehr vorhanden. Bitte noch einmal erstellen.');
+            try {
+                return self::antwort($pruefen(self::json($e['text'])));
+            } catch (InvalidArgumentException $x) {
+                throw new RuntimeException('Die KI hat keinen brauchbaren Entwurf geliefert (' . mb_substr($x->getMessage(), 0, 160) . '). Bitte noch einmal versuchen oder genauer beschreiben.');
+            }
+        }
+        if ($aktion === 'uebernehmen') {
+            if (!is_array($in['entwurf'] ?? null)) throw new InvalidArgumentException('Der Entwurf fehlt.');
+            $p = $pruefen($in['entwurf']);
+            return ['url' => (string)$speichern($p['entwurf'])];
+        }
+        throw new InvalidArgumentException('Unbekannte Anfrage.');
+    }
+
+    private static function antwort(array $p): array {
+        $vorschau = [];
+        foreach (array_slice(array_values((array)($p['vorschau'] ?? [])), 0, 100) as $z) $vorschau[] = [mb_substr((string)($z[0] ?? ''), 0, 300), mb_substr((string)($z[1] ?? ''), 0, 300)];
+        return ['titel' => mb_substr((string)($p['titel'] ?? ''), 0, 200), 'vorschau' => $vorschau, 'entwurf' => (array)($p['entwurf'] ?? [])];
+    }
+
+    private static function zeilen(mixed $w, int $max): string {
+        $t = is_string($w) ? trim((string)preg_replace('/[^\P{C}\n]+/u', ' ', str_replace("\r", '', $w))) : '';
+        if (mb_strlen($t) > $max) throw new InvalidArgumentException('Der Text ist zu lang (höchstens ' . $max . ' Zeichen).');
+        return $t;
+    }
+
+    /** JSON-Objekt aus der Antwort des Modells; duldet Text oder ```-Zäune um das Objekt. */
+    public static function json(string $text): array {
+        if (strlen($text) > 4 * self::MAX_ENTWURF) throw new InvalidArgumentException('Antwort zu lang');
+        $a = strpos($text, '{'); $b = strrpos($text, '}');
+        $d = $a !== false && $b !== false && $b > $a ? json_decode(substr($text, $a, $b - $a + 1), true) : null;
+        if (!is_array($d) || array_is_list($d)) throw new InvalidArgumentException('kein JSON');
+        return $d;
+    }
+
+    /**
+     * Die Route des Moduls in einem Stück: liest den JSON-Körper, ruft anfrage() und gibt JSON aus (endet die Anfrage). Recht und
+     * CSRF prüft das Modul vorher.
+     */
+    public static function route(PraxisherzModul $k, string $anweisung, callable $pruefen, callable $speichern): never {
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2 * self::MAX_ENTWURF + 1);
+        $in = strlen($roh) <= 2 * self::MAX_ENTWURF ? json_decode($roh, true) : null;
+        try {
+            if (!is_array($in)) throw new InvalidArgumentException('Ungültige Anfrage.');
+            echo json_encode(['ok' => true] + self::anfrage($k, $in, $anweisung, $pruefen, $speichern), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            http_response_code(422);
+            echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        }
+        exit;
+    }
+}

@@ -298,4 +298,37 @@ check(Ki::ohneMarkdown($md) === "Art: Rezept\nMedikament: Bisoprolol <b>\nHinwei
 $bs = Akte::bausteine(['zeit' => '2026-12-16T10:00:00+01:00', 'daten' => [], 'kommentare' => [['art' => 'ki', 'text' => $md]]]);
 check(!str_contains($bs['ki'] ?? '', '*') && str_contains($bs['ki'] ?? '', 'Art: Rezept'), 'Akteneintrag ohne Sterne: ' . ($bs['ki'] ?? ''));
 
+// ---- Antwortvorschläge: bis zu drei kurze Antworten für „Sonstiges“, nur der Text des Anliegens geht hinaus ----
+$alt = Ki::laden();
+Ki::speichern($k, ['antwort' => 'a1b2c3d4']);
+check(Ki::zustand($k)["antwort"] === true && is_file(Ki::autoMarke()), "Antworten vorschlagen eingeschaltet: " . json_encode([Ki::laden(), Ki::zustand($k)["grund"], is_file(Ki::autoMarke())], JSON_UNESCAPED_UNICODE));
+check(!Ki::fuerAntwort(Vorgaenge::liste($k)[0]), 'Rezept/Überweisung bekommt keine Vorschläge');
+$py2 = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
+    . ' from kienzlefon.crypto import TelepraxisEncryptor;'
+    . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
+    . ' e.write_payload({"typ": "sonstiges", "id": "+4915112345678", "telefon": "+4915112345678", "vorname": "Erika", "nachname": "Musterfrau", "geburtsdatum": "2. Mai 1980",'
+    . ' "anliegen": "Ist mein Laborbefund schon da?", "_kienzlefon": {"vorgang_id": "20991219_101500_000002",'
+    . ' "erstellt_am": "2099-12-19T10:15:00+01:00", "audio": []}}, "20991219_101500_000002")';
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py2, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus2, $rc2);
+check($rc2 === 0, 'zweites Anliegen angelegt: ' . implode("\n", $aus2));
+$gesendet = [];
+PraxisherzModul::$kiNachbau = function (array $auftrag) use (&$gesendet): string {
+    $gesendet[] = $auftrag;
+    return "```json\n" . json_encode(['antworten' => ['**Ihr Befund liegt vor**, ein Termin ist nicht nötig.', 'Ihr Befund liegt vor. Bitte vereinbaren Sie einen Termin.', 'Der Befund ist noch nicht da, wir melden uns.', 'Vierte Antwort ist zu viel.']], JSON_UNESCAPED_UNICODE) . "\n```";
+};
+[$okA, $fehlerA] = Ki::automatisch($k);
+$mit = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20991219_101500_000002'))[0];
+$vor = Ki::antworten($mit);
+check($fehlerA === 0 && count($vor) === 3 && $vor[0] === 'Ihr Befund liegt vor, ein Termin ist nicht nötig.', 'drei Vorschläge vorbereitet, ohne Sterne: ' . json_encode($vor, JSON_UNESCAPED_UNICODE));
+$hinaus = json_encode(array_values(array_filter($gesendet, fn($a) => $a['anweisung'] === Ki::ANTWORT_PROMPT)), JSON_UNESCAPED_UNICODE);
+check(str_contains($hinaus, 'Laborbefund') && str_contains($hinaus, '"json":true'), 'Anliegen geht an die KI');
+foreach (['Erika', 'Musterfrau', '1980', '12345678'] as $geheim) check(!str_contains($hinaus, $geheim), "Vorschläge: keine Patientendaten hinaus ($geheim)");
+$n = count($gesendet);
+Ki::automatisch($k);
+check(count(array_filter(array_slice($gesendet, $n), fn($a) => $a['anweisung'] === Ki::ANTWORT_PROMPT)) === 0, 'Vorschläge nur einmal je Anliegen');
+check(count(array_filter($mit['kommentare'], fn($c) => ($c['art'] ?? '') === 'kisms')) === 1, 'Vorschläge als KI-Kommentar');
+Ansicht::$bereich = 'offen';
+check(Ki::antwortenLesen("1. Wir rufen Sie zurück.\n- Bitte kommen Sie vorbei.\nok") === ['Wir rufen Sie zurück.', 'Bitte kommen Sie vorbei.'], 'Antwort ohne JSON: Zeilen');
+check(Ki::antwortenLesen('{"antworten": []}') === [], 'leere Antwort');
+
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";
