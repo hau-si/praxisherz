@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.389
+
+- **Praxiskalender, zweite Stufe: Ebenen „Team“ und „Lehrpraxis“** (Auftrag des Nutzers 19.12.2026): Mit dem Modul Personal (ab beta.60) zeigt der
+  Jahreskalender unter Praxis → Öffnungszeiten an jedem Werktag einen Strich je abwesender Person in ihrer Farbe und einen Punkt für die Lehrpraxis;
+  der Tag nennt beim Überfahren die Namen. Über die Chips „Team“ und „Lehrpraxis“ lassen sich die Ebenen aus- und einblenden (je Browser gemerkt).
+  Beim Eintragen eines Zeitraums steht dabei, wer in dieser Zeit fehlt. Zu sehen ist nur, was im Urlaubsplan ohnehin alle sehen: Name mit
+  „Urlaub“ oder „abwesend“ – nie krank oder ein Grund. Neue Klasse `Kalenderebenen` (liest die Datei des Moduls geprüft, speichert nichts).
+  Nach dem Update einmal `sudo bash installer/install.sh`. Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.22.0-beta.388
 
 - **KI-Rechner ein- und ausschalten aus Praxisherz** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B = eigene Karte je Rechner): Unter Einrichtung →

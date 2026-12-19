@@ -469,6 +469,7 @@ final class Urlaub {
      * In die Datei kommen nur Anmeldenamen je Tag – nie die Art der Abwesenheit (Urlaub, krank …) und nie ein Grund. Wirft nie.
      */
     public static function abwesendMelden(): void {
+        Kalender::melden();   // Ebene „Team“ im Praxiskalender der Basis
         try {
             if (!@is_dir(self::$austauschDokumente)) return;
             $heute = self::heute();

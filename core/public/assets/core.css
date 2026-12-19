@@ -619,6 +619,16 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 .zt-kal a.u.v { background: var(--rot-3); color: var(--rot-10); } .zt-kal a.f.v { background: var(--gelb-2); color: var(--gelb-5); }
 .zt-kal a.zieh { outline: 2px solid var(--teal); background: var(--gruen-2); color: var(--grau-12); }
 .zt-leg i.v { background: var(--blau-1); box-shadow: inset 0 0 0 2px var(--blau-4); }
+/* Ebenen aus dem Modul Personal: Striche je abwesender Person (Farbe der Person), Punkt für die Lehrpraxis; über die Chips ausblendbar */
+.zt-ebenen { align-items: center; margin: 0 0 12px; } .zt-ebenen-titel { font-size: 12px; color: var(--muted); }
+.zt-jahr .zt-kal a.t { position: relative; }
+.zt-str { position: absolute; left: 2px; right: 2px; bottom: 0; display: flex; gap: 1px; }
+.zt-str i { flex: 1; height: 3px; border-radius: 2px; background: var(--pf, var(--grau-8)); }
+.zt-str i.ab { opacity: .55; } .zt-str i.halb { flex: .5; } .zt-str i.mehr { flex: 0 0 3px; background: var(--grau-12); }
+a.t > .zt-e-lehr { position: absolute; top: 1px; right: 1px; width: 5px; height: 5px; border-radius: 999px; background: var(--grau-12); }
+.zt-leg i.str { height: 4px; border-radius: 2px; background: var(--teal); vertical-align: 3px; } .zt-leg i.lp { width: 7px; height: 7px; border-radius: 999px; background: var(--grau-12); vertical-align: 0; }
+.ohne-team .zt-e-team, .ohne-lehr .zt-e-lehr { display: none; }
+.zt-wahl-team { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: var(--soft); color: var(--gruen-9); }
 .zt-wahl-kopf { font-size: 13px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: var(--muted); margin: 0; }
 .zt-umschalter { position: relative; display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--gruen-7); border-radius: 10px; overflow: hidden; margin: 8px 0 14px; }
 .zt-umschalter input { position: absolute; opacity: 0; width: 1px; height: 1px; }

@@ -832,3 +832,20 @@ nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text 
 nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
 `T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
 **Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.
+
+## Praxiskalender: Ebenen aus Modulen (Basis ab 0.22.0-beta.389)
+
+Der Kalender unter Praxis → Öffnungszeiten zeigt Ebenen, die ein Modul liefert. Das Modul Personal (ab 0.1.0-beta.60) schreibt dafür
+`kalender.json` in seinen Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/personal`, Datei 0660); die Basis liest nur,
+prüft jede Angabe und speichert nichts.
+
+```json
+{"format": 1, "von": "2026-10-18", "bis": "2028-12-18",
+ "team": [{"name": "Carla Beispiel", "login": "carla", "art": "urlaub", "halb": "", "von": "2027-02-08", "bis": "2027-02-19"}],
+ "lehr": [{"name": "Mia Beispiel", "art": "Famulatur", "von": "2027-03-01", "bis": "2027-03-26"}]}
+```
+
+- `team`: genehmigte Abwesenheiten aktiver Personen; `art` nur `urlaub` oder `abwesend` (alles andere, auch krank, heißt „abwesend“ – krank im
+  Urlaub bleibt „urlaub“), `halb` leer, `vm` oder `nm`, `login` für die Farbe der Person (darf leer sein). Praxisurlaub fehlt.
+- `lehr`: geplante und geleistete Zeiten der Lehrpraxis mit der Art im Klartext.
+- Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.

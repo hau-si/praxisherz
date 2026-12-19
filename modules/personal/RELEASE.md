@@ -1,5 +1,11 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.60
+
+- **Urlaube und Lehrpraxis im Praxiskalender der Basis** (ab Basis beta.389): Das Modul meldet genehmigte Abwesenheiten (Name, Zeitraum, „Urlaub“
+  oder „abwesend“ – nie krank, Mutterschutz oder ein Grund; ohne Praxisurlaub) und geplante Zeiten der Lehrpraxis an den Kalender unter
+  Praxis → Öffnungszeiten. Neue Verbindung `arbeitsplatz` (nur der Ordner für diese Datei). Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.59
 
 - **Fehlerbehebung Unterschrift am Pad:** Bestand die zufällige Kennung eines Auftrags nur aus Ziffern (etwa einer von 2000), ging der Auftrag

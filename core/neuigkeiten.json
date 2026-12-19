@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.389",
+    "punkte": [
+      {
+        "titel": "Urlaube des Teams im Praxiskalender",
+        "text": "Unter Öffnungszeiten sehen Sie im Jahreskalender jetzt auch, wer aus dem Team Urlaub hat, und die Lehrpraxis. Mit den Chips „Team“ und „Lehrpraxis“ blenden Sie das aus und ein.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.387",
     "punkte": [
       {

@@ -21,17 +21,15 @@ später Patiententermine mit Schnittstelle zu T2med, buchbar über die Homepage 
   Knopf „Vertretung anfragen“ bzw. „Offene Tage anfragen“ und „Antwort eintragen“; darunter „Wir vertreten“.
 - Rechts der Jahreskalender (wie bisher, Ziehen trägt ein).
 
-## Stufe 2 – Ebenen aus dem Modul Personal
+## Stufe 2 – gebaut (Basis beta.389, Personal beta.60)
 
-- Personal schreibt in einen Austauschordner eine Datei `kalender.json`: je Tag die Zahl der Abwesenden je Berufsgruppe und – nur für Personen
-  mit dem Recht `urlaub` – die Namen mit der Art „Urlaub“ oder „abwesend“ (nie „krank“ als Art); dazu die Zeiträume der Lehrpraxis
-  (nur geplant/geleistet, Art und Name). Format in `docs/MODUL-SCHNITTSTELLE.md` beschreiben.
-- Der Kalender zeigt die Ebenen „Team“ (Striche in der Farbe der Person, höchstens fünf je Tag) und „Lehrpraxis“.
-- Warnung an einer Schließungskarte, wenn in der Zeit die Mindestbesetzung unterschritten wäre, gibt es nicht – die Praxis ist dann zu.
-  Umgekehrt: an offenen Tagen mit zu wenig Personal eine Marke (Zahlen aus `Urlaub::knapp`).
-- Entscheidung „eigenes Modul Kalender“: Der Kalender bleibt Seite der Basis, solange er nur Ebenen der Basis und des Personals zeigt
-  (die Basis darf Austauschdateien lesen, Module nicht die der Basis ändern). Ein eigenes Modul lohnt erst mit Patiententerminen (Stufe 4),
-  weil dann Patientendaten, eigene Rechte und ein eigener Dienst dazukommen.
+- Personal schreibt `kalender.json` in seinen Ordner der Verbindung `arbeitsplatz`: genehmigte Abwesenheiten (Name, Zeitraum, „urlaub“ oder
+  „abwesend“ – so, wie sie im Urlaubsplan des Moduls jede Person sieht; nie krank) und geplante Zeiten der Lehrpraxis.
+- Der Jahreskalender zeigt die Ebenen „Team“ (Strich je Person in ihrer Farbe, höchstens vier je Tag) und „Lehrpraxis“ (Punkt), mit Chips
+  zum Ein- und Ausblenden; die Auswahl eines Zeitraums nennt, wer in der Zeit fehlt.
+- Noch nicht: Marke an offenen Tagen mit zu wenig Personal (Zahlen aus `Urlaub::knapp`), beantragte Urlaube, Bereitschaftsdienst als Ebene.
+- „Eigenes Modul Kalender“: Der Kalender bleibt Seite der Basis, solange er nur Ebenen der Basis und des Personals zeigt. Ein eigenes Modul
+  lohnt erst mit Patiententerminen (Stufe 4), weil dann Patientendaten, eigene Rechte und ein eigener Dienst dazukommen.
 
 ## Stufe 3 – Monats- und Wochenraster
 
@@ -62,4 +60,4 @@ Vorbereitet wird nur, was unabhängig vom Umfang gilt:
 ## Offen
 
 - Welche Angaben T2med zu Terminen freigibt (Typen, Behandler, Räume, Serien) – nach Veröffentlichung neu planen.
-- Ob Urlaube des Personals mit Namen für alle sichtbar sein sollen oder nur als Zahl.
+- Urlaube des Personals stehen mit Namen im Kalender (wie im Urlaubsplan); auf Wunsch des Nutzers später nur als Zahl.
