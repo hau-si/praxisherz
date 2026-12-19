@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.403",
+    "punkte": [
+      {
+        "titel": "Akte des Anrufers auch an Linux-PCs und am Mac",
+        "text": "Klingelt das Telefon an Ihrem Arbeitsplatz und kennt Praxisherz die Nummer, erscheint jetzt auch an Linux-PCs und am Mac rechts unten das kleine Fenster mit „Akte öffnen“. Am Mac ist das noch nicht erprobt.",
+        "link": "/telefon/einstellungen?b=verzeichnis",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.401",
     "punkte": [
       {

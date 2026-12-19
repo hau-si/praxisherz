@@ -1,5 +1,15 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.403
+
+- **„Akte öffnen“ beim Anruf unter Linux und macOS (Agent 2.16.0; Wunsch des Nutzers 19.12.2026):** Klingelt das Telefon des Arbeitsplatzes und
+  kennt Praxisherz die Nummer (ein bis drei Patienten), zeigen jetzt auch `symbol-linux.py` und `symbol-macos.js` rechts unten das Fenster „Anruf“ mit
+  „Akte öffnen“ je Patient. Es nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet. Der Klick geht über den neuen Aufruf
+  `--anruf-wahl <Kennung> <Nr>` an den Dienst, der wie unter Windows den GDT-Satz für T2med schreibt.
+- **Geprüft:** unter Linux in einem nachgestellten Bildschirm (Fenster erscheint, Klick legt die Auswahl für den Dienst ab, Fenster schließt).
+  **Nicht geprüft:** mit echtem Anruf, mit T2med, unter Wayland, am Mac (nur Syntax).
+- **Nicht gebaut:** die Anmeldung in T2med mit der Karte unter Linux und macOS (Entscheidung des Nutzers steht aus, siehe `docs/KARTENANMELDUNG.md`).
+
 ## 0.22.0-beta.402
 
 - **Aufbewahrung der Sicherungen erklärt, mit Zeitstrahl** (Wunsch des Nutzers 20.12.2026): Unter Verwaltung → Sicherung → Aufbewahrung je Feld (Tägliche,

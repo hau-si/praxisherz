@@ -202,10 +202,84 @@ function schutzTick() {
   } catch (e) { /* der Sichtschutz darf das Symbol nicht beenden */ }
 }
 
+// ---- Fenster „Anruf“: Akte des Anrufers öffnen (anruf.go) ----
+// Klingelt das Telefon dieses Arbeitsplatzes und kennt Praxisherz die Nummer, legt der Agent anruf.json ab (nur Anzeigetexte).
+// Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet.
+var ANRUF_DATEI = '/Library/Application Support/Praxisherz/anruf.json';
+var anruf = { fenster: null, kennung: '', weg: '' };
+
+function anrufLesen() {
+  try {
+    var data = $.NSData.dataWithContentsOfFile($(ANRUF_DATEI));
+    if (!data || data.isNil()) return null;
+    var d = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding)) || '{}');
+    if (!d || !/^[0-9a-f]{16}$/.test(d.kennung || '') || !Array.isArray(d.patienten) || d.patienten.length < 1 || d.patienten.length > 3) return null;
+    for (var i = 0; i < d.patienten.length; i++) if (typeof d.patienten[i] !== 'string' || !d.patienten[i] || d.patienten[i].length > 120) return null;
+    return { kennung: d.kennung, titel: String(d.titel || 'Anruf').slice(0, 120), patienten: d.patienten };
+  } catch (e) { return null; }
+}
+
+function anrufSchliessen() {
+  if (anruf.fenster) { try { anruf.fenster.orderOut(null); anruf.fenster.close; } catch (e) {} }
+  anruf.fenster = null; anruf.kennung = '';
+}
+
+function anrufOeffnen(a) {
+  anruf.kennung = a.kennung;
+  var breite = 420, zeile = 36, hoehe = 54 + a.patienten.length * zeile + 44;
+  var frei = $.NSScreen.mainScreen.visibleFrame;
+  var ort = $.NSMakeRect(frei.origin.x + frei.size.width - breite - 24, frei.origin.y + 24, breite, hoehe);
+  var f = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(ort, 1 | 128, 2, false);   // Titelzeile, nimmt den Fokus nicht
+  f.releasedWhenClosed = false;
+  f.title = $('Anruf – Praxisherz');
+  f.level = 3;                 // schwebt über den Fenstern
+  f.hidesOnDeactivate = false;
+  var inhalt = f.contentView;
+  var kopf = $.NSTextField.labelWithString($(a.titel));
+  kopf.font = $.NSFont.boldSystemFontOfSize(14);
+  kopf.setFrame($.NSMakeRect(16, hoehe - 34, breite - 32, 20));
+  inhalt.addSubview(kopf);
+  a.patienten.forEach(function (text, nr) {
+    var y = hoehe - 34 - (nr + 1) * zeile;
+    var name = $.NSTextField.labelWithString($(text));
+    name.setFrame($.NSMakeRect(16, y, breite - 32 - 130, 20));
+    inhalt.addSubview(name);
+    var knopf = $.NSButton.buttonWithTitleTargetAction($('Akte öffnen'), ziel, 'anrufAkte:');
+    knopf.tag = nr;
+    knopf.setFrame($.NSMakeRect(breite - 16 - 120, y - 4, 120, 28));
+    inhalt.addSubview(knopf);
+  });
+  var zu = $.NSButton.buttonWithTitleTargetAction($('Schließen'), ziel, 'anrufZu:');
+  zu.setFrame($.NSMakeRect(breite - 16 - 120, 10, 120, 28));
+  inhalt.addSubview(zu);
+  f.orderFrontRegardless;
+  anruf.fenster = f;
+}
+
+function anrufTick() {
+  try {
+    var a = anrufLesen();
+    if (!a) { anruf.weg = ''; if (anruf.fenster) anrufSchliessen(); return; }
+    if (a.kennung !== anruf.kennung && a.kennung !== anruf.weg) { anrufSchliessen(); anrufOeffnen(a); }
+  } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
+}
+
 ObjC.registerSubclass({
   name: 'PraxisherzSymbol',
   methods: {
     'tick:': { types: ['void', ['id']], implementation: function () { aktualisieren(); } },
+    'anrufTick:': { types: ['void', ['id']], implementation: function () { anrufTick(); } },
+    'anrufZu:': { types: ['void', ['id']], implementation: function () { try { anruf.weg = anruf.kennung; anrufSchliessen(); } catch (e) {} } },
+    'anrufAkte:': {
+      types: ['void', ['id']],
+      implementation: function (sender) {
+        try {
+          var nr = parseInt(sender.tag, 10) || 0;
+          lauf(['--anruf-wahl', anruf.kennung, String(nr)]);
+          anruf.weg = anruf.kennung; anrufSchliessen();
+        } catch (e) {}
+      }
+    },
     'schutzTick:': { types: ['void', ['id']], implementation: function () { schutzTick(); } },
     'schutzAnmeldenZeigen:': {
       types: ['void', ['id']],
@@ -321,4 +395,5 @@ aktualisieren();
 schutzTick();
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, ziel, 'tick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'schutzTick:', null, true);
+$.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1, ziel, 'anrufTick:', null, true);
 app.run;

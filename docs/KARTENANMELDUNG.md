@@ -98,6 +98,7 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 
 ## Offen
 
+- **Anmeldung in T2med mit der Karte unter Linux und macOS:** nicht gebaut. Sie braucht das vordere Fenster (Titel, Programm), eine Farbmessung im Fenster und nachgestellte Tastendrücke. Unter Wayland sind alle drei für fremde Programme gesperrt; unter X11 ginge es; am Mac nur mit den Freigaben „Bedienungshilfen“ und „Bildschirmaufnahme“.
 - **Kartenleser unter Linux (Agent 2.13.0):** Der Agent läuft dort als Dienst `praxisherz-agent` und spricht den Kartendienst `pcscd` über dessen
   Socket an (`karte_linux.go`, ohne C-Bibliothek; Pakete `pcscd` und `libccid` der Distribution). An- und Abmelden mit der Karte und „Rechner sperren“
   (`loginctl lock-sessions`) gehen damit; Sichtschutz und Symbol in der Leiste zeichnet seit Agent 2.15.0 `symbol-linux.py` (GTK 3).
