@@ -97,6 +97,12 @@ fi
 einzeilig=$(tr -d '\n' < client.json)
 servername=$(printf '%s' "$einzeilig" | sed -nE 's#.*"server_url"[[:space:]]*:[[:space:]]*"https://([^"/:]+).*#\1#p')
 if [ -n "$servername" ] && ! printf '%s' "$servername" | grep -Eq '^[0-9]+(\.[0-9]+){3}$'; then
+  # Eigener früherer Eintrag, dessen Adresse nicht mehr antwortet (Server hat eine neue Adresse): entfernen und neu bestimmen.
+  alt=$(awk -v n="$servername" '$2 == n && $3 == "#" && $4 == "Praxisherz" { print $1; exit }' /etc/hosts 2>/dev/null || true)
+  if [ -n "$alt" ] && ! nc -z -G 3 "$alt" 443 2>/dev/null; then
+    sudo sed -i '' -E "/^[[:space:]]*[0-9.]+[[:space:]]+${servername//./\\.}[[:space:]]+# Praxisherz[[:space:]]*\$/d" /etc/hosts
+    sudo dscacheutil -flushcache 2>/dev/null || true
+  fi
   if [ -n "$(dscacheutil -q host -a name "$servername" 2>/dev/null)" ]; then
     printf '%-13s %s\n' unverändert "Servername $servername (dieser Mac kennt ihn)"
   else

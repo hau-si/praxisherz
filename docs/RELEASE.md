@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.396
+
+- **Servername auch im Linux-Paket (Wunsch des Nutzers 19.12.2026):** `install-linux.sh` prüft wie die Pakete für Windows und Mac, ob der PC den
+  Servernamen kennt (`getent hosts`). Wenn nicht, trägt es ihn mit einer Adresse, unter der der Server auf Port 443 antwortet, in `/etc/hosts` ein
+  (Marke „# Praxisherz“, braucht einmal das Passwort für `sudo`); ein eigener Eintrag mit toter Adresse wird ersetzt. Antwortet keine Adresse,
+  gibt es einen Hinweis, die übrige Einrichtung läuft weiter. Das Mac-Paket ersetzt jetzt ebenfalls einen eigenen Eintrag mit toter Adresse. In einem Probelauf mit nachgestelltem Server geprüft, **nicht an einem Praxis-PC**.
+
 ## 0.22.0-beta.395
 
 - **Einführung nach der Neuinstallation (Wunsch des Nutzers 19.12.2026; Wahl: Entwurf C mit der Tour aus A):** Die Startseite beginnt mit der Liste

@@ -757,7 +757,7 @@ final class Web {
         $namen = ''
             . '<h2 id="name">2. Den Namen von Praxisherz bekannt machen</h2>'
             . '<p>Praxisherz heißt <strong>' . V::h($name) . '</strong> und hat die Adresse <strong>' . V::h($ip) . '</strong>. Jeder PC muss diesen Namen kennen, sonst findet er den Server nicht.</p>'
-            . '<p class="notice">Das Paket für Windows und Mac erledigt das selbst: Kennt der PC den Namen nicht, trägt es ihn bei der Einrichtung in die Datei hosts ein. '
+            . '<p class="notice">Das Paket für Windows, Mac und Linux erledigt das selbst: Kennt der PC den Namen nicht, trägt es ihn bei der Einrichtung in die Datei hosts ein. '
             . 'Öffnen Sie Praxisherz dafür an dem neuen PC zuerst über die Adresse <strong>https://' . V::h($ip) . '</strong> und laden Sie das Paket dort. '
             . 'Der Eintrag im Router bleibt der bessere Weg – er gilt auch für Handys, Tablets und Geräte ohne Paket.</p>'
             . '<details class="how" open><summary>Einmal im Router (empfohlen, gilt für alle PCs)</summary>' . $routerText . '</details>'

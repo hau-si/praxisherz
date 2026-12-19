@@ -43,6 +43,9 @@ class FruehereFassung(unittest.TestCase):
         self.assertIn('# Praxisherz', weg)
         mac = (CLIENT / 'install-macos.command').read_text(encoding='utf-8')
         self.assertLess(mac.index('/etc/hosts'), mac.index('--anmelden'))
+        linux = (CLIENT / 'install-linux.sh').read_text(encoding='utf-8')
+        for teil in ('/etc/hosts', '# Praxisherz', 'hosts_ip', 'getent hosts'):
+            self.assertIn(teil, linux)
 
 
 if __name__ == '__main__':
