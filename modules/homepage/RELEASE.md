@@ -1,5 +1,17 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.46
+
+- **Abgelehnt wegen abweichender Uhrzeit: Meldung sagt, welche Uhr falsch geht** (Meldung des Nutzers 19.12.2026 nach der Installation: „Uhrzeit weicht mehr als
+  5 Minuten ab“). Das Modul liest die Uhrzeit der Homepage aus deren Antwort (Kopfzeile „Date“) und nennt, um wie viel der Praxisserver vor- oder nachgeht,
+  mit beiden Uhrzeiten und dem Weg zum Stellen der Server-Uhr (Einrichtung → Server → Zustand → Uhrzeit, Basis ab 0.22.0-beta.357). `Homepage::uhrText`,
+  `$homepageUhr`.
+- **Uhr der Homepage merken und umrechnen** (Wunsch des Nutzers 19.12.2026): Weicht der Praxisserver mehr als 2 Minuten von der Homepage ab, merkt sich das Modul den
+  Versatz (`Speicher` `uhr_versatz`, `Homepage::versatz|versatzLernen`, `VERSATZ_AB`) aus der Uhrzeit jeder Antwort und unterschreibt künftig mit der Zeit der Homepage;
+  nach einer Ablehnung wegen der Uhrzeit schickt es sofort einmal neu (Mitteilungen und alle anderen Abrufe über `rest`). Die Zeitprüfung im Plugin bleibt (Schutz gegen
+  wieder eingespielte Übertragungen). Geht die Uhr des Praxisservers mehr als 5 Minuten falsch, steht ein Hinweis „Uhr des Praxisservers geht falsch“ in der Übersicht.
+  Plugin unverändert. Nicht auf der VM und nicht mit echtem WordPress geprüft.
+
 ## 0.1.0-beta.45
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). **„Neue Mitteilung“ ist das runde grüne „+“** im Kopf der Karte „Jetzt auf der Homepage“ (Wahl: Entwurf 4A); die eigene Karte darüber erscheint erst nach dem Klick.

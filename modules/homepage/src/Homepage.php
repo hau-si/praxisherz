@@ -66,6 +66,8 @@ final class Homepage {
         $s = self::stand();
         if ($s && !$s['ok']) return [['titel' => 'Homepage: Übertragung fehlgeschlagen', 'text' => 'Zuletzt versucht am ' . date('d.m. \\u\\m H:i', (int)$s['zeit']) . ' Uhr; die Mitteilungen auf der Homepage sind nicht aktuell',
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
+        if (abs(self::versatz()) > 300) return [['titel' => 'Uhr des Praxisservers geht falsch', 'text' => 'Die Übertragung an die Homepage rechnet die Abweichung um. '
+            . self::uhrText(time() + self::versatz(), time()), 'marke' => 'Uhr', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/einrichtung']];
         if (self::ausstehend()) return [['titel' => 'Homepage: Änderungen noch nicht übertragen', 'text' => 'Die Mitteilungen wurden geändert, aber noch nicht an die Homepage geschickt', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/']];
         return [];
     }
@@ -89,20 +91,25 @@ final class Homepage {
             return self::festhalten(false, 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.', 0);
         }
         $hinweise = array_merge(Mitteilungen::fuerHomepage(), Zeiten::fuerHomepage($k));   // eigene und automatische aus Praxis → Öffnungszeiten
-        $zeit = time();
-        // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
-        // Bewertung (ab Plugin 0.6.0): Link zur anonymen Praxisbewertung aus dem Modul Fragebogen, Knopf und Kurzcode [praxisherz_bewertung].
-        // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
-        $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
-            'stellen' => Bewerbungen::fuerHomepage($k),   // offene Stellen aus dem Modul Personal (ab Plugin 0.11.0: Kurzcode [praxisherz_stellen] mit Bewerbungsformular)
-            'signatur' => self::signaturPaar($k)[1]],   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
-            JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
-            'Content-Type: application/json; charset=utf-8',
-            'X-Praxisherz-Zeit: ' . $zeit,
-            'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
-        ]);
-        $j = json_decode($antwort, true);
+        for ($versuch = 0; ; $versuch++) {
+            $zeit = self::zeit();
+            // Öffnungszeiten-Karte (Kurzcode [praxisherz_oeffnungszeiten]); fehlt sie, bleibt die Karte auf der Homepage leer.
+            // Bewertung (ab Plugin 0.6.0): Link zur anonymen Praxisbewertung aus dem Modul Fragebogen, Knopf und Kurzcode [praxisherz_bewertung].
+            // Online-Anfrage (Formular und schwebender Knopf): öffentlicher Schlüssel und Einstellungen; fehlt der Eintrag, ist das Formular aus.
+            $koerper = (string)json_encode(['format' => 1, 'zeit' => $zeit, 'hinweise' => $hinweise, 'oeffnung' => Oeffnung::fuerHomepage($k), 'urlaube' => Oeffnung::urlaubeFuerHomepage($k), 'anfrage' => Anfragen::fuerHomepage($k), 'bewertung' => Bewertung::fuerHomepage(),
+                'stellen' => Bewerbungen::fuerHomepage($k),   // offene Stellen aus dem Modul Personal (ab Plugin 0.11.0: Kurzcode [praxisherz_stellen] mit Bewerbungsformular)
+                'signatur' => self::signaturPaar($k)[1]],   // öffentlicher Signaturschlüssel für Plugin-Updates (ab Plugin 0.7.0; das Plugin merkt sich den ersten)
+                JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . self::ROUTE, $koerper, [
+                'Content-Type: application/json; charset=utf-8',
+                'X-Praxisherz-Zeit: ' . $zeit,
+                'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
+            ]);
+            $j = json_decode($antwort, true);
+            // Uhr des Praxisservers weicht von der Homepage ab: Versatz merken und einmal mit der Zeit der Homepage erneut schicken.
+            if (self::versatzLernen() && $versuch === 0 && self::uhrAbgelehnt($code, $j)) continue;
+            break;
+        }
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) {
             Speicher::setzen('ausstehend', '0');
             // Wurde das Plugin eben erneuert, gleich noch einmal übertragen: Die alte Fassung hat neue Einstellungen (z. B. den Link zur
@@ -129,12 +136,16 @@ final class Homepage {
         } catch (\Throwable) {
             return [false, [], 'Der gespeicherte Schlüssel ist nicht lesbar. Bitte unter „Einstellungen“ neu eintragen.'];
         }
-        $zeit = time();
-        $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, [
-            'Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
-        ], 4 * 1024 * 1024);
-        $j = json_decode($antwort, true);
+        for ($versuch = 0; ; $versuch++) {
+            $zeit = self::zeit();
+            $koerper = (string)json_encode(['zeit' => $zeit] + $daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            [$code, $antwort, $fehler, $weiter] = self::senden(self::adresse() . $route, $koerper, [
+                'Content-Type: application/json; charset=utf-8', 'X-Praxisherz-Zeit: ' . $zeit, 'X-Praxisherz-Signatur: ' . self::signatur($geheim, $zeit, $koerper),
+            ], 4 * 1024 * 1024);
+            $j = json_decode($antwort, true);
+            if (self::versatzLernen() && $versuch === 0 && self::uhrAbgelehnt($code, $j)) continue;
+            break;
+        }
         if ($code === 200 && is_array($j) && ($j['ok'] ?? false) === true) return [true, $j, ''];
         return [false, [], $code === 404 ? 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ ab Version 0.4.0 (bitte ersetzen).' : self::fehlerText($code, $j, $fehler, $weiter)];
     }
@@ -143,10 +154,52 @@ final class Homepage {
         return match (true) {
             $code === 0 => 'Die Homepage ist nicht erreichbar' . ($fehler !== '' ? ' (' . $fehler . ')' : '') . '.',
             $code >= 300 && $code < 400 => 'Die Homepage leitet weiter' . ($weiter !== '' ? ' auf ' . $weiter : '') . '. Bitte unter „Einstellungen“ die genaue Adresse eintragen.',
-            $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.',
+            $code === 401 || $code === 403 => 'Die Homepage hat die Mitteilungen abgelehnt: ' . (is_array($j) && is_string($j['message'] ?? null) ? mb_substr($j['message'], 0, 160) : 'Schlüssel stimmt nicht') . '.'
+                . (is_array($j) && is_string($j['message'] ?? null) && str_contains($j['message'], 'Uhrzeit') ? ' ' . self::uhrText(self::$homepageUhr, time()) : ''),
             $code === 404 => 'Auf der Homepage fehlt das Plugin „Praxisherz-Hinweise“ (installiert und aktiviert?).',
             default => 'Die Homepage antwortete mit Fehler ' . $code . '.',
         };
+    }
+
+    /** Uhrzeit der Homepage aus der Kopfzeile „Date“ der letzten Antwort (0 = unbekannt). */
+    public static int $homepageUhr = 0;
+
+    /** Ab dieser Abweichung (Sekunden) rechnet das Modul mit der Uhr der Homepage; darunter mit der eigenen. */
+    public const VERSATZ_AB = 120;
+
+    /** Gemerkter Versatz Homepage minus Praxisserver in Sekunden (0 = Uhren passen). */
+    public static function versatz(): int { return (int)Speicher::wert('uhr_versatz', '0'); }
+
+    /** Zeit für die Unterschrift: die Uhr des Praxisservers, umgerechnet auf die Uhr der Homepage (Wunsch des Nutzers 19.12.2026). */
+    private static function zeit(): int { return time() + self::versatz(); }
+
+    /** Versatz aus der letzten Antwort übernehmen; true, wenn er sich geändert hat. */
+    public static function versatzLernen(): bool {
+        if (self::$homepageUhr <= 0) return false;
+        $d = self::$homepageUhr - time();
+        $neu = abs($d) > self::VERSATZ_AB ? $d : 0;
+        if ($neu === self::versatz()) return false;
+        Speicher::setzen('uhr_versatz', (string)$neu);
+        return true;
+    }
+
+    private static function uhrAbgelehnt(int $code, mixed $j): bool {
+        return ($code === 401 || $code === 403) && is_array($j) && is_string($j['message'] ?? null) && str_contains($j['message'], 'Uhrzeit');
+    }
+
+    /**
+     * Welche Uhr geht falsch? Webspaces gleichen ihre Uhr fast immer selbst ab; weicht der Praxisserver ab, muss seine Uhr gestellt werden
+     * (Einrichtung → Server → Zustand, Basis ab 0.22.0-beta.357). Meldung des Nutzers 19.12.2026.
+     */
+    public static function uhrText(int $homepage, int $jetzt): string {
+        $hilfe = 'Die Uhr des Praxisservers stellen Sie unter Einrichtung → Server → Zustand → Uhrzeit („Mit dem Zeitserver abgleichen“).';
+        if ($homepage <= 0) return 'Bitte die Uhrzeit des Praxisservers prüfen. ' . $hilfe;
+        $d = $jetzt - $homepage;
+        if (abs($d) <= 120) return 'Die Uhren stimmen jetzt etwa überein – bitte erneut übertragen.';
+        $min = (int)round(abs($d) / 60);
+        $um = $min >= 120 ? 'etwa ' . (int)round($min / 60) . ' Stunden' : 'etwa ' . $min . ' Minuten';
+        return 'Der Praxisserver geht gegenüber der Homepage um ' . $um . ' ' . ($d > 0 ? 'vor' : 'nach') . ' (Praxisserver ' . date('d.m.Y H:i', $jetzt)
+            . ', Homepage ' . date('d.m.Y H:i', $homepage) . '). ' . $hilfe;
     }
 
     /** Unterschrift wie im Plugin: HMAC-SHA256 über „Zeit\nKörper“ mit dem Schlüssel (64 Hexzeichen) als Text. */
@@ -165,7 +218,12 @@ final class Homepage {
     private static function senden(string $url, string $koerper, array $kopf, int $max = 65536): array {
         $c = curl_init($url);
         $antwort = '';
+        self::$homepageUhr = 0;
         curl_setopt_array($c, [
+            CURLOPT_HEADERFUNCTION => static function ($c, string $zeile): int {
+                if (stripos($zeile, 'date:') === 0 && ($t = strtotime(trim(substr($zeile, 5)))) !== false) self::$homepageUhr = $t;
+                return strlen($zeile);
+            },
             CURLOPT_POST => true, CURLOPT_POSTFIELDS => $koerper, CURLOPT_HTTPHEADER => $kopf,
             CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $max > 65536 ? 40 : 15,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_USERAGENT => 'Praxisherz-Homepage/1',

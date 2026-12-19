@@ -114,6 +114,13 @@ check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, 0
 check(praxisherz_hinweise_pruefen($koerper . ' ', (string)$jetzt, $sig, $schluessel, 0, $jetzt) === 'Schlüssel stimmt nicht', 'veränderter Körper');
 check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, str_repeat('0', 64), 0, $jetzt) === 'Schlüssel stimmt nicht', 'falscher Schlüssel');
 check(str_contains((string)praxisherz_hinweise_pruefen($koerper, (string)($jetzt - 400), Homepage::signatur($schluessel, $jetzt - 400, $koerper), $schluessel, 0, $jetzt), 'Uhrzeit'), 'zu alt');
+// Uhr abweichend: Meldung sagt, welche Uhr wie weit abweicht, und wo die Uhr des Praxisservers gestellt wird
+$t = Homepage::uhrText($jetzt - 3600, $jetzt);
+check(str_contains($t, 'um etwa 60 Minuten vor') && str_contains($t, 'Einrichtung → Server → Zustand'), 'Uhr vor: ' . $t);
+$t = Homepage::uhrText($jetzt + 3 * 3600, $jetzt);
+check(str_contains($t, 'um etwa 3 Stunden nach'), 'Uhr nach: ' . $t);
+check(str_contains(Homepage::uhrText(0, $jetzt), 'Uhrzeit des Praxisservers prüfen'), 'ohne Uhrzeit der Homepage');
+check(str_contains(Homepage::uhrText($jetzt - 30, $jetzt), 'erneut übertragen'), 'Uhren stimmen wieder');
 check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, $jetzt + 1, $jetzt) === 'veraltete Übertragung', 'Wiederholung älterer Übertragung');
 check(praxisherz_hinweise_pruefen($koerper, '', $sig, $schluessel, 0, $jetzt) !== null, 'ohne Zeit');
 $roh = ['format' => 1, 'zeit' => $jetzt, 'hinweise' => [
@@ -151,6 +158,15 @@ check(Homepage::hinweise('/homepage') === [], 'nach gelungener Übertragung kein
 Speicher::setzen('ausstehend', '1');
 check((Homepage::hinweise('/homepage')[0]['stufe'] ?? '') === 'warn' && Homepage::hinweise('/homepage')[0]['marke'] === 'offen', 'Hinweis: Änderungen noch nicht übertragen');
 Speicher::setzen('ausstehend', '0');
+// Falsche Uhr gemerkt (eine Stunde vor): Die Homepage lehnt ab, das Modul übernimmt ihre Uhrzeit aus der Antwort und schickt sofort noch einmal.
+Speicher::setzen('uhr_versatz', '3600');
+$st = Homepage::uebertragen($k);
+check($st['ok'] === true && Homepage::versatz() === 0, 'Uhr umgerechnet und erneut geschickt: ' . json_encode($st, JSON_UNESCAPED_UNICODE));
+check(Homepage::$homepageUhr > 0 && abs(Homepage::$homepageUhr - time()) < 10, 'Uhrzeit der Homepage aus der Antwort gelesen');
+Speicher::setzen('uhr_versatz', '-7200');
+check(count(Homepage::hinweise('/homepage')) === 1 && Homepage::hinweise('/homepage')[0]['titel'] === 'Uhr des Praxisservers geht falsch'
+    && str_contains(Homepage::hinweise('/homepage')[0]['text'], 'um etwa 2 Stunden vor'), 'Hinweis bei großem Versatz: ' . json_encode(Homepage::hinweise('/homepage'), JSON_UNESCAPED_UNICODE));
+Speicher::setzen('uhr_versatz', '0');
 $wp = json_decode((string)file_get_contents($optionen), true);
 check(count($wp["praxisherz_hinweise"]["hinweise"]) === 3 && $wp["praxisherz_hinweise"]["hinweise"][2]["kurz"] === 'Neue Telefonzeiten. Ab Januar erreichen Sie uns auch mittwochs nachmittags.', 'in WordPress angekommen: ' . json_encode(array_column($wp["praxisherz_hinweise"]["hinweise"], "kurz"), JSON_UNESCAPED_UNICODE));
 check(Homepage::ueberblick()[0]['state'] === 'done', 'Überblick: verbunden');
