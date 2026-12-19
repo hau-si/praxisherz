@@ -66,8 +66,9 @@ final class Homepage {
         $s = self::stand();
         if ($s && !$s['ok']) return [['titel' => 'Homepage: Übertragung fehlgeschlagen', 'text' => 'Zuletzt versucht am ' . date('d.m. \\u\\m H:i', (int)$s['zeit']) . ' Uhr; die Mitteilungen auf der Homepage sind nicht aktuell',
             'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => 1, 'link' => $base . '/']];
-        if (abs(self::versatz()) > 300) return [['titel' => 'Uhr des Praxisservers geht falsch', 'text' => 'Die Übertragung an die Homepage rechnet die Abweichung um. '
-            . self::uhrText(time() + self::versatz(), time()), 'marke' => 'Uhr', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/einrichtung']];
+        // Meist geht die Uhr des Webspaces falsch (Angabe des Nutzers 19.12.2026); das Modul rechnet um, deshalb nur ein leiser Hinweis ohne Zahl.
+        if (abs(self::versatz()) > 300) return [['titel' => 'Uhr der Homepage weicht ab', 'text' => 'Sie geht ' . self::abweichung(self::versatz())
+            . ' gegenüber dem Praxisserver; Praxisherz rechnet das um, nichts zu tun', 'marke' => 'Uhr', 'stufe' => '', 'zahl' => 0, 'link' => $base . '/einrichtung']];
         if (self::ausstehend()) return [['titel' => 'Homepage: Änderungen noch nicht übertragen', 'text' => 'Die Mitteilungen wurden geändert, aber noch nicht an die Homepage geschickt', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => $base . '/']];
         return [];
     }
@@ -187,19 +188,23 @@ final class Homepage {
         return ($code === 401 || $code === 403) && is_array($j) && is_string($j['message'] ?? null) && str_contains($j['message'], 'Uhrzeit');
     }
 
+    /** „um etwa 2 Stunden vor“ bzw. „nach“ für einen Versatz Homepage minus Praxisserver in Sekunden. */
+    public static function abweichung(int $d): string {
+        $min = (int)round(abs($d) / 60);
+        return 'um etwa ' . ($min >= 120 ? (int)round($min / 60) . ' Stunden' : $min . ' Minuten') . ' ' . ($d > 0 ? 'vor' : 'nach');
+    }
+
     /**
-     * Welche Uhr geht falsch? Webspaces gleichen ihre Uhr fast immer selbst ab; weicht der Praxisserver ab, muss seine Uhr gestellt werden
-     * (Einrichtung → Server → Zustand, Basis ab 0.22.0-beta.357). Meldung des Nutzers 19.12.2026.
+     * Meldung nach einer Ablehnung wegen der Uhrzeit. Webspaces gehen eher falsch als der Praxisserver (Angabe des Nutzers 19.12.2026);
+     * das Modul rechnet ohnehin um. Nur wenn der Praxisserver selbst falsch geht, muss seine Uhr gestellt werden (Basis ab 0.22.0-beta.357).
      */
     public static function uhrText(int $homepage, int $jetzt): string {
-        $hilfe = 'Die Uhr des Praxisservers stellen Sie unter Einrichtung → Server → Zustand → Uhrzeit („Mit dem Zeitserver abgleichen“).';
-        if ($homepage <= 0) return 'Bitte die Uhrzeit des Praxisservers prüfen. ' . $hilfe;
-        $d = $jetzt - $homepage;
+        $hilfe = 'Nur falls die Uhr des Praxisservers falsch geht: Einrichtung → Server → Zustand → Uhrzeit.';
+        if ($homepage <= 0) return 'Die Uhrzeit der Homepage war nicht zu lesen. ' . $hilfe;
+        $d = $homepage - $jetzt;
         if (abs($d) <= 120) return 'Die Uhren stimmen jetzt etwa überein – bitte erneut übertragen.';
-        $min = (int)round(abs($d) / 60);
-        $um = $min >= 120 ? 'etwa ' . (int)round($min / 60) . ' Stunden' : 'etwa ' . $min . ' Minuten';
-        return 'Der Praxisserver geht gegenüber der Homepage um ' . $um . ' ' . ($d > 0 ? 'vor' : 'nach') . ' (Praxisserver ' . date('d.m.Y H:i', $jetzt)
-            . ', Homepage ' . date('d.m.Y H:i', $homepage) . '). ' . $hilfe;
+        return 'Die Uhr der Homepage geht ' . self::abweichung($d) . ' (Homepage ' . date('d.m.Y H:i', $homepage) . ', Praxisserver ' . date('d.m.Y H:i', $jetzt)
+            . '). Praxisherz rechnet das ab jetzt um; dauerhaft stellen kann sie nur der Anbieter des Webspaces. ' . $hilfe;
     }
 
     /** Unterschrift wie im Plugin: HMAC-SHA256 über „Zeit\nKörper“ mit dem Schlüssel (64 Hexzeichen) als Text. */
