@@ -9,6 +9,7 @@ Der Platzhalter {{HOST}} in der Datei wird durch den Namen ersetzt, unter dem da
 Sicherheit: Der Port ist in der Firewall nur für die Praxisnetze freizugeben; der Schlüssel in der Adresse (32 Zeichen) ist zusätzlich nötig;
 nach zu vielen Fehlversuchen einer Adresse werden weitere Anfragen kurz abgewiesen. Passwörter und Schlüssel stehen nie im Protokoll.
 """
+import json
 import os
 import re
 import sys
@@ -23,6 +24,23 @@ FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.bin$')
 HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute
 fehler: dict[str, list[float]] = {}
+
+
+SNOM_UA = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-SIP ([0-9][0-9.]{0,30})')
+
+
+def stand_merken(mac: str, ip: str, agent: str) -> None:
+    """Letzter Abruf eines Telefons (Zeit, Adresse, Modell und Firmware aus der Kennung) für die Telefonliste; Fehler stören die Auslieferung nicht."""
+    m = SNOM_UA.search(agent or '')
+    daten = {'zeit': int(time.time()), 'ip': ip[:45], 'modell': m.group(1).upper() if m else '', 'firmware': m.group(2) if m else ''}
+    ordner = DATEN / 'prov-stand'
+    try:
+        if ordner.is_dir() and not ordner.is_symlink():
+            tmp = ordner / f'.{mac}.neu'
+            tmp.write_text(json.dumps(daten) + '\n', encoding='utf-8')
+            os.replace(tmp, ordner / f'{mac}.json')
+    except OSError:
+        pass
 
 
 def log(text: str) -> None:
@@ -110,6 +128,7 @@ class Handler(BaseHTTPRequestHandler):
             log(f'{ip}: Abruf {m.group(2).lower()} ohne brauchbaren Servernamen')
             return self.antwort(400)
         log(f'{ip}: Einstellungen für {m.group(2).lower()} ausgeliefert')
+        stand_merken(m.group(2).lower(), ip, self.headers.get('User-Agent') or '')
         self.antwort(200, text.replace('{{HOST}}', host).encode('utf-8'), 'text/xml; charset=utf-8')
 
     do_HEAD = do_GET

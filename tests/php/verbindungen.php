@@ -540,6 +540,33 @@ function test_monatsgrenzen(): void {
     check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
 }
 
+function test_ki_rechner(): void {
+    // Karte je KI-Rechner (Entwurf B, 19.12.2026): Zustand aus dem KI-Dienst, Knöpfe, automatisch aus, Einrichtung mit dem öffentlichen Schlüssel.
+    [$env, $c] = con_env(['ki' => ['anbieter' => [['id' => 'a1b2c3d4', 'name' => 'KI-Rechner Text', 'art' => 'lokal', 'url' => 'http://192.0.2.30:11434/v1', 'extern' => false]],
+        'vorrang' => [], 'rechner' => ['192.0.2.30' => ['aus' => true]]]]);
+    Connections::$kiRechner = $env->dir . '/ki/rechner.json'; @mkdir($env->dir . '/ki');
+    $pub = 'ssh-ed25519 ' . str_repeat('A', 68) . ' praxisherz-ki';
+    file_put_contents(Connections::$kiRechner, json_encode(['schluessel' => $pub, 'nutzer' => 'ph-aus', 'rechner' => ['192.0.2.30' => [
+        'an' => true, 'wartend' => 2, 'anbieter' => ['KI-Rechner Text'], 'mac' => 'aa:bb:cc:dd:ee:01', 'aus' => true, 'heute_an' => mktime(7, 30), 'heute_aus' => mktime(18, 0),
+        'letzte' => ['zeit' => time(), 'was' => 'aus', 'ok' => false, 'meldung' => 'Der Rechner kennt den Schlüssel <b> nicht']]]]));
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'KI-Rechner 192.0.2.30') && str_contains($seite, 'läuft') && str_contains($seite, '2 Aufträge warten') && str_contains($seite, ', wenn leer'), 'Karte KI-Rechner');
+    check(str_contains($seite, 'Schlüssel &lt;b&gt; nicht') && !str_contains($seite, 'Schlüssel <b> nicht'), 'Meldung nicht maskiert');
+    check(str_contains($seite, 'restrict ' . $pub) && str_contains($seite, 'sudo useradd -m -s /bin/sh ph-aus') && str_contains($seite, 'name="aus" value="1" checked'), 'Einrichtung fehlt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => '1']);
+    check(req_v($env) === ['action' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => true], 'Auftrag automatisch aus');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner-befehl', 'host' => '192.0.2.30', 'tun' => 'aus']);
+    check(req_v($env) === ['action' => 'ki-rechner-befehl', 'host' => '192.0.2.30', 'tun' => 'aus'], 'Auftrag herunterfahren');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner-befehl', 'host' => 'x;rm', 'tun' => 'aus']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Adresse angenommen');
+    // Ohne gültigen Schlüssel keine Befehle zum Kopieren
+    file_put_contents(Connections::$kiRechner, json_encode(['schluessel' => "ssh-ed25519 x' ; rm", 'rechner' => ['192.0.2.30' => ['an' => false]]]));
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'wird gerade erzeugt') && !str_contains($seite, 'sudo useradd'), 'ungültiger Schlüssel angezeigt');
+}
+
 function test_avv(): void {
     // Bedarf: externe Dienste brauchen einen AVV, Geräte im eigenen Netz und Google-Öffnungszeiten nicht.
     $b = \Praxisherz\Core\Avv::bedarf(['mail' => ['art' => 'smtp', 'host' => '192.168.1.5'], 'sms' => ['absender' => 'Praxis'], 'google' => ['ort' => 'x'],

@@ -31,7 +31,7 @@ import urllib.request
 from pathlib import Path
 
 from . import grenzen as grenzen_mod
-from . import ki_zeiten
+from . import ki_rechner, ki_zeiten
 
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
@@ -113,8 +113,20 @@ def leer() -> dict:
 
 def normal(ki: dict | None) -> dict:
     ki = ki if isinstance(ki, dict) else {}
-    return {'anbieter': [a for a in ki.get('anbieter', []) if isinstance(a, dict) and ID.match(str(a.get('id', '')))],
-            'vorrang': [m for m in ki.get('vorrang', []) if isinstance(m, str) and MID.match(m)]}
+    anbieter = [a for a in ki.get('anbieter', []) if isinstance(a, dict) and ID.match(str(a.get('id', '')))]
+    hosts = set(ki_rechner.gruppen(anbieter))
+    rechner = ki.get('rechner') if isinstance(ki.get('rechner'), dict) else {}
+    return {'anbieter': anbieter, 'vorrang': [m for m in ki.get('vorrang', []) if isinstance(m, str) and MID.match(m)],
+            'rechner': {h: {'aus': v.get('aus') is True} for h, v in rechner.items() if h in hosts and isinstance(v, dict)}}
+
+
+def rechner_setzen(ki: dict | None, host: object, aus: object) -> dict:
+    """Einstellung je KI-Rechner (Adresse der eigenen Server): nach Praxisende automatisch ausschalten."""
+    ki = normal(ki)
+    if not isinstance(host, str) or host not in ki_rechner.gruppen(ki['anbieter']):
+        raise Fehler('Diesen KI-Rechner gibt es nicht.')
+    ki['rechner'][host] = {'aus': aus is True}
+    return ki
 
 
 def _modell(wert: object, was: str, pflicht: bool) -> str:
@@ -252,13 +264,14 @@ def fuer_ansicht(ki: dict | None) -> dict:
     ki = normal(ki)
     return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
                           'zeiten': a.get('zeiten') or '', 'vorlauf': ki_zeiten.vorlauf(a), 'wol': a.get('wol') or '', 'denken': a.get('denken') is True,
-                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
+                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang'],
+            'rechner': ki['rechner']}
 
 
 def fuer_dienst(ki: dict | None, module: list, zeiten: dict | None = None) -> dict:
     """Für den KI-Dienst; mit den Öffnungszeiten, wenn ein Anbieter nur zu Praxiszeiten läuft (ki_zeiten)."""
     ki = normal(ki)
-    out = {'anbieter': ki['anbieter'], 'vorrang': ki['vorrang'], 'module': sorted(module)}
+    out = {'anbieter': ki['anbieter'], 'vorrang': ki['vorrang'], 'module': sorted(module), 'rechner': ki['rechner']}
     if any(a.get('zeiten') == 'praxis' for a in ki['anbieter']) and isinstance(zeiten, dict):
         out['zeiten'] = {k: zeiten.get(k) for k in ('woche', 'ereignisse', 'feiertage') if k in zeiten}
     return out
@@ -729,10 +742,21 @@ class Verteiler:
 WECKER = ki_zeiten.Wecker()
 
 
+def rechner_schritt(v: 'Verteiler', steuerung: 'ki_rechner.Steuerung', cfg: dict, now: float) -> dict:
+    """Wartende und laufende Aufträge je Anbieter zählen, dann KI-Rechner ggf. ausschalten und den Stand schreiben."""
+    wartend: dict = {}
+    for mid, ordner, name, _ in wartend_liste(cfg):
+        aid = v._wer(ordner, mid, name)
+        wartend[aid] = wartend.get(aid, 0) + 1
+    laufend = {a for a, t in v.laufend.values() if t.is_alive()}
+    return steuerung.schritt(cfg, wartend, laufend, now, log)
+
+
 def dienst() -> None:
     """Dauerlauf: mehrmals in der Sekunde nachsehen (eilige Aufträge aus Gesprächen sollen nicht warten)."""
     zuletzt = geweckt = 0.0
     v = Verteiler()
+    steuerung = ki_rechner.Steuerung(STATE, SPOOL / '_rechner')
     while True:
         try:
             v.schritt()
@@ -742,6 +766,11 @@ def dienst() -> None:
                 cfg = _konfig()
                 if cfg is not None:
                     WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), geweckt, log)
+                    rechner_schritt(v, steuerung, cfg, geweckt)
+            if (SPOOL / '_rechner' / 'befehl.json').exists():      # Knopf „Einschalten“/„Herunterfahren“ auf der Seite der Basis
+                cfg = _konfig()
+                if cfg is not None:
+                    steuerung.befehl(cfg, time.time(), log)
             if time.time() - zuletzt > 600:
                 zuletzt = time.time()
                 cfg = _konfig()
@@ -750,3 +779,6 @@ def dienst() -> None:
         except OSError as e:       # z. B. Ordner eines gerade entfernten Moduls
             log(f'Fehler im Lauf: {e.strerror or e}')
             time.sleep(5)
+
+
+wartend_liste = wartend

@@ -1,5 +1,49 @@
 [
   {
+    "version": "0.22.0-beta.391",
+    "punkte": [
+      {
+        "titel": "Dienste im Praxiskalender",
+        "text": "Die Wochenansicht unter Öffnungszeiten zeigt jetzt die veröffentlichten Dienste aus dem Dienstplan als Balken je Person. Ist während der Sprechzeit zu wenig Personal eingeteilt, steht das rot über dem Tag.",
+        "link": "/verwaltung/zeiten?zeit=woche",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.390",
+    "punkte": [
+      {
+        "titel": "Praxiskalender: Monat und Woche",
+        "text": "Unter Öffnungszeiten können Sie den Kalender jetzt auf Monat oder Woche umschalten. Der Monat zeigt je Person eine Zeile – Sie sehen sofort, wer wann fehlt. Die Woche zeigt die Tage mit Uhrzeiten und Sprechzeiten.",
+        "link": "/verwaltung/zeiten?zeit=monat",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.389",
+    "punkte": [
+      {
+        "titel": "Urlaube des Teams im Praxiskalender",
+        "text": "Unter Öffnungszeiten sehen Sie im Jahreskalender jetzt auch, wer aus dem Team Urlaub hat, und die Lehrpraxis. Mit den Chips „Team“ und „Lehrpraxis“ blenden Sie das aus und ein.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.387",
+    "punkte": [
+      {
+        "titel": "Praxiskalender übersichtlicher",
+        "text": "Unter Öffnungszeiten sehen Sie links die nächsten Schließungen mit einem Balken, wie viele Tage schon vertreten sind, und fragen von dort die Vertretung an. Das „+“ oben fragt, ob die Praxis geschlossen ist oder ob Sie eine andere Praxis vertreten.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.386",
     "punkte": [
       {

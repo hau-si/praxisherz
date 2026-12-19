@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.135
+## 0.1.0-beta.140
 
 - **Kürzere Ansagen im einfachen Ablauf** (Wunsch des Nutzers 19.12.2026): Menü „Rezept oder Überweisung: die 1. Termin: die 2. Persönlich sprechen: die 3.
   Fachpersonal und Rettungsdienst: die 9.“, Hinweis auf die Aufnahme, Fragen und Abschluss in je einem kurzen Satz (`kzf_einfach.TEXTE` = `Einfach::TEXTE`).
@@ -11,6 +11,55 @@
   Rufgruppen) klopft jetzt an, wenn ein Telefon gerade im Gespräch ist (`anlage.rot_anklopfen`: `ringinuse=yes` nur in `[kienzlefon-sonder]` der Datei
   `queues-kienzlefon.conf`; „Normal“ klopft weiter nicht an). Am Telefon selbst muss „Anklopfen“ eingeschaltet sein. Mit echtem Asterisk geprüft
   (Mitglieder ohne „ringinuse disabled“), **nicht mit echten Telefonen im Gespräch** und nicht auf der VM.
+
+## 0.1.0-beta.139
+
+- **Klingelton je Rufgruppe** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Einrichtung der Telefone je ein Klingelton für Anrufe aus der
+  Warteschlange (Normal) und aus ROT (Sonderqueue, rotes Telefon): wie am Telefon, Klingelton 1–10 oder lautlos. Die Anlage setzt vor jedem `Queue()`
+  `__PH_RUF=normal|rot` (Sonderqueue von Kienzlefon = rot) und vor dem Dial zum roten Telefon `rot`; der Rufversuch zum Telefon (Mitgliedskontext von
+  Kienzlefon, rotes Telefon; ohne Sprachmenü Queue-Option `b()`) läuft über `ph-klingelton`, das `Alert-Info: <http://127.0.0.1>;info=praxis-<gruppe>`
+  setzt. Die Einstellungsdatei der Snom-Telefone ordnet `praxis-normal` über `alert_group_ring_text/sound` und `praxis-rot` über
+  `alert_external_ring_text/sound` zu. Ohne Einstellung bleibt alles wie bisher. `anlage.klingelton_anwenden`, `Anlage::KLINGELTOENE`.
+- **Webmenü des Telefons öffnen**: In „Zugang“ (nach frischer Bestätigung) ein Knopf, der das Webmenü des Telefons mit Benutzer `admin` und dessen
+  Passwort öffnet (Adresse aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen); geht nur, wenn der PC das Telefon erreicht.
+  Tests `test_anlage…test_klingelton_je_rufgruppe`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.138
+
+- **Lampen-Tasten (BLF) in der Schreibweise von MikoPBX/3CX** (Hinweis des Nutzers 19.12.2026: dort leuchtete die Lampe einer freien Nebenstelle grün,
+  Eintrag `<sip:12@…;user=phone>|*20*`): Die Einstellungsdatei schreibt jetzt `blf <sip:202@HOST;user=phone>|*8` (bei Port 5062 mit `:5062`);
+  Codes (Warteschlange, Ruhe, Umleitung) und Parkplätze ohne Vorwahl. Druck auf die Taste, während die Nebenstelle klingelt, holt den Anruf heran:
+  neuer Wählplan `_*8XXX`/`_*8XXXX` → `PickupChan(PJSIP/<Nummer>)`. Ob die Lampe damit grün leuchtet, ist mit einem echten Telefon noch nicht geprüft.
+
+## 0.1.0-beta.137
+
+- **Admin-Zugang je Telefon** (Wahl des Nutzers 19.12.2026, Punkt 1): Jedes Telefon bekommt ein eigenes Webmenü-Passwort (Benutzer `admin`, 20 Zeichen) und
+  eine Admin-PIN (8 Ziffern), verschlüsselt in `anlage.json` (`nebenstellen[].admin`, Zweck `telefon-admin`; ältere Telefone bekommen ihn beim nächsten
+  Anwenden). Die Einstellungsdatei setzt `http_user`, `http_pass` und `admin_mode_password`; „Zugang“ zeigt beides nur nach frischer Bestätigung.
+- **Zeitserver** (Punkt 2): Einstellung „Zeitserver der Telefone“ unter Einrichtung (Vorgabe `de.pool.ntp.org`), in der Einstellungsdatei `ntp_server`.
+- **Telefonliste mit Einzelheiten** (Punkt 3, nur Admins): unter „Angemeldet“ die Adresse der Anmeldung (IP:Port aus `pjsip show contacts`, Status `adressen`),
+  Modell und Firmware aus der Kennung des Telefons und der letzte Abruf der Einstellungen (`lib/prov-dienst` schreibt `<Daten>/prov-stand/<mac>.json`,
+  Dienst mit `ReadWritePaths=-…/prov-stand`).
+  Tests in `test_anlage.py` und `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.136
+
+- **Telefone aus Praxisherz neu einrichten** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Telefone hat jedes Telefon den Knopf **„Neu einrichten“**,
+  darunter **„Alle Telefone neu einrichten“** (nur Admins, mit Rückfrage). Die Anlage schickt dem Telefon ein SIP-NOTIFY `check-sync;reboot=true`
+  (`pjsip_notify.conf` `[snom-neu]`, Modul `res_pjsip_notify`): Das Snom holt die Einstellungsdatei neu und startet neu. Telefone im Gespräch und nicht
+  angemeldete Telefone werden ausgelassen und in der Meldung genannt. `anlage.py telefone-neu` (`{'nummern': [...]}`), `Anlage::telefoneNeu`.
+  Tests `test_anlage…test_telefone_neu_einrichten`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.135
+
+- **Zweiter Port 5062 für Telefone im VPN** (Fall des Nutzers 19.12.2026: Snom im Homeoffice über WireGuard hinter einem UniFi-Router; Einrichtung per HTTP
+  klappte, die Anmeldung auf UDP 5060 kam nie an der Anlage an, weil der Router SIP auf 5060 abfängt – SIP-ALG). Unter Einstellungen → Telefone steht neben
+  der MAC-Adresse die Wahl „Port 5060“ / „Port 5062 (VPN)“. Mit 5062 bekommt das Telefon einen eigenen Transport `transport-kfx-phone-vpn` (bind 5062,
+  gleiche `local_net`), die Einstellungsdatei trägt `{{HOST}}:5062` als Server und für die Lampen-Tasten ein, „Zugang“ zeigt den Port, die Firewall gibt
+  5062/udp für die Praxisnetze frei. Der zusätzliche Transport startet Asterisk einmal neu (wie jede Transportänderung, erst ohne laufendes Gespräch).
+  Außerdem leert die Einstellungsdatei den **Outbound-Proxy** des Telefons (`user_outbound`): Ein von früher eingetragener Proxy (im Fall des Nutzers die alte
+  Anlage) blieb sonst stehen, das Telefon schickte die Anmeldung dorthin und fragte nach dem Passwort.
+  Tests `test_anlage.EinrichtungTelefone.test_zweiter_port_fuer_vpn`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
 
 ## 0.1.0-beta.134
 

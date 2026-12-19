@@ -197,7 +197,71 @@ function test_seite_und_recht(): void {
     check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
     $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
     check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel')
-        && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
+        && str_contains($ul, 'aria-current="page"') && !str_contains($ul, 'mit-icon" href="/verwaltung/zeiten?ansicht=urlaube"'), 'Urlaube als Liste, gehört zum Reiter Kalender');
+    // Kalender (19.12.2026): höchstens fünf Knöpfe, „+“ fragt „Praxis geschlossen“ oder „Wir vertreten“, links die nächsten Schließungen mit Abdeckung
+    $kal = $m->get('/verwaltung/zeiten')->body;
+    check(substr_count($kal, 'class="button primary mit-icon"') + substr_count($kal, 'class="button secondary mit-icon" href="/verwaltung/zeiten?ansicht=') === 3
+        && str_contains($kal, 'class="plus-menue"') && str_contains($kal, 'href="/verwaltung/zeiten?neu=1"') && str_contains($kal, 'href="/verwaltung/zeiten?wir=1"'), 'Kopf: Kalender, Zeiten, Einstellungen und das „+“ mit Auswahl');
+    check(str_contains($kal, 'Nächste Schließungen') && str_contains($kal, 'class="zt-deckung"') && str_contains($kal, '>Weihnachtsurlaub</a>') && str_contains($kal, 'Praxistagen vertreten')
+        && str_contains($kal, '?ansicht=vertretung#u-') && str_contains($kal, '<h2>Wir vertreten</h2>') && str_contains($kal, 'class="zt-grid zt-kal"'), 'Kalender: Karten mit Abdeckung und Weg zum Anfragen');
+    check(str_contains($m->get('/verwaltung/zeiten?wir=1')->body, 'id="zt-art-vt" checked'), '„+“ → Wir vertreten wählt den Teil vor');
+    // Ebenen aus dem Modul Personal: ohne Datei keine Chips; mit Datei Striche, Wortlaut am Tag und in der Auswahl; Ungültiges fällt weg
+    $eo = sys_get_temp_dir() . '/ph-kal-' . bin2hex(random_bytes(4));
+    mkdir($eo, 0700);
+    \Praxisherz\Core\Kalenderebenen::$ordner = $eo;
+    check(!str_contains($m->get('/verwaltung/zeiten')->body, 'data-zt-ebenen'), 'ohne Datei des Moduls Personal keine Ebenen');
+    $t1 = \Praxisherz\Core\Zeiten::plus(\Praxisherz\Core\Zeiten::heute(), 20);
+    while ((int)date('N', (int)strtotime($t1 . ' 12:00:00')) !== 1) $t1 = \Praxisherz\Core\Zeiten::plus($t1, 1);   // Montag: am Wochenende zeigt der Kalender keine Striche
+    $t2 = \Praxisherz\Core\Zeiten::plus($t1, 2);
+    file_put_contents($eo . '/kalender.json', json_encode(['format' => 1, 'team' => [
+        ['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'urlaub', 'halb' => '', 'von' => $t1, 'bis' => $t2],
+        ['name' => 'Ben <b>Beispiel', 'login' => 'Nicht Gültig', 'art' => 'krank', 'halb' => 'vm', 'von' => $t1, 'bis' => $t1],
+        ['name' => 'Ohne Datum', 'art' => 'urlaub', 'von' => 'morgen', 'bis' => $t1], 'kaputt',
+    ], 'lehr' => [['name' => 'Mia Beispiel', 'art' => 'Famulatur', 'von' => $t2, 'bis' => $t2]]]));
+    $eb = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($eb['team']) === 2 && $eb['team'][1]['art'] === 'abwesend' && $eb['team'][1]['login'] === '' && count($eb['lehr']) === 1, 'Ebenen geprüft: fremde Art wird „abwesend“, ungültige Zeilen fallen weg');
+    $kal = $m->get('/verwaltung/zeiten')->body;
+    check(str_contains($kal, 'data-zt-ebenen') && str_contains($kal, 'data-ebene="team"') && str_contains($kal, 'data-ebene="lehr"') && str_contains($kal, 'class="zt-str zt-e-team"')
+        && str_contains($kal, 'Urlaub: Carla Beispiel · abwesend: Ben &lt;b&gt;Beispiel (vormittags)') && str_contains($kal, 'Lehrpraxis: Mia Beispiel (Famulatur)')
+        && !str_contains($kal, 'Ben <b>'), 'Kalender zeigt Team und Lehrpraxis, Namen maskiert');
+    check(str_contains($m->get('/verwaltung/zeiten?von=' . $t1 . '&bis=' . $t2)->body, 'class="zt-wahl-team small">In dieser Zeit – Urlaub: Carla Beispiel'), 'Auswahl nennt, wer in der Zeit fehlt');
+    // Monat als Zeitstrahl und Woche als Zeitraster (Wahl des Nutzers 19.12.2026: Monat B, Woche A)
+    $eb2 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb2['personen'] = [['name' => 'Dora Muster', 'login' => 'dora'], ['name' => 'Carla Beispiel', 'login' => 'carla'], 'kaputt', ['name' => '']];
+    file_put_contents($eo . '/kalender.json', json_encode($eb2));
+    check(count(\Praxisherz\Core\Kalenderebenen::lesen()['personen']) === 2, 'Personenliste geprüft');
+    $mo = $m->get('/verwaltung/zeiten?zeit=monat&ab=' . substr($t1, 0, 7))->body;
+    $n = (int)date('t', (int)strtotime($t1 . ' 12:00:00'));
+    check(str_contains($mo, 'class="zt-zs tage-' . $n . '"') && str_contains($mo, 'data-zt-jahr="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '"') && substr_count($mo, ' data-d="') === $n
+        && str_contains($mo, '>Dora Muster</span>') && str_contains($mo, '>Carla Beispiel</span>') && str_contains($mo, 'title="Urlaub"') && str_contains($mo, '>Mia Beispiel (Famulatur)</span>')
+        && str_contains($mo, '<a href="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '" class="on"') && str_contains($mo, 'zt-grid zt-kal zt-weit'), 'Monat: Zeile je Person (auch ohne Abwesenheit) und Lehrpraxis, Tage anklickbar');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'class="zt-wo spalten-') && str_contains($wo, 'data-zt-jahr="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '"') && str_contains($wo, 'data-d="' . $t1 . '"')
+        && str_contains($wo, '<small class="zt-e-team">Urlaub: Carla Beispiel') && str_contains($wo, '<span class="c o') && str_contains($wo, '<span class="c"'), 'Woche: beginnt am Montag, Sprechzeiten hell, Team im Tageskopf');
+    $aw = $m->get('/verwaltung/zeiten?zeit=woche&von=' . $t1 . '&bis=' . $t2)->body;
+    check(str_contains($aw, 'data-d="' . $t1 . '"') && str_contains($aw, 'href="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '">Abbrechen'), 'Auswahl in der Woche: „Abbrechen“ führt in dieselbe Woche zurück');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=unsinn')->body, 'class="zt-jahr"'), 'unbekannte Ansicht zeigt das Jahr');
+    // Dienste aus dem Dienstplan in der Woche: Balken je Person, Warnung bei zu wenig Personal während der Sprechzeit
+    $K = '\\Praxisherz\\Core\\Kalenderebenen';
+    $dz = fn(string $n, string $art, int $von, int $bis) => ['name' => $n, 'login' => '', 'art' => $art, 'tag' => '2027-01-04', 'von' => $von, 'bis' => $bis, 'platz' => ''];
+    check($K::knapp([$dz('A', 'mfa', 450, 780), $dz('B', 'mfa', 480, 600), $dz('C', 'arzt', 480, 1080)], [[480, 720], [900, 1080]], [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2]])
+        === ['10:00–12:00 nur 1 MFA', '15:00–18:00 ohne MFA'], 'knapp: Zeiten unter der Mindestbesetzung, nur in der Sprechzeit');
+    check($K::knapp([$dz('A', 'mfa', 450, 780)], [[480, 720]], []) === [] && $K::knapp([], [[480, 540]], [['art' => '', 'name' => 'Personen', 'zahl' => 1]]) === ['8:00–9:00 niemand im Dienst'], 'knapp: ohne Vorgabe keine Warnung; niemand im Dienst');
+    $eb3 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb3['dienste'] = [['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'mfa', 'tag' => $t1, 'von' => 450, 'bis' => 780, 'platz' => 'Empfang'], ['name' => 'Kaputt', 'tag' => $t1, 'von' => 900, 'bis' => 800], 'x'];
+    $eb3['mindest'] = [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2], ['art' => 'mfa', 'name' => 'MFA', 'zahl' => 0]];
+    file_put_contents($eo . '/kalender.json', json_encode($eb3));
+    $gel = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($gel['dienste']) === 1 && count($gel['mindest']) === 1, 'Dienste und Mindestbesetzung geprüft');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'data-ebene="dienst"') && str_contains($wo, 'class="zt-db zt-e-dienst"') && str_contains($wo, 'title="Carla Beispiel 7:30–13:00 · Empfang">Carla</i>')
+        && str_contains($wo, '<small class="knapp zt-e-dienst">') && str_contains($wo, 'nur 1 MFA'), 'Woche: Balken mit Zeit und Arbeitsplatz, Warnung im Tageskopf');
+    check(!str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=' . \Praxisherz\Core\Zeiten::plus($t2, 14))->body, 'data-ebene="dienst"'), 'Woche ohne Dienste: kein Chip');
+    file_put_contents($eo . '/kalender.json', '{"format":2}');
+    check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');
+    unlink($eo . '/kalender.json'); rmdir($eo);
+    \Praxisherz\Core\Kalenderebenen::$ordner = null;
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=aushang')->body, 'zt-unter') && str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, ' id="u-'), 'Aushang unter Einstellungen, Urlaubszeilen der Anfrage anspringbar');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');

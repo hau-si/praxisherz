@@ -458,3 +458,4 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-sms-an input { flex: 1; width: auto; }
 .tf-weg .tf-sms-zahl { margin: 0; }
 .tf-weg .tf-form label.tf-sms-an { display: flex; align-items: center; gap: 8px; }
+.tf-klein { font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }

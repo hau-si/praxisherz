@@ -82,6 +82,17 @@ $jetzt('2027-02-05 10:00');
 Dienst::veroeffentlichen($w, $erika);
 check(Dienst::veroeffentlicht($w)['name'] === 'Dr. med. Erika Beispiel' && Dienst::ungesehen($a) === [['montag' => $w, 'art' => 'neu']] && count(Dienst::ungesehen($b)) === 1, 'veröffentlicht; Hinweis für alle mit Diensten');
 $plan = json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true);
+// Praxiskalender der Basis: nur veröffentlichte Dienste, je Block eine Zeile mit Namen, Zeit und Arbeitsplatz
+PraxisherzPersonal\Kalender::$ordner = "$dir/kal";
+mkdir("$dir/kal");
+PraxisherzPersonal\Kalender::melden();
+$kalD = json_decode((string)file_get_contents("$dir/kal/kalender.json"), true);
+check(count($kalD['dienste']) > 0 && array_filter($kalD['dienste'], fn($x) => $x['tag'] < $w || $x['tag'] > Zeiten::plus($w, 6) || $x['von'] >= $x['bis'] || $x['name'] === '' || !isset(Personal::ARTEN[$x['art']])) === []
+    && is_array($kalD['mindest']), 'Kalender: veröffentlichte Dienste der Woche gemeldet: ' . json_encode($kalD['dienste']));
+Speicher::pdo()->prepare('DELETE FROM dienst_wochen WHERE montag = ?')->execute([$w]);
+PraxisherzPersonal\Kalender::melden();
+check(json_decode((string)file_get_contents("$dir/kal/kalender.json"), true)['dienste'] === [], 'Kalender: Entwürfe werden nicht gemeldet');
+Dienst::veroeffentlichen($w, $erika);
 check($plan['format'] === 1 && $plan['tage']['2027-02-08'] === ['anna' => [[450, 810, 3], [900, 1080, 5]]] && $plan['tage']['2027-02-10'] === ['ben' => [[900, 1080, 5]]] && !isset($plan['tage']['2027-02-09']), 'Aufgaben bekommt Dienste mit Arbeitsplatz');
 check(Dienst::ungesehen($a, $w) === [], 'Woche angesehen: Hinweis weg');
 Dienst::speichern($d2, $anna, ['von' => '15', 'bis' => '17', 'platz' => '5']);

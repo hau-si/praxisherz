@@ -1556,6 +1556,32 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   })
 })();
 
+// Praxiskalender: Ebenen „Team“ und „Lehrpraxis“ ein- und ausblenden (Wahl je Browser gemerkt).
+(() => {
+  const leiste = document.querySelector('[data-zt-ebenen]')
+  const jahr = document.querySelector('[data-zt-jahr]')
+  if (!leiste || !jahr) return
+  const karte = jahr.closest('section') || jahr
+  let aus = []
+  try { aus = JSON.parse(localStorage.getItem('ph-kal-ebenen') || '[]') } catch (e) { aus = [] }
+  if (!Array.isArray(aus)) aus = []
+  const zeigen = () => leiste.querySelectorAll('[data-ebene]').forEach(k => {
+    const weg = aus.includes(k.dataset.ebene)
+    k.classList.toggle('on', !weg)
+    k.setAttribute('aria-pressed', weg ? 'false' : 'true')
+    karte.classList.toggle('ohne-' + k.dataset.ebene, weg)
+  })
+  leiste.addEventListener('click', ev => {
+    const k = ev.target.closest('[data-ebene]')
+    if (!k) return
+    const e = k.dataset.ebene
+    aus = aus.includes(e) ? aus.filter(x => x !== e) : aus.concat(e)
+    try { localStorage.setItem('ph-kal-ebenen', JSON.stringify(aus)) } catch (err) { /* ohne Speicher gilt die Wahl bis zum Neuladen */ }
+    zeigen()
+  })
+  zeigen()
+})();
+
 // Jahresplaner der Öffnungszeiten: Tage mit der Maus überstreichen = Zeitraum wählen (danach rechts „Praxis geschlossen | Wir vertreten“).
 // Ohne Ziehen bleibt es ein Klick auf den Tag (Link). Am Handy: Tag antippen, Zeitraum dann im Formular ändern.
 (() => {

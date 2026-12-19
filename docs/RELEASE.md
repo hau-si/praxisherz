@@ -1,5 +1,54 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.391
+
+- **Praxiskalender: Dienste in der Woche** (Wahl des Nutzers 19.12.2026: Balken je Person mit Warnung im Tageskopf): Mit dem Modul Personal
+  (ab beta.62) zeigt die Wochenansicht unter Praxis → Öffnungszeiten die veröffentlichten Dienste aus dem Dienstplan – je Person ein Balken in
+  ihrer Farbe, beim Überfahren mit Zeit und Arbeitsplatz. Sind während der Sprechzeit weniger Personen im Dienst, als die Mindestbesetzung
+  verlangt (Personal → Einstellungen → Urlaub), steht das rot im Kopf des Tages, z. B. „15:00–18:00 nur 1 MFA“. Über den Chip „Dienste“
+  ausblendbar. Entwürfe des Dienstplans erscheinen nicht. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.390
+
+- **Praxiskalender, dritte Stufe: Monat und Woche** (Wahl des Nutzers 19.12.2026: Monat als Zeitstrahl, Woche als Zeitraster): Über dem Kalender
+  unter Praxis → Öffnungszeiten steht ein Umschalter Jahr | Monat | Woche. Der **Monat** zeigt je Zeile, was gilt: Praxis geschlossen, wir
+  vertreten, darunter jede Person des Teams (mit dem Modul Personal ab beta.61) und die Lehrpraxis – so sieht man, wer wann fehlt. Die **Woche**
+  zeigt die Tage nebeneinander mit Uhrzeiten; die Sprechzeiten sind hell, im Kopf jedes Tages stehen Schließung, Vertretung und wer fehlt. In
+  beiden Ansichten lassen sich Tage oben anklicken oder überstreichen, um etwas einzutragen. In das Wochenraster kommen später die
+  Patiententermine. Noch nicht: Tagesansicht, Dienste aus dem Dienstplan. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.389
+
+- **Praxiskalender, zweite Stufe: Ebenen „Team“ und „Lehrpraxis“** (Auftrag des Nutzers 19.12.2026): Mit dem Modul Personal (ab beta.60) zeigt der
+  Jahreskalender unter Praxis → Öffnungszeiten an jedem Werktag einen Strich je abwesender Person in ihrer Farbe und einen Punkt für die Lehrpraxis;
+  der Tag nennt beim Überfahren die Namen. Über die Chips „Team“ und „Lehrpraxis“ lassen sich die Ebenen aus- und einblenden (je Browser gemerkt).
+  Beim Eintragen eines Zeitraums steht dabei, wer in dieser Zeit fehlt. Zu sehen ist nur, was im Urlaubsplan ohnehin alle sehen: Name mit
+  „Urlaub“ oder „abwesend“ – nie krank oder ein Grund. Neue Klasse `Kalenderebenen` (liest die Datei des Moduls geprüft, speichert nichts).
+  Nach dem Update einmal `sudo bash installer/install.sh`. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.388
+
+- **KI-Rechner ein- und ausschalten aus Praxisherz** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B = eigene Karte je Rechner): Unter Einrichtung →
+  Verbindungen → KI-Anbieter steht je KI-Rechner (alle eigenen Server mit derselben Adresse, z. B. Ollama und Whisper) eine Karte mit Zustand
+  (läuft/aus, Prüfung der Ports), wartenden Aufträgen, „Heute an“/„Aus ab“, den Knöpfen **Einschalten** (Wake-on-LAN an die MAC der Anbieter) und
+  **Herunterfahren** sowie dem Haken **„Nach Praxisende automatisch herunterfahren, sobald nichts mehr wartet“** (frühestens 5 Minuten nach Ende der
+  Praxiszeit, nur ohne wartende oder laufende Aufträge, einmal am Tag). Herunterfahren per SSH mit einem eigenen Schlüssel des KI-Dienstes
+  (`/var/lib/praxisherz/ki/ssh`, eigene known_hosts) als Benutzer `ph-aus`, auf dem KI-Rechner mit `command="sudo /usr/bin/systemctl poweroff",restrict`
+  eingetragen – der Schlüssel kann nur herunterfahren. Die vier Befehle zum Einrichten zeigt die Karte mit dem öffentlichen Schlüssel.
+  Neu: `core/lib/praxisherz/ki_rechner.py` (Steuerung im KI-Dienst, Stand `/var/lib/praxisherz/ki/rechner.json` ohne Inhalte), Einstellung `ki.rechner`
+  (`ki.rechner_setzen`), Aktionen `ki-rechner` und `ki-rechner-befehl` (Befehl als Datei `/var/spool/praxisherz/ki/_rechner/befehl.json`, Ordner gehört
+  ph-ki), `Connections::kiRechner|kiRechnerBefehl|kiRechnerStand`, `KiSeite::rechnerKarten`. Tests `tests/core/test_ki_rechner.py`,
+  `test_ablage.Ki.test_ki_rechner_einstellen_und_befehl`, `tests/php/verbindungen.php`. **Nicht mit echtem Rechner, SSH oder Wake-on-LAN geprüft.**
+
+## 0.22.0-beta.387
+
+- **Praxiskalender, erste Stufe** (Wünsche und Wahl des Nutzers 19.12.2026: Karten links, Jahreskalender rechts): Die Seite Öffnungszeiten hat im
+  Kopf nur noch Kalender · Zeiten · Einstellungen (Aushang steht jetzt unter den Einstellungen) und ein „+“, das „Praxis geschlossen“ oder
+  „Wir vertreten“ zur Wahl stellt. Links stehen die nächsten Schließungen als Karten mit einem Balken, wie viele Praxistage vertreten sind,
+  den zugesagten Tagen je Praxis und offenen Anfragen; von dort geht es mit „Vertretung anfragen“ bzw. „Offene Tage anfragen“ direkt zur
+  Anfrage dieses Urlaubs. Darunter die Liste „Wir vertreten“. Der weitere Ausbau (Ebenen Team und Lehrpraxis, Monats- und Wochenraster,
+  Tagesansicht, Patiententermine mit T2med, Buchung über Homepage und Telefon) steht in `docs/PLAN-KALENDER.md`. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.386
 
 - **Praxisdaten: ein Formular in zwei Spalten** (Wahl des Nutzers 19.12.2026: Entwurf 5A): Name und Anschrift stehen links in einer Karte mit einem

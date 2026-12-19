@@ -14,6 +14,8 @@ final class Connections {
     public static string $nachrichtenStand = '/var/lib/praxisherz/nachrichten/stand.json';
     /** Stand des KI-Dienstes (core/lib/praxisherz/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
     public static string $kiStand = '/var/lib/praxisherz/ki/stand.json';
+    /** Stand der KI-Rechner vom KI-Dienst (ki_rechner.py): an/aus, wartende Aufträge, Zeiten, öffentlicher SSH-Schlüssel – keine Inhalte. */
+    public static string $kiRechner = '/var/lib/praxisherz/ki/rechner.json';
 
     public function __construct(private Database $db) {}
 
@@ -77,6 +79,28 @@ final class Connections {
         $d = KiSeite::vorgaben($d);
         if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
         $this->write(['action' => 'ki', 'daten' => $d, 'wer' => ['login' => (string)($wer['login'] ?? ''), 'name' => (string)($wer['name'] ?? '')]]);
+    }
+
+    private static function rechnerHost(string $host): string {
+        if (!preg_match('/^[a-z0-9][a-z0-9.\-:\[\]]{0,252}$/D', $host)) throw new Problem('Unbekannter KI-Rechner.', 422);
+        return $host;
+    }
+
+    /** KI-Rechner nach Praxisende automatisch herunterfahren (geprüft in ki.py). */
+    public function kiRechner(string $host, bool $aus): void {
+        $this->write(['action' => 'ki-rechner', 'host' => self::rechnerHost($host), 'aus' => $aus]);
+    }
+
+    /** Von Hand ein- oder ausschalten; der KI-Dienst führt aus (Wake-on-LAN bzw. SSH). */
+    public function kiRechnerBefehl(string $host, string $tun): void {
+        if (!in_array($tun, ['ein', 'aus'], true)) throw new Problem('Unbekannter Befehl.', 422);
+        $this->write(['action' => 'ki-rechner-befehl', 'host' => self::rechnerHost($host), 'tun' => $tun]);
+    }
+
+    /** ['schluessel' => öffentlicher Schlüssel, 'nutzer' => …, 'rechner' => [Adresse => Stand]] oder leer. */
+    public function kiRechnerStand(): array {
+        $d = json_decode((string)@file_get_contents(self::$kiRechner), true);
+        return is_array($d) ? $d : [];
     }
 
     public function removeKi(string $id): void {

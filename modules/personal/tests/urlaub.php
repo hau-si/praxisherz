@@ -602,6 +602,22 @@ check($m['format'] === 1 && $m['von'] === '2031-06-02' && $m['bis'] === '2031-06
 check(!str_contains($roh, 'krank') && !str_contains($roh, 'urlaub') && !str_contains($roh, 'Beispiel') && (fileperms("$dir/dokumente_personal/abwesend.json") & 0777) === 0660, 'weder Art noch Name in der Datei, lesbar für das andere Modul');
 Urlaub::entscheiden($u4, true, '', $erika);
 check(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage']['2031-06-16'] === ['carla'], 'nach der Genehmigung gemeldet');
+// Ebene „Team“ für den Praxiskalender der Basis: Name und Zeitraum, Urlaub oder „abwesend“, nie „krank“
+PraxisherzPersonal\Kalender::$ordner = "$dir/kalender";
+PraxisherzPersonal\Kalender::melden();
+check(!is_file("$dir/kalender/kalender.json"), 'ohne Ordner der Basis wird kein Kalender geschrieben');
+mkdir("$dir/kalender");
+PraxisherzPersonal\Kalender::melden();
+$rohK = (string)file_get_contents("$dir/kalender/kalender.json");
+$kal = json_decode($rohK, true);
+$carlaK = array_values(array_map(fn($t) => [$t['art'], $t['halb'], $t['von'], $t['bis']], array_filter($kal['team'], fn($t) => $t['login'] === 'carla')));
+check($kal['format'] === 1 && $carlaK === [['abwesend', '', '2031-06-02', '2031-06-02'], ['urlaub', '', '2031-06-03', '2031-06-05'], ['urlaub', 'vm', '2031-06-10', '2031-06-10'], ['urlaub', '', '2031-06-16', '2031-06-16']],
+    'Kalender: Zeiträume je Person: ' . json_encode($carlaK));
+check(!str_contains($rohK, 'krank') && str_contains($rohK, 'Carla') && (fileperms("$dir/kalender/kalender.json") & 0777) === 0660 && $kal['lehr'] === [] && in_array(['name' => 'Carla Beispiel', 'login' => 'carla'], $kal['personen'], true), 'Kalender ohne „krank“, mit Namen und Personenliste, lesbar für die Basis: ' . json_encode($kal['personen']));
+$uk = Urlaub::beantragen($carla, ['art' => 'krank', 'von' => '2031-06-04', 'bis' => '2031-06-04'], $erika, true);
+$kal = json_decode((string)file_get_contents("$dir/kalender/kalender.json"), true);
+check(in_array(['urlaub', '2031-06-03', '2031-06-05'], array_map(fn($t) => [$t['art'], $t['von'], $t['bis']], $kal['team']), true), 'krank im Urlaub bleibt im Kalender Urlaub');
+Urlaub::loeschen($uk, $erika);
 Urlaub::loeschen($u1, $erika);
 check(!isset(json_decode((string)file_get_contents("$dir/dokumente_personal/abwesend.json"), true)['tage']['2031-06-04']), 'gestrichener Urlaub ist nicht mehr gemeldet');
 foreach ([$u2, $u3, $u4] as $u) Urlaub::loeschen($u, $erika);

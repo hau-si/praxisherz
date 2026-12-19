@@ -908,6 +908,23 @@ class Ki(Verbindungen):
         self.ki.fragen({**g, 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1'}, {'art': 'text', 'anweisung': 'x', 'text': 'x'}, http=http)
         self.assertNotIn('reasoning_effort', koerper[0])
 
+    def test_ki_rechner_einstellen_und_befehl(self):
+        """Einstellung „automatisch aus“ je KI-Rechner und Befehle von Hand (Entwurf B, 19.12.2026)."""
+        st = self.request({'action': 'ki-rechner', 'host': '192.0.2.20', 'aus': True})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        self.assertEqual(st['ki']['rechner'], {'192.0.2.20': {'aus': True}})
+        self.assertEqual(json.loads((self.t / 'etc/ki.json').read_text())['rechner'], {'192.0.2.20': {'aus': True}})
+        self.assertFalse(self.request({'action': 'ki-rechner', 'host': '192.0.2.99', 'aus': True})['letzte']['ok'])
+        st = self.request({'action': 'ki-rechner-befehl', 'host': '192.0.2.20', 'tun': 'aus'})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        befehl = json.loads((self.t / 'ki' / '_rechner' / 'befehl.json').read_text())
+        self.assertEqual((befehl['host'], befehl['tun']), ('192.0.2.20', 'aus'))
+        self.assertFalse(self.request({'action': 'ki-rechner-befehl', 'host': '192.0.2.20', 'tun': 'neustart'})['letzte']['ok'])
+        self.assertNotIn('_rechner', [m for m, _, _, _ in self.ki.wartend(json.loads((self.t / 'etc/ki.json').read_text()))])
+        # Anbieter weg ⇒ Einstellung des Rechners fällt mit weg
+        st = self.request({'action': 'ki-entfernen', 'id': self.lokal})
+        self.assertEqual(st['ki']['rechner'], {})
+
     def test_nur_praxiszeiten(self):
         """Eigener Server nur zu den Praxiszeiten: außerhalb antwortet der Dienst mit „beschäftigt“ (Module versuchen es später), ohne den Server zu fragen."""
         zeiten = {'format': 1, 'stand': 'ab' * 16, 'woche': {'sprech': {t: ['08:00-12:00'] for t in ('mo', 'di', 'mi', 'do', 'fr')}}, 'ereignisse': []}

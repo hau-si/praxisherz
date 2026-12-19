@@ -24,6 +24,25 @@ final class ZeitenSeite {
     public ?array $verteilFehler = null;
     /** @var list<string> */
     public array $drucker = [];
+    /** Ebenen aus dem Modul Personal (Kalenderebenen::lesen), null = Modul fehlt oder hat nichts gemeldet; von Web::zeitenSeite gesetzt. */
+    public ?array $ebenen = null;
+    /** @var array<string,int> Anmeldename → Farbe der Person (1–20) für die Striche der Ebene „Team“ */
+    public array $farben = [];
+    /** So viele Striche je Tag höchstens (weitere als dunkler Strich). */
+    private const STRICHE = 4;
+
+    /** Striche unter der Tageszahl: je abwesender Person einer in ihrer Farbe, Lehrpraxis als Punkt. */
+    private function striche(array $tag): string {
+        $o = ''; $n = 0;
+        $team = [];
+        foreach ($tag['team'] as $z) $team[$z['name']] = $z;
+        foreach ($team as $z) {
+            if (++$n > self::STRICHE) { $o .= '<i class="mehr"></i>'; break; }
+            $f = $this->farben[$z['login']] ?? 0;
+            $o .= '<i class="' . ($z['art'] === 'urlaub' ? 'ur' : 'ab') . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : '') . '"></i>';
+        }
+        return ($o !== '' ? '<span class="zt-str zt-e-team">' . $o . '</span>' : '') . ($tag['lehr'] ? '<span class="zt-e-lehr"></span>' : '');
+    }
 
     private function form(string $aktion, string $inhalt, string $klasse = ''): string {
         return '<form method="post" action="' . self::PFAD . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . '>' . V::csrf($this->csrf)
@@ -35,16 +54,19 @@ final class ZeitenSeite {
     }
 
     /** Unterreiter von „Einstellungen“ (Entwurf A vom 02.12.2026): selten Gebrauchtes. */
-    public const EINSTELLUNGEN = ['feiertage' => 'Feiertage', 'dienst' => 'Bereitschaftsdienst', 'praxen' => 'Vertretungspraxen'];
+    public const EINSTELLUNGEN = ['feiertage' => 'Feiertage', 'dienst' => 'Bereitschaftsdienst', 'praxen' => 'Vertretungspraxen', 'aushang' => 'Aushang'];
 
-    /** Reiter oben rechts im Seitenkopf (Entwurf A, 02.12.2026): Kalender | Urlaube | Regelmäßige Zeiten | Aushang | Einstellungen, dazu „Schließung“. */
+    /**
+     * Knöpfe oben rechts (19.12.2026, höchstens fünf): Kalender | Zeiten | Einstellungen und das runde „+“. Urlaube und Vertretung gehören zum Kalender
+     * (Karten „Nächste Schließungen“), der Aushang zu den Einstellungen. Das „+“ fragt zuerst: Praxis geschlossen oder Wir vertreten.
+     */
     public static function werkzeuge(string $ansicht): string {
-        return V::reiter(self::PFAD, 'Kalender', 'st:kalender', $ansicht === '') . V::reiter(self::PFAD . '?ansicht=urlaube', 'Urlaube', 'st:liste', $ansicht === 'urlaube')
-            . V::reiter(self::PFAD . '?ansicht=vertretung', 'Vertretung', 'arzt', $ansicht === 'vertretung')
-            . V::reiter(self::PFAD . '?ansicht=woche', 'Regelmäßige Zeiten', 'st:zeit', $ansicht === 'woche')
-            . V::reiter(self::PFAD . '?ansicht=aushang', 'Aushang', '/verwaltung/drucker', $ansicht === 'aushang')
+        return V::reiter(self::PFAD, 'Kalender', 'st:kalender', in_array($ansicht, ['', 'urlaube', 'vertretung'], true))
+            . V::reiter(self::PFAD . '?ansicht=woche', 'Zeiten', 'st:zeit', $ansicht === 'woche')
             . V::reiter(self::PFAD . '?ansicht=feiertage', 'Einstellungen', 'st:zahnrad', isset(self::EINSTELLUNGEN[$ansicht]))
-            . '<a class="button mit-icon" href="' . self::PFAD . '?neu=1">' . V::icon('st:plus') . 'Schließung</a>';
+            . '<details class="plus-menue"><summary class="ib haupt" title="Neuer Eintrag" aria-label="Neuer Eintrag">' . V::icon('st:plus') . '</summary><div class="plus-menue-liste">'
+            . '<a href="' . self::PFAD . '?neu=1">Praxis geschlossen <small>Urlaub, Fortbildung, Schließung</small></a>'
+            . '<a href="' . self::PFAD . '?wir=1">Wir vertreten <small>eine andere Praxis</small></a></div></details>';
     }
 
     /** Stand der Verteilung (über dem Inhalt). */
@@ -102,11 +124,14 @@ final class ZeitenSeite {
         foreach ([$j, $j + 1] as $jj) $tage += $this->tage($jj);
         $vor = $start->modify('-6 month')->format('Y-m'); $nach = $start->modify('+6 month')->format('Y-m');
         $bisMonat = $start->modify('+11 month');
+        $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $start->format('Y-m-d'), $bisMonat->format('Y-m-t')) : [];
+        $chips = $this->ebenenChips();
         $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?ab=' . $vor . '" aria-label="Sechs Monate zurück">‹</a>'
             . '<h2>' . self::MONATE[$m] . ' ' . $j . ' – ' . self::MONATE[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y') . '</h2>'
             . ($ab !== substr($heute, 0, 7) ? '<a class="button secondary small" href="' . self::PFAD . '">Heute</a>' : '')
-            . '<a class="button secondary small" href="' . self::PFAD . '?ab=' . $nach . '" aria-label="Sechs Monate weiter">›</a></div>'
-            . '<div class="zt-jahr" data-zt-jahr="' . self::PFAD . '?ab=' . $ab . '">';
+            . '<a class="button secondary small" href="' . self::PFAD . '?ab=' . $nach . '" aria-label="Sechs Monate weiter">›</a>'
+            . $this->zeitwahl('jahr', $heute >= $ab . '-01' && $heute <= $bisMonat->format('Y-m-t') ? $heute : $ab . '-01') . '</div>'
+            . $chips . '<div class="zt-jahr" data-zt-jahr="' . self::PFAD . '?ab=' . $ab . '">';
         for ($i = 0; $i < 12; $i++) {
             $mon = $start->modify('+' . $i . ' month');
             $o .= '<div class="zt-mon"><h3>' . self::MONATE[(int)$mon->format('n')] . ((int)$mon->format('Y') !== $j ? ' ' . $mon->format('Y') : '') . '</h3><div class="zt-kal">';
@@ -115,19 +140,197 @@ final class ZeitenSeite {
             for ($t = 1; $t <= (int)$mon->format('t'); $t++) {
                 $d = $mon->format('Y-m-') . sprintf('%02d', $t);
                 $k = array_merge(['t'], $tage[$d] ?? []);
-                if ((int)(new \DateTimeImmutable($d))->format('N') >= 6) $k[] = 'we';
+                $we = (int)(new \DateTimeImmutable($d))->format('N') >= 6;
+                if ($we) { $k[] = 'we'; unset($eb[$d]); }   // am Wochenende keine Striche (Urlaube laufen meist über das Wochenende)
                 if ($d === $heute) $k[] = 'heute';
                 if ($von !== null && $d >= $von && $d <= $bis) $k[] = 'sel';
-                $o .= '<a class="' . implode(' ', array_unique($k)) . '" data-d="' . $d . '" href="' . self::PFAD . '?ab=' . $ab . '&amp;tag=' . $d . '" title="' . Zeiten::lang($d) . '">' . $t . '</a>';
+                $o .= '<a class="' . implode(' ', array_unique($k)) . '" data-d="' . $d . '" href="' . self::PFAD . '?ab=' . $ab . '&amp;tag=' . $d . '" title="' . Zeiten::lang($d) . (isset($eb[$d]) ? ' – ' . V::h(Kalenderebenen::wortlaut($eb[$d])) : '') . '">' . $t . (isset($eb[$d]) ? $this->striche($eb[$d]) : '') . '</a>';
             }
             $o .= '</div></div>';
         }
-        return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span></p>'
+        return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span>'
+            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Im Team abwesend (Farbe der Person)</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
             . '<p class="muted small">Tage mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
     }
 
+    /** Rückweg der Formulare in die gerade gezeigte Ansicht (Jahr, Monat oder Woche), von kalenderSeite gesetzt. */
+    private string $zurueck = self::PFAD;
+    private const WT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+    private function ebenenChips(bool $dienste = false): string {
+        return $this->ebenen === null ? '' : '<p class="vg-chips zt-ebenen" data-zt-ebenen><span class="zt-ebenen-titel">Einblenden:</span>'
+            . '<button type="button" class="vg-chip on" data-ebene="team" aria-pressed="true">Team</button>'
+            . '<button type="button" class="vg-chip on" data-ebene="lehr" aria-pressed="true">Lehrpraxis</button>'
+            . ($dienste ? '<button type="button" class="vg-chip on" data-ebene="dienst" aria-pressed="true">Dienste</button>' : '') . '</p>';
+    }
+
+    /** Umschalter Jahr | Monat | Woche; $tag = ein Tag, der in der neuen Ansicht zu sehen sein soll. */
+    private function zeitwahl(string $an, string $tag): string {
+        $ziel = ['jahr' => self::PFAD . '?ab=' . substr($tag, 0, 7), 'monat' => self::PFAD . '?zeit=monat&amp;ab=' . substr($tag, 0, 7), 'woche' => self::PFAD . '?zeit=woche&amp;woche=' . $tag];
+        $o = '<p class="zt-zeitwahl" role="group" aria-label="Zeitraum">';
+        foreach (['jahr' => 'Jahr', 'monat' => 'Monat', 'woche' => 'Woche'] as $k => $t) $o .= '<a href="' . $ziel[$k] . '"' . ($k === $an ? ' class="on" aria-current="true"' : '') . '>' . $t . '</a>';
+        return $o . '</p>';
+    }
+
+    /** Was an einem Tag in der Praxis gilt: Schließungen, Feiertag, Sonderöffnung, wir vertreten. */
+    private function tagLage(string $d): array {
+        $o = ['zu' => [], 'f' => '', 's' => [], 'v' => array_column($this->z->vertretenAm($d), 'name')];
+        foreach ($this->z->ereignisse() as $e) {
+            if ($d < $e['von'] || $d > $e['bis']) continue;
+            if ($e['art'] === 'sonder') $o['s'][] = Zeiten::titel($e) . ($e['zeiten'] !== '' ? ' ' . $e['zeiten'] : '');
+            else $o['zu'][] = Zeiten::titel($e) . ($e['stunden'] !== '' ? ' (' . Zeiten::stundenText($e['stunden']) . ')' : '');
+        }
+        foreach ($this->z->feiertagsliste((int)substr($d, 0, 4)) as $t) if ($t['aktiv'] && $t['datum'] === $d) $o['f'] = (string)$t['name'];
+        return $o;
+    }
+
+    /**
+     * Monat als Zeitstrahl (Entwurf B, Wahl des Nutzers 19.12.2026): je Ebene und je Person eine Zeile, je Tag eine Spalte.
+     * Die Tageszahlen oben sind anklickbar und überstreichbar wie im Jahreskalender.
+     */
+    private function monat(string $ab, ?string $von, ?string $bis): string {
+        $start = new \DateTimeImmutable($ab . '-01');
+        $n = (int)$start->format('t');
+        $heute = Zeiten::heute();
+        $hier = self::PFAD . '?zeit=monat&amp;ab=' . $ab;
+        $tage = []; $lage = [];
+        for ($t = 1; $t <= $n; $t++) { $d = $ab . '-' . sprintf('%02d', $t); $tage[] = $d; $lage[$d] = $this->tagLage($d); }
+        $we = static fn(string $d): bool => (int)(new \DateTimeImmutable($d))->format('N') >= 6;
+        $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $tage[0], $tage[$n - 1]) : [];
+        $zeile = function (string $name, callable $zelle, string $klasse = '') use ($tage, $we): string {
+            $o = '<span class="n' . ($klasse !== '' ? ' ' . $klasse : '') . '">' . V::h($name) . '</span>';
+            foreach ($tage as $d) $o .= '<span class="d' . ($we($d) ? ' we' : '') . ($klasse !== '' ? ' ' . $klasse : '') . '">' . $zelle($d) . '</span>';
+            return $o;
+        };
+        $balken = static fn(string $kl, string $titel): string => '<i class="' . $kl . '" title="' . V::h($titel) . '"></i>';
+        $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?zeit=monat&amp;ab=' . $start->modify('-1 month')->format('Y-m') . '" aria-label="Einen Monat zurück">‹</a>'
+            . '<h2>' . self::MONATE[(int)$start->format('n')] . ' ' . $start->format('Y') . '</h2>'
+            . ($ab !== substr($heute, 0, 7) ? '<a class="button secondary small" href="' . self::PFAD . '?zeit=monat">Heute</a>' : '')
+            . '<a class="button secondary small" href="' . self::PFAD . '?zeit=monat&amp;ab=' . $start->modify('+1 month')->format('Y-m') . '" aria-label="Einen Monat weiter">›</a>'
+            . $this->zeitwahl('monat', substr($heute, 0, 7) === $ab ? $heute : $tage[0]) . '</div>' . $this->ebenenChips()
+            . '<div class="zt-rollen"><div class="zt-zs tage-' . $n . '" data-zt-jahr="' . $hier . '"><span class="n"></span>';
+        foreach ($tage as $d) {
+            $k = ['t', 'd', 'hd'];
+            if ($we($d)) $k[] = 'we';
+            if ($d === $heute) $k[] = 'heute';
+            if ($von !== null && $d >= $von && $d <= $bis) $k[] = 'sel';
+            $o .= '<a class="' . implode(' ', $k) . '" data-d="' . $d . '" href="' . $hier . '&amp;tag=' . $d . '" title="' . self::WT[(int)(new \DateTimeImmutable($d))->format('N') - 1] . ', ' . Zeiten::lang($d) . '">'
+                . '<small>' . substr(self::WT[(int)(new \DateTimeImmutable($d))->format('N') - 1], 0, 1) . '</small>' . (int)substr($d, 8, 2) . '</a>';
+        }
+        $o .= '<span class="g">Praxis</span>'
+            . $zeile('Geschlossen', fn($d) => $lage[$d]['zu'] ? $balken('zu', implode(', ', $lage[$d]['zu'])) : ($lage[$d]['f'] !== '' ? $balken('f', $lage[$d]['f']) : ''))
+            . $zeile('Wir vertreten', fn($d) => $lage[$d]['v'] ? $balken('vt', implode(', ', $lage[$d]['v'])) : '');
+        if (array_filter($lage, fn($l) => $l['s'] !== [])) $o .= $zeile('Sonderöffnung', fn($d) => $lage[$d]['s'] ? $balken('so', implode(', ', $lage[$d]['s'])) : '');
+        if ($this->ebenen !== null) {
+            $personen = [];
+            foreach ($this->ebenen['personen'] as $p) $personen[$p['name']] = $p['login'];
+            foreach ($eb as $tag) foreach ($tag['team'] as $z) $personen[$z['name']] ??= $z['login'];
+            $o .= '<span class="g zt-e-team">Team</span>';
+            if (!$personen) $o .= '<span class="leer zt-e-team">In diesem Monat ist niemand als abwesend eingetragen.</span>';
+            foreach ($personen as $name => $login) {
+                $f = $this->farben[$login] ?? 0;
+                $o .= $zeile((string)$name, function (string $d) use ($eb, $name, $f, $we, $balken): string {
+                    if ($we($d)) return '';
+                    foreach ($eb[$d]['team'] ?? [] as $z) {
+                        if ($z['name'] === $name) return $balken(($z['art'] === 'urlaub' ? 'ur' : 'ab') . ($f > 0 ? ' pf-' . $f : '') . ($z['halb'] !== '' ? ' halb' : ''),
+                            ($z['art'] === 'urlaub' ? 'Urlaub' : 'abwesend') . ($z['halb'] !== '' ? ($z['halb'] === 'vm' ? ', vormittags' : ', nachmittags') : ''));
+                    }
+                    return '';
+                }, 'zt-e-team');
+            }
+            $lehr = [];
+            foreach ($eb as $tag) foreach ($tag['lehr'] as $z) $lehr[$z['name']] = $z['art'];
+            if ($lehr) $o .= '<span class="g zt-e-lehr">Lehrpraxis</span>';
+            foreach ($lehr as $name => $art) {
+                $o .= $zeile($name . ' (' . $art . ')', function (string $d) use ($eb, $name, $we, $balken): string {
+                    if ($we($d)) return '';
+                    foreach ($eb[$d]['lehr'] ?? [] as $z) if ($z['name'] === $name) return $balken('lp', $z['art']);
+                    return '';
+                }, 'zt-e-lehr');
+            }
+        }
+        return $o . '</div></div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="f"></i>Feiertag</span><span><i class="v"></i>Wir vertreten</span>'
+            . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Urlaub (Farbe der Person), blass = abwesend</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
+            . '<p class="muted small">Tageszahlen mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
+    }
+
+    /**
+     * Woche als Zeitraster (Entwurf A, Wahl des Nutzers 19.12.2026): Spalte je Tag, Zeile je halbe Stunde, Sprechzeiten weiß.
+     * In dieses Raster kommen später die Patiententermine (docs/PLAN-KALENDER.md, Stufe 4).
+     */
+    private function wocheRaster(string $montag, ?string $von, ?string $bis): string {
+        $heute = Zeiten::heute();
+        $hier = self::PFAD . '?zeit=woche&amp;woche=' . $montag;
+        $tage = []; $offen = []; $min = 7 * 60; $max = 19 * 60;
+        for ($i = 0; $i < 7; $i++) {
+            $d = Zeiten::plus($montag, $i);
+            $f = [];
+            foreach ($this->z->offenAm($d) as $x) { $a = (int)substr($x, 0, 2) * 60 + (int)substr($x, 3, 2); $b = (int)substr($x, 6, 2) * 60 + (int)substr($x, 9, 2); $f[] = [$a, $b]; $min = min($min, intdiv($a, 60) * 60); $max = max($max, (int)ceil($b / 60) * 60); }
+            if ($i >= 5 && !$f && !$this->z->sprechAm($d)) continue;   // Wochenende nur, wenn die Praxis dort Sprechzeiten hat
+            $tage[] = $d; $offen[$d] = $f;
+        }
+        $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $montag, Zeiten::plus($montag, 6)) : [];
+        $ende = Zeiten::plus($montag, 6);
+        // Veröffentlichte Dienste aus dem Dienstplan (Modul Personal): je Tag die Personen in fester Reihenfolge, jede als Balken in ihrer Farbe
+        $di = []; $leute = [];
+        foreach ($this->ebenen['dienste'] ?? [] as $z) {
+            if (!in_array($z['tag'], $tage, true)) continue;
+            $di[$z['tag']][$z['name']][] = $z;
+            $leute[$z['name']] = $z['login'];
+            $min = min($min, intdiv($z['von'], 60) * 60); $max = max($max, (int)ceil($z['bis'] / 60) * 60);
+        }
+        $kurz = static function (string $name): string {
+            $w = preg_split('/\s+/u', trim($name)) ?: [$name];
+            return mb_substr(str_ends_with($w[0], '.') && count($w) > 1 ? $w[count($w) - 1] : $w[0], 0, 7);
+        };
+        $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, -7) . '" aria-label="Eine Woche zurück">‹</a>'
+            . '<h2>' . V::h(Zeiten::spanne($montag, $tage[count($tage) - 1])) . substr($ende, 0, 4) . '</h2>'
+            . (!($heute >= $montag && $heute <= $ende) ? '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche">Heute</a>' : '')
+            . '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, 7) . '" aria-label="Eine Woche weiter">›</a>'
+            . $this->zeitwahl('woche', $heute >= $montag && $heute <= $ende ? $heute : $montag) . '</div>' . $this->ebenenChips($di !== [])
+            . '<div class="zt-rollen"><div class="zt-wo spalten-' . count($tage) . '" data-zt-jahr="' . $hier . '"><span class="h"></span>';
+        foreach ($tage as $d) {
+            $l = $this->tagLage($d);
+            $k = ['t', 'h'];
+            if ($d === $heute) $k[] = 'heute';
+            if ($von !== null && $d >= $von && $d <= $bis) $k[] = 'sel';
+            $zeilen = '';
+            if ($l['f'] !== '') $zeilen .= '<small class="f">' . V::h($l['f']) . '</small>';
+            foreach ($l['zu'] as $x) $zeilen .= '<small class="zu">' . V::h($x) . '</small>';
+            foreach ($l['s'] as $x) $zeilen .= '<small class="so">' . V::h($x) . '</small>';
+            if ($l['v']) $zeilen .= '<small class="vt">Wir vertreten: ' . V::h(implode(', ', $l['v'])) . '</small>';
+            if (isset($eb[$d]) && $eb[$d]['team']) $zeilen .= '<small class="zt-e-team">' . V::h(Kalenderebenen::wortlaut(['team' => $eb[$d]['team']])) . '</small>';
+            if (isset($di[$d])) foreach (Kalenderebenen::knapp(array_merge(...array_values($di[$d])), $offen[$d], $this->ebenen['mindest'] ?? []) as $x) $zeilen .= '<small class="knapp zt-e-dienst">' . V::h($x) . '</small>';
+            if (isset($eb[$d]) && $eb[$d]['lehr']) $zeilen .= '<small class="zt-e-lehr">' . V::h(Kalenderebenen::wortlaut(['lehr' => $eb[$d]['lehr']])) . '</small>';
+            $o .= '<a class="' . implode(' ', $k) . '" data-d="' . $d . '" href="' . $hier . '&amp;tag=' . $d . '"><b>' . self::WT[(int)(new \DateTimeImmutable($d))->format('N') - 1] . ' ' . V::h(Zeiten::kurz($d)) . '</b>' . $zeilen . '</a>';
+        }
+        for ($m = $min; $m < $max; $m += 30) {
+            $o .= '<span class="z">' . ($m % 60 === 0 ? intdiv($m, 60) . ':00' : '') . '</span>';
+            foreach ($tage as $d) {
+                $auf = false;
+                foreach ($offen[$d] as [$a, $b]) if ($m + 15 >= $a && $m + 15 < $b) $auf = true;
+                $balken = '';
+                foreach ($di[$d] ?? [] as $name => $bloecke) {
+                    $hier = null;
+                    foreach ($bloecke as $z) if ($z['von'] < $m + 30 && $z['bis'] > $m && $z['von'] <= $m + 15 && $m + 15 < $z['bis']) $hier = $z;
+                    if ($hier === null) { $balken .= '<i></i>'; continue; }
+                    $erst = $hier['von'] > $m - 15;
+                    $f = $this->farben[$hier['login']] ?? 0;
+                    $balken .= '<i class="an' . ($f > 0 ? ' pf-' . $f : '') . ($erst ? ' erst' : '') . ($hier['bis'] <= $m + 45 ? ' letzt' : '') . '" title="' . V::h($name . ' ' . Kalenderebenen::uhr($hier['von']) . '–' . Kalenderebenen::uhr($hier['bis']) . ($hier['platz'] !== '' ? ' · ' . $hier['platz'] : '')) . '">'
+                        . ($erst ? V::h($kurz((string)$name)) : '') . '</i>';
+                }
+                $o .= '<span class="c' . ($auf ? ' o' : '') . ($m % 60 === 0 ? '' : ' hb') . '">' . ($balken !== '' ? '<span class="zt-db zt-e-dienst">' . $balken . '</span>' : '') . '</span>';
+            }
+        }
+        $leg = '';
+        foreach ($leute as $name => $login) $leg .= '<span class="zt-e-dienst"><i class="person' . (($this->farben[$login] ?? 0) > 0 ? ' pf-' . $this->farben[$login] : '') . '"></i>' . V::h((string)$name) . '</span>';
+        return $o . '</div></div><p class="zt-leg"><span><i class="offen"></i>Sprechzeit</span><span><i class="zuzeit"></i>geschlossen</span>' . $leg . '</p>'
+            . ($di !== [] ? '<p class="muted small zt-e-dienst">Balken = veröffentlichte Dienste aus dem Dienstplan; mit der Maus darüber stehen Zeit und Arbeitsplatz.</p>' : '')
+            . '<p class="muted small">Tage oben anklicken oder überstreichen zum Eintragen. Patiententermine erscheinen in diesem Raster, sobald T2med die Schnittstelle dafür freigibt.</p></section>';
+    }
+
     /** Rechte Spalte nach einer Auswahl: „Praxis geschlossen“ oder „Wir vertreten“ für den gewählten Zeitraum. */
-    private function auswahl(string $von, string $bis, string $ab): string {
+    private function auswahl(string $von, string $bis, string $ab, bool $wir = false): string {
         $praxistage = 0;
         for ($d = $von; $d <= $bis; $d = Zeiten::plus($d, 1)) if ($this->z->offenAm($d)) $praxistage++;
         $belegt = [];
@@ -144,14 +347,21 @@ final class ZeitenSeite {
         $vt = '<div class="zt-reihe zt-zwei">' . $datum('Von', $von) . $datum('Bis', $bis) . '</div><p class="zt-label">Für</p><div class="zt-wahlchips">' . $chips
             . '<input type="text" name="neue_praxis" maxlength="100" placeholder="+ Andere Praxis (Name)" aria-label="Andere Praxis (Name)"></div>'
             . V::input('notiz', 'Notiz (optional, z. B. Schlüssel, Sprechzeiten)', 'text', '', 'maxlength="200"');
+        $team = '';
+        if ($this->ebenen !== null) {
+            $alle = ['team' => [], 'lehr' => []];
+            foreach (Kalenderebenen::tage($this->ebenen, $von, $bis) as $tag) foreach (['team', 'lehr'] as $e) foreach ($tag[$e] as $z) $alle[$e][$z['name'] . '|' . $z['von']] = ['halb' => ''] + $z;
+            $w = Kalenderebenen::wortlaut($alle);
+            if ($w !== '') $team = '<p class="zt-wahl-team small">In dieser Zeit – ' . V::h($w) . '</p>';
+        }
         return '<section class="card zt-wahl"><p class="zt-wahl-kopf">' . V::h(Zeiten::spanne($von, $bis) . substr($bis, 0, 4))
-            . ' · ' . $praxistage . ' ' . ($praxistage === 1 ? 'Praxistag' : 'Praxistage') . '</p>'
-            . '<div class="zt-umschalter" role="radiogroup" aria-label="Was eintragen?"><input type="radio" name="zt-art" id="zt-art-zu" checked><label for="zt-art-zu">Praxis geschlossen</label>'
-            . '<input type="radio" name="zt-art" id="zt-art-vt"><label for="zt-art-vt">Wir vertreten</label></div>'
+            . ' · ' . $praxistage . ' ' . ($praxistage === 1 ? 'Praxistag' : 'Praxistage') . '</p>' . $team
+            . '<div class="zt-umschalter" role="radiogroup" aria-label="Was eintragen?"><input type="radio" name="zt-art" id="zt-art-zu"' . ($wir ? '' : ' checked') . '><label for="zt-art-zu">Praxis geschlossen</label>'
+            . '<input type="radio" name="zt-art" id="zt-art-vt"' . ($wir ? ' checked' : '') . '><label for="zt-art-vt">Wir vertreten</label></div>'
             . '<div class="zt-teil-zu">' . ($belegt ? '<p class="notice small">Schon eingetragen: ' . V::h(implode(', ', $belegt)) . '</p>' : '')
-            . $this->form('schliessen', $zu . '<p><button>Eintragen</button> <a class="button secondary" href="' . self::PFAD . '?ab=' . $ab . '">Abbrechen</a></p>')
+            . $this->form('schliessen', $zu . '<p><button>Eintragen</button> <a class="button secondary" href="' . $this->zurueck . '">Abbrechen</a></p>')
             . '<p class="muted small">Vertretung, Hinweis und Aushang danach im Eintrag – oder gleich <a href="' . self::PFAD . '?neu=1&amp;von=' . $von . '&amp;bis=' . $bis . '">mit allen Angaben</a>.</p></div>'
-            . '<div class="zt-teil-vt">' . $this->form('vertreten', $vt . '<p><button>Eintragen</button> <a class="button secondary" href="' . self::PFAD . '?ab=' . $ab . '">Abbrechen</a></p>') . '</div></section>';
+            . '<div class="zt-teil-vt">' . $this->form('vertreten', $vt . '<p><button>Eintragen</button> <a class="button secondary" href="' . $this->zurueck . '">Abbrechen</a></p>') . '</div></section>';
     }
 
     /** Rechte Spalte für einen Tag, an dem wir vertreten: je Praxis alle Zeiträume (einzeln entfernen), Notiz. */
@@ -170,7 +380,7 @@ final class ZeitenSeite {
             $o .= '</ul>' . $this->form('vertreten-notiz', '<input type="hidden" name="id" value="' . V::h($v['id']) . '">'
                 . V::input('notiz', 'Notiz', 'text', $v['notiz'], 'maxlength="200"') . '<p><button class="secondary small">Notiz speichern</button></p>');
         }
-        return $o . '<p><a class="button secondary" href="' . self::PFAD . '?ab=' . $ab . '&amp;von=' . $tag . '&amp;bis=' . $tag . '">Für diesen Tag etwas eintragen</a></p></section>';
+        return $o . '<p><a class="button secondary" href="' . $this->zurueck . '&amp;von=' . $tag . '&amp;bis=' . $tag . '">Für diesen Tag etwas eintragen</a></p></section>';
     }
 
     /** Startseite und „Als Nächstes“: „Vertretung für 2 Praxen: noch 9 Tage – Dr. Beispiel (4), Praxis Muster (5)“. */
@@ -192,19 +402,61 @@ final class ZeitenSeite {
         };
     }
 
-    private function naechste(): string {
-        $p = $this->z->paket();
-        $o = '<section class="card"><h2>Als Nächstes</h2>';
-        if (!$p['ereignisse'] && !$p['vertreten']) return $o . '<p class="muted leerstand">Keine Schließungen eingetragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Feiertage“ das Bundesland wählen.' : '') . '</p></section>';
-        $o .= '<ul class="zt-liste">';
-        if (($t = self::vertretenText($this->z->vertretenLage())) !== null) {
-            $o .= '<li><span class="tag zt-vt">Wir vertreten</span> <a href="' . self::PFAD . '?tag=' . $t['von'] . '&amp;ab=' . substr($t['von'], 0, 7) . '">' . V::h($t['text']) . '</a> <span class="muted">' . V::h($t['wann']) . '</span></li>';
+    /**
+     * Linke Spalte des Kalenders (Wahl des Nutzers 19.12.2026): die nächsten Schließungen als Karten mit Abdeckung – grün = Vertretung zugesagt,
+     * gelb = angefragt, rot = offen –, je Praxis der Stand und der Weg zum Anfragen; darunter „Wir vertreten“.
+     */
+    private function naechste(?string $gewaehlt = null): string {
+        $heute = Zeiten::heute();
+        $liste = array_values(array_filter($this->z->ereignisse(), fn($e) => $e['bis'] >= $heute && in_array($e['art'], Zeiten::SCHLIESSUNGEN, true)));
+        $o = '<section class="card zt-naechste"><div class="kartenkopf"><h2>Nächste Schließungen</h2><a class="small" href="' . self::PFAD . '?ansicht=urlaube">Alle als Liste</a></div>';
+        if (!$liste) $o .= '<p class="muted leerstand">Keine Schließung eingetragen. Über das „+“ oben rechts oder durch Ziehen im Kalender eintragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Einstellungen“ das Bundesland wählen.' : '') . '</p>';
+        foreach (array_slice($liste, 0, 6) as $e) {
+            $tage = $this->z->praxistageIn($e);
+            $anfragen = Zeiten::anfragen($e);
+            $gefragt = (bool)array_filter($anfragen, fn($a) => $a['stand'] === 'offen');
+            $ok = 0; $offen = [];
+            foreach ($tage as $d) {
+                $da = false;
+                foreach ($e['vertretung'] as $v) if ($d >= $v['von'] && $d <= $v['bis'] && $v['praxen']) { $da = true; break; }
+                if ($da) $ok++; else $offen[] = $d;
+            }
+            $n = count($tage); $fehlt = count($offen);
+            $teil = static fn(int $zahl): int => $n > 0 ? (int)round($zahl * 20 / $n) : 0;   // Breite in Zwanzigsteln (Klassen w0 … w20, kein style-Attribut)
+            $balken = $n === 0 ? '' : '<div class="zt-deckung" role="img" aria-label="' . $ok . ' von ' . $n . ' Praxistagen vertreten">'
+                . ($ok ? '<i class="ok w' . max(1, $teil($ok)) . '"></i>' : '') . ($fehlt ? '<i class="' . ($gefragt ? 'frage' : 'offen') . ' w' . max(1, 20 - ($ok ? max(1, $teil($ok)) : 0)) . '"></i>' : '') . '</div>';
+            $stand = $n === 0 ? 'Kein Praxistag betroffen.' : ($fehlt === 0 ? ($n === 1 ? 'Der Praxistag ist vertreten.' : 'Alle ' . $n . ' Praxistage vertreten.')
+                : $ok . ' von ' . $n . ' ' . ($n === 1 ? 'Praxistag' : 'Praxistagen') . ' vertreten · <strong class="zt-fehlt">' . ($ok === 0 && !$gefragt ? 'noch nicht angefragt' : V::h(Zeiten::spanne($offen[0], $offen[0])) . ($fehlt > 1 ? ' und ' . ($fehlt - 1) . ' weitere' : '') . ' offen') . '</strong>');
+            $zeilen = '';
+            $namen = [];
+            foreach ($e['vertretung'] as $v) foreach ($v['praxen'] as $pid) $namen[$pid][] = Zeiten::spanne($v['von'], $v['bis']);
+            foreach ($namen as $pid => $zr) if (($p = $this->z->praxis((string)$pid)) !== null) {
+                $zeilen .= '<li><span>' . V::h($p['name']) . ($p['hzv'] ? ' <span class="tag zt-hzv">HZV</span>' : '') . '</span><span class="tag ok">' . V::h(implode(', ', array_unique($zr))) . '</span></li>';
+            }
+            foreach ($anfragen as $a) if (!isset($namen[$a['praxis']]) && ($p = $this->z->praxis($a['praxis'])) !== null) {
+                $zeilen .= '<li><span>' . V::h($p['name']) . ($p['hzv'] ? ' <span class="tag zt-hzv">HZV</span>' : '') . '</span>'
+                    . ($a['stand'] === 'offen' ? '<span class="tag warn">angefragt</span>' : ($a['stand'] === 'nein' ? '<span class="muted small">nicht möglich</span>' : '<span class="tag ok">' . V::h(Zeiten::ANFRAGE_STAND[$a['stand']]) . '</span>')) . '</li>';
+            }
+            $id = rawurlencode($e['id']);
+            $knoepfe = ($fehlt > 0 && $this->z->praxen() ? '<a class="button small" href="' . self::PFAD . '?ansicht=vertretung#u-' . V::h($e['id']) . '">' . ($gefragt || $ok ? 'Offene Tage anfragen' : 'Vertretung anfragen') . '</a> ' : '')
+                . ($anfragen || $namen ? '<a class="button secondary small" href="' . self::PFAD . '?ansicht=vertretung#u-' . V::h($e['id']) . '">Antwort eintragen</a> ' : '')
+                . '<a class="button secondary small" href="' . self::PFAD . '?e=' . $id . '">Ändern</a>';
+            $o .= '<article class="zt-urlaub' . ($gewaehlt === $e['id'] ? ' aktiv' : '') . '" id="k-' . V::h($e['id']) . '"><h3><a href="' . self::PFAD . '?e=' . $id . '">' . V::h(Zeiten::titel($e)) . '</a>'
+                . '<small>' . V::h(Zeiten::spanne($e['von'], $e['bis'])) . ($n ? ' · ' . $n . ' ' . ($n === 1 ? 'Praxistag' : 'Praxistage') : '') . '</small></h3>'
+                . ($e['stunden'] !== '' ? '<p class="muted small">' . V::h(Zeiten::stundenText($e['stunden'])) . '</p>' : $balken . '<p class="small zt-stand">' . $stand . '</p>')
+                . ($zeilen !== '' ? '<ul class="zt-praxen">' . $zeilen . '</ul>' : '') . '<p class="zt-urlaub-knoepfe">' . $knoepfe . '</p></article>';
         }
-        foreach (array_slice($p['ereignisse'], 0, 8) as $e) {
-            $href = $e['art'] === 'feiertag' ? self::PFAD . '?ansicht=feiertage' : self::PFAD . '?e=' . rawurlencode($e['id']);
-            $o .= '<li>' . self::artTag($e['art']) . ' <a href="' . V::h($href) . '">' . V::h($e['titel']) . '</a> <span class="muted">' . V::h(Zeiten::spanne($e['von'], $e['bis'])) . '</span></li>';
+        if (count($liste) > 6) $o .= '<p class="muted small">' . (count($liste) - 6) . ' weitere unter „Alle als Liste“.</p>';
+        $o .= '</section>';
+        $wir = '';
+        foreach ($this->z->vertretungen() as $v) {
+            $p = $this->z->praxis($v['praxis']);
+            foreach ($v['zeitraeume'] as $z) if ($z['bis'] >= $heute) {
+                $wir .= '<li><a href="' . self::PFAD . '?tag=' . $z['von'] . '&amp;ab=' . substr($z['von'], 0, 7) . '">' . V::h($p['name'] ?? 'Praxis') . '</a><span class="muted">' . V::h(Zeiten::spanne($z['von'], $z['bis'])) . '</span></li>';
+            }
         }
-        return $o . '</ul></section>';
+        return $o . '<section class="card"><div class="kartenkopf"><h2>Wir vertreten</h2><a class="ib haupt" href="' . self::PFAD . '?wir=1" title="Wir vertreten eine andere Praxis" aria-label="Wir vertreten eine andere Praxis">' . V::icon('st:plus') . '</a></div>'
+            . ($wir !== '' ? '<ul class="zt-liste zt-wir">' . $wir . '</ul>' : '<p class="muted leerstand">Derzeit vertreten wir keine andere Praxis.</p>') . '</section>';
     }
 
     // ---- Bearbeiten -------------------------------------------------------------------------------------------------
@@ -327,20 +579,30 @@ final class ZeitenSeite {
             elseif (!$gewaehlt) { $von = $bis = $tag; }
         }
         $neu = ($q['neu'] ?? '') === '1' || ($eingabe !== null && ($eingabe['id'] ?? '') === '');
+        $wir = ($q['wir'] ?? '') === '1' && !$gewaehlt && !$neu;   // „+“ → „Wir vertreten“: Auswahlkarte für heute, Zeitraum dort ändern oder im Kalender ziehen
+        if ($wir && $von === '') $von = $bis = $heute;
         $start = $gewaehlt['von'] ?? ($von !== '' ? $von : ($tag !== '' ? $tag : $heute));
         $ab = preg_match('/^\d{4}-\d{2}$/D', (string)($q['ab'] ?? '')) ? (string)$q['ab'] : (preg_match('/^\d{4}-\d{2}$/D', (string)($q['monat'] ?? '')) ? (string)$q['monat'] : substr(min($start, $heute) < $heute ? $start : $heute, 0, 7));
         if ($ab > substr($start, 0, 7) || substr($start, 0, 7) > (new \DateTimeImmutable($ab . '-01'))->modify('+11 month')->format('Y-m')) $ab = substr($start, 0, 7);
+        // Ansicht: Jahr (Vorgabe), Monat (Zeitstrahl) oder Woche (Zeitraster); eine Auswahl oder ein Eintrag bestimmt, welcher Monat bzw. welche Woche zu sehen ist.
+        $zeit = in_array($q['zeit'] ?? '', ['monat', 'woche'], true) ? (string)$q['zeit'] : 'jahr';
+        $fest = $gewaehlt !== null || $von !== '' || $tag !== '';
+        $monat = !$fest && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', (string)($q['ab'] ?? '')) ? (string)$q['ab'] : substr($fest ? $start : $heute, 0, 7);
+        if ($fest && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', (string)($q['ab'] ?? '')) && (string)$q['ab'] >= substr($start, 0, 7) && (string)$q['ab'] <= substr($gewaehlt['bis'] ?? ($bis !== '' ? $bis : $start), 0, 7)) $monat = (string)$q['ab'];
+        $wtag = $dat('woche') !== '' && (!$fest || ($dat('woche') <= ($gewaehlt['bis'] ?? ($bis !== '' ? $bis : $start)) && Zeiten::plus($dat('woche'), 6) >= $start)) ? $dat('woche') : ($fest ? $start : $heute);
+        $montag = Zeiten::plus($wtag, 1 - (int)(new \DateTimeImmutable($wtag))->format('N'));
+        $this->zurueck = $zeit === 'monat' ? self::PFAD . '?zeit=monat&amp;ab=' . $monat : ($zeit === 'woche' ? self::PFAD . '?zeit=woche&amp;woche=' . $montag : self::PFAD . '?ab=' . $ab);
         $leer = ['id' => '', 'art' => 'urlaub', 'titel' => '', 'von' => $von !== '' ? $von : $heute, 'bis' => $bis, 'zeiten' => '', 'stunden' => '', 'aushang' => '', 'hinweis' => '',
             'homepage' => true, 'telefon' => true, 'google' => $this->google, 'personal' => false, 'vertretung' => []];
         if ($eingabe !== null || $neu) $teil = $this->bearbeiten($eingabe ?? $leer, $neu);
         elseif ($gewaehlt) $teil = $this->bearbeiten($gewaehlt, false);
         elseif ($rechts === 'vertreten') $teil = $this->vertretenKarte($tag, $ab);
-        elseif ($von !== '') $teil = $this->auswahl($von, $bis, $ab);
+        elseif ($von !== '') $teil = $this->auswahl($von, $bis, $ab, $wir);
         else $teil = '';
         $markVon = $gewaehlt['von'] ?? ($von !== '' ? $von : null);
         $markBis = $gewaehlt['bis'] ?? ($von !== '' ? $bis : null);
-        return $this->kopf('') . V::error($fehler) . '<div class="zt-grid zt-planer"><div>' . $this->jahr($ab, $markVon, $markBis) . '</div><div>'
-            . ($teil !== '' ? $teil . $this->naechste() : $this->naechste()) . '</div></div>';
+        return $this->kopf('') . V::error($fehler) . '<div class="zt-grid zt-kal' . ($zeit !== 'jahr' ? ' zt-weit' : '') . '"><div>' . $teil . $this->naechste($gewaehlt['id'] ?? null) . '</div><div>'
+            . ($zeit === 'monat' ? $this->monat($monat, $markVon, $markBis) : ($zeit === 'woche' ? $this->wocheRaster($montag, $markVon, $markBis) : $this->jahr($ab, $markVon, $markBis))) . '</div></div>';
     }
 
     // ---- Vertretung anfragen (Matrix Urlaube × Praxen, Entwurf C vom 17.12.2026) -------------------------------------------
@@ -445,7 +707,7 @@ final class ZeitenSeite {
         $zeilen = '';
         foreach ($urlaube as $e) {
             $ab = $this->z->abgedeckt($e);
-            $zeilen .= '<tr><td><a href="' . self::PFAD . '?e=' . rawurlencode($e['id']) . '"><strong>' . V::h(Zeiten::titel($e)) . '</strong></a> ' . V::h(Zeiten::spanne($e['von'], $e['bis']))
+            $zeilen .= '<tr id="u-' . V::h($e['id']) . '"><td><a href="' . self::PFAD . '?e=' . rawurlencode($e['id']) . '"><strong>' . V::h(Zeiten::titel($e)) . '</strong></a> ' . V::h(Zeiten::spanne($e['von'], $e['bis']))
                 . '<input type="text" name="notiz[' . V::h($e['id']) . ']" value="' . V::h((string)($e['vnotiz'] ?? '')) . '" maxlength="200" placeholder="Notiz für die Vertretung …" aria-label="Notiz für die Vertretung"></td>';
             foreach ($praxen as $p) $zeilen .= '<td>' . $this->zelle($e, $p, ($p['email'] !== '' && $mailBereit) || $p['fax'] !== '') . '</td>';
             $zeilen .= '<td><strong class="' . ($ab['von'] > 0 && $ab['tage'] >= $ab['von'] ? 'zt-voll' : '') . '">' . $ab['tage'] . '/' . $ab['von'] . '</strong></td></tr>';

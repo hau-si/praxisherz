@@ -42,6 +42,7 @@ final class Anlage {
 
     /** Prüfen (lib/anlage.py), speichern, anwenden. Liefert das Ergebnis von „anwenden“. */
     public static function speichern(array $cfg, \PraxisherzModul $k): array {
+        $cfg = self::adminErgaenzen($cfg, $k);
         $klar = self::klartext($cfg, $k);
         $r = self::python('pruefen', $klar);
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Einstellungen ungültig.'));
@@ -56,6 +57,9 @@ final class Anlage {
     /** Gespeicherte Einstellungen an Asterisk geben (nach dem Speichern und nach einem Update). */
     public static function anwenden(\PraxisherzModul $k, ?array $cfg = null): array {
         $cfg ??= self::laden();
+        // Telefone ohne eigenen Admin-Zugang (angelegt vor Telefon beta.137) bekommen ihn hier; speichern ruft anwenden danach erneut.
+        $voll = self::adminErgaenzen($cfg, $k);
+        if ($voll !== $cfg) return self::speichern($voll, $k);
         // Schlüsselpaar für die Vorgänge vor dem ersten Start des Whisper-Workers (der braucht den öffentlichen Teil).
         if ($cfg['kienzlefon']['aktiv'] ?? false) Vorgaenge::schluesselSicherstellen($k);
         $vw = Verzeichnis::einstellungen()['ortsvorwahl'];
@@ -86,6 +90,52 @@ final class Anlage {
     public static function kanaele(): array {
         try { $d = self::python('kanaele', null); } catch (\RuntimeException) { return []; }
         return array_values(array_filter((array)($d['kanaele'] ?? []), 'is_array'));
+    }
+
+    /** Jedes Telefon bekommt einen eigenen Admin-Zugang (Webmenü-Passwort und Admin-PIN am Gerät), verschlüsselt gespeichert. */
+    public static function adminErgaenzen(array $cfg, \PraxisherzModul $k): array {
+        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) {
+            if ((string)($n['admin'] ?? '') !== '') continue;
+            $pin = '';
+            for ($j = 0; $j < 8; $j++) $pin .= (string)random_int(0, 9);
+            $cfg['nebenstellen'][$i]['admin'] = $k->verschluesseln(substr(self::neuesPasswort(), 0, 20) . ':' . $pin, 'telefon-admin');
+        }
+        return $cfg;
+    }
+
+    /** Admin-Zugang eines Telefons im Klartext: ['passwort' => …, 'pin' => …] (nur für die Anzeige „Zugang“). */
+    public static function nebenstelleAdmin(array $cfg, string $nr, \PraxisherzModul $k): array {
+        foreach ($cfg['nebenstellen'] as $n) {
+            if ($n['nummer'] !== $nr) continue;
+            $teile = explode(':', self::offen((string)($n['admin'] ?? ''), $k, 'telefon-admin'), 2);
+            return ['passwort' => $teile[0], 'pin' => $teile[1] ?? ''];
+        }
+        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+    }
+
+    /** Letzter Abruf der Einstellungen je MAC-Adresse (schreibt lib/prov-dienst): Zeit, Adresse, Modell, Firmware. */
+    public static function provStand(): array {
+        $out = [];
+        foreach (glob(self::$data . '/prov-stand/*.json') ?: [] as $f) {
+            if (!preg_match('/\/([0-9a-f]{12})\.json$/D', $f, $m) || is_link($f)) continue;
+            $d = json_decode((string)@file_get_contents($f, false, null, 0, 4096), true);
+            if (is_array($d)) $out[$m[1]] = ['zeit' => (int)($d['zeit'] ?? 0), 'ip' => (string)($d['ip'] ?? ''), 'modell' => (string)($d['modell'] ?? ''), 'firmware' => (string)($d['firmware'] ?? '')];
+        }
+        return $out;
+    }
+
+    /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
+    public static function telefoneNeu(array $cfg, string $nummer): string {
+        $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
+        $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
+        if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
+        $d = self::python('telefone-neu', ['nummern' => $ziele]);
+        if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
+        $teile = [];
+        if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu und startet neu (etwa eine Minute).';
+        if ($d['gespraech'] ?? []) $teile[] = 'Im Gespräch, darum ausgelassen: ' . implode(', ', $d['gespraech']) . '.';
+        if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort Stecker ziehen und wieder einstecken).';
+        return implode(' ', $teile);
     }
 
     /** Alle offenen Kanäle auflegen (hängengebliebene Gespräche). Liefert die Meldung für die Seite. */
@@ -173,7 +223,10 @@ final class Anlage {
     /** Passwörter für den Generator entschlüsseln und den Praxisnamen der Basis mitgeben. */
     public static function klartext(array $cfg, \PraxisherzModul $k): array {
         foreach ($cfg['leitungen'] ?? [] as $i => $l) $cfg['leitungen'][$i]['passwort'] = self::offen((string)($l['passwort'] ?? ''), $k, 'leitung');
-        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) $cfg['nebenstellen'][$i]['passwort'] = self::offen((string)($n['passwort'] ?? ''), $k, 'nebenstelle');
+        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) {
+            $cfg['nebenstellen'][$i]['passwort'] = self::offen((string)($n['passwort'] ?? ''), $k, 'nebenstelle');
+            $cfg['nebenstellen'][$i]['admin'] = self::offen((string)($n['admin'] ?? ''), $k, 'telefon-admin');
+        }
         if (isset($cfg['kienzlefon']['google']['schluessel'])) $cfg['kienzlefon']['google']['schluessel'] = self::offen((string)$cfg['kienzlefon']['google']['schluessel'], $k, 'google');
         $name = preg_replace('/[^\p{L}\p{N} .&\/-]/u', '', $k->praxis()['name']) ?? '';
         $cfg['praxis'] = mb_substr(trim($name), 0, 60);
@@ -536,6 +589,7 @@ final class Anlage {
             $mac = trim((string)($p['mac'] ?? ''));
             $roh = strtolower(preg_replace('/[\s:.\-]/', '', $mac) ?? '');
             $cfg['nebenstellen'][$i]['mac'] = preg_match('/^[0-9a-f]{12}$/D', $roh) ? $roh : $mac;
+            if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = (string)$p['port'] === '5062' ? 5062 : 5060;
             return $cfg;
         }
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
@@ -546,9 +600,19 @@ final class Anlage {
         $aktiv = !empty($p['aktiv']);
         $schluessel = (string)($cfg['provisionierung']['schluessel'] ?? '');
         if ($aktiv && !preg_match('/^[0-9a-f]{32}$/D', $schluessel)) $schluessel = bin2hex(random_bytes(16));
-        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel];
+        $zeit = trim((string)($p['zeitserver'] ?? ($cfg['provisionierung']['zeitserver'] ?? '')));
+        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit];
+        foreach (['normal', 'rot'] as $g) {
+            $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
+            $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';
+        }
         return $cfg;
     }
+
+    /** Klingeltöne der Snom-Telefone je Rufgruppe (gleich KLINGELTOENE in lib/anlage.py). */
+    public const KLINGELTOENE = ['standard' => 'wie am Telefon eingestellt', 'Ringer1' => 'Klingelton 1', 'Ringer2' => 'Klingelton 2', 'Ringer3' => 'Klingelton 3',
+        'Ringer4' => 'Klingelton 4', 'Ringer5' => 'Klingelton 5', 'Ringer6' => 'Klingelton 6', 'Ringer7' => 'Klingelton 7', 'Ringer8' => 'Klingelton 8',
+        'Ringer9' => 'Klingelton 9', 'Ringer10' => 'Klingelton 10', 'silent' => 'lautlos (nur Anzeige und Lampe)'];
 
     /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
     public const TASTEN_MAX = 24;
@@ -648,7 +712,7 @@ final class Anlage {
 
     /** Neuer Schlüssel: die bisherige Adresse gilt nicht mehr, die Telefone müssen die neue Adresse bekommen. */
     public static function provisionierungSchluesselNeu(array $cfg): array {
-        $cfg['provisionierung'] = ['aktiv' => (bool)($cfg['provisionierung']['aktiv'] ?? false), 'schluessel' => bin2hex(random_bytes(16))];
+        $cfg['provisionierung'] = ['schluessel' => bin2hex(random_bytes(16))] + $cfg['provisionierung'] + ['aktiv' => false];
         return $cfg;
     }
 

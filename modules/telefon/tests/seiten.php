@@ -61,23 +61,35 @@ check(preg_match('#http://praxisherz\.praxis\.example\.org:8780/[0-9a-f]{32}/\{m
 preg_match('#8780/([0-9a-f]{32})/#', $o, $m1);
 $datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
 check(count($datei) === 1 && str_contains((string)file_get_contents($datei[0]), '<user_name idx="1" perm="R">201</user_name>'), 'Einstellungsdatei erzeugt');
+// Zweiter Port für Telefone im VPN (Router mit SIP-ALG fangen 5060 ab)
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5062']);
+$datei = glob($dir . '/daten/prov/*/000413a1b2c3.xml');
+check(str_contains($o, '<option value="5062" selected>') && str_contains((string)file_get_contents($datei[0]), '{{HOST}}:5062</user_host>'), 'Port 5062 gespeichert und in der Einstellungsdatei');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060']);
+check(str_contains((string)file_get_contents($datei[0]), '{{HOST}}</user_host>'), 'Port zurück auf 5060');
+// Klingelton je Rufgruppe: in der Einstellungsdatei der Telefone
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'silent', 'klingelton_rot' => 'Ringer3', 'zeitserver' => '']);
+$x = (string)file_get_contents($datei[0]);
+check(str_contains($o, '<option value="silent" selected>') && str_contains($x, '<alert_group_ring_sound perm="R">silent</alert_group_ring_sound>') && str_contains($x, '<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>'), 'Klingelton je Rufgruppe gespeichert');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'kaputt', 'klingelton_rot' => 'standard']);
+check(!str_contains((string)file_get_contents($datei[0]), 'alert_'), 'Klingelton zurück auf Standard, Unsinn wird Standard');
 // Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Tasten für alle Telefone') && str_contains($o, '3 für alle') && str_contains($o, 'value="030 1234567"'), 'Tasten für alle gespeichert');
 $xml = (string)file_get_contents($datei[0]);
-check(str_contains($xml, 'perm="">blf sip:202@{{HOST}}</fkey>') && str_contains($xml, 'label="Labor" perm="">speed 0301234567</fkey>') && !str_contains($xml, 'idx="1" context'), 'Tasten in der Einstellungsdatei');
+check(str_contains($xml, 'perm="">blf &lt;sip:202@{{HOST}};user=phone&gt;|*8</fkey>') && str_contains($xml, 'label="Labor" perm="">speed 0301234567</fkey>') && !str_contains($xml, 'idx="1" context'), 'Tasten in der Einstellungsdatei');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf'], 'ziel' => ['799'], 'name' => ['']]);
-check(str_contains($o, 'vorhandene Nebenstelle') && str_contains((string)file_get_contents($datei[0]), 'blf sip:202@'), 'Lampe nur für vorhandene Nebenstellen; alter Stand bleibt');
+check(str_contains($o, 'vorhandene Nebenstelle') && str_contains((string)file_get_contents($datei[0]), 'blf &lt;sip:202@'), 'Lampe nur für vorhandene Nebenstellen; alter Stand bleibt');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'd735', 'eigene' => '1', 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['Notruf']]);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="modell" value="D735"') && str_contains($o, 'name="eigene" value="1" checked') && str_contains($o, '1 eigene'), 'Eigene Tasten und Modell je Telefon');
 $xml = (string)file_get_contents($datei[0]);
-check(str_contains($xml, 'label="Notruf" perm="">speed 112</fkey>') && !str_contains($xml, 'blf sip:') && !str_contains($xml, 'firmware'), 'Eigene Tasten gehen vor; ohne Datei keine Firmware');
+check(str_contains($xml, 'label="Notruf" perm="">speed 112</fkey>') && !str_contains($xml, 'blf &lt;sip:') && !str_contains($xml, 'firmware'), 'Eigene Tasten gehen vor; ohne Datei keine Firmware');
 mkdir("$dir/daten/firmware");
 file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
 $xml = (string)file_get_contents($datei[0]);
-check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
 $o = aufruf($dir, '/telefon/einstellungen?b=einrichtung', '', 'admin');
 check(str_contains($o, 'Firmware der Telefone') && str_contains($o, '<strong>D735</strong>') && str_contains($o, 'data-tf-firmware="/telefon/firmware"'), 'Firmware in der Liste');
 check(str_contains(aufruf($dir, '/telefon/firmware?modell=D735&von=0&gesamt=5000', 'nebenstellen', 'benutzer', ['x' => '1']), 'nur Admins'), 'Firmware hochladen nur Admins');
@@ -100,6 +112,9 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'zugang-ze
 check(!str_contains($o, 'Zugang für Telefon'), 'Zugang nur nach frischer Bestätigung');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'zugang-zeigen', 'praxisherz-csrf' => $csrf, 'nummer' => '201'], time());
 check(str_contains($o, 'Zugang für Telefon 201') && preg_match('#<dt>Passwort</dt><dd><code>[A-Za-z0-9]{24}</code>#', $o) === 1, 'Zugang mit Bestätigung');
+check(preg_match('#Benutzer <code>admin</code>, Passwort <code>([A-Za-z0-9]{20})</code>#', $o, $am) === 1 && preg_match('#Admin-PIN am Telefon</dt><dd><code>[0-9]{8}</code>#', $o) === 1 && str_contains($o, 'Port 5060, UDP'), 'Admin-Zugang des Telefons im Zugang');
+$gespeichert = (string)file_get_contents($dir . '/daten/anlage.json');
+check(!str_contains($gespeichert, $am[1] ?? 'x') && str_contains($gespeichert, '"admin": "v1:'), 'Admin-Zugang verschlüsselt gespeichert');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => 'falsch']), '#CODE=403'), 'CSRF');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmenue-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'tts' => 'piper']);
 check(str_contains($o, 'zuerst die eingehende Telefonleitung'), 'Sprachmenü braucht die Telefonleitung');
@@ -219,6 +234,11 @@ check(str_contains(aufruf($dir, '/telefon/anlage', 'vorgaenge'), '#CODE=403'), '
 check(str_contains(aufruf($dir, '/telefon/anlage', 'status,nebenstellen', 'benutzer', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Das dürfen nur Admins'), 'Kanäle beenden nur für Admins');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Nur auf der Seite'), 'Kanäle beenden nur auf der Seite „Telefonanlage“');
 check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'kanaele-beenden', 'praxisherz-csrf' => $csrf]), 'Die Telefonanlage läuft nicht.'), 'Kanäle beenden ohne laufende Anlage');
+// Telefone neu einrichten: nur Admins; Knopf je Telefon und für alle; ohne laufende Anlage eine klare Meldung.
+check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']), 'Das dürfen nur Admins'), 'Neu einrichten nur Admins');
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']);
+check(str_contains($o, 'Die Telefonanlage läuft nicht.') && str_contains($o, 'Alle Telefone neu einrichten') && str_contains($o, 'value="telefon-neu"'), 'Neu einrichten ohne laufende Anlage, Knöpfe sichtbar');
+check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => '999']), 'Telefon unbekannt'), 'Neu einrichten: unbekanntes Telefon');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');
 // Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die

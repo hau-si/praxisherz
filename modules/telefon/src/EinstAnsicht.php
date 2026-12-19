@@ -617,18 +617,30 @@ final class EinstAnsicht extends Ansicht {
 
         // Telefone
         $liste = '<table class="tf-tabelle"><tr><th>Nr.</th><th>Name</th><th>Warteschlange</th><th>MAC-Adresse</th><th>Angemeldet</th><th></th></tr>';
+        $provStand = $admin ? Anlage::provStand() : [];
         foreach ($cfg['nebenstellen'] as $n) {
             $s = $status['telefone'][$n['nummer']] ?? '';
+            // Einzelheiten unter „Angemeldet“: Adresse der Anmeldung, Modell/Firmware und letzter Abruf der Einstellungen (nur Admins)
+            $info = [];
+            if ($admin && $s === 'Avail' && ($status['adressen'][$n['nummer']] ?? '') !== '') $info[] = 'über ' . $status['adressen'][$n['nummer']];
+            $ps = $provStand[(string)($n['mac'] ?? '')] ?? null;
+            if ($ps) {
+                if ($ps['modell'] !== '') $info[] = $ps['modell'] . ($ps['firmware'] !== '' ? ', Firmware ' . $ps['firmware'] : '');
+                if ($ps['zeit'] > 0) $info[] = 'eingerichtet ' . (new \DateTimeImmutable('@' . $ps['zeit']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
+            }
+            $infoHtml = $info ? '<div class="muted tf-klein">' . $h(implode(' · ', $info)) . '</div>' : '';
             $liste .= '<tr><td>' . $h($n['nummer']) . '</td><td colspan="2"><form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-speichern">'
                 . '<input type="hidden" name="nummer" value="' . $h($n['nummer']) . '"><input name="name" value="' . $h($n['name']) . '" maxlength="30" aria-label="Name">'
                 . '<label class="check"><input type="checkbox" name="warteschlange" value="1"' . ($n['warteschlange'] ? ' checked' : '') . '> ja</label><button class="small" type="submit">Speichern</button></form></td>'
                 . '<td>' . ($admin
                     ? '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-mac"><input type="hidden" name="nummer" value="' . $h($n['nummer']) . '">'
-                        . '<input name="mac" value="' . $h(self::macAnzeige((string)($n['mac'] ?? ''))) . '" maxlength="17" placeholder="00:04:13:…" title="Hardware-Adresse (MAC) des Telefons: steht auf dem Aufkleber und im Webmenü des Telefons. Damit erkennt der Einrichtungsdienst, welche Einstellungen das Telefon bekommt. Leer = nicht automatisch einrichten." aria-label="MAC-Adresse von Telefon ' . $h($n['nummer']) . '" size="17"><button class="small" type="submit">Speichern</button></form>'
+                        . '<input name="mac" value="' . $h(self::macAnzeige((string)($n['mac'] ?? ''))) . '" maxlength="17" placeholder="00:04:13:…" title="Hardware-Adresse (MAC) des Telefons: steht auf dem Aufkleber und im Webmenü des Telefons. Damit erkennt der Einrichtungsdienst, welche Einstellungen das Telefon bekommt. Leer = nicht automatisch einrichten." aria-label="MAC-Adresse von Telefon ' . $h($n['nummer']) . '" size="17">'
+                        . '<select name="port" aria-label="Port von Telefon ' . $h($n['nummer']) . '" title="5062 für Telefone im VPN, wenn deren Router die Anmeldung auf 5060 abfängt (SIP-ALG, z. B. UniFi): Telefon bleibt sonst bei „registrierend“.">'
+                        . '<option value="5060"' . ((int)($n['port'] ?? 5060) === 5062 ? '' : ' selected') . '>Port 5060</option><option value="5062"' . ((int)($n['port'] ?? 5060) === 5062 ? ' selected' : '') . '>Port 5062 (VPN)</option></select><button class="small" type="submit">Speichern</button></form>'
                     : $h(self::macAnzeige((string)($n['mac'] ?? '')))) . '</td>'
-                . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . '</td><td class="tf-knoepfe">';
+                . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . $infoHtml . '</td><td class="tf-knoepfe">';
             if ($admin) {
-                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
+                foreach ([['zugang-zeigen', 'Zugang', 'small secondary', ''], ['telefon-neu', 'Neu einrichten', 'small secondary', 'Telefon ' . $n['nummer'] . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?'], ['passwort-neu', 'Neues Passwort', 'small', 'Neues Passwort für ' . $n['nummer'] . '? Das Telefon muss danach neu eingerichtet werden.']] as [$a, $t, $kl, $frage]) {
                     $liste .= '<form method="post"' . ($frage !== '' ? ' data-frage="' . $h($frage) . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="' . $a . '">'
                         . '<input type="hidden" name="nummer" value="' . $h($n['nummer']) . '"><button class="' . $kl . '" type="submit">' . $t . '</button></form>';
                 }
@@ -639,9 +651,20 @@ final class EinstAnsicht extends Ansicht {
         }
         $liste .= '</table>';
         $inhalt = ($cfg['nebenstellen'] ? $liste : '<p class="muted leerstand">Noch keine Telefone.</p>');
+        if ($admin && $cfg['nebenstellen']) {
+            $inhalt .= '<form method="post" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
+                . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
+                . '<button class="small secondary" type="submit">Alle Telefone neu einrichten</button> <span class="muted">Nötig nach Änderungen an Tasten, Port oder Firmware; sonst übernehmen die Telefone sie erst beim nächsten Start.</span></form>';
+        }
         if ($zugang) {
-            $inhalt .= '<div class="card tf-zugang"><h3>Zugang für Telefon ' . $h($zugang['nummer']) . '</h3><dl><dt>Server (Registrar)</dt><dd><code>' . $h($server) . '</code>, Port 5060, UDP</dd>'
-                . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd></dl>'
+            $inhalt .= '<div class="card tf-zugang"><h3>Zugang für Telefon ' . $h($zugang['nummer']) . '</h3><dl><dt>Server (Registrar)</dt><dd><code>' . $h($server) . '</code>, Port ' . (int)($zugang['port'] ?? 5060) . ', UDP</dd>'
+                . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd>'
+                . (($zugang['admin']['passwort'] ?? '') !== '' ? '<dt>Webmenü des Telefons</dt><dd>Benutzer <code>admin</code>, Passwort <code>' . $h($zugang['admin']['passwort']) . '</code></dd>'
+                    . '<dt>Admin-PIN am Telefon</dt><dd><code>' . $h($zugang['admin']['pin']) . '</code></dd>' : '') . '</dl>'
+                . ((($zugang['admin']['passwort'] ?? '') !== '' && ($zugang['ip'] ?? '') !== '')
+                    ? '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . $h('http://admin:' . rawurlencode($zugang['admin']['passwort']) . '@' . $zugang['ip'] . '/') . '">Webmenü des Telefons öffnen (angemeldet)</a> '
+                        . '<span class="muted">Adresse ' . $h($zugang['ip']) . '; geht nur, wenn dieser PC das Telefon direkt erreicht.</span></p>' : '')
+                . '<p class="muted">Webmenü-Passwort und Admin-PIN setzt die automatische Einrichtung (mit MAC-Adresse) beim nächsten Start des Telefons.</p>'
                 . '<p class="muted">Nur hier sichtbar und nach dem Neuladen wieder verborgen. Nicht aufschreiben oder weitergeben.</p></div>';
         }
         if ($admin) {
@@ -654,7 +677,11 @@ final class EinstAnsicht extends Ansicht {
             $pv = $cfg['provisionierung'];
             $mitMac = count(array_filter($cfg['nebenstellen'], fn($n) => ($n['mac'] ?? '') !== ''));
             $adresse = 'http://' . $server . ':8780/' . $pv['schluessel'] . '/{mac}.xml';
-            $form = self::haken('aktiv', 'Telefone mit eingetragener MAC-Adresse automatisch einrichten (Snom)', (bool)$pv['aktiv'], 'Schaltet den Einrichtungsdienst (Port 8780) ein: Telefone mit eingetragener MAC-Adresse und der richtigen Adresse holen sich Benutzer, Passwort, Server und Namen selbst. Aus = Dienst liefert nichts und alle Einstellungsdateien werden gelöscht.');
+            $form = self::haken('aktiv', 'Telefone mit eingetragener MAC-Adresse automatisch einrichten (Snom)', (bool)$pv['aktiv'], 'Schaltet den Einrichtungsdienst (Port 8780) ein: Telefone mit eingetragener MAC-Adresse und der richtigen Adresse holen sich Benutzer, Passwort, Server und Namen selbst. Aus = Dienst liefert nichts und alle Einstellungsdateien werden gelöscht.')
+                . self::auswahl('klingelton_normal', 'Klingelton bei Anrufen aus der Warteschlange (Normal)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['normal'] ?? 'standard'))
+                . self::auswahl('klingelton_rot', 'Klingelton bei Anrufen aus ROT (Fachpersonal, rotes Telefon)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['rot'] ?? 'standard'))
+                . '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung, nach „Alle Telefone neu einrichten“. Interne Anrufe klingeln wie am Telefon eingestellt.</p>'
+                . self::feld('zeitserver', 'Zeitserver der Telefone', (string)($pv['zeitserver'] ?? ''), 'Leer = de.pool.ntp.org. Die Telefone stellen damit Uhrzeit und Datum (Anrufliste).', 'text', ' maxlength="253" placeholder="de.pool.ntp.org"');
             $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu tragen Sie unter „Telefone“ bei jedem Telefon die MAC-Adresse ein '
                 . '(steht auf dem Gerät und im Webmenü des Telefons) und geben dem Telefon einmal die Adresse unten. Der Dienst ist nur aus den Praxisnetzen erreichbar: '
                 . 'Dazu den Port <code>8780</code> (TCP) unter Einrichtung → Sicherheit → Firewall für das Praxisnetz freigeben, nie für das Internet.</p>'
