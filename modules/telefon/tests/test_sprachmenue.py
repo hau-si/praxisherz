@@ -137,10 +137,22 @@ class Rufgruppen(unittest.TestCase):
         d = anlage('rufgruppen-lesen')
         self.assertFalse(d['telefone'][1]['normal']['jetzt'])
         self.assertTrue(d['telefone'][1]['normal']['standard'])               # Standard bleibt: nach dem Neustart klingelt 202 wieder
-        # Veralteter Stand wird abgelehnt.
-        r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'rufgruppen-schalten'],
-                           input=json.dumps({'revision': 'r1:alt:1', 'gruppe': 'normal', 'nummer': '202', 'an': True}), capture_output=True, text=True, env=env)
-        self.assertEqual(r.returncode, 1)
+        # Mit „merken“ (Klick auf der Seite Rufgruppen) folgt der Standard: Die Wahl bleibt nach einem Neustart der Anlage.
+        self.assertFalse(anlage('rufgruppen-schalten', {'revision': d['revision'], 'gruppe': 'normal', 'nummer': '202', 'an': True}).get('gemerkt'))
+        d = anlage('rufgruppen-lesen')
+        self.assertTrue(anlage('rufgruppen-schalten', {'revision': d['revision'], 'gruppe': 'normal', 'nummer': '202', 'an': False, 'merken': True})['gemerkt'])
+        for _ in range(20):
+            time.sleep(0.5)
+            d = anlage('rufgruppen-lesen')
+            if d['bestaetigt'] and not d['telefone'][1]['normal']['standard']:
+                break
+        self.assertFalse(d['telefone'][1]['normal']['standard'] or d['telefone'][1]['normal']['jetzt'])
+        self.assertNotIn('PJSIP/202', rx('queue show praxis'))
+        # Veralteter Stand der Seite (Meldung des Nutzers 20.12.2026): Der Klick ist eindeutig und gilt mit dem aktuellen Stand des Dienstes.
+        self.assertTrue(anlage('rufgruppen-schalten', {'revision': 'r1:alt:1', 'gruppe': 'normal', 'nummer': '202', 'an': False})['ok'])
+        self.assertNotIn('PJSIP/202', rx('queue show praxis'))
+        d = anlage('rufgruppen-lesen')
+        self.assertTrue(d['bestaetigt'] and d['grund'] == '', d)
         # Standard ändern: 203 klingelt nach Neustarts nicht mehr in Normal; der Dienst übernimmt das sofort.
         anlage('rufgruppen-speichern', {'stand': d['stand'], 'telefone': {'203': {'normal': {'standard': False, 'zugelassen': True, 'stufe': 2}}}})
         for _ in range(20):

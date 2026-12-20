@@ -1,5 +1,20 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.166
+
+- **Rufgruppen: Die Wahl wird gemerkt** (Wunsch des Nutzers 20.12.2026: Nach einem Neustart waren wieder alle Telefone in der
+  Warteschlange der Praxis angemeldet). Ein Klick auf ein Telefon auf der Seite „Rufgruppen“ setzt jetzt auch dessen Standard
+  (`rufgruppen_schalten` mit `merken`, `Anlage::rufgruppeSchalten(…, true)`); nach einem Neustart der Anlage klingeln damit die
+  zuletzt gewählten Telefone. Lässt sich der Standard nicht setzen, gilt die Wahl wie bisher bis zum Neustart; die Meldung sagt,
+  was gilt.
+- Unverändert bis zum Neustart gilt, was „Meine Rufgruppen folgen mir“ beim An- und Abmelden von selbst schaltet.
+- **„Rufgruppenstand geändert oder noch nicht bestätigt. Bitte neu laden.“** (Meldung des Nutzers 20.12.2026: kein Telefon ließ sich
+  abmelden): Ein Klick nimmt jetzt den aktuellen Stand des Steuerungsdienstes statt des Stands beim Laden der Seite (der Klick ist
+  eindeutig: dieses Telefon an oder aus). Hängt der Dienst wirklich, nennt die Meldung den Grund (`steuerung_grund`: Anlage seit dem
+  Start nicht übernommen, Standards nicht übernommen, Auftrag wartet), ebenso der Hinweis „Steuerung startet …“ oben auf der Seite
+  (`rufgruppen_lesen` vergleicht den bestätigten Stand mit dem Journal, Feld `grund`).
+- Mit echtem Asterisk im Test geprüft, nicht an der Anlage der Praxis.
+
 ## 0.1.0-beta.165
 
 - **Rufgruppen: Admins lassen ein Telefon mit einem Klick zu** (Meldung des Nutzers 20.12.2026: „Warum darf ich als Administrator nicht

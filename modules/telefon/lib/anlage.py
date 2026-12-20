@@ -27,6 +27,7 @@ import os
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import tomllib
 import sys
@@ -2051,14 +2052,25 @@ def rufgruppen_lesen() -> dict:
     except (OSError, ValueError):
         bestaetigt, alter = {}, None
     live = bestaetigt.get('members') or {}
+    grund = ''
+    if bestaetigt:
+        from kienzlefon.telephony_control import Journal
+        try:
+            journal = Journal(CONTROL_DIR)
+            grund = steuerung_grund(config, journal, None)
+            st = journal.load()
+            if not grund and st and str(bestaetigt.get('revision', '')) != f"r1:{st['epoch']}:{st['revision']}":
+                grund = 'Der Steuerungsdienst hat den letzten Stand der Anlage noch nicht bestätigt.'
+        except (OSError, ValueError):
+            grund = 'Der Stand des Steuerungsdienstes der Rufgruppen ist nicht lesbar.'
     telefone = []
     for nummer, name in sorted(managed_phones(config).items(), key=lambda x: int(x[0])):
         m = policy.members[nummer]
         telefone.append({'nummer': nummer, 'name': name, **{route: {
             'zugelassen': m[route].eligible, 'standard': m[route].default_member, 'stufe': m[route].penalty,
             'jetzt': nummer in (live.get(route) or [])} for route in ('normal', 'specialist')}})
-    return {'ok': True, 'bereit': True, 'stand': stand, 'revision': str(bestaetigt.get('revision', '')), 'bestaetigt': bool(bestaetigt),
-            'alter': alter, 'telefone': telefone}
+    return {'ok': True, 'bereit': True, 'stand': stand, 'revision': str(bestaetigt.get('revision', '')), 'bestaetigt': bool(bestaetigt) and not grund,
+            'grund': grund, 'alter': alter, 'telefone': telefone}
 
 
 def rufstufen_nullen(c: dict) -> None:
@@ -2082,8 +2094,26 @@ def rufstufen_nullen(c: dict) -> None:
         raise Fehler(f'Rufstufen: {str(e)[:300]}') from None
 
 
+def steuerung_grund(config, journal, prozess: str | None) -> str:
+    """Warum der Steuerungsdienst gerade nichts schalten lässt ('' = er ist bereit). prozess None = Anlage nicht gefragt (nur lesen)."""
+    from kienzlefon.telephony_policy import policy_for
+    try:
+        state = journal.load()
+        wartet = bool(journal.pending())
+    except (OSError, ValueError, sqlite3.Error):
+        return 'Der Stand des Steuerungsdienstes der Rufgruppen ist nicht lesbar.'
+    dienst = ' Bleibt das länger als eine Minute, läuft der Dienst „praxisherz-telefon-steuerung“ nicht richtig (siehe Antwort an den Admin).'
+    if state is None or (prozess is not None and state.get('process') != prozess):
+        return 'Der Steuerungsdienst hat die Telefonanlage seit ihrem letzten Start noch nicht übernommen.' + dienst
+    if state.get('policy') != policy_for(config).export():
+        return 'Der Steuerungsdienst hat die geänderten Standards noch nicht übernommen.' + dienst
+    if wartet:
+        return 'Ein Auftrag an die Rufgruppen wartet noch.' + dienst
+    return ''
+
+
 def rufgruppen_schalten(job: dict) -> dict:
-    """Ein Telefon jetzt an- oder abmelden (gilt bis zum nächsten Neustart der Anlage; danach wieder die Standards)."""
+    """Ein Telefon jetzt an- oder abmelden. Mit „merken“ folgt der Standard dem Klick (bleibt nach einem Neustart der Anlage), sonst gilt es bis dahin."""
     config, _ = _steuerung()
     if config is None or not config.control_api.enabled:
         raise Fehler('Rufgruppen sind ausgeschaltet.')
@@ -2096,13 +2126,39 @@ def rufgruppen_schalten(job: dict) -> dict:
     plant = AsteriskPlant(read_ami(CONTROL_AMI))
     try:
         plant.connect()
-        Controller(Journal(CONTROL_DIR), plant).set_local_member(config, str(job.get('revision', '')), route, nummer, an)
+        journal = Journal(CONTROL_DIR)
+        # Meldung des Nutzers 20.12.2026: Jeder Klick scheiterte mit „Rufgruppenstand geändert oder noch nicht bestätigt“. Der Klick ist eindeutig
+        # (dieses Telefon an oder aus), deshalb zählt der aktuelle Stand des Dienstes, nicht der beim Laden der Seite; hängt der Dienst wirklich,
+        # sagt die Meldung woran.
+        grund = steuerung_grund(config, journal, plant.process_key())
+        if grund:
+            raise Fehler(grund)
+        state = journal.load()
+        Controller(journal, plant).set_local_member(config, f"r1:{state['epoch']}:{state['revision']}", route, nummer, an)
     except (SourceError, ValueError, OSError) as e:
         raise Fehler(str(e)[:300] or 'Die Anlage hat nicht geantwortet.') from None
     finally:
         if plant.connection:
             plant.connection.close()
-    return {'ok': True}
+    gemerkt = False
+    if job.get('merken') is True:
+        # Wunsch des Nutzers 20.12.2026: Die Wahl bleibt auch nach einem Neustart der Anlage – der Standard des Telefons folgt dem Klick.
+        # Scheitert das Merken (z. B. letzter Standard der Gruppe), gilt die Wahl wie bisher bis zum Neustart.
+        try:
+            from dataclasses import replace
+            from kienzlefon.control_setup import write_policy
+            from kienzlefon.telephony_policy import RoutingPolicy, policy_for
+            config, stand = _steuerung()
+            policy = policy_for(config)
+            m = policy.members[nummer][route]
+            if m.default_member != an:
+                neu = {nr: dict(routes) for nr, routes in policy.members.items()}
+                neu[nummer][route] = replace(m, default_member=an)
+                write_policy(config, RoutingPolicy(policy.remote_enabled, neu, policy.workplace_mode, policy.workplace_ids), CONTROL_DIR, expected_hash=stand)
+            gemerkt = True
+        except (ValueError, OSError, KeyError, AttributeError):
+            gemerkt = False
+    return {'ok': True, 'gemerkt': gemerkt}
 
 
 def rufgruppen_speichern(job: dict) -> dict:

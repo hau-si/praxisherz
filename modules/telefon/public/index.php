@@ -435,7 +435,7 @@ try {
             } elseif ($aktion === 'rufgruppen-folgen') {
                 $meldung = Anrufe::folgenSetzen($k, $cfg, ($_POST['normal'] ?? '') === '1', ($_POST['specialist'] ?? '') === '1');
             } elseif ($aktion === 'rufgruppe-schalten') {
-                $meldung = Anlage::rufgruppeSchalten($_POST);
+                $meldung = Anlage::rufgruppeSchalten($_POST, true);
             } elseif ($aktion === 'rufgruppe-zulassen') {
                 $meldung = Anlage::rufgruppeZulassen($_POST);
             } elseif ($aktion === 'rufgruppen-speichern') {

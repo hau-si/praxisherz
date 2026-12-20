@@ -1198,8 +1198,8 @@ class Ansicht {
         if (!($d['bereit'] ?? false)) {
             return $o . '<section class="card"><p>Die Rufgruppen sind noch nicht eingeschaltet.</p><p class="muted">Ein Admin schaltet sie unter Einstellungen → Sprachmenü und Stimme ein (das Sprachmenü muss an sein).</p></section>' . self::einstZu() . '</div>';
         }
-        $o .= '<p class="muted">Ein Klick auf ein Telefon meldet es sofort an oder ab. Das gilt bis zum nächsten Neustart der Telefonanlage; danach klingeln wieder die Standard-Telefone.' . ($admin ? ' Graue Telefone sind nicht zugelassen: Ein Klick lässt sie zu.' : '') . '</p>';
-        if (!($d['bestaetigt'] ?? false)) $o .= '<p>' . self::tag('warn', 'Steuerung startet …') . ' <span class="muted">Die Anlage hat die Rufgruppen noch nicht bestätigt. Bitte in einer Minute neu laden.</span></p>';
+        $o .= '<p class="muted">Ein Klick auf ein Telefon meldet es sofort an oder ab. Die Wahl wird gemerkt und gilt auch nach einem Neustart der Telefonanlage.' . ($admin ? ' Graue Telefone sind nicht zugelassen: Ein Klick lässt sie zu.' : '') . '</p>';
+        if (!($d['bestaetigt'] ?? false)) $o .= '<p>' . self::tag('warn', 'Steuerung startet …') . ' <span class="muted">' . $h((string)(($d['grund'] ?? '') !== '' ? $d['grund'] : 'Die Anlage hat die Rufgruppen noch nicht bestätigt.')) . ' Bitte in einer Minute neu laden.</span></p>';
         $o .= '<div class="tf-gruppen">';
         foreach (['normal' => ['Normal', 'Taste 1: Patienten und alle anderen Anrufer'], 'specialist' => ['ROT', 'Taste 9: Krankenhäuser, Notärzte, Rettungsdienst, Kollegen – mit Vorrang, klingelt auch während eines Gesprächs']] as $g => [$titel, $hilfe]) {
             $an = count(array_filter($d['telefone'], fn($t) => $t[$g]['jetzt']));
@@ -1250,7 +1250,7 @@ class Ansicht {
                     . '<td><input type="checkbox" name="tel[' . $n . '][specialist]" value="1"' . ($t['specialist']['standard'] ? ' checked' : '') . ' aria-label="ROT Standard ' . $n . '"></td></tr>';
             }
             $o .= self::fold('standards', $stufen ? 'Standards nach Neustart und Rufstufen' : 'Standards nach Neustart', self::tag('ok', 'gespeichert'),
-                '<p class="muted">Angehakte Telefone klingeln nach jedem Neustart der Anlage. '
+                '<p class="muted">Angehakte Telefone klingeln nach jedem Neustart der Anlage. Ein Klick oben auf ein Telefon setzt den Haken hier mit. '
                 . ($stufen ? 'Rufstufe: 0 klingelt zuerst, höhere Stufen kommen dazu, wenn niemand abnimmt (alle 20 Sekunden die nächste). Sobald Sie oben „Klingeln“ speichern, gilt die Reihenfolge dort. ' : '')
                 . 'Jede Gruppe braucht mindestens ein Telefon.</p><form method="post" action="' . $b . '/rufgruppen" class="tf-form tf-breit"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf)
                 . '"><input type="hidden" name="aktion" value="rufgruppen-speichern"><input type="hidden" name="stand" value="' . $h((string)$d['stand']) . '">'

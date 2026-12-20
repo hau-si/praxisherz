@@ -311,15 +311,16 @@ final class Anlage {
         return $r;
     }
 
-    /** Ein Telefon jetzt an- oder abmelden (bis zum nächsten Neustart der Anlage). */
-    public static function rufgruppeSchalten(array $p): string {
+    /** Ein Telefon jetzt an- oder abmelden; $merken = die Wahl bleibt nach einem Neustart der Anlage (Klick auf der Seite Rufgruppen), sonst bis dahin. */
+    public static function rufgruppeSchalten(array $p, bool $merken = false): string {
         $gruppe = (string)($p['gruppe'] ?? '');
         $nummer = (string)($p['nummer'] ?? '');
         if (!in_array($gruppe, ['normal', 'specialist'], true) || !preg_match('/^[0-9]{2,8}$/D', $nummer)) throw new \InvalidArgumentException('Ungültige Angaben.');
         $an = ($p['an'] ?? '') === '1';
-        $r = self::python('rufgruppen-schalten', ['gruppe' => $gruppe, 'nummer' => $nummer, 'an' => $an, 'revision' => mb_substr((string)($p['revision'] ?? ''), 0, 120)]);
+        $r = self::python('rufgruppen-schalten', ['gruppe' => $gruppe, 'nummer' => $nummer, 'an' => $an, 'revision' => mb_substr((string)($p['revision'] ?? ''), 0, 120), 'merken' => $merken]);
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Die Anlage hat nicht geantwortet.'));
-        return 'Telefon ' . $nummer . ($an ? ' klingelt jetzt' : ' klingelt jetzt nicht mehr') . ' in „' . ($gruppe === 'normal' ? 'Normal' : 'ROT') . '“ (bis zum nächsten Neustart der Anlage).';
+        return 'Telefon ' . $nummer . ($an ? ' klingelt jetzt' : ' klingelt jetzt nicht mehr') . ' in „' . ($gruppe === 'normal' ? 'Normal' : 'ROT') . '“'
+            . (($r['gemerkt'] ?? false) === true ? ' – auch nach einem Neustart der Anlage.' : ' (bis zum nächsten Neustart der Anlage).');
     }
 
     /** Ein Telefon für eine Rufgruppe zulassen (nur Admins, Klick auf das graue Telefon): danach lässt es sich an- und abmelden; Standards bleiben. */
