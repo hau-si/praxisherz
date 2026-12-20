@@ -378,6 +378,8 @@ check(str_contains(aufruf($dir, '/telefon/', 'rufgruppen'), '/telefon/rufgruppen
 $o = aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppe-schalten', 'praxisherz-csrf' => $csrf, 'gruppe' => 'normal', 'nummer' => '202', 'an' => '0', 'revision' => 'r1:x:1']);
 check(str_contains($o, 'class="error"'), 'Schalten ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppen-speichern', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Standards nur Admin');
+check(str_contains(aufruf($dir, '/telefon/rufgruppen', 'rufgruppen', 'benutzer', ['aktion' => 'rufgruppe-zulassen', 'praxisherz-csrf' => $csrf, 'gruppe' => 'specialist', 'nummer' => '202']), 'nur Admins'), 'Zulassen nur Admin');
+check(str_contains(aufruf($dir, '/telefon/rufgruppen', '', 'admin', ['aktion' => 'rufgruppe-zulassen', 'praxisherz-csrf' => $csrf, 'gruppe' => 'quatsch', 'nummer' => '202']), 'Ungültige Angaben'), 'Zulassen prüft die Gruppe');
 // Klingeln gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026): nur Admin, Reihenfolge und Sekunden aus der Liste.
 $o = aufruf($dir, '/telefon/rufgruppen', '', 'admin');
 check(str_contains($o, 'Klingeln in „Normal“') && str_contains($o, 'noch Rufstufen') && str_contains($o, 'name="sekunden[]"') && str_contains($o, 'data-tf-reihe-hoch'), 'Karte Klingeln für Admins');

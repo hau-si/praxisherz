@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.165
+
+- **Rufgruppen: Admins lassen ein Telefon mit einem Klick zu** (Meldung des Nutzers 20.12.2026: „Warum darf ich als Administrator nicht
+  festlegen, welche Telefone bei ROT klingeln?“). Graue, nicht zugelassene Telefone in den Karten „Normal“ und „ROT“ waren auch für
+  Admins nicht anklickbar; zulassen ging nur über den Haken im zugeklappten Bereich „Standards nach Neustart“. Jetzt ist das graue
+  Telefon für Admins ein Knopf (Aktion `rufgruppe-zulassen`, `Anlage::rufgruppeZulassen` → `rufgruppen-speichern` mit
+  `zugelassen`); der nächste Klick meldet es an. Die Standards bleiben unverändert.
+- Nur Tests, nicht an der laufenden Anlage geprüft.
+
 ## 0.1.0-beta.164
 
 - **Snom-Telefone: feste Einstellungs-Adresse, PnP aus, täglicher Abruf** (Meldung des Nutzers 20.12.2026: Das Webmenü-Passwort

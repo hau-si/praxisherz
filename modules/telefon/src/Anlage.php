@@ -322,6 +322,16 @@ final class Anlage {
         return 'Telefon ' . $nummer . ($an ? ' klingelt jetzt' : ' klingelt jetzt nicht mehr') . ' in „' . ($gruppe === 'normal' ? 'Normal' : 'ROT') . '“ (bis zum nächsten Neustart der Anlage).';
     }
 
+    /** Ein Telefon für eine Rufgruppe zulassen (nur Admins, Klick auf das graue Telefon): danach lässt es sich an- und abmelden; Standards bleiben. */
+    public static function rufgruppeZulassen(array $p): string {
+        $gruppe = (string)($p['gruppe'] ?? '');
+        $nummer = (string)($p['nummer'] ?? '');
+        if (!in_array($gruppe, ['normal', 'specialist'], true) || !preg_match('/^[0-9]{2,8}$/D', $nummer)) throw new \InvalidArgumentException('Ungültige Angaben.');
+        $r = self::python('rufgruppen-speichern', ['stand' => mb_substr((string)($p['stand'] ?? ''), 0, 64), 'telefone' => [$nummer => [$gruppe => ['zugelassen' => true]]]]);
+        if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Die Angaben sind ungültig.'));
+        return 'Telefon ' . $nummer . ' ist jetzt für „' . ($gruppe === 'normal' ? 'Normal' : 'ROT') . '“ zugelassen. Ein Klick auf das Telefon meldet es an.';
+    }
+
     // ---- Klingeln in „Normal“: gleichzeitig oder nacheinander (Wunsch des Nutzers 14.12.2026; Prüfung und Umsetzung in lib/anlage.py) ----
     public const KLINGELN_SEKUNDEN = [5, 120];    // gleich KLINGELN_SEKUNDEN in lib/anlage.py
     public const KLINGELN_VORGABE = 20;

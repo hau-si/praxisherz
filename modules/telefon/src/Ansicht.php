@@ -1198,7 +1198,7 @@ class Ansicht {
         if (!($d['bereit'] ?? false)) {
             return $o . '<section class="card"><p>Die Rufgruppen sind noch nicht eingeschaltet.</p><p class="muted">Ein Admin schaltet sie unter Einstellungen → Sprachmenü und Stimme ein (das Sprachmenü muss an sein).</p></section>' . self::einstZu() . '</div>';
         }
-        $o .= '<p class="muted">Ein Klick auf ein Telefon meldet es sofort an oder ab. Das gilt bis zum nächsten Neustart der Telefonanlage; danach klingeln wieder die Standard-Telefone.</p>';
+        $o .= '<p class="muted">Ein Klick auf ein Telefon meldet es sofort an oder ab. Das gilt bis zum nächsten Neustart der Telefonanlage; danach klingeln wieder die Standard-Telefone.' . ($admin ? ' Graue Telefone sind nicht zugelassen: Ein Klick lässt sie zu.' : '') . '</p>';
         if (!($d['bestaetigt'] ?? false)) $o .= '<p>' . self::tag('warn', 'Steuerung startet …') . ' <span class="muted">Die Anlage hat die Rufgruppen noch nicht bestätigt. Bitte in einer Minute neu laden.</span></p>';
         $o .= '<div class="tf-gruppen">';
         foreach (['normal' => ['Normal', 'Taste 1: Patienten und alle anderen Anrufer'], 'specialist' => ['ROT', 'Taste 9: Krankenhäuser, Notärzte, Rettungsdienst, Kollegen – mit Vorrang, klingelt auch während eines Gesprächs']] as $g => [$titel, $hilfe]) {
@@ -1209,6 +1209,12 @@ class Ansicht {
                 $x = $t[$g];
                 $name = $t['nummer'] . ' ' . $t['name'];
                 if (!$x['zugelassen']) {
+                    if ($admin) {   // Admins lassen ein Telefon mit einem Klick zu (Wunsch des Nutzers 20.12.2026); angemeldet wird es mit dem nächsten Klick
+                        $o .= '<form method="post" action="' . $b . '/rufgruppen"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="rufgruppe-zulassen">'
+                            . '<input type="hidden" name="gruppe" value="' . $g . '"><input type="hidden" name="nummer" value="' . $h($t['nummer']) . '"><input type="hidden" name="stand" value="' . $h((string)$d['stand']) . '">'
+                            . '<button type="submit" class="tf-chip aus" title="Nicht zugelassen – klicken, um das Telefon für diese Gruppe zuzulassen">' . $h($name) . '</button></form>';
+                        continue;
+                    }
                     $o .= '<span class="tf-chip aus" title="Nicht zugelassen – ein Admin kann das Telefon unten bei den Standards aufnehmen.">' . $h($name) . '</span>';
                     continue;
                 }

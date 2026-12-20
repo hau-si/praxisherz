@@ -369,6 +369,8 @@ $html = Ansicht::rufgruppen($rg, 'x', true, null, null);
 check(substr_count($html, 'tf-chip an') === 2 && str_contains($html, 'tf-chip aus') && str_contains($html, 'Rotes &lt;Telefon&gt;') && str_contains($html, '1 klingelt')
     && str_contains($html, 'name="tel[201][normal]" value="1" checked') && str_contains($html, 'name="an" value="1"') && !str_contains($html, 'Steuerung startet'), 'Rufgruppen-Ansicht');
 check(!str_contains(Ansicht::rufgruppen($rg, 'x', false, null, null), 'rufgruppen-speichern'), 'Standards nur für Admins sichtbar');
+check(str_contains($html, 'value="rufgruppe-zulassen"><input type="hidden" name="gruppe" value="normal"><input type="hidden" name="nummer" value="299">') && str_contains($html, 'Ein Klick lässt sie zu')
+    && !str_contains(Ansicht::rufgruppen($rg, 'x', false, null, null), 'rufgruppe-zulassen'), 'Graues Telefon: Admin lässt es mit einem Klick zu, andere nicht');
 // Teilanliegen abhaken (ohne Patientendaten im Klartext-Stand) und Darstellung.
 Vorgaenge::anliegenAbhaken($k, '20261126_091400_000001', 1, true);
 $stand = Vorgaenge::stand('20261126_091400_000001');

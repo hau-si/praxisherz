@@ -62,6 +62,8 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tf-chip.an { background: #12695d; border-color: #12695d; color: #ffffff; }
 .tf-rot .tf-chip.an { background: #fbeeea; border-color: #c0392b; color: #7f1d1d; }
 .tf-chip.aus { opacity: .5; cursor: not-allowed; border-style: dashed; }
+button.tf-chip.aus { cursor: pointer; }
+button.tf-chip.aus:hover { opacity: 1; }
 .tf-chip:focus-visible { outline: 2px solid #12695d; outline-offset: 2px; }
 .tf-form .tf-tabelle input.tf-taste { width: 5em; }
 .tf-dringend { border-left: 4px solid #c0392b; }
