@@ -510,3 +510,27 @@ def test_current_local_participation_independent_of_remote_permissions(enabled):
         controller.set_local_member(config, next_view["revision"], "normal", "202", False)
     with pytest.raises(ValueError, match="zugelassen"):
         controller.set_local_member(config, next_view["revision"], "specialist", "201", True)
+
+
+def test_praxisherz_schaltet_unter_der_sperre_des_dienstes(enabled, tmp_path, monkeypatch):
+    """Praxisherz (lib/anlage.py, Rufgruppen auf der Seite): Stand lesen und schalten unter derselben Sperre wie der Dienst.
+    Meldung des Nutzers 20.12.2026: „Rufgruppenstand geändert oder noch nicht bestätigt“ bei jedem Klick, weil der Dienst den Stand
+    zwischen Lesen und Schalten erhöhte. Mit der gehaltenen Sperre darf das Schalten weder hängen noch scheitern."""
+    import importlib.util
+    from pathlib import Path
+
+    config, journal, plant = enabled
+    controller = Controller(journal, plant)
+    controller.refresh(config)
+    monkeypatch.setenv("PRAXISHERZ_DATEN", str(tmp_path / "daten"))
+    monkeypatch.setenv("PRAXISHERZ_ASTERISK", "/bin/false")
+    spec = importlib.util.spec_from_file_location("anlage_sperre", Path(__file__).parents[2] / "lib" / "anlage.py")
+    anlage = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(anlage)
+    state = journal.load()
+    state["revision"] += 7                      # der Dienst hat inzwischen weitergezählt
+    journal.store(state)
+    with journal.locked():
+        stand = journal.load()
+        Controller(anlage._OhneSperre(journal), plant).set_local_member(config, f"r1:{stand['epoch']}:{stand['revision']}", "normal", "201", False)
+    assert "201" not in journal.load()["members"]["normal"]

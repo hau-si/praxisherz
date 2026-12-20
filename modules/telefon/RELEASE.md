@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.168
+
+- **Rufgruppen: Klick schaltet jetzt zuverlässig.** Weiter gemeldet nach beta.166 (20.12.2026): „Rufgruppenstand geändert oder noch
+  nicht bestätigt. Bitte neu laden.“ bei Klick auf die Rufgruppen. Ursache: Der Steuerungsdienst gleicht laufend mit der Anlage ab
+  und erhöht dabei den Stand; zwischen dem Lesen des Stands und dem Schalten lag keine Sperre, deshalb passte der Stand beim
+  Schalten oft nicht mehr. Jetzt lesen und schalten unter derselben Sperre wie der Dienst (`rufgruppen_schalten`, `_OhneSperre`).
+  Test in `kienzlefon/tests/test_telephony_control.py`.
+- Am echten Gerät noch nicht bestätigt.
+
 ## 0.1.0-beta.167
 
 - **Webmenü der Telefone: Link ohne Passwort, Knopf zum Kopieren.** Meldung des Nutzers (20.12.2026): Anmeldung am Webmenü scheitert
