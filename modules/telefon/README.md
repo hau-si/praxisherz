@@ -110,6 +110,13 @@ ist (Anrufe → „Telefon am Arbeitsplatz“), wählt sofort. Unter Windows wä
 Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
 (Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone → Gerät ab.
 
+**Am Windows-PC ohne Link wählen:** Rechtsklick auf das Herz-Symbol neben der Uhr zeigt die Nummer aus der Zwischenablage und die
+Favoriten (Einstellungen → Wählen am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und
+Strg + Alt + W drücken. Ein eigener Eintrag im Rechtsklick-Menü anderer Programme ist unter Windows nicht möglich.
+
+**Antwort per E-Mail kam nicht an:** Kommt eine Antwort auf ein E-Mail-Anliegen als unzustellbar zurück, steht das rot am Anliegen und
+als Hinweis; ein erledigtes Anliegen liegt dann wieder unter „Neu“. Antworten erscheinen beim Patienten im selben Gesprächsverlauf.
+
 ## Hot Desking
 
 Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.

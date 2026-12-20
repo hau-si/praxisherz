@@ -41,42 +41,132 @@ func telNummer(arg string) (string, error) {
 	return roh, nil
 }
 
-// telWaehlen schickt die Nummer mit der Kennung dieses PCs an das Telefon-Modul (Starter-Schlüssel, Kopf X-Praxisherz-Weg: tel).
-// Das Modul lässt das Telefon des Arbeitsplatzes wählen. Hat der PC kein Telefon, antwortet es mit einem Link auf die Seite des
-// Telefons (Nummer im Wählfeld); der wird zurückgegeben und im Browser geöffnet. Fehlermeldungen nennen die Nummer nie.
+// nummerAusText: Telefonnummer aus markiertem Text oder der Zwischenablage. Erlaubt sind nur Ziffern und die üblichen Trennzeichen
+// (Leerzeichen, - / . ( ) und ein „+“ vorn), dazu ein Vorsatz wie „Tel.:“ oder „Mobil“; „(0)“ hinter der Ländervorwahl fällt weg.
+// Mindestens fünf Ziffern – ein beliebiger Text mit Zahlen (Datum, Betrag, Patientennummer mit Text) wird nicht gewählt.
+var telVorsatzRe = regexp.MustCompile(`(?i)^(tel(efon)?|fon|mobil|handy|festnetz|privat|dienstlich|praxis|fax)\.?\s*:?\s*`)
+
+func nummerAusText(text string) (string, bool) {
+	t := strings.TrimSpace(strings.NewReplacer("\u00a0", " ", "\u202f", " ", "\t", " ", "\r", " ", "\n", " ").Replace(text))
+	if len(t) > 60 {
+		return "", false
+	}
+	t = telVorsatzRe.ReplaceAllString(t, "")
+	if strings.HasPrefix(t, "+") {
+		t = strings.Replace(t, "(0)", "", 1)
+	}
+	var b strings.Builder
+	for i, r := range t {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '+' && i == 0:
+			b.WriteRune(r)
+		case strings.ContainsRune(" -/.()", r):
+		default:
+			return "", false
+		}
+	}
+	nr := b.String()
+	if !telNummerRe.MatchString(nr) || len(strings.TrimPrefix(nr, "+")) < 5 {
+		return "", false
+	}
+	return nr, true
+}
+
+// Favorit: eine Zeile der Liste „Favoriten am PC“ des Telefon-Moduls (Name und Nummer einer Praxis, Klinik, Apotheke – nie Patienten).
+type Favorit struct {
+	Name   string `json:"name"`
+	Nummer string `json:"nummer"`
+}
+
+// telAnfrage: POST an das Telefon-Modul mit dem Starter-Schlüssel (Kopf X-Praxisherz-Weg: tel).
+func telAnfrage(cfg *Config, daten map[string]string, client *http.Client) (int, []byte, error) {
+	if cfg.Tel == "" {
+		return 0, nil, errors.New("Telefon: auf dem Praxisherz-Server ist kein Telefon-Modul bekannt")
+	}
+	if client == nil {
+		client = pinnedClient(cfg)
+	}
+	daten["arbeitsplatz"] = cfg.Arbeitsplatz
+	payload, _ := json.Marshal(daten)
+	anfrage, err := http.NewRequest(http.MethodPost, strings.TrimRight(cfg.ServerAdresse, "/")+cfg.Tel, bytes.NewReader(payload))
+	if err != nil {
+		return 0, nil, err
+	}
+	anfrage.Header = http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + cfg.StarterSchluessel}, "X-Praxisherz-Weg": {"tel"}}
+	antwort, err := client.Do(anfrage)
+	if err != nil {
+		return 0, nil, errors.New("Telefon: der Server ist nicht erreichbar")
+	}
+	defer antwort.Body.Close()
+	roh, _ := io.ReadAll(io.LimitReader(antwort.Body, 64<<10))
+	return antwort.StatusCode, roh, nil
+}
+
+// telFavoriten holt die Favoriten und die Einstellung „markierte Nummer mit Tastenkürzel wählen“ vom Telefon-Modul. Ungültige Zeilen
+// fallen weg; höchstens 20 Favoriten. Ein älteres Telefon-Modul kennt die Abfrage nicht: dann keine Favoriten, Tastenkürzel an.
+func telFavoriten(cfg *Config, client *http.Client) ([]Favorit, bool, error) {
+	code, roh, err := telAnfrage(cfg, map[string]string{"action": "favoriten"}, client)
+	if err != nil {
+		return nil, true, err
+	}
+	if code != http.StatusOK {
+		return nil, true, fmt.Errorf("Telefon: Antwort %d", code)
+	}
+	var e struct {
+		Favoriten []Favorit `json:"favoriten"`
+		Kurztaste *bool     `json:"kurztaste"`
+	}
+	if json.Unmarshal(roh, &e) != nil {
+		return nil, true, errors.New("Telefon: unerwartete Antwort")
+	}
+	aus := []Favorit{}
+	for _, f := range e.Favoriten {
+		name := strings.TrimSpace(strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return -1
+			}
+			return r
+		}, f.Name))
+		if name == "" || len([]rune(name)) > 40 || !telNummerRe.MatchString(f.Nummer) || len(aus) >= 20 {
+			continue
+		}
+		aus = append(aus, Favorit{name, f.Nummer})
+	}
+	return aus, e.Kurztaste == nil || *e.Kurztaste, nil
+}
+
+// telWaehlen: Link tel:… wählen (siehe telSenden).
 func telWaehlen(cfg *Config, arg string, client *http.Client) (string, error) {
 	nummer, err := telNummer(arg)
 	if err != nil {
 		return "", err
 	}
-	if cfg.Tel == "" {
-		return "", errors.New("Telefon-Link: auf dem Praxisherz-Server ist kein Telefon-Modul bekannt")
+	return telSenden(cfg, nummer, client)
+}
+
+// telSenden schickt die Nummer mit der Kennung dieses PCs an das Telefon-Modul (Starter-Schlüssel, Kopf X-Praxisherz-Weg: tel).
+// Das Modul lässt das Telefon des Arbeitsplatzes wählen. Hat der PC kein Telefon, antwortet es mit einem Link auf die Seite des
+// Telefons (Nummer im Wählfeld); der wird zurückgegeben und im Browser geöffnet. Fehlermeldungen nennen die Nummer nie.
+func telSenden(cfg *Config, nummer string, client *http.Client) (string, error) {
+	if !telNummerRe.MatchString(nummer) {
+		return "", errors.New("keine gültige Telefonnummer")
 	}
-	if client == nil {
-		client = pinnedClient(cfg)
-	}
-	payload, _ := json.Marshal(map[string]string{"action": "waehlen", "nummer": nummer, "arbeitsplatz": cfg.Arbeitsplatz})
-	anfrage, err := http.NewRequest(http.MethodPost, strings.TrimRight(cfg.ServerAdresse, "/")+cfg.Tel, bytes.NewReader(payload))
+	code, roh, err := telAnfrage(cfg, map[string]string{"action": "waehlen", "nummer": nummer}, client)
 	if err != nil {
-		return "", err
+		return "", errors.New(strings.Replace(err.Error(), "Telefon:", "Telefon-Link:", 1))
 	}
-	anfrage.Header = http.Header{"Content-Type": {"application/json"}, "Authorization": {"Bearer " + cfg.StarterSchluessel}, "X-Praxisherz-Weg": {"tel"}}
-	antwort, err := client.Do(anfrage)
-	if err != nil {
-		return "", errors.New("Telefon-Link: der Server ist nicht erreichbar")
-	}
-	defer antwort.Body.Close()
-	roh, _ := io.ReadAll(io.LimitReader(antwort.Body, 64<<10))
 	var e struct {
 		Ok     bool   `json:"ok"`
 		Link   string `json:"url"`
 		Fehler string `json:"error"`
 	}
 	_ = json.Unmarshal(roh, &e)
-	if antwort.StatusCode != http.StatusOK || (!e.Ok && e.Link == "") {
+	if code != http.StatusOK || (!e.Ok && e.Link == "") {
 		grund := e.Fehler
 		if grund == "" {
-			grund = fmt.Sprintf("Antwort %d", antwort.StatusCode)
+			grund = fmt.Sprintf("Antwort %d", code)
 		}
 		return "", fmt.Errorf("Telefon-Link: der Server wählt nicht: %s", grund)
 	}

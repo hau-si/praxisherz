@@ -51,14 +51,14 @@ class Ansicht {
     public const BEREICHE = [
         'Anschluss' => [['/einstellungen', 'rufnummern', 'Rufnummern', true], ['/einstellungen', 'leitungen', 'Leitungen', true], ['/einstellungen', 'kanaele', 'Kanäle und Warteschlange', true],
             ['/einstellungen', 'netz', 'Netz', true]],
-        'Geräte' => [['/einstellungen', 'telefone', 'Telefone', false], ['/rufgruppen', '', 'Rufgruppen', false],
+        'Geräte' => [['/einstellungen', 'telefone', 'Telefone', false], ['/rufgruppen', '', 'Rufgruppen', false], ['/einstellungen', 'pc', 'Wählen am PC', true],
             ['/anlage', '', 'Zustand der Anlage', false]],
         'Ansage' => [['/sprachmenue', '', 'Sprachablauf', false], ['/einstellungen', 'sprachmenue', 'Sprachmenü und Stimme', true]],
         'Anliegen' => [['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/antworttexte', '', 'Antworttexte', false], ['/einstellungen', 'verzeichnis', 'Patienten aus T2med', true],
             ['/einstellungen', 'ki', 'KI: Zusammenfassung und Gespräch', true]],
     ];
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
-    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'netz-speichern' => 'netz',
+    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
         'nebenstelle-mac' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'telefone', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'telefone', 'firmware-pruefen' => 'telefone', 'prov-speichern' => 'telefone', 'firmware-loeschen' => 'telefone', 'tasten-speichern' => 'telefone', 'nebenstelle-tasten' => 'telefone',
@@ -532,6 +532,7 @@ class Ansicht {
         if (Wiedervorlage::faellig($st) && !$st['dringend']) return ['blau', 'warn', 'Wiedervorlage'];
         if ($st['status'] === 'ruecksprache') return [$st['dringend'] ? 'rot' : 'blau', 'warn', 'bei ' . (string)($st['rs']['an_name'] ?? 'Arzt')];
         if ($st['dringend']) return ['rot', 'err', 'dringend'];
+        if (is_array($st['mail']['fehler'] ?? null) && empty($st['mail']['fehler']['gesehen'])) return ['rot', 'err', 'unzustellbar'];
         if ($st['status'] === 'bearbeitung') {
             if ($st['antwort'] !== null && !($st['antwort']['gesehen'] ?? false) && $st['bearbeiter'] === $ich) return ['blau', 'warn', 'Antwort'];
             return ['gelb', 'warn', $st['bearbeiter'] === $ich ? 'ich' : ($st['name'] ?: 'in Bearbeitung')];
@@ -866,6 +867,18 @@ class Ansicht {
                 . ' Bitte keine Verweise aus der Nachricht öffnen und nicht antworten.</p>';
         } elseif (($d['echt'] ?? '') === 'nein') {
             $o .= '<p class="tf-pruefen-hinweis">' . self::tag('warn', 'Absender nicht bestätigt') . ' Der Mailserver konnte die Absenderadresse nicht bestätigen. Vor einer Antwort mit Gesundheitsangaben bitte anrufen.</p>';
+        }
+        // Antwort der Praxis kam als unzustellbar zurück (Meldung des Mailservers, über Dokumente zugeordnet)
+        $zf = is_array($st['mail']['fehler'] ?? null) ? $st['mail']['fehler'] : null;
+        if ($zf !== null) {
+            $o .= '<div class="tf-pruefen-hinweis tf-zustell">' . self::tag('err', 'Unzustellbar') . ' Ihre Antwort per E-Mail ist nicht angekommen (gemeldet ' . $h(self::uhr((int)($zf['zeit'] ?? 0))) . '). '
+                . $h(Vorgaenge::zustellGrund((string)($zf['code'] ?? ''))) . ' Bitte den Patienten anders erreichen, zum Beispiel anrufen.'
+                . (empty($zf['gesehen']) && !$nur ? $formular('vorgang-zustell-gesehen', '<button class="secondary" type="submit">Gesehen</button>', 'tf-form inline') : '') . '</div>';
+        }
+        // Der Patient hat auf eine Antwort der Praxis geantwortet: Verweis auf das frühere Anliegen
+        $frueher = Vorgaenge::zurMarke((string)($d['bezug'] ?? ''));
+        if ($frueher !== null && $frueher !== (string)$v['id']) {
+            $o .= '<p class="tf-mail-bezug">' . self::sym('mail') . ' Antwort auf Ihre E-Mail zu einem früheren Anliegen: <a href="' . $h(tf_basis()) . '/?id=' . $h($frueher) . '">früheres Anliegen öffnen</a></p>';
         }
         $betreff = self::wert($d['betreff'] ?? '');
         $o .= '<article class="tf-mail-text"><h3>' . self::sym('mail') . ' ' . ($betreff !== '' ? $h($betreff) : '<span class="muted">(ohne Betreff)</span>') . '</h3><div class="tf-mail-inhalt">' . nl2br($h(self::wert($d['anliegen'] ?? ''))) . '</div></article>';

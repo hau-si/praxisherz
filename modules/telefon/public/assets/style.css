@@ -289,6 +289,9 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-ki-box.tf-ki-dringend { border: 2px solid #b42318; background: #fbeeea; }
 .tf-ki-dringend .tf-ki-marke { color: #b42318; }
 .tf-pruefen-hinweis { margin: 8px 0; }
+.tf-zustell form { display: inline; margin-left: 8px; }
+.tf-mail-bezug { margin: 8px 0; font-size: 14px; }
+.tf-mail-bezug svg { width: 16px; height: 16px; vertical-align: -3px; }
 .tf-ae { min-width: 0; border: 1px solid #dce5e2; border-radius: 10px; padding: 12px 16px; background: #fbfcfb; margin: 12px 0; display: grid; gap: 10px; }
 .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
 .tf-ae-kopf strong { display: inline-flex; align-items: center; gap: 6px; }
@@ -501,3 +504,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mail-sig { font-size: 13px; color: #5c6e69; border-left: 2px solid #dce5e2; padding-left: 8px; }
 .tf-weg .tf-form label.tf-mail-von { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #5c6e69; }
 .tf-mail-von select { flex: 1; margin: 0; min-height: 0; height: 32px; padding: 2px 8px; font-size: 14px; }
+
+/* Wählen am PC: Favoriten (Name + Rufnummer je Zeile) */
+.tf-fav { display: grid; gap: 6px; max-width: 620px; margin-bottom: 12px; }
+.tf-fav-zeile { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }

@@ -597,6 +597,20 @@ final class EinstAnsicht extends Ansicht {
         }
 
         if ($admin) {
+            // Wählen am PC: Favoriten für das Menü am Symbol des Agenten, Tastenkürzel für die markierte Nummer
+            $pc = Anrufe::pcFavoriten();
+            $zeilen = '';
+            for ($i = 0; $i < Anrufe::PC_FAVORITEN_MAX; $i++) {
+                $f = $pc['favoriten'][$i] ?? ['name' => '', 'nummer' => ''];
+                $zeilen .= '<div class="tf-fav-zeile"><input name="fav_name[]" maxlength="40" value="' . tf_h($f['name']) . '" placeholder="Name, z. B. Klinik Pforte" aria-label="Name ' . ($i + 1) . '">'
+                    . '<input name="fav_nummer[]" inputmode="tel" maxlength="30" value="' . tf_h($f['nummer']) . '" placeholder="Rufnummer" aria-label="Rufnummer ' . ($i + 1) . '"></div>';
+            }
+            $teile['pc'] = self::karte('pc', 'Wählen am PC', $pc['favoriten'] ? self::tag('ok', count($pc['favoriten']) . (count($pc['favoriten']) === 1 ? ' Favorit' : ' Favoriten')) : '',
+                '<p class="muted">Am Windows-PC mit dem Praxisherz-Agenten wählt das Telefon des Arbeitsplatzes direkt: Rechtsklick auf das Herz-Symbol unten rechts neben der Uhr zeigt die Nummer aus der Zwischenablage und diese Favoriten. '
+                . self::hilfe('Voraussetzung: Dem PC ist unter Anrufe → „Mein Telefon“ ein Telefon zugeordnet („für diesen Arbeitsplatz“). Ohne Telefon öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Die Favoriten bekommt jeder PC der Praxis – bitte nur Einrichtungen eintragen (Klinik, Apotheke, Labor), keine Patienten. Unter Linux und am Mac gibt es das Menü noch nicht.') . '</p>'
+                . self::formular($csrf, 'pc-favoriten', '<label class="check"><input type="checkbox" name="kurztaste" value="1"' . ($pc['kurztaste'] ? ' checked' : '') . '> Markierte Nummer mit Strg + Alt + W wählen</label>'
+                    . '<small class="muted">Nummer in einem beliebigen Programm markieren, dann Strg + Alt + W drücken. Die Markierung liegt danach in der Zwischenablage.</small>'
+                    . '<h3>Favoriten</h3><div class="tf-fav">' . $zeilen . '</div>', 'Speichern'));
             // Sprachmenü (Kienzlefon 2.7)
             $kz = $cfg['kienzlefon'];
             $form = self::haken('aktiv', 'Sprachmenü einschalten (Anrufer hören Begrüßung und Menü, statt direkt in der Warteschlange zu landen)', (bool)$kz['aktiv'])

@@ -1,5 +1,22 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.415
+
+- **Wählen am Windows-PC über das Symbol des Agenten (Agent 2.18.0; Wunsch des Nutzers 20.12.2026):** Mit Telefon-Modul zeigt ein
+  Rechtsklick auf das Herz-Symbol neben der Uhr ein Menü: „Aus der Zwischenablage wählen: <Nummer>“ und die Favoriten des Telefon-Moduls
+  (Telefon ab beta.153, Einstellungen → Wählen am PC). **Strg + Alt + W** wählt die in einem beliebigen Programm markierte Nummer (der Agent
+  schickt dem Programm dazu Strg + C; die Markierung liegt danach in der Zwischenablage; abschaltbar im Telefon-Modul). Einen eigenen
+  Eintrag im Rechtsklick-Menü fremder Programme lässt Windows nicht zu. Gewählt wird am Telefon des Arbeitsplatzes; Rückmeldung als
+  Sprechblase am Symbol. Text wird nur gewählt, wenn er allein eine Rufnummer ist (`nummerAusText`: Ziffern, übliche Trennzeichen, mindestens
+  fünf Ziffern). Nummern stehen nie im Protokoll. Linksklick öffnet weiter das Statusfenster.
+- **E-Mails der Module im selben Gesprächsfaden und mit Marke:** `PraxisherzModul::mailSenden(…, $anhang, $von, $kopf)` nimmt `antwort_auf`
+  (Message-ID der Nachricht, auf die geantwortet wird → `In-Reply-To`, `References`) und `marke` (16 Hex-Zeichen → Message-ID
+  `<ph.<marke>.<zufall>@<Domain des Absenders>>` und Kopf `X-Praxisherz-Marke`), damit ein Zustellfehler der richtigen Nachricht zugeordnet
+  werden kann (Auftragsfelder `antwort_auf`, `marke` in `nachrichten.py`; `core_api` unverändert).
+- **Nicht unter Windows ausgeführt** (nur für Windows gebaut; die Logik – Nummer aus Text, Favoriten abrufen, Wählen – ist getestet), nicht
+  mit echtem Telefon, nicht mit echtem Mailserver (ob Gmail die eigene Message-ID übernimmt, ist offen – der Kopf `X-Praxisherz-Marke`
+  ist der zweite Weg).
+
 ## 0.22.0-beta.414
 
 - **Telefon-Links unter Linux und macOS von selbst der Standard (Agent 2.17.1; Wunsch des Nutzers 20.12.2026):** Unter Linux trägt der Agent

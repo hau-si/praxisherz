@@ -347,6 +347,38 @@ def empfaenger(m) -> list:
     return aus[:10]
 
 
+MARKE = re.compile(rb'ph\.([0-9a-f]{16})\.[0-9a-f]{8}@|X-Praxisherz-Marke:[ \t]*([0-9a-f]{16})', re.I)
+DSN_STATUS = re.compile(rb'^Status:[ \t]*([245])\.(\d{1,3})\.(\d{1,3})', re.I | re.M)
+
+
+def bezug(m) -> str:
+    """Marke einer eigenen E-Mail, auf die diese Nachricht antwortet (aus In-Reply-To/References) – '' = keine."""
+    for kopf in ('In-Reply-To', 'References'):
+        t = MARKE.search(str(m.get(kopf, '')).encode('ascii', 'replace'))
+        if t:
+            return (t.group(1) or t.group(2)).decode().lower()
+    return ''
+
+
+def zustellfehler(m, roh: bytes) -> dict | None:
+    """Ist die Nachricht eine Unzustellbarkeitsmeldung zu einer eigenen E-Mail? Dann {marke, code} (code = Status wie „5.1.1“, '' = unbekannt).
+
+    Erkannt wird nur, was sicher ist: Bericht (multipart/report, delivery-status) oder Absender mailer-daemon/postmaster – und die Marke der
+    eigenen E-Mail muss darin stehen. Vorübergehende Verzögerungen (Status 4.x.x, Action delayed) und Zustellbestätigungen zählen nicht."""
+    absender = email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0]
+    bericht = m.get_content_type() == 'multipart/report' and str(m.get_param('report-type', '')).lower() == 'delivery-status'
+    if not bericht and absender not in ('mailer-daemon', 'postmaster'):
+        return None
+    t = MARKE.search(roh[:2 * 1024 * 1024])
+    if not t:
+        return None
+    st = DSN_STATUS.findall(roh[:2 * 1024 * 1024])
+    if st and all(k != b'5' for k, _, _ in st):
+        return None                                    # nur verzögert oder zugestellt: kein Fehler
+    code = next(('.'.join(x.decode() for x in e) for e in st if e[0] == b'5'), '')
+    return {'marke': (t.group(1) or t.group(2)).decode().lower(), 'code': code}
+
+
 def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
@@ -371,6 +403,11 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         return aus
     # Anhänge, die nicht übernommen werden konnten (mehr als MAX_DATEIEN, zu groß): Die Nachricht gilt dann nur als teilweise übernommen
     # und wird nie gelöscht (Stand „teil“), damit nichts verloren geht.
+    if mit_text:
+        fehler = zustellfehler(m, roh)
+        if fehler:
+            aus.update({'stand': 'ok', 'fehler': fehler})   # Unzustellbar-Meldung zu einer eigenen Antwort: kein Anliegen, keine Anhänge
+            return aus
     ausgelassen = 0
     gesperrt: list[str] = []
     for teil in m.walk():
@@ -408,7 +445,7 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         klar, links, nur_html = reiner_text(m)
         aus.update({'text': klar, 'gesperrt': gesperrt, 'echt': echtheit(m), 'spam': spam_bewerten(m, klar, links, nur_html, gesperrt),
                     'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200),
-                    'an': empfaenger(m)})
+                    'an': empfaenger(m), 'bezug': bezug(m)})
         if klar and not aus['dateien'] and not ausgelassen:
             aus['stand'] = 'ok'              # Nachricht ohne Anhang ist für Anliegen vollständig
             return aus

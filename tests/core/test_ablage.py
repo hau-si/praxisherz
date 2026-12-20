@@ -731,6 +731,24 @@ class Nachrichten(Verbindungen):
         for geheim in ('+491701234567', 'fax@example.org', 'Rezept'):
             self.assertNotIn(geheim, buf.getvalue())
 
+    def test_gespraechsfaden_und_marke(self):
+        # Antwort im selben Gesprächsfaden (In-Reply-To, References) und Marke in der Message-ID zum Zuordnen eines Zustellfehlers
+        faden = {'antwort_auf': '<abc.1@mail.example.org>', 'marke': '0a1b2c3d4e5f6a7b'}
+        self.auftrag('20261220-1000-faden', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Re: Frage', 'text': 'x', **faden})
+        self.auftrag('20261220-1001-ohne', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Hinweis', 'text': 'x'})
+        self.auftrag('20261220-1002-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'antwort_auf': 'abc\r\nBcc: x@example.org'})
+        self.auftrag('20261220-1003-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'marke': 'ZZ'})
+        post = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.vb, '_smtp', lambda c, f: f(mock.Mock(send_message=post.append))):
+            r = self.na.abarbeiten()
+        self.assertEqual(r, {'gesendet': 2, 'fehler': 2, 'wartet': 0})
+        faden, ohne = post
+        self.assertEqual((faden['In-Reply-To'], faden['References'], faden['X-Praxisherz-Marke']), ('<abc.1@mail.example.org>', '<abc.1@mail.example.org>', '0a1b2c3d4e5f6a7b'))
+        self.assertRegex(faden['Message-ID'], r'^<ph\.0a1b2c3d4e5f6a7b\.[0-9a-f]{8}@example\.org>$')
+        self.assertIsNone(ohne['In-Reply-To'])
+        self.assertIsNone(ohne['X-Praxisherz-Marke'])
+        self.assertIn('Gesprächsfaden', self.ergebnis('20261220-1002-falsch')['meldung'])
+
     def test_mehrere_absender(self):
         # Weitere Absenderadressen (Wunsch des Nutzers 20.12.2026): eigener SMTP-Zugang je Adresse, Standard je Modul und für Systemmails,
         # ein Modul kann je Nachricht eine Adresse wünschen (Antwort von der Adresse, an die geschrieben wurde).
@@ -762,7 +780,7 @@ class Nachrichten(Verbindungen):
         self.auftrag('20261220-0903-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'von': '../x'})
         gesendet = []
 
-        def versand(konto, an, betreff, text, anhang=None):
+        def versand(konto, an, betreff, text, anhang=None, kopf=None):
             gesendet.append((betreff, konto['absender']))
         with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.vb, 'send_mail', versand):
             r = self.na.abarbeiten()

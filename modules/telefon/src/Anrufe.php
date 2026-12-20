@@ -295,6 +295,39 @@ final class Anrufe {
         return $w['telefon'];
     }
 
+    public const PC_FAVORITEN_MAX = 15;
+
+    /**
+     * „Wählen am PC“ (Wunsch des Nutzers 20.12.2026): Favoriten für das Menü am Symbol des Agenten und die Einstellung, ob Strg+Alt+W die
+     * markierte Nummer wählt (Vorgabe an). Nur Nummern von Einrichtungen (Klinik, Apotheke, Labor) – nie Patienten: Die Liste bekommt
+     * jeder PC mit dem Starter-Schlüssel. @return array{kurztaste: bool, favoriten: list<array{name: string, nummer: string}>}
+     */
+    public static function pcFavoriten(): array {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/pc-favoriten.json'), true);
+        $aus = ['kurztaste' => !is_array($d) || ($d['kurztaste'] ?? true) !== false, 'favoriten' => []];
+        foreach (is_array($d) ? (array)($d['favoriten'] ?? []) : [] as $f) {
+            if (is_array($f) && is_string($f['name'] ?? null) && is_string($f['nummer'] ?? null) && preg_match('/^\+?[0-9]{3,20}$/D', $f['nummer']) && count($aus['favoriten']) < self::PC_FAVORITEN_MAX) {
+                $aus['favoriten'][] = ['name' => $f['name'], 'nummer' => $f['nummer']];
+            }
+        }
+        return $aus;
+    }
+
+    /** $zeilen: Liste aus [name, nummer]; leere Zeilen fallen weg, ein Name ohne gültige Nummer (oder umgekehrt) ist ein Fehler. */
+    public static function pcFavoritenSpeichern(array $zeilen, bool $kurztaste): void {
+        $liste = [];
+        foreach ($zeilen as $z) {
+            $name = mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($z[0] ?? null) ? $z[0] : '')), 0, 40);
+            $roh = trim(is_string($z[1] ?? null) ? $z[1] : '');
+            if ($name === '' && $roh === '') continue;
+            $nr = preg_replace('/[\s\/().-]/', '', $roh) ?? '';
+            if ($name === '' || !preg_match('/^\+?[0-9]{3,20}$/D', $nr)) throw new \InvalidArgumentException('Favorit „' . ($name !== '' ? $name : $roh) . '“: Bitte Name und eine gültige Rufnummer eintragen.');
+            if (count($liste) >= self::PC_FAVORITEN_MAX) throw new \InvalidArgumentException('Höchstens ' . self::PC_FAVORITEN_MAX . ' Favoriten.');
+            $liste[] = ['name' => $name, 'nummer' => $nr];
+        }
+        Anlage::atomar(Anlage::$data . '/pc-favoriten.json', (string)json_encode(['kurztaste' => $kurztaste, 'favoriten' => $liste], JSON_UNESCAPED_UNICODE), 0600);
+    }
+
     /** Einstellung: beim Abmelden am PC das Telefon des Arbeitsplatzes von der Warteschlange abmelden (Vorgabe aus). */
     public static function abmeldenAn(): bool { return is_file(Anlage::$data . '/ws-abmelden.an'); }
 

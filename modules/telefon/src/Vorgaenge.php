@@ -81,6 +81,7 @@ final class Vorgaenge {
     public static function einsammeln(): int {
         $n = 0;
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
+        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) self::zustellfehler(self::$austauschDokumente);
         return $n;
     }
 
@@ -442,6 +443,8 @@ final class Vorgaenge {
         if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Anliegen zur Rücksprache' : $m['ruecksprache'] . ' Anliegen zur Rücksprache',
             'text' => 'Bitte ansehen und zur Bearbeitung zurückschicken', 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
         if (!$vorgaenge) return $out;
+        if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
+            'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort auf eine Rücksprache' : $m['antworten'] . ' Antworten auf Rücksprachen',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . '/?bereich=bearbeitung'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
@@ -785,8 +788,12 @@ final class Vorgaenge {
         $betreff = trim((string)($d['betreff'] ?? ''));
         $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
         [$konto] = self::mailAbsender($k, $v, $von);
-        if ($konto !== '') $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto);
-        else $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis));
+        // Selber Gesprächsfaden beim Patienten (In-Reply-To auf seine Nachricht) und eine Marke in der Message-ID: Kommt die Antwort als
+        // unzustellbar zurück oder antwortet der Patient darauf, findet sich darüber dieses Anliegen wieder (markeMerken).
+        $marke = bin2hex(random_bytes(8));
+        $kopf = ['marke' => $marke, 'antwort_auf' => is_string($d['antwort_id'] ?? null) ? trim($d['antwort_id']) : ''];
+        $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto, $kopf);
+        self::markeMerken($marke, $id);
         self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
         self::spamMelden($id, false);                // beantwortet = erwünscht
         self::gesperrt(static function () use ($k, $id): void {
@@ -796,6 +803,90 @@ final class Vorgaenge {
             $m['antworten'] = array_slice([...(array)($m['antworten'] ?? []), ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]], -10);
             self::standSchreiben($id, $ort, ['mail' => $m] + $s);
         });
+    }
+
+    public const MARKEN_TAGE = 90;
+    private static function markenDatei(): string { return Anlage::$data . '/mail-marken.json'; }
+
+    /** Marken verschickter Antworten: Marke → [Anliegen, Zeit]. Keine Adressen, keine Inhalte; nach MARKEN_TAGE vergessen. */
+    private static function marken(): array {
+        $d = json_decode((string)@file_get_contents(self::markenDatei()), true);
+        return is_array($d) ? array_filter($d, fn($e) => is_array($e) && is_string($e[0] ?? null) && (int)($e[1] ?? 0) > time() - self::MARKEN_TAGE * 86400) : [];
+    }
+
+    private static function markeMerken(string $marke, string $id): void {
+        self::gesperrt(static function () use ($marke, $id): void {
+            $m = array_slice(self::marken(), -3000, null, true);
+            $m[$marke] = [$id, time()];
+            self::schreiben(self::markenDatei(), (string)json_encode($m), 0600);
+        });
+    }
+
+    /** Anliegen zu einer Marke (aus einer verschickten Antwort), null = unbekannt oder inzwischen gelöscht. */
+    public static function zurMarke(string $marke): ?string {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $marke)) return null;
+        $id = self::marken()[$marke][0] ?? null;
+        return is_string($id) && self::ort($id) !== null ? $id : null;
+    }
+
+    /** Statuscode des Mailservers in Alltagssprache (nur die gängigen; sonst allgemein). */
+    public static function zustellGrund(string $code): string {
+        return match (true) {
+            in_array($code, ['5.1.1', '5.1.10', '5.1.0', '5.1.2', '5.1.3', '5.4.4'], true) => 'Die Adresse gibt es nicht (mehr).',
+            in_array($code, ['5.2.2', '5.2.3'], true) => 'Das Postfach des Empfängers ist voll.',
+            str_starts_with($code, '5.7.') => 'Der Mailserver des Empfängers hat die Nachricht abgelehnt.',
+            in_array($code, ['5.2.1', '5.2.0'], true) => 'Das Postfach des Empfängers nimmt nichts an.',
+            default => 'Der Mailserver des Empfängers hat die Nachricht nicht angenommen.',
+        };
+    }
+
+    /**
+     * Unzustellbar-Meldungen aus Dokumente (dokumente_telefon/zustellfehler/<marke>.json {marke, code, zeit}) dem Anliegen zuordnen: im Stand
+     * steht mail.fehler {zeit, code}; ein erledigtes Anliegen kommt zurück unter „Neu“, damit jemand den Patienten anders erreicht.
+     */
+    private static function zustellfehler(string $ax): int {
+        $n = 0;
+        foreach (@glob($ax . '/zustellfehler/*.json') ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 2048 ? null : json_decode((string)@file_get_contents($f), true);
+            @unlink($f);
+            $id = is_array($w) ? self::zurMarke((string)($w['marke'] ?? '')) : null;
+            if ($id === null) continue;
+            $code = preg_match('/^5\.\d{1,3}\.\d{1,3}$/D', (string)($w['code'] ?? '')) ? (string)$w['code'] : '';
+            $zeit = (int)($w['zeit'] ?? 0);
+            self::gesperrt(static function () use ($id, $code, $zeit): void {
+                $ort = self::ort($id);
+                if ($ort === null) return;
+                if ($ort !== 'offen') { self::verschieben($id, 'offen'); $ort = 'offen'; }
+                $s = self::stand($id, $ort);
+                $m = (array)($s['mail'] ?? []);
+                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code];
+                self::standSchreiben($id, $ort, ['mail' => $m, 'status' => $s['status'] === 'ruecksprache' ? 'ruecksprache' : 'neu'] + $s);
+            });
+            $n++;
+        }
+        return $n;
+    }
+
+    /** „Gesehen“ an der Unzustellbar-Meldung: der Hinweis verschwindet, im Anliegen bleibt die Zeile stehen. */
+    public static function zustellfehlerGesehen(string $id): void {
+        self::gesperrt(static function () use ($id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            if (!is_array($s['mail']['fehler'] ?? null)) return;
+            $m = $s['mail'];
+            $m['fehler']['gesehen'] = true;
+            self::standSchreiben($id, $ort, ['mail' => $m] + $s);
+        });
+    }
+
+    /** Zahl der offenen Anliegen mit einer noch nicht gesehenen Unzustellbar-Meldung. */
+    public static function zustellfehlerOffen(): int {
+        $n = 0;
+        foreach (glob(self::ordner() . '/*_mail*-*.stand.json') ?: [] as $f) {
+            $d = json_decode((string)@file_get_contents($f), true);
+            if (is_array($d['mail']['fehler'] ?? null) && empty($d['mail']['fehler']['gesehen'])) $n++;
+        }
+        return $n;
     }
 
     /**

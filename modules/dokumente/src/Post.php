@@ -287,6 +287,12 @@ final class Post {
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
                 if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
                 $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+                // Unzustellbar-Meldung zu einer Antwort aus dem Telefon: dem Anliegen melden statt ein neues anzulegen
+                if ($anliegen && is_array($n['fehler'] ?? null)) {
+                    if (!Anliegen::zustellfehler($n['fehler'], (int)($n['zeit'] ?? 0))) continue;
+                    self::merken($p['id'], $n['kennung'], 'ok');
+                    continue;
+                }
                 if ($anliegen && in_array($stand, ['ok', 'teil', 'leer'], true) && (trim((string)($n['text'] ?? '')) !== '' || !empty($n['dateien']))) {
                     $zeit = (int)($n['zeit'] ?? 0);
                     if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();

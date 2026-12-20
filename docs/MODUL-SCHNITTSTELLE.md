@@ -543,6 +543,15 @@ Im selben Austauschordner `dokumente_telefon`:
 - `spam-lernen/<Kennung>.json` (Telefon → Dokumente, seit Dokumente beta.49/Telefon beta.152): `{kennung, spam: true|false}` = Entscheidung
   der Praxis zu dieser Nachricht für den lernenden Spamfilter. Dokumente liest und löscht die Datei im Hintergrund. Das Anliegen trägt
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
+- `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem
+  Telefon kam als unzustellbar zurück. `marke` = die 16 Hex-Zeichen, die das Telefon der Antwort mitgegeben hat (`mailSenden(…, $kopf)`,
+  siehe unten), `code` = Status des Mailservers wie `5.1.1` ('' = unbekannt). Keine Adresse, kein Text. Das Anliegen trägt seitdem auch
+  `bezug` (Marke, wenn der Patient auf eine Antwort der Praxis antwortet; sonst '').
+
+**Gesprächsfaden und Marke (Basis ab 0.22.0-beta.415):** `mailSenden($an, $betreff, $text, $anhang, $von, $kopf)` mit
+`$kopf = ['antwort_auf' => '<Message-ID der Nachricht, auf die geantwortet wird>', 'marke' => '<16 Hex-Zeichen>']` (beides freiwillig,
+Auftragsfelder `antwort_auf` und `marke`). Die Basis setzt `In-Reply-To`/`References` und schreibt die Marke in die Message-ID
+(`<ph.<marke>.<8 Hex>@<Domain des Absenders>>`) und in den Kopf `X-Praxisherz-Marke`. Eine ältere Basis lässt beides weg.
 
 Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente nie; nach 30 Tagen ohne Übernahme werden sie gelöscht.
 
@@ -879,6 +888,10 @@ der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{a
 `X-Praxisherz-Weg: tel` dorthin. Die Basis lässt diesen Weg nur für das Telefon-Modul zu (unabhängig vom Zugang zu T2med – es ist kein Aufruf
 mit Patientenkontext). Antwort `{ok: true}` (das Telefon des Arbeitsplatzes wählt) oder `{url}` (PC ohne Telefon: Seite mit der Nummer im
 Wählfeld). Die Nummer steht in keinem Protokoll.
+
+**Wählen am Symbol des Agenten (Basis ab 0.22.0-beta.415, Agent ab 2.18.0, nur Windows):** Derselbe Weg mit `{action: "favoriten",
+arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (höchstens 20 werden angenommen, Name ≤ 40 Zeichen, Nummer
+`+?[0-9]{3,20}`; keine Patienten). Der Agent fragt alle fünf Minuten; gewählt wird wie oben mit `waehlen`.
 
 **PHP (`\PraxisherzGdt`):**
 

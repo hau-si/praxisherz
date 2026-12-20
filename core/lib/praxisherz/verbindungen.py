@@ -1171,9 +1171,14 @@ def test_mail(c: dict) -> str:
     return 'Anmeldung am SMTP-Server erfolgreich (keine Nachricht gesendet).'
 
 
-def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: dict | None = None) -> None:  # noqa: C901
+MAIL_BEZUG = re.compile(r'^<[^<>\s]{3,190}>$')      # Message-ID einer Nachricht, auf die geantwortet wird
+MAIL_MARKE = re.compile(r'^[0-9a-f]{16}$')          # Marke des Moduls: steht in der Message-ID, damit ein Zustellfehler zugeordnet werden kann
+
+
+def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: dict | None = None, kopf: dict | None = None) -> None:  # noqa: C901
     """Nachricht über die zentrale E-Mail-Verbindung. $anhang {name, typ, daten}: eine Datei (vom Modul verschlüsselt, z. B. Dokument
-    für einen Patienten als ZIP mit Passwort); der Text selbst enthält keine Patientendaten."""
+    für einen Patienten als ZIP mit Passwort); der Text selbst enthält keine Patientendaten. $kopf {antwort_auf, marke}: Antwort im
+    selben Gesprächsfaden (In-Reply-To, References) und eine Marke in Message-ID und X-Praxisherz-Marke."""
     from email.message import EmailMessage
     if not c:
         raise Fehler('E-Mail ist nicht eingerichtet.')
@@ -1183,6 +1188,16 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: di
     msg = EmailMessage()
     msg['From'], msg['To'], msg['Subject'] = c['absender'], ', '.join(to), CONTROL.sub('', subject)[:150]
     msg['Auto-Submitted'] = 'auto-generated'
+    kopf = kopf or {}
+    bezug = kopf.get('antwort_auf')
+    if isinstance(bezug, str) and MAIL_BEZUG.match(bezug):
+        msg['In-Reply-To'], msg['References'] = bezug, bezug
+    marke = kopf.get('marke')
+    if isinstance(marke, str) and MAIL_MARKE.match(marke):
+        import secrets
+        bereich = str(c['absender']).rpartition('@')[2].strip('> ').lower()
+        msg['Message-ID'] = f'<ph.{marke}.{secrets.token_hex(4)}@{bereich if re.fullmatch(r"[a-z0-9.-]{3,190}", bereich) else "praxisherz.invalid"}>'
+        msg['X-Praxisherz-Marke'] = marke
     msg.set_content(body[:20000])
     if anhang:
         haupt, _, unter = str(anhang['typ']).partition('/')

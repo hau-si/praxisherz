@@ -766,6 +766,11 @@ check(Anliegen::uebernahmen() === 1 && (int)Speicher::pdo()->query('SELECT COUNT
 $neuD = Dokumente::eins((int)Speicher::pdo()->query('SELECT MAX(id) FROM dokumente')->fetchColumn());
 check($neuD['quelle'] === 'email' && $neuD['p_nachname'] === 'Mustermann' && $neuD['p_nummer'] === '4711' && $neuD['p_stand'] === 'telefonbuch' && abs((int)$neuD['eingang'] - $zeitA) < 5, 'mit dem Patienten aus dem Telefon: ' . json_encode([$neuD['p_nachname'], $neuD['p_nummer'], $neuD['p_stand']]));
 check(!is_dir(Speicher::ordner('anliegen') . '/' . $kennungA) && Anliegen::uebernahmen() === 0, 'wartende Anhänge sind weg, nichts doppelt');
+// Unzustellbar-Meldung zu einer Antwort aus dem Telefon: nur Marke, Statuscode und Zeit gehen hinüber
+check(Anliegen::zustellfehler(['marke' => '0a1b2c3d4e5f6a7b', 'code' => '5.1.1'], time()) && Anliegen::zustellfehler(['marke' => 'kaputt'], time()), 'Zustellfehler übergeben');
+$zf = json_decode((string)file_get_contents(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/0a1b2c3d4e5f6a7b.json'), true);
+check(array_keys($zf) === ['marke', 'code', 'zeit'] && $zf['code'] === '5.1.1' && count(glob(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/*.json')) === 1
+    && decoct(fileperms(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/0a1b2c3d4e5f6a7b.json') & 0777) === '660', 'Zustellfehler: nur Marke, Code, Zeit');
 // Spam-Nachricht ohne Anhang; liegen gebliebene Anhänge verschwinden nach 30 Tagen
 check(Anliegen::uebergeben(['von' => 'x@example.com', 'name' => 'service@bank.example', 'betreff' => '', 'text' => '', 'dateien' => [], 'spam' => ['punkte' => 9, 'spam' => true, 'gruende' => ['typische Spam-Begriffe']]], $qa, time()), 'Spam wird übergeben, nicht verworfen');
 check(count(glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.json.enc') ?: []) === 1, 'Spam trägt die Kennung „mails“');

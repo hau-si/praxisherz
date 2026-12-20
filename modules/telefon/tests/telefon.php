@@ -232,7 +232,7 @@ $mailRein = function (string $id, array $payload) use ($dir, $pub): void {
 $mId = '20261220_080500_mail-0a1b2c3d4e5f';
 $sId = '20261220_080600_mails-0a1b2c3d4e60';
 $mailRein($mId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Bitte um Rückruf', 'anliegen' => "Guten Tag,\nich brauche einen Termin.\nhttps://example.org/x",
-    'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId, 'an' => ['rezept@example.org']]);
+    'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId, 'an' => ['rezept@example.org'], 'antwort_id' => '<abc.123@mail.example.org>']);
 $vId = '20261220_080700_mails-0a1b2c3d4e61';
 $mailRein($vId, ['email' => 'x@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Rechnung', 'anliegen' => 'Anbei', 'anhaenge' => [], 'gesperrt' => [], 'viren' => ['Rechnung.pdf'], 'echt' => '',
     'spam' => ['punkte' => 6, 'spam' => true, 'gruende' => ['Virus im Anhang']], 'mail_kennung' => $vId]);
@@ -293,6 +293,32 @@ check(str_contains($html, '<select name="von"') && str_contains($html, '<option 
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');
 check($lern($mId) === ['kennung' => $mId, 'spam' => false], 'beantwortete E-Mail zählt als erwünscht');
+// Gesprächsfaden und Zustellfehler: Die Antwort trägt In-Reply-To und eine Marke; kommt sie als unzustellbar zurück, steht das am Anliegen
+$marke = (string)($job['marke'] ?? '');
+check(preg_match('/^[0-9a-f]{16}$/', $marke) === 1 && ($job['antwort_auf'] ?? '') === '<abc.123@mail.example.org>' && Vorgaenge::zurMarke($marke) === $mId && Vorgaenge::zurMarke('0000000000000000') === null
+    && decoct(fileperms("$dir/daten/mail-marken.json") & 0777) === '600' && !str_contains((string)file_get_contents("$dir/daten/mail-marken.json"), 'example.org'), 'Antwort im selben Gesprächsfaden mit Marke: ' . json_encode($job));
+Vorgaenge::verschieben($mId, 'erledigt');
+@mkdir("$dir/austausch-dok/zustellfehler", 0770, true);
+file_put_contents("$dir/austausch-dok/zustellfehler/$marke.json", json_encode(['marke' => $marke, 'code' => '5.1.1', 'zeit' => time()]));
+file_put_contents("$dir/austausch-dok/zustellfehler/ffffffffffffffff.json", json_encode(['marke' => 'ffffffffffffffff', 'code' => '5.1.1', 'zeit' => time()]));
+Vorgaenge::einsammeln();
+$zf = Vorgaenge::eins($km, $mId);
+check(($zf['ort'] ?? '') === 'offen' && ($zf['stand']['mail']['fehler']['code'] ?? '') === '5.1.1' && $zf['stand']['status'] === 'neu' && !glob("$dir/austausch-dok/zustellfehler/*.json")
+    && Vorgaenge::zustellfehlerOffen() === 1, 'Zustellfehler: erledigtes Anliegen kommt mit Vermerk zurück: ' . json_encode($zf['stand']['mail'] ?? null));
+check(count(array_filter(Vorgaenge::hinweise('/telefon', 'admin'), fn($x) => ($x['marke'] ?? '') === 'unzustellbar' && $x['stufe'] === 'err')) === 1, 'Hinweis „E-Mail kam nicht an“');
+$html = Ansicht::start([$zf], 'neu', Vorgaenge::anzahl(), $zf, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
+check(str_contains($html, 'Unzustellbar') && str_contains($html, 'Die Adresse gibt es nicht (mehr).') && str_contains($html, 'value="vorgang-zustell-gesehen"') && str_contains($html, '>unzustellbar</span>'), 'Zustellfehler steht am Anliegen und in der Liste');
+Vorgaenge::zustellfehlerGesehen($mId);
+check(Vorgaenge::zustellfehlerOffen() === 0 && Vorgaenge::zustellGrund('5.2.2') === 'Das Postfach des Empfängers ist voll.' && str_contains(Vorgaenge::zustellGrund(''), 'nicht angenommen'), 'Zustellfehler gesehen');
+// Der Patient antwortet auf die Antwort: das neue Anliegen verweist auf das frühere
+$bId = '20261220_090500_mail-0a1b2c3d4e77';
+$mailRein($bId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Re: Bitte um Rückruf', 'anliegen' => 'Danke.', 'anhaenge' => [], 'gesperrt' => [], 'echt' => 'ja',
+    'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'mail_kennung' => $bId, 'bezug' => $marke]);
+Vorgaenge::einsammeln();
+$bz = Vorgaenge::eins($km, $bId);
+$html = Ansicht::start([$bz], 'neu', Vorgaenge::anzahl(), $bz, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
+check(str_contains($html, 'früheres Anliegen öffnen') && str_contains($html, '/?id=' . $mId . '"'), 'Antwort des Patienten verweist auf das frühere Anliegen');
+Vorgaenge::loeschen($bId); Vorgaenge::loeschen($bId);
 wirft(fn() => Vorgaenge::mailSenden($km, '20261126_091400_000001', 'Text', ''), 'E-Mail-Antwort auf einen Anruf');
 wirft(fn() => Vorgaenge::mailSenden($km, $mId, '', ''), 'leere E-Mail');
 // Anhänge in den Posteingang von Dokumente: Wunschdatei mit dem zugeordneten Patienten, nur einmal
@@ -391,6 +417,10 @@ $gesendet = [];
 $tl = Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '0301234567', 'arbeitsplatz' => 'p2'], 'praxisherz.example.org');
 check(!$gesendet && str_starts_with($tl['url'] ?? '', 'https://praxisherz.example.org/') && str_ends_with($tl['url'], '/?waehlen=0301234567'), 'tel-Link ohne Telefon am Platz: Seite mit der Nummer, nichts gewählt');
 check(!$gesendet && isset(Anrufe::telLink($cfgA, ['nummer' => '0301234567', 'arbeitsplatz' => '../x'], 'praxisherz.example.org')['url']), 'tel-Link: ungültige Kennung des PCs wählt nicht');
+check(Anrufe::pcFavoriten() === ['kurztaste' => true, 'favoriten' => []], 'ohne Einstellung: keine Favoriten, Tastenkürzel an');
+Anrufe::pcFavoritenSpeichern([['Labor', '030 123456'], ['', '']], false);
+check(Anrufe::pcFavoriten() === ['kurztaste' => false, 'favoriten' => [['name' => 'Labor', 'nummer' => '030123456']]], 'Favoriten gespeichert');
+wirft(fn() => Anrufe::pcFavoritenSpeichern(array_fill(0, Anrufe::PC_FAVORITEN_MAX + 1, ['x', '030123']), true), 'zu viele Favoriten');
 wirft(fn() => Anrufe::telLink($cfgA, ['nummer' => '*21*030#', 'arbeitsplatz' => 'p1'], 'praxisherz.example.org'), 'tel-Link: ungültige Nummer');
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
 $gesendet = [[null, []]];

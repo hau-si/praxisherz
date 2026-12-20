@@ -336,7 +336,7 @@ final class PraxisherzModul {
     }
 
     /** $von: Kennung einer Absenderadresse aus mailKonten() ('' = die für das Modul eingestellte Adresse). */
-    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null, string $von = ''): string {
+    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null, string $von = '', array $kopf = []): string {
         $an = array_values(array_filter((array)$an, fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL)));
         if (!$an || count($an) > 5) throw new InvalidArgumentException('Ein bis fünf gültige E-Mail-Adressen.');
         if (trim($betreff) === '' || mb_strlen($betreff) > 150 || trim($text) === '' || mb_strlen($text) > 20000) throw new InvalidArgumentException('Betreff oder Text fehlt oder ist zu lang.');
@@ -345,6 +345,10 @@ final class PraxisherzModul {
             if (!in_array($von, array_column($this->mailKonten(), 'id'), true)) throw new InvalidArgumentException('Diese Absenderadresse ist in der Basis nicht eingerichtet.');
             $auftrag['von'] = $von;
         }
+        // $kopf: antwort_auf = Message-ID der Nachricht, auf die geantwortet wird (selber Gesprächsfaden); marke = 16 Hex-Zeichen des Moduls,
+        // die in der Message-ID stehen – kommt die E-Mail als unzustellbar zurück, lässt sie sich damit zuordnen. Ungültiges wird weggelassen.
+        if (is_string($kopf['antwort_auf'] ?? null) && preg_match('/^<[^<>\s]{3,190}>$/D', $kopf['antwort_auf'])) $auftrag['antwort_auf'] = $kopf['antwort_auf'];
+        if (is_string($kopf['marke'] ?? null) && preg_match('/^[0-9a-f]{16}$/D', $kopf['marke'])) $auftrag['marke'] = $kopf['marke'];
         if ($anhang === null) return $this->nachrichtAblegen($auftrag);
         $typ = (string)($anhang['typ'] ?? '');
         $name = (string)($anhang['name'] ?? '');

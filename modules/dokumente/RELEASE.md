@@ -1,5 +1,14 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.50
+
+- **Zustellfehler erkennen** (Wunsch des Nutzers 20.12.2026; braucht Telefon ab beta.153): Ein Postfach „als Anliegen“ erkennt
+  Unzustellbar-Meldungen zu Antworten aus dem Telefon (Bericht des Mailservers oder Absender mailer-daemon/postmaster **und** die Marke der
+  eigenen E-Mail darin) und meldet dem Telefon nur Marke, Statuscode und Zeit (`dokumente_telefon/zustellfehler/<marke>.json`) – statt ein
+  neues Anliegen anzulegen. Verzögerungen (Status 4.x.x) zählen nicht; fremde Meldungen ohne Marke bleiben gewöhnliche Anliegen.
+- Antwortet ein Patient auf eine Antwort der Praxis, geht die Marke als `bezug` mit dem Anliegen ans Telefon.
+- Nur mit nachgestellten Meldungen geprüft (Aufbau nach RFC 3464); echte Mailserver schreiben solche Meldungen unterschiedlich.
+
 ## 0.1.0-beta.49
 
 - **Lernender Spamfilter für E-Mail-Anliegen** (Stufe 2, Auftrag des Nutzers 20.12.2026): `src/Spamfilter.php` lernt aus den Entscheidungen

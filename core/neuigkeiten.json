@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.415",
+    "punkte": [
+      {
+        "titel": "Am Windows-PC wählen: Rechtsklick auf das Herz neben der Uhr",
+        "text": "Ein Rechtsklick auf das Praxisherz-Symbol unten rechts zeigt die Nummer aus der Zwischenablage und Ihre Favoriten – ein Klick, und Ihr Telefon wählt. Noch schneller: Nummer in einem beliebigen Programm markieren und Strg + Alt + W drücken. Die Favoriten trägt ein Admin im Telefon unter Einstellungen → Wählen am PC ein.",
+        "link": "/telefon/einstellungen?b=pc",
+        "modul": "telefon"
+      },
+      {
+        "titel": "E-Mail kam nicht an? Das steht jetzt am Anliegen",
+        "text": "Kommt Ihre Antwort auf ein E-Mail-Anliegen als unzustellbar zurück, sehen Sie das rot am Anliegen und als Hinweis. Ihre Antworten erscheinen beim Patienten außerdem im selben Gesprächsverlauf wie seine Nachricht.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.414",
     "punkte": [
       {

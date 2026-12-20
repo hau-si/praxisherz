@@ -484,6 +484,34 @@ class Abruf(unittest.TestCase):
         self.assertNotIn('text', b['m1'])
         self.assertEqual(b['m1']['stand'], 'leer')
 
+    def test_zustellfehler_und_bezug(self) -> None:
+        """Unzustellbar-Meldung zu einer eigenen Antwort: kein Anliegen, sondern Marke und Statuscode. Antwort des Patienten: Marke als Bezug."""
+        marke = '0a1b2c3d4e5f6a7b'
+
+        def bericht(status: str, aktion: str, mit_marke: bool = True) -> bytes:
+            kopf = f'Message-ID: <ph.{marke}.0a1b2c3d@example.org>\r\n' if mit_marke else 'Message-ID: <x@example.org>\r\n'
+            return ('From: Mail Delivery System <MAILER-DAEMON@mx.example.org>\r\nTo: praxis@example.org\r\nSubject: Undelivered Mail Returned to Sender\r\n'
+                    'Date: Mon, 14 Dec 2026 08:12:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary="g"\r\n\r\n'
+                    '--g\r\nContent-Type: text/plain\r\n\r\nDie Nachricht konnte nicht zugestellt werden.\r\n'
+                    f'--g\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; mx.example.org\r\n\r\nFinal-Recipient: rfc822; weg@example.org\r\nAction: {aktion}\r\nStatus: {status}\r\n'
+                    f'--g\r\nContent-Type: text/rfc822-headers\r\n\r\n{kopf}Subject: Re: Rezept\r\n--g--\r\n').encode()
+        antwort = EmailMessage()
+        antwort['From'], antwort['To'], antwort['Subject'], antwort['Date'] = 'Max Mustermann <max@example.org>', 'praxis@example.org', 'Re: Rezept', 'Mon, 14 Dec 2026 09:00:00 +0100'
+        antwort['In-Reply-To'] = f'<ph.{marke}.0a1b2c3d@example.org>'
+        antwort.set_content('Vielen Dank.')
+        box = Postfach({'f1': bericht('5.1.1', 'failed'), 'f2': bericht('4.4.1', 'delayed'), 'f3': bericht('5.1.1', 'failed', False), 'a1': antwort.as_bytes()})
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, mit_text=True))['nachrichten']}
+        self.assertEqual((n['f1']['fehler'], n['f1']['stand']), ({'marke': marke, 'code': '5.1.1'}, 'ok'))
+        self.assertNotIn('text', n['f1'])
+        self.assertNotIn('fehler', n['f2'])       # nur verzögert: kein Fehler
+        self.assertNotIn('fehler', n['f3'])       # fremde Meldung ohne Marke: bleibt ein gewöhnliches Anliegen
+        self.assertEqual((n['a1']['bezug'], n['a1']['text']), (marke, 'Vielen Dank.'))
+        self.assertEqual(n['f3']['bezug'], '')
+        # ohne „mit_text“ (gewöhnliches Postfach) ändert sich nichts
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(self.starten(Pop3, Postfach({'f1': bericht('5.1.1', 'failed')}))))['nachrichten']}
+        self.assertNotIn('fehler', n['f1'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -90,6 +90,13 @@ def pruefen(job: dict) -> dict:
             if not isinstance(von, str) or not verbindungen.MAIL_ID.match(von):
                 raise Fehler('Absenderadresse ungültig.')
             out['von'] = von
+        # Antwort im selben Gesprächsfaden und Marke zum Zuordnen eines Zustellfehlers (beides freiwillig)
+        for feld, muster in (('antwort_auf', verbindungen.MAIL_BEZUG), ('marke', verbindungen.MAIL_MARKE)):
+            wert = job.get(feld)
+            if wert not in (None, ''):
+                if not isinstance(wert, str) or not muster.match(wert):
+                    raise Fehler('Angabe zum Gesprächsfaden ungültig.')
+                out[feld] = wert
         anhang = job.get('anhang')
         if anhang is not None:
             if not isinstance(anhang, dict) or anhang.get('typ') not in ANHANG_TYPEN:
@@ -108,7 +115,8 @@ def senden(cfg: dict, job: dict) -> None:
             verbindungen.send_sms(cfg.get('sms'), job['an'], job['text'])
         else:
             # Absender: vom Modul gewünscht (job.von), sonst die für das Modul eingestellte Adresse, sonst die erste Verbindung
-            verbindungen.send_mail(verbindungen.mail_konto(cfg, str(job.get('von') or '')), job['an'], job['betreff'], job['text'], job.get('anhang'))
+            verbindungen.send_mail(verbindungen.mail_konto(cfg, str(job.get('von') or '')), job['an'], job['betreff'], job['text'], job.get('anhang'),
+                                   {'antwort_auf': job.get('antwort_auf'), 'marke': job.get('marke')})
     except verbindungen.Fehler as e:
         raise Fehler(str(e)) from None
 

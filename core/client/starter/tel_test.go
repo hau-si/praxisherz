@@ -64,3 +64,50 @@ func TestTelWaehlen(t *testing.T) {
 		t.Fatal("ohne Telefon-Modul gewählt")
 	}
 }
+
+func TestNummerAusText(t *testing.T) {
+	gut := map[string]string{"030 1234567": "0301234567", " +49 (0) 30 / 12 34-567 ": "+49301234567", "Tel.: 0861/98765": "086198765", "Mobil 0151 23456789": "015123456789",
+		"(030) 12345": "03012345", "0301234567\r\n": "0301234567", "Fax: 030.123.456": "030123456"}
+	for ein, soll := range gut {
+		if nr, ok := nummerAusText(ein); !ok || nr != soll {
+			t.Errorf("%q → %q %v, erwartet %q", ein, nr, ok, soll)
+		}
+	}
+	for _, ein := range []string{"", "1234", "Herr Mustermann 030 1234567", "12.03.2026 um 10 Uhr", "030 1234567 oder 030 7654321 und noch viel mehr Text dahinter, der zu lang ist", "49+301234567", "*21*0301234567#", "19,99 €"} {
+		if nr, ok := nummerAusText(ein); ok {
+			t.Errorf("%q als Nummer angenommen: %q", ein, nr)
+		}
+	}
+}
+
+func TestTelFavoriten(t *testing.T) {
+	var gesehen map[string]string
+	antwort := `{"favoriten":[{"name":"Klinik Beispiel, Pforte","nummer":"0301234567"},{"name":"","nummer":"030"},{"name":"Apotheke","nummer":"030 12"},{"name":"Labor\u0007","nummer":"+49301234568"}],"kurztaste":false}`
+	code := 200
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		roh, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(roh, &gesehen)
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(antwort))
+	}))
+	defer srv.Close()
+	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: strings.Repeat("a", 64), Tel: "/starter/telefon", Arbeitsplatz: "abc123"}
+	f, taste, err := telFavoriten(cfg, srv.Client())
+	if err != nil || taste || len(f) != 2 || f[0] != (Favorit{"Klinik Beispiel, Pforte", "0301234567"}) || f[1] != (Favorit{"Labor", "+49301234568"}) {
+		t.Fatalf("Favoriten: %v %v %v", f, taste, err)
+	}
+	if gesehen["action"] != "favoriten" || gesehen["arbeitsplatz"] != "abc123" {
+		t.Fatalf("Anfrage falsch: %v", gesehen)
+	}
+	antwort = `{"favoriten":[]}`
+	if f, taste, err = telFavoriten(cfg, srv.Client()); err != nil || !taste || len(f) != 0 {
+		t.Fatalf("ohne Angabe gilt das Tastenkürzel: %v %v %v", f, taste, err)
+	}
+	code, antwort = 404, `{"error":"Unbekannte Aktion aus T2med."}`
+	if f, _, err = telFavoriten(cfg, srv.Client()); err == nil || len(f) != 0 {
+		t.Fatal("älteres Telefon-Modul: Fehler erwartet")
+	}
+	if link, err := telSenden(cfg, "abc", srv.Client()); err == nil || link != "" {
+		t.Fatal("ungültige Nummer gesendet")
+	}
+}

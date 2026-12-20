@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.153
+
+- **Zustellfehler am Anliegen** (Wunsch des Nutzers 20.12.2026; braucht Dokumente ab beta.50 und Basis ab beta.415): Jede Antwort per E-Mail
+  trägt eine Marke. Kommt sie als unzustellbar zurück, steht das rot am Anliegen („Unzustellbar“, mit Grund in Alltagssprache: Adresse gibt
+  es nicht, Postfach voll, abgelehnt), in der Liste und als Hinweis „E-Mail kam nicht an“; ein schon erledigtes Anliegen kommt zurück unter
+  „Neu“. „Gesehen“ nimmt den Hinweis weg. Gemerkt wird nur Marke → Anliegen (`<daten>/mail-marken.json`, 90 Tage), keine Adresse.
+- **Antwort im selben Gesprächsfaden:** Die Antwort bezieht sich auf die Nachricht des Patienten (`In-Reply-To`), sein Mailprogramm zeigt sie
+  im selben Verlauf. Antwortet der Patient darauf, verweist das neue Anliegen auf das frühere („früheres Anliegen öffnen“).
+- **Wählen am PC:** Einstellungen → „Wählen am PC“ (nur Admins): bis zu 15 Favoriten (Name, Rufnummer – nur Einrichtungen, keine Patienten)
+  für das Menü am Symbol des Agenten und der Schalter für Strg + Alt + W (Agent ab 2.18.0, Basis beta.415). Der Agent holt die Liste mit dem
+  Starter-Schlüssel (`action: favoriten`).
+- Nur Tests; nicht mit echtem Mailserver, nicht unter Windows, nicht auf der VM.
+
 ## 0.1.0-beta.152
 
 - **Rückmeldungen an den Spamfilter** (Stufe 2, Auftrag des Nutzers 20.12.2026; braucht Dokumente ab beta.49): Entscheidungen zu

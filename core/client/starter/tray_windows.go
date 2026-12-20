@@ -249,6 +249,9 @@ func (t *trayZustand) aktualisieren() {
 		return
 	}
 	t.ansicht = AnsichtBauen(s, ok, time.Now())
+	if telAktiv() {
+		t.ansicht.Zeilen = append(t.ansicht.Zeilen, Zeile{"Telefon", "Rechtsklick auf das Symbol: wählen", Grau})
+	}
 	if t.ansicht.Farbe != t.farbe {
 		alt := t.icon
 		t.icon = symbolIcon(t.ansicht.Farbe)
@@ -335,8 +338,15 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 		return 0
 	}
+	if telNachricht(t, nachricht, wparam) {
+		return 0
+	}
 	switch nachricht {
 	case wmTray:
+		// Rechtsklick mit Telefon-Modul: Menü zum Wählen (Zwischenablage, Favoriten); sonst wie der Linksklick das Statusfenster.
+		if lparam == wmRButtonUp && telMenue(t) {
+			return 0
+		}
 		if lparam == wmLButtonUp || lparam == wmRButtonUp {
 			if v, _, _ := pIsWindowVisible.Call(hwnd); v != 0 {
 				pShowWindow.Call(hwnd, swHide)
@@ -365,6 +375,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			return 0
 		}
 		t.aktualisieren()
+		telTakt(t)
 		return 0
 	case wmLButtonUp:
 		x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))

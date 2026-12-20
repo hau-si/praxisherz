@@ -90,6 +90,16 @@ file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
 $xml = (string)file_get_contents($datei[0]);
 check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+// Wählen am PC: Favoriten für das Menü am Symbol des Agenten (nur Admins), Abfrage durch den Agenten mit dem Starter-Schlüssel
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=pc', 'nebenstellen', 'benutzer', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'fav_name' => ['x'], 'fav_nummer' => ['030 12345']]), 'nur Admins'), 'Favoriten nur Admins');
+$o = aufruf($dir, '/telefon/einstellungen?b=pc', '', 'admin', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'kurztaste' => '1', 'fav_name' => ['Klinik Beispiel, Pforte', '', 'Labor'], 'fav_nummer' => ['030 / 123-4567', '', '+49 30 7654321']]);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, '2 Favoriten') && str_contains($o, 'value="Klinik Beispiel, Pforte"') && str_contains($o, 'value="0301234567"') && str_contains($o, 'name="kurztaste" value="1" checked'), 'Favoriten gespeichert und angezeigt');
+$fav = fn() => json_decode((string)file_get_contents("$dir/daten/pc-favoriten.json"), true);
+check($fav() === ['kurztaste' => true, 'favoriten' => [['name' => 'Klinik Beispiel, Pforte', 'nummer' => '0301234567'], ['name' => 'Labor', 'nummer' => '+49307654321']]], 'Favoriten für den Agenten');
+$o = aufruf($dir, '/telefon/einstellungen?b=pc', '', 'admin', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'fav_name' => ['Nur Name'], 'fav_nummer' => ['']]);
+check(str_contains($o, 'Bitte Name und eine gültige Rufnummer eintragen') && count($fav()['favoriten']) === 2, 'Favorit ohne Nummer wird abgelehnt, die Liste bleibt');
+aufruf($dir, '/telefon/einstellungen?b=pc', '', 'admin', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'fav_name' => ['Labor'], 'fav_nummer' => ['030 7654321']]);
+check($fav()['kurztaste'] === false, 'Tastenkürzel abschaltbar');
 // Seite eines Telefons (Variante 1, 20.12.2026): Gerät in einem Formular; Modell „automatisch“ nimmt das erkannte Modell für die Firmware
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5062', 'warteschlange' => '1']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Telefon 201 Empfang') && str_contains($o, '<option value="5062" selected>') && str_contains($o, 'automatisch (wird beim ersten Abruf erkannt)'), 'Gerät gespeichert');

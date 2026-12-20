@@ -99,6 +99,8 @@ final class Anliegen {
                 'gruende' => array_values(array_map(fn($g) => self::zeile($g, 60), array_slice(array_filter((array)($spam['gruende'] ?? []), 'is_string'), 0, 6)))],
             // Adressen, an die der Patient geschrieben hat: das Telefon antwortet von derselben Adresse, wenn sie in der Basis eingerichtet ist
             'an' => array_values(array_slice(array_filter(array_map(fn($a) => is_string($a) ? strtolower(trim($a)) : '', (array)($n['an'] ?? [])), fn($a) => (bool)filter_var($a, FILTER_VALIDATE_EMAIL)), 0, 10)),
+            // bezug: Marke der eigenen E-Mail, auf die der Patient antwortet (das Telefon verweist dann auf das frühere Anliegen)
+            'bezug' => preg_match('/^[0-9a-f]{16}$/D', (string)($n['bezug'] ?? '')) ? (string)$n['bezug'] : '',
             'antwort_id' => self::zeile($n['antwort_id'] ?? '', 200), 'mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]];
         if ($anhaenge) file_put_contents("$ziel/index.json", (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $anhaenge], JSON_UNESCAPED_UNICODE));
         // Verschlüsseln wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“)
@@ -114,6 +116,23 @@ final class Anliegen {
         if (!@rename($tmp, "$ordner/$kennung.json.enc")) return self::verwerfen($kennung);
         Spamfilter::merken($kennung, $merkmale);     // nur Prüfwerte – damit aus der Entscheidung im Telefon gelernt werden kann
         return true;
+    }
+
+    /**
+     * Eine Antwort aus dem Telefon kam als unzustellbar zurück: zustellfehler/<marke>.json {marke, code, zeit} – nur die Marke der E-Mail und
+     * der Statuscode des Mailservers, keine Adresse, kein Text. false = Telefon gerade nicht erreichbar (die Meldung kommt beim nächsten Abruf wieder).
+     */
+    public static function zustellfehler(array $f, int $zeit): bool {
+        $marke = (string)($f['marke'] ?? '');
+        if (!preg_match('/^[0-9a-f]{16}$/D', $marke)) return true;      // nichts zuzuordnen: als erledigt merken
+        if (!self::moeglich()) return false;
+        $ordner = self::ax() . '/zustellfehler';
+        if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return false; @chmod($ordner, 0770); }
+        $code = preg_match('/^5\.\d{1,3}\.\d{1,3}$/D', (string)($f['code'] ?? '')) ? (string)$f['code'] : '';
+        $tmp = $ordner . '/.' . $marke . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, (string)json_encode(['marke' => $marke, 'code' => $code, 'zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time()])) === false) return false;
+        @chmod($tmp, 0660);
+        return @rename($tmp, "$ordner/$marke.json");
     }
 
     private static function verwerfen(string $kennung): bool {
