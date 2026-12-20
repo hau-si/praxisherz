@@ -17,7 +17,10 @@ final class Virenscan {
     /** [Pfad, Argumente …] des Prüfprogramms oder null, wenn keines installiert ist. */
     public static function befehl(): ?array {
         if (self::$programm !== null) return self::$programm ?: null;
-        if (@is_executable('/usr/bin/clamdscan') && @file_exists('/run/clamav/clamd.ctl')) return ['/usr/bin/clamdscan', '--fdpass', '--no-summary', '--infected'];
+        // In der Weboberfläche darf PHP /run/clamav nicht sehen (open_basedir): dort zählt das Programm allein, sonst zeigte die Seite
+        // „nicht eingerichtet“, obwohl der Virenschutz läuft (Hinweis des Nutzers 20.12.2026). Antwortet der Dienst nicht, meldet pruefen() 'fehler'.
+        $dienst = (string)ini_get('open_basedir') !== '' || @file_exists('/run/clamav/clamd.ctl');
+        if (@is_executable('/usr/bin/clamdscan') && $dienst) return ['/usr/bin/clamdscan', '--fdpass', '--no-summary', '--infected'];
         if (@is_executable('/usr/bin/clamscan')) return ['/usr/bin/clamscan', '--no-summary', '--infected'];
         return null;
     }
