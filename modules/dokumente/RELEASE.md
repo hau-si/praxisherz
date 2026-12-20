@@ -1,5 +1,17 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.56
+
+- **Spamordner des E-Mail-Postfachs** (Wünsche des Nutzers 20.12.2026; nur IMAP, nur Postfächer mit „Anliegen ins Telefon“), zwei neue Haken im Postfach:
+  - **Spamordner mit abrufen:** Was der Spamfilter des Anbieters aussortiert hat, steht im E-Mail-Archiv im Ordner „Spam“ (im Telefon bei den
+    Spam-Anliegen), auch was dort schon liegt. Praxisherz liest dort nur und löscht nie. Der Ordner wird gesucht (Markierung \Junk, sonst „Spam“,
+    „Junk“ u. a.) oder von Hand eingetragen; der gefundene Name steht im Postfach.
+  - **Als Spam markierte E-Mails auf dem Server in den Spamordner legen**, damit der Filter des Anbieters mitlernt; „Kein Spam“ (im Archiv oder
+    im Telefon) legt sie zurück in den Ordner des Postfachs. Ausgeführt beim nächsten Abruf (IMAP MOVE, sonst kopieren und löschen), gesucht über
+    die Message-ID; der Verlauf der E-Mail zeigt es. Eine so verschobene E-Mail kommt nicht ein zweites Mal ins Archiv oder ins Telefon.
+  - Gilt nur für E-Mails, die ab dieser Version abgerufen wurden (ältere kennen ihren Ort auf dem Server nicht).
+- Nur mit nachgebauten IMAP-Servern und nachgestelltem Abrufprogramm geprüft, nicht mit einem echten Mailanbieter und nicht auf der VM.
+
 ## 0.1.0-beta.55
 
 - **E-Mails: vier Ergänzungen** (Auswahl des Nutzers 20.12.2026 aus der Liste „noch nicht gebaut“):

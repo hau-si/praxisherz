@@ -163,6 +163,100 @@ class Imap(socketserver.StreamRequestHandler):
                 self.sende(t + b' BAD')
 
 
+class ImapOrdner(socketserver.StreamRequestHandler):
+    """IMAP mit mehreren Ordnern (box.ordner: Name -> {uid: bytes}), LIST mit \\Junk, Suche nach Message-ID, UID MOVE (wenn box.move)."""
+    def sende(self, roh: bytes) -> None:
+        self.wfile.write(roh + b'\r\n')
+
+    def handle(self) -> None:
+        box = self.server.box
+        self.sende(b'* OK bereit')
+        gewaehlt = None
+        while True:
+            zeile = self.rfile.readline()
+            if not zeile:
+                return
+            marke, _, rest = zeile.decode('latin-1').strip().partition(' ')
+            t = marke.encode()
+            gross = rest.upper()
+            if gross.startswith('CAPABILITY'):
+                self.sende(b'* CAPABILITY IMAP4rev1' + (b' MOVE' if box.move else b''))
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('LOGIN'):
+                self.sende(t + (b' OK fertig' if box.passwort in rest else b' NO abgelehnt'))
+            elif gross.startswith('LIST'):
+                for name in box.ordner:
+                    merk = '\\HasNoChildren' + (' \\Junk' if name == box.junk else '')
+                    self.sende(f'* LIST ({merk}) "/" "{name}"'.encode())
+                self.sende(t + b' OK fertig')
+            elif gross.startswith(('SELECT', 'EXAMINE')):
+                name = re.search(r'"(.*)"', rest).group(1)
+                if name not in box.ordner:
+                    self.sende(t + b' NO kein Ordner')
+                    continue
+                gewaehlt = name
+                self.sende(f'* {len(box.ordner[name])} EXISTS'.encode())
+                self.sende(f'* OK [UIDVALIDITY {box.gueltig[name]}] gilt'.encode())
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('UID SEARCH'):
+                inhalt = box.ordner[gewaehlt]
+                if 'MESSAGE-ID' in gross:
+                    mid = re.search(r'"(<[^"]*>)"', rest).group(1).encode()
+                    treffer = [u for u, roh in inhalt.items() if b'Message-ID: ' + mid in roh]
+                elif gross.startswith('UID SEARCH UID'):
+                    treffer = [u for u in inhalt if u == rest.split()[-1]]
+                else:
+                    treffer = list(inhalt)
+                self.sende(b'* SEARCH ' + ' '.join(sorted(treffer, key=int)).encode())
+                self.sende(t + b' OK fertig')
+            elif gross.startswith(('UID MOVE', 'UID COPY')):
+                teile = rest.split(None, 3)
+                u, ziel = teile[2], re.search(r'"(.*)"', teile[3]).group(1)
+                if ziel not in box.ordner or (gross.startswith('UID MOVE') and not box.move):
+                    self.sende(t + b' NO nicht moeglich')
+                    continue
+                box.naechste += 1
+                box.ordner[ziel][str(box.naechste)] = box.ordner[gewaehlt][u]
+                if gross.startswith('UID MOVE'):
+                    del box.ordner[gewaehlt][u]
+                box.bewegt.append((gewaehlt, ziel))
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('UID STORE'):
+                box.weg.add((gewaehlt, rest.split()[2]))
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('EXPUNGE'):
+                for o, u in list(box.weg):
+                    if o == gewaehlt:
+                        box.ordner[o].pop(u, None)
+                        box.weg.discard((o, u))
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('UID FETCH'):
+                u = rest.split()[2]
+                roh = box.ordner[gewaehlt][u]
+                if 'RFC822.SIZE' in gross:
+                    self.sende(f'* 1 FETCH (UID {u} RFC822.SIZE {len(roh)})'.encode())
+                else:
+                    self.sende(f'* 1 FETCH (UID {u} BODY[] {{{len(roh)}}}'.encode())
+                    self.wfile.write(roh)
+                    self.sende(b')')
+                self.sende(t + b' OK fertig')
+            elif gross.startswith('LOGOUT'):
+                self.sende(b'* BYE')
+                self.sende(t + b' OK fertig')
+                return
+            else:
+                self.sende(t + b' BAD')
+
+
+class OrdnerBox:
+    def __init__(self, junk: str, move: bool = True):
+        self.passwort = 'geheim-nur-im-test'
+        self.junk, self.move = junk, move
+        self.ordner = {'INBOX': {}, 'Entw&APw-rfe': {}, junk: {}}
+        self.gueltig = {'INBOX': 77, 'Entw&APw-rfe': 78, junk: 79}
+        self.naechste, self.bewegt, self.weg = 100, [], set()
+
+
 class Smtp(socketserver.StreamRequestHandler):
     """Nachgebautes KIM-Clientmodul zum Senden: nimmt eine Nachricht an und merkt sie in server.box (dict)."""
 
@@ -512,6 +606,43 @@ class Abruf(unittest.TestCase):
         n = {x['kennung']: x for x in self.rufen(self.auftrag(self.starten(Pop3, Postfach({'f1': bericht('5.1.1', 'failed')}))))['nachrichten']}
         self.assertNotIn('fehler', n['f1'])
 
+
+    def test_spamordner_lesen(self) -> None:
+        box = OrdnerBox('Junk-E-Mail')
+        box.ordner['Junk-E-Mail']['5'] = nachricht('Gewinn!', [], {'Message-ID': '<spam1@example.org>'})
+        port = self.starten(ImapOrdner, box)
+        a = self.rufen(self.auftrag(port, protokoll='imap', ordner='', spam_suchen=True, mit_text=True))
+        self.assertTrue(a['ok'], a)
+        self.assertEqual((a['ordner'], a['alle']), ('Junk-E-Mail', ['79.5']))
+        self.assertEqual(a['nachrichten'][0]['antwort_id'], '<spam1@example.org>')
+        self.assertEqual(box.ordner['Junk-E-Mail'].keys(), {'5'})      # nur gelesen
+        # ohne Markierung \Junk: üblicher Name; gar keiner: verständlicher Fehler
+        box.junk = None
+        self.assertEqual(self.rufen(self.auftrag(port, protokoll='imap', ordner='', spam_suchen=True))['ordner'], 'Junk-E-Mail')
+        box.ordner = {'INBOX': {}}
+        b = self.rufen(self.auftrag(port, protokoll='imap', ordner='', spam_suchen=True))
+        self.assertFalse(b['ok'])
+        self.assertIn('Spamordner', b['fehler'])
+
+    def test_verschieben(self) -> None:
+        for move in (True, False):
+            box = OrdnerBox('Spam', move)
+            box.ordner['INBOX']['3'] = nachricht('Angebot', [], {'Message-ID': '<a1@example.org>'})
+            box.ordner['INBOX']['4'] = nachricht('Termin', [], {'Message-ID': '<a2@example.org>'})
+            port = self.starten(ImapOrdner, box)
+            a = self.rufen(self.auftrag(port, protokoll='imap', modus='verschieben', auftraege=[
+                {'id': '11', 'msgid': '<a1@example.org>', 'kennung': '', 'von': 'INBOX', 'nach': '', 'nach_spam': True},
+                {'id': '12', 'msgid': '<weg@example.org>', 'kennung': '77.9', 'von': 'INBOX', 'nach': 'Spam'},
+                {'id': '13', 'msgid': '', 'kennung': '77.4', 'von': 'INBOX', 'nach': 'INBOX'}]))
+            self.assertTrue(a['ok'], a)
+            self.assertEqual((a['erledigt'], a['fehlt'], a['ziel']), (['11', '13'], ['12'], {'11': 'Spam', '12': 'Spam', '13': 'INBOX'}))
+            self.assertEqual((sorted(box.ordner['INBOX']), list(box.ordner['Spam'])), (['4'], ['101']))
+            # zurück („Kein Spam“) über die Kennung, wenn die Message-ID fehlt
+            b = self.rufen(self.auftrag(port, protokoll='imap', modus='verschieben', auftraege=[{'id': '11', 'msgid': '', 'kennung': '79.101', 'von': 'Spam', 'nach': 'INBOX'}]))
+            self.assertEqual(b['erledigt'], ['11'])
+            self.assertEqual(sorted(box.ordner['INBOX']), ['102', '4'])
+        c = self.rufen(self.auftrag(port, protokoll='pop3', modus='verschieben', auftraege=[]))
+        self.assertFalse(c['ok'])
 
 if __name__ == '__main__':
     unittest.main()

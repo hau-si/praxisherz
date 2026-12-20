@@ -87,6 +87,18 @@ final class PostAnsicht {
         if (!$kim) $f .= Ansicht::haken('anliegen', 'Nachrichten als Anliegen ins Telefon geben (E-Mails von Patienten)', !empty($p['anliegen']),
             'Die Nachricht erscheint mit ihrem Text bei den Anliegen im Modul Telefon – dort wird sie dem Patienten zugeordnet und beantwortet. Anhänge (PDF, Bilder) kommen von dort mit einem Klick in den Posteingang. '
             . 'Ohne Haken kommen wie bisher nur die Anhänge in den Posteingang. Braucht das Modul Telefon.' . (Anliegen::moeglich() ? '' : ' Das Telefon ist noch nicht bereit: Solange landet alles im Posteingang.'));
+        if (!$kim) {
+            $gefunden = (string)$p['spam_ort'] !== '' && (string)$p['spam_ordner'] === '' ? ' Gefunden: „' . (string)$p['spam_ort'] . '“.' : '';
+            $f .= '<h4 id="post-spam">Spamordner des Postfachs (nur IMAP, mit Anliegen)</h4>'
+                . Ansicht::haken('spam_abruf', 'Spamordner mit abrufen und im E-Mail-Archiv unter „Spam“ zeigen', !empty($p['spam_abruf']),
+                    'Nur lesen: Praxisherz löscht dort nichts. Was der Spamfilter des Anbieters aussortiert hat, steht im E-Mail-Archiv im Ordner „Spam“ und im Telefon bei den Spam-Anliegen. '
+                    . 'Mit „Kein Spam“ bzw. in einen anderen Ordner gelegt kommt eine E-Mail von dort zurück.')
+                . Ansicht::haken('spam_lernen', 'Als Spam markierte E-Mails auch auf dem Server in den Spamordner legen', !empty($p['spam_lernen']),
+                    'Damit lernt der Spamfilter des Anbieters mit. „Kein Spam“ legt die E-Mail dort zurück in den Ordner oben. Gilt für E-Mails, die ab dieser Version abgerufen wurden; '
+                    . 'ausgeführt wird es beim nächsten Abruf, der Verlauf der E-Mail zeigt es.')
+                . Ansicht::feld('Name des Spamordners', 'spam_ordner', (string)$p['spam_ordner'], 'maxlength="80" spellcheck="false" placeholder="leer = selbst suchen (Spam, Junk …)"')
+                . ($gefunden !== '' || (string)$p['spam_meldung'] !== '' ? '<p class="dk-klein">' . dk_h(trim($gefunden . ((string)$p['spam_meldung'] !== '' ? ' Letzter Abruf des Spamordners: ' . (string)$p['spam_meldung'] : ''))) . '</p>' : '');
+        }
         if ($neu) $f .= Ansicht::haken('alles', 'Auch Nachrichten übernehmen, die jetzt schon im Postfach liegen', false, 'Ohne Haken kommt nur, was ab jetzt eingeht.');
         $f .= '<div class="dk-zeile"><button class="button primary">Speichern und prüfen</button> <a class="button secondary" href="' . dk_h(Ansicht::u('/einstellungen')) . '#post">Abbrechen</a></div>';
         return '<section class="card dk-post-form"><h3>' . ($neu ? ($kim ? 'KIM hinzufügen' : 'E-Mail-Postfach hinzufügen') : dk_h($p['name']) . ' bearbeiten') . '</h3>' . Ansicht::einstForm('post-speichern', $f) . '</section>';

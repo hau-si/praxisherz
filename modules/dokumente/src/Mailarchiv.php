@@ -113,7 +113,9 @@ final class Mailarchiv {
             'art' => isset(self::ARTEN[$m['art'] ?? '']) ? (string)$m['art'] : '', 'tags' => array_slice(array_values(array_filter((array)($m['tags'] ?? []), 'is_string')), 0, 3),
             'vorschlag' => max(0, (int)($m['vorschlag'] ?? 0)), 'antworten' => array_slice(array_values(array_filter((array)($m['antworten'] ?? []), 'is_string')), 0, 3),
             'verlauf' => $liste($m['verlauf'] ?? null), 'anhaenge' => $liste($m['anhaenge'] ?? null), 'export' => max(0, (int)($m['export'] ?? 0)),
-            'telefon' => in_array($m['telefon'] ?? '', ['offen', 'erledigt', 'zurueck', 'papierkorb'], true) ? (string)$m['telefon'] : '', 'inhalt' => $text($m['inhalt'] ?? '', Anliegen::TEXT_MAX)];
+            'telefon' => in_array($m['telefon'] ?? '', ['offen', 'erledigt', 'zurueck', 'papierkorb'], true) ? (string)$m['telefon'] : '', 'inhalt' => $text($m['inhalt'] ?? '', Anliegen::TEXT_MAX),
+            // Herkunft auf dem Server (für das Verschieben in den Spamordner): Postfach, Ordner, Kennung (UIDVALIDITY.UID)
+            'postfach' => preg_match('/^[0-9a-f]{8}$/D', (string)($m['postfach'] ?? '')) ? (string)$m['postfach'] : '', 'ort' => $text($m['ort'] ?? '', 80), 'server' => $text($m['server'] ?? '', 250)];
     }
 
     private static function mailSetzen(int $id, array $m, array $mehr = []): void {
@@ -159,7 +161,8 @@ final class Mailarchiv {
             $anhaenge[] = ['nr' => $nr, 'name' => mb_substr((string)($a['name'] ?? "Anhang $nr"), 0, 120), 'groesse' => (int)($a['groesse'] ?? 0), 'seiten' => (int)($a['seiten'] ?? 0)];
         }
         $m = ['von' => $von, 'name' => $name, 'an' => array_values((array)($info['an'] ?? [])), 'kennung' => (string)($info['kennung'] ?? ''), 'antwort_id' => (string)($info['antwort_id'] ?? ''),
-            'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX)];
+            'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX),
+            'postfach' => (string)($info['postfach'] ?? ''), 'ort' => mb_substr((string)($info['ort'] ?? ''), 0, 80), 'server' => mb_substr((string)($info['server'] ?? ''), 0, 250)];
         $spam = ($info['spam'] ?? false) === true;
         Dokumente::setzen($id, ['status' => 'offen', 'mail_ordner' => self::fest($spam ? 'spam' : 'eingang'), 'mail' => (string)json_encode($m, JSON_UNESCAPED_UNICODE), 'text' => mb_substr($betreff . "\n" . $text, 0, 60000),
             'absender' => mb_substr($absender, 0, 120), 'betreff' => $betreff, 'datum' => date('Y-m-d', $zeit), 'art' => 'sonstiges', 'seiten' => max(1, Verarbeitung::seitenZahl(Dokumente::pfad(Dokumente::eins($id) ?? [])))]);
@@ -169,6 +172,29 @@ final class Mailarchiv {
             if ($regel !== null) { try { self::verschieben($id, (string)$regel['ordner'], 'Regel'); } catch (\Throwable) { /* Ordner gibt es nicht mehr: bleibt im Eingang */ } }
         }
         return $id;
+    }
+
+    /** Liegt eine E-Mail dieses Postfachs (Message-ID) schon im Archiv? Liefert die Nummer oder 0. */
+    public static function schonDa(string $postfach, string $msgid): int {
+        if ($msgid === '' || !preg_match('/^[0-9a-f]{8}$/D', $postfach)) return 0;
+        $muster = '%"antwort_id":' . addcslashes((string)json_encode($msgid, JSON_UNESCAPED_UNICODE), '%_\\') . '%';
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND mail LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 5");
+        $s->execute([$muster]);
+        foreach ($s->fetchAll(\PDO::FETCH_ASSOC) as $d) {
+            $m = self::mail($d);
+            if ($m['postfach'] === $postfach && $m['antwort_id'] === $msgid) return (int)$d['id'];
+        }
+        return 0;
+    }
+
+    /** Neuer Ort der E-Mail auf dem Server (nach dem Verschieben). */
+    public static function serverOrt(int $id, string $ort, string $server): void {
+        $d = Dokumente::eins($id);
+        if (!$d) return;
+        $m = self::mail($d);
+        $m['ort'] = mb_substr($ort, 0, 80);
+        $m['server'] = mb_substr($server, 0, 250);
+        self::mailSetzen($id, $m);
     }
 
     // ---- Listen ----------------------------------------------------------------------------------------------------
@@ -241,6 +267,8 @@ final class Mailarchiv {
             // Der Spamfilter lernt mit: in den Ordner „Spam“ gelegt = Spam, von dort herausgeholt = erwünscht
             $war = (int)$d['mail_ordner'] === self::fest('spam');
             if ($m['kennung'] !== '' && ($war || $o['fest'] === 'spam')) Spamfilter::lernen($m['kennung'], $o['fest'] === 'spam');
+            // … und der Spamfilter des Anbieters: auf dem Server in den Spamordner bzw. zurück (wenn im Postfach eingeschaltet)
+            if ($war || $o['fest'] === 'spam') Post::vormerken($id, $o['fest'] === 'spam');
         }
         if ($o['fest'] !== 'eingang') self::telefonZurueck($id);
         // Rechnungen von selbst in den Rechnungsausgang (Einstellung), je E-Mail einmal; ein Fehler steht im Verlauf
@@ -267,6 +295,7 @@ final class Mailarchiv {
         if (!$d || (int)$d['mail_ordner'] === $ziel) return;
         Dokumente::setzen((int)$d['id'], ['mail_ordner' => $ziel]);
         Dokumente::vermerken((int)$d['id'], 'Telefon', $spam ? 'Als Spam eingeordnet' : 'Kein Spam – zurück in den Eingang');
+        Post::vormerken((int)$d['id'], $spam);
     }
 
     // ---- Regeln nach Absender ----------------------------------------------------------------------------------------
