@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.420
+
+- **Sicherung → Umfang** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt, der zeigt, welche Module gesichert werden, und wählbare Teile ein- oder
+  ausschaltet. Module nennen in `module.toml` unter `[backup]` jetzt auch `exclude` (nie sichern: neu ladbar oder erzeugbar) und `[[backup.optional]]`
+  (`id`, `label`, `paths`, `default`); abgewählte Teile zählen zu den Ausnahmen. Einstellung `umfang` der Sicherung (Aktion `umfang`,
+  `sicherung.umfang_an`), Stand `umfang` für die Seite. **core_api 13** (Telefon nutzt es). Tests `test_sicherung…test_umfang_ausnahmen_und_waehlbare_teile`.
+
 ## 0.22.0-beta.419
 
 - Suche der Seitenleiste kennt „E-Mails (Ordner und Archiv)“ und die Einstellungen dazu. Sonst nur Versionsstand: E-Mail-Archiv mit Ordnern in

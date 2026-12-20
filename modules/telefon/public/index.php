@@ -397,6 +397,7 @@ try {
                 'nebenstelle-mac' => Anlage::nebenstelleMac($cfg, $_POST),
                 'nebenstelle-geraet' => Anlage::nebenstelleGeraet($cfg, $_POST),
                 'telefone-alle' => Anlage::telefoneAlle($cfg, $_POST),
+                'firmware-quelle' => Anlage::telefoneAlle($cfg, ['firmware_direkt_gesetzt' => '1', 'firmware_direkt' => (string)($_POST['firmware_direkt'] ?? '')]),
                 'prov-speichern' => Anlage::provisionierungSpeichern($cfg, $_POST),
                 'tasten-speichern' => Anlage::tastenSpeichern($cfg, $_POST),
                 'nebenstelle-tasten' => Anlage::nebenstelleTasten($cfg, $_POST),

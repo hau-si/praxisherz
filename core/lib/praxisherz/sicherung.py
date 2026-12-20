@@ -137,6 +137,7 @@ def set_status(**changes) -> dict:
     s['zeit'] = int(time.time())
     s['warnungen'] = warnings(s)
     s['zeitplan'], s['mail_an'] = schedule(), settings().get('mail_an') or []   # für die Anzeige (Einstellungen sind nur root lesbar)
+    s['umfang'] = {mid: {k: v for k, v in w.items() if isinstance(v, bool)} for mid, w in (settings().get('umfang') or {}).items() if isinstance(w, dict)}
     s['aufbewahren'] = {**KEEP_DEFAULT, **{k: v for k, v in (settings().get('aufbewahren') or {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     s['online'] = online_public()                                               # ohne Zugangsdaten
     _write(STATE / 'status.json', s, 0o644)
@@ -688,6 +689,12 @@ def notify(problems: list[str]) -> None:
 
 
 # ---- Sichern -----------------------------------------------------------------------------------------------------
+def umfang_an(mid: str, option: dict) -> bool:
+    """Ist dieser wählbare Teil eines Moduls in der Sicherung (Sicherung → Umfang)? Ohne Wahl gilt die Vorgabe des Moduls."""
+    wahl = (settings().get('umfang') or {}).get(mid) or {}
+    return wahl[option['id']] if isinstance(wahl.get(option['id']), bool) else option.get('default', False)
+
+
 def _registry() -> list[dict]:
     try:
         return manifest.registry_lesen(MODULES)['modules']
@@ -803,6 +810,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             if r is None or r.returncode != 0:
                 notes.append(f'{mid}: Schnappschuss-Haken fehlgeschlagen; gesichert wird der aktuelle Stand der Dateien.')
         paths += [p for p in b.get('paths', []) if Path(p).exists()]
+        excludes += b.get('exclude', []) + [p for o in b.get('optional', []) if not umfang_an(mid, o) for p in o['paths']]
     return paths, excludes, notes
 
 
@@ -1461,6 +1469,16 @@ def dispatch(req: dict) -> str:
         _write(ETC / 'einstellungen.json', {**settings(), 'aufbewahren': keep}, 0o600)
         set_status()   # die Seite zeigt die gespeicherten Zahlen
         return 'Aufbewahrung gespeichert.'
+    if a == 'umfang':
+        wahl = req.get('umfang')
+        erlaubt = {m['module']['id']: {o['id'] for o in (m.get('backup') or {}).get('optional', [])} for m in _registry()}
+        gut = isinstance(wahl, dict) and all(mid in erlaubt and isinstance(w, dict) and set(w) <= erlaubt[mid] and all(isinstance(v, bool) for v in w.values())
+                                             for mid, w in wahl.items())
+        if not gut:
+            raise Fehler('Umfang ungültig.')
+        _write(ETC / 'einstellungen.json', {**settings(), 'umfang': wahl}, 0o600)
+        set_status()
+        return 'Umfang gespeichert. Er gilt ab der nächsten Sicherung.'
     if a == 'nas-schnappschuesse':
         _write(ETC / 'einstellungen.json', {**settings(), 'nas_schnappschuesse': req.get('bestaetigt') is True}, 0o600)
         return 'Gespeichert.'

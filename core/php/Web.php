@@ -5340,6 +5340,7 @@ final class Web {
             . ($st['letzte_mail'] && !($st['letzte_mail']['ok'] ?? false) ? '<p class="error">Letzter Versand fehlgeschlagen: ' . V::h((string)($st['letzte_mail']['meldung'] ?? '')) . '</p>' : '')
             . '<button' . $dis . '>Speichern</button></form>', !empty($st['mail_an']) ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>');
         $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile']), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
+        $body .= $fold('umfang', 'Umfang', $this->umfangTeil((array)$st['umfang'], $dis));
         $body .= $fold('aufbewahrung', 'Aufbewahrung', $this->aufbewahrungTeil((array)$st['aufbewahren'], $dis));
         $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
             // Solange das Blatt auf dem Server liegt, steht hier (aufgeklappt) der einzige Ort zum Drucken – kein zweiter Kasten oben auf der Seite.
@@ -5435,6 +5436,23 @@ final class Web {
         return $b . ' Bytes';
     }
 
+    /** Umfang der Sicherung (Wunsch des Nutzers 20.12.2026): was immer gesichert wird und welche Teile der Module sich wählen lassen. */
+    private function umfangTeil(array $umfang, string $dis): string {
+        $o = '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('umfang')
+            . '<p>Immer gesichert werden die Basis (Benutzer, Einstellungen, Verbindungen, Patientenverzeichnis, Protokoll) und die Daten der Module unten. '
+            . 'Nicht gesichert wird, was sich neu laden oder erzeugen lässt (z. B. Firmware der Telefone, Sprachmodelle).</p><ul class="umfang-liste">';
+        $wahl = false;
+        foreach ($umfang as $mid => $m) {
+            $o .= '<li><strong>' . V::h((string)$m['name']) . '</strong> <span class="tag ok">wird gesichert</span>';
+            foreach ($m['teile'] as $tid => $t) {
+                $wahl = true;
+                $o .= '<label class="check"><input type="checkbox" name="teil[' . V::h($mid . ':' . $tid) . ']" value="1"' . ($t['an'] ? ' checked' : '') . '> ' . V::h((string)$t['label']) . '</label>';
+            }
+            $o .= '</li>';
+        }
+        return $o . '</ul>' . ($wahl ? '<p class="muted">Gilt ab der nächsten Sicherung. Abgewählte Teile bleiben in älteren Sicherungen erhalten, bis die Aufbewahrung sie löscht.</p><button' . $dis . '>Speichern</button>' : '') . '</form>';
+    }
+
     public static function aufbewahrungText(array $k): string {
         $t = [];
         foreach (['daily' => ['Tag', 'Tage'], 'weekly' => ['Woche', 'Wochen'], 'monthly' => ['Monat', 'Monate'], 'yearly' => ['Jahr', 'Jahre']] as $art => [$e, $m]) {
@@ -5523,6 +5541,11 @@ final class Web {
             } elseif ($a === 'online-einrichten') {
                 $b->online(['wahl' => $r->field('wahl', 300), 'endpunkt' => $r->field('endpunkt', 300), 'region' => $r->field('region', 60), 'bucket' => $r->field('bucket', 100),
                     'ordner' => $r->field('ordner', 100), 'kennung' => $r->field('kennung', 300), 'geheim' => $r->field('geheim', 300)], $this->config->practice);
+            } elseif ($a === 'umfang') {
+                $wahl = [];
+                $an = (array)($r->post['teil'] ?? []);
+                foreach ($b->status()['umfang'] as $mid => $m) foreach ($m['teile'] as $tid => $_) $wahl[$mid][$tid] = !empty($an[$mid . ':' . $tid]);
+                $b->action('umfang', ['umfang' => $wahl]);
             } elseif ($a === 'aufbewahren') {
                 $keep = [];
                 foreach (['daily', 'weekly', 'monthly', 'yearly'] as $k) {

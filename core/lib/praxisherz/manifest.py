@@ -72,7 +72,7 @@ SCHEMA_SECTIONS = {
     'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise'},   # starter: alt, wird nur noch angenommen
     'firewall': {'name', 'port', 'proto', 'scope'},
     'rights': {'id', 'label', 'mfa'},
-    'backup': {'paths', 'snapshot', 'settings'},
+    'backup': {'paths', 'snapshot', 'settings', 'exclude', 'optional'},
     'printers': {'name', 'label', 'ppd', 'backend', 'command', 'formats', 'paper', 'share'},
     'printer_list': {'prefix', 'default', 'file', 'label', 'command', 'paper', 'formats', 'share', 'max'},
     'connections': {'id', 'purpose', 'required'},
@@ -412,7 +412,30 @@ class _Checker:
         # Einstellungen des Moduls (Dateien oder Ordner): gehen in den zentralen, verschlüsselten Export der Einstellungen.
         settings = self.data_paths(self.string_list(t, 'settings', 'backup', LIMITS['paths']), mid, 'backup.settings') if 'settings' in t else []
         snapshot = self.rel_path(t['snapshot'], 'backup.snapshot') if 'snapshot' in t else None
-        return {'paths': paths, 'snapshot': snapshot, 'settings': settings}
+        # exclude: nie in die Sicherung (Großes, das sich neu erzeugen oder laden lässt). optional: Teile, die der Admin unter Sicherung → Umfang
+        # ein- oder ausschaltet (id, label, paths, default); ausgeschaltet zählen ihre Pfade zu den Ausnahmen.
+        exclude = self.data_paths(self.string_list(t, 'exclude', 'backup', LIMITS['paths']), mid, 'backup.exclude') if 'exclude' in t else []
+        optional, seen = [], set()
+        items = t.get('optional', [])
+        if not isinstance(items, list) or len(items) > 10 or not all(isinstance(o, dict) for o in items):
+            self.error('backup.optional', 'höchstens 10 Tabellen.')
+            items = []
+        for n, o in enumerate(items, 1):
+            where = f'backup.optional[{n}]'
+            if set(o) - {'id', 'label', 'paths', 'default'}:
+                self.error(where, 'unbekannte Angabe.')
+            oid = o.get('id')
+            if not isinstance(oid, str) or not re.fullmatch(r'[a-z][a-z0-9-]{1,30}', oid) or oid in seen:
+                self.error(f'{where}.id', 'fehlt, ist ungültig oder doppelt.')
+                continue
+            seen.add(oid)
+            if not isinstance(o.get('default', False), bool):
+                self.error(f'{where}.default', 'muss true oder false sein.')
+            opaths = self.data_paths(self.string_list(o, 'paths', where, LIMITS['paths']), mid, f'{where}.paths')
+            if not opaths:
+                self.error(f'{where}.paths', 'mindestens ein Pfad.')
+            optional.append({'id': oid, 'label': self.text(o, 'label', where, limit=120), 'paths': opaths, 'default': o.get('default', False) is True})
+        return {'paths': paths, 'snapshot': snapshot, 'settings': settings, 'exclude': exclude, 'optional': optional}
 
     def data_paths(self, raw: list, mid: str | None, where: str) -> list:
         out = []

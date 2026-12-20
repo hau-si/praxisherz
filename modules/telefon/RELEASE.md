@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.159
+
+- **Installierte Firmware im Reiter „Firmware“** (Wunsch des Nutzers 20.12.2026): Tabelle je Telefon mit Modell, installierter Version, bereitgestellter
+  Version und der neuesten bei Snom gefundenen; grün „aktuell“ bzw. gelb „älter“ gegenüber der höheren der beiden. Die Spalte „Firmware“ in der
+  Geräte-Liste entfällt dafür wieder. Test `tests/seiten.php`.
+- **Firmware zentral vom Server** (Wunsch des Nutzers 20.12.2026): Die Telefone holen die Firmware wieder vom Praxisherz-Server (auch die über einen Link
+  geladene Datei liegt dort). „Direkt bei Snom im Internet“ ist eine Auswahl im Reiter Firmware (`provisionierung.firmware_direkt`, Aktion
+  `firmware-quelle`).
+- **Sicherung: jetzt auch die Anliegen** (Frage des Nutzers 20.12.2026: bisher nur `anlage.json` und `ami.json`): Gesichert wird der ganze Datenordner –
+  Anliegen mit Schlüssel und Tonaufnahmen, Antworttexte, Ansagetexte, Wartemusik, Statistik. Ausgenommen (`exclude`): Firmware, Sprachmodelle,
+  erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs. Wählbar unter Sicherung → Umfang: die erzeugten
+  Sprachdateien der Ansagen (Vorgabe aus). Braucht Basis mit `exclude`/`optional` (siehe Basis-Notizen).
+
 ## 0.1.0-beta.158
 
 - **E-Mail-Archiv in Dokumente** (Dokumente beta.54): Antworten auf E-Mail-Anliegen sowie Erledigen, Wieder-Öffnen und Löschen werden an

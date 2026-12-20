@@ -649,7 +649,7 @@ final class EinstAnsicht extends Ansicht {
         $akt = (string)($_POST['aktion'] ?? '');
         $tab = is_string($_GET['t'] ?? null) ? (string)$_GET['t'] : '';
         if ($tab === '') $tab = ['tasten-speichern' => 'alle', 'telefone-alle' => 'alle', 'prov-speichern' => 'einrichtung', 'prov-schluessel-neu' => 'einrichtung', 'firmware-link' => 'firmware',
-            'firmware-pruefen' => 'firmware', 'firmware-loeschen' => 'firmware'][$akt] ?? ['tasten' => 'alle', 'einrichtung' => 'firmware'][self::$bereich] ?? '';
+            'firmware-pruefen' => 'firmware', 'firmware-loeschen' => 'firmware', 'firmware-quelle' => 'firmware'][$akt] ?? ['tasten' => 'alle', 'einrichtung' => 'firmware'][self::$bereich] ?? '';
         if ($akt === 'telefon-neu' && str_starts_with((string)($_POST['nummer'] ?? ''), 'modell:')) $tab = 'firmware';
         if (!$admin || !in_array($tab, ['alle', 'firmware', 'einrichtung'], true)) $tab = 'geraete';
         $tel = is_string($_GET['tel'] ?? null) ? (string)$_GET['tel'] : '';
@@ -763,14 +763,14 @@ final class EinstAnsicht extends Ansicht {
                     $modell = Anlage::modellVon($n, $provStand);
                     $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
                     $zeilenHtml .= '<tr><td><a href="' . $bu . '&amp;tel=' . $h($nr) . '"><strong>' . $h($nr) . '</strong> ' . $h($n['name']) . '</a></td>'
-                        . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . '</td><td>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">–</span>') . '</td>'
+                        . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . '</td>'
                         . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . ((int)($n['port'] ?? 5060) === 5062 ? ' <span class="muted tf-klein">VPN</span>' : '') . '</td>'
                         . '<td>' . ($n['warteschlange'] ? 'ja' : '<span class="muted">nein</span>') . '</td><td>' . (is_array($n['tasten'] ?? null) ? 'eigene' : '<span class="muted">wie alle</span>') . '</td>'
                         . '<td>' . (($n['mac'] ?? '') !== '' ? '' : self::tag('opt', 'ohne MAC')) . '</td>'
                         . '<td><a class="ib" href="' . $bu . '&amp;tel=' . $h($nr) . '" title="Öffnen" aria-label="Telefon ' . $h($nr) . ' öffnen">' . self::sym('bearbeiten') . '</a></td></tr>';
                 }
                 $inhalt = $cfg['nebenstellen']
-                    ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Firmware</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
+                    ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
                         . '<form method="post" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
                         . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
                         . '<button class="small secondary" type="submit">Alle Telefone neu einrichten</button> <span class="muted">Nötig nach Änderungen an Tasten, Klingelton, Port oder Firmware; sonst übernehmen die Telefone sie erst beim nächsten Abruf.</span></form>'
@@ -790,6 +790,28 @@ final class EinstAnsicht extends Ansicht {
             $modelle = array_values(array_unique(array_filter(array_map(fn($n) => Anlage::modellVon($n, $provStand), $cfg['nebenstellen']))));
             $inhalt = '<div class="card tf-firmware" data-tf-firmware="' . $h(tf_basis()) . '/firmware" data-csrf="' . $h($csrf) . '" data-teil="' . Anlage::FIRMWARE_TEIL . '" data-max="' . Anlage::FIRMWARE_MAX . '"><h3>Firmware der Telefone '
                 . self::hilfe('Die Datei laden Sie beim Hersteller für genau Ihr Modell herunter (Snom: Service → Firmware). Praxisherz legt sie auf dem Server ab; jedes Telefon mit diesem Modell bekommt ihre Adresse in seine Einstellungen und aktualisiert sich beim nächsten Start selbst. Das Modell tragen Sie je Telefon unter „Tasten und Kurzwahlen“ ein. Während der Aktualisierung das Telefon nicht vom Strom trennen.') . '</h3>';
+            // Installierte Firmware je Telefon, dort wo man aktualisiert (Wunsch des Nutzers 20.12.2026): grün = aktuell, gelb = älter als die
+            // bereitgestellte bzw. die neueste bei Snom gefundene Version.
+            $neuBekannt = (array)Anlage::firmwareNeu()['modelle'];
+            $zeilenFw = '';
+            foreach ($cfg['nebenstellen'] as $n) {
+                $nr = (string)$n['nummer'];
+                $m = Anlage::modellVon($n, $provStand);
+                $ist = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($provStand[(string)($n['mac'] ?? '')]['firmware'] ?? ''));
+                $da = (string)($fw[$m]['version'] ?? '');
+                if ($da === '' && isset($fw[$m]) && preg_match('/-([0-9]{1,3}(?:\.[0-9]{1,4}){2,4})-SIP/', (string)$fw[$m]['name'], $vm)) $da = $vm[1];
+                $bei = is_array($neuBekannt[$m] ?? null) ? (string)($neuBekannt[$m]['version'] ?? '') : '';
+                $soll = $da !== '' && ($bei === '' || version_compare($da, $bei, '>=')) ? $da : ($bei !== '' ? $bei : $da);
+                $zustand = $ist === '' ? '<span class="muted">unbekannt (Telefon nicht angemeldet)</span>'
+                    : $h($ist) . ' ' . ($soll === '' ? '' : (version_compare($ist, $soll, '>=') ? self::tag('ok', 'aktuell') : self::tag('warn', 'älter')));
+                $zeilenFw .= '<tr><td><a href="' . $bu . '&amp;tel=' . $h($nr) . '"><strong>' . $h($nr) . '</strong> ' . $h($n['name']) . '</a></td><td>' . ($m !== '' ? $h($m) : '<span class="muted">–</span>') . '</td><td>' . $zustand . '</td>'
+                    . '<td>' . ($da !== '' ? $h($da) : ($m !== '' && isset($fw[$m]) ? 'Datei ohne Versionsangabe' : '<span class="muted">keine</span>')) . '</td><td>' . ($bei !== '' ? $h($bei) : '<span class="muted">–</span>') . '</td></tr>';
+            }
+            if ($zeilenFw !== '') {
+                $inhalt = '<h3>Firmware der Telefone</h3><table class="tf-tabelle tf-fw-stand"><tr><th>Telefon</th><th>Modell</th><th>Installiert</th><th>Bereitgestellt</th><th>Neueste bei Snom</th></tr>' . $zeilenFw . '</table>' . $inhalt;
+            }
+            $inhalt .= self::formular($csrf, 'firmware-quelle', self::auswahl('firmware_direkt', 'Die Telefone holen die Firmware', ['' => 'vom Praxisherz-Server (zentral, auch ohne Internet am Telefon)', '1' => 'direkt bei Snom im Internet (nur für über einen Link geladene Firmware)'],
+                ($pv['firmware_direkt'] ?? false) ? '1' : ''), 'Speichern', 'tf-form tf-schmal');
             if ($fw) {
                 $inhalt .= '<table class="tf-tabelle"><tr><th>Modell</th><th>Datei</th><th>Größe</th><th>Hochgeladen</th><th>Telefone</th><th></th></tr>';
                 foreach ($fw as $m => $f) {

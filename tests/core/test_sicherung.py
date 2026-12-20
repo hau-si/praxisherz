@@ -298,6 +298,27 @@ class Schluesselblatt(Umgebung):
         self.assertIn('wiederhergestellt', self.s.restore_part('latest', 'beispiel', ['true'], ['true']))
         self.assertEqual((self.t / 'data/beispiel/daten.txt').read_text(), 'Modul-Daten')
 
+    def test_umfang_ausnahmen_und_waehlbare_teile(self):
+        """Sicherung → Umfang (Wunsch des Nutzers 20.12.2026): „exclude“ kommt nie mit, „optional“ nur, wenn eingeschaltet (Vorgabe des Moduls)."""
+        d = self.t / 'data/beispiel'
+        for n in ('daten', 'firmware', 'ton'):
+            (d / n).mkdir(parents=True)
+            (d / n / 'x.txt').write_text(n)
+        registry = {'modules': [{'module': {'id': 'beispiel'}, 'backup': {'paths': [str(d)], 'snapshot': None, 'exclude': [str(d / 'firmware')],
+                                                                        'optional': [{'id': 'ton', 'label': 'Ton', 'paths': [str(d / 'ton')], 'default': False}]}}]}
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        self.ready()
+        _, excludes, _ = self.s.prepare()
+        self.assertIn(str(d / 'firmware'), excludes)
+        self.assertIn(str(d / 'ton'), excludes)
+        self.assertIn('gespeichert', self.s.dispatch({'action': 'umfang', 'umfang': {'beispiel': {'ton': True}}}))
+        _, excludes, _ = self.s.prepare()
+        self.assertNotIn(str(d / 'ton'), excludes)
+        self.assertEqual(self.status()['umfang'], {'beispiel': {'ton': True}})
+        for schlecht in ({'fremd': {}}, {'beispiel': {'firmware': True}}, {'beispiel': {'ton': 'ja'}}):
+            with self.assertRaises(self.s.Fehler):
+                self.s.dispatch({'action': 'umfang', 'umfang': schlecht})
+
 
 class Wiederherstellen(Umgebung):
     def test_basis(self):

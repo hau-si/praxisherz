@@ -644,7 +644,8 @@ final class Anlage {
         $schluessel = (string)($cfg['provisionierung']['schluessel'] ?? '');
         if ($aktiv && !preg_match('/^[0-9a-f]{32}$/D', $schluessel)) $schluessel = bin2hex(random_bytes(16));
         $zeit = trim((string)($p['zeitserver'] ?? ($cfg['provisionierung']['zeitserver'] ?? '')));
-        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit];
+        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit,
+            'firmware_direkt' => isset($p['firmware_direkt_gesetzt']) ? !empty($p['firmware_direkt']) : (bool)($cfg['provisionierung']['firmware_direkt'] ?? false)];
         foreach (['normal', 'rot'] as $g) {
             $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
             $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';

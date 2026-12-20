@@ -880,7 +880,7 @@ class EinrichtungTelefone(unittest.TestCase):
             cfg['nebenstellen'][1]['mac'] = '000413-a1b2c4'
             c = a.check(cfg)
             self.assertEqual([x['mac'] for x in c['nebenstellen']], ['000413a1b2c3', '000413a1b2c4', ''])
-            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org'})
+            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False})
             for schlecht, text in (('00:04:13', 'MAC-Adresse ungültig'), ('zz0413a1b2c3', 'MAC-Adresse ungültig')):
                 cfg = beispiel()
                 cfg['nebenstellen'][0]['mac'] = schlecht
@@ -955,6 +955,9 @@ class EinrichtungTelefone(unittest.TestCase):
             # Über einen Link von snom.com geladen: das Telefon holt sie direkt dort per https
             url = 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin'
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))   # Vorgabe: zentral vom Server
+            cfg['provisionierung']['firmware_direkt'] = True
             a.provisionierung_schreiben(a.check(cfg))
             self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
             # wie 3CX: eigene Firmware-Datei je Modell, auf die firmware_status zeigt

@@ -111,9 +111,15 @@ check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>F
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'webmenue' => 'http://192.0.2.7:8080/']);
 check(str_contains($o, 'name="webmenue" value="192.0.2.7:8080"'), 'Adresse fürs Webmenü gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
-check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && str_contains($o, '<th>Firmware</th>') && str_contains($o, '<td>10.1.184.14</td>') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
+check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && !str_contains($o, '10.1.184.14') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin');
 check(str_contains($o, 'Jetzt installieren') && str_contains($o, 'value="modell:D735"'), 'Firmware-Reiter zählt Telefone mit erkanntem Modell');
+check(str_contains($o, 'tf-fw-stand') && str_contains($o, '10.1.184.14') && !str_contains($o, 'aktuell</span>') && !str_contains($o, 'älter</span>'), 'installierte Firmware im Firmware-Reiter; ohne bekannte Version keine Farbe');
+file_put_contents("$dir/daten/firmware/D735.json", json_encode(['sha256' => '', 'name' => 'snomD735-10.1.215.13-SIP-r.bin', 'version' => '10.1.215.13']));
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin'), '10.1.184.14 <span class="tag warn">älter</span>'), 'gelb: älter als die bereitgestellte');
+file_put_contents("$dir/daten/firmware/D735.json", json_encode(['sha256' => '', 'name' => 'snomD735-10.1.184.14-SIP-r.bin']));
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin'), '10.1.184.14 <span class="tag ok">aktuell</span>'), 'grün: aktuell (Version aus dem Dateinamen)');
+unlink("$dir/daten/firmware/D735.json");
 // Firmware über Link (nur snom.com) und Hinweis auf neue Firmware
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-link', 'praxisherz-csrf' => $csrf, 'url' => 'https://example.org/snomD735-10.1.1.1-SIP-r.bin']);
 check(str_contains($o, 'https-Link von snom.com') && !is_file($dir . '/daten/kienzlefon/auftrag.json'), 'Firmware-Link nur von snom.com');

@@ -341,7 +341,7 @@ def check(cfg: dict) -> dict:
     if pv.get('aktiv') is True and not schluessel:
         raise Fehler('Einrichtung der Telefone: Schlüssel fehlt.')
     zeitserver = _pattern(pv.get('zeitserver'), HOST, 'Zeitserver der Telefone', ZEITSERVER_VORGABE) or ZEITSERVER_VORGABE
-    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver}
+    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver, 'firmware_direkt': pv.get('firmware_direkt') is True}
 
     kz = cfg.get('kienzlefon') or {}
     tts = str(kz.get('tts') or 'piper')
@@ -1551,7 +1551,7 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
-def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None) -> str:
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
@@ -1598,7 +1598,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
             quelle = str(json.loads((firmware_ordner() / f'{modell}.json').read_text(encoding='utf-8')).get('url') or '')
         except (OSError, ValueError, AttributeError):
             quelle = ''
-        adresse = quelle if re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin'
+        # Vorgabe: zentral vom Praxisherz-Server (Wunsch des Nutzers 20.12.2026); „direkt bei Snom“ nur auf Wunsch und nur für geladene Links
+        adresse = quelle if firmware_direkt and re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin'
         firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
         # Wie 3CX: zusätzlich eine eigene Firmware-Datei je Modell, auf die firmware_status zeigt – manche Snom-Firmware beachtet den Block
         # in der Einstellungsdatei nicht (Hinweis des Nutzers 20.12.2026: Telefon richtet sich neu ein, aktualisiert aber nicht).
@@ -1633,7 +1634,8 @@ def provisionierung_schreiben(c: dict) -> list[str]:
             if x['mac']:
                 if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
                     x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
-                text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'])
+                text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'],
+                                  pv['firmware_direkt'])
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
                 if x['modell'] and firmware_datei(text):
                     wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = firmware_datei(text)

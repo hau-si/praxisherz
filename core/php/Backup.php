@@ -31,7 +31,7 @@ final class Backup {
             'letzte_probe' => is_array($s['letzte_probe'] ?? null) ? $s['letzte_probe'] : null, 'letztes_aufraeumen' => is_array($s['letztes_aufraeumen'] ?? null) ? $s['letztes_aufraeumen'] : null,
             'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null, 'laeuft' => (string)($s['laeuft'] ?? ''),
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
-            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null),
+            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null), 'umfang' => $this->umfang($s['umfang'] ?? null),
             'platz' => self::platz($s['platz'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
             'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
@@ -52,6 +52,21 @@ final class Backup {
             return ['belegt' => max(0, $z['belegt']), 'voll' => is_int($z['voll'] ?? null) ? max(0, $z['voll']) : 0, 'anzahl' => is_int($z['anzahl'] ?? null) ? max(0, $z['anzahl']) : 0];
         };
         return ['teile' => $teile, 'zeit' => (int)($p['zeit'] ?? 0), 'ziel' => $ziel($p['ziel'] ?? null), 'online' => $ziel($p['online'] ?? null)];
+    }
+
+    /** Wählbare Teile der Sicherung je Modul (module.toml [[backup.optional]]) mit dem Stand: [modul => ['name', 'teile' => [id => ['label', 'an']]]]. */
+    private function umfang(mixed $wahl): array {
+        $out = [];
+        foreach ($this->modules->all() as $id => $m) {
+            if (empty($m['backup'])) continue;
+            $teile = [];
+            foreach ((array)($m['backup']['optional'] ?? []) as $o) {
+                $w = is_array($wahl) && is_array($wahl[$id] ?? null) ? ($wahl[$id][$o['id']] ?? null) : null;
+                $teile[(string)$o['id']] = ['label' => (string)$o['label'], 'an' => is_bool($w) ? $w : (bool)($o['default'] ?? false)];
+            }
+            $out[$id] = ['name' => $this->modules->name($id), 'teile' => $teile];
+        }
+        return $out;
     }
 
     private static function aufbewahren(mixed $a): array {
@@ -158,7 +173,7 @@ final class Backup {
     }
 
     public function action(string $action, array $extra = []): void {
-        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
+        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'umfang', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
             throw new Problem('Unbekannte Aktion.', 422);
         }
         if ($action === 'wiederherstellen') {
