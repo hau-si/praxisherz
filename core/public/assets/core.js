@@ -2169,3 +2169,154 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   }
   form.addEventListener('input', zeichnen);
 })();
+
+// Einheitliche Bedienung über die Tastatur (Wunsch des Nutzers 20.12.2026: wie die Tastenkürzel von T2med) – für die Basis und alle Module im Rahmen.
+// T2med:  Strg+F Suchfeld · Strg+Leertaste Vorgangssuche · Strg+S Speichern · Strg+D Direktdruck · Strg+N Neu · Strg+1…0 Funktionsknöpfe ·
+//         Strg+Bild↑/↓ voriger/nächster Patient · zweimal Strg = Übersicht der Kürzel · F1 Hilfe.
+// Hier gleich, wo der Browser die Taste freigibt; Strg+N, Strg+Ziffer und Strg+Bild gehören dem Browser (neues Fenster, Reiter) – dort gilt Alt:
+//   Strg+F  Suche der Seite          Strg+Leertaste  Menü durchsuchen (wie Strg+K)      Strg+S  Speichern (Hauptknopf des Formulars)
+//   Strg+D  Drucken (Drucker-Knopf)   Alt+N  Neu („+“)      Alt+1…0  Knopf der Knopfleiste oben (Ziffern erscheinen, solange Alt gedrückt ist)
+//   Alt+Bild↓/↑  nächster/voriger Eintrag der Liste links      zweimal Strg, F1 oder ?  Übersicht      Esc  Feld verlassen, schließen
+// Zusätzlich ohne Strg (abschaltbar je Browser, localStorage ph-tasten = aus): /  Suche, J / K  Liste, N  Neu – nie während einer Eingabe.
+// Seiten mit Scanner-Eingabe ([data-scan-warte]) haben keine Einzeltasten. Module mit eigenen Tasten gehen vor (Abhörer am Fenster, defaultPrevented).
+(function () {
+  if (!document.body) return;
+  var AUS = 'ph-tasten', hilfe = null, strgZeit = 0, strgAllein = false, scanner = !!document.querySelector('[data-scan-warte]');
+  var an = function () { try { return !scanner && localStorage.getItem(AUS) !== 'aus'; } catch (e) { return !scanner; } };
+  var sichtbar = function (e) { return !!e && !e.hidden && !e.disabled && e.getClientRects().length > 0; };
+  var alle = function (auswahl, wurzel) { return Array.prototype.filter.call((wurzel || document).querySelectorAll(auswahl), sichtbar); };
+  var erstes = function (auswahl, wurzel) { return alle(auswahl, wurzel)[0] || null; };
+  var tippt = function (t) { return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
+  var TASTEN = [['Strg + F', 'Suche der Seite'], ['Strg + Leertaste', 'Menü durchsuchen (auch Strg + K)'], ['Strg + S', 'Speichern'], ['Strg + D', 'Drucken'],
+    ['Alt + N', 'Neu anlegen („+“)'], ['Alt + 1 … 0', 'Knopf der Leiste oben rechts (1 = Start)'], ['Alt + Bild↓  Bild↑', 'Nächster / voriger Eintrag der Liste'],
+    ['Esc', 'Feld verlassen, Rückfrage oder Fenster schließen'], ['Strg  Strg', 'Diese Übersicht (auch F1 oder ?)']];
+  var EINZELN = [['/', 'Suche der Seite'], ['J  K', 'Nächster / voriger Eintrag der Liste'], ['N', 'Neu anlegen']];
+  function suche() {
+    var f = erstes('input[type="search"], input[placeholder*="suchen"], input[placeholder*="Suchen"]', document.querySelector('main') || document.body);
+    if (!f) return false;
+    f.focus(); if (f.select) f.select();
+    return true;
+  }
+  function menueSuche() { var f = document.getElementById('menu-suche'); if (!sichtbar(f)) return false; f.focus(); f.select(); return true; }
+  function weiter(schritt) {
+    var z = alle('.vg-liste .vg-zeile, [data-tasten-liste] > *'); if (!z.length) return false;
+    var i = -1;
+    z.forEach(function (e, n) { if (i < 0 && (e === document.activeElement || e.contains(document.activeElement))) i = n; });
+    if (i < 0) z.forEach(function (e, n) { if (i < 0 && e.classList.contains('aktiv')) i = n; });
+    var ziel = z[i < 0 ? 0 : Math.max(0, Math.min(z.length - 1, i + schritt))];
+    if (!ziel || (i >= 0 && ziel === z[i])) return true;
+    if (ziel.tagName === 'A' && ziel.href) { location.assign(ziel.href); return true; }
+    var kopf = ziel.querySelector('button.vg-zeile-kopf') || erstes('a[href], button, [tabindex="0"]', ziel) || ziel;
+    if (kopf === ziel && !ziel.hasAttribute('tabindex')) ziel.setAttribute('tabindex', '-1');
+    kopf.focus();
+    if (kopf.classList.contains('vg-zeile-kopf')) kopf.click();
+    if (ziel.scrollIntoView) ziel.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  function klick(auswahl, wurzel) { var k = erstes(auswahl, wurzel); if (!k) return false; k.focus(); k.click(); return true; }
+  function neu() { return klick('.vg-kopf .ib.haupt, .vg-kopf-knoepfe .ib.haupt, .kartenkopf .ib.haupt, .seitenkopf .ib.haupt, a.ib.haupt[data-neu], [data-tasten-neu]'); }
+  function drucken() { return klick('[data-tasten-druck], button.dw-p'); }
+  function speichern(t) {
+    // Nur Knöpfe, auf denen „Speichern“ steht (oder data-tasten-speichern): zuerst im Formular, in dem gerade getippt wird, sonst der erste der Seite.
+    // So schickt Strg+S nie etwas ab, das mehr tut als speichern (ans Pad schicken, senden, löschen).
+    var passt = function (k) { return k.hasAttribute('data-tasten-speichern') || /speichern/i.test(k.textContent || ''); };
+    var form = t && t.closest ? t.closest('form') : null, main = document.querySelector('main') || document.body;
+    var k = (form ? alle('button', form).filter(passt)[0] : null) || alle('button', main).filter(passt)[0];
+    if (!k || k.hasAttribute('data-loeschen') || k.hasAttribute('data-frage')) return false;
+    k.focus(); k.click();
+    return true;
+  }
+  function knoepfe() { return alle('.seitenkopf .start-tools a[href], .seitenkopf .start-tools button').slice(0, 10); }
+  function zahlen(zeigen) {
+    Array.prototype.forEach.call(document.querySelectorAll('.tasten-zahl'), function (e) { e.remove(); });
+    if (!zeigen) return;
+    knoepfe().forEach(function (k, i) { var z = document.createElement('kbd'); z.className = 'tasten-zahl'; z.textContent = String((i + 1) % 10); k.appendChild(z); });
+  }
+  function hilfeZu() { if (hilfe) { hilfe.remove(); hilfe = null; } }
+  function hilfeAuf() {
+    hilfeZu();
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+    var zeilen = function (liste, daten) {
+      daten.forEach(function (t) {
+        var dt = el('dt');
+        t[0].split(/ \+ |  | … /).forEach(function (x, i) { if (i) dt.appendChild(document.createTextNode(' ')); dt.appendChild(el('kbd', '', x)); });
+        liste.appendChild(dt); liste.appendChild(el('dd', '', t[1]));
+      });
+    };
+    hilfe = el('div', 'tasten-hilfe'); hilfe.setAttribute('role', 'dialog'); hilfe.setAttribute('aria-modal', 'true'); hilfe.setAttribute('aria-label', 'Bedienung über die Tastatur');
+    var karte = el('section', 'card tasten-karte'), kopf = el('div', 'tasten-kopf'), zu = el('button', 'ib'); zu.type = 'button'; zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen');
+    zu.appendChild(window.Praxisherz && window.Praxisherz.symbol ? window.Praxisherz.symbol('schliessen') : document.createTextNode('×'));
+    kopf.appendChild(el('h2', '', 'Bedienung über die Tastatur')); kopf.appendChild(zu); karte.appendChild(kopf);
+    karte.appendChild(el('p', 'muted', 'Wie in T2med. Wo dort Strg + N, Strg + Ziffer oder Strg + Bild steht, gilt hier Alt – diese Tasten behält der Browser für sich.'));
+    var liste = el('dl', 'tasten-liste'); zeilen(liste, TASTEN); karte.appendChild(liste);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tasten-hinweis]'), function (e) { karte.appendChild(el('p', 'muted', e.getAttribute('data-tasten-hinweis'))); });
+    if (document.querySelector('.dk-raster')) karte.appendChild(el('p', 'muted', 'In Dokumente zusätzlich: E = erledigt, L = Lesemodus, im Lesemodus ← → blättern und Enter = gesehen.'));
+    if (!scanner) {
+      var schalter = el('label', 'check'), haken = el('input'); haken.type = 'checkbox'; haken.checked = an();
+      schalter.appendChild(haken); schalter.appendChild(document.createTextNode(' Zusätzlich einzelne Tasten benutzen, solange ich nicht tippe:'));
+      haken.addEventListener('change', function () { try { if (haken.checked) localStorage.removeItem(AUS); else localStorage.setItem(AUS, 'aus'); } catch (e) { /* ohne Speicher */ } });
+      karte.appendChild(schalter);
+      var klein = el('dl', 'tasten-liste'); zeilen(klein, EINZELN); karte.appendChild(klein);
+    }
+    hilfe.appendChild(karte); document.body.appendChild(hilfe);
+    zu.addEventListener('click', hilfeZu);
+    hilfe.addEventListener('click', function (e) { if (e.target === hilfe) hilfeZu(); });
+    zu.focus();
+  }
+  window.Praxisherz = window.Praxisherz || {};
+  window.Praxisherz.tastenHilfe = hilfeAuf;
+  window.addEventListener('keydown', function (e) {
+    var t = e.target, taste = e.key, klein = String(taste || '').toLowerCase();
+    if (taste !== 'Control') strgAllein = false;
+    if (taste === 'Alt' && !e.repeat) { zahlen(true); return; }
+    if (taste === 'Control') { if (!e.repeat) strgAllein = true; return; }
+    if (e.defaultPrevented || e.metaKey) return;
+    var frage = !!document.querySelector('.loeschen-frage, dialog[open]');
+    if (e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (hilfe || frage) return;
+      if (klein === 'f') { if (suche()) e.preventDefault(); return; }
+      if (taste === ' ') { if (menueSuche()) e.preventDefault(); return; }
+      if (klein === 's') { if (speichern(t)) e.preventDefault(); return; }
+      if (klein === 'd') { if (drucken()) e.preventDefault(); return; }
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+      if (hilfe || frage) return;
+      var ziffer = /^Digit([0-9])$/.exec(e.code || '');
+      if (ziffer) { var k = knoepfe()[(parseInt(ziffer[1], 10) + 9) % 10]; if (k) { e.preventDefault(); zahlen(false); k.focus(); k.click(); } return; }
+      if (e.code === 'KeyN') { if (neu()) e.preventDefault(); return; }
+      if (taste === 'PageDown' || taste === 'PageUp') { if (!document.querySelector('.dk-raster') && weiter(taste === 'PageDown' ? 1 : -1)) e.preventDefault(); return; }
+      return;
+    }
+    if (e.ctrlKey || e.altKey) return;
+    if (taste === 'Escape') {
+      if (hilfe) { e.preventDefault(); hilfeZu(); return; }
+      if (tippt(t) && !t.closest('.loeschen-frage, dialog, .menu-suche')) t.blur();
+      return;
+    }
+    if (taste === 'F1') { e.preventDefault(); if (hilfe) hilfeZu(); else hilfeAuf(); return; }
+    if (tippt(t) || frage) return;
+    if (taste === '?') { e.preventDefault(); if (hilfe) hilfeZu(); else hilfeAuf(); return; }
+    if (hilfe || !an() || e.shiftKey) return;
+    if (klein === '/') { if (suche()) e.preventDefault(); return; }
+    if ((klein === 'j' || klein === 'k') && !document.querySelector('.dk-raster')) { if (weiter(klein === 'j' ? 1 : -1)) e.preventDefault(); return; }
+    if (klein === 'n') { if (neu()) e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'Alt') { zahlen(false); return; }
+    if (e.key !== 'Control') return;
+    // Zweimal kurz hintereinander nur Strg (wie in T2med): Übersicht der Kürzel.
+    if (!strgAllein) { strgZeit = 0; return; }
+    var jetzt = Date.now();
+    if (strgZeit && jetzt - strgZeit < 450) { strgZeit = 0; if (hilfe) hilfeZu(); else hilfeAuf(); } else strgZeit = jetzt;
+  });
+  window.addEventListener('blur', function () { zahlen(false); strgZeit = 0; });
+  // Einstieg ohne Vorwissen: kleiner Knopf „Tastatur“ unten in der Seitenleiste.
+  var fuss = document.querySelector('.side-foot');
+  if (fuss) {
+    var k = document.createElement('button');
+    k.type = 'button'; k.className = 'link tasten-knopf'; k.textContent = 'Tastatur (F1)'; k.title = 'Bedienung über die Tastatur zeigen';
+    k.addEventListener('click', hilfeAuf);
+    fuss.appendChild(k);
+  }
+})();

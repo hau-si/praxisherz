@@ -1,12 +1,34 @@
 [
   {
-    "version": "0.22.0-beta.408",
+    "version": "0.22.0-beta.410",
     "punkte": [
       {
         "titel": "Telefon: Rückrufnummer ohne eigenes Feld",
         "text": "Im Anliegen steht die Rückrufnummer nur noch am Knopf „Zurückrufen“. Fehlt die Nummer beim zugeordneten Patienten, können Sie sie mit einem Klick an der Patientenkarte bei ihm speichern.",
         "link": "/telefon/",
         "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.409",
+    "punkte": [
+      {
+        "titel": "E-Mails von Patienten als Anliegen",
+        "text": "E-Mails an die Praxis können jetzt im Telefon bei den Anliegen stehen – neben Anrufen und Online-Anfragen. Sie antworten dort per E-Mail mit Ihrer Signatur, Spam liegt in einem eigenen Reiter, und Anhänge gehen mit einem Klick in den Posteingang von Dokumente. Einschalten: Dokumente → Einstellungen → E-Mail und KIM, am Postfach den Haken „als Anliegen“ setzen.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.408",
+    "punkte": [
+      {
+        "titel": "Bedienung über die Tastatur",
+        "text": "Überall gelten dieselben Tasten, angelehnt an T2med: Strg + F springt in die Suche, Strg + S speichert, Strg + D druckt. Alt + N legt Neues an, Alt und eine Ziffer öffnet den Knopf oben rechts (die Ziffern erscheinen, solange Sie Alt halten). Zweimal Strg oder F1 zeigt die Übersicht.",
+        "link": "",
+        "modul": ""
       }
     ]
   },

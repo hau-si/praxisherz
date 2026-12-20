@@ -49,7 +49,7 @@ final class Post {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
             'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
             'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [],
-            'smtp_port' => 0, 'smtp_fachdienst' => ''];
+            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false];
     }
 
     public static function eins(string $id): ?array {
@@ -134,7 +134,8 @@ final class Post {
             $nutzer = self::zeile($f['nutzer'] ?? '', 120);
             if ($nutzer === '') throw new \InvalidArgumentException('Benutzername fehlt (meist die vollständige E-Mail-Adresse).');
             $ordner = self::zeile($f['ordner'] ?? '', 80) ?: 'INBOX';
-            $neu = ['ordner' => $ordner];
+            // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang)
+            $neu = ['ordner' => $ordner, 'anliegen' => !empty($f['anliegen'])];
         }
         $pw = is_string($f['passwort'] ?? null) ? $f['passwort'] : '';
         if (strlen($pw) > 300 || preg_match('/[\x00-\x1f\x7f]/', $pw)) throw new \InvalidArgumentException('Passwort ungültig.');
@@ -278,12 +279,23 @@ final class Post {
                 $kennt[] = $z['kennung'];
                 if ($p['loeschen'] && $z['stand'] === 'ok') $weg[] = $z['kennung'];
             }
-            $a = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF], self::ZEIT);
+            // Postfach für Anliegen: mit Text und Bewertung abrufen und an das Telefon geben (nur, solange das Telefon seinen Schlüssel bereitstellt)
+            $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
+            $a = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen], self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
                 if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
                 $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+                if ($anliegen && in_array($stand, ['ok', 'teil', 'leer'], true) && (trim((string)($n['text'] ?? '')) !== '' || !empty($n['dateien']))) {
+                    $zeit = (int)($n['zeit'] ?? 0);
+                    if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
+                    // Nicht übergeben (Telefon gerade nicht erreichbar): nicht merken, die Nachricht kommt beim nächsten Abruf wieder
+                    if (!Anliegen::uebergeben($n, $ziel, $zeit)) continue;
+                    $neu++;
+                    self::merken($p['id'], $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
+                    continue;
+                }
                 if ($stand === 'ok' || $stand === 'teil') {
                     $fehlt = 0;
                     $zeit = (int)($n['zeit'] ?? 0);

@@ -13,7 +13,7 @@ Anlage::$data = "$ziel/telefon";
 // Nachrichten-Ausgang nachgestellt: damit zeigt das Anliegen die SMS-Karte (verschickt wird in der Vorschau nichts)
 if (!is_dir("$ziel/verbindungen")) mkdir("$ziel/verbindungen", 0755, true);
 if (!is_dir("$ziel/telefon-ausgang")) mkdir("$ziel/telefon-ausgang", 0755, true);
-if (!is_file("$ziel/verbindungen/telefon.json")) file_put_contents("$ziel/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$ziel/telefon-ausgang", 'sms' => true, 'mail' => false]]));
+if (!is_file("$ziel/verbindungen/telefon.json")) file_put_contents("$ziel/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$ziel/telefon-ausgang", 'sms' => true, 'mail' => true]]));
 $tk = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
 if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::laden();
@@ -63,17 +63,23 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         // Online-Anfrage über die Homepage mit zwei Anliegen (Aufbau wie Anfragen::pruefen im Modul Homepage; gleiche Angaben wie im Bild homepage-anfrage)
         ['mehrere_anliegen', '0170 7654321', ['quelle' => 'homepage', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '14.02.1968', 'anliegen_liste' => [
             ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3\nAtorvastatin – 20 mg N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte'],
-            ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500']];
+            ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500', 'web-0a1b2c3d'],
+        // E-Mail einer Patientin als Anliegen (Aufbau wie Anliegen::uebergeben im Modul Dokumente; alles erfunden)
+        ['email', '', ['quelle' => 'email', 'email' => 'erika.musterfrau@example.org', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'betreff' => 'Befund vom Augenarzt und Frage zum Termin',
+            'anliegen' => "Guten Tag,\n\nim Anhang schicke ich Ihnen den Befund vom Augenarzt. Können Sie mir bitte sagen, ob ich zum nächsten Termin nüchtern kommen muss?\n\nVielen Dank und freundliche Grüße\nErika Musterfrau",
+            'anhaenge' => [['nr' => 1, 'name' => 'Befund-Augenarzt.pdf', 'groesse' => 184320, 'seiten' => 2]], 'gesperrt' => [], 'echt' => 'ja', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []],
+            'mail_kennung' => $heute . '_104000_mail-0a1b2c3d4e5f'], '104000', 'mail-0a1b2c3d4e5f']];
     $py = 'import sys, json; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
         . ' from kienzlefon.crypto import TelepraxisEncryptor;'
         . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
         . ' [e.write_payload(p, p["_kienzlefon"]["vorgang_id"]) for p in json.loads(sys.argv[4])]';
     $nutz = [];
-    foreach ($v as $i => [$typ, $tel, $daten, $uhr]) {
-        $id = $heute . '_' . $uhr . '_00000' . ($i + 1);
+    foreach ($v as $i => $zeile) {
+        [$typ, $tel, $daten, $uhr] = $zeile;
+        $id = $heute . '_' . $uhr . '_' . ($zeile[4] ?? '00000' . ($i + 1));
         $audio = $daten['_audio'] ?? [];
         unset($daten['_audio']);
-        $nutz[] = ['typ' => $typ, 'telefon' => $tel] + (($daten['quelle'] ?? '') === 'homepage' ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
+        $nutz[] = ['typ' => $typ] + ($tel !== '' ? ['telefon' => $tel] : []) + (in_array($daten['quelle'] ?? '', ['homepage', 'email'], true) ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
             + ($audio ? ['audio' => $audio, 'ivr_kategorie' => 'rezept_ueberweisung'] : [])];
         foreach ($audio as $j => $a) {
             // Erfundener Ton mit wechselnder Lautstärke (Sinus), damit die Kurve etwas zeigt

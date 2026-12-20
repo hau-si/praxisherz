@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -23,6 +23,30 @@ final class Vorgaenge {
 
     /** Austauschordner mit dem Modul Homepage (Online-Anfragen von der WordPress-Homepage). */
     public static string $austauschHomepage = '/var/spool/praxisherz/austausch/homepage_telefon';
+    /** Austauschordner mit dem Modul Dokumente: E-Mails von Patienten als Anliegen (anfragen/), Wunsch „Anhang in den Posteingang“ (uebernehmen/). */
+    public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
+
+    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | anruf. */
+    public static function herkunft(string $id): string {
+        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : 'anruf');
+    }
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen'];
+
+    /**
+     * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
+     * (spam true = von Hand als Spam markiert, false = „kein Spam“). Spam liegt im eigenen Bereich und nie unter „Neu“.
+     */
+    public static function istSpam(string $id, array $stand): bool {
+        return ($stand['spam'] ?? null) === true || (($stand['spam'] ?? null) !== false && (bool)preg_match('/_mails-[0-9a-f]{12}$/D', $id));
+    }
+
+    public static function spamSetzen(string $id, bool $spam): void {
+        self::gesperrt(static function () use ($id, $spam): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
+            if (self::herkunft($id) !== 'email') throw new \InvalidArgumentException('Nur E-Mails lassen sich als Spam einordnen.');
+            self::standSchreiben($id, 'offen', ['spam' => $spam] + self::stand($id, 'offen'));
+        });
+    }
 
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
     public static function typText(array $v): string {
@@ -40,14 +64,19 @@ final class Vorgaenge {
      * diese Funktion dort bereit. Liefert die Zahl der übernommenen Anfragen.
      */
     public static function einsammeln(): int {
-        $ax = self::$austauschHomepage;
-        if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne Modul Homepage fehlt der Ordner (und steht dann nicht in open_basedir)
+        $n = 0;
+        foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
+        return $n;
+    }
+
+    private static function einsammelnAus(string $ax): int {
+        if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne das andere Modul fehlt der Ordner (und steht dann nicht in open_basedir)
         $pub = @file_get_contents(self::oeffentlich());
         if (is_string($pub) && str_contains($pub, 'BEGIN PUBLIC KEY') && @file_get_contents($ax . '/telefon-schluessel.pem') !== $pub) {
             try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, 0660); } catch (\Throwable) { return 0; }
         }
         $n = 0;
-        foreach (glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
+        foreach (@glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f) || filesize($f) > self::MAX_DATEI) { @unlink($f); continue; }
             if (self::ort($id) === null) {
@@ -86,7 +115,7 @@ final class Vorgaenge {
      */
     private static function gesperrt(callable $tun): mixed { return Anlage::gesperrt('vorgaenge', $tun); }
 
-    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'spaeter' => 'Später', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
+    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'spaeter' => 'Später', 'spam' => 'Spam', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
     /** Bereiche, die aus dem Bearbeitungsstand offener Anliegen kommen. */
     private const STATUS = ['neu', 'bearbeitung', 'ruecksprache'];
     private const ORTE = ['offen' => '', 'erledigt' => '/erledigt', 'papierkorb' => '/papierkorb'];
@@ -122,7 +151,9 @@ final class Vorgaenge {
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
             'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
             'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
-            'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null];
+            'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
+            // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
+            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null];
     }
 
     /** Wiedervorlage im Stand setzen oder (null) entfernen; liefert die vorige. Nur offene Anliegen. */
@@ -282,6 +313,9 @@ final class Vorgaenge {
             $stand = self::stand($id, $ort);
             // Wiedervorlage: bis zum Tag nur unter „Später“, danach wieder im Reiter ihres Bearbeitungsstands
             $spaeter = $ort === 'offen' && Wiedervorlage::spaeter($stand);
+            // Spam: nur im eigenen Bereich, sonst nirgends unter den offenen
+            if ($ort === 'offen' && self::istSpam($id, $stand) !== ($bereich === 'spam')) continue;
+            if ($bereich === 'spam') { $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f); continue; }
             if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || $stand['status'] !== $bereich))) continue;
             $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f);
         }
@@ -361,10 +395,11 @@ final class Vorgaenge {
     /** Anzahl je Bereich (ohne Schlüssel, nur aus dem Bearbeitungsstand). */
     public static function anzahl(): array {
         self::einsammeln();
-        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'spaeter' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
+        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'spaeter' => 0, 'spam' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
-            $st = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
-            $n[Wiedervorlage::spaeter($st) ? 'spaeter' : $st['status']]++;
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            $st = self::stand($id, 'offen');
+            $n[self::istSpam($id, $st) ? 'spam' : (Wiedervorlage::spaeter($st) ? 'spaeter' : $st['status'])]++;
         }
         return $n;
     }
@@ -589,7 +624,7 @@ final class Vorgaenge {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext', 'kisms'], true) ? ['art' => $art] : [])
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext', 'kisms', 'mail'], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
             self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
         });
@@ -670,5 +705,87 @@ final class Vorgaenge {
             $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
             self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
         });
+    }
+
+    // ---- E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Antwort per E-Mail, Anhänge in den Posteingang von Dokumente --------------
+    public const MAIL_MAX = 6000;
+    public const SIGNATUR_MAX = 600;
+
+    /** Signatur unter jeder E-Mail-Antwort (Einstellungen → Antworttexte); leer = „Mit freundlichen Grüßen“ und der Praxisname. */
+    public static function signatur(string $praxis = ''): string {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
+        $t = is_array($d) && is_string($d['text'] ?? null) ? trim($d['text']) : '';
+        return $t !== '' ? $t : "Mit freundlichen Grüßen\n" . ($praxis !== '' ? $praxis : 'Ihr Praxisteam');
+    }
+
+    public static function signaturEigen(): string {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
+        return is_array($d) && is_string($d['text'] ?? null) ? $d['text'] : '';
+    }
+
+    public static function signaturSpeichern(string $text): void {
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+        if (mb_strlen($text) > self::SIGNATUR_MAX) throw new \InvalidArgumentException('Die Signatur ist länger als ' . self::SIGNATUR_MAX . ' Zeichen.');
+        self::schreiben(Anlage::$data . '/mail-signatur.json', (string)json_encode(['text' => $text], JSON_UNESCAPED_UNICODE), 0600);
+    }
+
+    /** Vorschlag für die Antwort auf eine E-Mail (ohne Gesundheitsangaben; vor dem Senden änderbar). */
+    public static function mailVorlage(array $v): string {
+        $d = (array)($v['daten'] ?? []);
+        $name = trim((string)($d['vorname'] ?? '') . ' ' . (string)($d['nachname'] ?? ''));
+        return 'Guten Tag' . ($name !== '' ? ' ' . $name : '') . ",\n\nvielen Dank für Ihre Nachricht. ";
+    }
+
+    /**
+     * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die Absenderadresse (E-Mail-Verbindung der Basis), mit der Signatur darunter.
+     * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine andere Adresse als die des Anliegens.
+     */
+    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = ''): void {
+        $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
+        $d = (array)$v['daten'];
+        $an = is_string($d['email'] ?? null) && filter_var($d['email'], FILTER_VALIDATE_EMAIL) ? (string)$d['email'] : '';
+        if (($d['quelle'] ?? '') !== 'email' || $an === '') throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine E-Mail-Adresse.');
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+        if ($text === '' || mb_strlen($text) > self::MAIL_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::MAIL_MAX . ' Zeichen.');
+        $betreff = trim((string)($d['betreff'] ?? ''));
+        $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
+        $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis));
+        self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $m = $s['mail'] ?? [];
+            $m['antworten'] = array_slice([...(array)($m['antworten'] ?? []), ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]], -10);
+            self::standSchreiben($id, $ort, ['mail' => $m] + $s);
+        });
+    }
+
+    /**
+     * Anhänge einer E-Mail in den Posteingang von Dokumente geben (ein Klick): mit dem Patienten, der diesem Anliegen zugeordnet ist
+     * ($patient aus gewaehlt() bzw. dem eindeutigen Treffer; null = ohne Patient). Dokumente holt den Wunsch in der nächsten Minute ab.
+     */
+    public static function anhaengeUebernehmen(\PraxisherzModul $k, string $id, ?array $patient): int {
+        $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
+        $d = (array)$v['daten'];
+        $kennung = (string)($d['mail_kennung'] ?? '');
+        $anhaenge = array_values(array_filter((array)($d['anhaenge'] ?? []), 'is_array'));
+        if (!$anhaenge || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $kennung)) throw new \InvalidArgumentException('Diese Nachricht hat keine Anhänge.');
+        if (!empty($v['stand']['mail']['uebernommen'])) throw new \InvalidArgumentException('Die Anhänge sind schon im Posteingang.');
+        $ordner = self::$austauschDokumente . '/uebernehmen';
+        if (!@is_dir(self::$austauschDokumente)) throw new \InvalidArgumentException('Das Modul Dokumente ist nicht eingerichtet.');
+        if (!@is_dir($ordner)) { @mkdir($ordner, 0770); @chmod($ordner, 0770); }
+        $geb = (string)($patient['geburt'] ?? '');
+        $wunsch = ['kennung' => $kennung, 'nr' => [], 'wer' => $k->name() ?: $k->benutzer(), 'patient' => $patient ? ['nachname' => (string)($patient['nachname'] ?? ''), 'vorname' => (string)($patient['vorname'] ?? ''),
+            'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '', 'nummer' => preg_match('/^\d{1,12}$/D', (string)($patient['nummer'] ?? '')) ? (string)$patient['nummer'] : ''] : null];
+        $tmp = $ordner . '/.' . $kennung . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, (string)json_encode($wunsch, JSON_UNESCAPED_UNICODE)) === false) throw new \RuntimeException('Der Austauschordner mit Dokumente ist nicht beschreibbar.');
+        @chmod($tmp, 0660);
+        rename($tmp, "$ordner/$kennung.json");
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            self::standSchreiben($id, $ort, ['mail' => ['uebernommen' => ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]] + (array)($s['mail'] ?? [])] + $s);
+        });
+        return count($anhaenge);
     }
 }

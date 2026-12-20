@@ -218,6 +218,69 @@ $liste = Vorgaenge::smsListe();
 check(count($liste['20261126_091400_000001']) === 1 && !str_contains((string)file_get_contents("$dir/daten/kienzlefon/vorgaenge/sms.json"), '1701234567'), 'SMS gemerkt ohne Nummer');
 wirft(fn() => Vorgaenge::smsSenden($ks, '20261126_091400_000001', '030 1234567', 'x'), 'SMS an Festnetznummer');
 wirft(fn() => Vorgaenge::smsSenden($ks, 'gibtsnicht', '+491701234567', 'x'), 'SMS zu unbekanntem Vorgang');
+// E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Dokumente legt E-Mails von Patienten verschlüsselt in dokumente_telefon/anfragen ab.
+Vorgaenge::$austauschDokumente = "$dir/austausch-dok";
+mkdir("$dir/austausch-dok/anfragen", 0770, true);
+$mailRein = function (string $id, array $payload) use ($dir, $pub): void {
+    $roh = json_encode(['typ' => 'email', 'received_at' => '2026-12-20T08:05:00+01:00', 'payload' => $payload + ['quelle' => 'email', '_kienzlefon' => ['erstellt_am' => '2026-12-20T08:05:00+01:00']]]);
+    $sk = random_bytes(32);
+    $iv = random_bytes(12);
+    openssl_public_encrypt($sk, $ek, openssl_pkey_get_public((string)file_get_contents($pub)), OPENSSL_PKCS1_OAEP_PADDING);
+    $ct = openssl_encrypt($roh, 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+    file_put_contents("$dir/austausch-dok/anfragen/$id.json.enc", json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]));
+};
+$mId = '20261220_080500_mail-0a1b2c3d4e5f';
+$sId = '20261220_080600_mails-0a1b2c3d4e60';
+$mailRein($mId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Bitte um Rückruf', 'anliegen' => "Guten Tag,\nich brauche einen Termin.\nhttps://example.org/x",
+    'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId]);
+$mailRein($sId, ['email' => 'gewinn@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Sie haben gewonnen', 'anliegen' => 'Jetzt klicken', 'anhaenge' => [], 'gesperrt' => [], 'echt' => '',
+    'spam' => ['punkte' => 8, 'spam' => true, 'gruende' => ['Kurzlink', 'typische Werbewörter']], 'mail_kennung' => $sId]);
+$vorMail = Vorgaenge::anzahl();
+$lm = Vorgaenge::liste($ks);
+$em = array_values(array_filter($lm, fn($v) => $v['id'] === $mId));
+check(count($em) === 1 && Vorgaenge::typText($em[0]) === 'E-Mail' && Vorgaenge::herkunft($mId) === 'email' && Vorgaenge::herkunft('20261130_071200_web-0a1b2c3d') === 'homepage'
+    && Vorgaenge::herkunft('20261126_091400_000001') === 'anruf' && !array_filter($lm, fn($v) => $v['id'] === $sId), 'E-Mail als Anliegen unter „Neu“, Spam nicht: ' . json_encode(array_column($lm, 'id')));
+$ls = Vorgaenge::liste($ks, 'spam');
+check(count($ls) === 1 && $ls[0]['id'] === $sId && Vorgaenge::anzahl()['spam'] === 1 && Vorgaenge::anzahl()['neu'] === $vorMail['neu'], 'Spam liegt im eigenen Bereich und zählt nicht unter „Neu“');
+$html = Ansicht::start($lm, 'neu', Vorgaenge::anzahl(), $em[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'praxis' => 'Praxis Beispiel'], 'ich' => 'admin', 'waehlen' => false], null, null);
+check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-quellen"') && str_contains($html, 'Bitte um Rückruf')
+    && str_contains($html, 'ich brauche einen Termin.<br />') && !str_contains($html, '<a href="https://example.org/x"') && str_contains($html, 'befund.pdf') && str_contains($html, '2 Seiten')
+    && str_contains($html, 'rechnung.exe') && str_contains($html, 'Absender nicht bestätigt') && str_contains($html, 'value="vorgang-anhaenge"') === false && str_contains($html, 'name="aktion" value="vorgang-mail"')
+    && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />' . "\n" . 'Praxis Beispiel')
+    && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam<span class="n">1</span>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
+$html = Ansicht::start($ls, 'spam', Vorgaenge::anzahl(), $ls[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
+check(str_contains($html, 'Spam-Verdacht') && str_contains($html, 'Kurzlink · typische Werbewörter') && str_contains($html, 'Kein Spam') && !str_contains($html, 'value="vorgang-mail"') && str_contains($html, 'gewinn@example.org'), 'Spam-Ansicht ohne Antwortfeld');
+Vorgaenge::spamSetzen($sId, false);
+check(count(Vorgaenge::liste($ks, 'spam')) === 0 && count(array_filter(Vorgaenge::liste($ks), fn($v) => $v['id'] === $sId)) === 1, '„Kein Spam“ holt die Nachricht nach „Neu“');
+Vorgaenge::spamSetzen($mId, true);
+check(array_column(Vorgaenge::liste($ks, 'spam'), 'id') === [$mId], 'von Hand als Spam eingeordnet');
+Vorgaenge::spamSetzen($mId, false);
+wirft(fn() => Vorgaenge::spamSetzen('20261126_091400_000001', true), 'Anruf als Spam');
+// Antwort per E-Mail: geht an die Absenderadresse, mit Signatur; steht danach im Verlauf
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]]));
+$km = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
+Vorgaenge::signaturSpeichern("Ihr Praxisteam\nTel. 030 000000");
+check(Vorgaenge::signaturEigen() === "Ihr Praxisteam\nTel. 030 000000" && Vorgaenge::signatur('Praxis Beispiel') === "Ihr Praxisteam\nTel. 030 000000", 'Signatur gespeichert');
+wirft(fn() => Vorgaenge::signaturSpeichern(str_repeat('x', Vorgaenge::SIGNATUR_MAX + 1)), 'zu lange Signatur');
+$vorJobs = glob("$dir/nachrichten/*.json");
+Vorgaenge::mailSenden($km, $mId, "Guten Tag Frau Beispiel,\n\nwir rufen Sie heute zurück.", 'Praxis Beispiel');
+$neuJobs = array_values(array_diff(glob("$dir/nachrichten/*.json"), $vorJobs));
+$job = $neuJobs ? json_decode((string)file_get_contents($neuJobs[0]), true) : [];
+check(count($neuJobs) === 1 && (array)($job['an'] ?? []) === ['erika@example.org'] && ($job['betreff'] ?? '') === 'Re: Bitte um Rückruf' && str_contains((string)($job['text'] ?? ''), 'wir rufen Sie heute zurück.')
+    && str_ends_with((string)($job['text'] ?? ''), "Ihr Praxisteam\nTel. 030 000000"), 'Antwort als E-Mail an den Absender mit Signatur: ' . json_encode($job));
+$nach = Vorgaenge::eins($km, $mId);
+check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');
+wirft(fn() => Vorgaenge::mailSenden($km, '20261126_091400_000001', 'Text', ''), 'E-Mail-Antwort auf einen Anruf');
+wirft(fn() => Vorgaenge::mailSenden($km, $mId, '', ''), 'leere E-Mail');
+// Anhänge in den Posteingang von Dokumente: Wunschdatei mit dem zugeordneten Patienten, nur einmal
+$n = Vorgaenge::anhaengeUebernehmen($km, $mId, ['nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburt' => '1970-03-04', 'nummer' => '4711']);
+$wunsch = json_decode((string)file_get_contents("$dir/austausch-dok/uebernehmen/$mId.json"), true);
+check($n === 1 && ($wunsch['kennung'] ?? '') === $mId && ($wunsch['patient']['nummer'] ?? '') === '4711' && ($wunsch['patient']['geburtsdatum'] ?? '') === '1970-03-04'
+    && is_array(Vorgaenge::eins($km, $mId)['stand']['mail']['uebernommen'] ?? null), 'Wunsch „Anhänge in den Posteingang“ geschrieben: ' . json_encode($wunsch));
+wirft(fn() => Vorgaenge::anhaengeUebernehmen($km, $mId, null), 'Anhänge zweimal');
+wirft(fn() => Vorgaenge::anhaengeUebernehmen($km, $sId, null), 'Nachricht ohne Anhänge');
+Vorgaenge::loeschen($mId); Vorgaenge::loeschen($mId);
+Vorgaenge::loeschen($sId); Vorgaenge::loeschen($sId);
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
 $html = $alle($v, 'neu', $k->csrf(), $sms);

@@ -1,0 +1,154 @@
+<?php
+declare(strict_types=1);
+
+namespace PraxisherzDokumente;
+
+/**
+ * E-Mails von Patienten als Anliegen an das Modul Telefon geben (Auftrag des Nutzers 19./20.12.2026, Entwurf A): Ein E-Mail-Postfach mit dem
+ * Haken „als Anliegen“ legt Nachrichten nicht in den Posteingang, sondern verschlüsselt (öffentlicher Schlüssel des Telefons, Format 2 wie
+ * die Online-Anfragen der Homepage) nach dokumente_telefon/anfragen/. Nur reiner Text; Anhänge (PDF, Bilder – als PDF) bleiben hier in
+ * <daten>/anliegen/<kennung>/ liegen, bis im Telefon „In den Posteingang“ gewählt wird (Datei uebernehmen/<kennung>.json mit dem dort
+ * zugeordneten Patienten). Format in docs/MODUL-SCHNITTSTELLE.md „E-Mail-Anliegen“. Nie Inhalte ins Protokoll.
+ */
+final class Anliegen {
+    public const HALTEN_TAGE = 30;             // so lange warten Anhänge auf die Übernahme
+    public const TEXT_MAX = 6000;
+    private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D';   // „mails“ = als Spam bewertet (das Telefon legt sie in den Bereich Spam)
+
+    private static function ax(): string { return Faxen::$austausch; }
+
+    /** Öffentlicher Schlüssel des Moduls Telefon (stellt es im Austauschordner bereit), null = kein Telefon oder noch nicht bereit. */
+    private static function schluessel(): ?\OpenSSLAsymmetricKey {
+        $pem = @is_file(self::ax() . '/telefon-schluessel.pem') ? (string)@file_get_contents(self::ax() . '/telefon-schluessel.pem') : '';
+        if (!str_contains($pem, 'BEGIN PUBLIC KEY')) return null;
+        $k = openssl_pkey_get_public($pem);
+        return $k === false ? null : $k;
+    }
+
+    public static function moeglich(): bool { return self::schluessel() !== null; }
+
+    private static function ordner(string $kennung = ''): string {
+        return Speicher::ordner('anliegen') . ($kennung !== '' ? '/' . $kennung : '');
+    }
+
+    private static function zeile(mixed $v, int $max): string {
+        return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_scalar($v) ? (string)$v : '')), 0, $max);
+    }
+
+    /**
+     * Eine abgerufene Nachricht übergeben. $n = Ergebnis des Abrufprogramms (von, name, betreff, text, dateien, gesperrt, echt, spam, antwort_id),
+     * $quelle = Ordner mit den Dateien des Abrufs. false = nicht übergeben (dann bleibt die Nachricht im Postfach und kommt beim nächsten Abruf wieder).
+     */
+    public static function uebergeben(array $n, string $quelle, int $zeit): bool {
+        $pub = self::schluessel();
+        if (!$pub) return false;
+        $kennung = date('Ymd_His', $zeit) . ((($n['spam']['spam'] ?? false) === true) ? '_mails-' : '_mail-') . bin2hex(random_bytes(6));
+        $anhaenge = [];
+        $ziel = self::ordner($kennung);
+        foreach (array_slice((array)($n['dateien'] ?? []), 0, 10) as $d) {
+            $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $quelle . '/' . $d['datei'] : '';
+            if ($datei === '' || !is_file($datei) || is_link($datei)) continue;
+            try {
+                $pdf = Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1));
+            } catch (\InvalidArgumentException) {
+                continue;                                  // nicht lesbar oder zu groß: steht dann nicht in der Liste
+            } finally {
+                @unlink($datei);
+            }
+            if (!is_dir($ziel)) mkdir($ziel, 0700, true);
+            $nr = count($anhaenge) + 1;
+            file_put_contents("$ziel/$nr.pdf", $pdf);
+            chmod("$ziel/$nr.pdf", 0600);
+            $anhaenge[] = ['nr' => $nr, 'name' => self::zeile($d['name'] ?? '', 120) ?: "Anhang $nr", 'groesse' => strlen($pdf), 'seiten' => Verarbeitung::seitenZahl("$ziel/$nr.pdf")];
+        }
+        $von = strtolower(self::zeile($n['von'] ?? '', 120));
+        $anzeige = self::zeile($n['name'] ?? '', 80);
+        [$vor, $nach] = ['', ''];
+        // Name aus dem Absender, wenn er wie ein Name aussieht („Mustermann, Max“ oder „Max Mustermann“) – nur als Vorschlag
+        if ($anzeige !== '' && !str_contains($anzeige, '@') && preg_match('/^[\p{L} .,\'-]{3,80}$/u', $anzeige)) {
+            if (str_contains($anzeige, ',')) [$nach, $vor] = array_map('trim', explode(',', $anzeige, 2));
+            else { $teile = preg_split('/\s+/u', $anzeige) ?: []; $nach = (string)array_pop($teile); $vor = implode(' ', $teile); }
+        }
+        $spam = is_array($n['spam'] ?? null) ? $n['spam'] : [];
+        $text = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', (string)(is_string($n['text'] ?? null) ? $n['text'] : ''))), 0, self::TEXT_MAX);
+        $p = ['quelle' => 'email', 'email' => filter_var($von, FILTER_VALIDATE_EMAIL) ? $von : '', 'vorname' => $vor, 'nachname' => $nach, 'betreff' => self::zeile($n['betreff'] ?? '', 150),
+            'anliegen' => $text !== '' ? $text : '(Nachricht ohne Text)', 'anhaenge' => $anhaenge,
+            'gesperrt' => array_values(array_map(fn($g) => self::zeile($g, 80), array_slice(array_filter((array)($n['gesperrt'] ?? []), 'is_string'), 0, 10))),
+            'echt' => in_array($n['echt'] ?? '', ['ja', 'nein'], true) ? $n['echt'] : '',
+            'spam' => ['punkte' => max(0, min(99, (int)($spam['punkte'] ?? 0))), 'spam' => ($spam['spam'] ?? false) === true,
+                'gruende' => array_values(array_map(fn($g) => self::zeile($g, 60), array_slice(array_filter((array)($spam['gruende'] ?? []), 'is_string'), 0, 6)))],
+            'antwort_id' => self::zeile($n['antwort_id'] ?? '', 200), 'mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]];
+        if ($anhaenge) file_put_contents("$ziel/index.json", (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $anhaenge], JSON_UNESCAPED_UNICODE));
+        // Verschlüsseln wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“)
+        $sk = random_bytes(32); $iv = random_bytes(12); $tag = '';
+        $ct = openssl_encrypt((string)json_encode(['typ' => 'email', 'received_at' => date('c', $zeit), 'payload' => $p], JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+        if ($ct === false || !openssl_public_encrypt($sk, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) return self::verwerfen($kennung);
+        $inhalt = (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode($tag)]);
+        $ordner = self::ax() . '/anfragen';
+        if (!@is_dir($ordner)) { if (!@mkdir($ordner, 0770) && !@is_dir($ordner)) return self::verwerfen($kennung); @chmod($ordner, 0770); }
+        $tmp = $ordner . '/.' . $kennung . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return self::verwerfen($kennung); }
+        @chmod($tmp, 0660);
+        return @rename($tmp, "$ordner/$kennung.json.enc") ?: self::verwerfen($kennung);
+    }
+
+    private static function verwerfen(string $kennung): bool {
+        foreach (glob(self::ordner($kennung) . '/*') ?: [] as $f) @unlink($f);
+        @rmdir(self::ordner($kennung));
+        return false;
+    }
+
+    /**
+     * Wünsche des Telefons „In den Posteingang“ übernehmen: uebernehmen/<kennung>.json {kennung, nr: [1, 2] (leer = alle), patient: {nachname,
+     * vorname, geburtsdatum (JJJJ-MM-TT), nummer}, wer}. Die Dokumente kommen mit diesem Patienten in den Posteingang. Liefert die Zahl.
+     */
+    public static function uebernahmen(): int {
+        $n = 0;
+        foreach (glob(self::ax() . '/uebernehmen/*.json') ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 8192 ? null : json_decode((string)@file_get_contents($f), true);
+            @unlink($f);
+            $kennung = is_array($w) ? (string)($w['kennung'] ?? '') : '';
+            if (!preg_match(self::KENNUNG, $kennung) || !is_file(self::ordner($kennung) . '/index.json')) continue;
+            $index = json_decode((string)file_get_contents(self::ordner($kennung) . '/index.json'), true);
+            $nur = array_map('intval', array_filter((array)($w['nr'] ?? []), 'is_numeric'));
+            $pt = is_array($w['patient'] ?? null) ? $w['patient'] : [];
+            foreach ((array)($index['anhaenge'] ?? []) as $a) {
+                $nr = (int)($a['nr'] ?? 0);
+                $datei = self::ordner($kennung) . "/$nr.pdf";
+                if ($nr < 1 || ($nur && !in_array($nr, $nur, true)) || !is_file($datei)) continue;
+                try {
+                    $dok = Dokumente::anlegen('email', (string)file_get_contents($datei), (string)($index['von'] ?? '') ?: 'unbekanntem Absender', (int)($index['zeit'] ?? time()));
+                } catch (\InvalidArgumentException) {
+                    continue;
+                }
+                // $dok === 0: genau dieses Dokument liegt schon im Posteingang – dann ist nichts mehr zu tun
+                if ($dok > 0) {
+                    $nach = self::zeile($pt['nachname'] ?? '', 80);
+                    if ($nach !== '') {
+                        $geb = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($pt['geburtsdatum'] ?? '')) ? (string)$pt['geburtsdatum'] : '';
+                        $nummer = preg_match('/^\d{1,12}$/D', (string)($pt['nummer'] ?? '')) ? (string)$pt['nummer'] : '';
+                        Dokumente::setzen($dok, ['p_nachname' => $nach, 'p_vorname' => self::zeile($pt['vorname'] ?? '', 80), 'p_geb' => $geb, 'p_nummer' => $nummer, 'p_stand' => $nummer !== '' ? 'telefonbuch' : 'hand']);
+                    }
+                    Dokumente::vermerken($dok, self::zeile($w['wer'] ?? '', 80), 'Aus einem E-Mail-Anliegen übernommen' . ((string)($index['betreff'] ?? '') !== '' ? ' (Betreff „' . self::zeile($index['betreff'], 150) . '“)' : '')
+                        . ', Anhang „' . self::zeile($a['name'] ?? '', 120) . '“');
+                    $n++;
+                }
+                @unlink($datei);
+            }
+            if (!glob(self::ordner($kennung) . '/*.pdf')) self::verwerfen($kennung);
+        }
+        return $n;
+    }
+
+    /** Anhänge, die niemand übernommen hat, nach HALTEN_TAGE löschen. */
+    public static function aufraeumen(?int $jetzt = null): int {
+        $jetzt ??= time();
+        $n = 0;
+        foreach (glob(self::ordner() . '/*', GLOB_ONLYDIR) ?: [] as $d) {
+            if (!preg_match(self::KENNUNG, basename($d)) || $jetzt - (int)filemtime($d) < self::HALTEN_TAGE * 86400) continue;
+            self::verwerfen(basename($d));
+            $n++;
+        }
+        return $n;
+    }
+}

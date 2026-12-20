@@ -1,5 +1,19 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.47
+
+- **E-Mails von Patienten als Anliegen ins Telefon** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A): Ein E-Mail-Postfach bekommt in
+  Einstellungen → E-Mail und KIM den Haken **„Nachrichten als Anliegen ins Telefon geben“**. Dann liest der Abruf auch den Text der Nachricht
+  (nur Text – HTML wird zu Text, Verweise sind nie anklickbar), prüft die Angabe des Mailservers zum Absender (SPF/DKIM/DMARC aus
+  `Authentication-Results`) und bewertet Spam nach Punkten (Absender nicht bestätigt, Kurzlinks, viele Verweise, typische Werbewörter, nur HTML,
+  gesperrte Anhänge; ab 5 Punkten Spam). Die Nachricht geht verschlüsselt an das Modul Telefon (`src/Anliegen.php`, Austauschordner
+  `dokumente_telefon/anfragen`) und erscheint **nicht** im Posteingang.
+- **Anhänge mit einem Klick in den Posteingang:** PDF- und Bildanhänge warten im Modul (`<daten>/anliegen/<Kennung>`, höchstens 30 Tage), bis im
+  Telefon am Anliegen „In den Posteingang“ geklickt wird; dann legt der Hintergrunddienst sie als Dokumente an – mit dem Patienten, der im
+  Telefon zugeordnet ist. Ausführbare Dateien, Office-Dateien mit Makros, Archive und Ähnliches werden nie angenommen (nur der Name wird genannt).
+- **Nicht geprüft:** mit einem echten Mailanbieter, auf der VM. Es gibt noch keinen Virenscanner (geplant als zweite Stufe); die Spamerkennung
+  ist eine einfache Punkteliste, kein lernender Filter. Tests `tests/test_postabruf.py`, `tests/dokumente.php`.
+
 ## 0.1.0-beta.46
 
 - **Knopfzeile am Dokument aufgeräumt** (Meldung des Nutzers 20.12.2026 „zu viel, zu ungeordnet“; Wahl: Entwurf A): Links stehen mit Text nur noch

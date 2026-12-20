@@ -281,7 +281,7 @@ final class Ki {
 
     /** Antwortvorschläge gibt es für Anliegen „Sonstiges“ (nicht Rezept/Überweisung des einfachen Ablaufs, nicht Fehlermeldungen der Anlage). */
     public static function fuerAntwort(array $v): bool {
-        return ($v['typ'] ?? '') === 'sonstiges' && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
+        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
     }
 
     /** Antwort des Modells in höchstens drei einzeilige Texte wandeln (JSON {"antworten": […]}, notfalls Zeilen). */

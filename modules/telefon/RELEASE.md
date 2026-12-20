@@ -1,13 +1,31 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.148
+## 0.1.0-beta.149
 
 - **Rückrufnummer ohne eigene Kachel** (Wunsch des Nutzers 20.12.2026): Im Anliegen steht die Rückrufnummer nicht mehr als eigenes Feld. Sie steht
   am Knopf „Zurückrufen“; weicht sie von der Nummer des Anrufers ab, zusätzlich klein im Kopf („Rückruf an …“). Hat der Anrufer die Nummer
   aufgesprochen, bleibt die Aufnahme zum Nachhören.
 - **Nummer beim Patienten speichern:** Ist ein Patient gewählt oder eindeutig zugeordnet und steht die Nummer noch nicht bei ihm, bietet die
   Patientenkarte „… beim Patienten speichern“ an (Recht Patienten). Die Nummer geht als Meldung ans Patientenverzeichnis der Basis (ab
-  0.22.0-beta.408) und kommt dort als weitere Telefonnummer dazu. Steht sie schon dort, erscheint nichts. Nur Tests, nicht auf der VM.
+  0.22.0-beta.410) und kommt dort als weitere Telefonnummer dazu. Steht sie schon dort, erscheint nichts. Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.148
+
+- **E-Mails von Patienten als Anliegen** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A; braucht Dokumente ab beta.47 und ein
+  E-Mail-Postfach mit dem Haken „als Anliegen“): E-Mails stehen bei den Anliegen neben Anrufen und Online-Anfragen – Betreff und Text (nur Text,
+  Verweise nicht anklickbar), Absender, Anhänge. Ist die Absenderadresse nicht bestätigt, steht ein Hinweis darüber.
+- **Blasen nach Herkunft:** „Anrufe“, „E-Mails“, „Online-Anfragen“ mit Anzahl über der Liste; ein Klick blendet die Herkunft aus oder ein
+  (gemerkt im Browser, mindestens eine bleibt an).
+- **Spam:** Verdächtige E-Mails liegen im eigenen Reiter „Spam“ (nur sichtbar mit Inhalt), zählen nicht unter „Neu“, lösen keinen Ton aus und
+  bekommen kein Antwortfeld. „Kein Spam“ holt eine Nachricht nach „Neu“, „Als Spam einordnen“ legt sie dorthin.
+- **Patient:** Die E-Mail-Adresse aus dem Patientenverzeichnis zählt als Merkmal für die Zuordnung (Vorschlag; eine Absenderadresse lässt sich
+  fälschen – sicher zugeordnet ist erst mit einem zweiten Merkmal oder von Hand).
+- **Antwort per E-Mail statt SMS:** Bei E-Mail-Anliegen steht rechts „Antwort per E-Mail“ mit großem Textfeld (bis 6000 Zeichen), den
+  Antworttexten und den Vorschlägen der KI; die Antwort geht an die Absenderadresse („Re: Betreff“) über die E-Mail-Verbindung der Basis und
+  steht danach im Verlauf. Darunter hängt die **Signatur**, einstellbar unter Einstellungen → Antworttexte → „Signatur für E-Mails“.
+- **Anhänge in den Posteingang:** Knopf am Anliegen; Dokumente legt PDF und Bilder innerhalb einer Minute ab, mit dem hier zugeordneten Patienten.
+- KI-Zusammenfassung und Antwortvorschläge gelten auch für E-Mails (wie bisher nur der Text des Anliegens, nie Name oder Adresse).
+- **Nicht geprüft:** mit echtem Postfach und echtem Mailversand, mit einem KI-Dienst, auf der VM. Tests `tests/telefon.php`.
 
 ## 0.1.0-beta.147
 

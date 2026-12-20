@@ -520,6 +520,21 @@ empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das volls
 **Patientennummer aus dem Telefonbuch:** Seit Basis 0.22.0-beta.358 liest Dokumente sie aus dem Patientenverzeichnis der Basis
 (Abschnitt „Patientenverzeichnis“); den früheren Index `telefonbuch/index.sqlite` im Austauschordner gibt es nicht mehr.
 
+### E-Mail-Anliegen (Dokumente → Telefon, ab Dokumente 0.1.0-beta.47 und Telefon 0.1.0-beta.148)
+
+Im selben Austauschordner `dokumente_telefon`:
+
+- `telefon-schluessel.pem`: öffentlicher RSA-Schlüssel des Telefons (legt das Telefon ab).
+- `anfragen/<JJJJMMTT_HHMMSS>_mail-<12 Hex>.json.enc` (Spam-Verdacht: `_mails-`): eine E-Mail als Anliegen, Format 2 der Anliegen (RSA-OAEP +
+  AES-256-GCM, AAD `praxisherz-vorgang-v2`). Inhalt `{typ: "email", received_at, payload}` mit `payload` = `quelle: "email"`, `email`, `vorname`,
+  `nachname` (aus dem Anzeigenamen), `betreff`, `anliegen` (Text der Nachricht, nur Text), `anhaenge` [{nr, name, groesse, seiten}], `gesperrt`
+  (Namen nicht angenommener Anhänge), `echt` ja|nein|'' (Angabe des Mailservers zum Absender), `spam` {punkte, spam, gruende}, `antwort_id`,
+  `mail_kennung` (= Dateiname ohne Endung). Das Telefon verschiebt die Datei in seinen Datenordner.
+- `uebernehmen/<Kennung>.json` (Telefon → Dokumente): `{kennung, nr: [] (leer = alle), wer, patient: {nachname, vorname, geburtsdatum JJJJ-MM-TT,
+  nummer} | null}`. Dokumente legt die wartenden Anhänge dieser Nachricht als Dokumente an (Hintergrunddienst, jede Minute) und löscht die Datei.
+
+Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente nie; nach 30 Tagen ohne Übernahme werden sie gelöscht.
+
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
 
 Praxis → Patienten ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
@@ -546,7 +561,7 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
    "einwilligung": "ja", "einw_quelle": "muendlich", "wer": "Carla Muster", "anlegen": false}
   ```
 
-  `telefon` (Basis ab 0.22.0-beta.408, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
+  `telefon` (Basis ab 0.22.0-beta.410, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
   Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
 
   Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: true` (jedes Modul, z. B. Dokumente

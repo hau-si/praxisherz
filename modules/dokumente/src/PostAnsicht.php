@@ -84,6 +84,9 @@ final class PostAnsicht {
                 ? 'KIM kennt keine Markierung „abgerufen“ – nur Löschen verhindert, dass T2med denselben Befund noch einmal holt. Gelöscht werden nur Arztbriefe und KIM-Mails, aus denen ein Dokument im Posteingang entstanden ist. '
                     . 'Rückmeldungen (eAU, eEB, Abrechnung), DMP, Labordaten und alles mit anderer Dienstkennung bleiben unberührt für T2med liegen.'
                 : 'Nur einschalten, wenn das Postfach allein für Praxisherz da ist. Gelöscht werden nur Nachrichten, aus denen ein Dokument übernommen wurde.');
+        if (!$kim) $f .= Ansicht::haken('anliegen', 'Nachrichten als Anliegen ins Telefon geben (E-Mails von Patienten)', !empty($p['anliegen']),
+            'Die Nachricht erscheint mit ihrem Text bei den Anliegen im Modul Telefon – dort wird sie dem Patienten zugeordnet und beantwortet. Anhänge (PDF, Bilder) kommen von dort mit einem Klick in den Posteingang. '
+            . 'Ohne Haken kommen wie bisher nur die Anhänge in den Posteingang. Braucht das Modul Telefon.' . (Anliegen::moeglich() ? '' : ' Das Telefon ist noch nicht bereit: Solange landet alles im Posteingang.'));
         if ($neu) $f .= Ansicht::haken('alles', 'Auch Nachrichten übernehmen, die jetzt schon im Postfach liegen', false, 'Ohne Haken kommt nur, was ab jetzt eingeht.');
         $f .= '<div class="dk-zeile"><button class="button primary">Speichern und prüfen</button> <a class="button secondary" href="' . dk_h(Ansicht::u('/einstellungen')) . '#post">Abbrechen</a></div>';
         return '<section class="card dk-post-form"><h3>' . ($neu ? ($kim ? 'KIM hinzufügen' : 'E-Mail-Postfach hinzufügen') : dk_h($p['name']) . ' bearbeiten') . '</h3>' . Ansicht::einstForm('post-speichern', $f) . '</section>';

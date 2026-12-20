@@ -9,6 +9,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
 
+![telefon-email](../../docs/screenshots/telefon-email.png)
+
 ![telefon-statistik](../../docs/screenshots/telefon-statistik.png)
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)
@@ -32,6 +34,10 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
   Heranholen, Parkplätze), Firmware je Modell
   zentral bereitstellen. Warteschlange an/ab geht auch im Browser: Schalter auf der Startseite für das Telefon des Arbeitsplatzes (nimmt es auch neu in die Warteschlange auf).
+- **E-Mails von Patienten als Anliegen:** Ruft das Modul Dokumente ein E-Mail-Postfach mit dem Haken „als Anliegen“ ab, stehen die Nachrichten hier bei den
+  Anliegen (Blasen „Anrufe“, „E-Mails“, „Online-Anfragen“ blenden je Herkunft ein und aus). Verdächtiges liegt im Reiter „Spam“. Der Patient wird über die
+  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Einstellungen → Antworttexte. Anhänge (PDF, Bilder) gehen mit
+  einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten.
 - **Telefonbuch:** steht in der Basis unter **Praxis → Patienten** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
   Patientensuche von T2med, Ortsvorwahl). Das Telefon liest es: Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche oben; klingelt das
   Telefon am Arbeitsplatz, bietet der PC die Akte an.
