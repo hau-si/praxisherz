@@ -76,6 +76,7 @@ MAC = re.compile(r'^[0-9a-f]{12}$')
 PROV_SCHLUESSEL = re.compile(r'^[0-9a-f]{32}$')
 TELEFON_ADMIN = re.compile(r'^([A-Za-z0-9]{16,64}):([0-9]{6,12})$')   # Webmenü-Passwort:Admin-PIN eines Telefons (vergibt die Seite)
 ZEITSERVER_VORGABE = 'de.pool.ntp.org'
+ABRUF_SEKUNDEN = 86400   # so oft holen die Snom-Telefone ihre Einstellungen von selbst neu (settings_refresh_timer)
 PROV_PORT = 8780   # Einrichtung der Telefone (lib/prov-dienst), nur aus den Praxisnetzen (Firewall)
 HOST = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?$')
 SIP_USER = re.compile(r'^[A-Za-z0-9_.+@-]{1,80}$')
@@ -1541,7 +1542,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>
-    <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{update}
+    <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{abruf}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
@@ -1614,10 +1615,15 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
                   f'\n    <firmware_status perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.xml</firmware_status>')
     if nur_firmware:
         return firmware
+    # Abruf festlegen (Meldung des Nutzers 20.12.2026: Web-Passwort kam nur bei einem Teil der Telefone an): Adresse dieses Dienstes fest ins
+    # Telefon schreiben – mit der IP-Adresse des Servers ({{IP}} setzt lib/prov-dienst ein; Wunsch des Nutzers: nicht der Name) –, PnP aus
+    # (kein anderes Gerät im Netz verteilt Einstellungen) und einmal am Tag von selbst neu abrufen. {mac} ersetzt das Telefon.
+    abruf = (f'\n    <setting_server perm="R">http://{{{{IP}}}}:{PROV_PORT}/{schluessel}/{{mac}}.xml</setting_server>'
+             f'\n    <pnp_config perm="R">off</pnp_config>\n    <settings_refresh_timer perm="R">{ABRUF_SEKUNDEN}</settings_refresh_timer>') if schluessel else ''
     # Snom: Die Firmware-Adresse darf nicht in der Einstellungsdatei stehen, nur firmware_status (Zeiger auf die eigene Firmware-Datei).
     # Mit beidem fragte das Telefon die Firmware gar nicht an (Protokoll des Nutzers 20.12.2026).
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
-                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt)
+                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt, abruf=abruf)
 
 
 def modell_erkannt(mac: str) -> str:

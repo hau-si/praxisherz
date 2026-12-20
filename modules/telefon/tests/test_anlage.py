@@ -858,6 +858,11 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIn('<http_pass perm="R">abcdefghijkmnpqr2345</http_pass>', xml)
             self.assertIn('<admin_mode_password perm="R">12345678</admin_mode_password>', xml)
             self.assertIn('<ntp_server perm="R">ntp.example.org</ntp_server>', xml)
+            # Abruf: feste Adresse mit der IP des Servers, PnP aus, täglicher Abruf – nur mit Schlüssel (eingeschaltete Einrichtung)
+            self.assertIn('<setting_server perm="R">http://{{IP}}:8780/k/{mac}.xml</setting_server>', xml)
+            self.assertIn('<pnp_config perm="R">off</pnp_config>', xml)
+            self.assertIn('<settings_refresh_timer perm="R">86400</settings_refresh_timer>', xml)
+            self.assertNotIn('setting_server', a.snom_datei(c['nebenstellen'][0], []))
             cfg['nebenstellen'][0]['admin'] = 'kurz:1'
             with self.assertRaises(a.Fehler):
                 a.check(cfg)
@@ -1029,6 +1034,9 @@ class ProvDienst(unittest.TestCase):
             try:
                 self.assertEqual(hole(f'/{schluessel}/000413A1B2C3.xml'), (200, '<h>praxis.example.org</h>'))   # Telefone schicken Großbuchstaben
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', '192.0.2.5:8780')[1], '<h>192.0.2.5</h>')
+                # {{IP}}: die Adresse des Servers auf dieser Verbindung, nie der genannte Name
+                (Path(d) / 'prov' / schluessel / '000413a1b2c5.xml').write_text('<s>http://{{IP}}:8780/k/{mac}.xml</s><h>{{HOST}}</h>', encoding='utf-8')
+                self.assertEqual(hole(f'/{schluessel}/000413a1b2c5.xml')[1], '<s>http://127.0.0.1:8780/k/{mac}.xml</s><h>praxis.example.org</h>')
                 self.assertEqual(hole(f'/{"00" * 16}/000413a1b2c3.xml')[0], 404)      # falscher Schlüssel
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c4.xml')[0], 404)    # unbekannte MAC
                 self.assertEqual(hole('/../../etc/passwd')[0], 404)

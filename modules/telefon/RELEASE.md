@@ -1,5 +1,19 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.164
+
+- **Snom-Telefone: feste Einstellungs-Adresse, PnP aus, täglicher Abruf** (Meldung des Nutzers 20.12.2026: Das Webmenü-Passwort
+  galt nur bei einem Teil der Telefone). Bisher holte ein Telefon seine Einstellungen nur beim Start oder auf Knopfdruck, und die
+  Adresse des Dienstes stand nur dort, wo sie einmal von Hand oder über Option 66 hinkam. Die Einstellungsdatei setzt jetzt
+  `setting_server` (Adresse dieses Dienstes mit der **IP-Adresse des Servers**, nicht dem Namen – Wunsch des Nutzers; Platzhalter
+  `{{IP}}`, den `lib/prov-dienst` aus der eigenen Adresse der Verbindung einsetzt), `pnp_config` = off und
+  `settings_refresh_timer` = 86400 (`ABRUF_SEKUNDEN`). Wirkt, sobald ein Telefon die Datei einmal neu geholt hat
+  („Einstellungen neu laden“).
+- Folge: Eine neu bereitgestellte Firmware installieren die Telefone spätestens beim Abruf am nächsten Tag von selbst (Hinweistext
+  an der Firmware angepasst). Ändert sich die IP-Adresse des Servers, muss die Einstellungs-Adresse an den Telefonen neu
+  eingetragen werden.
+- Namen der Snom-Einstellungen aus dem Gedächtnis, nicht an der Snom-Anleitung und nicht am echten Telefon geprüft.
+
 ## 0.1.0-beta.163
 
 - **Telefone: „Einstellungen neu laden“ ohne Neustart** (Wunsch des Nutzers 20.12.2026). Bisher löste „Neu einrichten“ immer einen

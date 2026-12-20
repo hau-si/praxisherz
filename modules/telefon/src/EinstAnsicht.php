@@ -846,7 +846,7 @@ final class EinstAnsicht extends Ansicht {
                 $laufend = array_filter(Anlage::provStand(), fn($p) => $p['modell'] === $m && $p['firmware'] !== '');
                 if ($da === '' && $laufend && !array_filter($laufend, fn($p) => version_compare($p['firmware'], (string)$x['version'], '<'))) continue;
                 $hinweise .= '<li>' . self::tag('warn', 'neu') . ' <strong>' . $h((string)$m) . '</strong>: Firmware ' . $h((string)$x['version']) . ($da !== '' ? ' (bereitgestellt: ' . $h($da) . ')' : '')
-                    . '<form method="post" class="tf-inline" data-frage="Firmware ' . $h((string)$x['version']) . ' für ' . $h((string)$m) . ' laden? Die Telefone installieren sie bei ihrem nächsten Abruf (nachts oder mit „Neu einrichten“). Ein Update kann schiefgehen – erst an einem Telefon ausprobieren.">'
+                    . '<form method="post" class="tf-inline" data-frage="Firmware ' . $h((string)$x['version']) . ' für ' . $h((string)$m) . ' laden? Die Telefone installieren sie bei ihrem nächsten Abruf (einmal am Tag von selbst oder sofort mit „Jetzt installieren“). Ein Update kann schiefgehen – erst an einem Telefon ausprobieren.">'
                     . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="firmware-link"><input type="hidden" name="url" value="' . $h((string)$x['url']) . '">'
                     . '<button class="small" type="submit">Herunterladen</button></form></li>';
             }
