@@ -83,6 +83,7 @@ final class View {
         ['Lizenz und Abo', '/verwaltung/lizenz', 'Updates', 'lizenz lizenzschlüssel schlüssel abo abonnement preis kosten arztstellen pause kündigen bezahlen rechnung test'],
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
+        ['Virenschutz einrichten', '/verwaltung/sicherheit?bereich=viren', 'Sicherheit', 'viren virus virenscanner clamav trojaner schadprogramm anhänge e-mail prüfen plugin'],
         ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze netzwerk ports port 631 freigeben zugriff'],
         ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit automatisch abmeldung dauer untätig inaktiv timeout gemerkte geräte'],
         ['Benutzer wechseln: Personen auf der Anmeldeseite', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'wechseln kacheln wer arbeitet jetzt anmeldeseite namen merken personen'],

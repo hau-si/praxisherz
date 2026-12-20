@@ -29,6 +29,7 @@ final class Connections {
                 'module' => array_filter((array)($s['mail_wahl']['module'] ?? []), 'is_string')],
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
+            'virenschutz' => is_array($s['virenschutz'] ?? null) ? $s['virenschutz'] + ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0] : ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0],
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
@@ -222,6 +223,11 @@ final class Connections {
     public function saveUebersetzungLokal(array $sprachen): void {
         $sprachen = array_values(array_unique(array_filter(array_map('strval', $sprachen), static fn($s) => preg_match('/^[a-z]{2}$/D', $s) === 1)));
         $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => $sprachen]]);
+    }
+
+    /** Virenschutz (ClamAV) einrichten oder entfernen; der root-Dienst lädt Programm und Signaturen (einige Minuten). */
+    public function virenschutz(bool $entfernen): void {
+        $this->write(['action' => 'virenschutz', 'daten' => ['entfernen' => $entfernen]]);
     }
 
     public function removeUebersetzungLokal(): void {

@@ -142,7 +142,7 @@ const ROUTEN = [
         ['POST', '/verwaltung/benutzer/{uid}/loeschen', K_ADMIN, ['ausgelassen' => 'löscht das Konto']],
     ],
     '/verwaltung/assistent' => [['GET', '/verwaltung/assistent', K_ADMIN], ['POST', '/verwaltung/assistent', K_ADMIN, ['post' => ['aktion' => 'fertig'], 'ausgelassen' => 'ändert die Einrichtung']]],
-    '/verwaltung/sicherheit' => [['GET', '/verwaltung/sicherheit', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=diagnose', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=karten', K_ADMIN],
+    '/verwaltung/sicherheit' => [['GET', '/verwaltung/sicherheit', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=diagnose', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=viren', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=karten', K_ADMIN],
         ['POST', '/verwaltung/sicherheit', K_ADMIN, ['ausgelassen' => 'zeigt nur die Seite; hier nur die Ablehnung']]],
     '/verwaltung/sicherheit/diagnose.txt' => [['GET', '/verwaltung/sicherheit/diagnose.txt', K_ADMIN]],
     '/verwaltung/passwortregeln' => [['POST', '/verwaltung/passwortregeln', K_ADMIN, ['post' => ['laenge' => '8'], 'ausgelassen' => 'ändert die Passwortregeln']]],

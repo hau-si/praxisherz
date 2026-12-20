@@ -449,6 +449,35 @@ function test_ki_anbieter(): void {
     check(req_v($env) === ['action' => 'ki-entfernen', 'id' => '0a0a0a0a'], 'KI: Entfernen-Anfrage falsch');
 }
 
+function test_virenschutz(): void {
+    // Virenschutz (ClamAV) aus der Weboberfläche: Einrichtung → Sicherheit → Virenschutz, ein Knopf legt den Auftrag ab
+    [$env, $c] = con_env([]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $page = $b->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, 'nicht eingerichtet') && str_contains($page, '>Virenschutz einrichten</button>') && str_contains($page, 'name="aktion" value="virenschutz"') && !str_contains($page, 'Virenschutz entfernen'), 'Virenschutz: Knopf zum Einrichten');
+    check(str_contains($b->get('/verwaltung/sicherheit')->body, '/verwaltung/sicherheit?bereich=viren'), 'Reiter Virenschutz');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'virenschutz', 'zurueck' => 'viren']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/sicherheit?bereich=viren' && req_v($env) === ['action' => 'virenschutz', 'daten' => ['entfernen' => false]], 'Auftrag zum Einrichten');
+    [$env2, $c2] = con_env(['virenschutz' => ['zustand' => 'laeuft_einrichtung', 'meldung' => '', 'zeit' => time(), 'signaturen' => 0]]);
+    [$b2] = admin_browser($env2);
+    $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+    $r = $b2->get('/verwaltung/sicherheit?bereich=viren');
+    check(str_contains($r->body, 'wird eingerichtet') && !str_contains($r->body, '<button class="primary"') && str_contains((string)$r->header('Refresh'), 'bereich=viren'), 'während der Einrichtung lädt die Seite von selbst neu');
+    [$env3, $c3] = con_env(['virenschutz' => ['zustand' => 'bereit', 'meldung' => '', 'zeit' => time(), 'signaturen' => time() - 5 * 86400]]);
+    [$b3] = admin_browser($env3);
+    $b3->web = fn() => $b3->defaultWeb(null, null, $c3);
+    $page = $b3->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, '✓ eingerichtet') && str_contains($page, 'älter als drei Tage') && str_contains($page, 'data-loeschen="Virenschutz entfernen?"'), 'eingerichtet: Alter der Signaturen, Entfernen mit Rückfrage');
+    $b3->post('/verwaltung/verbindungen', ['aktion' => 'virenschutz-weg', 'zurueck' => 'viren']);
+    check(req_v($env3) === ['action' => 'virenschutz', 'daten' => ['entfernen' => true]], 'Auftrag zum Entfernen');
+    [$env4, $c4] = con_env(['virenschutz' => ['zustand' => 'fehler', 'meldung' => 'apt-get scheiterte: kein Netz', 'zeit' => time(), 'signaturen' => 0]]);
+    [$b4] = admin_browser($env4);
+    $b4->web = fn() => $b4->defaultWeb(null, null, $c4);
+    $page = $b4->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, 'apt-get scheiterte: kein Netz') && str_contains($page, '>Virenschutz einrichten</button>'), 'Fehler mit Grund, neuer Versuch möglich');
+}
+
 function test_uebersetzung_lokal(): void {
     $auswahl = ['tr' => 'Türkisch', 'ar' => 'Arabisch', 'ru' => 'Russisch'];
     [$env, $c] = con_env(['uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => $auswahl]]);

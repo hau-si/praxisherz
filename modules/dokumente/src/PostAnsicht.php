@@ -98,13 +98,13 @@ final class PostAnsicht {
         $art = Virenscan::art();
         $v = Virenscan::stand();
         $s = Spamfilter::stand();
-        $viren = $art === '' ? '<span class="tag">nicht installiert</span> Gefährliche Dateiarten werden trotzdem nie angenommen.'
+        $viren = $art === '' ? '<span class="tag">nicht eingerichtet</span> Gefährliche Dateiarten werden trotzdem nie angenommen. Ein Admin richtet den Virenschutz mit einem Klick ein: <a href="/verwaltung/sicherheit?bereich=viren">Einrichtung → Sicherheit → Virenschutz</a>.'
             : '<span class="tag ok">aktiv</span> ' . ($art === 'dienst' ? 'ClamAV prüft jeden Anhang.' : 'ClamAV prüft jeden Anhang (ohne den Dienst dauert das je Datei bis zu einer halben Minute).')
                 . ($v['zahl'] > 0 ? ' Bisher ' . $v['zahl'] . ($v['zahl'] === 1 ? ' Anhang' : ' Anhänge') . ' abgewiesen, zuletzt ' . dk_h(date('d.m.Y', $v['zeit'])) . '.' : '');
         $spam = ($s['aktiv'] ? '<span class="tag ok">lernt mit</span> ' : '<span class="tag">lernt noch</span> ')
             . 'Bisher ' . $s['spam'] . ' Spam und ' . $s['gut'] . ' erwünschte Nachrichten gelernt' . ($s['aktiv'] ? '.' : ' – er wirkt ab je ' . Spamfilter::MINDEST . '.');
         return '<div class="dk-post-schutz"><p><strong>Virenprüfung:</strong> ' . $viren
-            . Ansicht::hilfe('Einmal am Server einrichten: sudo apt install clamav-daemon. Danach prüft Praxisherz jeden Anhang von selbst, bevor er in den Posteingang oder ins Telefon kommt. Befallene Anhänge werden gelöscht; die Nachricht bleibt im Postfach.') . '</p>'
+            . Ansicht::hilfe('Einrichten unter Einrichtung → Sicherheit → Virenschutz (ein Klick, ClamAV ist frei und kostet nichts). Danach prüft Praxisherz jeden Anhang von selbst, bevor er in den Posteingang oder ins Telefon kommt. Befallene Anhänge werden gelöscht; die Nachricht bleibt im Postfach.') . '</p>'
             . '<p><strong>Spamfilter der E-Mail-Anliegen:</strong> ' . $spam
             . Ansicht::hilfe('Der Filter lernt aus Ihren Entscheidungen im Telefon: „Als Spam einordnen“ und gelöschter Spam zählen als Spam; „Kein Spam“, beantwortete und erledigte Nachrichten als erwünscht. Gespeichert werden keine Texte, nur Prüfwerte.') . '</p></div>';
     }

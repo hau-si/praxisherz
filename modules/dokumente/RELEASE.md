@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.51
+
+- Hinweis zur Virenprüfung (Einstellungen → E-Mail und KIM): verweist auf die Einrichtung mit einem Klick unter Einrichtung → Sicherheit →
+  Virenschutz (Basis ab beta.416) statt auf einen Befehl am Server.
+- Zur Frage des Nutzers vom 20.12.2026: Anhänge aus E-Mails durchlaufen nach der Virenprüfung dieselbe Aufbereitung wie alle Dokumente
+  (leere Seiten entfernen, Text erkennen, drehen, verkleinern) – sowohl aus gewöhnlichen Postfächern als auch nach „In den Posteingang“
+  aus einem E-Mail-Anliegen; beides legt das Dokument mit dem Stand „neu“ an, den die Verarbeitung abarbeitet. Nichts geändert.
+
 ## 0.1.0-beta.50
 
 - **Zustellfehler erkennen** (Wunsch des Nutzers 20.12.2026; braucht Telefon ab beta.153): Ein Postfach „als Anliegen“ erkennt

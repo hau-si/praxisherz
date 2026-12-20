@@ -2988,9 +2988,43 @@ final class Web {
         return $this->securityPage(null, 'Gespeichert.', 'passwoerter');
     }
 
+    /**
+     * Virenschutz (ClamAV) als freiwillige Ergänzung aus der Weboberfläche (Wunsch des Nutzers 20.12.2026): ein Knopf richtet ihn ein, ein
+     * zweiter entfernt ihn. Genutzt wird er vom Modul Dokumente für Anhänge von E-Mails.
+     */
+    private function virenStand(): array {
+        try {
+            return $this->con()->status()['virenschutz'];
+        } catch (Problem) {
+            return ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0];   // Dienst der Verbindungen hat noch keinen Stand geschrieben
+        }
+    }
+
+    private function virenBody(): string {
+        $v = $this->virenStand();
+        $z = (string)$v['zustand'];
+        $knopf = fn(string $aktion, string $text, string $klasse, string $extra = '') => '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden($aktion, ['zurueck' => 'viren'])
+            . '<button class="' . $klasse . '"' . $extra . '>' . V::h($text) . '</button></form>';
+        $o = '<p class="hilfe-zeile">Prüft Anhänge eingehender E-Mails auf bekannte Schadprogramme, bevor sie in den Posteingang oder zu einem Anliegen kommen. '
+            . V::hilfe('ClamAV ist frei und kostet nichts. Es läuft als Dienst auf diesem Server und lädt mehrmals täglich neue Virensignaturen aus dem Internet. Es braucht etwa 1,5 GB Arbeitsspeicher. Erkannt werden nur bekannte Schadprogramme – Vorsicht bei unerwarteten Anhängen bleibt nötig. Genutzt wird es vom Modul Dokumente (E-Mail-Postfächer); befallene Anhänge werden gelöscht und mit Namen genannt.') . '</p>';
+        if ($z === 'laeuft_einrichtung') return $o . '<p><span class="tag warn">wird eingerichtet …</span> Programm und Virensignaturen werden geladen. Das dauert einige Minuten; die Seite lädt von selbst neu.</p>';
+        if ($z === 'wird_entfernt') return $o . '<p><span class="tag warn">wird entfernt …</span> Die Seite lädt von selbst neu.</p>';
+        if ($z === 'bereit' || $z === 'gestoert') {
+            $sig = (int)$v['signaturen'];
+            $alt = $sig > 0 && $sig < time() - 3 * 86400;
+            $o .= '<p>' . ($z === 'bereit' ? '<span class="tag ok">✓ eingerichtet</span>' : '<span class="tag err">antwortet nicht</span> Der Prüfdienst läuft nicht. „Neu einrichten“ startet ihn wieder.')
+                . ($sig > 0 ? ' <span class="' . ($alt ? 'tag warn' : 'muted') . '">Virensignaturen vom ' . V::h(V::date($sig)) . ($alt ? ' – älter als drei Tage (Internetzugang des Servers prüfen)' : '') . '</span>' : '') . '</p>'
+                . '<p class="actions">' . ($z === 'gestoert' ? $knopf('virenschutz', 'Neu einrichten', 'primary') . ' ' : '') . $knopf('virenschutz-weg', 'Virenschutz entfernen', 'danger', ' data-loeschen="Virenschutz entfernen?"') . '</p>';
+            return $o;
+        }
+        if ($z === 'fehler') $o .= '<p class="error">Die Einrichtung ist gescheitert: ' . V::h((string)$v['meldung']) . '</p>';
+        return $o . '<p><span class="tag opt">nicht eingerichtet</span> Ohne Virenschutz nimmt Praxisherz weiter nur PDF und Bilder an und sperrt gefährliche Dateiarten.</p>'
+            . '<p class="actions">' . $knopf('virenschutz', 'Virenschutz einrichten', 'primary') . '</p>';
+    }
+
     /** Sicherheit (Entwurf A, 28.11.2026): Reiter Firewall | Zugang | Passwörter | Protokoll oben rechts (`?bereich=`). */
     private function securityPage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
-        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'karte' => ['Karten', 'karte'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'protokoll' => ['Protokoll', 'st:liste'], 'diagnose' => ['Diagnose', 'st:server']];
+        $bereiche = ['firewall' => ['Firewall', 'st:mauer'], 'zugang' => ['Zugang', 'st:zeit'], 'karte' => ['Karten', 'karte'], 'passwoerter' => ['Passwörter', 'st:schloss'], 'viren' => ['Virenschutz', 'st:haken'], 'protokoll' => ['Protokoll', 'st:liste'], 'diagnose' => ['Diagnose', 'st:server']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'firewall';
         try {
@@ -3021,6 +3055,9 @@ final class Web {
             if (($a = $this->karten()->anlernen()) && !isset($a['ergebnis'])) $refresh = '3; url=/verwaltung/sicherheit?bereich=karte';
         } elseif ($bereich === 'passwoerter') {
             [$titel, $inhalt] = ['Passwörter', $this->passwordRulesBody()];
+        } elseif ($bereich === 'viren') {
+            [$titel, $inhalt] = ['Virenschutz', $this->virenBody()];
+            if (in_array($this->virenStand()['zustand'], ['laeuft_einrichtung', 'wird_entfernt'], true)) $refresh = '5; url=/verwaltung/sicherheit?bereich=viren';
         } elseif ($bereich === 'diagnose') {
             // Diagnose-Paket (Wunsch des Nutzers, 28.11.2026): Der Admin sieht vorab genau, was in der Datei steht.
             [$titel, $inhalt] = ['Diagnose-Paket', '<p>Bei einer Störung können Sie diese Datei an die Person weitergeben, die Ihnen hilft. Sie enthält Versionen, Auslastung, offene Einrichtungspunkte und das Update-Protokoll – '
@@ -4023,6 +4060,8 @@ final class Web {
                     $what = 't2med-geraet'; break;
                 case 't2med-geraet-schritt': $c->t2medGeraet($f('schritt', 20)); $what = 't2med-geraet ' . $f('schritt', 20); break;
                 case 't2med-geraet-zertifikat': $c->t2medGeraetZertifikat($f('fingerprint', 64)); $what = 't2med-geraet zertifikat'; break;
+                case 'virenschutz': $c->virenschutz(false); $what = 'virenschutz'; break;
+                case 'virenschutz-weg': $c->virenschutz(true); $what = 'virenschutz-weg'; break;
                 case 'zertifikat-holen': $c->fetchCertificate(); $what = 'zertifikat-holen'; break;
                 case 'zertifikat-uebernehmen': $c->acceptCertificate($f('fingerprint', 100)); $what = 'zertifikat-uebernommen'; break;
                 case 'hostkey-holen': $c->fetchHostkey($f('id', 40)); $what = 'hostkey-holen ' . $f('id', 40); break;
@@ -4031,13 +4070,13 @@ final class Web {
             }
         } catch (Problem $e) {
             return match ($f('zurueck', 10)) {
-                't2med' => $this->t2medPage($e->getMessage(), 'fhir'), 'zugang' => $this->t2medPage($e->getMessage(), 'zugang'),
+                't2med' => $this->t2medPage($e->getMessage(), 'fhir'), 'zugang' => $this->t2medPage($e->getMessage(), 'zugang'), 'viren' => $this->securityPage($e->getMessage(), null, 'viren'),
                 default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
-        if ($f('zurueck', 10) !== 'start') $this->flash('Gespeichert.');
+        if ($f('zurueck', 10) !== 'start') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
     }
 
     // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------

@@ -37,6 +37,7 @@ from . import manifest
 from . import ablage
 from . import t2med_geraet
 from . import uebersetzung_lokal
+from . import virenschutz
 from . import ki as ki_dienst
 from . import grenzen as grenzen_mod
 
@@ -1266,6 +1267,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
            'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
+           'virenschutz': virenschutz.fuer_ansicht(),
            'ki': ki_dienst.fuer_ansicht(config.get('ki')),
            'grenzen': grenzen_mod.normal(config.get('grenzen')),
            'google': _google_status(config.get('google')),
@@ -1539,6 +1541,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return meldung
+    if action == 'virenschutz':
+        try:
+            return virenschutz.auftrag(d)
+        except virenschutz.Fehler as e:
+            raise Fehler(str(e)) from None
     if action == 'uebersetzung_lokal':
         try:
             return uebersetzung_lokal.auftrag(d)

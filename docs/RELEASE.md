@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.416
+
+- **Virenschutz aus der Weboberfläche (Wunsch des Nutzers 20.12.2026):** Einrichtung → Sicherheit → neuer Reiter „Virenschutz“. Ein Knopf
+  richtet ClamAV ein (Pakete `clamav-daemon` und `clamav-freshclam` aus den Paketquellen von Ubuntu, Virensignaturen laden, Dienste
+  einschalten), ein zweiter entfernt es wieder. Die Seite zeigt den Stand (wird eingerichtet, eingerichtet, antwortet nicht, Fehler mit
+  Grund) und das Alter der Signaturen. ClamAV ist frei und kostet nichts; es braucht etwa 1,5 GB Arbeitsspeicher und Internetzugang für
+  die Signaturen. Genutzt wird es vom Modul Dokumente für Anhänge von E-Mails.
+- Technik: `core/lib/praxisherz/virenschutz.py` (Auftrag über `verbindungen.py`, Aktion `virenschutz`; ausgeführt in einer
+  vorübergehenden systemd-Einheit `praxisherz-virenschutz` über `systemd-run` – deshalb ist **kein** `install.sh` nötig), Stand in
+  `/var/lib/praxisherz/verbindungen/virenschutz.json` und in der Statusansicht (`virenschutz`).
+- **Nur mit nachgestellten Systembefehlen geprüft**, nie mit echtem `apt-get`/ClamAV und nicht auf der VM. Offen bleibt, ob der Abruf der
+  Postfächer in Dokumente den Prüfdienst unter seiner Härtung erreicht (die Seite Dokumente → Einstellungen → E-Mail und KIM zeigt es).
+
 ## 0.22.0-beta.415
 
 - **Wählen am Windows-PC über das Symbol des Agenten (Agent 2.18.0; Wunsch des Nutzers 20.12.2026):** Mit Telefon-Modul zeigt ein
