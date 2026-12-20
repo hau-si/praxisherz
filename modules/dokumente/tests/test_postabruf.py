@@ -455,7 +455,7 @@ class Abruf(unittest.TestCase):
                 m.add_attachment(daten, maintype=art.split('/')[0], subtype=art.split('/')[1], filename=name)
             return m.as_bytes()
         box = Postfach({
-            'm1': mail('Rezept', 'Guten Morgen,\r\n\r\nich bräuchte bitte wieder mein Blutdruckmittel.\r\n\r\n\r\n\r\nDanke', kopf={'Authentication-Results': 'mx.example.org; spf=pass; dkim=pass; dmarc=pass'}),
+            'm1': mail('Rezept', 'Guten Morgen,\r\n\r\nich bräuchte bitte wieder mein Blutdruckmittel.\r\n\r\n\r\n\r\nDanke', kopf={'Authentication-Results': 'mx.example.org; spf=pass; dkim=pass; dmarc=pass', 'Cc': 'Rezepte <Rezept@example.org>', 'Delivered-To': 'rezept@example.org'}),
             'm2': mail('Hallo', seite='<html><head><style>p{color:red}</style></head><body><script>alert(1)</script><p>Bitte um <b>Rückruf</b></p><p>Danke</p></body></html>'),
             'm3': mail('Sie haben gewonnen', 'Lotterie Gewinn! ' + ' '.join(f'https://bit.ly/x{i}' for i in range(8)),
                        kopf={'Authentication-Results': 'mx.example.org; spf=fail; dmarc=fail', 'Reply-To': 'geld@example.net'}, von='"service@bank.example" <x9@example.com>'),
@@ -466,6 +466,7 @@ class Abruf(unittest.TestCase):
         n = {x['kennung']: x for x in a['nachrichten']}
         self.assertEqual(n['m1']['text'], 'Guten Morgen,\n\nich bräuchte bitte wieder mein Blutdruckmittel.\n\nDanke')
         self.assertEqual((n['m1']['stand'], n['m1']['echt'], n['m1']['spam']['spam'], n['m1']['name'], n['m1']['von'], n['m1']['antwort_id']), ('ok', 'ja', False, 'Max Mustermann', 'max@example.org', '<a1@example.org>'))
+        self.assertEqual(n['m1']['an'], ['rezept@example.org', 'praxis@example.org'])   # Adressen, an die geschrieben wurde (für die Antwort von derselben Adresse)
         self.assertEqual(n['m2']['text'], 'Bitte um Rückruf\n\nDanke')
         self.assertNotIn('alert', n['m2']['text'])
         self.assertTrue(n['m3']['spam']['spam'])

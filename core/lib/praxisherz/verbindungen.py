@@ -91,7 +91,8 @@ def load() -> dict:
         data = json.loads((ETC / 'konfiguration.json').read_text(encoding='utf-8'))
     except FileNotFoundError:
         data = {}
-    return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
+    return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
+            'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
@@ -165,6 +166,90 @@ def set_t2med(config: dict, d: dict) -> None:
                        'pin': d.get('pin') is True}
     if config['t2med']['pin'] and not config['t2med']['ca_pem']:
         raise Fehler('Zum festen Prüfen (Pinning) bitte das Zertifikat des T2med-Servers eintragen.')
+
+
+# Weitere Absenderadressen (Wunsch des Nutzers 20.12.2026): neben der ersten E-Mail-Verbindung bis zu MAIL_WEITERE_MAX SMTP-Zugänge.
+# mail_wahl legt fest, welche Adresse die Systemmails der Basis und die Nachrichten je Modul verschickt ('' = die erste Verbindung).
+MAIL_WEITERE_MAX = 5
+MAIL_ID = re.compile(r'^[0-9a-f]{8}$')
+MODUL_ID = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
+
+
+def mail_weitere_normal(liste) -> list:
+    aus = []
+    for k in liste if isinstance(liste, list) else []:
+        if isinstance(k, dict) and isinstance(k.get('id'), str) and MAIL_ID.match(k['id']) and isinstance(k.get('absender'), str) and k.get('host'):
+            aus.append(k)
+    return aus[:MAIL_WEITERE_MAX]
+
+
+def mail_wahl_normal(w) -> dict:
+    w = w if isinstance(w, dict) else {}
+    module = w.get('module') if isinstance(w.get('module'), dict) else {}
+    return {'system': w['system'] if isinstance(w.get('system'), str) and MAIL_ID.match(w['system']) else '',
+            'module': {m: k for m, k in module.items() if isinstance(m, str) and MODUL_ID.match(m) and isinstance(k, str) and MAIL_ID.match(k)}}
+
+
+def mail_konto(config: dict, kennung: str = '') -> dict | None:
+    """Zugang zu einer Absenderadresse: '' oder unbekannt = die erste E-Mail-Verbindung."""
+    if kennung:
+        for k in config.get('mail_weitere') or []:
+            if k.get('id') == kennung:
+                return k
+    return config.get('mail')
+
+
+def mail_system(config: dict) -> dict | None:
+    """Zugang für die Systemmails der Basis (Codes, Passwort-Links, Warnungen)."""
+    return mail_konto(config, mail_wahl_normal(config.get('mail_wahl'))['system'])
+
+
+def mail_konten(config: dict) -> list:
+    """Alle Absenderadressen ohne Geheimnisse: [{id, absender}], die erste Verbindung mit id ''."""
+    aus = [{'id': '', 'absender': config['mail']['absender']}] if config.get('mail') else []
+    return aus + [{'id': k['id'], 'absender': k['absender']} for k in config.get('mail_weitere') or []]
+
+
+def set_mail_konto(config: dict, d: dict) -> str:
+    """Weitere Absenderadresse anlegen oder ändern (nur SMTP). Liefert die Kennung."""
+    if not config.get('mail'):
+        raise Fehler('Bitte zuerst die erste E-Mail-Verbindung einrichten.')
+    liste = list(config.get('mail_weitere') or [])
+    kid = d.get('id') or ''
+    alt = next((k for k in liste if k['id'] == kid), None)
+    if kid and not alt:
+        raise Fehler('Absenderadresse nicht gefunden.')
+    if not alt and len(liste) >= MAIL_WEITERE_MAX:
+        raise Fehler(f'Höchstens {MAIL_WEITERE_MAX} weitere Absenderadressen.')
+    probe = {'mail': dict(alt) if alt else None}
+    set_mail(probe, d)
+    neu = probe['mail']
+    if not neu.get('passwort') and neu.get('benutzer'):
+        raise Fehler('Bitte das Passwort eintragen.')
+    if any(k['absender'].lower() == neu['absender'].lower() for k in liste if k is not alt) or config['mail']['absender'].lower() == neu['absender'].lower():
+        raise Fehler('Diese Absenderadresse ist schon eingerichtet.')
+    neu['id'] = kid or os.urandom(4).hex()
+    if alt:
+        liste[liste.index(alt)] = neu
+    else:
+        liste.append(neu)
+    config['mail_weitere'] = liste
+    return neu['id']
+
+
+def remove_mail_konto(config: dict, kid) -> None:
+    liste = [k for k in config.get('mail_weitere') or [] if k['id'] != kid]
+    if len(liste) == len(config.get('mail_weitere') or []):
+        raise Fehler('Absenderadresse nicht gefunden.')
+    config['mail_weitere'] = liste
+    set_mail_wahl(config, config.get('mail_wahl') or {})
+
+
+def set_mail_wahl(config: dict, d: dict) -> None:
+    """Welche Adresse verschickt was: nur vorhandene Kennungen bleiben, alles andere fällt auf die erste Verbindung zurück."""
+    w = mail_wahl_normal(d)
+    da = {k['id'] for k in config.get('mail_weitere') or []}
+    config['mail_wahl'] = {'system': w['system'] if w['system'] in da else '', 'module': {m: k for m, k in w['module'].items() if k in da}}
 
 
 def set_mail(config: dict, d: dict) -> None:
@@ -331,10 +416,10 @@ def guthaben_lauf(mail=None) -> list[str]:
                 if eintrag.pop('gewarnt', None) is not None:
                     _write(STATE / 'status.json', st, 0o644)
                 continue
-            if eintrag.get('gewarnt') or not g['mail'] or not config.get('mail'):
+            if eintrag.get('gewarnt') or not g['mail'] or not mail_system(config):
                 continue
             try:
-                mail(config.get('mail'), [g['mail']], *grenzen_mod.guthaben_mail(name, float(wert), g[feld]))
+                mail(mail_system(config), [g['mail']], *grenzen_mod.guthaben_mail(name, float(wert), g[feld]))
             except Fehler:
                 continue          # Versand gescheitert: beim nächsten Lauf erneut
             eintrag['gewarnt'] = int(time.time())
@@ -645,7 +730,9 @@ def distribute(config: dict) -> list[str]:
             os.chmod(ausgang, 0o2770)
             if CHOWN and _group_exists('ph-nachrichten'):
                 shutil.chown(ausgang, group, 'ph-nachrichten')
-            out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail'))}
+            out['nachrichten'] = {'ausgang': str(ausgang), 'sms': bool(config.get('sms')), 'mail': bool(config.get('mail')),
+                                  # Absenderadressen ohne Zugangsdaten und die für dieses Modul eingestellte ('' = erste Verbindung)
+                                  'konten': mail_konten(config), 'standard': mail_wahl_normal(config.get('mail_wahl'))['module'].get(mid, '')}
             senden.append(mid)
         if 'ki' in ids:
             # Ausgang für KI-Aufträge: das Modul legt Anweisung und Text ab, ph-ki fragt den Anbieter mit den Zugängen der Basis.
@@ -689,6 +776,7 @@ def distribute(config: dict) -> list[str]:
             old.unlink()
     # Zugänge für den Nachrichten-Dienst (nur ph-nachrichten liest sie) und die Liste der Module, deren Ausgang er abarbeitet.
     _write(ETC / 'nachrichten.json', {'sms': config.get('sms') or None, 'mail': config.get('mail') or None, 'module': sorted(senden),
+                                      'mail_weitere': config.get('mail_weitere') or [], 'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
                                       'grenzen': grenzen_mod.normal(config.get('grenzen'))}, 0o640,
            'ph-nachrichten' if _group_exists('ph-nachrichten') else None)
     # Zugänge für den KI-Dienst (nur ph-ki liest sie), Reihenfolge und die Liste der Module, deren Ausgang er abarbeitet.
@@ -1152,6 +1240,8 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'hinweise': old.get('hinweise', []), 'guthaben': old.get('guthaben', {}),
            't2med': {**{k: t2[k] for k in ('base_url', 'launch_urls', 'pin')}, 'api_key_gesetzt': bool(t2.get('api_key')), 'zertifikat': ca_fp} if t2 else None,
            'mail': _mail_status(mail) if mail else None,
+           'mail_weitere': [{'id': k['id'], **_mail_status(k)} for k in config.get('mail_weitere') or []],
+           'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
            'uebersetzung': {'anbieter': ueb.get('anbieter', 'deepl'), 'gratis': ueb.get('api_key', '').endswith(':fx'),
@@ -1349,9 +1439,23 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
+    if action in ('mail-konto', 'mail-konto-entfernen', 'mail-wahl'):
+        if action == 'mail-konto':
+            set_mail_konto(config, d)
+            text = 'Absenderadresse gespeichert.'
+        elif action == 'mail-konto-entfernen':
+            remove_mail_konto(config, req.get('id'))
+            text = 'Absenderadresse entfernt. Was sie verschickt hat, geht jetzt über die erste E-Mail-Verbindung.'
+        else:
+            set_mail_wahl(config, d)
+            text = 'Gespeichert, welche Adresse was verschickt.'
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return text
     if action == 'mail':
         if req.get('loeschen') is True:
             config['mail'] = None
+            config['mail_weitere'], config['mail_wahl'] = [], mail_wahl_normal(None)
         else:
             set_mail(config, d)
         save(config)
@@ -1477,7 +1581,7 @@ def dispatch(config: dict, req: dict) -> str:
         send_sms(config.get('sms'), req.get('an'), req.get('text'))
         return 'SMS verschickt.'
     if action == 'mail-senden':
-        send_mail(config.get('mail'), [req.get('an')], str(req.get('betreff') or ''), str(req.get('text') or ''))
+        send_mail(mail_system(config), [req.get('an')], str(req.get('betreff') or ''), str(req.get('text') or ''))
         return 'E-Mail verschickt.'
     if action == 'ziel':
         set_target(config, d)
@@ -1503,7 +1607,11 @@ def dispatch(config: dict, req: dict) -> str:
             if art == 't2med':
                 msg = test_t2med(config['t2med'])
             elif art == 'mail':
-                msg = test_mail(config['mail'])
+                if tid:
+                    key = 'mail:' + str(tid)
+                    if not any(k['id'] == tid for k in config.get('mail_weitere') or []):
+                        raise Fehler('Absenderadresse nicht gefunden.')
+                msg = test_mail(mail_konto(config, str(tid or '')))
             elif art == 'sms':
                 msg = test_sms(config.get('sms'))
             elif art == 'letterxpress':

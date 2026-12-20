@@ -1,16 +1,23 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.150
+## 0.1.0-beta.151
 
 - **Telefon-Link vom PC wählt sofort** (Wunsch des Nutzers 20.12.2026): Klickt man an einem PC mit Praxisherz-Agent auf eine Telefonnummer
   (Link `tel:`, z. B. „Anrufen“ in T2med), wählt das Telefon, das diesem PC zugeordnet ist (Anrufe → „Telefon am Arbeitsplatz“). Hat der PC
-  kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Braucht Basis 0.22.0-beta.411 und Agent 2.17.0.
+  kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Braucht Basis 0.22.0-beta.412 und Agent 2.17.0.
 - **Das Telefon wählt direkt:** Beim Wählen vom PC (auch „Zurückrufen“ und das Wählfeld) ruft die Anlage das eigene Telefon mit dem Vermerk
   „selbst annehmen“ an; es geht über Lautsprecher oder Headset an und wählt, ohne vorher zu klingeln. Je Telefon abschaltbar
   (Einstellungen → Telefone → Gerät: „Wählt direkt, wenn am PC gewählt wird“). Snom-Telefone bekommen die Einstellung dafür mit der
   automatischen Einrichtung (`intercom_enabled`, `answer_after_policy`).
 - **Geprüft:** mit Asterisk 20, dass beide Vermerke (Alert-Info `info=alert-autoanswer`, Call-Info `answer-after=0`) im Anruf an das Telefon
   stehen. **Nicht geprüft:** echtes Snom-Telefon (nimmt es sofort an? stimmen die Namen der Einstellungen?), Windows, T2med, VM.
+
+## 0.1.0-beta.150
+
+- **Antwort auf E-Mails von der Adresse, an die geschrieben wurde** (Wunsch des Nutzers 20.12.2026; braucht Basis ab beta.411 und Dokumente ab
+  beta.48): Ist die Adresse, an die der Patient geschrieben hat, in der Basis als Absender eingerichtet, geht die Antwort von dort hinaus; sonst
+  von der Adresse, die in der Basis für das Telefon eingestellt ist. Gibt es mehrere Absenderadressen, steht an der Antwort eine Auswahl „von“
+  (vorgewählt nach dieser Regel). `Vorgaenge::mailAbsender`. Nur Tests, nicht mit echtem Mailversand.
 
 ## 0.1.0-beta.149
 

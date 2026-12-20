@@ -77,6 +77,8 @@ final class Anliegen {
             'echt' => in_array($n['echt'] ?? '', ['ja', 'nein'], true) ? $n['echt'] : '',
             'spam' => ['punkte' => max(0, min(99, (int)($spam['punkte'] ?? 0))), 'spam' => ($spam['spam'] ?? false) === true,
                 'gruende' => array_values(array_map(fn($g) => self::zeile($g, 60), array_slice(array_filter((array)($spam['gruende'] ?? []), 'is_string'), 0, 6)))],
+            // Adressen, an die der Patient geschrieben hat: das Telefon antwortet von derselben Adresse, wenn sie in der Basis eingerichtet ist
+            'an' => array_values(array_slice(array_filter(array_map(fn($a) => is_string($a) ? strtolower(trim($a)) : '', (array)($n['an'] ?? [])), fn($a) => (bool)filter_var($a, FILTER_VALIDATE_EMAIL)), 0, 10)),
             'antwort_id' => self::zeile($n['antwort_id'] ?? '', 200), 'mail_kennung' => $kennung, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]];
         if ($anhaenge) file_put_contents("$ziel/index.json", (string)json_encode(['zeit' => $zeit, 'von' => $p['email'], 'betreff' => $p['betreff'], 'anhaenge' => $anhaenge], JSON_UNESCAPED_UNICODE));
         // Verschlüsseln wie die Online-Anfragen (RSA-OAEP + AES-256-GCM, AAD „praxisherz-vorgang-v2“)

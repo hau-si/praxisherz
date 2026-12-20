@@ -729,6 +729,20 @@ final class Vorgaenge {
         self::schreiben(Anlage::$data . '/mail-signatur.json', (string)json_encode(['text' => $text], JSON_UNESCAPED_UNICODE), 0600);
     }
 
+    /**
+     * Absenderadresse für die Antwort (Regel, Wunsch des Nutzers 20.12.2026): die Adresse, an die der Patient geschrieben hat, wenn sie in
+     * der Basis als Absender eingerichtet ist; sonst die für das Telefon eingestellte Adresse. Liefert [Kennung, Adresse]; $wunsch = von
+     * Hand gewählte Kennung (nur wenn es sie gibt).
+     */
+    public static function mailAbsender(\PraxisherzModul $k, array $v, ?string $wunsch = null): array {
+        $konten = method_exists($k, 'mailKonten') ? $k->mailKonten() : [];
+        if ($wunsch !== null) foreach ($konten as $c) if ($c['id'] === $wunsch) return [$c['id'], $c['absender']];
+        $an = array_map('strtolower', array_filter((array)($v['daten']['an'] ?? []), 'is_string'));
+        foreach ($konten as $c) if (in_array(strtolower($c['absender']), $an, true)) return [$c['id'], $c['absender']];
+        foreach ($konten as $c) if ($c['standard']) return [$c['id'], $c['absender']];
+        return ['', (string)($konten[0]['absender'] ?? '')];
+    }
+
     /** Vorschlag für die Antwort auf eine E-Mail (ohne Gesundheitsangaben; vor dem Senden änderbar). */
     public static function mailVorlage(array $v): string {
         $d = (array)($v['daten'] ?? []);
@@ -740,7 +754,7 @@ final class Vorgaenge {
      * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die Absenderadresse (E-Mail-Verbindung der Basis), mit der Signatur darunter.
      * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine andere Adresse als die des Anliegens.
      */
-    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = ''): void {
+    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null): void {
         $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
         $d = (array)$v['daten'];
         $an = is_string($d['email'] ?? null) && filter_var($d['email'], FILTER_VALIDATE_EMAIL) ? (string)$d['email'] : '';
@@ -749,7 +763,9 @@ final class Vorgaenge {
         if ($text === '' || mb_strlen($text) > self::MAIL_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::MAIL_MAX . ' Zeichen.');
         $betreff = trim((string)($d['betreff'] ?? ''));
         $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
-        $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis));
+        [$konto] = self::mailAbsender($k, $v, $von);
+        if ($konto !== '') $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto);
+        else $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis));
         self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
         self::gesperrt(static function () use ($k, $id): void {
             $ort = self::ortOderFehler($id);

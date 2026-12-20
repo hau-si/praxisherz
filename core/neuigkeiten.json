@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.411",
+    "version": "0.22.0-beta.412",
     "punkte": [
       {
         "titel": "Telefonnummer anklicken – das Telefon wählt",
         "text": "Klicken Sie am PC auf eine Telefonnummer (zum Beispiel „Anrufen“ in T2med), wählt das Telefon Ihres Arbeitsplatzes sofort, ohne vorher zu klingeln. Dazu braucht der PC den Praxisherz-Agent und ein zugeordnetes Telefon; beim ersten Klick wählen Sie in Windows einmal „Praxisherz“ aus.",
         "link": "/telefon/anrufe",
         "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.411",
+    "punkte": [
+      {
+        "titel": "Mehrere Absenderadressen für E-Mails",
+        "text": "Sie können jetzt weitere E-Mail-Adressen als Absender einrichten und festlegen, welche Adresse was verschickt – zum Beispiel eine eigene für Fragebögen und eine für die Systemmails. Antworten auf E-Mails von Patienten gehen von der Adresse hinaus, an die geschrieben wurde.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "modul": "admin"
       }
     ]
   },
