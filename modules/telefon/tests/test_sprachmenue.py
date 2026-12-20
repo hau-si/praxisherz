@@ -119,6 +119,16 @@ class Rufgruppen(unittest.TestCase):
         r = subprocess.run(['php', '-r', php, str(MODUL)], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.stdout, 'Local/202@kienzlefon-queue-member|Success', r.stderr)
         self.assertIn('paused:Praxisherz', next(z for z in rx('queue show praxis').splitlines() if 'Telefon 202' in z))
+        # Die Pause bleibt: der Steuerungsdienst zählt pausierte Telefone als Mitglieder und schaltet weiter (Meldung des Nutzers 20.12.2026:
+        # „Asterisk meldet abweichende Mitgliedschaften“, vorher hob der Dienst jede Pause wieder auf).
+        time.sleep(5)
+        self.assertIn('paused:Praxisherz', next(z for z in rx('queue show praxis').splitlines() if 'Telefon 202' in z), 'Steuerungsdienst hat die Pause aufgehoben')
+        d = anlage('rufgruppen-lesen')
+        self.assertTrue(d['bestaetigt'] and d['grund'] == '', d)
+        anlage('rufgruppen-schalten', {'revision': d['revision'], 'gruppe': 'normal', 'nummer': '203', 'an': False})
+        self.assertNotIn('PJSIP/203', rx('queue show praxis'))
+        anlage('rufgruppen-schalten', {'revision': anlage('rufgruppen-lesen')['revision'], 'gruppe': 'normal', 'nummer': '203', 'an': True})
+        self.assertIn('PJSIP/203', rx('queue show praxis'))
         self.assertIn('InUse', rx('core show hint *40202'), 'Lampe der Taste zeigt die Abmeldung nicht')
         taste = ('require $argv[1] . "/src/bootstrap.php"; use PraxisherzTelefon\\Ami; $o = Ami::verbinden()->aktion("Originate", ["Channel" => "Local/*40@kfx-phone-local",'
                  ' "Application" => "Wait", "Data" => "1", "CallerID" => "<202>", "Async" => "false", "Timeout" => "10000"]); echo $o[0]["response"] ?? "";')

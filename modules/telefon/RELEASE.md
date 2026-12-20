@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.168
+
+- **Rufgruppen hingen bei abgemeldeten Telefonen** (Meldungen des Nutzers 20.12.2026: „Asterisk meldet abweichende Mitgliedschaften“,
+  „Steuerungsdienst hat den letzten Stand noch nicht bestätigt“, alle Telefone wieder in der Warteschlange): Der Steuerungsdienst
+  zählte ein über „Warteschlange an/ab“ pausiertes Telefon als falsche Mitgliedschaft, hob die Pause auf, Praxisherz pausierte
+  wieder – der Dienst bestätigte nie einen Stand, Schalten scheiterte. Jetzt zählt ein pausiertes Telefon mit seiner Rufstufe als
+  Mitglied (`kzf_anpassung.inventar_mit_pause` ersetzt `AsteriskPlant.inventory`, Kienzlefon unverändert); Mitgliedschaft und
+  Pause sind getrennt. Test mit echtem Asterisk (Pause bleibt, Schalten geht); nicht an der Anlage der Praxis geprüft.
+
 ## 0.1.0-beta.167
 
 - **Webmenü der Telefone: Link ohne Passwort, Knopf zum Kopieren.** Meldung des Nutzers (20.12.2026): Anmeldung am Webmenü scheitert

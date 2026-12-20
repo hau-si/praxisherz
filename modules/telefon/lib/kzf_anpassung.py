@@ -89,6 +89,38 @@ def anpassen() -> None:
     import kienzlefon.telephony_ami as telephony_ami
     control_api.STATE_DIR = DATA / 'kienzlefon' / 'control'
     telephony_ami.process_key = asterisk_prozess
+    telephony_ami.AsteriskPlant.inventory = inventar_mit_pause
+
+
+def inventar_mit_pause(self, config):
+    """Wie AsteriskPlant.inventory von Kienzlefon, aber ein pausiertes Telefon zählt mit seiner Rufstufe als Mitglied.
+
+    Praxisherz meldet Telefone über „Warteschlange an/ab“ (Taste *40, Browser) per Pause ab und hält diese Abmeldung fest
+    (lib/telefon-ereignisse). Kienzlefon sah eine Pause als falsche Mitgliedschaft: der Steuerungsdienst hob sie auf, Praxisherz
+    pausierte wieder, und der Dienst bestätigte nie einen Stand („Asterisk meldet abweichende Mitgliedschaften“, Meldung des
+    Nutzers 20.12.2026). Die Mitgliedschaft in der Rufgruppe und die Pause sind getrennte Dinge."""
+    from kienzlefon.telephony_ami import MEMBER
+    from kienzlefon.telephony_control import InventoryChanged, QueueInventory, SourceError
+    from kienzlefon.telephony_policy import ROUTES
+    generation = self.routing_generation
+    inventories = {route: {} for route in ROUTES}
+    for route, records in self.queue_data(config).items():
+        for row in records:
+            if row.get('event') != 'QueueMember':
+                continue
+            match = MEMBER.fullmatch(row.get('location', ''))
+            if match is None or row.get('membership') != 'dynamic' or row.get('stateinterface') != f'PJSIP/{match[1]}':
+                raise SourceError('Unbekanntes oder statisches Mitglied in verwalteter Queue')
+            extension = match[1]
+            penalty = row.get('penalty', '')
+            if extension in inventories[route] or not penalty.isdecimal():
+                raise SourceError('Unvollständiger Queue-Mitgliedsstatus')
+            if row.get('paused') not in ('0', '1'):
+                raise SourceError('Unbekannter Pause-Status')
+            inventories[route][extension] = int(penalty)
+    if generation != self.routing_generation:
+        raise InventoryChanged('Queue-Mitgliedschaften haben sich während des Lesens geändert')
+    return QueueInventory(inventories, generation)
 
 
 def fehlerbremse() -> None:
