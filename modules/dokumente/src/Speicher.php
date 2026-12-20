@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -193,6 +193,7 @@ final class Speicher {
             $pdo->exec("CREATE TABLE mail_ordner (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, eltern INTEGER NOT NULL DEFAULT 0, fest TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0)");
             $pdo->exec("INSERT INTO mail_ordner (name, fest, pos) VALUES ('Eingang', 'eingang', 1), ('Rechnungen', 'rechnungen', 2), ('Werbung', 'werbung', 3)");
         }
+        if ($v < 13) $pdo->exec("INSERT INTO mail_ordner (name, fest, pos) VALUES ('Spam', 'spam', 4)");   // als Spam bewertete E-Mails liegen jetzt auch im Archiv
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

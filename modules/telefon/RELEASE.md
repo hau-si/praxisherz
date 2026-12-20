@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.160
+
+- Antworten und Stand werden auch für E-Mails gemeldet, die zuerst als Spam eingingen und dann „Kein Spam“ bekamen – sie liegen jetzt
+  ebenfalls im E-Mail-Archiv von Dokumente (Dokumente beta.55). Nur Tests.
+
 ## 0.1.0-beta.159
 
 - **Installierte Firmware im Reiter „Firmware“** (Wunsch des Nutzers 20.12.2026): Tabelle je Telefon mit Modell, installierter Version, bereitgestellter

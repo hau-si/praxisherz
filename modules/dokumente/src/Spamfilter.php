@@ -152,7 +152,9 @@ final class Spamfilter {
         foreach (glob(Faxen::$austausch . '/spam-lernen/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
             @unlink($f);
-            if (is_array($w) && is_string($w['kennung'] ?? null) && is_bool($w['spam'] ?? null) && self::lernen($w['kennung'], $w['spam'])) $n++;
+            if (!is_array($w) || !is_string($w['kennung'] ?? null) || !is_bool($w['spam'] ?? null)) continue;
+            if (self::lernen($w['kennung'], $w['spam'])) $n++;
+            try { Mailarchiv::spamEntscheidung($w['kennung'], $w['spam']); } catch (\Throwable) { /* das Archiv bleibt, wie es ist */ }
         }
         foreach (glob(Speicher::$data . '/anliegen-merkmale/*.json') ?: [] as $f) if (time() - (int)@filemtime($f) > self::HALTEN_TAGE * 86400) @unlink($f);
         return $n;

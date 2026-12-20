@@ -2311,6 +2311,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (strgZeit && jetzt - strgZeit < 450) { strgZeit = 0; if (hilfe) hilfeZu(); else hilfeAuf(); } else strgZeit = jetzt;
   });
   window.addEventListener('blur', function () { zahlen(false); strgZeit = 0; });
+  // Strg + Klick (z. B. mehrere Zeilen wählen) ist kein „nur Strg“: sonst öffnen zwei schnelle Strg-Klicks die Übersicht.
+  window.addEventListener('mousedown', function () { strgAllein = false; strgZeit = 0; }, true);
   // Einstieg ohne Vorwissen: kleiner Knopf „Tastatur“ unten in der Seitenleiste.
   var fuss = document.querySelector('.side-foot');
   if (fuss) {

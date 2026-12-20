@@ -380,17 +380,43 @@
         }).catch(function () { /* nächster Versuch */ });
     }, 8000);
   }
-  // ---- E-Mails: Zeilen auf einen Ordner ziehen, Antwortvorschläge einsetzen ----
+  // ---- E-Mails: Zeilen auf einen Ordner ziehen (mehrere mit Strg/Umschalt + Klick), „Rückgängig“, Antwortvorschläge ----
   var ordner = document.querySelector('[data-dk-ordner]');
   if (ordner) {
-    var gezogen = null;
-    document.querySelectorAll('[data-dk-mail]').forEach(function (z) {
-      z.addEventListener('dragstart', function (e) {
-        gezogen = z.dataset.dkMail;
-        z.classList.add('dk-gezogen');
-        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gezogen); }
+    var zeilen = Array.prototype.slice.call(document.querySelectorAll('[data-dk-mail]'));
+    var gezogen = null, letzte = null;
+    var gewaehlt = function () { return zeilen.filter(function (z) { return z.classList.contains('dk-gewaehlt'); }); };
+    var schicken = function (ids, ziel) {
+      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel})})
+        .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); });
+    };
+    var neuLaden = function (ok) {
+      var u = new URL(location.href);
+      ['id', 'fehler', 's'].forEach(function (n) { u.searchParams.delete(n); });
+      u.searchParams.set('ok', ok);
+      location.href = u.toString();
+    };
+    zeilen.forEach(function (z) {
+      z.addEventListener('click', function (e) {
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+        e.preventDefault();
+        if (e.shiftKey && letzte) {
+          var a = zeilen.indexOf(letzte), b = zeilen.indexOf(z);
+          zeilen.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (x) { x.classList.add('dk-gewaehlt'); });
+        } else z.classList.toggle('dk-gewaehlt');
+        letzte = z;
       });
-      z.addEventListener('dragend', function () { z.classList.remove('dk-gezogen'); gezogen = null; ordner.querySelectorAll('.dk-ziel').forEach(function (x) { x.classList.remove('dk-ziel'); }); });
+      z.addEventListener('dragstart', function (e) {
+        var mit = z.classList.contains('dk-gewaehlt') ? gewaehlt() : [z];
+        gezogen = mit.map(function (x) { return Number(x.dataset.dkMail); });
+        mit.forEach(function (x) { x.classList.add('dk-gezogen'); });
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gezogen.join(',')); }
+      });
+      z.addEventListener('dragend', function () {
+        zeilen.forEach(function (x) { x.classList.remove('dk-gezogen'); });
+        gezogen = null;
+        ordner.querySelectorAll('.dk-ziel').forEach(function (x) { x.classList.remove('dk-ziel'); });
+      });
     });
     ordner.querySelectorAll('[data-dk-ziel]').forEach(function (o) {
       o.addEventListener('dragover', function (e) { if (gezogen) { e.preventDefault(); o.classList.add('dk-ziel'); } });
@@ -398,21 +424,39 @@
       o.addEventListener('drop', function (e) {
         if (!gezogen) return;
         e.preventDefault();
-        var id = gezogen;
+        var ids = gezogen;
         o.classList.remove('dk-ziel');
         ordner.setAttribute('aria-busy', 'true');
-        fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: [Number(id)], ziel: o.dataset.dkZiel})})
-          .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
-          .then(function (a) {
-            if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
-            var u = new URL(location.href);
-            u.searchParams.delete('id'); u.searchParams.delete('fehler'); u.searchParams.delete('s');
-            u.searchParams.set('ok', 'mail-verschoben');
-            location.href = u.toString();
-          })
-          .catch(function () { ordner.removeAttribute('aria-busy'); });
+        schicken(ids, o.dataset.dkZiel).then(function (a) {
+          // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
+          try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
+          if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
+          neuLaden('mail-verschoben');
+        }).catch(function () { ordner.removeAttribute('aria-busy'); });
       });
     });
+    // „Rückgängig“ an der Meldung nach dem Verschieben
+    var merk = null;
+    try { merk = JSON.parse(sessionStorage.getItem('dk-mail-zurueck') || 'null'); } catch (x) { merk = null; }
+    var hinweis = document.querySelector('main.dk p.notice[role=status]');
+    if (merk && merk.vorher && Date.now() - merk.zeit < 60000 && hinweis && /[?&]ok=mail-verschoben/.test(location.search) && Object.keys(merk.vorher).length) {
+      var knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.className = 'dk-link dk-rueck';
+      knopf.textContent = 'Rückgängig';
+      hinweis.appendChild(document.createTextNode(' '));
+      hinweis.appendChild(knopf);
+      knopf.addEventListener('click', function () {
+        knopf.disabled = true;
+        var nach = {};
+        Object.keys(merk.vorher).forEach(function (id) { (nach[merk.vorher[id]] = nach[merk.vorher[id]] || []).push(Number(id)); });
+        var kette = Promise.resolve();
+        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel); }); });
+        kette.then(function () { sessionStorage.removeItem('dk-mail-zurueck'); neuLaden('mail-zurueck'); }).catch(function () { knopf.disabled = false; });
+      });
+    } else if (merk && (!/[?&]ok=mail-verschoben/.test(location.search) || Date.now() - merk.zeit >= 60000)) {
+      try { sessionStorage.removeItem('dk-mail-zurueck'); } catch (x) { /* egal */ }
+    }
   }
   document.querySelectorAll('[data-dk-antwort]').forEach(function (k) {
     k.addEventListener('click', function () {

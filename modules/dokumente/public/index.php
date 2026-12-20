@@ -193,13 +193,18 @@ try {
         $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
         $ziel = is_array($ein) && is_scalar($ein['ziel'] ?? null) ? (string)$ein['ziel'] : '';
         if (!is_array($ein) || !preg_match('/^([0-9]{1,9}|erledigt|papierkorb)$/D', $ziel)) $json(['error' => 'Ungültige Anfrage.'], 422);
-        $n = 0; $name = '';
+        $n = 0; $name = ''; $vorher = [];
         try {
-            foreach (array_slice(array_unique(array_map('intval', (array)($ein['ids'] ?? []))), 0, 100) as $mid) { $name = Mailarchiv::verschieben($mid, $ziel, $wer['name']); $n++; }
+            foreach (array_slice(array_unique(array_map('intval', (array)($ein['ids'] ?? []))), 0, 100) as $mid) {
+                $alt = Mailarchiv::ort($mid);                   // für „Rückgängig“ im Browser
+                $name = Mailarchiv::verschieben($mid, $ziel, $wer['name']);
+                $vorher[(string)$mid] = $alt;
+                $n++;
+            }
         } catch (InvalidArgumentException $e) {
-            $json(['error' => $e->getMessage(), 'n' => $n], 422);
+            $json(['error' => $e->getMessage(), 'n' => $n, 'vorher' => (object)$vorher], 422);
         }
-        $json(['ok' => true, 'n' => $n, 'ordner' => $name]);
+        $json(['ok' => true, 'n' => $n, 'ordner' => $name, 'vorher' => (object)$vorher]);
     }
     if (preg_match('#^/emails/anhang/([0-9]{1,9})/([0-9]{1,2})\.pdf$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
@@ -226,7 +231,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
@@ -272,8 +277,19 @@ try {
                 case 'mail-antwort':
                     Mailarchiv::antworten($k, $id, $text('text'), $wer, trim((string)($k->praxis()['name'] ?? '')), !empty($_POST['erledigt']));
                     dk_weiter(!empty($_POST['erledigt']) ? $heim($base . '/emails') : $zurueck, 'mail-beantwortet');
+                case 'mail-regel-neu':
+                    $md = Dokumente::eins($id);
+                    if (!$md || (int)$md['mail_ordner'] <= 0) throw new InvalidArgumentException('E-Mail nicht gefunden.');
+                    Mailarchiv::regelAnlegen(Mailarchiv::mail($md)['von'], '', (int)$md['mail_ordner']);
+                    dk_weiter($zurueck, 'mail-regel');
+                case 'mail-regel':
+                    Mailarchiv::regelAnlegen($text('absender'), $text('betreff'), (int)($_POST['ordner'] ?? 0));
+                    dk_weiter($base . '/einstellungen#emails', 'mail-regel');
+                case 'mail-regel-weg':
+                    Mailarchiv::regelLoeschen($text('regel'));
+                    dk_weiter($base . '/einstellungen#emails', 'mail-regel-weg');
                 case 'mail-einst':
-                    Mailarchiv::rechnungsZielSpeichern($k, $text('ziel'), $text('ordner'), $text('sortieren'), (int)($_POST['werbung_tage'] ?? 30));
+                    Mailarchiv::rechnungsZielSpeichern($k, $text('ziel'), $text('ordner'), $text('sortieren'), (int)($_POST['werbung_tage'] ?? 30), !empty($_POST['auto']));
                     dk_weiter($base . '/einstellungen#emails', 'mail-einst');
                 case 'angaben':
                     Dokumente::angabenSpeichern($id, $_POST, $wer['name']);
@@ -481,7 +497,7 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
-            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker', 'mail-einst'], true) ? $base . '/einstellungen' . ($aktion === 'mail-einst' ? '#emails' : '') : $zurueck, '', $e->getMessage());
+            dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker', 'mail-einst', 'mail-regel', 'mail-regel-weg'], true) ? $base . '/einstellungen' . (str_starts_with($aktion, 'mail-') ? '#emails' : '') : $zurueck, '', $e->getMessage());
         }
     }
 

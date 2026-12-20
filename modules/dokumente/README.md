@@ -54,6 +54,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Art und Tags, kennzeichnet Dringendes, fasst zusammen und schlägt Ordner und Antworten vor (bestätigen oder selbst einsortieren lassen).
   Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
   bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon.
+  Mehrere E-Mails wählen Sie mit Strg + Klick; Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
+  in den Rechnungsausgang, Spam liegt in einem eigenen Ordner.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
   „An Patienten“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
   ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.

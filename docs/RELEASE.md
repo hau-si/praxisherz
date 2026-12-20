@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.422
+
+- **Strg + Klick öffnet nicht mehr die Tastaturhilfe:** Zwei schnelle Klicks mit gedrückter Strg-Taste (z. B. mehrere E-Mails wählen) zählten
+  als „zweimal Strg“. Ein Mausklick dazwischen hebt das jetzt auf. Im Browser (Chromium) geprüft.
+- Sonst Versionsstand: Ergänzungen am E-Mail-Archiv in Dokumente (beta.55) und Telefon (beta.160), siehe deren Release-Notizen.
+
 ## 0.22.0-beta.421
 
 - **Sicherung → Umfang: Netzwerkordner mit sichern** (Wunsch des Nutzers 20.12.2026: „alles klar auswählbar, damit nur eine

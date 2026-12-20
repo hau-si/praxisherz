@@ -545,7 +545,8 @@ Im selben Austauschordner `dokumente_telefon`:
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
 - `zurueck/<Kennung>.json` (Dokumente → Telefon, seit Dokumente beta.54/Telefon beta.158): `{kennung}` – die E-Mail wurde im E-Mail-Archiv
   von Dokumente in einen Ordner gelegt. Das Telefon legt das Anliegen in den Papierkorb, aber nur, solange es unberührt ist (Stand „Neu“,
-  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`).
+  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). `spam-lernen` verschiebt seit Dokumente beta.55 auch
+  die archivierte E-Mail zwischen Eingang und Ordner „Spam“.
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
   `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb`. Dokumente übernimmt das an
   der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB.

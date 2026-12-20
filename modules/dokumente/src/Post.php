@@ -299,8 +299,8 @@ final class Post {
                     // Nicht übergeben (Telefon gerade nicht erreichbar): nicht merken, die Nachricht kommt beim nächsten Abruf wieder
                     $info = null;
                     if (!Anliegen::uebergeben($n, $ziel, $zeit, $info)) continue;
-                    // Jede E-Mail (außer Spam) kommt zusätzlich ins E-Mail-Archiv; ein Fehler dort hält die Übergabe ans Telefon nie auf
-                    try { if (is_array($info) && !$info['spam']) Mailarchiv::aufnehmen($info, $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
+                    // Jede E-Mail kommt zusätzlich ins E-Mail-Archiv (Spam in den Ordner „Spam“); ein Fehler dort hält die Übergabe ans Telefon nie auf
+                    try { if (is_array($info)) Mailarchiv::aufnehmen($info, $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
                     $neu++;
                     self::merken($p['id'], $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
                     continue;

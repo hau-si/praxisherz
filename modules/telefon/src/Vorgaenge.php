@@ -61,7 +61,7 @@ final class Vorgaenge {
      * erledigt, offen, papierkorb. Dort steht die Antwort danach im Verlauf der archivierten E-Mail. Spam wird nicht archiviert und nicht gemeldet.
      */
     public static function mailMelden(string $id, string $stand, string $name = '', string $text = ''): void {
-        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return;
+        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return;
         $o = self::$austauschDokumente . '/mail-stand';
         if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
         $datei = $id . '-' . bin2hex(random_bytes(4));

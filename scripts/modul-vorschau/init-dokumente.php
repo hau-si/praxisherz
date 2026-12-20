@@ -91,7 +91,7 @@ if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
         ['art' => 'labor', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-09', 'betreff' => 'TSH erhöht - Kontrolle in 4 Wochen', 'zusammenfassung' => 'TSH leicht erhöht. Kontrolle in vier Wochen.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
     Dokumente::wiedervorlage($spaeter, date('Y-m-d', time() + 28 * 86400), 'TSH-Kontrolle da?', 'Anna Beispiel');
 }
-if (count(\PraxisherzDokumente\Mailarchiv::ordner()) === 3) {
+if (count(\PraxisherzDokumente\Mailarchiv::ordner()) === 4) {
     // E-Mail-Archiv (erfunden): Eingang mit dringendem Anliegen und Vorschlag der KI, Rechnung, Werbung, eigener Ordner
     $m = \PraxisherzDokumente\Mailarchiv::class;
     $kollegen = $m::ordnerAnlegen('Kollegen');

@@ -19,6 +19,8 @@ final class Mailarchiv {
         'behoerde' => 'Kasse, KV, Behörde', 'lieferant' => 'Lieferant', 'sonstiges' => 'Sonstiges'];
     public const PATIENT = ['patient', 'rezept', 'termin'];
     public const SORTIEREN = ['vorschlag' => 'Vorschlagen – ich bestätige (empfohlen)', 'auto' => 'Selbst einsortieren (Rechnungen, Werbung und passende eigene Ordner)', 'aus' => 'Nicht sortieren (nur Tags und Dringlichkeit)'];
+    private const KENNUNG = '/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D';
+    public const REGELN_MAX = 30;
     public const ORDNER_MAX = 60;
     public const NAME_MAX = 40;
     public const ANTWORT_MAX = 4000;
@@ -71,7 +73,7 @@ final class Mailarchiv {
         if (count($alle) >= self::ORDNER_MAX) throw new \InvalidArgumentException('Mehr als ' . self::ORDNER_MAX . ' Ordner sind nicht möglich.');
         if ($eltern > 0) {
             $e = self::ordnerEins($eltern);
-            if (!$e || (int)$e['eltern'] !== 0 || $e['fest'] === 'eingang') throw new \InvalidArgumentException('Unterordner gibt es nur eine Ebene tief.');
+            if (!$e || (int)$e['eltern'] !== 0 || in_array($e['fest'], ['eingang', 'spam'], true)) throw new \InvalidArgumentException('Unterordner gibt es nur eine Ebene tief.');
         }
         foreach ($alle as $o) if ((int)$o['eltern'] === $eltern && mb_strtolower($o['name']) === mb_strtolower($name)) throw new \InvalidArgumentException('Einen Ordner mit diesem Namen gibt es hier schon.');
         Speicher::pdo()->prepare('INSERT INTO mail_ordner (name, eltern) VALUES (?, ?)')->execute([$name, $eltern]);
@@ -107,7 +109,7 @@ final class Mailarchiv {
         $text = static fn(mixed $v, int $max): string => is_string($v) ? mb_substr($v, 0, $max) : '';
         $liste = static fn(mixed $v): array => is_array($v) ? array_values(array_filter($v, 'is_array')) : [];
         return ['von' => $text($m['von'] ?? '', 120), 'name' => $text($m['name'] ?? '', 80), 'an' => array_values(array_filter((array)($m['an'] ?? []), 'is_string')),
-            'kennung' => preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($m['kennung'] ?? '')) ? (string)$m['kennung'] : '', 'antwort_id' => $text($m['antwort_id'] ?? '', 200),
+            'kennung' => preg_match(self::KENNUNG, (string)($m['kennung'] ?? '')) ? (string)$m['kennung'] : '', 'antwort_id' => $text($m['antwort_id'] ?? '', 200),
             'art' => isset(self::ARTEN[$m['art'] ?? '']) ? (string)$m['art'] : '', 'tags' => array_slice(array_values(array_filter((array)($m['tags'] ?? []), 'is_string')), 0, 3),
             'vorschlag' => max(0, (int)($m['vorschlag'] ?? 0)), 'antworten' => array_slice(array_values(array_filter((array)($m['antworten'] ?? []), 'is_string')), 0, 3),
             'verlauf' => $liste($m['verlauf'] ?? null), 'anhaenge' => $liste($m['anhaenge'] ?? null), 'export' => max(0, (int)($m['export'] ?? 0)),
@@ -158,8 +160,14 @@ final class Mailarchiv {
         }
         $m = ['von' => $von, 'name' => $name, 'an' => array_values((array)($info['an'] ?? [])), 'kennung' => (string)($info['kennung'] ?? ''), 'antwort_id' => (string)($info['antwort_id'] ?? ''),
             'anhaenge' => $anhaenge, 'telefon' => 'offen', 'inhalt' => mb_substr($text, 0, Anliegen::TEXT_MAX)];
-        Dokumente::setzen($id, ['status' => 'offen', 'mail_ordner' => self::fest('eingang'), 'mail' => (string)json_encode($m, JSON_UNESCAPED_UNICODE), 'text' => mb_substr($betreff . "\n" . $text, 0, 60000),
+        $spam = ($info['spam'] ?? false) === true;
+        Dokumente::setzen($id, ['status' => 'offen', 'mail_ordner' => self::fest($spam ? 'spam' : 'eingang'), 'mail' => (string)json_encode($m, JSON_UNESCAPED_UNICODE), 'text' => mb_substr($betreff . "\n" . $text, 0, 60000),
             'absender' => mb_substr($absender, 0, 120), 'betreff' => $betreff, 'datum' => date('Y-m-d', $zeit), 'art' => 'sonstiges', 'seiten' => max(1, Verarbeitung::seitenZahl(Dokumente::pfad(Dokumente::eins($id) ?? [])))]);
+        // Regeln der Praxis (Absender, Wort im Betreff) sortieren sofort ein – vor der KI, nie bei Spam
+        if (!$spam) {
+            $regel = self::regelFuer($von, $name, $betreff);
+            if ($regel !== null) { try { self::verschieben($id, (string)$regel['ordner'], 'Regel'); } catch (\Throwable) { /* Ordner gibt es nicht mehr: bleibt im Eingang */ } }
+        }
         return $id;
     }
 
@@ -168,10 +176,10 @@ final class Mailarchiv {
     public static function liste(string $wo, string $suche = '', int $max = 300): array {
         if ($suche !== '' && $wo !== 'papierkorb') $wo = 'alle';
         [$sql, $werte] = match (true) {
-            $wo === 'dringend' => ["dringend = 1 AND status NOT IN ('erledigt','papierkorb')", []],
+            $wo === 'dringend' => ["dringend = 1 AND status NOT IN ('erledigt','papierkorb') AND mail_ordner != " . self::fest('spam'), []],
             $wo === 'erledigt' => ["status = 'erledigt'", []],
             $wo === 'papierkorb' => ["status = 'papierkorb'", []],
-            $wo === 'alle' => ["status != 'papierkorb'", []],
+            $wo === 'alle' => ["status != 'papierkorb' AND mail_ordner != " . self::fest('spam'), []],
             default => ["mail_ordner = ? AND status NOT IN ('erledigt','papierkorb')", [(int)$wo]],
         };
         foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 6) as $wort) {
@@ -187,11 +195,12 @@ final class Mailarchiv {
     public static function zahlen(): array {
         $z = ['eingang' => 0, 'dringend' => 0, 'erledigt' => 0, 'papierkorb' => 0, 'ordner' => []];
         $eingang = self::fest('eingang');
+        $spam = self::fest('spam');
         foreach (Speicher::pdo()->query('SELECT mail_ordner o, status, dringend, COUNT(*) n FROM dokumente WHERE mail_ordner > 0 GROUP BY mail_ordner, status, dringend') as $r) {
             if ($r['status'] === 'erledigt' || $r['status'] === 'papierkorb') { $z[$r['status']] += (int)$r['n']; continue; }
             $z['ordner'][(int)$r['o']] = ($z['ordner'][(int)$r['o']] ?? 0) + (int)$r['n'];
             if ((int)$r['o'] === $eingang) $z['eingang'] += (int)$r['n'];
-            if ((int)$r['dringend'] === 1) $z['dringend'] += (int)$r['n'];
+            if ((int)$r['dringend'] === 1 && (int)$r['o'] !== $spam) $z['dringend'] += (int)$r['n'];
         }
         return $z;
     }
@@ -227,9 +236,82 @@ final class Mailarchiv {
         $m = self::mail($d);
         $m['vorschlag'] = 0;
         self::mailSetzen($id, $m, ['mail_ordner' => (int)$o['id']]);
-        if ((int)$d['mail_ordner'] !== (int)$o['id']) Dokumente::vermerken($id, $wer, 'In den Ordner „' . $o['name'] . '“ gelegt');
+        if ((int)$d['mail_ordner'] !== (int)$o['id']) {
+            Dokumente::vermerken($id, $wer, 'In den Ordner „' . $o['name'] . '“ gelegt');
+            // Der Spamfilter lernt mit: in den Ordner „Spam“ gelegt = Spam, von dort herausgeholt = erwünscht
+            $war = (int)$d['mail_ordner'] === self::fest('spam');
+            if ($m['kennung'] !== '' && ($war || $o['fest'] === 'spam')) Spamfilter::lernen($m['kennung'], $o['fest'] === 'spam');
+        }
         if ($o['fest'] !== 'eingang') self::telefonZurueck($id);
+        // Rechnungen von selbst in den Rechnungsausgang (Einstellung), je E-Mail einmal; ein Fehler steht im Verlauf
+        if ($o['fest'] === 'rechnungen' && $m['export'] === 0 && Speicher::wert('mail_rechnung_auto', '') === '1') {
+            try { self::exportieren(dk_modul(), $id, 'automatisch'); }
+            catch (\Throwable $x) { Dokumente::vermerken($id, '', 'Automatischer Export in den Rechnungsausgang nicht möglich: ' . mb_substr($x->getMessage(), 0, 200)); }
+        }
         return (string)$o['name'];
+    }
+
+    /** Wo eine E-Mail gerade liegt, als Ziel für verschieben() – damit lässt sich ein Verschieben zurücknehmen. */
+    public static function ort(int $id): string {
+        $d = self::eins($id);
+        return in_array($d['status'], ['erledigt', 'papierkorb'], true) ? (string)$d['status'] : (string)(int)$d['mail_ordner'];
+    }
+
+    /** Entscheidung aus dem Telefon („Als Spam“, „Kein Spam“, beantwortet): die archivierte E-Mail wechselt zwischen Eingang und Spam. */
+    public static function spamEntscheidung(string $kennung, bool $spam): void {
+        if (!preg_match(self::KENNUNG, $kennung)) return;
+        $s = Speicher::pdo()->prepare("SELECT id, mail_ordner FROM dokumente WHERE mail_ordner IN (?, ?) AND status IN ('offen','vidiert') AND mail LIKE ? ESCAPE '\\' ORDER BY id LIMIT 1");
+        $s->execute([self::fest('eingang'), self::fest('spam'), '%"kennung":"' . $kennung . '"%']);
+        $d = $s->fetch();
+        $ziel = self::fest($spam ? 'spam' : 'eingang');
+        if (!$d || (int)$d['mail_ordner'] === $ziel) return;
+        Dokumente::setzen((int)$d['id'], ['mail_ordner' => $ziel]);
+        Dokumente::vermerken((int)$d['id'], 'Telefon', $spam ? 'Als Spam eingeordnet' : 'Kein Spam – zurück in den Eingang');
+    }
+
+    // ---- Regeln nach Absender ----------------------------------------------------------------------------------------
+    /** Regeln der Praxis: [{id, absender, betreff, ordner}] – absender = Adresse, Domain oder Teil des Namens; betreff = Wort (freiwillig). */
+    public static function regeln(): array {
+        $d = json_decode(Speicher::wert('mail_regeln', '[]'), true);
+        $aus = [];
+        foreach (is_array($d) ? $d : [] as $x) {
+            if (!is_array($x) || !preg_match('/^[0-9a-f]{8}$/D', (string)($x['id'] ?? '')) || (int)($x['ordner'] ?? 0) <= 0) continue;
+            $a = is_string($x['absender'] ?? null) ? $x['absender'] : ''; $b = is_string($x['betreff'] ?? null) ? $x['betreff'] : '';
+            if ($a === '' && $b === '') continue;
+            $aus[] = ['id' => $x['id'], 'absender' => $a, 'betreff' => $b, 'ordner' => (int)$x['ordner']];
+        }
+        return array_slice($aus, 0, self::REGELN_MAX);
+    }
+
+    public static function regelAnlegen(string $absender, string $betreff, int $ordner): string {
+        $teil = static fn(string $t): string => mb_strtolower(mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+|\s+/u', ' ', $t)), 0, 80));
+        $absender = $teil($absender); $betreff = $teil($betreff);
+        if ($absender === '' && $betreff === '') throw new \InvalidArgumentException('Bitte einen Absender oder ein Wort im Betreff eintragen.');
+        if (($absender !== '' && mb_strlen($absender) < 3) || ($betreff !== '' && mb_strlen($betreff) < 3)) throw new \InvalidArgumentException('Mindestens drei Zeichen, damit die Regel nicht zu viel trifft.');
+        $o = self::ordnerEins($ordner);
+        if (!$o || in_array($o['fest'], ['eingang', 'spam'], true)) throw new \InvalidArgumentException('Bitte einen Ordner wählen (nicht Eingang oder Spam).');
+        $alle = self::regeln();
+        foreach ($alle as $x) if ($x['absender'] === $absender && $x['betreff'] === $betreff) throw new \InvalidArgumentException('Diese Regel gibt es schon.');
+        if (count($alle) >= self::REGELN_MAX) throw new \InvalidArgumentException('Mehr als ' . self::REGELN_MAX . ' Regeln sind nicht möglich.');
+        $id = bin2hex(random_bytes(4));
+        $alle[] = ['id' => $id, 'absender' => $absender, 'betreff' => $betreff, 'ordner' => $ordner];
+        Speicher::setzen('mail_regeln', (string)json_encode($alle, JSON_UNESCAPED_UNICODE));
+        return $id;
+    }
+
+    public static function regelLoeschen(string $id): void {
+        Speicher::setzen('mail_regeln', (string)json_encode(array_values(array_filter(self::regeln(), fn($x) => $x['id'] !== $id)), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** Erste Regel, die passt (Absender in Adresse oder Name, Wort im Betreff – beides muss passen, wenn beides eingetragen ist), sonst null. */
+    public static function regelFuer(string $von, string $name, string $betreff): ?array {
+        $wer = mb_strtolower($von . ' ' . $name); $b = mb_strtolower($betreff);
+        foreach (self::regeln() as $x) {
+            if ($x['absender'] !== '' && !str_contains($wer, $x['absender'])) continue;
+            if ($x['betreff'] !== '' && !str_contains($b, $x['betreff'])) continue;
+            if (self::ordnerEins($x['ordner'])) return $x;
+        }
+        return null;
     }
 
     /** Dem Telefon sagen, dass diese E-Mail hier einsortiert wurde: ein noch unberührtes Anliegen verschwindet dort (zurueck/<kennung>.json, nur die Kennung). */
@@ -257,7 +339,7 @@ final class Mailarchiv {
         foreach (@glob(Faxen::$austausch . '/mail-stand/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 16384 ? null : json_decode((string)@file_get_contents($f), true);
             @unlink($f);
-            if (!is_array($w) || !preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? ''))) continue;
+            if (!is_array($w) || !preg_match(self::KENNUNG, (string)($w['kennung'] ?? ''))) continue;
             $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND mail LIKE ? ESCAPE '\\' ORDER BY id LIMIT 1");
             $s->execute(['%"kennung":"' . $w['kennung'] . '"%']);
             $d = $s->fetch();
@@ -366,7 +448,7 @@ final class Mailarchiv {
         $jetzt ??= time();
         if (!Ki::an($k)) return [0, 0, false];
         $ok = $fehler = 0;
-        $s = Speicher::pdo()->prepare("SELECT id, ki_versuche FROM dokumente WHERE mail_ordner > 0 AND status IN ('offen','vidiert') AND ki_stand != 'ok' AND ki_versuche < " . self::VERSUCHE
+        $s = Speicher::pdo()->prepare("SELECT id, ki_versuche FROM dokumente WHERE mail_ordner > 0 AND mail_ordner != " . self::fest('spam') . " AND status IN ('offen','vidiert') AND ki_stand != 'ok' AND ki_versuche < " . self::VERSUCHE
             . ' AND (ki_versuche = 0 OR ki_zeit < ?) AND eingang > ? ORDER BY eingang, id LIMIT ' . self::JE_LAUF);
         $s->execute([$jetzt - self::PAUSE, $jetzt - 14 * 86400]);
         foreach ($s->fetchAll() as $d) {
@@ -416,7 +498,7 @@ final class Mailarchiv {
     /** Einstellung des Rechnungsausgangs: [Ziel (Kennung der Verbindung „ablage“), Unterordner]. */
     public static function rechnungsZiel(): array { return [Speicher::wert('mail_rechnung_ziel', ''), Speicher::wert('mail_rechnung_ordner', 'Rechnungen')]; }
 
-    public static function rechnungsZielSpeichern(\PraxisherzModul $k, string $ziel, string $ordner, string $sortieren, int $werbungTage): void {
+    public static function rechnungsZielSpeichern(\PraxisherzModul $k, string $ziel, string $ordner, string $sortieren, int $werbungTage, bool $auto = false): void {
         $a = $k->verbindung('ablage');
         if ($ziel !== '' && (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true))) throw new \InvalidArgumentException('Dieses Ziel im Netzwerkspeicher gibt es nicht (mehr).');
         $ordner = trim((string)preg_replace('#[^\p{L}\p{N} ._/-]+#u', '', str_replace('\\', '/', $ordner)), " /.");
@@ -427,6 +509,7 @@ final class Mailarchiv {
         Speicher::setzen('mail_rechnung_ordner', $ordner);
         Speicher::setzen('mail_sortieren', $sortieren);
         Speicher::setzen('mail_werbung_tage', (string)$werbungTage);
+        Speicher::setzen('mail_rechnung_auto', $auto && $ziel !== '' ? '1' : '');
     }
 
     /** Geht der Export gerade? '' = ja, sonst der Grund. */
@@ -496,8 +579,8 @@ final class Mailarchiv {
     public static function aufraeumen(?int $jetzt = null): int {
         $tage = (int)Speicher::wert('mail_werbung_tage', '30');
         if ($tage <= 0) return 0;
-        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE mail_ordner = ? AND status IN ('offen','vidiert') AND eingang < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
-        $s->execute([self::fest('werbung'), ($jetzt ?? time()) - $tage * 86400]);
+        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE mail_ordner IN (?, ?) AND status IN ('offen','vidiert') AND eingang < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+        $s->execute([self::fest('werbung'), self::fest('spam'), ($jetzt ?? time()) - $tage * 86400]);
         $n = 0;
         foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) { try { Dokumente::inPapierkorb((int)$id, ''); $n++; } catch (\Throwable) { /* bleibt */ } }
         return $n;

@@ -1,5 +1,25 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.55
+
+- **E-Mails: vier Ergänzungen** (Auswahl des Nutzers 20.12.2026 aus der Liste „noch nicht gebaut“):
+  - **Mehrere auf einmal ziehen:** Strg + Klick wählt einzelne Zeilen, Umschalt + Klick eine Reihe; zieht man eine gewählte Zeile auf einen
+    Ordner, kommen alle gewählten mit.
+  - **Rückgängig:** Nach dem Ziehen steht an der Meldung „Verschoben.“ eine Minute lang „Rückgängig“; es legt jede E-Mail dorthin zurück, wo
+    sie lag (Ordner, Erledigt oder Papierkorb). Ein Anliegen, das das Telefon dabei schon zurückgenommen hat, liegt dort weiter im Papierkorb.
+  - **Regeln nach Absender:** Einstellungen → E-Mails → „Regeln nach Absender“ (Absender enthält …, auf Wunsch Wort im Betreff → Ordner;
+    höchstens 30). An einer einsortierten E-Mail legt „E-Mails von … immer nach …“ die Regel mit einem Klick an. Regeln gelten für neu
+    eingehende E-Mails, gehen der KI vor und nie in Eingang oder Spam.
+  - **Rechnungen von selbst exportieren:** Haken unter Einstellungen → E-Mails. Sobald eine E-Mail im Ordner „Rechnungen“ liegt (durch KI,
+    Regel oder von Hand), geht sie einmal in den Rechnungsausgang; ein Fehler steht im Verlauf der E-Mail.
+  - **Spam im Archiv:** Als Spam bewertete E-Mails liegen im neuen festen Ordner „Spam“ (nie an die KI, nicht in der Suche, nicht im Zähler,
+    nach der eingestellten Zahl von Tagen in den Papierkorb). „Kein Spam“ bzw. „Als Spam“ im Telefon verschiebt sie auch hier; wer hier eine
+    E-Mail in den Ordner Spam legt oder herausholt, bringt es dem Spamfilter bei. Datenbank 13.
+- Die Hintergrunddienste des Moduls dürfen jetzt in den Ausgang zum Netzwerkspeicher schreiben (für den automatischen Export): nach dem
+  Update einmal den Installer ausführen.
+- Ziehen, Mehrfachwahl und „Rückgängig“ in der Vorschau im Browser geprüft; sonst nur Tests. Nicht mit echtem Postfach, KI-Dienst,
+  Netzwerkspeicher oder auf der VM.
+
 ## 0.1.0-beta.54
 
 - **E-Mails mit Ordnern** (Wünsche des Nutzers 20.12.2026; Wahl: Entwurf A mit der Vorschlagszeile aus B als Einstellung): neue Seite

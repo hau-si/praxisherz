@@ -29,10 +29,10 @@ check(str_starts_with($pdf, '%PDF-') && str_contains(implode("\n", $aus), 'Betre
 
 // ---- Feste Ordner, eigene Ordner ----
 $eingang = Mailarchiv::fest('eingang'); $rechnungen = Mailarchiv::fest('rechnungen'); $werbung = Mailarchiv::fest('werbung');
-check($eingang > 0 && $rechnungen > 0 && $werbung > 0 && count(Mailarchiv::ordner()) === 3, 'drei feste Ordner');
+check($eingang > 0 && $rechnungen > 0 && $werbung > 0 && count(Mailarchiv::ordner()) === 4 && Mailarchiv::fest('spam') > 0, 'vier feste Ordner');
 $kollegen = Mailarchiv::ordnerAnlegen(' Kollegen ');
 $kardio = Mailarchiv::ordnerAnlegen('Kardiologie', $kollegen);
-check(array_column(Mailarchiv::ordner(), 'name') === ['Eingang', 'Rechnungen', 'Werbung', 'Kollegen', 'Kardiologie'] && Mailarchiv::ordnerEins($kardio)['tiefe'] === 1, 'eigene Ordner mit Unterordner');
+check(array_column(Mailarchiv::ordner(), 'name') === ['Eingang', 'Rechnungen', 'Werbung', 'Spam', 'Kollegen', 'Kardiologie'] && Mailarchiv::ordnerEins($kardio)['tiefe'] === 1, 'eigene Ordner mit Unterordner');
 wirft(fn() => Mailarchiv::ordnerAnlegen('kollegen'), 'doppelter Name');
 wirft(fn() => Mailarchiv::ordnerAnlegen('Tiefer', $kardio), 'nur eine Unterebene');
 wirft(fn() => Mailarchiv::ordnerAnlegen('Unter Eingang', $eingang), 'nicht unter dem Eingang');
@@ -47,7 +47,7 @@ file_put_contents("$dir/quelle/0123456789abcdef.pdf", Mailpdf::bauen(['Rechnung'
 $neu = function (array $n, int $zeit) use ($dir): int {
     $info = null;
     check(Anliegen::uebergeben($n, "$dir/quelle", $zeit, $info) && is_array($info), 'Übergabe ans Telefon');
-    return $info['spam'] ? 0 : Mailarchiv::aufnehmen($info, $zeit);
+    return Mailarchiv::aufnehmen($info, $zeit);
 };
 $jetzt = time();
 $m1 = $neu(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Atemnot seit gestern', 'text' => "Guten Morgen,\nseit gestern bekomme ich schlecht Luft.", 'antwort_id' => '<a1@example.org>', 'an' => ['praxis@example.org'], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 300);
@@ -176,6 +176,66 @@ Mailarchiv::verschieben($m2, 'papierkorb', 'Anna Muster');
 Dokumente::loeschen($m2);
 check(Dokumente::eins($m2) === null && !is_dir("$dir/daten/mailanhang/$m2"), 'Löschen entfernt die Anhänge');
 
+// ---- Rückgängig: Ort merken und zurücklegen ----
+$m7 = $neu(['von' => 'amt@example.org', 'name' => 'Amt Beispielstadt', 'betreff' => 'Bescheid', 'text' => 'Anbei der Bescheid.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 4);
+$kv = Mailarchiv::ordnerAnlegen('Kassen und KV');
+check(Mailarchiv::ort($m7) === (string)$eingang, 'Ort: Eingang');
+Mailarchiv::verschieben($m7, (string)$kv, 'Anna Muster');
+check(Mailarchiv::ort($m7) === (string)$kv, 'Ort: Ordner');
+Mailarchiv::verschieben($m7, 'erledigt', 'Anna Muster');
+check(Mailarchiv::ort($m7) === 'erledigt', 'Ort: erledigt');
+Mailarchiv::verschieben($m7, (string)$eingang, 'Anna Muster');
+check(Mailarchiv::ort($m7) === (string)$eingang && Dokumente::eins($m7)['status'] === 'offen', 'zurück in den Eingang');
+
+// ---- Regeln nach Absender ----
+wirft(fn() => Mailarchiv::regelAnlegen('', '', $kv), 'leere Regel');
+wirft(fn() => Mailarchiv::regelAnlegen('ab', '', $kv), 'zu kurze Regel');
+wirft(fn() => Mailarchiv::regelAnlegen('amt@example.org', '', $eingang), 'Regel in den Eingang');
+wirft(fn() => Mailarchiv::regelAnlegen('amt@example.org', '', Mailarchiv::fest('spam')), 'Regel in den Spam');
+$r1 = Mailarchiv::regelAnlegen(' KV.Example.org ', '', $kv);
+$r2 = Mailarchiv::regelAnlegen('', 'Mahnung', $rechnungen);
+wirft(fn() => Mailarchiv::regelAnlegen('kv.example.org', '', $kv), 'doppelte Regel');
+check(count(Mailarchiv::regeln()) === 2 && Mailarchiv::regeln()[0]['absender'] === 'kv.example.org' && Mailarchiv::regelFuer('rundbrief@kv.example.org', 'KV', 'Neues') !== null
+    && Mailarchiv::regelFuer('max@example.org', 'Max', 'Frage') === null && Mailarchiv::regelFuer('x@example.org', '', 'Zweite MAHNUNG')['ordner'] === $rechnungen, 'Regeln passen nach Absender oder Betreff');
+$vorKi = count($gesendet);
+$m8 = $neu(['von' => 'rundbrief@kv.example.org', 'name' => 'KV Beispielland', 'betreff' => 'Neues zur Abrechnung', 'text' => 'Bitte lesen.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 3);
+check((int)Dokumente::eins($m8)['mail_ordner'] === $kv && Mailarchiv::mail(Dokumente::eins($m8))['telefon'] === 'zurueck' && count($gesendet) === $vorKi, 'Regel sortiert sofort ein, ohne KI, und nimmt das Anliegen im Telefon zurück');
+Mailarchiv::regelLoeschen($r1);
+check(count(Mailarchiv::regeln()) === 1 && Mailarchiv::regelFuer('rundbrief@kv.example.org', 'KV', 'Neues') === null, 'Regel gelöscht');
+// Ordner der Regel gelöscht: die Regel greift nicht mehr
+$weg = Mailarchiv::ordnerAnlegen('Vorübergehend');
+Mailarchiv::regelAnlegen('voruebergehend@example.org', '', $weg);
+Mailarchiv::ordnerLoeschen($weg);
+check(Mailarchiv::regelFuer('voruebergehend@example.org', '', '') === null, 'Regel ohne Ordner greift nicht');
+
+// ---- Automatischer Export von Rechnungen ----
+array_map('unlink', glob("$dir/ablage/*") ?: []);
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, true);
+$m9 = $neu(['von' => 'buchhaltung@example.org', 'name' => 'Lieferant Beispiel', 'betreff' => 'Zweite Mahnung', 'text' => 'Bitte zahlen Sie.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 2);
+check((int)Dokumente::eins($m9)['mail_ordner'] === $rechnungen && Mailarchiv::mail(Dokumente::eins($m9))['export'] > 0 && count(glob("$dir/ablage/*.json") ?: []) === 1, 'Regel + automatischer Export: Rechnung liegt im Rechnungsausgang');
+Mailarchiv::verschieben($m9, (string)$eingang, 'Anna Muster');
+Mailarchiv::verschieben($m9, (string)$rechnungen, 'Anna Muster');
+check(count(glob("$dir/ablage/*.json") ?: []) === 1, 'jede Rechnung nur einmal von selbst');
+Mailarchiv::rechnungsZielSpeichern($k, '', 'Rechnungen', 'vorschlag', 30, true);
+check(Speicher::wert('mail_rechnung_auto') === '', 'ohne Ziel kein automatischer Export');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, false);
+
+// ---- Spam im Archiv ----
+$spamOrdner = Mailarchiv::fest('spam');
+$vorKi = count($gesendet);
+$m10 = $neu(['von' => 'gewinn@example.org', 'name' => 'Gewinnspiel', 'betreff' => 'Sie haben gewonnen', 'text' => 'Klicken Sie hier.', 'spam' => ['punkte' => 9, 'spam' => true, 'gruende' => ['typische Werbewörter']]], $jetzt - 1);
+$ms = Mailarchiv::mail(Dokumente::eins($m10));
+check($m10 > 0 && (int)Dokumente::eins($m10)['mail_ordner'] === $spamOrdner && str_contains($ms['kennung'], '_mails-'), 'Spam liegt im Ordner Spam');
+check(Mailarchiv::kiLauf($k)[0] >= 0 && Dokumente::eins($m10)['ki_stand'] === '' && !str_contains((string)json_encode(array_slice($gesendet, $vorKi)), 'gewonnen'), 'Spam geht nie an die KI');
+check(!in_array($m10, array_column(Mailarchiv::liste((string)$eingang), 'id'), true) && Mailarchiv::liste('alle', 'gewonnen') === [] && array_column(Mailarchiv::liste((string)$spamOrdner), 'id') === [$m10], 'Spam nicht im Eingang und nicht in der Suche');
+Mailarchiv::spamEntscheidung($ms['kennung'], false);
+check((int)Dokumente::eins($m10)['mail_ordner'] === $eingang, '„Kein Spam“ im Telefon holt die E-Mail in den Eingang');
+Mailarchiv::spamEntscheidung($ms['kennung'], true);
+check((int)Dokumente::eins($m10)['mail_ordner'] === $spamOrdner, '„Als Spam“ im Telefon legt sie zurück');
+Mailarchiv::spamEntscheidung('../x', true);
+wirft(fn() => Mailarchiv::ordnerAnlegen('Unter Spam', $spamOrdner), 'kein Unterordner im Spam');
+check(Mailarchiv::aufraeumen($jetzt + 31 * 86400) >= 1 && Dokumente::eins($m10)['status'] === 'papierkorb', 'Spam nach 30 Tagen in den Papierkorb');
+
 // ---- Seite ----
 Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => true];
 Ansicht::$csrf = str_repeat('b', 64);
@@ -192,6 +252,7 @@ $s = MailAnsicht::seite('', ['o' => 'erledigt'], [], $k);
 check(str_contains($s, 'Rückfrage') && str_contains($s, 'Antwort der Praxis') && str_contains($s, 'der Befund kommt per Fax'), 'Erledigt zeigt die Antwort');
 $s = MailAnsicht::seite('', ['q' => 'atemnot'], [], $k);
 check(str_contains($s, 'in allen Ordnern') && str_contains($s, 'Atemnot seit gestern') && str_contains($s, '<span class="tag err">Dringend</span>'), 'Suche über alle Ordner, dringend markiert');
+check(str_contains(MailAnsicht::einstFold($k), 'value="mail-regel"') && str_contains(MailAnsicht::einstFold($k), 'value="mail-regel-weg"') && str_contains(MailAnsicht::einstFold($k), 'name="auto"') && str_contains(MailAnsicht::einstFold($k), 'Betreff enthält „mahnung“'), 'Einstellungen: Regeln und automatischer Export');
 check(str_contains(MailAnsicht::einstFold($k), 'value="mail-einst"') && str_contains(MailAnsicht::einstFold($k), 'Praxis-NAS'), 'Einstellungen');
 $h = Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente');
 check(count(array_filter($h, fn($x) => str_contains($x['titel'], 'E-Mail') && $x['link'] === '/dokumente/emails')) === 1, 'Hinweis auf E-Mails im Eingang');

@@ -448,12 +448,16 @@ $s = aktion($dir, 'anna', ['aktion' => 'mail-ordner-neu', 'name' => 'Kollegen', 
 check(preg_match('#^/dokumente/emails\?o=(\d+)&ok=mail-ordner$#', ort($s), $om) === 1, 'Ordner anlegen: ' . ort($s));
 $kopfJson = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'CONTENT_TYPE' => 'application/json'];
 $s = aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, (string)json_encode(['ids' => [$mailId], 'ziel' => $om[1]]));
-check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"'), 'Ziehen und Ablegen: ' . substr($s, 0, 200));
+check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"') && preg_match('/"vorher":\{"' . $mailId . '":"\d+"\}/', $s), 'Ziehen und Ablegen mit Ort für Rückgängig: ' . substr($s, 0, 200));
 check(code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], '{}')) === 403 && code(aufruf($dir, '/dokumente/emails/verschieben', 'erika', null, $kopfJson, '{}')) === 403
     && code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, '{"ids":[1],"ziel":"../x"}')) === 422, 'Verschieben: Marke, Recht, Ziel geprüft');
 check(is_file("$dir/austausch/zurueck/20261220_080500_mail-0a1b2c3d4e5f.json"), 'Telefon erfährt vom Einsortieren');
 $s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
 check(str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'value="mail-ordner-weg"') && str_contains($s, 'data-loeschen="Ordner löschen?"'), 'E-Mail im eigenen Ordner, Ordner änderbar');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-regel-neu', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
+check(str_contains(ort($s), 'ok=mail-regel'), 'Regel aus der E-Mail: ' . ort($s));
+check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Absender enthält „rechnung@labor.example.org“'), 'Regel steht in den Einstellungen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'mail-regel', 'absender' => 'x@example.org', 'betreff' => '', 'ordner' => $om[1]])), 'Recht'), 'Regeln in den Einstellungen nur für Admins');
 // Aktionen des Dokuments führen zurück zu den E-Mails
 $s = aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
 check(ort($s) === '/dokumente/emails?o=' . $om[1] . '&ok=erledigt', 'Erledigen bleibt bei den E-Mails: ' . ort($s));
