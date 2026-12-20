@@ -115,13 +115,17 @@ final class Anlage {
 
     /** Letzter Abruf der Einstellungen je MAC-Adresse (schreibt lib/prov-dienst): Zeit, Adresse, Modell, Firmware. */
     public static function provStand(): array {
+        static $merk = null;
+        if ($merk !== null) return $merk;
         $out = [];
+        // unter „#Nummer“: was das angemeldete Telefon selbst nennt (aktueller als der letzte Abruf; „eigene“ = seine Adresse im eigenen Netz)
+        foreach (self::telefonDetails() as $nr => $x) $out['#' . $nr] = ['zeit' => 0, 'ip' => '', 'modell' => $x['modell'], 'firmware' => $x['firmware'], 'eigene' => $x['eigene']];
         foreach (glob(self::$data . '/prov-stand/*.json') ?: [] as $f) {
             if (!preg_match('/\/([0-9a-f]{12})\.json$/D', $f, $m) || is_link($f)) continue;
             $d = json_decode((string)@file_get_contents($f, false, null, 0, 4096), true);
             if (is_array($d)) $out[$m[1]] = ['zeit' => (int)($d['zeit'] ?? 0), 'ip' => (string)($d['ip'] ?? ''), 'modell' => (string)($d['modell'] ?? ''), 'firmware' => (string)($d['firmware'] ?? '')];
         }
-        return $out;
+        return $merk = $out;
     }
 
     /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
@@ -586,10 +590,21 @@ final class Anlage {
     /** Gängige Snom-Modelle für die Auswahl beim Telefon (weitere kommen aus der bereitgestellten Firmware). */
     public const MODELLE = ['D120', 'D140', 'D150', 'D315', 'D335', 'D385', 'D713', 'D717', 'D735', 'D785', 'D812', 'D815', 'D862', 'D865'];
 
+    /** Was die angemeldeten Telefone selbst nennen (Modell, Firmware, eigene Adresse), je Nummer; leer, wenn die Anlage nicht läuft. */
+    public static function telefonDetails(): array {
+        try { $d = self::python('telefone-details', null); } catch (\Throwable) { return []; }
+        $out = [];
+        foreach ((array)($d['telefone'] ?? []) as $nr => $x) {
+            if (is_array($x)) $out[(string)$nr] = ['modell' => (string)($x['modell'] ?? ''), 'firmware' => (string)($x['firmware'] ?? ''), 'eigene' => filter_var((string)($x['eigene'] ?? ''), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: ''];
+        }
+        return $out;
+    }
+
     /** Modell eines Telefons: das gewählte, sonst das beim Abruf der Einstellungen erkannte (provStand). */
     public static function modellVon(array $n, array $provStand): string {
         $m = (string)($n['modell'] ?? '');
         if ($m === '') $m = (string)($provStand[(string)($n['mac'] ?? '')]['modell'] ?? '');
+        if ($m === '') $m = (string)($provStand['#' . (string)($n['nummer'] ?? '')]['modell'] ?? '');   // aus der Anmeldung (EinstAnsicht legt sie unter „#Nummer“ dazu)
         return preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) ? $m : '';
     }
 
@@ -598,6 +613,7 @@ final class Anlage {
         $cfg = self::nebenstelleMac(self::nebenstelleSpeichern($cfg, $p), $p);
         foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) {
             $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            $cfg['nebenstellen'][$i]['webmenue'] = strtolower(trim((string)preg_replace('#^https?://|/+$#i', '', trim((string)($p['webmenue'] ?? '')))));
             $cfg['nebenstellen'][$i]['direkt'] = !empty($p['direkt']);   // beim Wählen vom PC selbst annehmen (Anrufe::DIREKT)
         }
         return $cfg;

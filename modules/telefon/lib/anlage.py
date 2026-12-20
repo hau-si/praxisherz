@@ -317,11 +317,15 @@ def check(cfg: dict) -> dict:
             port = 0
         if port not in PHONE_PORTS:
             raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT} oder {PHONE_PORT_VPN}.')
+        webmenue = str(raw.get('webmenue') or '').strip().lower()
+        if webmenue and not re.fullmatch(r'[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?', webmenue):
+            raise Fehler(f'Nebenstelle {num}: Adresse fürs Webmenü ungültig (z. B. 192.0.2.7:8080).')
         admin = str(raw.get('admin') or '')
         if admin and not TELEFON_ADMIN.match(admin):
             raise Fehler(f'Nebenstelle {num}: Admin-Zugang des Telefons ungültig.')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
                                     'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
+                                    'webmenue': webmenue,
                                     'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
@@ -1618,7 +1622,8 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                x = x if x['modell'] else {**x, 'modell': modell_erkannt(x['mac'])}   # ohne Auswahl: das erkannte Modell (für die Firmware)
+                if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
+                    x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'],
                                                                                  pv['zeitserver'], c['klingelton'])
     written = []
@@ -1700,6 +1705,36 @@ def parse_registrations(text: str) -> dict[str, str]:
         if len(parts) >= 3 and parts[0].startswith('kfx-leitung-') and '-registration/' in parts[0]:
             lid = parts[0].split('-registration/')[0].removeprefix('kfx-leitung-')
             out[lid] = parts[2]
+    return out
+
+
+KONTAKT_UA = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})[/ -](?:SIP )?([0-9]{1,3}(?:\.[0-9]{1,4}){1,4})')
+
+
+def kontakt_details() -> dict[str, dict]:
+    """Je angemeldetem Telefon, was es bei der Anmeldung selbst nennt: Kennung (Modell, Firmware) und seine eigene Adresse (Via) – die kann hinter
+    einem VPN-Router eine andere sein als die, von der die Anmeldung kommt. Eine Minute zwischengespeichert (ein Aufruf der Anlage je Telefon)."""
+    cache = DATA / 'telefon-details.json'
+    try:
+        if time.time() - cache.stat().st_mtime < 60:
+            return json.loads(cache.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        pass
+    out: dict[str, dict] = {}
+    if running():
+        _, con = rx('pjsip show contacts')
+        for m in re.finditer(r'Contact:\s+(([0-9]{2,8})/sips?:[A-Za-z0-9@.:;=_\[\]-]{3,200})\s', con):
+            if not NEBENSTELLE.match(m.group(2)) or m.group(2) in out:
+                continue
+            _, text = rx(f'pjsip show contact {m.group(1)}')
+            ua = re.search(r'^\s*user_agent\s*:\s*(.{0,120})$', text, flags=re.M)
+            via = re.search(r'^\s*via_addr\s*:\s*([0-9a-fA-F.:]{3,45})\s*$', text, flags=re.M)
+            k = KONTAKT_UA.search(ua.group(1) if ua else '')
+            out[m.group(2)] = {'modell': k.group(1).upper() if k else '', 'firmware': k.group(2) if k else '', 'eigene': via.group(1) if via else ''}
+        try:
+            write(cache, json.dumps(out) + '\n', 0o600)
+        except OSError:
+            pass
     return out
 
 
@@ -2193,6 +2228,9 @@ def main(argv: list[str]) -> int:
             job = json.loads(raw) if raw.strip() else {}
             r = wartemusik_einrichten(job) if action == 'wartemusik' else wartemusik_entfernen() if action == 'wartemusik-entfernen' else wartemusik_stand()
             print(json.dumps(r, ensure_ascii=False))
+            return 0
+        if action == 'telefone-details':
+            print(json.dumps({'ok': True, 'telefone': kontakt_details()}, ensure_ascii=False))
             return 0
         if action == 'telefone-neu':
             raw = sys.stdin.read(10_000)

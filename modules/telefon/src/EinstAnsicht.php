@@ -83,6 +83,18 @@ final class EinstAnsicht extends Ansicht {
         'weitere' => ['Weitere Texte', ['weitere_ansagen']],
     ];
 
+    /** Knöpfe zum Webmenü des Telefons (angemeldet): eingetragene Adresse, sonst die gesehene; dazu die eigene Adresse des Telefons, wenn sie abweicht. */
+    private static function webmenueLinks(array $zugang): string {
+        $pw = (string)($zugang['admin']['passwort'] ?? '');
+        if ($pw === '') return '';
+        $o = '';
+        foreach ([[(string)($zugang['webmenue'] ?? ''), 'eingetragene Adresse'], [(string)($zugang['ip'] ?? ''), 'Adresse der Anmeldung'], [(string)($zugang['eigene'] ?? ''), 'eigene Adresse des Telefons – nur von einem PC im selben Netz wie das Telefon']] as $i => [$adr, $was]) {
+            if ($adr === '' || ($i === 1 && ($zugang['webmenue'] ?? '') !== '') || ($i === 2 && $adr === ($zugang['ip'] ?? ''))) continue;
+            $o .= '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . tf_h('http://admin:' . rawurlencode($pw) . '@' . $adr . '/') . '">Webmenü öffnen (angemeldet): ' . tf_h($adr) . '</a> <span class="muted">' . tf_h($was) . '</span></p>';
+        }
+        return $o !== '' ? $o . '<p class="muted">Fragt der Browser trotzdem: Benutzer <code>admin</code> und das Passwort oben.</p>' : '<p class="muted">Adresse des Telefons unbekannt (nicht angemeldet).</p>';
+    }
+
     private static function verborgen(string $csrf, string $stand): string {
         return '<input type="hidden" name="praxisherz-csrf" value="' . tf_h($csrf) . '"><input type="hidden" name="aktion" value="sprachmenue-texte"><input type="hidden" name="stand" value="' . tf_h($stand) . '">';
     }
@@ -653,9 +665,7 @@ final class EinstAnsicht extends Ansicht {
                 . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd>'
                 . (($zugang['admin']['passwort'] ?? '') !== '' ? '<dt>Webmenü des Telefons</dt><dd>Benutzer <code>admin</code>, Passwort <code>' . $h($zugang['admin']['passwort']) . '</code></dd>'
                     . '<dt>Admin-PIN am Telefon</dt><dd><code>' . $h($zugang['admin']['pin']) . '</code></dd>' : '') . '</dl>'
-                . ((($zugang['admin']['passwort'] ?? '') !== '' && ($zugang['ip'] ?? '') !== '')
-                    ? '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . $h('http://admin:' . rawurlencode($zugang['admin']['passwort']) . '@' . $zugang['ip'] . '/') . '">Webmenü des Telefons öffnen (angemeldet)</a> '
-                        . '<span class="muted">Adresse ' . $h($zugang['ip']) . '; geht nur, wenn dieser PC das Telefon direkt erreicht.</span></p>' : '')
+                . self::webmenueLinks($zugang)
                 . '<p class="muted">Webmenü-Passwort und Admin-PIN setzt die automatische Einrichtung (mit MAC-Adresse) beim nächsten Start des Telefons.</p>'
                 . '<p class="muted">Nur hier sichtbar und nach dem Neuladen wieder verborgen. Nicht aufschreiben oder weitergeben.</p></div>';
         }
@@ -716,6 +726,7 @@ final class EinstAnsicht extends Ansicht {
                     . self::auswahl('modell', 'Modell', $modelle, (string)($n['modell'] ?? ''))
                     . self::feld('mac', 'MAC-Adresse', self::macAnzeige((string)($n['mac'] ?? '')), 'Steht auf dem Aufkleber und im Webmenü des Telefons. Damit holt sich das Telefon seine Einstellungen selbst. Leer = nicht automatisch einrichten.', 'text', ' maxlength="17" placeholder="00:04:13:…"')
                     . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)'], (string)(int)($n['port'] ?? 5060))
+                    . self::feld('webmenue', 'Adresse fürs Webmenü (nur bei Bedarf)', (string)($n['webmenue'] ?? ''), 'Leer = die erkannte Adresse. Für Telefone hinter einem VPN-Router, wenn dort eine Weiterleitung eingerichtet ist, z. B. 192.0.2.7:8080.', 'text', ' maxlength="260"')
                     . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange'])
                     . self::haken('direkt', 'Wählt direkt, wenn am PC gewählt wird', ($n['direkt'] ?? true) !== false,
                         'Mit Haken geht das Telefon beim Wählen vom PC (Knopf „Zurückrufen“, Telefon-Link in T2med) sofort über Lautsprecher oder Headset an und wählt. Ohne Haken klingelt es zuerst, und Sie heben ab. Snom-Telefone bekommen die Einstellung dafür mit der automatischen Einrichtung.');
@@ -723,8 +734,15 @@ final class EinstAnsicht extends Ansicht {
                 $tasten = '<input type="hidden" name="nummer" value="' . $h($nr) . '">'
                     . self::haken('eigene', 'Eigene Tasten für dieses Telefon (sonst gelten die Tasten für alle Telefone)', $eigene)
                     . $liste . $zeilen($eigene ? $n['tasten'] : (array)($cfg['tasten'] ?? []));
+                $an = $provStand['#' . $nr] ?? null;   // aus der laufenden Anmeldung
+                $fwJetzt = (string)(($an['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
+                $mdJetzt = (string)(($an['modell'] ?? '') ?: ($ps['modell'] ?? ''));
+                $eigeneAdr = (string)($an['eigene'] ?? '');
+                $gesehen = (string)preg_replace('/:[0-9]+$/', '', (string)($status['adressen'][$nr] ?? ''));
                 $zustand = '<dl class="tf-zustand"><dt>Angemeldet</dt><dd>' . ($s === 'Avail' ? self::tag('ok', 'ja') . (($status['adressen'][$nr] ?? '') !== '' ? ' über ' . $h((string)$status['adressen'][$nr]) : '') : self::tag('warn', 'nein')) . '</dd>'
-                    . '<dt>Gerät</dt><dd>' . ($ps && $ps['modell'] !== '' ? $h($ps['modell']) . ($ps['firmware'] !== '' ? ', Firmware ' . $h($ps['firmware']) : '') : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
+                    . ($eigeneAdr !== '' && $eigeneAdr !== $gesehen ? '<dt>Eigene Adresse</dt><dd>' . $h($eigeneAdr) . ' <span class="muted">(im Netz des Telefons, z. B. hinter einem VPN-Router)</span></dd>' : '')
+                    . '<dt>Gerät</dt><dd>' . ($mdJetzt !== '' ? $h($mdJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
+                    . '<dt>Firmware</dt><dd>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
                     . '<dt>Zuletzt eingerichtet</dt><dd>' . ($ps && $ps['zeit'] > 0 ? $h((new \DateTimeImmutable('@' . $ps['zeit']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')) . ' von ' . $h($ps['ip']) : '<span class="muted">noch nie</span>') . '</dd></dl>';
                 $inhalt = '<p><a href="' . $bu . '">← Alle Telefone</a></p><h3>Telefon ' . $h($nr . ' ' . $n['name']) . '</h3>'
                     . '<div class="tf-telefon"><section><h4>Gerät</h4>' . self::formular($csrf, 'nebenstelle-geraet', $geraet, 'Speichern', 'tf-form tf-schmal') . '</section>'
@@ -743,15 +761,16 @@ final class EinstAnsicht extends Ansicht {
                     $s = $status['telefone'][$nr] ?? '';
                     $ps = $provStand[(string)($n['mac'] ?? '')] ?? null;
                     $modell = Anlage::modellVon($n, $provStand);
+                    $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
                     $zeilenHtml .= '<tr><td><a href="' . $bu . '&amp;tel=' . $h($nr) . '"><strong>' . $h($nr) . '</strong> ' . $h($n['name']) . '</a></td>'
-                        . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . ($ps && $ps['firmware'] !== '' ? '<div class="muted tf-klein">' . $h($ps['firmware']) . '</div>' : '') . '</td>'
+                        . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . '</td><td>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">–</span>') . '</td>'
                         . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . ((int)($n['port'] ?? 5060) === 5062 ? ' <span class="muted tf-klein">VPN</span>' : '') . '</td>'
                         . '<td>' . ($n['warteschlange'] ? 'ja' : '<span class="muted">nein</span>') . '</td><td>' . (is_array($n['tasten'] ?? null) ? 'eigene' : '<span class="muted">wie alle</span>') . '</td>'
                         . '<td>' . (($n['mac'] ?? '') !== '' ? '' : self::tag('opt', 'ohne MAC')) . '</td>'
                         . '<td><a class="ib" href="' . $bu . '&amp;tel=' . $h($nr) . '" title="Öffnen" aria-label="Telefon ' . $h($nr) . ' öffnen">' . self::sym('bearbeiten') . '</a></td></tr>';
                 }
                 $inhalt = $cfg['nebenstellen']
-                    ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
+                    ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Firmware</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
                         . '<form method="post" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
                         . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
                         . '<button class="small secondary" type="submit">Alle Telefone neu einrichten</button> <span class="muted">Nötig nach Änderungen an Tasten, Klingelton, Port oder Firmware; sonst übernehmen die Telefone sie erst beim nächsten Abruf.</span></form>'

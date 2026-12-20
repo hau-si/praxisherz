@@ -1,9 +1,15 @@
 # Release-Notizen Dokumente
 
-## 0.1.0-beta.52
+## 0.1.0-beta.53
 
 - Filterblasen im Posteingang: **KIM** und **E-Mail** sind zwei eigene Blasen (vorher eine gemeinsame „KIM/E-Mail“; Wunsch des Nutzers
   20.12.2026). Nur Tests.
+
+## 0.1.0-beta.52
+
+- **Behoben: „Virenprüfung nicht eingerichtet“ trotz eingerichtetem Virenschutz** (Hinweis des Nutzers 20.12.2026): Die Weboberfläche darf `/run/clamav`
+  nicht sehen (open_basedir), die Prüfung auf den Dienst schlug dort immer fehl. Mit `/usr/bin/clamdscan` gilt der Dienst in der Weboberfläche jetzt als
+  vorhanden (`Virenscan::befehl`); antwortet er nicht, meldet die Prüfung wie bisher „fehler“ und der Anhang wird wie ohne Virenschutz behandelt.
 
 ## 0.1.0-beta.51
 

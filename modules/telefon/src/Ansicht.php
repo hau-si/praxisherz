@@ -200,7 +200,7 @@ class Ansicht {
         if (!self::$patienten) return '';
         $b = tf_h(tf_basis());
         return '<div class="tf-suche" data-quelle="' . $b . '/patienten/suche" data-waehlen="' . (self::$waehlen ? $b . '/anrufe/waehlen' : '') . '" data-csrf="' . tf_h(self::$csrf) . '" data-modul="telefon">'
-            . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="Name oder Nummer suchen" aria-label="Patient suchen">'
+            . '<input type="search" id="tf-suche" autocomplete="off" maxlength="100" placeholder="' . (self::$waehlen ? 'Name suchen oder Nummer wählen' : 'Name oder Nummer suchen') . '" aria-label="' . (self::$waehlen ? 'Patient suchen oder Nummer wählen' : 'Patient suchen') . '">'
             . '<div class="tf-treffer" hidden role="listbox"></div></div>';
     }
 
@@ -1339,7 +1339,9 @@ class Ansicht {
         $b = $h(tf_basis());
         $verborgen = '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">';
         $o = '<div class="tf">' . self::kopfzeile('/anrufe') . self::meldungen($meldung, $fehler) . '<div class="tf-waehlen">';
-        if ($waehlen) {
+        // Ein Feld statt zwei (Hinweis des Nutzers 20.12.2026): Mit dem Suchfeld oben wird auch gewählt (Nummer eintippen, Enter); das eigene
+        // Wählfeld gibt es nur noch ohne Suchfeld (kein Recht auf das Telefonbuch).
+        if ($waehlen && !self::$patienten) {
             $o .= '<form method="post" action="' . $b . '/anrufe" class="tf-waehlfeld">' . $verborgen . '<input type="hidden" name="aktion" value="anrufen">'
                 . '<input name="nummer" inputmode="tel" maxlength="30" required placeholder="Nummer wählen …" aria-label="Nummer"' . ($mein === '' ? ' disabled' : '') . '>'
                 . '<button class="primary" type="submit"' . ($mein === '' ? ' disabled' : '') . '>Wählen</button></form>';

@@ -2,7 +2,7 @@
 
 ## 0.22.0-beta.417
 
-- Nur Versionsstand: Filterblasen in Telefon (beta.154) und Dokumente (beta.52), siehe deren Release-Notizen. Die Basis selbst ist unverändert.
+- Nur Versionsstand: Filterblasen in Telefon (beta.155) und Dokumente (beta.53), siehe deren Release-Notizen. Die Basis selbst ist unverändert.
 
 ## 0.22.0-beta.416
 
