@@ -335,3 +335,45 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 /* E-Mail und KIM: Stand von Virenprüfung und Spamfilter */
 .dk-post-schutz { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
 .dk-post-schutz p { margin: 4px 0; font-size: 14px; }
+/* E-Mails: Ordner links, Liste, Nachricht (Entwurf A) */
+.dk-raster.dk-mail { grid-template-columns: 220px 320px minmax(0, 1fr); }
+.dk-ordner { position: sticky; top: 12px; padding: 12px; }
+.dk-ordner h2 { font-size: 15px; margin: 0 0 8px; }
+.dk-ordner ul { list-style: none; margin: 0 0 8px; padding: 0; }
+.dk-o { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; color: inherit; text-decoration: none; font-size: 14px; border: 2px solid transparent; }
+.dk-o > span:first-of-type { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dk-o svg { width: 18px; height: 18px; flex: none; }
+.dk-o.unter { padding-left: 26px; }
+.dk-o:hover { background: #eef4f1; }
+.dk-o.on { background: #12695d; color: #ffffff; }
+.dk-o.dk-ziel { border: 2px dashed #12695d; background: #eef4f1; color: inherit; }
+.dk-otrenn { height: 1px; background: #dce5e2; margin: 6px 0; }
+.dk-oneu { margin-top: 6px; font-size: 14px; }
+.dk-oneu > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; color: #315f53; font-weight: 600; list-style: none; }
+.dk-oneu > summary svg { width: 16px; height: 16px; }
+.dk-oneu form { margin-top: 8px; display: grid; gap: 8px; }
+.dk-ohilfe { margin: 8px 0 0; }
+.dk-mzeile.dk-gezogen { opacity: .5; }
+.dk-ki { background: #eef4f1; border: 1px solid #dce5e2; border-radius: 10px; padding: 8px 10px; margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dk-ki p { margin: 0; flex: 1; min-width: 160px; font-size: 14px; }
+.dk-ki svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
+.dk-kizeile { margin: 8px; }
+.dk-mailkarte { margin-bottom: 16px; }
+.dk-mailkarte header h2 { margin: 0 0 4px; font-size: 18px; }
+.dk-mailkarte header p { margin: 0 0 6px; }
+.dk-mailtext { font-size: 15px; line-height: 1.5; margin: 10px 0; padding: 10px 12px; background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 10px; max-height: 420px; overflow-y: auto; overflow-wrap: anywhere; }
+.dk-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.dk-anhaenge { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.dk-anhaenge li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.dk-anhaenge svg { width: 18px; height: 18px; }
+.dk-mantwort { border-left: 4px solid #12695d; background: #eef4f1; border-radius: 6px; padding: 8px 10px; margin: 8px 0; }
+.dk-mantwort p { margin: 0 0 4px; }
+.dk-mantworten { margin-top: 8px; }
+.dk-mantworten > summary { list-style: none; display: inline-flex; cursor: pointer; }
+.dk-mantworten form { margin-top: 10px; display: grid; gap: 8px; }
+.dk-mantworten textarea { width: 100%; box-sizing: border-box; }
+.dk-mverschieben { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.dk-feldgruppe { border: 1px solid #dce5e2; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; display: grid; gap: 6px; }
+.dk-feldgruppe legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+@media (max-width: 1250px) { .dk-raster.dk-mail { grid-template-columns: 200px 280px minmax(0, 1fr); } }
+@media (max-width: 900px) { .dk-raster.dk-mail { grid-template-columns: minmax(0, 1fr); } .dk-ordner { position: static; } }

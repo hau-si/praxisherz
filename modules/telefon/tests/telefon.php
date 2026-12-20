@@ -309,6 +309,25 @@ check(count(array_filter(Vorgaenge::hinweise('/telefon', 'admin'), fn($x) => ($x
 $html = Ansicht::start([$zf], 'neu', Vorgaenge::anzahl(), $zf, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
 check(str_contains($html, 'Unzustellbar') && str_contains($html, 'Die Adresse gibt es nicht (mehr).') && str_contains($html, 'value="vorgang-zustell-gesehen"') && str_contains($html, '>unzustellbar</span>'), 'Zustellfehler steht am Anliegen und in der Liste');
 Vorgaenge::zustellfehlerGesehen($mId);
+// E-Mail-Archiv in Dokumente: Antwort und Stand werden gemeldet; legt Dokumente eine E-Mail in einen Ordner, verschwindet das unberührte Anliegen hier
+$gemeldet = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/austausch-dok/mail-stand/$mId-*.json") ?: []);
+$staende = array_column($gemeldet, 'stand');
+sort($staende);
+check(in_array('antwort', $staende, true) && in_array('erledigt', $staende, true) && in_array('offen', $staende, true) && !glob("$dir/austausch-dok/mail-stand/$sId-*.json"), 'Stand ans E-Mail-Archiv: ' . json_encode($staende));
+$antwortMeldung = array_values(array_filter($gemeldet, fn($g) => $g['stand'] === 'antwort'))[0];
+check(($antwortMeldung['text'] ?? '') !== '' && $antwortMeldung['kennung'] === $mId && decoct(fileperms(glob("$dir/austausch-dok/mail-stand/$mId-*.json")[0]) & 0777) === '660', 'Antwort mit Text an das Archiv');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+$rId = '20261220_081500_mail-0a1b2c3d4e70';
+$mailRein($rId, ['email' => 'rechnung@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Rechnung 12', 'anliegen' => 'Rechnung anbei.', 'anhaenge' => [], 'gesperrt' => [], 'echt' => 'ja', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'mail_kennung' => $rId]);
+Vorgaenge::einsammeln();
+check(Vorgaenge::ort($rId) === 'offen', 'neue E-Mail liegt offen');
+@mkdir("$dir/austausch-dok/zurueck", 0770, true);
+file_put_contents("$dir/austausch-dok/zurueck/$rId.json", json_encode(['kennung' => $rId]));
+file_put_contents("$dir/austausch-dok/zurueck/$mId.json", json_encode(['kennung' => $mId]));
+file_put_contents("$dir/austausch-dok/zurueck/x.json", '{"kennung": "20261126_091400_000001"}');
+Vorgaenge::einsammeln();
+check(Vorgaenge::ort($rId) === 'papierkorb' && Vorgaenge::ort($mId) === 'offen' && Vorgaenge::ort('20261126_091400_000001') !== 'papierkorb' && !glob("$dir/austausch-dok/zurueck/*.json")
+    && !glob("$dir/austausch-dok/mail-stand/*.json"), 'Rücknahme: nur das unberührte E-Mail-Anliegen, ohne Rückmeldung an Dokumente');
 check(Vorgaenge::zustellfehlerOffen() === 0 && Vorgaenge::zustellGrund('5.2.2') === 'Das Postfach des Empfängers ist voll.' && str_contains(Vorgaenge::zustellGrund(''), 'nicht angenommen'), 'Zustellfehler gesehen');
 // Der Patient antwortet auf die Antwort: das neue Anliegen verweist auf das frühere
 $bId = '20261220_090500_mail-0a1b2c3d4e77';

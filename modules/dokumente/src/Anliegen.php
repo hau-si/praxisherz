@@ -39,7 +39,7 @@ final class Anliegen {
      * Eine abgerufene Nachricht übergeben. $n = Ergebnis des Abrufprogramms (von, name, betreff, text, dateien, gesperrt, echt, spam, antwort_id),
      * $quelle = Ordner mit den Dateien des Abrufs. false = nicht übergeben (dann bleibt die Nachricht im Postfach und kommt beim nächsten Abruf wieder).
      */
-    public static function uebergeben(array $n, string $quelle, int $zeit): bool {
+    public static function uebergeben(array $n, string $quelle, int $zeit, ?array &$info = null): bool {
         $pub = self::schluessel();
         if (!$pub) return false;
         // Stufe 2: Anhänge auf Viren prüfen (nur mit ClamAV auf dem Server) – Befallenes wird gelöscht und nur mit Namen genannt
@@ -114,6 +114,8 @@ final class Anliegen {
         if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return self::verwerfen($kennung); }
         @chmod($tmp, 0660);
         if (!@rename($tmp, "$ordner/$kennung.json.enc")) return self::verwerfen($kennung);
+        // Für das E-Mail-Archiv (Mailarchiv::aufnehmen): Kennung des Anliegens, Bewertung, umgewandelte Anhänge samt Ordner
+        $info = ['kennung' => $kennung, 'spam' => ($spam['spam'] ?? false) === true, 'anhaenge' => $anhaenge, 'ordner' => $ziel, 'von' => $p['email'], 'name' => $anzeige, 'betreff' => $p['betreff'], 'text' => $text, 'an' => $p['an'], 'antwort_id' => $p['antwort_id']];
         Spamfilter::merken($kennung, $merkmale);     // nur Prüfwerte – damit aus der Entscheidung im Telefon gelernt werden kann
         return true;
     }

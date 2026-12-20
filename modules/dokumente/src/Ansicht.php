@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  * Oberfläche des Moduls: links die Liste (Bauteil vg-* der Basis), in der Mitte das Dokument als Seitenbilder, rechts das Ergebnis der
  * Erfassung und die Aktionen. Keine Inline-Styles (CSP), Symbole nur aus der Basis.
  */
-final class Ansicht {
+class Ansicht {
     /** @var array{eingang:bool,vidieren:bool,fax:bool,admin:bool} */
     public static array $r = ['eingang' => false, 'vidieren' => false, 'fax' => false, 'admin' => false];
     public static string $csrf = '';
@@ -26,7 +26,7 @@ final class Ansicht {
     public const STATUS_TEXT = ['neu' => 'Offen', 'lesen' => 'Offen', 'offen' => 'Offen', 'vidiert' => 'Offen', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
 
     /** Pfad → [Knopftext, Titel, Symbol, Recht] */
-    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/ausgang' => ['Ausgang', 'Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
+    public const SEITEN = ['/' => ['Posteingang', 'Posteingang', 'start', 'eingang'], '/emails' => ['E-Mails', 'E-Mails', 'mail', 'eingang'], '/ausgang' => ['Ausgang', 'Ausgang', 'fax', 'fax'], '/vidieren' => ['Zu vidieren', 'Zu vidieren', 'arzt', 'vidieren'],
         '/aufgaben' => ['Aufgaben', 'Aufgaben zu Dokumenten', 'checkliste', 'alle'], '/einstellungen' => ['Einstellungen', 'Einstellungen', 'einstellungen', 'admin']];
 
     public static function kopf(string $base, string $csrf): string {
@@ -55,17 +55,18 @@ final class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . dk_h($fehler) . '</p>';
-        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? null) : null;
+        $text = $ok !== null ? (self::MELDUNGEN[$ok] ?? FaxAnsicht::MELDUNGEN[$ok] ?? PostAnsicht::MELDUNGEN[$ok] ?? MailAnsicht::MELDUNGEN[$ok] ?? null) : null;
         return $text !== null ? '<p class="notice" role="status">' . dk_h($text) . '</p>' : '';
     }
 
-    private static function darf(string $recht): bool {
+    protected static function darf(string $recht): bool {
         return match ($recht) { 'alle' => self::$r['eingang'] || self::$r['vidieren'], default => self::$r[$recht] ?? false };
     }
 
     /** Seitenkopf: auf jeder Seite dieselbe Knopfleiste. */
     public static function kopfzeile(string $route, array $z): string {
-        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/ausgang' => [$z['fax_fehler'] ?? Faxen::zahlen()['fehler'], true], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
+        $mz = self::darf('eingang') ? Mailarchiv::zahlen() : ['eingang' => 0, 'dringend' => 0];
+        $zaehler = ['/' => [$z['offen'], $z['dringend'] > 0], '/emails' => [$mz['eingang'], $mz['dringend'] > 0], '/ausgang' => [$z['fax_fehler'] ?? Faxen::zahlen()['fehler'], true], '/vidieren' => [$z['vidieren'], true], '/aufgaben' => [$z['aufgaben'] ?? 0, false]];
         $o = '<header class="seitenkopf"><div><p class="eyebrow">Dokumente</p><h1>' . dk_h(self::SEITEN[$route][1]) . '</h1></div><nav class="start-tools" aria-label="Dokumente">';
         foreach (self::SEITEN as $pfad => [$text, , $symbol, $recht]) {
             if (!self::darf($recht)) continue;
@@ -84,7 +85,7 @@ final class Ansicht {
     /** Adresse der aktuellen Ansicht (ohne Meldung), dorthin geht es nach einer Aktion zurück. */
     public static string $zurueck = '';
     /** Adressen des Dokuments davor und danach in der Liste ('' = keins), Stelle und Zahl; gesetzt von eingang(). @var array<string,mixed> */
-    private static array $nachbarn = ['davor' => '', 'danach' => '', 'stelle' => 0, 'zahl' => 0, 'ohne' => ''];
+    protected static array $nachbarn = ['davor' => '', 'danach' => '', 'stelle' => 0, 'zahl' => 0, 'ohne' => ''];
 
     // ---- Posteingang und „Zu vidieren“ ---------------------------------------------------------------------------
     public const BEREICHE = ['offen' => 'Offen', 'spaeter' => 'Später', 'arzt' => 'Beim Arzt', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
@@ -209,7 +210,7 @@ final class Ansicht {
     }
 
     /** Oben über Dokument und rechter Spalte: Patientenkarte mit „In T2med suchen“ und „Patient ändern“, darunter Auswahl bei mehreren Treffern und Warnungen. */
-    private static function patientBereich(array $d, \PraxisherzModul $k): string {
+    protected static function patientBereich(array $d, \PraxisherzModul $k): string {
         $id = (int)$d['id'];
         $status = (string)$d['status'];
         $name = Dokumente::patientName($d);
@@ -259,7 +260,7 @@ final class Ansicht {
      * Leiste des Lesemodus (nur dort sichtbar, dokumente.css): Patient, Dringend, Zusammenfassung, Blättern zum Dokument davor und danach,
      * „Gesehen und weiter“ für Ärztin oder Arzt. Der Lesemodus selbst ist nur eine Klasse am Dokument der Seite (dokumente.js).
      */
-    private static function lesekopf(array $d): string {
+    protected static function lesekopf(array $d): string {
         $n = self::$nachbarn;
         $name = Dokumente::patientName($d);
         $dringend = (int)$d['dringend'] === 1 && !in_array($d['status'], ['erledigt', 'papierkorb'], true);
@@ -283,9 +284,9 @@ final class Ansicht {
     }
 
     /** Mitte: das Dokument als Seitenbilder mit Werkzeugen je Seite. */
-    private static function dokument(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
+    protected static function dokument(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
-        $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'];
+        $bearbeiten = self::$r['eingang'] && in_array($d['status'], ['lesen', 'offen', 'vidiert', 'arzt'], true) && !(int)$d['dok_ok'] && $d['quelle'] !== 'mail';   // eine E-Mail wird nicht gedreht oder geteilt
         $pdf = Dokumente::pfad($d);
         $v = is_file($pdf) ? substr(sha1(filemtime($pdf) . '|' . filesize($pdf) . '|150'), 0, 8) : '0';
         $stellen = [];
@@ -318,7 +319,7 @@ final class Ansicht {
     }
 
     /** Rechts: Dringend, Erkanntes, Patient, Aktionen, Aufgaben, Verlauf. */
-    private static function seitenleiste(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
+    protected static function seitenleiste(array $d, array $personen, \PraxisherzModul $k, string $modus): string {
         $id = (int)$d['id'];
         $mfa = self::$r['eingang'];
         $status = (string)$d['status'];
@@ -394,7 +395,7 @@ final class Ansicht {
     }
 
     /** Aktionen der Anmeldung als Leiste über dem Seitenbild; was Angaben braucht, klappt als Feld darunter auf. */
-    private static function aktionen(array $d, array $personen, \PraxisherzModul $k): string {
+    protected static function aktionen(array $d, array $personen, \PraxisherzModul $k): string {
         if (!self::$r['eingang']) return '';
         $id = (int)$d['id'];
         $status = (string)$d['status'];
@@ -442,7 +443,7 @@ final class Ansicht {
         }
         if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $weiter .= self::form('fax-entwurf', $id, '<button class="ib" title="Als Fax: legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger." aria-label="Als Fax">' . self::ico('fax') . '</button>', 'inline');
         if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $weiter .= self::form('fax-entwurf', $id, '<input type="hidden" name="weg" value="mail"><button class="ib" aria-label="An Patienten" title="An Patienten: legt eine Kopie als Entwurf in den Ausgang, Weg E-Mail an den Patienten (verschlüsselt, Passwort per SMS oder Geburtsdatum).">' . self::ico('mail') . '</button>', 'inline');
-        if ($aktiv && !(int)$d['dok_ok']) {
+        if ($aktiv && !(int)$d['dok_ok'] && $d['quelle'] !== 'mail') {
             $andere = '';
             foreach (Dokumente::liste('offen', '', '', 60) as $x) if ((int)$x['id'] !== $id && in_array($x['status'], ['lesen', 'offen', 'vidiert'], true) && !(int)$x['dok_ok'])
                 $andere .= '<option value="' . (int)$x['id'] . '">' . dk_h(mb_substr(trim(Dokumente::patientName($x) . ' · ' . Dokumente::titel($x), ' ·'), 0, 70) . ' (' . self::kurz((int)$x['eingang']) . ', ' . (int)$x['seiten'] . ' S.)') . '</option>';
@@ -654,6 +655,7 @@ final class Ansicht {
             . '<h3>E-Mail und KIM</h3><p>Anhänge aus E-Mail-Postfächern (auch eFax) und KIM-Nachrichten: siehe <a href="#post">E-Mail und KIM</a>.</p></div></details>';
 
         $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
+        $o .= MailAnsicht::einstFold($k);
 
         $o .= FaxAnsicht::einstellungen($k);
 

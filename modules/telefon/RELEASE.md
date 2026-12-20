@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.158
+
+- **E-Mail-Archiv in Dokumente** (Dokumente beta.54): Antworten auf E-Mail-Anliegen sowie Erledigen, Wieder-Öffnen und Löschen werden an
+  Dokumente gemeldet und stehen dort an der archivierten E-Mail. Legt Dokumente eine E-Mail in einen Ordner (z. B. Rechnungen, Werbung),
+  wandert das Anliegen hier in den Papierkorb – aber nur, solange es noch niemand angefasst hat (Stand „Neu“, kein Kommentar, keine
+  Antwort, keine Wiedervorlage, kein gewählter Patient). Nur Tests.
+
 ## 0.1.0-beta.157
 
 - **Antwortvorschläge der KI gehen auf die E-Mail ein** (Meldung des Nutzers 20.12.2026): Für E-Mail-Anliegen gilt eine eigene Anweisung

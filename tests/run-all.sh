@@ -182,6 +182,7 @@ step 'Modul Dokumente (modules/dokumente/tests)'
 php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/fax.php
+php modules/dokumente/tests/mailarchiv.php
 php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
 python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py

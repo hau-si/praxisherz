@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.419
+
+- Suche der Seitenleiste kennt „E-Mails (Ordner und Archiv)“ und die Einstellungen dazu. Sonst nur Versionsstand: E-Mail-Archiv mit Ordnern in
+  Dokumente (beta.54) und die Gegenseite im Telefon (beta.158), siehe deren Release-Notizen.
+
 ## 0.22.0-beta.418
 
 - Nur Versionsstand: Antwortvorschläge und Antworttexte für E-Mails im Telefon (beta.157), siehe dessen Release-Notizen. Die Basis selbst ist unverändert.

@@ -91,3 +91,26 @@ if (!Dokumente::kern(Dokumente::eins(1) ?? [])['diagnosen']) {
         ['art' => 'labor', 'absender' => 'Labor Beispielstadt', 'kurz' => 'Beispielstadt', 'datum' => '2026-12-09', 'betreff' => 'TSH erhöht - Kontrolle in 4 Wochen', 'zusammenfassung' => 'TSH leicht erhöht. Kontrolle in vier Wochen.'], ['Musterfrau', 'Erika', '1955-08-12', '815']);
     Dokumente::wiedervorlage($spaeter, date('Y-m-d', time() + 28 * 86400), 'TSH-Kontrolle da?', 'Anna Beispiel');
 }
+if (count(\PraxisherzDokumente\Mailarchiv::ordner()) === 3) {
+    // E-Mail-Archiv (erfunden): Eingang mit dringendem Anliegen und Vorschlag der KI, Rechnung, Werbung, eigener Ordner
+    $m = \PraxisherzDokumente\Mailarchiv::class;
+    $kollegen = $m::ordnerAnlegen('Kollegen');
+    $m::ordnerAnlegen('Kardiologie', $kollegen);
+    $kv = $m::ordnerAnlegen('Kassen und KV');
+    $mail = static function (string $von, string $name, string $betreff, string $text, int $vor, array $mehr = [], array $spalten = []) use ($m): int {
+        $id = $m::aufnehmen(['kennung' => date('Ymd_His', time() - $vor) . '_mail-' . substr(md5($betreff), 0, 12), 'von' => $von, 'name' => $name, 'betreff' => $betreff, 'text' => $text, 'an' => ['praxis@example.org'], 'anhaenge' => []], time() - $vor);
+        $d = Dokumente::eins($id);
+        Dokumente::setzen($id, ['mail' => (string)json_encode($mehr + (array)json_decode((string)$d['mail'], true), JSON_UNESCAPED_UNICODE), 'ki_stand' => 'ok'] + $spalten);
+        return $id;
+    };
+    $mail('max@example.org', 'Max Mustermann', 'Atemnot seit gestern', "Guten Morgen,\nseit gestern Abend bekomme ich schlecht Luft, vor allem beim Treppensteigen.\nKann ich heute noch kommen?\n\nMit freundlichen Grüßen\nMax Mustermann", 1800,
+        ['art' => 'patient', 'tags' => ['Atemnot', 'Termin heute'], 'antworten' => ['Bitte kommen Sie heute um 10:30 Uhr in die Praxis. Bei stärkerer Atemnot wählen Sie bitte sofort den Notruf 112.']],
+        ['dringend' => 1, 'dringend_grund' => 'Atemnot seit gestern', 'zusammenfassung' => 'Patient berichtet über Atemnot seit gestern Abend und bittet um einen Termin heute.']);
+    $mail('rechnung@labor.example.org', 'Labor Beispiel GmbH', 'Rechnung 2026-1187', "Sehr geehrte Damen und Herren,\nanbei erhalten Sie unsere Rechnung für November.\n\nMit freundlichen Grüßen\nLabor Beispiel GmbH", 3000,
+        ['art' => 'rechnung', 'tags' => ['Labor', '184,20 €'], 'vorschlag' => $m::fest('rechnungen'), 'telefon' => 'zurueck', 'antworten' => ['Vielen Dank, die Rechnung ist eingegangen.']], ['zusammenfassung' => 'Rechnung des Labors über 184,20 €, zahlbar bis 10.01.2027.']);
+    $mail('kv@example.org', 'KV Beispielland', 'Rundschreiben 12/2026', "Sehr geehrte Damen und Herren,\nbitte beachten Sie die neuen Abrechnungshinweise.", 90000, ['art' => 'behoerde', 'tags' => ['Abrechnung'], 'vorschlag' => $kv, 'telefon' => 'zurueck'], ['zusammenfassung' => 'Rundschreiben der KV mit neuen Abrechnungshinweisen.']);
+    $w = $mail('news@pharma.example.org', 'Pharma News', 'Neue Fortbildung', 'Jetzt anmelden.', 95000, ['art' => 'werbung', 'telefon' => 'zurueck'], ['zusammenfassung' => 'Werbung für eine Fortbildung.']);
+    $m::verschieben($w, (string)$m::fest('werbung'), 'KI');
+    $k = $mail('kollege@example.org', 'Dr. Erika Beispiel', 'Rückfrage zu Überweisung', 'Können Sie mir den letzten Befund schicken?', 100000, ['art' => 'kollegen', 'telefon' => 'zurueck'], ['zusammenfassung' => 'Kollegin bittet um den letzten Befund.']);
+    $m::verschieben($k, (string)$kollegen, 'Anna Beispiel');
+}

@@ -5,7 +5,7 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.53"
+version = "0.1.0-beta.54"
 core_api = "11"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
@@ -101,6 +101,11 @@ required = false
 [[connections]]
 id = "patienten"
 purpose = "Patientenverzeichnis der Basis: Patientennummer für den GDT-Weg, E-Mail und Handy für den Versand an Patienten"
+required = false
+
+[[connections]]
+id = "ablage"
+purpose = "Rechnungen aus dem E-Mail-Archiv mit einem Klick in einen Netzwerkordner legen (Rechnungsausgang)"
 required = false
 
 [[connections]]

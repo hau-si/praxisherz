@@ -1,5 +1,29 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.54
+
+- **E-Mails mit Ordnern** (Wünsche des Nutzers 20.12.2026; Wahl: Entwurf A mit der Vorschlagszeile aus B als Einstellung): neue Seite
+  „E-Mails“ neben Posteingang und Ausgang. Links die Ordner (fest: Eingang, Rechnungen, Werbung; eigene mit einer Unterebene; dazu
+  Dringend, Erledigt, Papierkorb), in der Mitte die Liste, rechts die Nachricht. E-Mails zieht man aus der Liste auf einen Ordner;
+  ohne Maus gibt es „Verschieben nach“. Die Suche geht über alle Ordner (Absender, Betreff, Text, Tags, Antworten).
+- **Zentrales Archiv:** Jede E-Mail aus einem Postfach „als Anliegen“ geht wie bisher sofort ans Telefon und zusätzlich als Dokument
+  hierher (der Text als PDF, Anhänge daneben). Damit gelten Aufgabe, Wiedervorlage, „An Arzt“, „In die Akte“ und Vidieren wie bei
+  jedem Dokument. Antworten aus dem Telefon stehen danach im Verlauf der E-Mail; erledigte E-Mails bleiben unbefristet.
+  Spam wird nicht archiviert.
+- **KI:** Der unter „KI“ gewählte Anbieter vergibt Art (Patientenanliegen, Rezept, Termin, Rechnung, Werbung, Kollegen, Kasse/KV/Behörde,
+  Lieferant, Sonstiges) und bis zu drei Tags, erkennt Dringendes (rot, steht oben und liegt zusätzlich unter „Zu vidieren“), fasst
+  zusammen, schlägt einen Ordner und bis zu drei Antworten vor. Hinaus gehen nur Betreff und Text, nie Absender oder Adresse.
+  Einstellungen → E-Mails: Vorschlagen und bestätigen (Vorgabe, „Alle so einsortieren“), selbst einsortieren oder nicht sortieren.
+- **Zusammenspiel mit dem Telefon:** Legt man eine E-Mail in einen Ordner, verschwindet das Anliegen im Telefon, solange es dort noch
+  niemand bearbeitet hat. Anliegen von Patienten bleiben im Eingang und im Telefon.
+- **Rechnungsausgang:** Knopf „In den Rechnungsausgang“ legt die PDF-Anhänge (ohne Anhang die E-Mail selbst) in einen Netzwerkordner
+  (neue Verbindung „ablage“, Ziel und Unterordner unter Einstellungen → E-Mails) und vermerkt „exportiert“.
+- Außerdem: Antworten direkt aus Dokumente (E-Mail-Verbindung der Basis, selber Gesprächsfaden), Anhang als eigenes Dokument in den
+  Posteingang, Werbung nach 30 Tagen in den Papierkorb (einstellbar), Hinweis und Zähler „E-Mails im Eingang“. Datenbank 12.
+- Noch nicht gebaut: mehrere E-Mails auf einmal ziehen, „Rückgängig“ nach dem Verschieben, Regeln nach Absender, automatischer Export
+  von Rechnungen. Nur mit Tests, nachgestellter KI und in der Vorschau geprüft – nicht mit echtem Postfach, KI-Dienst,
+  Netzwerkspeicher oder auf der VM. Nach dem Update einmal den Installer ausführen (neue Verbindung zum Netzwerkspeicher).
+
 ## 0.1.0-beta.53
 
 - Filterblasen im Posteingang: **KIM** und **E-Mail** sind zwei eigene Blasen (vorher eine gemeinsame „KIM/E-Mail“; Wunsch des Nutzers

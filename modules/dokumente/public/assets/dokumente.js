@@ -380,4 +380,47 @@
         }).catch(function () { /* nächster Versuch */ });
     }, 8000);
   }
+  // ---- E-Mails: Zeilen auf einen Ordner ziehen, Antwortvorschläge einsetzen ----
+  var ordner = document.querySelector('[data-dk-ordner]');
+  if (ordner) {
+    var gezogen = null;
+    document.querySelectorAll('[data-dk-mail]').forEach(function (z) {
+      z.addEventListener('dragstart', function (e) {
+        gezogen = z.dataset.dkMail;
+        z.classList.add('dk-gezogen');
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gezogen); }
+      });
+      z.addEventListener('dragend', function () { z.classList.remove('dk-gezogen'); gezogen = null; ordner.querySelectorAll('.dk-ziel').forEach(function (x) { x.classList.remove('dk-ziel'); }); });
+    });
+    ordner.querySelectorAll('[data-dk-ziel]').forEach(function (o) {
+      o.addEventListener('dragover', function (e) { if (gezogen) { e.preventDefault(); o.classList.add('dk-ziel'); } });
+      o.addEventListener('dragleave', function () { o.classList.remove('dk-ziel'); });
+      o.addEventListener('drop', function (e) {
+        if (!gezogen) return;
+        e.preventDefault();
+        var id = gezogen;
+        o.classList.remove('dk-ziel');
+        ordner.setAttribute('aria-busy', 'true');
+        fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: [Number(id)], ziel: o.dataset.dkZiel})})
+          .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); })
+          .then(function (a) {
+            if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
+            var u = new URL(location.href);
+            u.searchParams.delete('id'); u.searchParams.delete('fehler'); u.searchParams.delete('s');
+            u.searchParams.set('ok', 'mail-verschoben');
+            location.href = u.toString();
+          })
+          .catch(function () { ordner.removeAttribute('aria-busy'); });
+      });
+    });
+  }
+  document.querySelectorAll('[data-dk-antwort]').forEach(function (k) {
+    k.addEventListener('click', function () {
+      var feld = k.closest('form').querySelector('[data-dk-antworttext]');
+      if (!feld) return;
+      feld.value = 'Guten Tag,\n\n' + k.dataset.dkAntwort;
+      k.parentNode.querySelectorAll('.vg-chip').forEach(function (x) { x.classList.toggle('on', x === k); });
+      feld.focus();
+    });
+  });
 })();

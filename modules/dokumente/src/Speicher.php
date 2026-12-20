@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 11;
+    public const VERSION = 12;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -182,6 +182,17 @@ final class Speicher {
             $pdo->exec('INSERT OR IGNORE INTO fax_favoriten (nummer) SELECT nummer FROM fax_kontakte WHERE favorit = 1');
         }
         if ($v < 11) $pdo->exec("ALTER TABLE faxe ADD COLUMN kim TEXT NOT NULL DEFAULT ''");   // Weg „kim“: Empfänger, Betreff, Text, Message-ID (JSON)
+        if ($v < 12) {
+            // E-Mail-Archiv (Wahl des Nutzers 20.12.2026: Ordner links, Liste, Nachricht): jede E-Mail ist ein Dokument der Quelle „mail“.
+            // mail_ordner: 0 = kein Archiv-Dokument, sonst Ordner (mail_ordner.id). mail (JSON): von, name, an, kennung (Anliegen im Telefon), art, tags,
+            // vorschlag (Ordner laut KI), antworten (Vorschläge der KI), verlauf (Antworten der Praxis), anhaenge, export (Zeit), telefon (Stand dort).
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN mail_ordner INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN mail TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('CREATE INDEX dokumente_mail ON dokumente (mail_ordner)');
+            // fest: '' = eigener Ordner | eingang | rechnungen | werbung (nicht löschbar); eltern: 0 = oberste Ebene
+            $pdo->exec("CREATE TABLE mail_ordner (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, eltern INTEGER NOT NULL DEFAULT 0, fest TEXT NOT NULL DEFAULT '', pos INTEGER NOT NULL DEFAULT 0)");
+            $pdo->exec("INSERT INTO mail_ordner (name, fest, pos) VALUES ('Eingang', 'eingang', 1), ('Rechnungen', 'rechnungen', 2), ('Werbung', 'werbung', 3)");
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

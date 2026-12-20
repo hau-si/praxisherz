@@ -49,6 +49,11 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **E-Mails von Patienten als Anliegen:** Ein E-Mail-Postfach mit dem Haken „Nachrichten als Anliegen ins Telefon geben“ landet nicht im Posteingang:
   Text und Absender gehen verschlüsselt an das Modul Telefon (dort zuordnen, beantworten, erledigen). Gefährliche Anhänge werden nie angenommen,
   Verdächtiges wird als Spam gekennzeichnet; ein Filter lernt aus Ihren Entscheidungen im Telefon mit. Ist ClamAV auf dem Server installiert, wird jeder Anhang auf Viren geprüft. PDF- und Bildanhänge warten, bis im Telefon „In den Posteingang“ geklickt wird (höchstens 30 Tage).
+- **E-Mails mit Ordnern (Seite „E-Mails“):** Alle E-Mails aus Postfächern „als Anliegen“ liegen zusätzlich hier im Archiv – links die Ordner
+  (Eingang, Rechnungen, Werbung, eigene), in der Mitte die Liste, rechts die Nachricht. E-Mails ziehen Sie auf einen Ordner. Die KI vergibt
+  Art und Tags, kennzeichnet Dringendes, fasst zusammen und schlägt Ordner und Antworten vor (bestätigen oder selbst einsortieren lassen).
+  Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
+  bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
   „An Patienten“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
   ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.

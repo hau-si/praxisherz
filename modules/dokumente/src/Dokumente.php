@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  * Erledigen, Papierkorb, Aufräumen. Die Aufbereitung steht in Verarbeitung, die Erfassung durch die KI in Ki, T2med in Akte.
  */
 final class Dokumente {
-    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM'];
+    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM', 'mail' => 'E-Mail-Nachricht'];
     /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Laborbericht, Werbung); alles andere „Sonstiges“. */
     public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
@@ -74,11 +74,12 @@ final class Dokumente {
         // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
         if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = match ($bereich) {
-            'offen' => ["status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
-            'spaeter' => ["status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
+            // E-Mails des Archivs (mail_ordner > 0) stehen unter „E-Mails“, nicht im Posteingang – außer in der Suche, „Beim Arzt“ und „Zu vidieren“
+            'offen' => ["mail_ordner = 0 AND status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
+            'spaeter' => ["mail_ordner = 0 AND status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
             'arzt' => ["status = 'arzt'", []],
-            'erledigt' => ["status = 'erledigt'", []],
-            'papierkorb' => ["status = 'papierkorb'", []],
+            'erledigt' => ["mail_ordner = 0 AND status = 'erledigt'", []],
+            'papierkorb' => ["mail_ordner = 0 AND status = 'papierkorb'", []],
             'vidieren' => ["((status = 'arzt' AND (arzt = ? OR arzt = ''" . self::vertretene($login) . ")) OR (dringend = 1 AND vidiert_zeit = 0 AND status IN ('offen','arzt') AND ? = '1'))", [$login, Speicher::wert('dringend_arzt')]],
             default => ["status != 'papierkorb'", []],
         };
@@ -106,7 +107,7 @@ final class Dokumente {
     public static function zahlen(string $login): array {
         $pdo = Speicher::pdo();
         $z = ['offen' => 0, 'spaeter' => 0, 'arzt' => 0, 'erledigt' => 0, 'papierkorb' => 0, 'dringend' => 0];
-        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ?) AS s, COUNT(*) n, SUM(dringend) d FROM dokumente GROUP BY status, s");
+        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ?) AS s, COUNT(*) n, SUM(dringend) d FROM dokumente WHERE mail_ordner = 0 OR status = 'arzt' GROUP BY status, s");
         $s->execute([date('Y-m-d')]);
         foreach ($s->fetchAll() as $r) {
             $b = (int)$r['s'] ? 'spaeter' : (in_array($r['status'], self::OFFEN, true) ? 'offen' : $r['status']);
@@ -187,6 +188,7 @@ final class Dokumente {
      * „FA Neurologie: Kontrolle Epilepsie“; ohne sie „Krankenhausbrief Klinikum Beispielstadt 08.12.2026“.
      */
     public static function titel(array $d): string {
+        if (($d['quelle'] ?? '') === 'mail') return mb_substr('E-Mail: ' . ($d['betreff'] !== '' ? $d['betreff'] : 'ohne Betreff') . ($d['absender'] !== '' ? ' (' . $d['absender'] . ')' : ''), 0, 120);
         $regeln = Benennung::laden();
         if ($regeln['an'] && ($d['art'] !== '' || $d['betreff'] !== '' || $d['absender'] !== '')) return Benennung::name($d, $regeln);
         $art = self::ARTEN[$d['art']] ?? '';
@@ -374,6 +376,7 @@ final class Dokumente {
 
     private static function entfernen(array $d): void {
         @unlink(self::pfad($d));
+        if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
         foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.{png,json}', GLOB_BRACE) ?: [] as $f) @unlink($f);
         Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
     }
@@ -390,7 +393,7 @@ final class Dokumente {
         foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         $tage = (int)Speicher::wert('aufbewahren');
         if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
             $s->execute([$jetzt - $tage * 86400]);
             foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         }
@@ -509,6 +512,11 @@ final class Dokumente {
         $z = self::zahlen($login);
         if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => 'Faxe und gescannte Post zum Bearbeiten',
             'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
+        if ($r['eingang']) {
+            $m = Mailarchiv::zahlen();
+            if ($m['eingang'] > 0) $h[] = ['titel' => $m['eingang'] === 1 ? '1 E-Mail im Eingang' : $m['eingang'] . ' E-Mails im Eingang', 'text' => 'Unter Dokumente → E-Mails einsortieren oder bearbeiten',
+                'marke' => $m['dringend'] > 0 ? $m['dringend'] . ' dringend' : '', 'stufe' => $m['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $m['eingang'], 'link' => $base . '/emails'];
+        }
         if ($r['vidieren'] && $z['vidieren'] > 0) $h[] = ['titel' => $z['vidieren'] === 1 ? '1 Dokument zu vidieren' : $z['vidieren'] . ' Dokumente zu vidieren', 'text' => 'Vorgelegt oder von der KI als dringend erkannt',
             'marke' => '', 'stufe' => 'err', 'zahl' => $z['vidieren'], 'link' => $base . '/vidieren', 'ton' => true];
         if ($r['eingang'] || $r['vidieren']) {

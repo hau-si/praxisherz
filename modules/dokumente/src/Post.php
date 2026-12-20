@@ -297,7 +297,10 @@ final class Post {
                     $zeit = (int)($n['zeit'] ?? 0);
                     if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
                     // Nicht übergeben (Telefon gerade nicht erreichbar): nicht merken, die Nachricht kommt beim nächsten Abruf wieder
-                    if (!Anliegen::uebergeben($n, $ziel, $zeit)) continue;
+                    $info = null;
+                    if (!Anliegen::uebergeben($n, $ziel, $zeit, $info)) continue;
+                    // Jede E-Mail (außer Spam) kommt zusätzlich ins E-Mail-Archiv; ein Fehler dort hält die Übergabe ans Telefon nie auf
+                    try { if (is_array($info) && !$info['spam']) Mailarchiv::aufnehmen($info, $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
                     $neu++;
                     self::merken($p['id'], $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
                     continue;

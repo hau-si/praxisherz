@@ -53,6 +53,43 @@ final class Vorgaenge {
      * Dem lernenden Spamfilter in Dokumente eine Entscheidung melden (dokumente_telefon/spam-lernen/<kennung>.json {kennung, spam}):
      * „Als Spam“ und gelöschter Spam = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht. Nur die Kennung, nie Inhalte.
      */
+    /** true, während ein Anliegen auf Wunsch von Dokumente zurückgenommen wird (dann keine Rückmeldung dorthin). */
+    private static bool $mailStill = false;
+
+    /**
+     * Dem E-Mail-Archiv in Dokumente den Stand eines E-Mail-Anliegens melden (mail-stand/<kennung>-<zufall>.json): antwort (mit Text und Name),
+     * erledigt, offen, papierkorb. Dort steht die Antwort danach im Verlauf der archivierten E-Mail. Spam wird nicht archiviert und nicht gemeldet.
+     */
+    public static function mailMelden(string $id, string $stand, string $name = '', string $text = ''): void {
+        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return;
+        $o = self::$austauschDokumente . '/mail-stand';
+        if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
+        $datei = $id . '-' . bin2hex(random_bytes(4));
+        $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []), JSON_UNESCAPED_UNICODE);
+        if (@file_put_contents("$o/.$datei", $inhalt) === false) return;
+        @chmod("$o/.$datei", 0660);
+        @rename("$o/.$datei", "$o/$datei.json");
+    }
+
+    /**
+     * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Liefert die Zahl.
+     */
+    private static function zurueckgenommen(string $ax): int {
+        $n = 0;
+        foreach (@glob($ax . '/zurueck/*.json') ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
+            @unlink($f);
+            $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
+            if ($id === '' || self::ort($id) !== 'offen') continue;
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'neu' || $s['wv'] !== null || $s['patient'] !== null || is_array($s['mail']) || is_file(self::pfad($id, 'offen', '.kommentare'))) continue;
+            self::$mailStill = true;
+            try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { /* bleibt hier */ } finally { self::$mailStill = false; }
+        }
+        return $n;
+    }
+
     public static function spamMelden(string $id, bool $spam): void {
         if (self::herkunft($id) !== 'email' || !@is_dir(self::$austauschDokumente)) return;
         $o = self::$austauschDokumente . '/spam-lernen';
@@ -81,7 +118,7 @@ final class Vorgaenge {
     public static function einsammeln(): int {
         $n = 0;
         foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
-        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) self::zustellfehler(self::$austauschDokumente);
+        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
         return $n;
     }
 
@@ -481,6 +518,7 @@ final class Vorgaenge {
                 Wiedervorlage::melden();
             }
         });
+        if (self::herkunft($id) === 'email') self::mailMelden($id, $nach);   // E-Mail-Archiv in Dokumente: erledigt, wieder offen oder gelöscht
     }
 
     // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
@@ -796,6 +834,7 @@ final class Vorgaenge {
         self::markeMerken($marke, $id);
         self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
         self::spamMelden($id, false);                // beantwortet = erwünscht
+        self::mailMelden($id, 'antwort', $k->name() ?: $k->benutzer(), $text);   // steht danach im E-Mail-Archiv von Dokumente
         self::gesperrt(static function () use ($k, $id): void {
             $ort = self::ortOderFehler($id);
             $s = self::stand($id, $ort);

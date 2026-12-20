@@ -433,6 +433,36 @@ $vid = (int)(json_decode(strstr($s, "\n#CODE", true), true)['id'] ?? 0);
 $s = aufruf($dir, '/dokumente/ausgang?id=' . $vid, 'anna');
 check($vid > 0 && str_contains($s, 'value="Hausarztpraxis Erika Muster"') && str_contains($s, '0301234571'), 'Fax-Entwurf mit Empfänger aus dem Kopf');
 // Haken des Moduls
+// --- E-Mail-Archiv: Seite, Ordner, Ziehen und Ablegen, Rechte ---
+$anlegen = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+    . ' echo PraxisherzDokumente\Mailarchiv::aufnehmen(["kennung" => "20261220_080500_mail-0a1b2c3d4e5f", "von" => "rechnung@labor.example.org", "name" => "Labor Beispiel GmbH", "betreff" => "Rechnung 2026-1187", "text" => "Anbei unsere Rechnung.", "an" => [], "anhaenge" => []], time());';
+$mailId = (int)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_DOKUMENTE_TELEFON=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($anlegen));
+check($mailId > 0, 'E-Mail im Archiv angelegt');
+$s = aufruf($dir, '/dokumente/emails', 'anna');
+check(code($s) === 200 && str_contains($s, 'data-dk-ordner') && str_contains($s, 'Labor Beispiel GmbH') && str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'data-dk-mail="' . $mailId . '"')
+    && str_contains($s, '>E-Mails<span class="zaehler') && str_contains($s, 'value="mail-verschieben"') && !preg_match('/style="|onclick=|<style/i', $s), 'Seite E-Mails');
+check(code(aufruf($dir, '/dokumente/emails', 'erika')) === 403, 'E-Mails nur für die Anmeldung');
+check(!str_contains(aufruf($dir, '/dokumente/', 'anna'), 'Rechnung 2026-1187'), 'E-Mail steht nicht im Posteingang');
+check(code(aufruf($dir, '/dokumente/seite/' . $mailId . '/1.png', 'anna')) === 200, 'Seitenbild der E-Mail');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-ordner-neu', 'name' => 'Kollegen', 'eltern' => '0', 'zurueck' => '/dokumente/emails']);
+check(preg_match('#^/dokumente/emails\?o=(\d+)&ok=mail-ordner$#', ort($s), $om) === 1, 'Ordner anlegen: ' . ort($s));
+$kopfJson = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'CONTENT_TYPE' => 'application/json'];
+$s = aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, (string)json_encode(['ids' => [$mailId], 'ziel' => $om[1]]));
+check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"'), 'Ziehen und Ablegen: ' . substr($s, 0, 200));
+check(code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], '{}')) === 403 && code(aufruf($dir, '/dokumente/emails/verschieben', 'erika', null, $kopfJson, '{}')) === 403
+    && code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, '{"ids":[1],"ziel":"../x"}')) === 422, 'Verschieben: Marke, Recht, Ziel geprüft');
+check(is_file("$dir/austausch/zurueck/20261220_080500_mail-0a1b2c3d4e5f.json"), 'Telefon erfährt vom Einsortieren');
+$s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
+check(str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'value="mail-ordner-weg"') && str_contains($s, 'data-loeschen="Ordner löschen?"'), 'E-Mail im eigenen Ordner, Ordner änderbar');
+// Aktionen des Dokuments führen zurück zu den E-Mails
+$s = aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
+check(ort($s) === '/dokumente/emails?o=' . $om[1] . '&ok=erledigt', 'Erledigen bleibt bei den E-Mails: ' . ort($s));
+check(str_contains(aufruf($dir, '/dokumente/emails?o=erledigt', 'anna'), 'Rechnung 2026-1187'), 'unter „Erledigt“');
+check(code(aufruf($dir, '/dokumente/emails/anhang/' . $mailId . '/1.pdf', 'anna')) === 404, 'kein Anhang = 404');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30']);
+check(str_contains(ort($s), 'Recht'), 'Einstellungen der E-Mails nur für Admins: ' . ort($s));
+$s = aktion($dir, 'admin', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30', 'zurueck' => '/dokumente/einstellungen']);
+check(ort($s) === '/dokumente/einstellungen?ok=mail-einst#emails' && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'id="emails"'), 'Einstellungen gespeichert: ' . ort($s));
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);
 $u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
