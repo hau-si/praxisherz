@@ -812,15 +812,55 @@ final class Vorgaenge {
         return 'Guten Tag' . ($name !== '' ? ' ' . $name : '') . ",\n\nvielen Dank für Ihre Nachricht. ";
     }
 
+    public const EMPFAENGER_MAX = 6;
+
     /**
-     * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die Absenderadresse (E-Mail-Verbindung der Basis), mit der Signatur darunter.
-     * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine andere Adresse als die des Anliegens.
+     * Mögliche Empfänger einer Antwort (Wunsch des Nutzers 20.12.2026): zuerst die Absenderadresse (vorgewählt), dann die Adresse des Patienten
+     * im Patientenverzeichnis, dann Adressen, die der Patient im Text nennt – nie eine Adresse der Praxis, an die er geschrieben hat.
+     * @return list<array{adresse: string, grund: string}> grund absender|patient|text
      */
-    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null): void {
+    public static function mailEmpfaenger(array $v, ?array $patient = null): array {
+        $d = (array)($v['daten'] ?? []);
+        if (($d['quelle'] ?? '') !== 'email') return [];
+        $praxis = array_map('strtolower', array_filter((array)($d['an'] ?? []), 'is_string'));
+        $aus = [];
+        $dazu = static function (mixed $a, string $grund) use (&$aus, $praxis): void {
+            $a = is_string($a) ? trim($a, " \t\n<>.,;:()[]\"'") : '';
+            if ($a === '' || strlen($a) > 200 || !filter_var($a, FILTER_VALIDATE_EMAIL) || in_array(strtolower($a), $praxis, true) || count($aus) >= self::EMPFAENGER_MAX) return;
+            foreach ($aus as $x) if (strtolower($x['adresse']) === strtolower($a)) return;
+            $aus[] = ['adresse' => $a, 'grund' => $grund];
+        };
+        $dazu($d['email'] ?? '', 'absender');
+        if ($patient !== null) $dazu($patient['email'] ?? '', 'patient');
+        preg_match_all('/[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}/', (string)(is_string($d['anliegen'] ?? null) ? $d['anliegen'] : ''), $m);
+        foreach ($m[0] as $a) $dazu($a, 'text');
+        return $aus;
+    }
+
+    /** Patient für die Empfänger der Antwort: gewählt, sonst sicher zugeordnet (wie auf der Seite). */
+    public static function mailPatient(\PraxisherzModul $k, array $v): ?array {
+        $p = self::gewaehlt($k, $v);
+        if ($p !== null) return $p;
+        try { $zp = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen((array)$v['daten']))['p']; } catch (\Throwable) { return null; }
+        return $zp !== null && ($zp['sicher'] ?? false) ? $zp : null;
+    }
+
+    /**
+     * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die gewählte Adresse aus mailEmpfaenger (Vorgabe: Absender), mit der Signatur darunter.
+     * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine Adresse außerhalb dieser Auswahl.
+     */
+    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null, ?string $an = null): void {
         $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
         $d = (array)$v['daten'];
-        $an = is_string($d['email'] ?? null) && filter_var($d['email'], FILTER_VALIDATE_EMAIL) ? (string)$d['email'] : '';
-        if (($d['quelle'] ?? '') !== 'email' || $an === '') throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine E-Mail-Adresse.');
+        $moeglich = self::mailEmpfaenger($v, $an !== null && $an !== '' ? self::mailPatient($k, $v) : null);
+        if (($d['quelle'] ?? '') !== 'email' || !$moeglich) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine E-Mail-Adresse.');
+        $wahl = $moeglich[0];
+        if ($an !== null && $an !== '') {
+            $wahl = null;
+            foreach ($moeglich as $x) if (strtolower($x['adresse']) === strtolower(trim($an))) $wahl = $x;
+            if ($wahl === null) throw new \InvalidArgumentException('Diese Empfängeradresse ist für das Anliegen nicht vorgesehen.');
+        }
+        $an = $wahl['adresse'];
         $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
         if ($text === '' || mb_strlen($text) > self::MAIL_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::MAIL_MAX . ' Zeichen.');
         $betreff = trim((string)($d['betreff'] ?? ''));
@@ -832,7 +872,7 @@ final class Vorgaenge {
         $kopf = ['marke' => $marke, 'antwort_auf' => is_string($d['antwort_id'] ?? null) ? trim($d['antwort_id']) : ''];
         $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto, $kopf);
         self::markeMerken($marke, $id);
-        self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
+        self::kommentieren($k, $id, mb_substr(($wahl['grund'] === 'absender' ? 'E-Mail an den Absender' : 'E-Mail an ' . $an) . ":\n" . $text, 0, 2000), 'mail');
         self::spamMelden($id, false);                // beantwortet = erwünscht
         self::mailMelden($id, 'antwort', $k->name() ?: $k->benutzer(), $text);   // steht danach im E-Mail-Archiv von Dokumente
         self::gesperrt(static function () use ($k, $id): void {

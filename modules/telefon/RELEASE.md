@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.170
+
+- **Empfänger der Antwort auf ein E-Mail-Anliegen wählbar** (Wunsch des Nutzers 20.12.2026): vorgewählt ist die Adresse, von der der Patient
+  geschrieben hat; daneben die Adresse des gewählten bzw. sicher zugeordneten Patienten aus dem Patientenverzeichnis und Adressen, die der
+  Patient im Text nennt (höchstens sechs). Nie eine Adresse der Praxis, an die er geschrieben hat; der Server nimmt nur Adressen dieser Auswahl an.
+  Im Verlauf steht bei einer anderen Adresse als dem Absender, wohin die Antwort ging.
+- Nur Tests, nicht mit echtem Mailversand und nicht auf der VM.
+
 ## 0.1.0-beta.169
 
 - **Rufgruppen hingen bei abgemeldeten Telefonen** (Meldungen des Nutzers 20.12.2026: „Asterisk meldet abweichende Mitgliedschaften“,

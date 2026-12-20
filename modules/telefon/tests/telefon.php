@@ -290,6 +290,14 @@ check(Vorgaenge::mailAbsender($km, $nach = Vorgaenge::eins($km, $mId)) === ['0a1
     && Vorgaenge::mailAbsender($km, $nach, '') === ['', 'praxis@example.org'] && Vorgaenge::mailAbsender($km, $nach, 'ffffffff') === ['0a1b2c3d', 'Rezept@example.org'], 'Regel für die Absenderadresse');
 $html = Ansicht::start([$nach], 'neu', Vorgaenge::anzahl(), $nach, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'mail_konten' => $km->mailKonten(), 'mail_von' => '0a1b2c3d'], 'ich' => 'admin', 'waehlen' => false], null, null);
 check(str_contains($html, '<select name="von"') && str_contains($html, '<option value="0a1b2c3d" selected>Rezept@example.org</option>'), 'Auswahl der Absenderadresse an der Antwort');
+// Empfänger wählbar (Wunsch des Nutzers 20.12.2026): Absender vorgewählt, Adresse des Patienten, im Text genannte; nie die Adresse der Praxis
+$ev = ['daten' => ['quelle' => 'email', 'email' => 'erika@example.org', 'an' => ['rezept@example.org'],
+    'anliegen' => "Bitte an meine neue Adresse <erika.neu@example.org> antworten, nicht an Rezept@example.org. Kopie: ERIKA@example.org."]];
+check(Vorgaenge::mailEmpfaenger($ev, ['email' => 'e.beispiel@example.org']) === [['adresse' => 'erika@example.org', 'grund' => 'absender'], ['adresse' => 'e.beispiel@example.org', 'grund' => 'patient'],
+    ['adresse' => 'erika.neu@example.org', 'grund' => 'text']] && Vorgaenge::mailEmpfaenger(['daten' => ['quelle' => 'telefon', 'email' => 'a@example.org']]) === [], 'mögliche Empfänger der Antwort');
+check(str_contains(Ansicht::start([$ev + $nach], 'neu', Vorgaenge::anzahl(), ['daten' => $ev['daten'] + $nach['daten']] + $nach, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null),
+    '<option value="erika@example.org" selected>erika@example.org (Absender)</option><option value="erika.neu@example.org">'), 'Auswahl des Empfängers, Absender vorgewählt');
+wirft(fn() => Vorgaenge::mailSenden($km, $mId, 'Text', '', null, 'fremd@example.org'), 'Antwort an eine fremde Adresse');
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');
 check($lern($mId) === ['kennung' => $mId, 'spam' => false], 'beantwortete E-Mail zählt als erwünscht');

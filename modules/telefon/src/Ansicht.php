@@ -936,7 +936,7 @@ class Ansicht {
         $kiFehlt = $kiChips === '' && $offen && !$kiAn ? '<p class="tf-ki-vor muted">Vorschläge der KI zu dieser E-Mail: unter Einstellungen → KI „Antworten vorschlagen“ einschalten.</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
-            . '<p class="tf-mail-an">an <strong>' . $h($an) . '</strong></p>' . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
+            . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient)) . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
@@ -945,7 +945,16 @@ class Ansicht {
             . '<div class="tf-mail-sig" title="Signatur: Einstellungen → Antworttexte">' . nl2br($h(Vorgaenge::signatur($praxis))) . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</button>'
-            . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht, mit „Re:“ vor dem Betreff. Darunter steht die Signatur; Sie ändern sie unter Einstellungen → Antworttexte. Der Text steht danach im Verlauf.') . '</small></form></section>';
+            . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht (oder an die Adresse des Patienten bzw. eine im Text genannte, wenn Sie sie unter „an“ wählen), mit „Re:“ vor dem Betreff. Darunter steht die Signatur; Sie ändern sie unter Einstellungen → Antworttexte. Der Text steht danach im Verlauf.') . '</small></form></section>';
+    }
+
+    /** Empfänger der Antwort: eine Adresse als Text, mehrere als Auswahl (vorgewählt der Absender). */
+    protected static function mailAn(array $liste): string {
+        if (count($liste) < 2) return '<p class="tf-mail-an">an <strong>' . tf_h((string)($liste[0]['adresse'] ?? '')) . '</strong></p>';
+        $woher = ['absender' => 'Absender', 'patient' => 'im Patientenverzeichnis', 'text' => 'im Text genannt'];
+        $opt = '';
+        foreach ($liste as $i => $x) $opt .= '<option value="' . tf_h($x['adresse']) . '"' . ($i === 0 ? ' selected' : '') . '>' . tf_h($x['adresse'] . ' (' . ($woher[$x['grund']] ?? '') . ')') . '</option>';
+        return '<label class="tf-mail-von tf-mail-an">an<select name="an" aria-label="Empfängeradresse">' . $opt . '</select></label>';
     }
 
     /** Absender der Antwort: bei mehreren Adressen der Basis eine Auswahl, vorgewählt nach der Regel (Vorgaenge::mailAbsender). */
