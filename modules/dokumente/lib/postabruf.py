@@ -8,6 +8,10 @@ macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
           nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer)}
+Spamordner (nur IMAP): Auftrag mit spam_suchen = true und leerem „ordner“ nimmt den Ordner mit der Markierung \\Junk (sonst einen
+          üblichen Namen wie „Spam“ oder „Junk“); das Ergebnis nennt ihn in „ordner“.
+Verschieben (nur IMAP, damit der Spamfilter des Anbieters mitlernt): {modus: verschieben, …Zugang, auftraege: [{id, msgid, kennung, von, nach, nach_spam}]}
+          → {ok, erledigt: [id …], fehlt: [id …], ziel: {id: Ordner}}. Leeres „nach“ mit nach_spam = Spamordner suchen. Gesucht wird über die Message-ID im Ordner „von“, sonst über die Kennung (UIDVALIDITY.UID).
 Senden (KIM über das Clientmodul, das signiert und verschlüsselt): {modus: senden, host, port (SMTP des Clientmoduls), sicher, abdruck,
           nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF), datei_name, dienst (X-KIM-Dienstkennung)} → {ok, kennung}
 Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
@@ -491,17 +495,117 @@ def pop3(v, a: dict, modus: str) -> dict:
     return aus
 
 
+SPAM_NAMEN = ('Spam', 'Junk', 'INBOX.Spam', 'INBOX.Junk', 'INBOX/Spam', 'INBOX/Junk', 'Junk-E-Mail', 'Junk E-Mail', 'Junk-E-mail', 'Bulk Mail', '[Gmail]/Spam')
+LIST_ZEILE = re.compile(rb'^\((?P<f>[^)]*)\) (?:"(?:[^"\\]|\\.)*"|NIL) (?P<n>"(?:[^"\\]|\\.)*"|[^\s"]+)$')
+
+
+def quote(ordner: str) -> str:
+    return '"' + ordner.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def ordner_liste(v) -> list[tuple[str, str]]:
+    """Alle Ordner als (Markierungen, Name) – Namen so, wie der Server sie nennt (modifiziertes UTF-7 bleibt unverändert)."""
+    typ, daten = v.list()
+    aus = []
+    for z in (daten or []) if typ == 'OK' else []:
+        m = LIST_ZEILE.match(z) if isinstance(z, bytes) else None
+        if not m:
+            continue
+        name = m.group('n').decode('utf-8', 'replace')
+        if name.startswith('"'):
+            name = re.sub(r'\\(.)', r'\1', name[1:-1])
+        aus.append((m.group('f').decode('ascii', 'replace').lower(), name))
+    return aus
+
+
+def junk_finden(v) -> str:
+    """Spamordner des Postfachs: zuerst die Markierung \\Junk (RFC 6154), dann übliche Namen."""
+    alle = ordner_liste(v)
+    for f, name in alle:
+        if '\\junk' in f.split():
+            return name
+    namen = {n.lower(): n for _, n in alle}
+    for kandidat in SPAM_NAMEN:
+        if kandidat.lower() in namen:
+            return namen[kandidat.lower()]
+    return ''
+
+
+def uid_finden(v, msgid: str, kennung: str, vor: str) -> int | None:
+    """UID einer Nachricht im gewählten Ordner: über die Message-ID, sonst über die Kennung (nur bei gleicher UIDVALIDITY)."""
+    if msgid and re.fullmatch(r'<[^<>\s"\\]{1,250}>', msgid):
+        typ, daten = v.uid('SEARCH', None, 'HEADER', 'Message-ID', '"' + msgid + '"')
+        uids = [int(u) for u in (daten[0] or b'').split()] if typ == 'OK' and daten else []
+        if uids:
+            return uids[-1]
+    if kennung.startswith(vor) and kennung[len(vor):].isdigit():
+        typ, daten = v.uid('SEARCH', None, 'UID', kennung[len(vor):])
+        uids = [int(u) for u in (daten[0] or b'').split()] if typ == 'OK' and daten else []
+        if uids:
+            return uids[0]
+    return None
+
+
+def verschieben(v, a: dict) -> dict:
+    """Nachrichten auf dem Server in einen anderen Ordner legen (UID MOVE, sonst kopieren und im alten Ordner löschen)."""
+    aus = {'erledigt': [], 'fehlt': [], 'ziel': {}}
+    typ, daten = v.capability()   # nach der Anmeldung neu fragen: manche Server nennen MOVE erst dann
+    kann_move = typ == 'OK' and b'MOVE' in b' '.join(d for d in (daten or []) if isinstance(d, bytes)).upper().split()
+    junk = None
+    for j in (a.get('auftraege') or [])[:50]:
+        if not isinstance(j, dict):
+            continue
+        jid, von, nach = str(j.get('id') or ''), str(j.get('von') or ''), str(j.get('nach') or '')
+        if not nach and j.get('nach_spam'):
+            junk = junk_finden(v) if junk is None else junk
+            if not junk:
+                raise Fehler('Im Postfach wurde kein Spamordner gefunden. Bitte den Namen des Ordners eintragen.')
+            nach = junk
+        if not jid or not von or not nach:
+            continue
+        aus['ziel'][jid] = nach
+        if von == nach:
+            aus['erledigt'].append(jid)
+            continue
+        typ, _ = v.select(quote(von), readonly=False)
+        if typ != 'OK':
+            aus['fehlt'].append(jid)
+            continue
+        gueltig = (v.response('UIDVALIDITY')[1] or [b''])[0]
+        vor = (gueltig.decode('ascii', 'replace') if isinstance(gueltig, bytes) else '0') + '.'
+        uid = uid_finden(v, str(j.get('msgid') or ''), str(j.get('kennung') or ''), vor)
+        if uid is None:
+            aus['fehlt'].append(jid)
+            continue
+        if kann_move:
+            typ, _ = v.uid('MOVE', str(uid), quote(nach))
+        else:
+            typ, _ = v.uid('COPY', str(uid), quote(nach))
+            if typ == 'OK':
+                v.uid('STORE', str(uid), '+FLAGS.SILENT', '(\\Deleted)')
+                v.expunge()
+        if typ != 'OK':
+            raise Fehler('Der Server hat das Verschieben abgelehnt (Name des Spamordners prüfen).')
+        aus['erledigt'].append(jid)
+    return aus
+
+
 def imap(v, a: dict, modus: str) -> dict:
-    ordner = str(a.get('ordner') or 'INBOX')
+    ordner = str(a.get('ordner') or '')
+    if not ordner and a.get('spam_suchen'):
+        ordner = junk_finden(v)
+        if not ordner:
+            raise Fehler('Im Postfach wurde kein Spamordner gefunden. Bitte den Namen des Ordners eintragen.')
+    ordner = ordner or 'INBOX'
     weg = set(a.get('weg') or [])
-    typ, _ = v.select('"' + ordner.replace('\\', '\\\\').replace('"', '\\"') + '"', readonly=not weg)
+    typ, _ = v.select(quote(ordner), readonly=not weg)
     if typ != 'OK':
         raise Fehler('Der Ordner des Postfachs wurde nicht gefunden.')
     gueltig = (v.response('UIDVALIDITY')[1] or [b''])[0]
     vor = (gueltig.decode('ascii', 'replace') if isinstance(gueltig, bytes) else '0') + '.'
     typ, daten = v.uid('SEARCH', None, 'ALL')
     uids = [int(u) for u in (daten[0] or b'').split()] if typ == 'OK' else []
-    aus = {'alle': [vor + str(u) for u in uids], 'nachrichten': [], 'geloescht': []}
+    aus = {'alle': [vor + str(u) for u in uids], 'nachrichten': [], 'geloescht': [], 'ordner': ordner}
     if modus != 'abruf':
         return aus
     kennt = set(a.get('kennt') or [])
@@ -534,13 +638,15 @@ def lauf(a: dict) -> dict:
     modus = a.get('modus')
     if modus == 'senden':
         return senden(a)
-    if modus not in ('test', 'liste', 'abruf') or a.get('protokoll') not in ('imap', 'pop3') or a.get('sicher') not in ('tls', 'starttls', 'ohne'):
+    if modus == 'verschieben' and a.get('protokoll') != 'imap':
+        raise Fehler('Verschieben geht nur mit IMAP.')
+    if modus not in ('test', 'liste', 'abruf', 'verschieben') or a.get('protokoll') not in ('imap', 'pop3') or a.get('sicher') not in ('tls', 'starttls', 'ohne'):
         raise Fehler('Auftrag unvollständig.')
     if modus == 'abruf' and not os.path.isdir(str(a.get('ziel') or '')):
         raise Fehler('Zielordner fehlt.')
     v = verbinden(a)
     try:
-        aus = pop3(v, a, modus) if a['protokoll'] == 'pop3' else imap(v, a, modus)
+        aus = verschieben(v, a) if modus == 'verschieben' else pop3(v, a, modus) if a['protokoll'] == 'pop3' else imap(v, a, modus)
     except (poplib.error_proto, imaplib.IMAP4.error) as e:
         raise Fehler('Der Server hat den Abruf abgelehnt.') from e
     except OSError as e:

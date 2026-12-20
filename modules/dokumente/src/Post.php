@@ -49,7 +49,7 @@ final class Post {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
             'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
             'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [],
-            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false];
+            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false, 'spam_abruf' => false, 'spam_lernen' => false, 'spam_ordner' => '', 'spam_ort' => '', 'spam_meldung' => ''];
     }
 
     public static function eins(string $id): ?array {
@@ -135,7 +135,14 @@ final class Post {
             if ($nutzer === '') throw new \InvalidArgumentException('Benutzername fehlt (meist die vollständige E-Mail-Adresse).');
             $ordner = self::zeile($f['ordner'] ?? '', 80) ?: 'INBOX';
             // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang)
-            $neu = ['ordner' => $ordner, 'anliegen' => !empty($f['anliegen'])];
+            // Spamordner des Postfachs (nur IMAP, nur mit Anliegen): mit abrufen (landet im E-Mail-Archiv unter „Spam“) und/oder
+            // eigene Spam-Entscheidungen auf dem Server nachziehen, damit der Spamfilter des Anbieters mitlernt (Wunsch des Nutzers 20.12.2026)
+            $imap = $protokoll === 'imap';
+            $neu = ['ordner' => $ordner, 'anliegen' => !empty($f['anliegen']), 'spam_abruf' => $imap && !empty($f['spam_abruf']), 'spam_lernen' => $imap && !empty($f['spam_lernen']),
+                'spam_ordner' => $imap ? self::zeile($f['spam_ordner'] ?? '', 80) : ''];
+            if ($alt && ($alt['spam_ordner'] !== $neu['spam_ordner'] || !$neu['spam_abruf'])) self::spamVergessen($alt['id']);
+            if (!$alt || $alt['spam_ordner'] !== $neu['spam_ordner']) $neu['spam_ort'] = $neu['spam_ordner'];
+            if (!$neu['spam_abruf']) $neu['spam_meldung'] = '';
         }
         $pw = is_string($f['passwort'] ?? null) ? $f['passwort'] : '';
         if (strlen($pw) > 300 || preg_match('/[\x00-\x1f\x7f]/', $pw)) throw new \InvalidArgumentException('Passwort ungültig.');
@@ -151,6 +158,8 @@ final class Post {
             $p['erst'] = true;
             $p['stand'] = [];
             Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$p['id']]);
+            self::spamVergessen($p['id']);
+            $p['spam_ort'] = $p['spam_ordner'];
         }
         if (!$alt) { $p['id'] = bin2hex(random_bytes(4)); $p['erst'] = empty($f['alles']); }
         // Zertifikat: nur den zuletzt beim Prüfen gesehenen Abdruck übernehmen.
@@ -164,6 +173,12 @@ final class Post {
     public static function entfernen(string $id): void {
         self::schreiben(array_filter(self::alle(), fn($p) => $p['id'] !== $id));
         Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$id]);
+        self::spamVergessen($id);
+    }
+
+    /** Merkliste des Spamordners (eigener Schlüssel „<id>-s“ in post_gesehen). */
+    private static function spamVergessen(string $id): void {
+        Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$id . '-s']);
     }
 
     // ---- Abrufprogramm ---------------------------------------------------------------------------------------------
@@ -294,15 +309,7 @@ final class Post {
                     continue;
                 }
                 if ($anliegen && in_array($stand, ['ok', 'teil', 'leer'], true) && (trim((string)($n['text'] ?? '')) !== '' || !empty($n['dateien']))) {
-                    $zeit = (int)($n['zeit'] ?? 0);
-                    if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
-                    // Nicht übergeben (Telefon gerade nicht erreichbar): nicht merken, die Nachricht kommt beim nächsten Abruf wieder
-                    $info = null;
-                    if (!Anliegen::uebergeben($n, $ziel, $zeit, $info)) continue;
-                    // Jede E-Mail kommt zusätzlich ins E-Mail-Archiv (Spam in den Ordner „Spam“); ein Fehler dort hält die Übergabe ans Telefon nie auf
-                    try { if (is_array($info)) Mailarchiv::aufnehmen($info, $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
-                    $neu++;
-                    self::merken($p['id'], $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
+                    $neu += self::alsAnliegen($p, $p['id'], (string)$p['ordner'], $n, $stand, $ziel);
                     continue;
                 }
                 if ($stand === 'ok' || $stand === 'teil') {
@@ -351,11 +358,144 @@ final class Post {
                 $pdo->commit();
             }
             self::stand($p['id'], true, '', $neu, count($alle));
+            if ($anliegen && $p['protokoll'] === 'imap' && $p['spam_abruf']) $neu += self::spamAbruf($p, $k, $ziel);
             return $neu;
         } finally {
             foreach (glob($ziel . '/*') ?: [] as $f) @unlink($f);
             @rmdir($ziel);
         }
+    }
+
+    /**
+     * Eine Nachricht als Anliegen ans Telefon und ins E-Mail-Archiv. $schluessel = Merkliste (Postfach oder „<id>-s“ für den Spamordner),
+     * $ort = Ordner auf dem Server. Liefert 1 bei einer neuen Nachricht, sonst 0 (Telefon nicht erreichbar: nicht gemerkt, kommt wieder).
+     */
+    private static function alsAnliegen(array $p, string $schluessel, string $ort, array $n, string $stand, string $ziel): int {
+        $zeit = (int)($n['zeit'] ?? 0);
+        if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
+        $msgid = self::zeile($n['antwort_id'] ?? '', 200);
+        // Selbst auf dem Server verschoben (Spam ↔ Eingang): schon im Archiv – nur den neuen Ort merken, kein zweites Anliegen
+        $da = $msgid !== '' ? Mailarchiv::schonDa($p['id'], $msgid) : 0;
+        if ($da > 0) {
+            Mailarchiv::serverOrt($da, $ort, $n['kennung']);
+            self::merken($schluessel, $n['kennung'], 'ok');
+            return 0;
+        }
+        $info = null;
+        if (!Anliegen::uebergeben($n, $ziel, $zeit, $info)) return 0;
+        // Jede E-Mail kommt zusätzlich ins E-Mail-Archiv (Spam in den Ordner „Spam“); ein Fehler dort hält die Übergabe ans Telefon nie auf
+        try { if (is_array($info)) Mailarchiv::aufnehmen($info + ['postfach' => $p['id'], 'ort' => $ort, 'server' => $n['kennung']], $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
+        self::merken($schluessel, $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
+        return 1;
+    }
+
+    /**
+     * Spamordner des Postfachs lesen (nur lesen, nie löschen). Alles von dort gilt als Spam und liegt im E-Mail-Archiv unter „Spam“
+     * (im Telefon bei den Spam-Anliegen); „Kein Spam“ holt es von dort zurück. Liefert die Zahl neuer Nachrichten.
+     */
+    private static function spamAbruf(array $p, \PraxisherzModul $k, string $ziel): int {
+        $pdo = Speicher::pdo();
+        $schluessel = $p['id'] . '-s';
+        $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ?');
+        $s->execute([$schluessel]);
+        $kennt = $s->fetchAll(\PDO::FETCH_COLUMN);
+        $a = self::rufen(array_merge(self::auftrag($p, $k, 'abruf'), ['ordner' => $p['spam_ordner'], 'spam_suchen' => true, 'kennt' => $kennt, 'weg' => [], 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => true]), self::ZEIT);
+        $q = self::eins($p['id']);
+        if (!$q) return 0;
+        if (empty($a['ok'])) { self::ersetzen(['spam_meldung' => self::zeile($a['fehler'] ?? 'Fehler', 200)] + $q); return 0; }
+        $ort = self::zeile($a['ordner'] ?? '', 80);
+        self::ersetzen(['spam_meldung' => '', 'spam_ort' => $ort !== '' ? $ort : $q['spam_ort']] + $q);
+        $neu = 0;
+        foreach ((array)($a['nachrichten'] ?? []) as $n) {
+            if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
+            $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+            if (is_array($n['fehler'] ?? null) || !in_array($stand, ['ok', 'teil', 'leer'], true) || (trim((string)($n['text'] ?? '')) === '' && empty($n['dateien']))) {
+                self::merken($schluessel, $n['kennung'], 'gesehen');
+                continue;
+            }
+            $sp = is_array($n['spam'] ?? null) ? $n['spam'] : [];
+            // Bleibt Spam, auch wenn der eigene Filter die Nachricht für erwünscht hält (sie lag ja im Spamordner)
+            $n['spam'] = ['punkte' => max(Spamfilter::SPAM_AB, (int)($sp['punkte'] ?? 0)) + Spamfilter::MINUS, 'spam' => true,
+                'gruende' => array_slice(array_merge(['lag im Spamordner des Postfachs'], array_values(array_filter((array)($sp['gruende'] ?? []), 'is_string'))), 0, 6)];
+            $neu += self::alsAnliegen($p, $schluessel, $ort, $n, $stand, $ziel);
+        }
+        $alle = array_flip(array_filter((array)($a['alle'] ?? []), 'is_string'));
+        $s->execute([$schluessel]);
+        $fort = array_filter($s->fetchAll(\PDO::FETCH_COLUMN), fn($kennung) => !isset($alle[$kennung]));
+        if ($fort) {
+            $pdo->beginTransaction();
+            $l = $pdo->prepare('DELETE FROM post_gesehen WHERE postfach = ? AND kennung = ?');
+            foreach ($fort as $kennung) $l->execute([$schluessel, $kennung]);
+            $pdo->commit();
+        }
+        return $neu;
+    }
+
+    // ---- Spam-Entscheidungen auf dem Server nachziehen -----------------------------------------------------------------
+    /** Eine E-Mail des Archivs wurde zu Spam (oder kein Spam): beim nächsten Abruf auf dem Server in den Spamordner (bzw. zurück) legen. */
+    public static function vormerken(int $dok, bool $spam): void {
+        $d = Dokumente::eins($dok);
+        $m = $d ? Mailarchiv::mail($d) : [];
+        $p = ($m['postfach'] ?? '') !== '' ? self::eins($m['postfach']) : null;
+        if (!$p || !$p['spam_lernen'] || $p['protokoll'] !== 'imap' || ($m['antwort_id'] === '' && $m['server'] === '')) return;
+        $jobs = self::vorgemerkt();
+        $jobs[(string)$dok] = ['spam' => $spam, 'versuche' => 0];
+        Speicher::setzen('post_verschieben', (string)json_encode($jobs));
+    }
+
+    private static function vorgemerkt(): array {
+        $j = json_decode(Speicher::wert('post_verschieben', '{}'), true);
+        $aus = [];
+        foreach (is_array($j) ? $j : [] as $id => $w) if (ctype_digit((string)$id) && is_array($w) && is_bool($w['spam'] ?? null)) $aus[(string)$id] = ['spam' => $w['spam'], 'versuche' => (int)($w['versuche'] ?? 0)];
+        return $aus;
+    }
+
+    /** Vorgemerkte Verschiebungen eines Postfachs ausführen. Liefert die Zahl erledigter. */
+    public static function verschiebenLauf(array $p, \PraxisherzModul $k): int {
+        $jobs = self::vorgemerkt();
+        $auftraege = []; $tot = [];
+        foreach ($jobs as $id => $w) {
+            $d = Dokumente::eins((int)$id);
+            $m = $d ? Mailarchiv::mail($d) : null;
+            if (!$m) { unset($jobs[$id]); $tot[] = $id; continue; }
+            if ($m['postfach'] !== $p['id']) continue;
+            $von = $m['ort'] !== '' ? $m['ort'] : (string)$p['ordner'];
+            $nach = $w['spam'] ? (string)$p['spam_ort'] : (string)$p['ordner'];
+            $auftraege[] = ['id' => (string)$id, 'msgid' => $m['antwort_id'], 'kennung' => $m['server'], 'von' => $von, 'nach' => $nach, 'nach_spam' => $w['spam']];
+        }
+        if (!$auftraege) { Speicher::setzen('post_verschieben', (string)json_encode((object)$jobs)); return 0; }
+        $a = self::rufen(self::auftrag($p, $k, 'verschieben') + ['auftraege' => array_slice($auftraege, 0, 50)], 60);
+        $jobs = array_diff_key(self::vorgemerkt(), array_flip($tot));   // inzwischen neu Vorgemerktes behalten
+        $n = 0;
+        if (empty($a['ok'])) {
+            foreach (array_slice($auftraege, 0, 50) as $j) {
+                if (!isset($jobs[$j['id']])) continue;
+                if (++$jobs[$j['id']]['versuche'] >= 5) {
+                    unset($jobs[$j['id']]);
+                    Dokumente::vermerken((int)$j['id'], '', 'Auf dem Server nicht verschoben: ' . self::zeile($a['fehler'] ?? 'Fehler', 150));
+                }
+            }
+        } else {
+            $ziele = is_array($a['ziel'] ?? null) ? $a['ziel'] : [];
+            foreach ((array)($a['erledigt'] ?? []) as $id) {
+                if (!is_string($id) || !ctype_digit($id)) continue;
+                $nach = self::zeile($ziele[$id] ?? '', 80);
+                $alt = ($m = Mailarchiv::mail(Dokumente::eins((int)$id) ?? [])) ? $m['ort'] : '';
+                if ($nach !== '' && $nach !== $alt) {
+                    Mailarchiv::serverOrt((int)$id, $nach, '');
+                    Dokumente::vermerken((int)$id, '', 'Auf dem Server in den Ordner „' . $nach . '“ gelegt');
+                    $n++;
+                }
+                unset($jobs[$id]);
+            }
+            foreach ((array)($a['fehlt'] ?? []) as $id) {
+                if (!is_string($id) || !ctype_digit($id)) continue;
+                Dokumente::vermerken((int)$id, '', 'Auf dem Server nicht mehr gefunden – dort nicht verschoben');
+                unset($jobs[$id]);
+            }
+        }
+        Speicher::setzen('post_verschieben', (string)json_encode((object)$jobs));
+        return $n;
     }
 
     /** Angaben aus einem eArztbrief prüfen (kommen aus einer fremden Datei). */
@@ -378,6 +518,9 @@ final class Post {
                 $pause = !empty($st) && empty($st['ok']) ? self::PAUSE_FEHLER : self::PAUSE;
                 if (!empty($st['zeit']) && time() - (int)$st['zeit'] < $pause) continue;
                 try {
+                    if ($p['spam_lernen'] && $p['protokoll'] === 'imap') {
+                        try { self::verschiebenLauf($p, $k); } catch (\Throwable) { /* bleibt vorgemerkt */ }
+                    }
                     $neu += self::abruf($p, $k);
                 } catch (\Throwable $e) {
                     if (Speicher::pdo()->inTransaction()) Speicher::pdo()->rollBack();
@@ -397,14 +540,17 @@ final class Post {
      */
     public static function unvollstaendig(): array {
         $out = [];
-        foreach (Speicher::pdo()->query("SELECT postfach, COUNT(*) n FROM post_gesehen WHERE stand IN ('teil', 'gross') GROUP BY postfach")->fetchAll(\PDO::FETCH_ASSOC) as $z) $out[(string)$z['postfach']] = (int)$z['n'];
+        foreach (Speicher::pdo()->query("SELECT postfach, COUNT(*) n FROM post_gesehen WHERE stand IN ('teil', 'gross') GROUP BY postfach")->fetchAll(\PDO::FETCH_ASSOC) as $z) {
+            $id = substr((string)$z['postfach'], 0, 8);   // Spamordner („<id>-s“) zählt zum Postfach
+            $out[$id] = ($out[$id] ?? 0) + (int)$z['n'];
+        }
         return $out;
     }
 
     /** „Erledigt“ für die unvollständigen Nachrichten eines Postfachs (von Hand nachgesehen); gelöscht werden sie weiterhin nie. */
     public static function unvollstaendigErledigt(string $id): void {
         if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new \RuntimeException('Postfach nicht gefunden.');
-        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = 'gesehen' WHERE postfach = ? AND stand IN ('teil', 'gross')")->execute([$id]);
+        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = 'gesehen' WHERE postfach IN (?, ?) AND stand IN ('teil', 'gross')")->execute([$id, $id . '-s']);
     }
 
     /** Postfächer, deren Abruf seit längerem scheitert (für den Hinweis an Admins). */

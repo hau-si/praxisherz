@@ -185,6 +185,7 @@ php modules/dokumente/tests/fax.php
 php modules/dokumente/tests/mailarchiv.php
 php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
+php modules/dokumente/tests/spamordner.php
 python3 -B -W ignore::ResourceWarning modules/dokumente/tests/test_postabruf.py
 for f in modules/dokumente/src/*.php modules/dokumente/lib/*.php modules/dokumente/public/index.php; do php -l "$f" >/dev/null; done
 if command -v node >/dev/null; then node --check modules/dokumente/public/assets/dokumente.js; fi
