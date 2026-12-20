@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.162
+
+- **Firmware-Update der Snom-Telefone: Adresse nur noch in der eigenen Firmware-Datei.** Das Telefon holte weiter nur die
+  Einstellungen und fragte die Firmware nicht an (Protokoll des Nutzers 20.12.2026). Nach der Snom-Anleitung („Firmware Update
+  XML Settings“) gehört in die Einstellungsdatei nur der Zeiger `firmware_status`; der Block `<firmware-settings>` darf dort nicht
+  stehen. Praxisherz schrieb bisher beides. Jetzt: Einstellungsdatei mit `update_policy` und `firmware_status`, Firmware-Adresse
+  nur in `fw-<MODELL>.xml` (`snom_datei(nur_firmware=True)`).
+- `lib/prov-dienst` schreibt bei ungültigen Abrufen die angefragte Adresse mit (Schlüssel unkenntlich), um zu sehen, was ein
+  Telefon sonst noch sucht.
+- Am echten Telefon noch nicht bestätigt.
+
 ## 0.1.0-beta.161
 
 - Antworten und Stand werden auch für E-Mails gemeldet, die zuerst als Spam eingingen und dann „Kein Spam“ bekamen – sie liegen jetzt

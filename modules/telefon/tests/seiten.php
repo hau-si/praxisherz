@@ -89,7 +89,7 @@ mkdir("$dir/daten/firmware");
 file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
 $xml = (string)file_get_contents($datei[0]);
-check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', (string)file_get_contents(dirname($datei[0]) . '/fw-D735.xml')) === 1 && str_contains($xml, '/firmware/D735.xml</firmware_status>') && !str_contains($xml, '<firmware perm') && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse nur in der Firmware-Datei; ohne Haken wieder die gemeinsamen Tasten');
 // Wählen am PC: Favoriten für das Menü am Symbol des Agenten (nur Admins), Abfrage durch den Agenten mit dem Starter-Schlüssel
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=pc', 'nebenstellen', 'benutzer', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'fav_name' => ['x'], 'fav_nummer' => ['030 12345']]), 'nur Admins'), 'Favoriten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen?b=pc', '', 'admin', ['aktion' => 'pc-favoriten', 'praxisherz-csrf' => $csrf, 'kurztaste' => '1', 'fav_name' => ['Klinik Beispiel, Pforte', '', 'Labor'], 'fav_nummer' => ['030 / 123-4567', '', '+49 30 7654321']]);
@@ -107,7 +107,7 @@ check(!str_contains((string)file_get_contents($datei[0]), '<firmware '), 'ohne M
 @mkdir("$dir/daten/prov-stand");
 file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.7', 'modell' => 'D735', 'firmware' => '10.1.184.14']));
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1']);
-check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>Firmware</dt><dd>10.1.184.14</dd>') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.bin</firmware>'), 'erkanntes Modell gilt für die Firmware');
+check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>Firmware</dt><dd>10.1.184.14</dd>') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.xml</firmware_status>'), 'erkanntes Modell gilt für die Firmware');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'webmenue' => 'http://192.0.2.7:8080/']);
 check(str_contains($o, 'name="webmenue" value="192.0.2.7:8080"'), 'Adresse fürs Webmenü gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');

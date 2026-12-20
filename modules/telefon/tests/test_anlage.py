@@ -950,16 +950,21 @@ class EinrichtungTelefone(unittest.TestCase):
             (Path(d) / 'firmware' / 'D735.bin').write_bytes(b'x')
             a.provisionierung_schreiben(a.check(cfg))
             text = datei.read_text(encoding='utf-8')
-            self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', text)
-            self.assertIn('auto_update', text)
+
+            def fwx() -> str:
+                return (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
+            # Snom: Die Firmware-Adresse steht nur in der eigenen Firmware-Datei, in der Einstellungsdatei nur der Zeiger firmware_status
+            # (mit beidem fragte das Telefon die Firmware gar nicht an, 20.12.2026).
+            self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', fwx())
+            self.assertTrue('auto_update' in text and '<firmware perm' not in text and 'firmware-settings' not in text, text)
             # Über einen Link von snom.com geladen: das Telefon holt sie direkt dort per https
             url = 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin'
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
             a.provisionierung_schreiben(a.check(cfg))
-            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.215.13-SIP-r.bin', datei.read_text(encoding='utf-8'))   # Vorgabe: zentral
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.215.13-SIP-r.bin', fwx())   # Vorgabe: zentral
             cfg['provisionierung']['firmware_direkt'] = True
             a.provisionierung_schreiben(a.check(cfg))
-            self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
+            self.assertIn(f'<firmware perm="">{url}</firmware>', fwx())
             # wie 3CX: eigene Firmware-Datei je Modell, auf die firmware_status zeigt
             self.assertIn(f'<firmware_status perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.xml</firmware_status>', datei.read_text(encoding='utf-8'))
             fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
@@ -973,7 +978,7 @@ class EinrichtungTelefone(unittest.TestCase):
                 self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.241.12-SIP-r.bin</firmware>', fw)
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': 'https://example.org/snomD735-1.bin'}))
             a.provisionierung_schreiben(a.check(cfg))
-            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', fwx())
             (Path(d) / 'firmware' / 'D735.json').unlink()
             with self.assertRaises(a.Fehler):
                 a.check({**cfg, 'nebenstellen': [{**cfg['nebenstellen'][0], 'modell': '../x'}]})

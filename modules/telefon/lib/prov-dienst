@@ -2,7 +2,8 @@
 """Einrichtung der Telefone (Provisionierung): liefert Snom-Telefonen ihre Einstellungsdatei.
 
 Aufruf des Telefons:  GET /<Schlüssel>/<MAC>.xml   (MAC ohne Trennzeichen, 12 Zeichen 0-9 a-f, Groß- oder Kleinschreibung)
-Firmware je Modell:   GET /<Schlüssel>/firmware/<MODELL>/snom<MODELL>-<Version>-SIP-r.bin oder (alt) /<Schlüssel>/firmware/<MODELL>.bin   (Datei <Datenordner>/firmware/<MODELL>.bin, von einem Admin hochgeladen;
+Firmware je Modell:   GET /<Schlüssel>/firmware/<MODELL>/snom<MODELL>-<Version>-SIP-r.bin oder (alt) …/firmware/<MODELL>.bin
+                      (Datei <Datenordner>/firmware/<MODELL>.bin, von einem Admin hochgeladen;
                       nur mit dem gültigen Schlüssel, also nur solange die Einrichtung eingeschaltet ist)
 Die Dateien erzeugt lib/anlage.py nach <Datenordner>/prov/<Schlüssel>/<mac>.xml; hier wird nur gelesen und ausgeliefert.
 Der Platzhalter {{HOST}} in der Datei wird durch den Namen ersetzt, unter dem das Telefon diesen Dienst erreicht hat (Server der Anmeldung).
@@ -136,7 +137,9 @@ class Handler(BaseHTTPRequestHandler):
             text = datei.read_text(encoding='utf-8')
         except OSError:
             fehlversuch(ip)
-            log(f'{ip}: Abruf {m.group(2).lower() if m else "ungültig"} unbekannt')
+            # Bei ungültigen Abrufen die Adresse mitschreiben (Schlüssel unkenntlich): zeigt, was ein Telefon sonst noch sucht, z. B. eine Firmware-Datei.
+            pfad = re.sub(r'[^A-Za-z0-9._/-]', '?', re.sub(r'[0-9a-f]{32}', '<Schlüssel>', self.path.split('?', 1)[0]))[:90]
+            log(f'{ip}: Abruf {m.group(2).lower() if m else "ungültig"} unbekannt' + ('' if m else f' ({pfad})'))
             return self.antwort(404)
         host = (self.headers.get('Host') or '').rsplit(':', 1)[0] if not (self.headers.get('Host') or '').startswith('[') else ''
         if not HOST.match(host):

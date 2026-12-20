@@ -1551,7 +1551,8 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
-def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False) -> str:
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False,
+               nur_firmware: bool = False) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
@@ -1610,7 +1611,11 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
         # in der Einstellungsdatei nicht (Hinweis des Nutzers 20.12.2026: Telefon richtet sich neu ein, aktualisiert aber nicht).
         update = ('\n    <update_policy perm="">auto_update</update_policy>'
                   f'\n    <firmware_status perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.xml</firmware_status>')
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
+    if nur_firmware:
+        return firmware
+    # Snom: Die Firmware-Adresse darf nicht in der Einstellungsdatei stehen, nur firmware_status (Zeiger auf die eigene Firmware-Datei).
+    # Mit beidem fragte das Telefon die Firmware gar nicht an (Protokoll des Nutzers 20.12.2026).
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware='',
                                update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt)
 
 
@@ -1645,8 +1650,9 @@ def provisionierung_schreiben(c: dict) -> list[str]:
                 text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'],
                                   pv['firmware_direkt'])
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
-                if x['modell'] and firmware_datei(text):
-                    wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = firmware_datei(text)
+                fw = firmware_datei(snom_datei(x, None, pv['schluessel'], firmware_direkt=pv['firmware_direkt'], nur_firmware=True))
+                if x['modell'] and fw:
+                    wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = fw
     written = []
     if root.is_dir():
         for folder in root.iterdir():
