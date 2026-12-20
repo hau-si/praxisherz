@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.407
+
+- **Einheitliche Bedienung über die Tastatur nach den Kürzeln von T2med** (Wünsche des Nutzers 20.12.2026) für die Basis und alle Module im Rahmen:
+  `Strg+F` = Suche der Seite, `Strg+Leertaste` = Menü durchsuchen (wie `Strg+K`), `Strg+S` = Speichern (nur Knöpfe, auf denen „Speichern“ steht),
+  `Strg+D` = Drucken (Drucker-Knopf), zweimal `Strg` oder `F1` = Übersicht der Kürzel (auch „Tastatur (F1)“ unten in der Seitenleiste), `Esc` = Feld verlassen
+  oder schließen. Wo T2med `Strg+N`, `Strg+1…0` und `Strg+Bild↑/↓` benutzt, gilt hier **Alt** (der Browser gibt diese Strg-Tasten nicht her):
+  `Alt+N` = Neu („+“), `Alt+1…0` = Knopf der Knopfleiste oben – die Ziffern erscheinen an den Knöpfen, solange Alt gedrückt ist –, `Alt+Bild↓/↑` =
+  nächster/voriger Eintrag der Liste links.
+- Zusätzlich einzelne Tasten, solange man nicht tippt: `/` Suche, `J`/`K` Liste, `N` Neu, `?` Übersicht – in der Übersicht je Browser abschaltbar, nie auf
+  Seiten mit Scanner-Eingabe. Eigene Tasten eines Moduls gehen vor (Dokumente: E, L, Pfeile). Gewählte Listenzeilen haben einen sichtbaren Fokusrahmen.
+  Regel in `docs/MODUL-GESTALTUNG.md`.
+- Die Kürzel von T2med stammen aus dessen Online-Hilfe, soweit sie über die Suche lesbar war (die Seite selbst war aus der Sitzung nicht abrufbar); nicht
+  übernommen sind Kürzel für Funktionen, die es hier nicht gibt (Karteikarte, Medikationsplan, Versichertenkarte). In der Kasse wirken die Tasten in der Liste
+  links, nicht im eingebetteten Bezahlfeld. Im Browser getestet (`tests/browser/test_tasten.py`, Chromium) und in der Vorschau ausprobiert; nicht in
+  Firefox, nicht am Mac, nicht auf der VM.
+
 ## 0.22.0-beta.406
 
 - **Behoben: Es entstand keine Vorabversion mehr.** In der mitgelieferten Fremdbibliothek des Agents (Kartenleser am Mac) lag eine Datei

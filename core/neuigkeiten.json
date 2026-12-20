@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.407",
+    "punkte": [
+      {
+        "titel": "Bedienung über die Tastatur",
+        "text": "Überall gelten dieselben Tasten, angelehnt an T2med: Strg + F springt in die Suche, Strg + S speichert, Strg + D druckt. Alt + N legt Neues an, Alt und eine Ziffer öffnet den Knopf oben rechts (die Ziffern erscheinen, solange Sie Alt halten). Zweimal Strg oder F1 zeigt die Übersicht.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.405",
     "punkte": [
       {
