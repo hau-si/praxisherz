@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.413",
+    "version": "0.22.0-beta.414",
     "punkte": [
       {
         "titel": "Telefonnummer anklicken auch an Linux-PCs und am Mac",
         "text": "An Linux-PCs und am Mac ist Praxisherz jetzt von selbst das Programm für Telefon-Links: Ein Klick auf eine Nummer lässt das Telefon des Arbeitsplatzes wählen. Am Mac ist das noch nicht erprobt.",
         "link": "/telefon/anrufe",
         "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.413",
+    "punkte": [
+      {
+        "titel": "Spamfilter lernt mit, Anhänge auf Viren geprüft",
+        "text": "Bei E-Mails von Patienten lernt Praxisherz jetzt aus Ihren Entscheidungen im Telefon, was Spam ist und was nicht. Ist auf dem Server der Virenscanner ClamAV installiert, wird jeder Anhang geprüft, bevor er ankommt. Den Stand sehen Sie unter Dokumente → Einstellungen → E-Mail und KIM.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
       }
     ]
   },

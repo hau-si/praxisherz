@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.152
+
+- **Rückmeldungen an den Spamfilter** (Stufe 2, Auftrag des Nutzers 20.12.2026; braucht Dokumente ab beta.49): Entscheidungen zu
+  E-Mail-Anliegen gehen als Rückmeldung an den lernenden Spamfilter in Dokumente (`Vorgaenge::spamMelden`, nur Kennung und ja/nein, nie
+  Inhalte): „Als Spam einordnen“ und Spam in den Papierkorb = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht.
+- Befallene Anhänge (Virenprüfung in Dokumente) stehen am Anliegen mit Namen und „Virus gefunden – der Anhang wurde gelöscht“.
+- Nur Tests, nicht mit echten Nachrichten oder auf der VM.
+
 ## 0.1.0-beta.151
 
 - **Telefon-Link vom PC wählt sofort** (Wunsch des Nutzers 20.12.2026): Klickt man an einem PC mit Praxisherz-Agent auf eine Telefonnummer

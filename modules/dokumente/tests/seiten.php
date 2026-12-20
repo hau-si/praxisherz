@@ -170,6 +170,7 @@ check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt&q=kolonkarzinom', 
 
 // --- Einstellungen (Admin): Bereiche, KI nur mit Bestätigung, T2med ---
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
+check(str_contains($s, 'class="dk-post-schutz"') && str_contains($s, 'Virenprüfung:') && str_contains($s, 'Spamfilter der E-Mail-Anliegen:') && str_contains($s, 'lernt noch'), 'Einstellungen zeigen den Stand von Virenprüfung und Spamfilter');
 check(str_contains($s, 'id="benennung"') && str_contains($s, 'FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1') && str_contains($s, 'name="kz[pflegedienst]"') && str_contains($s, 'name="prompt"') && str_contains($s, 'pflegedienst'), 'Benennung und Anweisung in den Einstellungen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{betreff}'])), 'fehler='), 'Benennung nur Admin');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{kuerzel} {kurz}: {betreff}', 'kz' => ['facharzt' => 'FA', 'krankenhaus' => 'KH', 'pflegeheim' => 'APH', 'pflegedienst' => 'PD', 'werbung' => '', 'sonstiges' => ''], 'abk' => 'Beispielstadt = BSP'])), 'einstellungen?ok=gespeichert#benennung'), 'Benennung speichern');

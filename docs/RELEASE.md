@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.413
+## 0.22.0-beta.414
 
 - **Telefon-Links unter Linux und macOS von selbst der Standard (Agent 2.17.1; Wunsch des Nutzers 20.12.2026):** Unter Linux trägt der Agent
   Praxisherz als Vorgabe für `tel:`-Links aller Benutzer ein (`/etc/xdg/mimeapps.list`), solange dort kein anderes Programm dafür steht; die
@@ -8,6 +8,11 @@
   (wer danach in FaceTime → Einstellungen etwas anderes wählt, behält das).
 - Unter Linux ausprobiert (Vorgabe gesetzt, Klick auf einen `tel:`-Link startet das Starterprogramm mit der Nummer). **Am Mac nur auf
   Syntax geprüft, nie ausgeführt**; das Wählen selbst weiter nicht mit echtem Telefon.
+
+## 0.22.0-beta.413
+
+- Hinweis unter „Neu in Praxisherz“ auf den lernenden Spamfilter und die Virenprüfung der E-Mail-Anliegen (Dokumente beta.49, Telefon
+  beta.152); Beschreibung des Austauschs in `docs/MODUL-SCHNITTSTELLE.md`. Am Code der Basis ändert sich nichts.
 
 ## 0.22.0-beta.412
 

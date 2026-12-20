@@ -34,6 +34,9 @@ try {
         $ausAnliegen = Anliegen::uebernahmen();
         if ($ausAnliegen) echo "Aus E-Mail-Anliegen übernommen: $ausAnliegen.\n";
         Anliegen::aufraeumen();
+        // Spamfilter: Entscheidungen aus dem Telefon lernen („Als Spam“, „Kein Spam“, beantwortet, erledigt)
+        $gelernt = \PraxisherzDokumente\Spamfilter::rueckmeldungen();
+        if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
         $buch = Faxen::buchUmziehen();
         if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS

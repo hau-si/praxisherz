@@ -1,5 +1,20 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.49
+
+- **Lernender Spamfilter für E-Mail-Anliegen** (Stufe 2, Auftrag des Nutzers 20.12.2026): `src/Spamfilter.php` lernt aus den Entscheidungen
+  im Telefon – „Als Spam einordnen“ und gelöschter Spam zählen als Spam; „Kein Spam“, beantwortete und erledigte Nachrichten als erwünscht.
+  Ab je zehn gelernten Nachrichten ändert er die Bewertung neuer Nachrichten (ähnelt früherem Spam: +4 Punkte; ähnelt erwünschten
+  Nachrichten: −3). Gespeichert werden keine Wörter oder Adressen, nur Prüfwerte (HMAC mit einem Schlüssel im Datenordner) und Zähler;
+  eine geänderte Entscheidung nimmt die frühere zurück.
+- **Virenprüfung der Anhänge** mit ClamAV, wenn es auf dem Server installiert ist (`src/Virenscan.php`; freiwillig, einmal am Server
+  `sudo apt install clamav-daemon`): Jeder Anhang wird geprüft, bevor er in den Posteingang oder ins Telefon kommt. Befallene Anhänge werden
+  gelöscht; im Anliegen steht nur ihr Name, die Nachricht gilt als Spam. Bei normalen Postfächern bleibt die Nachricht im Postfach.
+- Einstellungen → E-Mail und KIM zeigen den Stand: Virenprüfung aktiv oder nicht installiert, abgewiesene Anhänge, gelernte Nachrichten.
+- **Nicht geprüft:** mit echtem ClamAV (nur mit einem nachgestellten Prüfprogramm – ob der Dienst unter der systemd-Härtung des Abrufs
+  erreichbar ist, ist offen), mit echten Nachrichten, auf der VM. Der Filter ist ein einfaches Zählverfahren und ersetzt den Spamfilter des
+  Mailanbieters nicht. Tests `tests/dokumente.php`, `tests/seiten.php`.
+
 ## 0.1.0-beta.48
 
 - **E-Mail-Anliegen: Empfängeradresse wird mitgegeben** (Wunsch des Nutzers 20.12.2026: Antwort von derselben Adresse). Der Abruf liest, an

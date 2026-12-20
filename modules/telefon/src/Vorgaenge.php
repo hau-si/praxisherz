@@ -46,6 +46,21 @@ final class Vorgaenge {
             if (self::herkunft($id) !== 'email') throw new \InvalidArgumentException('Nur E-Mails lassen sich als Spam einordnen.');
             self::standSchreiben($id, 'offen', ['spam' => $spam] + self::stand($id, 'offen'));
         });
+        self::spamMelden($id, $spam);
+    }
+
+    /**
+     * Dem lernenden Spamfilter in Dokumente eine Entscheidung melden (dokumente_telefon/spam-lernen/<kennung>.json {kennung, spam}):
+     * „Als Spam“ und gelöschter Spam = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht. Nur die Kennung, nie Inhalte.
+     */
+    public static function spamMelden(string $id, bool $spam): void {
+        if (self::herkunft($id) !== 'email' || !@is_dir(self::$austauschDokumente)) return;
+        $o = self::$austauschDokumente . '/spam-lernen';
+        if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
+        $tmp = $o . '/.' . $id . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, (string)json_encode(['kennung' => $id, 'spam' => $spam])) === false) return;
+        @chmod($tmp, 0660);
+        @rename($tmp, "$o/$id.json");
     }
 
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
@@ -443,6 +458,12 @@ final class Vorgaenge {
         self::gesperrt(static function () use ($id, $nach): void {
             $von = self::ortOderFehler($id);
             if ($von === $nach) return;
+            // E-Mail-Anliegen: Erledigen zählt für den Spamfilter als erwünscht, Löschen aus dem Bereich Spam als Spam
+            if ($von === 'offen' && self::herkunft($id) === 'email') {
+                $istSpam = self::istSpam($id, self::stand($id, 'offen'));
+                if ($nach === 'erledigt' && !$istSpam) self::spamMelden($id, false);
+                elseif ($nach === 'papierkorb' && $istSpam) self::spamMelden($id, true);
+            }
             if (!is_dir(self::ordner() . self::ORTE[$nach])) mkdir(self::ordner() . self::ORTE[$nach], 0700, true);
             // Stand und Kommentare zuerst, das Anliegen selbst zuletzt: Es bestimmt den Ort (ort()), Beilagen bleiben so nie zurück.
             foreach (['.stand.json', '.kommentare', '.json.enc'] as $e) {
@@ -767,6 +788,7 @@ final class Vorgaenge {
         if ($konto !== '') $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto);
         else $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis));
         self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
+        self::spamMelden($id, false);                // beantwortet = erwünscht
         self::gesperrt(static function () use ($k, $id): void {
             $ort = self::ortOderFehler($id);
             $s = self::stand($id, $ort);
