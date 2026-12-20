@@ -331,4 +331,22 @@ Ansicht::$bereich = 'offen';
 check(Ki::antwortenLesen("1. Wir rufen Sie zurück.\n- Bitte kommen Sie vorbei.\nok") === ['Wir rufen Sie zurück.', 'Bitte kommen Sie vorbei.'], 'Antwort ohne JSON: Zeilen');
 check(Ki::antwortenLesen('{"antworten": []}') === [], 'leere Antwort');
 
+// ---- E-Mail-Anliegen: eigene Anweisung, Betreff geht mit, längere Antworten ----
+$py3 = str_replace(['"typ": "sonstiges"', '"anliegen": "Ist mein Laborbefund schon da?"', '000002', '10:15:00', '101500'],
+    ['"typ": "email", "quelle": "email", "email": "erika@example.org", "betreff": "Bescheinigung Sportverein"', '"anliegen": "Ich brauche eine Bescheinigung für den Sportverein."', '000003', '10:16:00', '101600'], $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus3, $rc3);
+check($rc3 === 0, 'E-Mail-Anliegen angelegt: ' . implode("\n", $aus3));
+$gesendet = [];
+$lang = str_repeat('Gern stellen wir die Bescheinigung aus. ', 12);
+PraxisherzModul::$kiNachbau = function (array $auftrag) use (&$gesendet, $lang): string { $gesendet[] = $auftrag; return (string)json_encode(['antworten' => [trim($lang), 'Bitte kommen Sie dafür kurz vorbei.']]); };
+$mailId = '20991219_101600_000003';
+$mv = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === $mailId))[0] ?? null;
+check($mv !== null && Ki::fuerAntwort($mv), 'E-Mail-Anliegen bekommt Vorschläge');
+$ml = Ki::vorschlagen($k, $mailId);
+check(count($ml) === 2 && mb_strlen($ml[0]) > \PraxisherzTelefon\Antworttexte::MAX_TEXT && mb_strlen($ml[0]) <= Ki::ANTWORT_MAIL_MAX, 'E-Mail: Antworten dürfen länger sein als eine SMS');
+check(count($gesendet) === 1 && $gesendet[0]['anweisung'] === Ki::ANTWORT_PROMPT_MAIL && str_starts_with($gesendet[0]['text'] ?? ($gesendet[0]['eingabe'] ?? ''), 'Betreff: Bescheinigung Sportverein'),
+    'E-Mail: eigene Anweisung und Betreff: ' . json_encode(array_keys($gesendet[0] ?? [])));
+foreach (['Erika', 'Musterfrau', 'erika@example.org', '1980'] as $geheim) check(!str_contains((string)json_encode($gesendet), $geheim), "E-Mail-Vorschläge: keine Personenfelder hinaus ($geheim)");
+check(count(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))) === 1 && mb_strlen(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))[0]) === \PraxisherzTelefon\Antworttexte::MAX_TEXT, 'SMS-Vorschläge bleiben kurz');
+
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.156
+
+- **Antwortvorschläge der KI gehen auf die E-Mail ein** (Meldung des Nutzers 20.12.2026): Für E-Mail-Anliegen gilt eine eigene Anweisung
+  (Antwort als E-Mail-Text in zwei bis fünf Sätzen statt einer SMS mit 160 Zeichen), der Betreff geht mit, und ein Vorschlag darf bis
+  900 Zeichen lang sein. Personenfelder (Name, Adresse, Geburtsdatum) gehen weiter nicht hinaus. Ist „Antworten vorschlagen“ nicht
+  eingeschaltet, steht am Antwortfeld, wo man es einschaltet (Einstellungen → KI).
+- **Antworttexte für E-Mails:** Unter Einstellungen → Antworttexte gibt es die Art „E-Mail“. An einem E-Mail-Anliegen stehen diese Texte
+  zuerst, danach die für „Sonstiges“ und „Alle Anliegen“.
+- Nur mit Tests und nachgestellter KI geprüft, nicht mit einem echten KI-Dienst.
+
 ## 0.1.0-beta.155
 
 - **Filterblasen der Anliegen** (Wunsch des Nutzers 20.12.2026): eine Reihe mit **Rezepte, Überweisungen, Sonstiges, E-Mail** (je mit Zahl)

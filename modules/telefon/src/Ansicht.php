@@ -930,13 +930,17 @@ class Ansicht {
         foreach ($texte as $t) $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
         $kiChips = '';
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t) . '" title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
-        $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
+        $kiAn = Ki::zustand()['antwort'];
+        $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && $kiAn && Ki::teile($v, 'lokal');
+        // Ohne eingeschaltete KI-Aufgabe gäbe es weder Knopf noch Vorschläge – dann sagen, wo man sie einschaltet
+        $kiFehlt = $kiChips === '' && $offen && !$kiAn ? '<p class="tf-ki-vor muted">Vorschläge der KI zu dieser E-Mail: unter Einstellungen → KI „Antworten vorschlagen“ einschalten.</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . '<p class="tf-mail-an">an <strong>' . $h($an) . '</strong></p>' . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
+            . $kiFehlt
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
             . '<div class="tf-mail-sig" title="Signatur: Einstellungen → Antworttexte">' . nl2br($h(Vorgaenge::signatur($praxis))) . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')

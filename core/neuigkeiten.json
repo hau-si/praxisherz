@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.418",
+    "punkte": [
+      {
+        "titel": "E-Mail-Anliegen: Vorschläge der KI passend zur Nachricht",
+        "text": "Die KI schlägt für E-Mails jetzt ganze Antworttexte vor, die auf Betreff und Inhalt eingehen. Unter Antworttexte können Sie eigene Texte der Art „E-Mail“ anlegen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.417",
     "punkte": [
       {

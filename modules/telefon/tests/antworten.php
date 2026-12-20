@@ -35,6 +35,10 @@ check($fuer[3]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen 
 check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
 check(Antworttexte::einsetzen('{{anrede}}, x', ['typ' => 'termin', 'daten' => ['vorname' => 'unbekannt']], []) === 'Guten Tag, x', 'ohne Namen');
 check(Antworttexte::art('rueckruf_tel_grund') === 'rueckruf' && Antworttexte::art('ueb_req') === 'ueberweisung' && Antworttexte::art('mehrere_anliegen') === 'sonstiges', 'Arten');
+check(Antworttexte::art('email') === 'email' && isset(Antworttexte::ARTEN['email']), 'Art E-Mail');
+$nurMail = ['kuerzel' => 'TEL', 'texte' => [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S'], ['id' => 'b', 'titel' => 'Mail', 'art' => 'email', 'text' => 'M'], ['id' => 'c', 'titel' => 'Rezept', 'art' => 'rezept', 'text' => 'R']]];
+check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Mail', 'Sonst'], 'E-Mail-Anliegen: Texte für E-Mail zuerst, dann Sonstiges');
+check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Sonst'], 'Sonstiges: keine E-Mail-Texte');
 Antworttexte::speichern(['kuerzel' => 'WEB', 'id' => ['m0000001', 'm0000002', ''], 'titel' => ['Karte', 'Abholen', 'Überweisung da'], 'art' => ['rezept', 'rezept', 'ueberweisung'],
     'text' => ['{{anrede}}, E-Rezept ist auf der Karte.', 'weg', 'Ihre Überweisung zur {{fachrichtung}} liegt bereit.'], 'weg' => ['m0000002']]);
 $d = Antworttexte::laden();

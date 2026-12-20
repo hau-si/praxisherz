@@ -8,7 +8,7 @@ namespace PraxisherzTelefon;
  * Dazu das Kürzel für Akteneinträge in T2med. Die Datei enthält keine Patientendaten (nur die Vorlagen).
  */
 final class Antworttexte {
-    public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges'];
+    public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail'];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum'];
     public const MAX_TEXT = 320;
@@ -81,6 +81,7 @@ final class Antworttexte {
             $typ === 'ueb_req' => 'ueberweisung',
             $typ === 'termin' => 'termin',
             str_starts_with($typ, 'rueckruf') => 'rueckruf',
+            $typ === 'email' => 'email',
             default => 'sonstiges',
         };
     }
@@ -89,7 +90,9 @@ final class Antworttexte {
     public static function fuer(array $v, array $praxis, ?array $daten = null, ?array $patient = null): array {
         $art = self::art((string)($v['typ'] ?? ''));
         $texte = ($daten ?? self::laden())['texte'];
+        // E-Mail-Anliegen: zuerst die Texte für E-Mails, dann die für „Sonstiges“
         $eigene = array_filter($texte, fn($t) => $t['art'] === $art);
+        if ($art === 'email') $eigene = [...$eigene, ...array_filter($texte, fn($t) => $t['art'] === 'sonstiges')];
         $alle = array_filter($texte, fn($t) => $t['art'] === 'alle');
         return array_values(array_map(fn($t) => ['titel' => $t['titel'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient)], [...$eigene, ...$alle]));
     }
