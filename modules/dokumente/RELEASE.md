@@ -1,6 +1,6 @@
 # Release-Notizen Dokumente
 
-## 0.1.0-beta.46
+## 0.1.0-beta.47
 
 - **E-Mails von Patienten als Anliegen ins Telefon** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A): Ein E-Mail-Postfach bekommt in
   Einstellungen → E-Mail und KIM den Haken **„Nachrichten als Anliegen ins Telefon geben“**. Dann liest der Abruf auch den Text der Nachricht
@@ -13,6 +13,12 @@
   Telefon zugeordnet ist. Ausführbare Dateien, Office-Dateien mit Makros, Archive und Ähnliches werden nie angenommen (nur der Name wird genannt).
 - **Nicht geprüft:** mit einem echten Mailanbieter, auf der VM. Es gibt noch keinen Virenscanner (geplant als zweite Stufe); die Spamerkennung
   ist eine einfache Punkteliste, kein lernender Filter. Tests `tests/test_postabruf.py`, `tests/dokumente.php`.
+
+## 0.1.0-beta.46
+
+- **Knopfzeile am Dokument aufgeräumt** (Meldung des Nutzers 20.12.2026 „zu viel, zu ungeordnet“; Wahl: Entwurf A): Links stehen mit Text nur noch
+  „In die Akte“, „An Arzt“ und „Erledigt“. Alles Seltenere steht rechts als runde Symbolknöpfe in drei Gruppen: Später und Aufgabe | Als Fax,
+  An Patienten und Absender anrufen | Anhängen und Papierkorb. Der Name steht beim Überfahren und als Überschrift im aufgeklappten Feld. Nur Tests und Vorschau.
 
 ## 0.1.0-beta.45
 

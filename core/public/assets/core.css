@@ -1288,3 +1288,18 @@ details.es-wozu dd { margin: 0; }
 .ki-as-vorschau small { color: var(--grau-9); }
 .ki-as-stand { margin: 10px 0 0; font-size: 13px; }
 .ki-as-stand:empty { display: none; }
+
+/* Einheitliche Bedienung über die Tastatur: Übersicht („?“) und gut sichtbarer Fokus */
+.tasten-hilfe { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; padding: 16px; background: rgba(29, 43, 39, .45); }
+.tasten-karte { width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; margin: 0; }
+.tasten-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.tasten-kopf h2 { margin: 0; font-size: 18px; }
+.tasten-liste { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0 0 12px; align-items: center; }
+.tasten-liste dt { white-space: nowrap; }
+.tasten-liste dd { margin: 0; font-size: 14px; }
+kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px solid var(--grau-6); border-bottom-width: 2px; border-radius: 6px; background: var(--grau-1); font: inherit; font-size: 13px; font-weight: 600; text-align: center; }
+.side-foot .tasten-knopf { display: block; margin-top: 6px; }
+.vg-zeile:focus-visible, .vg-zeile-kopf:focus-visible, .vg-zeile:focus-within { outline: 2px solid var(--gruen-8); outline-offset: 2px; }
+@media (max-width: 760px) { .side-foot .tasten-knopf { display: none; } }
+.seitenkopf .start-tools a, .seitenkopf .start-tools button { position: relative; }
+.tasten-zahl { position: absolute; top: -8px; right: -6px; min-width: 20px; padding: 0 4px; font-size: 12px; line-height: 18px; background: var(--gelb-2); border-color: var(--gelb-4); color: var(--gelb-6); z-index: 2; }

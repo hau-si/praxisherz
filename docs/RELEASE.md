@@ -1,10 +1,29 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.407
+## 0.22.0-beta.409
 
 - **Patient über die E-Mail-Adresse finden** (für die E-Mail-Anliegen im Telefon, Auftrag des Nutzers 19./20.12.2026): `Verzeichnis::nachEmail()`
   liefert die Patienten mit dieser Adresse aus dem Patientenverzeichnis (nur lesen, nur ganze Adresse, höchstens 20). Die Suche der Seitenleiste
   kennt „E-Mail-Signatur“ und „E-Mails als Anliegen“. Vorschau und Bild `telefon-email` mit einer erfundenen E-Mail. Nur Tests und Vorschau.
+## 0.22.0-beta.408
+
+- **Einheitliche Bedienung über die Tastatur nach den Kürzeln von T2med** (Wünsche des Nutzers 20.12.2026) für die Basis und alle Module im Rahmen:
+  `Strg+F` = Suche der Seite, `Strg+Leertaste` = Menü durchsuchen (wie `Strg+K`), `Strg+S` = Speichern (nur Knöpfe, auf denen „Speichern“ steht),
+  `Strg+D` = Drucken (Drucker-Knopf), zweimal `Strg` oder `F1` = Übersicht der Kürzel (auch „Tastatur (F1)“ unten in der Seitenleiste), `Esc` = Feld verlassen
+  oder schließen. Wo T2med `Strg+N`, `Strg+1…0` und `Strg+Bild↑/↓` benutzt, gilt hier **Alt** (der Browser gibt diese Strg-Tasten nicht her):
+  `Alt+N` = Neu („+“), `Alt+1…0` = Knopf der Knopfleiste oben – die Ziffern erscheinen an den Knöpfen, solange Alt gedrückt ist –, `Alt+Bild↓/↑` =
+  nächster/voriger Eintrag der Liste links.
+- Zusätzlich einzelne Tasten, solange man nicht tippt: `/` Suche, `J`/`K` Liste, `N` Neu, `?` Übersicht – in der Übersicht je Browser abschaltbar, nie auf
+  Seiten mit Scanner-Eingabe. Eigene Tasten eines Moduls gehen vor (Dokumente: E, L, Pfeile). Gewählte Listenzeilen haben einen sichtbaren Fokusrahmen.
+  Regel in `docs/MODUL-GESTALTUNG.md`.
+- Die Kürzel von T2med stammen aus dessen Online-Hilfe, soweit sie über die Suche lesbar war (die Seite selbst war aus der Sitzung nicht abrufbar); nicht
+  übernommen sind Kürzel für Funktionen, die es hier nicht gibt (Karteikarte, Medikationsplan, Versichertenkarte). In der Kasse wirken die Tasten in der Liste
+  links, nicht im eingebetteten Bezahlfeld. Im Browser getestet (`tests/browser/test_tasten.py`, Chromium) und in der Vorschau ausprobiert; nicht in
+  Firefox, nicht am Mac, nicht auf der VM.
+
+## 0.22.0-beta.407
+
+- Neuigkeit, README und Arbeitsregeln zur aufgeräumten Knopfzeile in Dokumente (Dokumente 0.1.0-beta.46). Kein geänderter Code der Basis.
 
 ## 0.22.0-beta.406
 

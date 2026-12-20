@@ -2,7 +2,7 @@
 
 ## 0.1.0-beta.148
 
-- **E-Mails von Patienten als Anliegen** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A; braucht Dokumente ab beta.46 und ein
+- **E-Mails von Patienten als Anliegen** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A; braucht Dokumente ab beta.47 und ein
   E-Mail-Postfach mit dem Haken „als Anliegen“): E-Mails stehen bei den Anliegen neben Anrufen und Online-Anfragen – Betreff und Text (nur Text,
   Verweise nicht anklickbar), Absender, Anhänge. Ist die Absenderadresse nicht bestätigt, steht ein Hinweis darüber.
 - **Blasen nach Herkunft:** „Anrufe“, „E-Mails“, „Online-Anfragen“ mit Anzahl über der Liste; ein Klick blendet die Herkunft aus oder ein

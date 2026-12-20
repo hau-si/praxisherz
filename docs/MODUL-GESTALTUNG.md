@@ -130,6 +130,20 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
+### Bedienung über die Tastatur (seit 20.12.2026, `core.js`; angelehnt an die Kürzel von T2med)
+
+- Überall dieselben Tasten: `Strg+F` Suche der Seite, `Strg+Leertaste` Menü durchsuchen, `Strg+S` Speichern, `Strg+D` Drucken, `Alt+N` Neu („+“),
+  `Alt+1…0` Knopf der Knopfleiste (Reihenfolge der Leiste, 1 = Start; Ziffern erscheinen bei gedrücktem Alt), `Alt+Bild↓/↑` nächster/voriger Eintrag der
+  Liste links, `Esc` Feld verlassen/schließen, zweimal `Strg`, `F1` oder `?` Übersicht. Alt steht dort, wo T2med Strg+N, Strg+Ziffer und Strg+Bild
+  benutzt – der Browser gibt diese Tasten nicht her. Zusätzlich ohne Strg (abschaltbar): `/`, `J`/`K`, `N`.
+- **Damit eine neue Seite mitmacht:** Liste links als `.vg-liste` mit `.vg-zeile` (Zeile als Link, sonst mit `button.vg-zeile-kopf`; andere Listen mit
+  `data-tasten-liste` am Behälter), „Neu“ als `.ib.haupt` im Spalten- oder Kartenkopf (sonst `data-tasten-neu`), Suchfeld als `input[type=search]` oder mit
+  Platzhalter „… suchen“, Knopfleiste in `.seitenkopf .start-tools`, Speichern-Knopf mit dem Wort „Speichern“ (sonst `data-tasten-speichern`),
+  Drucker-Knopf `.dw-p` oder `data-tasten-druck`.
+- Eigene Tasten eines Moduls: Abhörer am `document`, bei Treffer `preventDefault()` – dann hält sich die Basis zurück. Einzeltasten nie während einer Eingabe;
+  eigene Tasten in der Übersicht nennen (`data-tasten-hinweis="…"` an einem Element der Seite). Keine Kürzel auf `Strg+N|T|W|Tab|Ziffer|Bild` legen.
+- Seiten, auf denen ein Scanner „tippt“, tragen `data-scan-warte`: dort gibt es keine Einzeltasten.
+
 ### Drucken vor oder nach einem Vorgang (gewählt am 19.12.2026, ein Drucker-Knopf `.dw`)
 
 - **Ein runder Drucker-Knopf** (`.dw-p`): Klick **druckt sofort** (Rechnung vor dem Bezahlen, Dokument zum Mitlesen). Daneben zwei Zeilen (`.dw-txt`):

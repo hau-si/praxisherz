@@ -520,7 +520,7 @@ empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das volls
 **Patientennummer aus dem Telefonbuch:** Seit Basis 0.22.0-beta.358 liest Dokumente sie aus dem Patientenverzeichnis der Basis
 (Abschnitt „Patientenverzeichnis“); den früheren Index `telefonbuch/index.sqlite` im Austauschordner gibt es nicht mehr.
 
-### E-Mail-Anliegen (Dokumente → Telefon, ab Dokumente 0.1.0-beta.46 und Telefon 0.1.0-beta.148)
+### E-Mail-Anliegen (Dokumente → Telefon, ab Dokumente 0.1.0-beta.47 und Telefon 0.1.0-beta.148)
 
 Im selben Austauschordner `dokumente_telefon`:
 
