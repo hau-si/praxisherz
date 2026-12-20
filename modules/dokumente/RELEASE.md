@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.48
+
+- **E-Mail-Anliegen: Empfängeradresse wird mitgegeben** (Wunsch des Nutzers 20.12.2026: Antwort von derselben Adresse). Der Abruf liest, an
+  welche Adressen eine Nachricht ging (An, Kopie, Zustelladresse), und gibt sie mit dem Anliegen ans Telefon (`an`). Nur Tests.
+
 ## 0.1.0-beta.47
 
 - **E-Mails von Patienten als Anliegen ins Telefon** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A): Ein E-Mail-Postfach bekommt in

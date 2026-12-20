@@ -744,7 +744,7 @@ check(Anliegen::moeglich(), 'mit Schlüssel des Telefons bereit');
 $qa = "$dir/abruf-test"; mkdir($qa);
 file_put_contents("$qa/0123456789abcdef.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-test\n");
 $zeitA = time() - 600;
-check(Anliegen::uebergeben(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Rezept', 'text' => "Guten Morgen,\n\nich bräuchte mein Blutdruckmittel.", 'antwort_id' => '<a1@example.org>',
+check(Anliegen::uebergeben(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Rezept', 'text' => "Guten Morgen,\n\nich bräuchte mein Blutdruckmittel.", 'antwort_id' => '<a1@example.org>', 'an' => ['Rezept@Example.org', 'keine adresse'],
     'dateien' => [['datei' => '0123456789abcdef.pdf', 'name' => 'Medikamentenplan.pdf'], ['datei' => '../boese.pdf', 'name' => 'x']], 'gesperrt' => ['start.exe'], 'echt' => 'ja',
     'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => ['ohne Betreff']]], $qa, $zeitA), 'Nachricht übergeben');
 $enc = glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mail-*.json.enc') ?: [];
@@ -756,7 +756,7 @@ $pl = $klar['payload'];
 $kennungA = basename($enc[0], '.json.enc');
 check($klar['typ'] === 'email' && $pl['quelle'] === 'email' && $pl['email'] === 'max@example.org' && $pl['vorname'] === 'Max' && $pl['nachname'] === 'Mustermann' && $pl['betreff'] === 'Rezept'
     && str_contains($pl['anliegen'], 'Blutdruckmittel') && count($pl['anhaenge']) === 1 && $pl['anhaenge'][0]['name'] === 'Medikamentenplan.pdf' && $pl['gesperrt'] === ['start.exe']
-    && $pl['echt'] === 'ja' && $pl['spam']['spam'] === false && $pl['mail_kennung'] === $kennungA && !str_contains((string)file_get_contents($enc[0]), 'Mustermann'), 'Inhalt des Anliegens: ' . json_encode($pl));
+    && $pl['echt'] === 'ja' && $pl['spam']['spam'] === false && $pl['mail_kennung'] === $kennungA && $pl['an'] === ['rezept@example.org'] && !str_contains((string)file_get_contents($enc[0]), 'Mustermann'), 'Inhalt des Anliegens: ' . json_encode($pl));
 $vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
 check(Anliegen::uebernahmen() === 0, 'ohne Wunsch des Telefons kommt nichts in den Posteingang');
 @mkdir(PraxisherzDokumente\Faxen::$austausch . '/uebernehmen', 0770);

@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.411
+
+- **Mehrere Absenderadressen für E-Mails** (Wunsch des Nutzers 20.12.2026): Unter Einrichtung → Verbindungen → E-Mail gibt es neben der ersten
+  E-Mail-Verbindung bis zu fünf **weitere Absenderadressen**, jede mit eigenem SMTP-Zugang (anlegen, ändern, Anmeldung prüfen, entfernen).
+  Sobald eine weitere Adresse eingerichtet ist, erscheint **„Welche Adresse verschickt was“**: eine Adresse für die Systemmails der Basis
+  (Anmeldecodes, Passwort-Links, Warnungen) und je Modul mit Versand (z. B. Fragebogen) eine Adresse als Standard. Wird eine Adresse entfernt,
+  geht ihr Versand wieder über die erste Verbindung. Module können je Nachricht eine Adresse wünschen (`PraxisherzModul::mailKonten()`,
+  `mailSenden(…, $anhang, $von)`); sie sehen nur Kennung und Adresse, nie Zugangsdaten. Weitere Adressen gehen nur über SMTP, nicht über die
+  Gmail-Anmeldung. Technik: `verbindungen.py` (`mail_weitere`, `mail_wahl`, Aktionen `mail-konto|mail-konto-entfernen|mail-wahl`),
+  `nachrichten.py` (Auftragsfeld `von`).
+- **Durchsicht Praxisdaten, Arbeitsplätze, Server, Benutzer und Gruppen** (Auftrag des Nutzers 20.12.2026 „auch die 9 Punkte“):
+  Praxisdaten: Konto und Steuer in zwei Spalten, Erklärung hinter „?“. Arbeitsplätze: nur noch ein grüner Hauptknopf (ZIP-Pakete zweitrangig),
+  lange Erklärung hinter „?“, „Schlüssel jetzt erneuern“ fragt nach. Server: „noch offen“ nur auf dem passenden Reiter, „Dienste neu starten“
+  und „Server neu starten“ fragen nach, Erklärung zum Servernamen hinter „?“. Benutzer anlegen/bearbeiten: Reiter Benutzer | Gruppen bleiben,
+  Formular in zwei Spalten; Rechte je Modul als Aufklappbereich mit Zähler („3 von 8“, offen, wo etwas einzeln geändert ist), der Modulname
+  steht nicht mehr vor jedem Recht, „Speichern“ oben und unten.
+- Nur Tests, nicht mit echtem Mailserver und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.410
 
 - **Patientenverzeichnis: Meldungen der Module mit `telefon`** (für Telefon 0.1.0-beta.148): Eine Meldung darf eine weitere Telefonnummer des

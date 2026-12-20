@@ -499,3 +499,5 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mail-an { margin: 0; font-size: 13px; color: #5c6e69; overflow-wrap: anywhere; }
 .tf-mail textarea { min-height: 240px; }
 .tf-mail-sig { font-size: 13px; color: #5c6e69; border-left: 2px solid #dce5e2; padding-left: 8px; }
+.tf-weg .tf-form label.tf-mail-von { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #5c6e69; }
+.tf-mail-von select { flex: 1; margin: 0; min-height: 0; height: 32px; padding: 2px 8px; font-size: 14px; }

@@ -697,7 +697,8 @@ class Nachrichten(Verbindungen):
 
     def test_verteilen(self):
         zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())
-        self.assertEqual(zeit['nachrichten'], {'ausgang': str(self.aus), 'sms': True, 'mail': True})
+        self.assertEqual(zeit['nachrichten'], {'ausgang': str(self.aus), 'sms': True, 'mail': True,
+                                               'konten': [{'id': '', 'absender': 'praxis@example.org'}], 'standard': ''})
         self.assertNotIn('SMS-Schluessel-1', json.dumps(zeit))
         self.assertNotIn('nachrichten', json.loads((self.t / 'etc/module/beispiel.json').read_text()))
         self.assertEqual(oct(self.aus.stat().st_mode & 0o7777), '0o2770')
@@ -729,6 +730,51 @@ class Nachrichten(Verbindungen):
         self.assertTrue((self.t / 'nachrichten' / 'fremd' / '20261126-0900-fremd.json').exists())   # nicht angemeldetes Modul
         for geheim in ('+491701234567', 'fax@example.org', 'Rezept'):
             self.assertNotIn(geheim, buf.getvalue())
+
+    def test_mehrere_absender(self):
+        # Weitere Absenderadressen (Wunsch des Nutzers 20.12.2026): eigener SMTP-Zugang je Adresse, Standard je Modul und für Systemmails,
+        # ein Modul kann je Nachricht eine Adresse wünschen (Antwort von der Adresse, an die geschrieben wurde).
+        zweite = {**self.MAIL, 'absender': 'rezept@example.org', 'benutzer': 'rezept', 'passwort': 'Mail-Passwort-2'}
+        self.request({'action': 'mail-konto', 'daten': zweite})
+        self.request({'action': 'mail-konto', 'daten': {**self.MAIL, 'absender': 'bogen@example.org', 'passwort': 'Mail-Passwort-3'}})
+        c = self.vb.load()
+        rezept, bogen = (k['id'] for k in c['mail_weitere'])
+        self.assertRegex(rezept, r'^[0-9a-f]{8}$')
+        with self.assertRaises(self.vb.Fehler):
+            self.vb.set_mail_konto(c, zweite)                              # dieselbe Adresse zweimal
+        with self.assertRaises(self.vb.Fehler):
+            self.vb.set_mail_konto(c, {**self.MAIL, 'absender': 'PRAXIS@example.org'})   # ist schon die erste Verbindung
+        self.request({'action': 'mail-konto', 'daten': {**zweite, 'id': rezept, 'passwort': ''}})
+        self.assertEqual(self.vb.load()['mail_weitere'][0]['passwort'], 'Mail-Passwort-2', 'leeres Passwort behält das gespeicherte')
+        self.request({'action': 'mail-wahl', 'daten': {'system': rezept, 'module': {'zeit': bogen, 'gibtsnicht': 'ffffffff', 'beispiel': 'kein'}}})
+        c = self.vb.load()
+        self.assertEqual(c['mail_wahl'], {'system': rezept, 'module': {'zeit': bogen}})
+        self.assertEqual(self.vb.mail_system(c)['absender'], 'rezept@example.org')
+        zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())['nachrichten']
+        self.assertEqual((zeit['standard'], [k['absender'] for k in zeit['konten']]), (bogen, ['praxis@example.org', 'rezept@example.org', 'bogen@example.org']))
+        self.assertNotIn('Mail-Passwort', json.dumps(zeit))
+        st = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+        self.assertEqual([k['absender'] for k in st['mail_weitere']], ['rezept@example.org', 'bogen@example.org'])
+        self.assertNotIn('Mail-Passwort', json.dumps(st))
+        self.auftrag('20261220-0900-standard', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Einladung', 'text': 'x'})
+        self.auftrag('20261220-0901-wunsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Re: Frage', 'text': 'x', 'von': rezept})
+        self.auftrag('20261220-0902-fremd', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'von': 'ffffffff'})
+        self.auftrag('20261220-0903-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'von': '../x'})
+        gesendet = []
+
+        def versand(konto, an, betreff, text, anhang=None):
+            gesendet.append((betreff, konto['absender']))
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.vb, 'send_mail', versand):
+            r = self.na.abarbeiten()
+        self.assertEqual(r, {'gesendet': 3, 'fehler': 1, 'wartet': 0})
+        self.assertEqual(gesendet, [('Einladung', 'bogen@example.org'), ('Re: Frage', 'rezept@example.org'), ('x', 'praxis@example.org')])
+        self.assertIn('Absenderadresse', self.ergebnis('20261220-0903-falsch')['meldung'])
+        # Entfernen: Zuordnungen fallen auf die erste Verbindung zurück
+        self.request({'action': 'mail-konto-entfernen', 'id': bogen})
+        c = self.vb.load()
+        self.assertEqual((len(c['mail_weitere']), c['mail_wahl']), (1, {'system': rezept, 'module': {}}))
+        self.request({'action': 'mail', 'loeschen': True})
+        self.assertEqual(self.vb.load()['mail_weitere'], [])
 
     def test_wiederholen_und_grenze(self):
         def kaputt(cfg, job):

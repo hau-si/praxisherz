@@ -336,6 +336,17 @@ def spam_bewerten(m, klar: str, links: int, nur_html: bool, gesperrt: list) -> d
     return {'punkte': punkte, 'gruende': gruende[:6], 'spam': punkte >= SPAM_AB}
 
 
+def empfaenger(m) -> list:
+    """Adressen, an die die Nachricht ging (An, Kopie, Zustelladresse) – damit die Antwort von derselben Adresse hinausgehen kann."""
+    aus = []
+    for kopf in ('Delivered-To', 'X-Original-To', 'To', 'Cc'):
+        for _, adresse in email.utils.getaddresses([str(w) for w in m.get_all(kopf, [])]):
+            adresse = text(adresse, 120).lower()
+            if '@' in adresse and adresse not in aus:
+                aus.append(adresse)
+    return aus[:10]
+
+
 def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
@@ -396,7 +407,8 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     if mit_text:
         klar, links, nur_html = reiner_text(m)
         aus.update({'text': klar, 'gesperrt': gesperrt, 'echt': echtheit(m), 'spam': spam_bewerten(m, klar, links, nur_html, gesperrt),
-                    'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200)})
+                    'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200),
+                    'an': empfaenger(m)})
         if klar and not aus['dateien'] and not ausgelassen:
             aus['stand'] = 'ok'              # Nachricht ohne Anhang ist für Anliegen vollständig
             return aus

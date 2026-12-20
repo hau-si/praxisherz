@@ -482,7 +482,7 @@ try {
                     'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
                     'vorgang-ki-antwort' => (function () use ($k, $id) { $n = count(Ki::vorschlagen($k, $id)); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
                     // E-Mail-Anliegen: Antwort als E-Mail (nie SMS), Anhänge in den Posteingang von Dokumente, Spam einordnen
-                    'vorgang-mail' => (function () use ($k, $id) { Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? ''))); return 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
+                    'vorgang-mail' => (function () use ($k, $id) { Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null); return 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
                     'vorgang-anhaenge' => (function () use ($k, $id) {
                         $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
                         // Patient wie am Anliegen zugeordnet: von Hand gewählt, sonst der sichere Treffer im Patientenverzeichnis – auf dem Server neu ermittelt
@@ -704,7 +704,8 @@ try {
             'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt,
             // sicher zugeordneter Patient aus dem Telefonbuch (für den Namen in der SMS, wenn das Anliegen keinen lesbaren Namen hat)
             'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
-            'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'mail_bereit' => $k->nachrichtenBereit()['mail'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
+            'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'mail_bereit' => $k->nachrichtenBereit()['mail'], 'mail_konten' => method_exists($k, 'mailKonten') ? $k->mailKonten() : [],
+                'mail_von' => $auswahl !== null && !isset($auswahl['fehler']) ? Vorgaenge::mailAbsender($k, $auswahl)[0] : '', 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {
         try {

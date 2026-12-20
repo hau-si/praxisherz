@@ -232,7 +232,7 @@ $mailRein = function (string $id, array $payload) use ($dir, $pub): void {
 $mId = '20261220_080500_mail-0a1b2c3d4e5f';
 $sId = '20261220_080600_mails-0a1b2c3d4e60';
 $mailRein($mId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Bitte um Rückruf', 'anliegen' => "Guten Tag,\nich brauche einen Termin.\nhttps://example.org/x",
-    'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId]);
+    'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId, 'an' => ['rezept@example.org']]);
 $mailRein($sId, ['email' => 'gewinn@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Sie haben gewonnen', 'anliegen' => 'Jetzt klicken', 'anhaenge' => [], 'gesperrt' => [], 'echt' => '',
     'spam' => ['punkte' => 8, 'spam' => true, 'gruende' => ['Kurzlink', 'typische Werbewörter']], 'mail_kennung' => $sId]);
 $vorMail = Vorgaenge::anzahl();
@@ -257,7 +257,8 @@ check(array_column(Vorgaenge::liste($ks, 'spam'), 'id') === [$mId], 'von Hand al
 Vorgaenge::spamSetzen($mId, false);
 wirft(fn() => Vorgaenge::spamSetzen('20261126_091400_000001', true), 'Anruf als Spam');
 // Antwort per E-Mail: geht an die Absenderadresse, mit Signatur; steht danach im Verlauf
-file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true]]));
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true,
+    'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'Rezept@example.org'], ['id' => '0a1b2c3e', 'absender' => 'bogen@example.org']], 'standard' => '0a1b2c3e']]));
 $km = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
 Vorgaenge::signaturSpeichern("Ihr Praxisteam\nTel. 030 000000");
 check(Vorgaenge::signaturEigen() === "Ihr Praxisteam\nTel. 030 000000" && Vorgaenge::signatur('Praxis Beispiel') === "Ihr Praxisteam\nTel. 030 000000", 'Signatur gespeichert');
@@ -267,7 +268,13 @@ Vorgaenge::mailSenden($km, $mId, "Guten Tag Frau Beispiel,\n\nwir rufen Sie heut
 $neuJobs = array_values(array_diff(glob("$dir/nachrichten/*.json"), $vorJobs));
 $job = $neuJobs ? json_decode((string)file_get_contents($neuJobs[0]), true) : [];
 check(count($neuJobs) === 1 && (array)($job['an'] ?? []) === ['erika@example.org'] && ($job['betreff'] ?? '') === 'Re: Bitte um Rückruf' && str_contains((string)($job['text'] ?? ''), 'wir rufen Sie heute zurück.')
-    && str_ends_with((string)($job['text'] ?? ''), "Ihr Praxisteam\nTel. 030 000000"), 'Antwort als E-Mail an den Absender mit Signatur: ' . json_encode($job));
+    && str_ends_with((string)($job['text'] ?? ''), "Ihr Praxisteam\nTel. 030 000000") && ($job['von'] ?? '') === '0a1b2c3d', 'Antwort als E-Mail an den Absender mit Signatur, von der Adresse, an die geschrieben wurde: ' . json_encode($job));
+// Regel für den Absender: Adresse, an die geschrieben wurde > Standard des Moduls > erste Verbindung; von Hand wählbar
+$ohneAn = ['daten' => ['an' => ['fremd@example.org']]];
+check(Vorgaenge::mailAbsender($km, $nach = Vorgaenge::eins($km, $mId)) === ['0a1b2c3d', 'Rezept@example.org'] && Vorgaenge::mailAbsender($km, $ohneAn) === ['0a1b2c3e', 'bogen@example.org']
+    && Vorgaenge::mailAbsender($km, $nach, '') === ['', 'praxis@example.org'] && Vorgaenge::mailAbsender($km, $nach, 'ffffffff') === ['0a1b2c3d', 'Rezept@example.org'], 'Regel für die Absenderadresse');
+$html = Ansicht::start([$nach], 'neu', Vorgaenge::anzahl(), $nach, ['csrf' => $km->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'mail_konten' => $km->mailKonten(), 'mail_von' => '0a1b2c3d'], 'ich' => 'admin', 'waehlen' => false], null, null);
+check(str_contains($html, '<select name="von"') && str_contains($html, '<option value="0a1b2c3d" selected>Rezept@example.org</option>'), 'Auswahl der Absenderadresse an der Antwort');
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');
 wirft(fn() => Vorgaenge::mailSenden($km, '20261126_091400_000001', 'Text', ''), 'E-Mail-Antwort auf einen Anruf');

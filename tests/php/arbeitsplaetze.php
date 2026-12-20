@@ -58,6 +58,10 @@ function test_agent(): void {
     check(str_contains($hilfe, 'id="plaetze"') && str_contains($hilfe, '<details class="fold" id="paket">') && str_contains($hilfe, 'href="/hilfe/arbeitsplatz?einrichten=1#paket"')
         && strpos($hilfe, 'id="plaetze"') < strpos($hilfe, 'id="paket"'), 'Arbeitsplätze: Liste zuerst, Paket eingeklappt');
     check(str_contains($b->get('/hilfe/arbeitsplatz?einrichten=1')->body, '<details class="fold" id="paket" open>'), 'Arbeitsplatz einrichten klappt das Paket auf');
+    // Durchsicht vom 19.12.2026 (Punkte 2–4): nur ein grüner Hauptknopf, Erklärung hinter „?“, Schlüssel erneuern fragt nach
+    $ein = $b->get('/hilfe/arbeitsplatz?einrichten=1')->body;
+    check(str_contains($ein, '<a class="button secondary" href="/verwaltung/arbeitsplaetze/') && !str_contains($ein, '<a class="button" href="/verwaltung/arbeitsplaetze/')
+        && str_contains($ein, '<p class="hilfe-zeile">Ein Paket pro Arbeitsplatz') && str_contains($ein, 'data-loeschen="Schlüssel erneuern?"'), 'Arbeitsplätze: ZIP-Knöpfe zweitrangig, Erklärung hinter „?“, Rückfrage beim Schlüssel');
     check((new Browser($env))->get('/verwaltung/arbeitsplaetze/' . Web::SETUP_DATEI)->status !== 200, 'Setup nur für Admins');
     $k = $st->key();
     check(ap_req($b, 'POST', '/agent/anmelden', ['rechner' => 'EMPFANG-PC'], ['authorization' => 'Bearer falsch'])->status === 401, 'Anmelden mit falschem Schlüssel');

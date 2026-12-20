@@ -324,6 +324,23 @@ function test_rollen_matrix_speichern(): void {
     check($env->users->overrides($id) === ['kasse:catalog' => true, 'kasse:paid' => false], 'Einzeländerungen falsch: ' . json_encode($env->users->overrides($id)));
     $b->get('/verwaltung/benutzer/' . $id);
     check(str_contains($b->last->body, 'class="matrix"') && str_contains($b->last->body, 'recht abw') && str_contains($b->last->body, 'data-rolle checked'), 'Matrix zeigt Rolle/Abweichung nicht');
+    // Durchsicht vom 19.12.2026 (Punkte 8 und 9): Reiter Benutzer | Gruppen auch beim einzelnen Benutzer, Rechte je Modul einklappbar mit Zähler
+    // (offen, wo etwas von der Rolle abweicht), Speichern oben und unten, Formular in zwei Spalten.
+    $seite = $b->last->body;
+    check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
+        && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">2 von \d+</span></h3>#', $seite) === 1
+        && substr_count($seite, '<button>Speichern</button>') === 2 && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern');
+    $neu = $b->get('/verwaltung/benutzer/neu')->body;
+    check(str_contains($neu, 'href="/verwaltung/gruppen"') && str_contains($neu, '<div class="form-zwei">') && str_contains($neu, 'hilfe-knopf'), 'Benutzer anlegen: Reiter, zwei Spalten, Erklärung hinter „?“');
+    // Punkte 1 und 5–7: Praxisdaten in zwei Spalten ohne losen Satz; Server: rote Knöpfe fragen nach, Erklärung hinter „?“
+    foreach (['konto', 'steuer'] as $bereich) {
+        $pd = $b->get('/verwaltung/praxis?bereich=' . $bereich)->body;
+        check(str_contains($pd, '<div class="kartenkopf">') && str_contains($pd, '<div class="form-zwei">') && !str_contains($pd, 'Diese Angaben gelten für alle Module (Rechnungen'), "Praxisdaten $bereich: zwei Spalten, Erklärung hinter „?“");
+    }
+    $ns = $b->get('/verwaltung/server?bereich=neustart')->body;
+    check(str_contains($ns, 'data-loeschen="Dienste neu starten?"') && str_contains($ns, 'data-loeschen="Server neu starten?"'), 'Neustart fragt nach');
+    $sn = $b->get('/verwaltung/server')->body;
+    check(preg_match('#<p class="muted hilfe-zeile">Unter diesem Namen[^<]*<strong>[^<]*</strong>\. ?<[a-z]+[^>]*hilfe-knopf#', $sn) === 1, 'Servername: Erklärung hinter „?“');
     $b->get('/verwaltung/benutzer');
     check(str_contains($b->last->body, 'title="MFA"'), 'Rollen-Symbol fehlt in der Benutzerliste');
     $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['Gibtesnicht']]);

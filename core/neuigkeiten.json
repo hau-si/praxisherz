@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.411",
+    "punkte": [
+      {
+        "titel": "Mehrere Absenderadressen für E-Mails",
+        "text": "Sie können jetzt weitere E-Mail-Adressen als Absender einrichten und festlegen, welche Adresse was verschickt – zum Beispiel eine eigene für Fragebögen und eine für die Systemmails. Antworten auf E-Mails von Patienten gehen von der Adresse hinaus, an die geschrieben wurde.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.410",
     "punkte": [
       {

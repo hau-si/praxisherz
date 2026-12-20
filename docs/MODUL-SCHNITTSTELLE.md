@@ -520,6 +520,13 @@ empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das volls
 **Patientennummer aus dem Telefonbuch:** Seit Basis 0.22.0-beta.358 liest Dokumente sie aus dem Patientenverzeichnis der Basis
 (Abschnitt „Patientenverzeichnis“); den früheren Index `telefonbuch/index.sqlite` im Austauschordner gibt es nicht mehr.
 
+### Absenderadressen für E-Mails (Basis ab 0.22.0-beta.411)
+
+Die Verbindung `nachrichten` enthält zusätzlich `konten` = `[{id, absender}]` (id `''` = die erste E-Mail-Verbindung der Basis, sonst 8 Hex)
+und `standard` = die in der Basis für dieses Modul eingestellte Kennung. `PraxisherzModul::mailKonten()` liefert sie mit `standard: bool`;
+`mailSenden($an, $betreff, $text, $anhang, $von)` nimmt eine Kennung aus dieser Liste. Im Auftrag steht sie als `von`; fehlt sie, verschickt
+der Dienst über die für das Modul eingestellte Adresse, sonst über die erste Verbindung. Zugangsdaten bekommt ein Modul nie.
+
 ### E-Mail-Anliegen (Dokumente → Telefon, ab Dokumente 0.1.0-beta.47 und Telefon 0.1.0-beta.148)
 
 Im selben Austauschordner `dokumente_telefon`:
@@ -528,7 +535,7 @@ Im selben Austauschordner `dokumente_telefon`:
 - `anfragen/<JJJJMMTT_HHMMSS>_mail-<12 Hex>.json.enc` (Spam-Verdacht: `_mails-`): eine E-Mail als Anliegen, Format 2 der Anliegen (RSA-OAEP +
   AES-256-GCM, AAD `praxisherz-vorgang-v2`). Inhalt `{typ: "email", received_at, payload}` mit `payload` = `quelle: "email"`, `email`, `vorname`,
   `nachname` (aus dem Anzeigenamen), `betreff`, `anliegen` (Text der Nachricht, nur Text), `anhaenge` [{nr, name, groesse, seiten}], `gesperrt`
-  (Namen nicht angenommener Anhänge), `echt` ja|nein|'' (Angabe des Mailservers zum Absender), `spam` {punkte, spam, gruende}, `antwort_id`,
+  (Namen nicht angenommener Anhänge), `echt` ja|nein|'' (Angabe des Mailservers zum Absender), `spam` {punkte, spam, gruende}, `antwort_id`, `an` (Adressen, an die geschrieben wurde; seit Dokumente beta.48),
   `mail_kennung` (= Dateiname ohne Endung). Das Telefon verschiebt die Datei in seinen Datenordner.
 - `uebernehmen/<Kennung>.json` (Telefon → Dokumente): `{kennung, nr: [] (leer = alle), wer, patient: {nachname, vorname, geburtsdatum JJJJ-MM-TT,
   nummer} | null}`. Dokumente legt die wartenden Anhänge dieser Nachricht als Dokumente an (Hintergrunddienst, jede Minute) und löscht die Datei.

@@ -848,7 +848,7 @@ final class Web {
         if ($bereich === 'neustart') {
             $csrf = V::csrf($this->session['csrf']);
             $karte = fn(string $art, string $titel, string $text) => '<section class="card"><h2>' . $titel . '</h2><p>' . V::h($text) . '</p>'
-                . '<form method="post" action="/verwaltung/neustart">' . $csrf . '<input type="hidden" name="art" value="' . $art . '"><button class="danger">' . $titel . '</button></form></section>';
+                . '<form method="post" action="/verwaltung/neustart">' . $csrf . '<input type="hidden" name="art" value="' . $art . '"><button class="danger" data-loeschen="' . $titel . '?">' . $titel . '</button></form></section>';
             $body = '<p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
                 . $karte('dienste', 'Dienste neu starten', 'Webinterface und alle Module werden neu gestartet. Das dauert wenige Sekunden; laufende Anmeldungen bleiben bestehen.')
                 . $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung; nach etwa ein bis zwei Minuten ist Praxisherz wieder da und Sie müssen sich neu anmelden.');
@@ -882,8 +882,8 @@ final class Web {
             . '<label>Name des Servers<span class="name-row">'
             . '<input type="text" name="kurzname" value="' . V::h($short) . '" required maxlength="40" pattern="[A-Za-z0-9][A-Za-z0-9-]*" aria-label="Name">'
             . '<select name="endung" aria-label="Endung">' . $options . '</select></span></label>'
-            . '<p class="muted">Unter diesem Namen öffnen die Arbeitsplätze Praxisherz, z. B. <strong>' . V::h($address) . '</strong>. '
-            . 'Nur Buchstaben, Ziffern und Bindestrich. Wer nicht sicher ist: „praxisherz“ ohne Endung lassen. Ein Name ohne Endung muss im Router bzw. DNS der Praxis bekannt sein (bei der FRITZ!Box meist von selbst, wenn der Server so heißt).</p>'
+            . '<p class="muted hilfe-zeile">Unter diesem Namen öffnen die Arbeitsplätze Praxisherz, z. B. <strong>' . V::h($address) . '</strong>.'
+            . V::hilfe('Nur Buchstaben, Ziffern und Bindestrich. Wer nicht sicher ist: „praxisherz“ ohne Endung lassen. Ein Name ohne Endung muss im Router bzw. DNS der Praxis bekannt sein (bei der FRITZ!Box meist von selbst, wenn der Server so heißt).') . '</p>'
             . ($ips ? '<p class="muted">Zusätzlich bleibt Praxisherz über ' . V::h(implode(', ', $ips)) . ' erreichbar.</p>' : '')
             . '<details class="how"><summary>Weitere Namen und Fachleute-Einstellungen</summary>'
             . '<label>Weitere Namen oder Adressen (einer je Zeile)<textarea name="weitere" rows="3">' . V::h(implode("\n", $extra)) . '</textarea></label>'
@@ -939,17 +939,16 @@ final class Web {
                     . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Speichern') . '</section>'
                 . $this->logoKarte() . '</div>';
         } elseif ($bereich === 'konto') {
-            $body .= '<section class="card"><h2>Kontodaten für Überweisungen</h2>' . $form('konto',
-                V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
+            $body .= '<section class="card"><div class="kartenkopf"><h2>Kontodaten für Überweisungen</h2>' . V::hilfe('Stehen auf Rechnungen und im Überweisungs-QR. Die Angaben gelten für alle Module.') . '</div>' . $form('konto',
+                '<div class="form-zwei">' . V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
                 . V::input('iban', 'IBAN', 'text', $m['iban'], 'maxlength="42" autocapitalize="characters"')
                 . V::input('bic', 'BIC (optional)', 'text', $m['bic'], 'maxlength="11"')
-                . V::input('bank_name', 'Bank (optional)', 'text', $m['bank_name'], 'maxlength="100"'), 'Kontodaten speichern') . '</section>';
+                . V::input('bank_name', 'Bank (optional)', 'text', $m['bank_name'], 'maxlength="100"') . '</div>', 'Kontodaten speichern') . '</section>';
         } else {
-            $body .= '<section class="card"><h2>Steuer</h2>' . $form('steuer',
-                V::input('tax_id', 'Steuernummer oder USt-IdNr. (steht auf der Rechnung)', 'text', $m['tax_id'], 'maxlength="40"')
-                . V::checkbox('small_business', '1', 'Kleinunternehmerregelung (§ 19 UStG): keine Umsatzsteuer ausweisen', $m['small_business']), 'Steuerangaben speichern') . '</section>';
+            $body .= '<section class="card"><div class="kartenkopf"><h2>Steuer</h2>' . V::hilfe('Die Steuernummer oder USt-IdNr. steht auf jeder Rechnung. Die Angaben gelten für alle Module.') . '</div>' . $form('steuer',
+                '<div class="form-zwei">' . V::input('tax_id', 'Steuernummer oder USt-IdNr.', 'text', $m['tax_id'], 'maxlength="40"')
+                . V::checkbox('small_business', '1', 'Kleinunternehmerregelung (§ 19 UStG): keine Umsatzsteuer ausweisen', $m['small_business']) . '</div>', 'Steuerangaben speichern') . '</section>';
         }
-        $body .= '<p class="muted">Diese Angaben gelten für alle Module (Rechnungen, Belege, Überweisungs-QR, Bons).</p>';
         $filled = fn(bool $ok) => [$ok, 'ausgefüllt', 'nicht ausgefüllt'];
         V::$status = ['Name und Anschrift' => [$this->config->practice !== '' && $a['street'] !== '' && $a['city'] !== '', 'eingetragen', $this->config->practice === '' ? 'Name fehlt' : 'Anschrift fehlt'], 'Kontodaten für Überweisungen' => $filled($m['iban'] !== ''), 'Steuer' => $filled($m['tax_id'] !== '' || $m['small_business'])];
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
@@ -2668,13 +2667,13 @@ final class Web {
     }
 
     private function userNew(?string $error = null): Response {
-        $body = V::error($error) . '<form method="post" action="/verwaltung/benutzer" class="box">' . V::csrf($this->session['csrf'])
+        $body = V::error($error) . '<form method="post" action="/verwaltung/benutzer" class="box wide">' . V::csrf($this->session['csrf']) . '<div class="form-zwei">'
             . V::input('login', 'Anmeldename', 'text', $this->req->field('login', 64), 'autocapitalize="none" required')
-            . V::input('display', 'Name', 'text', $this->req->field('display', 80))
-            . V::checkbox('admin', '1', 'Basis-Admin (Benutzer, Firewall, Updates, Sicherung; Authenticator-App dringend empfohlen)', $this->req->field('admin') === '1')
-            . '<p>Das Passwort legt die Person selbst fest: Nach dem Anlegen erscheint ein einmaliger Einrichtungslink. Zugang zu Modulen danach beim Benutzer einstellen.</p>'
+            . V::input('display', 'Name', 'text', $this->req->field('display', 80)) . '</div>'
+            . '<div class="hilfe-zeile">' . V::checkbox('admin', '1', 'Basis-Admin', $this->req->field('admin') === '1') . V::hilfe('Basis-Admins verwalten Benutzer, Firewall, Updates und Sicherung. Für sie ist die Authenticator-App dringend empfohlen.') . '</div>'
+            . '<p class="muted">Das Passwort legt die Person selbst fest: Nach dem Anlegen erscheint ein einmaliger Einrichtungslink. Den Zugang zu Modulen stellen Sie danach beim Benutzer ein.</p>'
             . '<button>Anlegen</button></form>';
-        return Response::html(V::page('Benutzer anlegen', $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
+        return Response::html(V::page('Benutzer anlegen', $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge()]), $error ? 422 : 200);
     }
 
     private function userCreate(Request $r, string $admin): Response {
@@ -2710,7 +2709,11 @@ final class Web {
             $rows = $mid === 'core' ? [] : [['@admin', 'Admin dieses Moduls (Authenticator-App dringend empfohlen)', 'modul_admin[]', $mid, $a['admin']]];
             foreach ($mid === 'core' ? array_map(fn($k, $v) => ['id' => $k, 'label' => $v], array_keys(Groups::BASIS_RECHTE), Groups::BASIS_RECHTE) : $this->modules->rights($mid) as $right) $rows[] = [$right['id'], $right['label'], 'recht[]', $mid . ':' . $right['id'], in_array($right['id'], $a['rights'], true)];
             $body = '';
+            $mname = $mid === 'core' ? 'Praxisherz (Basis)' : $this->modules->name($mid);
+            [$an, $abweichend] = [0, 0];
             foreach ($rows as [$rid, $label, $field, $value, $on]) {
+                // Der Modulname steht in der Überschrift, nicht noch einmal vor jedem Recht („Telefon: …“).
+                if (str_starts_with($label, $mname . ': ')) $label = mb_strtoupper(mb_substr($rest = mb_substr($label, mb_strlen($mname) + 2), 0, 1)) . mb_substr($rest, 1);
                 $grants = [];
                 $cells = '';
                 foreach ($groups as $name => $g) {
@@ -2720,29 +2723,34 @@ final class Web {
                 }
                 $base = array_intersect($grants, $roles) !== [];
                 $abw = $on !== $base;
+                $an += $on ? 1 : 0;
+                $abweichend += $abw ? 1 : 0;
                 $body .= '<tr class="recht' . ($abw ? ' abw' : '') . '" data-grants="' . V::h(implode('|', $grants)) . '"><td>' . V::h($label) . '</td>' . $cells
                     . '<td class="erg"><label class="check"><input type="checkbox" name="' . $field . '" value="' . V::h($value) . '"' . ($on ? ' checked' : '') . ' data-erg> <span class="stift" title="Einzeln geändert, weicht von der Rolle ab">' . V::icon('stift') . '</span></label></td></tr>';
             }
-            $modules .= '<fieldset><legend>' . V::h($mid === 'core' ? 'Praxisherz (Basis)' : $this->modules->name($mid)) . '</legend><table class="matrix"><tr>' . $head . '</tr>' . $body . '</table></fieldset>';
+            // Je Modul ein Aufklappbereich mit Zähler (Durchsicht 19.12.2026: die Liste war sehr lang); offen, wenn hier etwas von der Rolle abweicht.
+            $modules .= '<details class="fold rechte-modul"' . ($abweichend > 0 ? ' open' : '') . '><summary><h3>' . V::h($mname) . ' <span class="tag ' . ($an > 0 ? 'ok' : 'opt') . '">' . $an . ' von ' . count($rows) . '</span>'
+                . ($abweichend > 0 ? ' <span class="tag warn">' . $abweichend . ' einzeln geändert</span>' : '') . '</h3></summary><table class="matrix"><tr>' . $head . '</tr>' . $body . '</table></details>';
         }
         $url = 'https://' . $this->config->hostnames[0] . '/einrichten?t=';
         $body = V::error($error)
             . ($link ? '<div class="notice"><p><strong>Einmaliger Einrichtungslink</strong> (3 Tage gültig, wird nur jetzt angezeigt). An ' . V::h($user['login'])
                 . ' weitergeben, nicht per unverschlüsselter E-Mail:</p><p><code class="secret">' . V::h($url . $link) . '</code></p></div>' : '')
-            . '<form method="post" action="/verwaltung/benutzer/' . $id . '" class="box">' . V::csrf($this->session['csrf'])
+            . '<form method="post" action="/verwaltung/benutzer/' . $id . '" class="box wide">' . V::csrf($this->session['csrf'])
             . '<p>Anmeldename: <strong>' . V::h($user['login']) . '</strong></p>'
-            . V::input('display', 'Name', 'text', $user['display'])
-            . $farbwahl . '<h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
+            . '<div class="form-zwei">' . V::input('display', 'Name', 'text', $user['display'])
+            . $farbwahl . '</div><h2>Rollen</h2><input type="hidden" name="rollen_gesendet" value="1"><div class="rollen">' . $chips . '</div>'
             . '<p class="muted small">Die Rolle gilt dauerhaft: Ändert sich die <a href="/verwaltung/benutzer#gruppen">Gruppe</a>, ändern sich die Rechte aller Mitglieder mit. '
             . '<span class="legende"><span class="punkt blau"></span> von der Rolle &nbsp; <span class="punkt gelb"></span> einzeln geändert</span></p>'
             . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1)
+            . '<p><button>Speichern</button></p>'
             . ($modules !== '' ? '<h2>Rechte</h2><p><button type="button" class="secondary" data-reset>Alle Einzeländerungen zurücknehmen (zurück auf Rolle)</button></p>' . $modules : '<p>Es sind noch keine Module installiert.</p>')
             . '<button>Speichern</button></form>'
             . (!$self && !$this->users->needsOtp($user) ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/link" class="box">' . V::csrf($this->session['csrf'])
                 . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button>Neuen Einrichtungslink erzeugen</button></form>'
                 : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
             . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger" data-loeschen="Benutzer löschen?">Benutzer löschen</button></form>' : '');
-        return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
+        return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge()]), $error ? 422 : 200);
     }
 
     private function groupBoxes(string $prefix, array $g): string {
@@ -3570,11 +3578,60 @@ final class Web {
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
 
     /** Zu welcher Verbindung eine Aktion gehört (Rückkehr und Fehlermeldung). */
+    /**
+     * Weitere Absenderadressen und „Welche Adresse verschickt was“ (Wunsch des Nutzers 20.12.2026): neben der ersten E-Mail-Verbindung
+     * bis zu fünf SMTP-Zugänge; Systemmails der Basis und die Nachrichten je Modul bekommen eine Adresse als Standard.
+     */
+    private function mailWeitereTeil(array $st): string {
+        $weitere = (array)($st['mail_weitere'] ?? []);
+        $wahl = (array)($st['mail_wahl'] ?? []);
+        $set = fn(bool $b) => $b ? 'gespeichert – leer lassen, um es zu behalten' : '';
+        $formular = function (array $k) use ($set): string {
+            $neu = ($k['id'] ?? '') === '';
+            $sec = (string)($k['sicherheit'] ?? 'starttls');
+            return '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail-konto', ['id' => (string)($k['id'] ?? '')]) . '<div class="form-zwei">'
+                . V::input('absender', 'Absender (E-Mail-Adresse)', 'email', (string)($k['absender'] ?? ''), 'required placeholder="rezept@example.org"')
+                . V::input('host', 'SMTP-Server', 'text', (string)($k['host'] ?? ''), 'required placeholder="smtp.example.org"')
+                . V::input('port', 'Port', 'number', (string)($k['port'] ?? '587'), 'min="1" max="65535"')
+                . '<label>Verschlüsselung<select name="sicherheit"><option value="starttls"' . ($sec === 'starttls' ? ' selected' : '') . '>STARTTLS (meist 587)</option>'
+                . '<option value="smtps"' . ($sec === 'smtps' ? ' selected' : '') . '>SMTPS (meist 465)</option></select></label>'
+                . V::input('benutzer', 'Benutzername', 'text', (string)($k['benutzer'] ?? ''), 'autocomplete="off"')
+                . V::input('passwort', 'Passwort', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($k['passwort_gesetzt'] ?? false))) . '"')
+                . '</div><button>' . ($neu ? 'Absenderadresse hinzufügen' : 'Speichern') . '</button></form>';
+        };
+        $o = '<h3 id="mail-weitere" class="hilfe-zeile">Weitere Absenderadressen' . V::hilfe('Zum Beispiel eine eigene Adresse für Rezepte oder für Fragebögen. Jede Adresse braucht ihren eigenen SMTP-Zugang. '
+            . 'Antworten auf E-Mails von Patienten gehen von der Adresse hinaus, an die der Patient geschrieben hat, wenn sie hier eingerichtet ist.') . '</h3>';
+        foreach ($weitere as $k) {
+            $id = (string)$k['id'];
+            $o .= '<details class="fold"><summary><h3>' . V::h((string)$k['absender']) . ' <span class="tag ok">✓ eingerichtet</span></h3></summary>' . $formular($k)
+                . $this->testLine($st['tests'], 'mail:' . $id) . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail', 'id' => $id]) . '<button>Anmeldung prüfen</button></form> '
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('mail-konto-entfernen', ['id' => $id]) . '<button class="danger" data-loeschen="Absenderadresse entfernen?">Entfernen</button></form></div></details>';
+        }
+        if (count($weitere) < 5) $o .= '<details class="fold" id="mail-neu"><summary><h3>Absenderadresse hinzufügen <span class="tag opt">SMTP</span></h3></summary>' . $formular([]) . '</details>';
+        if (!$weitere) return $o;
+        // Welche Adresse verschickt was
+        $konten = ['' => (string)($st['mail']['absender'] ?? '')];
+        foreach ($weitere as $k) $konten[(string)$k['id']] = (string)$k['absender'];
+        $auswahl = function (string $name, string $gewaehlt) use ($konten): string {
+            $opt = '';
+            foreach ($konten as $id => $adresse) $opt .= '<option value="' . V::h((string)$id) . '"' . ((string)$id === $gewaehlt ? ' selected' : '') . '>' . V::h($adresse) . '</option>';
+            return '<select name="' . V::h($name) . '">' . $opt . '</select>';
+        };
+        $module = [];
+        foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'nachrichten') $module[(string)$u['modul']] = (string)$u['name'];
+        $o .= '<h3 id="mail-wahl" class="hilfe-zeile">Welche Adresse verschickt was' . V::hilfe('Systemmails sind Anmeldecodes, Links zum Passwort, Warnungen und Nachrichten der Basis. '
+            . 'Bei den Modulen gilt die Adresse für alles, was das Modul von sich aus verschickt, zum Beispiel Einladungen zu Fragebögen.') . '</h3>'
+            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail-wahl') . '<div class="form-zwei">'
+            . '<label>Systemmails der Basis' . $auswahl('system', (string)($wahl['system'] ?? '')) . '</label>';
+        foreach ($module as $mid => $name) $o .= '<label>' . V::h($name) . $auswahl('modul[' . $mid . ']', (string)($wahl['module'][$mid] ?? '')) . '</label>';
+        return $o . '</div><button>Speichern</button></form>';
+    }
+
     private static function verbindungVonAktion(Request $r): string {
         $a = $r->field('aktion', 30);
         $teil = in_array($a, ['pruefen', 'entfernen'], true) ? $r->field($a === 'pruefen' ? 'art' : 'was', 20) : $a;
         return match (true) {
-            in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail'], true) => 'mail',
+            in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-konto', 'mail-konto-entfernen', 'mail-wahl'], true) => 'mail',
             in_array($teil, ['sms', 'testsms'], true) => 'sms',
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
@@ -3650,6 +3707,7 @@ final class Web {
             . ($mail ? $this->testLine($st['tests'], 'mail') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail']) . '<button>Anmeldung prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testmail') . '<input type="email" name="an" placeholder="empfaenger@example.org" required maxlength="254" aria-label="Empfänger der Testnachricht"> <button>Testnachricht senden</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger" data-loeschen="E-Mail-Zugang entfernen?">Entfernen</button></form></div>' : '')
+            . ($mail ? $this->mailWeitereTeil($st) : '')
             . '</section>' . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
@@ -3919,6 +3977,13 @@ final class Web {
                 case 'mail':
                     $c->saveMail(['host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
                     $what = 'mail'; break;
+                case 'mail-konto':
+                    $c->saveMailKonto(['id' => $f('id', 8), 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
+                    $what = 'mail-konto'; break;
+                case 'mail-konto-entfernen': $c->removeMailKonto($f('id', 8)); $what = 'mail-konto-entfernt'; break;
+                case 'mail-wahl':
+                    $c->saveMailWahl($f('system', 8), is_array($r->post['modul'] ?? null) ? array_map(fn($x) => is_string($x) ? $x : '', $r->post['modul']) : []);
+                    $what = 'mail-wahl'; break;
                 case 'sms': $c->saveSms(['api_key' => $f('api_key'), 'absender' => $f('absender', 20)]); $what = 'sms'; break;
                 case 'letterxpress': $c->saveLetterxpress(['username' => $f('username', 200), 'api_key' => $f('api_key', 200), 'modus' => $f('modus', 10)]); $what = 'letterxpress'; break;
                 case 'grenzen': $c->saveGrenzen(['sms' => $f('sms', 10), 'briefe' => $f('briefe', 10), 'ki' => $f('ki', 10), 'warnung' => $f('warnung', 3), 'mail' => $f('mail', 200), 'guthaben_sms' => $f('guthaben_sms', 6), 'guthaben_briefe' => $f('guthaben_briefe', 6)]); $what = 'grenzen'; break;
@@ -4145,7 +4210,7 @@ final class Web {
         $body = V::error($error) . V::notice($notice) . '<section class="card"><h2>' . ($art === 'server' ? 'Server neu starten' : 'Dienste neu starten') . '</h2><p>' . V::h($text)
             . '</p><p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
             . '<form method="post" action="/verwaltung/neustart">' . V::csrf($this->session['csrf']) . '<input type="hidden" name="art" value="' . $art . '">'
-            . '<button class="danger">' . ($art === 'server' ? 'Server jetzt neu starten' : 'Dienste jetzt neu starten') . '</button></form></section>';
+            . '<button class="danger" data-loeschen="' . ($art === 'server' ? 'Server neu starten?' : 'Dienste neu starten?') . '">' . ($art === 'server' ? 'Server jetzt neu starten' : 'Dienste jetzt neu starten') . '</button></form></section>';
         return Response::html(V::page('Neu starten', $body, $this->nav(), $this->config->practice), $error ? 422 : 200);
     }
 
@@ -4350,9 +4415,11 @@ final class Web {
         $st = $this->st();
         $list = $this->modules->starters();
         $body = V::error($error) . ($notice ? '<p class="notice">' . V::h($notice) . '</p>' : '')
-            . '<p>Ein Paket pro Arbeitsplatz richtet den <strong>Praxisherz-Agent</strong> ein: ein Programm, das Module direkt aus T2med öffnet (aktueller Patient wird mitgegeben) und unter Windows und macOS als Dienst mit Systemrechten läuft (Symbol in der Taskleiste bzw. Menüleiste). '
-            . 'Der Agent fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell; „Akte öffnen“ legt er als GDT-Datei in <code>C:\Praxisherz\GDT</code> (Mac: <code>/Users/Shared/Praxisherz/GDT</code>) ab '
-            . '(in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei <code>C:\Praxisherz\GDT\AUFRUFi.gdt</code> eintragen). Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben. Linux bekommt vorerst nur den Starter (ohne Dienst).</p>';
+            . '<p class="hilfe-zeile">Ein Paket pro Arbeitsplatz richtet den <strong>Praxisherz-Agent</strong> ein.'
+            . V::hilfe('Der Agent öffnet Module direkt aus T2med (der aktuelle Patient wird mitgegeben) und läuft als Dienst mit Symbol in der Taskleiste bzw. Menüleiste. '
+                . 'Er fragt Praxisherz alle paar Sekunden und hält Starter, Aufrufe, Zertifikat und virtuelle Drucker selbst aktuell. „Akte öffnen“ legt er als GDT-Datei in C:\Praxisherz\GDT ab '
+                . '(Mac: /Users/Shared/Praxisherz/GDT); in T2med beim GDT-Gerät „Telefonaufruf“ als Importdatei C:\Praxisherz\GDT\AUFRUFi.gdt eintragen. '
+                . 'Er führt keine Befehle von Praxisherz aus, nur diese festen Aufgaben.') . '</p>';
         if ($list) $body .= '<h3>Aufrufe aus T2med</h3><p>T2med ruft Praxisherz über einen Eintrag „Praxisherz“ auf; die Einstiege in die Module stehen unter '
             . '<a href="/verwaltung/t2med?reiter=drittanbieter">Einrichtung → T2med → Drittanbieter</a>.</p>';
         $body .= '<h3>Paket laden</h3><p>Das Paket enthält Starterprogramm, Zertifikat, Starter-Schlüssel, die virtuellen Drucker der Module und das Einrichtungsskript. Schlägt etwas fehl, steht jeder Schritt unten unter „Von Hand einrichten“. Nur für Admins, nach der Einrichtung löschen.</p><p class="row-buttons">';
@@ -4363,7 +4430,7 @@ final class Web {
                 . '„Weitere Informationen“ → „Trotzdem ausführen“. Entfernen: Windows-Einstellungen → Apps → „Praxisherz-Agent“ → Deinstallieren.</p><p class="row-buttons">Als ZIP: ';
         }
         foreach (Starter::SYSTEMS as $key => $spec) {
-            $body .= '<a class="button" href="/verwaltung/arbeitsplaetze/' . $key . '.zip">' . V::h($spec['label']) . '</a> ';
+            $body .= '<a class="button secondary" href="/verwaltung/arbeitsplaetze/' . $key . '.zip">' . V::h($spec['label']) . '</a> ';
             if (!$st->hasPrograms($key)) $missing[] = $spec['label'];
         }
         $body .= '</p>' . (!empty($missing) ? '<p class="muted">Für ' . V::h(implode(', ', $missing)) . ' liegen auf dem Server noch keine Starterprogramme; das Paket enthält dann nur die Skripte.</p>' : '');
@@ -4372,7 +4439,7 @@ final class Web {
             . '<p class="error">Achtung: Nach dem Erneuern funktionieren alle bisher eingerichteten Arbeitsplätze nicht mehr. Auf jedem Arbeitsplatz muss danach ein neues Paket ausgeführt werden.</p>'
             . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('erneuern')
             . '<p><label><input type="checkbox" name="bestaetigt" value="1" required> Ja, ich will den Schlüssel erneuern und alle Arbeitsplätze neu einrichten.</label></p>'
-            . '<button class="danger">Schlüssel jetzt erneuern</button></form></details>';
+            . '<button class="danger" data-loeschen="Schlüssel erneuern?">Schlüssel jetzt erneuern</button></form></details>';
         return $body;
     }
 
@@ -5468,11 +5535,13 @@ final class Web {
             return $response;
         }
         // Sicherheit hat sechs Reiter: ein Punkt erscheint nur auf dem Reiter, auf den sein Link zeigt (19.12.2026: „Firewall …“ stand auch bei Passwörtern und Diagnose).
-        if ($req->path === '/verwaltung/sicherheit') {
-            $hier = (string)($req->query['bereich'] ?? '') ?: 'firewall';
-            $punkte = array_values(array_filter($punkte, static function (array $i) use ($hier): bool {
+        // Genauso die Serverseite (Reiter Name | Zustand | Neustart): der Punkt zum Servernamen gehört nur auf den ersten Reiter.
+        $erster = ['/verwaltung/sicherheit' => 'firewall', '/verwaltung/server' => 'name'][$req->path] ?? null;
+        if ($erster !== null) {
+            $hier = (string)($req->query['bereich'] ?? '') ?: $erster;
+            $punkte = array_values(array_filter($punkte, static function (array $i) use ($hier, $erster): bool {
                 parse_str((string)parse_url((string)$i['link'], PHP_URL_QUERY), $q);
-                return ((string)($q['bereich'] ?? '') ?: 'firewall') === $hier;
+                return ((string)($q['bereich'] ?? '') ?: $erster) === $hier;
             }));
         }
         if (!$punkte) return $response;

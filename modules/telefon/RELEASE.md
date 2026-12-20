@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.150
+
+- **Antwort auf E-Mails von der Adresse, an die geschrieben wurde** (Wunsch des Nutzers 20.12.2026; braucht Basis ab beta.411 und Dokumente ab
+  beta.48): Ist die Adresse, an die der Patient geschrieben hat, in der Basis als Absender eingerichtet, geht die Antwort von dort hinaus; sonst
+  von der Adresse, die in der Basis für das Telefon eingestellt ist. Gibt es mehrere Absenderadressen, steht an der Antwort eine Auswahl „von“
+  (vorgewählt nach dieser Regel). `Vorgaenge::mailAbsender`. Nur Tests, nicht mit echtem Mailversand.
+
 ## 0.1.0-beta.149
 
 - **Rückrufnummer ohne eigene Kachel** (Wunsch des Nutzers 20.12.2026): Im Anliegen steht die Rückrufnummer nicht mehr als eigenes Feld. Sie steht

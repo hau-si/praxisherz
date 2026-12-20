@@ -66,6 +66,7 @@ final class View {
         ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
+        ['Weitere Absenderadressen, welche Adresse verschickt was', '/verwaltung/verbindungen?v=mail#mail-weitere', 'Verbindungen', 'absender absenderadresse mehrere emailadressen zweite adresse systemmails standard fragebogen von welcher adresse'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
         ['Guthaben-Warnung (seven.io, Letterxpress)', '/verwaltung/verbindungen?v=grenzen#guthaben', 'Verbindungen', 'guthaben schwelle aufladen warnung limit letterxpress seven sms briefe'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],

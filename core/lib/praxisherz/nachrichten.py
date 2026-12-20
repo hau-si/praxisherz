@@ -85,6 +85,11 @@ def pruefen(job: dict) -> dict:
         if len(text) > MAIL_TEXT:
             raise Fehler(f'E-Mail-Text höchstens {MAIL_TEXT} Zeichen.')
         out = {'art': 'mail', 'an': an, 'betreff': betreff, 'text': text}
+        von = job.get('von')
+        if von not in (None, ''):
+            if not isinstance(von, str) or not verbindungen.MAIL_ID.match(von):
+                raise Fehler('Absenderadresse ungültig.')
+            out['von'] = von
         anhang = job.get('anhang')
         if anhang is not None:
             if not isinstance(anhang, dict) or anhang.get('typ') not in ANHANG_TYPEN:
@@ -102,7 +107,8 @@ def senden(cfg: dict, job: dict) -> None:
         if job['art'] == 'sms':
             verbindungen.send_sms(cfg.get('sms'), job['an'], job['text'])
         else:
-            verbindungen.send_mail(cfg.get('mail'), job['an'], job['betreff'], job['text'], job.get('anhang'))
+            # Absender: vom Modul gewünscht (job.von), sonst die für das Modul eingestellte Adresse, sonst die erste Verbindung
+            verbindungen.send_mail(verbindungen.mail_konto(cfg, str(job.get('von') or '')), job['an'], job['betreff'], job['text'], job.get('anhang'))
     except verbindungen.Fehler as e:
         raise Fehler(str(e)) from None
 
@@ -210,7 +216,7 @@ def warnen(cfg: dict, m: dict, now: float, send=None) -> bool:
             continue
         betreff, text = grenzen.warn_mail(art, anzahl, g[art], st)
         try:
-            send(cfg, {'art': 'mail', 'an': [g['mail']], 'betreff': betreff, 'text': text})
+            send(cfg, {'art': 'mail', 'an': [g['mail']], 'betreff': betreff, 'text': text, 'von': verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['system']})
         except Fehler:
             m['versuch'] = now
             log(f'Warnung zur Monatsgrenze ({art}) nicht verschickt, neuer Versuch später.')
@@ -251,6 +257,8 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
                 out['fehler'] += 1
                 log(f'{mid}: Auftrag abgelehnt.')
                 continue
+            if job['art'] == 'mail' and not job.get('von'):
+                job['von'] = verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['module'].get(str(mid), '')
             if not cfg.get(job['art']):
                 meldung = 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).' if job['art'] == 'sms' else \
                     'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'

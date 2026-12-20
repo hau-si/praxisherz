@@ -915,7 +915,7 @@ class Ansicht {
         $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
-            . '<p class="tf-mail-an">an <strong>' . $h($an) . '</strong></p>'
+            . '<p class="tf-mail-an">an <strong>' . $h($an) . '</strong></p>' . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
@@ -924,6 +924,14 @@ class Ansicht {
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht, mit „Re:“ vor dem Betreff. Darunter steht die Signatur; Sie ändern sie unter Einstellungen → Antworttexte. Der Text steht danach im Verlauf.') . '</small></form></section>';
+    }
+
+    /** Absender der Antwort: bei mehreren Adressen der Basis eine Auswahl, vorgewählt nach der Regel (Vorgaenge::mailAbsender). */
+    protected static function mailVon(array $konten, string $gewaehlt): string {
+        if (count($konten) < 2) return '';
+        $opt = '';
+        foreach ($konten as $c) $opt .= '<option value="' . tf_h((string)$c['id']) . '"' . ((string)$c['id'] === $gewaehlt ? ' selected' : '') . '>' . tf_h((string)$c['absender']) . '</option>';
+        return '<label class="tf-mail-von">von<select name="von" aria-label="Absenderadresse">' . $opt . '</select></label>';
     }
 
     /** Für inhaltB: das Geburtsdatum steht schon in der Patientenkarte über dem Anliegen. */

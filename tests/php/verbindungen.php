@@ -648,4 +648,45 @@ function test_avv(): void {
     check(!is_file($env->dir . '/avv/sms.pdf') && str_contains($br->get('/verwaltung/verbindungen')->body, 'data-avv-hochladen="sms"'), 'Zurücksetzen');
 }
 
+/** Mehrere Absenderadressen: verwalten, Zuordnung, Modulhilfe. */
+function test_mehrere_absender(): void {
+    [$env, $c] = con_env(['mail' => ['art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 587, 'sicherheit' => 'starttls', 'benutzer' => 'praxis', 'absender' => 'praxis@example.org', 'passwort_gesetzt' => true],
+        'mail_weitere' => [['id' => '0a1b2c3d', 'art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 465, 'sicherheit' => 'smtps', 'benutzer' => 'rezept', 'absender' => 'rezept@example.org', 'passwort_gesetzt' => true]],
+        'mail_wahl' => ['system' => '', 'module' => ['fragebogen' => '0a1b2c3d']],
+        'nutzung' => [['modul' => 'fragebogen', 'name' => 'Fragebogen', 'verbindung' => 'nachrichten', 'zweck' => 'Einladungen', 'pflicht' => false],
+            ['modul' => 'beispiel', 'name' => 'Beispielmodul', 'verbindung' => 't2med', 'zweck' => 'Patient lesen', 'pflicht' => true]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(str_contains($m, 'Weitere Absenderadressen') && str_contains($m, 'rezept@example.org') && str_contains($m, 'id="mail-neu"')
+        && preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail-konto"(?:(?!</form>).)*name="id" value="0a1b2c3d"(?:(?!</form>).)*name="absender"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, 'Mail-Passwort'), 'weitere Absenderadresse mit eigenem Formular');
+    check(preg_match('#name="aktion" value="mail-wahl"(?:(?!</form>).)*<select name="system">(?:(?!</form>).)*<label>Fragebogen<select name="modul\[fragebogen\]">(?:(?!</select>).)*<option value="0a1b2c3d" selected>rezept@example.org</option>(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, 'modul[beispiel]'), 'Zuordnung: Systemmails und Module mit Versand, gespeicherte Wahl vorgewählt');
+    check(str_contains($m, 'data-loeschen="Absenderadresse entfernen?"'), 'Entfernen fragt nach');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto', 'id' => '', 'host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'benutzer' => 'bogen', 'passwort' => 'Geheim-3', 'absender' => 'bogen@example.org']);
+    $a = req_v($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/verbindungen?v=mail' && $a['action'] === 'mail-konto' && $a['daten']['absender'] === 'bogen@example.org' && $a['daten']['port'] === 587, 'Absenderadresse anlegen: ' . json_encode($a['action']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-wahl', 'system' => '0a1b2c3d', 'modul' => ['fragebogen' => '', 'telefon' => '0a1b2c3d', 'x y' => '0a1b2c3d']]);
+    $a = req_v($env);
+    check($a['action'] === 'mail-wahl' && $a['daten'] === ['system' => '0a1b2c3d', 'module' => ['telefon' => '0a1b2c3d']], 'Zuordnung speichern: ' . json_encode($a['daten']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '0a1b2c3d']);
+    check(req_v($env) === ['action' => 'mail-konto-entfernen', 'id' => '0a1b2c3d'], 'Absenderadresse entfernen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d']);
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d'], 'Anmeldung einer weiteren Adresse prüfen');
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '../x'])->status === 422, 'falsche Kennung abgelehnt');
+    // Modulhilfe: Adressen ohne Zugangsdaten, Wunsch-Absender nur aus der Liste
+    $dir = $env->dir . '/mk';
+    mkdir("$dir/ausgang", 0770, true);
+    file_put_contents("$dir/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true,
+        'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'rezept@example.org']], 'standard' => '0a1b2c3d']]));
+    $k = new PraxisherzModul('telefon', ['X' => '1'], $dir, $dir);
+    check($k->mailKonten() === [['id' => '', 'absender' => 'praxis@example.org', 'standard' => false], ['id' => '0a1b2c3d', 'absender' => 'rezept@example.org', 'standard' => true]], 'mailKonten');
+    $job = $k->mailSenden('patient@example.org', 'Re: Frage', 'Text', null, '0a1b2c3d');
+    check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true)['von'] === '0a1b2c3d', 'Auftrag mit Wunsch-Absender');
+    $job = $k->mailSenden('patient@example.org', 'Hinweis', 'Text');
+    check(!isset(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true)['von']), 'ohne Wunsch entscheidet die Basis');
+    try { $k->mailSenden('patient@example.org', 'x', 'x', null, 'ffffffff'); throw new LogicException('unbekannter Absender angenommen'); } catch (InvalidArgumentException) {}
+}
+
 run_tests();

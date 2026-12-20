@@ -320,11 +320,31 @@ final class PraxisherzModul {
      * 'daten' => Inhalt] – eine Datei, höchstens ANHANG_MAX. Dokumente für Patienten nur verschlüsselt anhängen (ZIP oder PDF mit Passwort).
      * @param string|list<string> $an
      */
-    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null): string {
+    /**
+     * Absenderadressen der Basis für E-Mails dieses Moduls (ohne Zugangsdaten): [{id, absender, standard}]. id '' = die erste
+     * E-Mail-Verbindung; „standard“ = die in der Basis für dieses Modul eingestellte Adresse (Einrichtung → Verbindungen → E-Mail).
+     */
+    public function mailKonten(): array {
+        $n = $this->verbindung('nachrichten');
+        $standard = is_string($n['standard'] ?? null) ? $n['standard'] : '';
+        $aus = [];
+        foreach ((array)($n['konten'] ?? []) as $k) {
+            if (!is_array($k) || !is_string($k['id'] ?? null) || !is_string($k['absender'] ?? null)) continue;
+            $aus[] = ['id' => $k['id'], 'absender' => $k['absender'], 'standard' => $k['id'] === $standard];
+        }
+        return $aus;
+    }
+
+    /** $von: Kennung einer Absenderadresse aus mailKonten() ('' = die für das Modul eingestellte Adresse). */
+    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null, string $von = ''): string {
         $an = array_values(array_filter((array)$an, fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL)));
         if (!$an || count($an) > 5) throw new InvalidArgumentException('Ein bis fünf gültige E-Mail-Adressen.');
         if (trim($betreff) === '' || mb_strlen($betreff) > 150 || trim($text) === '' || mb_strlen($text) > 20000) throw new InvalidArgumentException('Betreff oder Text fehlt oder ist zu lang.');
         $auftrag = ['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text];
+        if ($von !== '') {
+            if (!in_array($von, array_column($this->mailKonten(), 'id'), true)) throw new InvalidArgumentException('Diese Absenderadresse ist in der Basis nicht eingerichtet.');
+            $auftrag['von'] = $von;
+        }
         if ($anhang === null) return $this->nachrichtAblegen($auftrag);
         $typ = (string)($anhang['typ'] ?? '');
         $name = (string)($anhang['name'] ?? '');

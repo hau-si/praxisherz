@@ -23,6 +23,10 @@ final class Connections {
         $s = json_decode((string)@file_get_contents(self::$state . '/status.json'), true);
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
+            // weitere Absenderadressen (ohne Passwort) und die Wahl, welche Adresse was verschickt ('' = die erste E-Mail-Verbindung)
+            'mail_weitere' => array_values(array_filter((array)($s['mail_weitere'] ?? []), fn($k) => is_array($k) && is_string($k['id'] ?? null) && is_string($k['absender'] ?? null))),
+            'mail_wahl' => ['system' => is_string($s['mail_wahl']['system'] ?? null) ? $s['mail_wahl']['system'] : '',
+                'module' => array_filter((array)($s['mail_wahl']['module'] ?? []), 'is_string')],
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
@@ -343,6 +347,29 @@ final class Connections {
         if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
         $this->write(['action' => 'mail', 'daten' => ['host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
             'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    }
+
+    /** Weitere Absenderadresse (nur SMTP) anlegen oder ändern; $in['id'] leer = neu. */
+    public function saveMailKonto(array $in): void {
+        $port = (string)($in['port'] ?? '');
+        if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
+        $id = (string)($in['id'] ?? '');
+        if ($id !== '' && !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
+        $this->write(['action' => 'mail-konto', 'daten' => ['id' => $id, 'host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
+            'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    }
+
+    public function removeMailKonto(string $id): void {
+        if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
+        $this->write(['action' => 'mail-konto-entfernen', 'id' => $id]);
+    }
+
+    /** Welche Adresse verschickt was: $system und je Modul-ID eine Kennung ('' = die erste E-Mail-Verbindung). */
+    public function saveMailWahl(string $system, array $module): void {
+        $ok = fn(mixed $k) => is_string($k) && preg_match('/^[0-9a-f]{8}$/D', $k);
+        $m = [];
+        foreach ($module as $mid => $k) if (is_string($mid) && preg_match('/^[a-z][a-z0-9_-]{0,30}$/D', $mid) && $ok($k)) $m[$mid] = $k;
+        $this->write(['action' => 'mail-wahl', 'daten' => ['system' => $ok($system) ? $system : '', 'module' => (object)$m]]);
     }
 
     public function saveTarget(array $in): void {
