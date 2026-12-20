@@ -149,6 +149,11 @@ $k2 = Unterschrift::auftrag('ma:' . $ben);
 $a1 = json_decode(file_get_contents(Unterschrift::$austausch . "/auftrag/$k1.json"), true);
 check($a1['name'] === 'Mia Beispiel' && $a1['kennung'] === $k1 && !isset($a1['ziel']) && (fileperms(Unterschrift::$austausch . "/auftrag/$k1.json") & 0777) === 0660, 'Auftrag mit Namen, ohne Ziel, 0660');
 check(Unterschrift::wartet('lehr:' . $mia) && Unterschrift::wartet('ma:' . $ben) && !Unterschrift::wartet('ma:999'), 'Unterschrift wartet');
+// Kennung nur aus Ziffern: PHP führt sie als Zahlenschlüssel, der Auftrag darf trotzdem nicht verloren gehen
+$vorZ = Speicher::einstellung('sig_auftraege', '');
+Speicher::einstellen('sig_auftraege', json_encode(['1234567890123456' => ['ziel' => 'ma:' . $ben, 'zeit' => time()]]));
+check(Unterschrift::wartet('ma:' . $ben), 'Kennung nur aus Ziffern wird erkannt');
+Speicher::einstellen('sig_auftraege', $vorZ);
 foreach (['lehr:0', 'ma:999', 'x:1', 'lehr:1/../2'] as $falsch) {
     $f = false;
     try { Unterschrift::auftrag($falsch); } catch (InvalidArgumentException) { $f = true; }

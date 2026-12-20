@@ -14,6 +14,8 @@ final class Connections {
     public static string $nachrichtenStand = '/var/lib/praxisherz/nachrichten/stand.json';
     /** Stand des KI-Dienstes (core/lib/praxisherz/ki.py): je Anbieter ok, Meldung, seit wann es scheitert – nie Inhalte. */
     public static string $kiStand = '/var/lib/praxisherz/ki/stand.json';
+    /** Stand der KI-Rechner vom KI-Dienst (ki_rechner.py): an/aus, wartende Aufträge, Zeiten, öffentlicher SSH-Schlüssel – keine Inhalte. */
+    public static string $kiRechner = '/var/lib/praxisherz/ki/rechner.json';
 
     public function __construct(private Database $db) {}
 
@@ -21,12 +23,17 @@ final class Connections {
         $s = json_decode((string)@file_get_contents(self::$state . '/status.json'), true);
         $s = is_array($s) ? $s : [];
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
+            // weitere Absenderadressen (ohne Passwort) und die Wahl, welche Adresse was verschickt ('' = die erste E-Mail-Verbindung)
+            'mail_weitere' => array_values(array_filter((array)($s['mail_weitere'] ?? []), fn($k) => is_array($k) && is_string($k['id'] ?? null) && is_string($k['absender'] ?? null))),
+            'mail_wahl' => ['system' => is_string($s['mail_wahl']['system'] ?? null) ? $s['mail_wahl']['system'] : '',
+                'module' => array_filter((array)($s['mail_wahl']['module'] ?? []), 'is_string')],
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
+            'virenschutz' => is_array($s['virenschutz'] ?? null) ? $s['virenschutz'] + ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0] : ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0],
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
             'ki' => is_array($s['ki'] ?? null) ? $s['ki'] : ['anbieter' => [], 'vorrang' => []],
-            'grenzen' => is_array($s['grenzen'] ?? null) ? $s['grenzen'] : ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => ''],
+            'grenzen' => (is_array($s['grenzen'] ?? null) ? $s['grenzen'] : []) + ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => '', 'guthaben_sms' => 0, 'guthaben_briefe' => 0],
             't2med_geraet' => is_array($s['t2med_geraet'] ?? null) ? $s['t2med_geraet'] : null,
             't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
@@ -64,6 +71,9 @@ final class Connections {
         $d = ['id' => (string)($in['id'] ?? ''), 'name' => trim((string)($in['name'] ?? '')), 'art' => (string)($in['art'] ?? ''), 'url' => trim((string)($in['url'] ?? '')),
             'modell' => trim((string)($in['modell'] ?? '')), 'modell_ton' => trim((string)($in['modell_ton'] ?? '')), 'schluessel' => trim((string)($in['schluessel'] ?? '')),
             'schluessel_entfernen' => ($in['schluessel_entfernen'] ?? false) === true, 'datenschutz' => ($in['datenschutz'] ?? false) === true];
+        if (($in['denken'] ?? false) === true) $d['denken'] = true;
+        // Eigener Server nur zu den Praxiszeiten (Wunsch des Nutzers 17.12.2026); geprüft wird in ki.py.
+        if (($in['zeiten'] ?? '') === 'praxis') $d += ['zeiten' => 'praxis', 'vorlauf' => trim((string)($in['vorlauf'] ?? '')), 'wol' => trim((string)($in['wol'] ?? ''))];
         $plaetze = trim((string)($in['plaetze'] ?? ''));
         if ($plaetze !== '') {
             if (!preg_match('/^[1-8]$/D', $plaetze)) throw new Problem('Gleichzeitige Anfragen: eine Zahl von 1 bis 8.', 422);
@@ -74,6 +84,28 @@ final class Connections {
         $d = KiSeite::vorgaben($d);
         if ($d['modell'] === '') throw new Problem('Modell für Texte fehlt.', 422);
         $this->write(['action' => 'ki', 'daten' => $d, 'wer' => ['login' => (string)($wer['login'] ?? ''), 'name' => (string)($wer['name'] ?? '')]]);
+    }
+
+    private static function rechnerHost(string $host): string {
+        if (!preg_match('/^[a-z0-9][a-z0-9.\-:\[\]]{0,252}$/D', $host)) throw new Problem('Unbekannter KI-Rechner.', 422);
+        return $host;
+    }
+
+    /** KI-Rechner nach Praxisende automatisch herunterfahren (geprüft in ki.py). */
+    public function kiRechner(string $host, bool $aus): void {
+        $this->write(['action' => 'ki-rechner', 'host' => self::rechnerHost($host), 'aus' => $aus]);
+    }
+
+    /** Von Hand ein- oder ausschalten; der KI-Dienst führt aus (Wake-on-LAN bzw. SSH). */
+    public function kiRechnerBefehl(string $host, string $tun): void {
+        if (!in_array($tun, ['ein', 'aus'], true)) throw new Problem('Unbekannter Befehl.', 422);
+        $this->write(['action' => 'ki-rechner-befehl', 'host' => self::rechnerHost($host), 'tun' => $tun]);
+    }
+
+    /** ['schluessel' => öffentlicher Schlüssel, 'nutzer' => …, 'rechner' => [Adresse => Stand]] oder leer. */
+    public function kiRechnerStand(): array {
+        $d = json_decode((string)@file_get_contents(self::$kiRechner), true);
+        return is_array($d) ? $d : [];
     }
 
     public function removeKi(string $id): void {
@@ -152,7 +184,27 @@ final class Connections {
         if ($w < 50 || $w > 99) throw new Problem('Warnung: eine Zahl von 50 bis 99 (Prozent).', 422);
         $mail = trim((string)($in['mail'] ?? ''));
         if ($mail !== '' && !filter_var($mail, FILTER_VALIDATE_EMAIL)) throw new Problem('E-Mail-Adresse für die Warnung ist ungültig.', 422);
-        $this->write(['action' => 'grenzen', 'daten' => ['sms' => $d['sms'], 'briefe' => $d['briefe'], 'ki' => $d['ki'], 'warnung' => (string)$w, 'mail' => $mail]]);
+        $gut = [];
+        foreach (['guthaben_sms', 'guthaben_briefe'] as $k) {
+            $v = trim((string)($in[$k] ?? ''));
+            if ($v !== '' && (!preg_match('/^\d{1,5}$/D', $v) || (int)$v > 10000)) throw new Problem('Guthaben: bitte einen Betrag in ganzen Euro von 0 bis 10000 eintragen (0 = nie warnen).', 422);
+            $gut[$k] = $v;
+        }
+        $this->write(['action' => 'grenzen', 'daten' => ['sms' => $d['sms'], 'briefe' => $d['briefe'], 'ki' => $d['ki'], 'warnung' => (string)$w, 'mail' => $mail] + $gut]);
+    }
+
+    /** Guthaben unter der eingestellten Schwelle (Wunsch des Nutzers 19.12.2026): Verbindung → [name, wert, schwelle, zeit]; geprüft einmal am Tag vom root-Dienst.
+     *  @return array<string,array{name:string,wert:float,schwelle:int,zeit:int}> */
+    public function guthabenNiedrig(?array $st = null): array {
+        $st ??= $this->status();
+        $out = [];
+        foreach (['sms' => ['guthaben_sms', 'seven.io'], 'letterxpress' => ['guthaben_briefe', 'Letterxpress']] as $key => [$feld, $name]) {
+            $schwelle = (int)($st['grenzen'][$feld] ?? 0);
+            $g = $st['guthaben'][$key] ?? null;
+            if ($schwelle <= 0 || empty($st[$key]) || !is_array($g) || !isset($g['wert']) || !is_numeric($g['wert']) || (float)$g['wert'] >= $schwelle) continue;
+            $out[$key] = ['name' => $name, 'wert' => (float)$g['wert'], 'schwelle' => $schwelle, 'zeit' => (int)($g['zeit'] ?? 0)];
+        }
+        return $out;
     }
 
     /** Verbrauch in diesem Monat: ['sms' => n, 'ki' => n] aus den Ständen der Dienste (nur Zahlen; Briefe zählt die Kasse). */
@@ -171,6 +223,11 @@ final class Connections {
     public function saveUebersetzungLokal(array $sprachen): void {
         $sprachen = array_values(array_unique(array_filter(array_map('strval', $sprachen), static fn($s) => preg_match('/^[a-z]{2}$/D', $s) === 1)));
         $this->write(['action' => 'uebersetzung_lokal', 'daten' => ['sprachen' => $sprachen]]);
+    }
+
+    /** Virenschutz (ClamAV) einrichten oder entfernen; der root-Dienst lädt Programm und Signaturen (einige Minuten). */
+    public function virenschutz(bool $entfernen): void {
+        $this->write(['action' => 'virenschutz', 'daten' => ['entfernen' => $entfernen]]);
     }
 
     public function removeUebersetzungLokal(): void {
@@ -296,6 +353,29 @@ final class Connections {
         if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
         $this->write(['action' => 'mail', 'daten' => ['host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
             'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    }
+
+    /** Weitere Absenderadresse (nur SMTP) anlegen oder ändern; $in['id'] leer = neu. */
+    public function saveMailKonto(array $in): void {
+        $port = (string)($in['port'] ?? '');
+        if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
+        $id = (string)($in['id'] ?? '');
+        if ($id !== '' && !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
+        $this->write(['action' => 'mail-konto', 'daten' => ['id' => $id, 'host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
+            'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    }
+
+    public function removeMailKonto(string $id): void {
+        if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
+        $this->write(['action' => 'mail-konto-entfernen', 'id' => $id]);
+    }
+
+    /** Welche Adresse verschickt was: $system und je Modul-ID eine Kennung ('' = die erste E-Mail-Verbindung). */
+    public function saveMailWahl(string $system, array $module): void {
+        $ok = fn(mixed $k) => is_string($k) && preg_match('/^[0-9a-f]{8}$/D', $k);
+        $m = [];
+        foreach ($module as $mid => $k) if (is_string($mid) && preg_match('/^[a-z][a-z0-9_-]{0,30}$/D', $mid) && $ok($k)) $m[$mid] = $k;
+        $this->write(['action' => 'mail-wahl', 'daten' => ['system' => $ok($system) ? $system : '', 'module' => (object)$m]]);
     }
 
     public function saveTarget(array $in): void {

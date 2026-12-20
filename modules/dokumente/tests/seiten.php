@@ -9,7 +9,8 @@ $dir = sys_get_temp_dir() . '/dokumente-seiten-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'austausch'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
+@mkdir("$dir/nachrichten", 0700);
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'mail' => true, 'sms' => true], 'ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
     ['id' => 'a1b2c3d4', 'name' => 'KI-Server im Keller', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
     ['id' => '0b0b0b0b', 'name' => 'IONOS', 'art' => 'ionos', 'extern' => true, 'modell' => 'meta-llama/Llama-3.3-70B-Instruct', 'modell_ton' => '', 'bereit' => true]]]]));
 const CSRF = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -76,6 +77,13 @@ check(code($s) === 200 && str_contains($s, '"ok":true'), 'hochgeladen: ' . $s);
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopf, $klinik)) === 409, 'dieselbe Datei nicht doppelt');
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(str_contains($s, 'Wird aufbereitet') && str_contains($s, 'Neu eingegangen'), 'neues Dokument wird aufbereitet');
+// Chips der Liste: Fax, Scan, KIM und E-Mail je einzeln (vorher zeigte „Scan“ auch KIM, E-Mail und Hochgeladenes)
+check(str_contains($s, 'data-dk-chip="scan">Scan</button>') && str_contains($s, 'data-dk-chip="kim">KIM</button><button type="button" class="vg-chip" data-dk-chip="email">E-Mail</button>') && str_contains($s, 'data-quelle="upload"'), 'Chips je Eingang');
+$js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/dokumente.js');
+check(str_contains($js, "wahl.scan && q === 'scan'") && str_contains($js, "(wahl.kim && q === 'kim') || (wahl.email && q === 'email')"), 'Chip „Scan“ zeigt nur Gescanntes');
+// Suche filtert beim Tippen im Browser (Patient, Absender, Titel); Enter sucht auf dem Server auch im Text
+check(str_contains($s, 'data-dk-q=""') && preg_match('/class="vg-zeile dk-zeile[^"]*"[^>]* data-suche="[^"]*wird aufbereitet/u', $s) === 1 && str_contains($s, 'data-dk-enter hidden'), 'Suchfeld und Suchtext je Zeile');
+check(str_contains($js, "suchfeld.addEventListener('input', filtern)") && str_contains($js, 'text.every('), 'Liste filtert beim Tippen');
 dienst($dir, 'verarbeiten');
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($s, '/dokumente/seite/1/1.png') && str_contains($s, '/dokumente/seite/1/2.png') && str_contains($s, '2 Seiten') && str_contains($s, 'Ohne Patient') && str_contains($s, 'Hochgeladen von Entlassbrief Klinik.pdf'), 'Dokument mit Seitenbildern');
@@ -119,7 +127,7 @@ check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen'
 check(!str_contains($s, 'data-dk-aktionen') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, keine Aktionsleiste der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
-    && substr_count($sa, '<details class="dk-akt">') >= 3 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+    && substr_count($sa, '<details class="dk-akt') >= 3 && str_contains($sa, '<details class="dk-akt rechts"><summary class="ib" title="Aufgabe anlegen"') && str_contains($sa, 'class="dk-akttrenn"') && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
 check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
 check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
@@ -162,6 +170,7 @@ check(str_contains(aufruf($dir, '/dokumente/?bereich=erledigt&q=kolonkarzinom', 
 
 // --- Einstellungen (Admin): Bereiche, KI nur mit Bestätigung, T2med ---
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
+check(str_contains($s, 'class="dk-post-schutz"') && str_contains($s, 'Virenprüfung:') && str_contains($s, 'Spamfilter der E-Mail-Anliegen:') && str_contains($s, 'lernt noch'), 'Einstellungen zeigen den Stand von Virenprüfung und Spamfilter');
 check(str_contains($s, 'id="benennung"') && str_contains($s, 'FA Neurologie: Kontrolle Epilepsie - Levetiracetam erhöht auf 1000mg 1-0-1') && str_contains($s, 'name="kz[pflegedienst]"') && str_contains($s, 'name="prompt"') && str_contains($s, 'pflegedienst'), 'Benennung und Anweisung in den Einstellungen');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{betreff}'])), 'fehler='), 'Benennung nur Admin');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{kuerzel} {kurz}: {betreff}', 'kz' => ['facharzt' => 'FA', 'krankenhaus' => 'KH', 'pflegeheim' => 'APH', 'pflegedienst' => 'PD', 'werbung' => '', 'sonstiges' => ''], 'abk' => 'Beispielstadt = BSP'])), 'einstellungen?ok=gespeichert#benennung'), 'Benennung speichern');
@@ -189,7 +198,7 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-pruefen', 'post'
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'fehler='), 'Entfernen nur Admin');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'ok=post-weg'), 'Postfach entfernen');
 check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Noch kein Postfach eingerichtet'), 'Postfach ist weg');
-check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
+check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'href="/verwaltung/drucker#ablage"') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
 check(str_contains($s, 'KI-Server im Keller') && str_contains($s, '/verwaltung/verbindungen?v=ki') && !str_contains($s, 'name="schluessel"') && !str_contains($s, 'name="url"'), 'Anbieter der Basis zur Wahl, keine Zugangsdaten im Modul');
 $o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b']));
 check(str_contains($o, 'fehler=') && str_contains(aufruf($dir, $o, 'admin'), 'zustimmen'), 'externer Dienst nur mit Zustimmung');
@@ -225,12 +234,37 @@ check(str_contains($s, 'Befundanforderung') && str_contains($s, 'name="empf[0][n
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/seite/1/1.png?v=1', 'anna'), "\x89PNG") && code(aufruf($dir, '/dokumente/ausgang/seite/1/9.png', 'anna')) === 404 && code(aufruf($dir, '/dokumente/ausgang/seite/7/1.png', 'anna')) === 404, 'Seitenbild des Faxes');
 check(str_starts_with(aufruf($dir, '/dokumente/ausgang/datei/1', 'anna'), '%PDF-') && code(aufruf($dir, '/dokumente/ausgang/bericht/1', 'anna')) === 404, 'Fax als PDF, noch kein Bericht');
 // Telefonbuch
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1'])), 'bereich=buch&k=1&ok=kontakt'), 'Telefonbuch: Eintrag angelegt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor'])), 'bereich=buch&k=1&ok=kontakt'), 'Telefonbuch: Eintrag angelegt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Ohne Nummer', 'nummer' => ''])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'x', 'nummer' => '030 1234567'])), 'fehler='), 'Telefonbuch: Prüfung und Recht');
 $s = aufruf($dir, '/dokumente/ausgang?bereich=buch', 'anna');
+check(str_contains($s, 'name="symbol" value="labor" checked') && str_contains($s, '<span class="dk-ksym" title="Labor">'), 'Telefonbuch: Symbol gewählt und angezeigt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => '<x>'])), 'ok=kontakt') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&k=1', 'anna'), 'name="symbol" value="" checked'), 'Telefonbuch: fremdes Symbol verworfen');
+aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '1', 'name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'favorit' => '1', 'symbol' => 'labor']);
 check(str_contains($s, 'Labor Beispiel') && str_contains($s, '0309876543') && str_contains($s, 'value="kontakt-loeschen"') && str_contains(aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1', 'anna'), 'Neuer Eintrag'), 'Telefonbuch: Seite');
+// „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie die Faxnummer wählen, nur eine im Telefonbuch hinterlegte Telefonnummer.
+$mitTelefon = ['PRAXISHERZ_MENUE' => rawurlencode(json_encode(['apps' => ['/telefon/' => 'Telefon'], 'ids' => ['/telefon/' => 'telefon']]))];
+$dbAnruf = new PDO('sqlite:' . "$dir/daten/dokumente.db");
+$vorher = $dbAnruf->query('SELECT quelle, herkunft, absender FROM dokumente WHERE id = 1')->fetch(PDO::FETCH_ASSOC);
+$dbAnruf->prepare("UPDATE dokumente SET quelle = 'fax', herkunft = ?, absender = ? WHERE id = 1")->execute(['+49301112223', 'Praxis Dr. Muster']);
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(!str_contains($s, 'waehlen=') && str_contains($s, 'Telefonnummer hinterlegen') && str_contains($s, 'bereich=buch&amp;neu=1&amp;nummer=%2B49301112223&amp;name=Praxis+Dr.+Muster'), 'Fax ohne Eintrag: Faxnummer wird gewählt oder der Weg ins Telefonbuch fehlt');
+$s = aufruf($dir, '/dokumente/ausgang?bereich=buch&neu=1&nummer=%2B49301112223&name=Praxis+Dr.+Muster', 'anna');
+check(str_contains($s, 'value="Praxis Dr. Muster"') && str_contains($s, 'value="0301112223"') && str_contains($s, 'name="telefon"'), 'Telefonbuch: neuer Eintrag nicht vorbelegt');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112223'])), 'fehler='), 'Telefonnummer gleich Faxnummer angenommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => 'abc'])), 'fehler='), 'ungültige Telefonnummer angenommen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => '0', 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223'])), 'ok=kontakt'), 'Eintrag ohne Telefonnummer');
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(!str_contains($s, 'waehlen=') && preg_match('#aria-label="Telefonnummer hinterlegen" href="[^"]*bereich=buch&amp;k=\d+"#', $s) === 1, 'Fax mit Eintrag ohne Telefonnummer: kein Weg zum Eintrag');
+$kidAnruf = (int)$dbAnruf->query("SELECT id FROM fax_kontakte WHERE nummer = '49301112223'")->fetchColumn();
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => (string)$kidAnruf, 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112220'])), 'ok=kontakt'), 'Telefonnummer speichern');
+$s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
+check(str_contains($s, 'href="/telefon/?waehlen=0301112220"') && !str_contains($s, 'waehlen=%2B49301112223') && !str_contains($s, 'Telefonnummer hinterlegen'), 'Absender anrufen wählt nicht die hinterlegte Telefonnummer');
+check(!str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'waehlen='), 'Absender anrufen ohne Modul Telefon');
+$dbAnruf->prepare('UPDATE dokumente SET quelle = ?, herkunft = ?, absender = ? WHERE id = 1')->execute([$vorher['quelle'], $vorher['herkunft'], $vorher['absender']]);
+$dbAnruf->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$kidAnruf]);
+$dbAnruf = null;
 $s = aufruf($dir, '/dokumente/ausgang?id=1', 'anna');
-check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf, Telefonbuch als Vorschlag');
+check(str_contains($s, 'data-fx-wahl data-name="Labor Beispiel" data-nummer="0309876543"') && preg_match('/data-fx-wahl data-name="Labor Beispiel"[^>]*><span class="dk-ksym"/', $s) && str_contains($s, '<option value="Labor Beispiel"'), 'Favorit als Knopf mit Symbol, Telefonbuch als Vorschlag');
 // Senden
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-senden', 'id' => '1', 'empf' => [['name' => 'Teuer', 'nummer' => '0900 123456']]])), 'fehler='), 'gesperrte Nummer');
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'fax-senden', 'id' => '1', 'empf' => [['name' => 'Labor Beispiel', 'nummer' => '']]])), 'fehler='), 'Senden nur mit Recht');
@@ -258,9 +292,33 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf-zurueck', 
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => '1', 'zurueck' => '/dokumente/ausgang?id=1'])), '/dokumente/ausgang?ok=fax-weg') && !glob("$dir/daten/ausgang/*.pdf"), 'Entwurf gelöscht');
 // Aus dem Posteingang faxen
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($s, 'Als Fax</button>'), 'Knopf „Als Fax senden“ am Dokument');
+check(str_contains($s, 'aria-label="Als Fax">'), 'Knopf „Als Fax senden“ am Dokument');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => '1']));
 check(str_contains($o, '/dokumente/ausgang?id=2&ok=fax-entwurf') && str_contains(aufruf($dir, $o, 'anna'), 'Aus dem Posteingang'), 'Dokument aus dem Posteingang als Fax-Entwurf');
+// E-Mail an Patienten (Entwurf A): Umschalter, Patient, Senden
+check(str_contains($s, 'aria-label="An Patienten"') && str_contains($s, 'name="weg" value="mail"'), 'Knopf „An Patienten“ am Dokument');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'class="dk-weg"') && str_contains($s, '<span class="dk-weg-an" aria-current="true">') && str_contains($s, 'Per E-Mail</button>') && !preg_match('/<button[^>]*disabled[^>]*>[^<]*<svg[^>]*>.*?Per Fax/s', $s)
+    && str_contains($s, 'name="empf[0][name]"'), 'Umschalter über dem Fax-Formular, gewählter Weg markiert, nicht ausgegraut');
+check(str_ends_with(ort(aktion($dir, 'anna', ['aktion' => 'pp-weg', 'id' => '2', 'weg' => 'mail'])), '/dokumente/ausgang?id=2'), 'auf E-Mail umgeschaltet');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'value="pp-patient"') && str_contains($s, 'data-dk-psuche') && str_contains($s, 'value="pp-senden"') && str_contains($s, 'name="passwort" value="sms" checked') && str_contains($s, 'name="form" value="zip" checked')
+    && !str_contains($s, 'name="empf[0][name]"') && str_contains($s, 'Bitte oben zuerst den Patienten eintragen') && preg_match('/<div class="dk-pk">.*?Kein Patient.*?data-dk-pkform/s', $s) && !str_contains($s, 'Kasse'), 'E-Mail-Formular ohne Patient, Patient oben in der Leiste');
+check(preg_match('/style="|onclick=|<style/i', $s) === 0, 'E-Mail-Formular ohne Inline-Stile');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'dann' => 'einwilligung', 'email' => 'vorher@example.org'])), 'fehler='), 'Einwilligung ohne Patient: Fehler');
+check(str_contains(aufruf($dir, '/dokumente/ausgang?id=2', 'anna'), 'value="vorher@example.org"'), 'eingetippte E-Mail bleibt stehen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-patient', 'id' => '2', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '12345', 'quelle' => 'telefonbuch'])), 'ausgang?id=2'), 'Patient gewählt');
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'Max Mustermann') && str_contains($s, 'Patient ändern'), 'Patientenkarte');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max@example.org'])), 'fehler='), 'Senden nur mit Recht');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip'])), 'nicht+schriftlich'),
+    'ohne schriftliche Einwilligung (kein Patientenverzeichnis) nur mit Haken „mündlich zugestimmt“');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'pp-senden', 'id' => '2', 'email' => 'max.mustermann@example.org', 'handy' => '0170 1234567', 'passwort' => 'sms', 'form' => 'zip', 'muendlich' => '1']));
+check(str_contains($o, 'ok=pp-gesendet') && count(glob("$dir/nachrichten/*.json")) === 1 && count(glob("$dir/nachrichten/*.anhang")) === 1, 'E-Mail mit Anhang im Nachrichten-Ausgang: ' . $o);
+$s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
+check(str_contains($s, 'E-Mail wird verschickt') && str_contains($s, 'max.mustermann@example.org') && str_contains($s, 'ZIP mit Passwort, Passwort per SMS'), 'unterwegs');
+$s = aufruf($dir, '/dokumente/ausgang', 'anna');
+check(str_contains($s, 'E-Mail</span>'), 'Marke „E-Mail“ in der Liste');
 // Einstellungen
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="fax"') && str_contains($s, 'name="drucker[0][name]" value="vFax"') && str_contains($s, 'Telefonanlage verbunden') && str_contains($s, 'name="fax_ausland"'), 'Einstellungen: Fax');
@@ -294,7 +352,7 @@ check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'teilen', 'id' => $sid
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'teilen', 'id' => $sid, 'seite' => '2'])), 'ok=geteilt'), 'geteilt');
 dienst($dir, 'verarbeiten');
 $s = aufruf($dir, '/dokumente/?id=' . $sid, 'anna');
-check(str_contains($s, 'Anhängen</summary>') && preg_match('/name="anderes" required><option value="">Bitte wählen<\/option>(?:<option value="\d+">[^<]*<\/option>)*<option value="(\d+)">[^<]*1 S\.\)/', $s, $am) === 1, 'Auswahl zum Anhängen');
+check(str_contains($s, 'title="Anderes Dokument anhängen"') && preg_match('/name="anderes" required><option value="">Bitte wählen<\/option>(?:<option value="\d+">[^<]*<\/option>)*<option value="(\d+)">[^<]*1 S\.\)/', $s, $am) === 1, 'Auswahl zum Anhängen');
 check(str_contains(aufruf($dir, '/dokumente/?quelle=upload&tage=7', 'anna'), '<option value="upload" selected>'), 'Filter bleibt gewählt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'weg', 'ids' => [$sid]])), 'fehler=') && str_contains(ort(aktion($dir, 'erika', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [$sid]])), 'fehler='), 'Stapel: Aktion und Recht geprüft');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'papierkorb', 'ids' => [$sid, 'x']])), 'ok=stapel') && str_contains(aufruf($dir, '/dokumente/?bereich=papierkorb&id=' . $sid, 'anna'), 'Wiederherstellen'), 'Stapel in den Papierkorb');
@@ -369,7 +427,46 @@ $s = aufruf($dir, '/dokumente/?id=' . $fid, 'anna');
 check(str_contains($s, 'Foto') && str_contains($s, 'Fotografiert (2 Seiten)'), 'fotografiertes Dokument im Posteingang');
 aufruf($dir, '/dokumente/foto/seite', 'anna', null, $fk, $png);
 check(str_contains(aufruf($dir, '/dokumente/foto/weg', 'anna', null, $fk, ''), '"seiten":0') && str_contains(aufruf($dir, '/dokumente/foto', 'anna'), 'Noch keine Seite aufgenommen.'), 'Seiten verworfen');
+// Fax-Entwurf mit Empfänger (Vertretungsanfrage aus der Basis: Nummer und Name im Kopf)
+$s = aufruf($dir, '/dokumente/ausgang/hochladen', 'anna', null, $kopfFax + ['HTTP_X_DOKUMENTE_NUMMER' => rawurlencode('030 1234571'), 'HTTP_X_DOKUMENTE_NAME' => rawurlencode('Hausarztpraxis Erika Muster')], $klinik);
+$vid = (int)(json_decode(strstr($s, "\n#CODE", true), true)['id'] ?? 0);
+$s = aufruf($dir, '/dokumente/ausgang?id=' . $vid, 'anna');
+check($vid > 0 && str_contains($s, 'value="Hausarztpraxis Erika Muster"') && str_contains($s, '0301234571'), 'Fax-Entwurf mit Empfänger aus dem Kopf');
 // Haken des Moduls
+// --- E-Mail-Archiv: Seite, Ordner, Ziehen und Ablegen, Rechte ---
+$anlegen = 'require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
+    . ' echo PraxisherzDokumente\Mailarchiv::aufnehmen(["kennung" => "20261220_080500_mail-0a1b2c3d4e5f", "von" => "rechnung@labor.example.org", "name" => "Labor Beispiel GmbH", "betreff" => "Rechnung 2026-1187", "text" => "Anbei unsere Rechnung.", "an" => [], "anhaenge" => []], time());';
+$mailId = (int)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_DOKUMENTE_TELEFON=' . escapeshellarg("$dir/austausch") . ' ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($anlegen));
+check($mailId > 0, 'E-Mail im Archiv angelegt');
+$s = aufruf($dir, '/dokumente/emails', 'anna');
+check(code($s) === 200 && str_contains($s, 'data-dk-ordner') && str_contains($s, 'Labor Beispiel GmbH') && str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'data-dk-mail="' . $mailId . '"')
+    && str_contains($s, '>E-Mails<span class="zaehler') && str_contains($s, 'value="mail-verschieben"') && !preg_match('/style="|onclick=|<style/i', $s), 'Seite E-Mails');
+check(code(aufruf($dir, '/dokumente/emails', 'erika')) === 403, 'E-Mails nur für die Anmeldung');
+check(!str_contains(aufruf($dir, '/dokumente/', 'anna'), 'Rechnung 2026-1187'), 'E-Mail steht nicht im Posteingang');
+check(code(aufruf($dir, '/dokumente/seite/' . $mailId . '/1.png', 'anna')) === 200, 'Seitenbild der E-Mail');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-ordner-neu', 'name' => 'Kollegen', 'eltern' => '0', 'zurueck' => '/dokumente/emails']);
+check(preg_match('#^/dokumente/emails\?o=(\d+)&ok=mail-ordner$#', ort($s), $om) === 1, 'Ordner anlegen: ' . ort($s));
+$kopfJson = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'CONTENT_TYPE' => 'application/json'];
+$s = aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, (string)json_encode(['ids' => [$mailId], 'ziel' => $om[1]]));
+check(code($s) === 200 && str_contains($s, '"ok":true') && str_contains($s, '"ordner":"Kollegen"') && preg_match('/"vorher":\{"' . $mailId . '":"\d+"\}/', $s), 'Ziehen und Ablegen mit Ort für Rückgängig: ' . substr($s, 0, 200));
+check(code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'], '{}')) === 403 && code(aufruf($dir, '/dokumente/emails/verschieben', 'erika', null, $kopfJson, '{}')) === 403
+    && code(aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, $kopfJson, '{"ids":[1],"ziel":"../x"}')) === 422, 'Verschieben: Marke, Recht, Ziel geprüft');
+check(is_file("$dir/austausch/zurueck/20261220_080500_mail-0a1b2c3d4e5f.json"), 'Telefon erfährt vom Einsortieren');
+$s = aufruf($dir, '/dokumente/emails?o=' . $om[1], 'anna');
+check(str_contains($s, 'Rechnung 2026-1187') && str_contains($s, 'value="mail-ordner-weg"') && str_contains($s, 'data-loeschen="Ordner löschen?"'), 'E-Mail im eigenen Ordner, Ordner änderbar');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-regel-neu', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
+check(str_contains(ort($s), 'ok=mail-regel'), 'Regel aus der E-Mail: ' . ort($s));
+check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Absender enthält „rechnung@labor.example.org“'), 'Regel steht in den Einstellungen');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'mail-regel', 'absender' => 'x@example.org', 'betreff' => '', 'ordner' => $om[1]])), 'Recht'), 'Regeln in den Einstellungen nur für Admins');
+// Aktionen des Dokuments führen zurück zu den E-Mails
+$s = aktion($dir, 'anna', ['aktion' => 'erledigen', 'id' => (string)$mailId, 'zurueck' => '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId]);
+check(ort($s) === '/dokumente/emails?o=' . $om[1] . '&ok=erledigt', 'Erledigen bleibt bei den E-Mails: ' . ort($s));
+check(str_contains(aufruf($dir, '/dokumente/emails?o=erledigt', 'anna'), 'Rechnung 2026-1187'), 'unter „Erledigt“');
+check(code(aufruf($dir, '/dokumente/emails/anhang/' . $mailId . '/1.pdf', 'anna')) === 404, 'kein Anhang = 404');
+$s = aktion($dir, 'anna', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30']);
+check(str_contains(ort($s), 'Recht'), 'Einstellungen der E-Mails nur für Admins: ' . ort($s));
+$s = aktion($dir, 'admin', ['aktion' => 'mail-einst', 'ziel' => '', 'ordner' => 'Rechnungen', 'sortieren' => 'auto', 'werbung_tage' => '30', 'zurueck' => '/dokumente/einstellungen']);
+check(ort($s) === '/dokumente/einstellungen?ok=mail-einst#emails' && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'id="emails"'), 'Einstellungen gespeichert: ' . ort($s));
 foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);
 $u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);

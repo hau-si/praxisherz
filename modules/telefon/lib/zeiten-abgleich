@@ -163,6 +163,10 @@ def sprachausgabe_bereit(config) -> bool:
     return config.tts.engine != 'piper' or anlage.piper_bereit()
 
 
+# „Alle neu erzeugen“ (lib/ansagen-auftrag, nach Rückfrage): auch Urlaub, Vertretung und Feiertage neu sprechen, nichts wiederverwenden
+ALLE = os.environ.get('PRAXISHERZ_ALLE_NEU') == '1'
+
+
 def abgleich(heute: date | None = None) -> str:
     """Abgleich mit Bremse: Die Verbindungsdatei wird oft neu geschrieben (jedes Mal ein Lauf). Ein Fehlschlag darf sich deshalb
     nicht bei jedem Lauf wiederholen – Kienzlefon legt für jede gescheiterte Ansagenerzeugung einen Vorgang „Technischer Fehler“ an."""
@@ -170,9 +174,15 @@ def abgleich(heute: date | None = None) -> str:
         return 'Sprachmenü aus – nichts zu tun.'
     p = paket()
     stand = str(p.get('stand', '')) if p else ''
+    # Stimme gehört zum Stand: nach einem Wechsel der Stimme läuft der Abgleich neu und spricht die Ansagen neu
+    try:
+        import kzf_einfach
+        stand += '|' + hashlib.sha256(kzf_einfach.stimme_kennung(anlage._kienzlefon()[2](anlage.KZF_CONFIG)).encode()).hexdigest()[:16]
+    except Exception:  # noqa: BLE001 - ohne lesbare Konfiguration wie bisher
+        pass
     heute = heute or date.today()
     alt = _lesen(STAND)
-    if alt.get('stand') == stand and alt.get('tag') == heute.isoformat():
+    if not ALLE and alt.get('stand') == stand and alt.get('tag') == heute.isoformat():
         return 'unverändert'
     fehler = alt.get('fehler') if isinstance(alt.get('fehler'), dict) else {}
     jetzt = int(datetime.now().timestamp())
@@ -222,6 +232,10 @@ def _abgleich(p: dict | None, stand: str, heute: date) -> str:
         elif meta.get('active') is True and isinstance(meta.get('priority'), int):
             belegt.add(meta['priority'])
     soll = gewuenscht(p, heute, belegt) if p else {}
+    # Stimme merken: nach einem Wechsel der Stimme werden auch diese Ansagen neu erzeugt (gleich wie die übrigen)
+    import kzf_einfach
+    stimme = hashlib.sha256(kzf_einfach.stimme_kennung(config).encode()).hexdigest()[:16]
+    soll = {pid: {**meta, 'stimme': stimme} for pid, meta in soll.items()}
     if (soll or eigene) and not sprachausgabe_bereit(config):
         # Nichts versuchen und keinen Stand merken: Sobald Piper eingerichtet ist, holt der nächste Lauf die Ansagen nach.
         return ', '.join(meldungen + ['Ansagen aus den Öffnungszeiten warten: Piper ist nicht eingerichtet und kein Google-Schlüssel gespeichert (Telefon → Einstellungen)'])
@@ -230,10 +244,10 @@ def _abgleich(p: dict | None, stand: str, heute: date) -> str:
     for pid, meta in soll.items():
         alt = eigene.get(pid)
         ziel = root / pid
-        if alt and {k: alt.get(k) for k in meta} == meta and alt.get('active') is True:
+        if not ALLE and alt and {k: alt.get(k) for k in meta} == meta and alt.get('active') is True:
             continue
         geaendert = True
-        if alt and alt.get('announcement') == meta['announcement'] and (ziel / 'tts.wav').is_file():
+        if not ALLE and alt and alt.get('announcement') == meta['announcement'] and alt.get('stimme') == meta['stimme'] and (ziel / 'tts.wav').is_file():
             # Nur Zeitraum/Priorität geändert: Ton bleibt; eingeschaltet wird nach dem Erzeugen der Ansagen.
             _json_schreiben(ziel / 'metadata.json', {**meta, 'active': alt.get('active') is True and alt.get('priority') == meta['priority'],
                                                      'updated_at': datetime.now().isoformat(timespec='seconds')})

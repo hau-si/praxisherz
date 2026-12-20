@@ -80,10 +80,10 @@ final class Start {
      * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient steht in der Datei, kein Abruf aus T2med. Der Kontext „gdt-…“ führt das
      * Ergebnis später an denselben Auftrag zurück (Ablage::lauf).
      */
-    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null): array {
+    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {
         $jetzt ??= time();
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
-        $g = \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
+        $g ??= \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
         $p = $g['patient'];
         $code = bin2hex(random_bytes(32));
         $pdo = Speicher::pdo();
@@ -119,6 +119,7 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         \PraxisherzFhir::kontextPruefen($kontext);
+        if (\PraxisherzGdt::istKontext($kontext)) return \PraxisherzUebergabe::schreiben('signatur', $ziel, $kontext, '', 0, '', $jetzt, Speicher::$data);
         return \PraxisherzUebergabe::schreiben('signatur', $ziel, $kontext, Speicher::tokenHolen($kontext, $jetzt) ?? '', Speicher::tokenBis($kontext), '', $jetzt);
     }
 
@@ -127,6 +128,13 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'signatur', $code, $jetzt);
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
+        $k = sg_modul();
+        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+            $a = self::ausGdt($k, [], $host, $jetzt, \PraxisherzGdt::uebernehmen($k, Speicher::$data, $d, $jetzt));
+            if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
+            return $m[1];
+        }
         $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
         self::$sofort = true;
         try {

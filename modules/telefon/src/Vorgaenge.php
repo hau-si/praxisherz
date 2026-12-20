@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -23,6 +23,82 @@ final class Vorgaenge {
 
     /** Austauschordner mit dem Modul Homepage (Online-Anfragen von der WordPress-Homepage). */
     public static string $austauschHomepage = '/var/spool/praxisherz/austausch/homepage_telefon';
+    /** Austauschordner mit dem Modul Dokumente: E-Mails von Patienten als Anliegen (anfragen/), Wunsch „Anhang in den Posteingang“ (uebernehmen/). */
+    public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
+
+    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | anruf. */
+    public static function herkunft(string $id): string {
+        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : 'anruf');
+    }
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen'];
+
+    /**
+     * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
+     * (spam true = von Hand als Spam markiert, false = „kein Spam“). Spam liegt im eigenen Bereich und nie unter „Neu“.
+     */
+    public static function istSpam(string $id, array $stand): bool {
+        return ($stand['spam'] ?? null) === true || (($stand['spam'] ?? null) !== false && (bool)preg_match('/_mails-[0-9a-f]{12}$/D', $id));
+    }
+
+    public static function spamSetzen(string $id, bool $spam): void {
+        self::gesperrt(static function () use ($id, $spam): void {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
+            if (self::herkunft($id) !== 'email') throw new \InvalidArgumentException('Nur E-Mails lassen sich als Spam einordnen.');
+            self::standSchreiben($id, 'offen', ['spam' => $spam] + self::stand($id, 'offen'));
+        });
+        self::spamMelden($id, $spam);
+    }
+
+    /**
+     * Dem lernenden Spamfilter in Dokumente eine Entscheidung melden (dokumente_telefon/spam-lernen/<kennung>.json {kennung, spam}):
+     * „Als Spam“ und gelöschter Spam = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht. Nur die Kennung, nie Inhalte.
+     */
+    /** true, während ein Anliegen auf Wunsch von Dokumente zurückgenommen wird (dann keine Rückmeldung dorthin). */
+    private static bool $mailStill = false;
+
+    /**
+     * Dem E-Mail-Archiv in Dokumente den Stand eines E-Mail-Anliegens melden (mail-stand/<kennung>-<zufall>.json): antwort (mit Text und Name),
+     * erledigt, offen, papierkorb. Dort steht die Antwort danach im Verlauf der archivierten E-Mail. Spam wird nicht archiviert und nicht gemeldet.
+     */
+    public static function mailMelden(string $id, string $stand, string $name = '', string $text = ''): void {
+        if (self::$mailStill || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $id) || !@is_dir(self::$austauschDokumente)) return;
+        $o = self::$austauschDokumente . '/mail-stand';
+        if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
+        $datei = $id . '-' . bin2hex(random_bytes(4));
+        $inhalt = (string)json_encode(['kennung' => $id, 'stand' => $stand, 'zeit' => time(), 'name' => mb_substr($name, 0, 80)] + ($text !== '' ? ['text' => mb_substr($text, 0, 4000)] : []), JSON_UNESCAPED_UNICODE);
+        if (@file_put_contents("$o/.$datei", $inhalt) === false) return;
+        @chmod("$o/.$datei", 0660);
+        @rename("$o/.$datei", "$o/$datei.json");
+    }
+
+    /**
+     * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Liefert die Zahl.
+     */
+    private static function zurueckgenommen(string $ax): int {
+        $n = 0;
+        foreach (@glob($ax . '/zurueck/*.json') ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
+            @unlink($f);
+            $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
+            if ($id === '' || self::ort($id) !== 'offen') continue;
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'neu' || $s['wv'] !== null || $s['patient'] !== null || is_array($s['mail']) || is_file(self::pfad($id, 'offen', '.kommentare'))) continue;
+            self::$mailStill = true;
+            try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { /* bleibt hier */ } finally { self::$mailStill = false; }
+        }
+        return $n;
+    }
+
+    public static function spamMelden(string $id, bool $spam): void {
+        if (self::herkunft($id) !== 'email' || !@is_dir(self::$austauschDokumente)) return;
+        $o = self::$austauschDokumente . '/spam-lernen';
+        if (!@is_dir($o)) { @mkdir($o, 0770); @chmod($o, 0770); }
+        $tmp = $o . '/.' . $id . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, (string)json_encode(['kennung' => $id, 'spam' => $spam])) === false) return;
+        @chmod($tmp, 0660);
+        @rename($tmp, "$o/$id.json");
+    }
 
     /** Art zur Anzeige; Anfragen von der Homepage tragen „Homepage · “ davor. */
     public static function typText(array $v): string {
@@ -40,14 +116,20 @@ final class Vorgaenge {
      * diese Funktion dort bereit. Liefert die Zahl der übernommenen Anfragen.
      */
     public static function einsammeln(): int {
-        $ax = self::$austauschHomepage;
-        if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne Modul Homepage fehlt der Ordner (und steht dann nicht in open_basedir)
+        $n = 0;
+        foreach ([self::$austauschHomepage, self::$austauschDokumente] as $ax) $n += self::einsammelnAus($ax);
+        if (@is_dir(self::$austauschDokumente) && !is_link(self::$austauschDokumente)) { self::zustellfehler(self::$austauschDokumente); self::zurueckgenommen(self::$austauschDokumente); }
+        return $n;
+    }
+
+    private static function einsammelnAus(string $ax): int {
+        if (!@is_dir($ax) || is_link($ax)) return 0;   // ohne das andere Modul fehlt der Ordner (und steht dann nicht in open_basedir)
         $pub = @file_get_contents(self::oeffentlich());
         if (is_string($pub) && str_contains($pub, 'BEGIN PUBLIC KEY') && @file_get_contents($ax . '/telefon-schluessel.pem') !== $pub) {
             try { self::schreiben($ax . '/telefon-schluessel.pem', $pub, 0660); } catch (\Throwable) { return 0; }
         }
         $n = 0;
-        foreach (glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
+        foreach (@glob($ax . '/anfragen/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f) || filesize($f) > self::MAX_DATEI) { @unlink($f); continue; }
             if (self::ort($id) === null) {
@@ -86,7 +168,7 @@ final class Vorgaenge {
      */
     private static function gesperrt(callable $tun): mixed { return Anlage::gesperrt('vorgaenge', $tun); }
 
-    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
+    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'spaeter' => 'Später', 'spam' => 'Spam', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
     /** Bereiche, die aus dem Bearbeitungsstand offener Anliegen kommen. */
     private const STATUS = ['neu', 'bearbeitung', 'ruecksprache'];
     private const ORTE = ['offen' => '', 'erledigt' => '/erledigt', 'papierkorb' => '/papierkorb'];
@@ -121,7 +203,34 @@ final class Vorgaenge {
         return ['status' => $status, 'rs' => $status === 'ruecksprache' ? $rs : null, 'antwort' => is_array($d['antwort'] ?? null) ? $d['antwort'] : null, 'bearbeiter' => (string)($d['bearbeiter'] ?? ''), 'name' => (string)($d['name'] ?? ''),
             'seit' => (int)($d['seit'] ?? 0), 'dringend' => (bool)($d['dringend'] ?? false), 'anliegen' => is_array($d['anliegen'] ?? null) ? $d['anliegen'] : [], 'mal' => max(1, (int)($d['mal'] ?? 1)),
             'akte' => is_array($d['akte'] ?? null) ? $d['akte'] : null, 'erledigt' => is_array($d['erledigt'] ?? null) ? $d['erledigt'] : null,
-            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null];
+            'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
+            'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
+            // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
+            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null];
+    }
+
+    /** Wiedervorlage im Stand setzen oder (null) entfernen; liefert die vorige. Nur offene Anliegen. */
+    public static function wiedervorlageSetzen(string $id, ?array $wv): ?array {
+        return self::gesperrt(static function () use ($id, $wv): ?array {
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich wieder vorlegen.');
+            $s = self::stand($id, 'offen');
+            $alt = $s['wv'];
+            self::standSchreiben($id, 'offen', ['wv' => $wv] + $s);
+            Wiedervorlage::melden();
+            return $alt;
+        });
+    }
+
+    /** Alle offenen Wiedervorlagen (nur der Stand: tag, fuer …; ohne Patientendaten). @return list<array> */
+    public static function wiedervorlagen(): array {
+        $out = [];
+        foreach (glob(self::ordner() . '/*.stand.json') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            if (!preg_match(self::ID, $id) || !is_file(self::pfad($id, 'offen'))) continue;
+            $wv = self::stand($id, 'offen')['wv'];
+            if ($wv !== null) $out[] = $wv;
+        }
+        return $out;
     }
 
     /**
@@ -255,24 +364,42 @@ final class Vorgaenge {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f)) continue;
             $stand = self::stand($id, $ort);
-            if ($ort === 'offen' && in_array($bereich, self::STATUS, true) && $stand['status'] !== $bereich) continue;
-            $eintrag = ['id' => $id, 'zeit' => '', 'typ' => '', 'daten' => [], 'ort' => $ort, 'stand' => $stand, 'kommentare' => self::kommentare($k, $id, $ort),
-                'geaendert' => (int)filemtime($f)];
-            try {
-                $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
-                $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
-                $out[] = ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
-            } catch (\Throwable) {
-                error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
-                $out[] = ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
-            }
+            // Wiedervorlage: bis zum Tag nur unter „Später“, danach wieder im Reiter ihres Bearbeitungsstands
+            $spaeter = $ort === 'offen' && Wiedervorlage::spaeter($stand);
+            // Spam: nur im eigenen Bereich, sonst nirgends unter den offenen
+            if ($ort === 'offen' && self::istSpam($id, $stand) !== ($bereich === 'spam')) continue;
+            if ($bereich === 'spam') { $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f); continue; }
+            if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || $stand['status'] !== $bereich))) continue;
+            $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f);
         }
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
         $alter = fn($v) => ($t = strtotime((string)$v['zeit'])) !== false ? $t : $v['geaendert'];
         $aufsteigend = $ort === 'offen';
-        usort($out, fn($a, $b) => [$b['stand']['dringend'], $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
-            <=> [$a['stand']['dringend'], $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
+        $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') : '';
+        $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
+        usort($out, fn($a, $b) => [$b['stand']['dringend'], $dran($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$a['stand']['dringend'], $dran($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
+    }
+
+    private static function lesen(\PraxisherzModul $k, string $id, string $ort, array $stand, \OpenSSLAsymmetricKey $geheim, string $f): array {
+        $eintrag = ['id' => $id, 'zeit' => '', 'typ' => '', 'daten' => [], 'ort' => $ort, 'stand' => $stand, 'kommentare' => self::kommentare($k, $id, $ort),
+            'geaendert' => (int)filemtime($f)];
+        try {
+            $r = self::entschluesseln((string)file_get_contents($f, false, null, 0, self::MAX_DATEI), $geheim);
+            $p = self::nameTeilen(self::kiNamen(is_array($r['payload'] ?? null) ? $r['payload'] : [], $eintrag['kommentare']));
+            return ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
+        } catch (\Throwable) {
+            error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
+            return ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
+        }
+    }
+
+    /** Ein Anliegen (wie ein Eintrag von liste()), null wenn es es nicht gibt. */
+    public static function eins(\PraxisherzModul $k, string $id): ?array {
+        $ort = self::ort($id);
+        if ($ort === null) return null;
+        return self::lesen($k, $id, $ort, self::stand($id, $ort), self::geheimerSchluessel($k), self::pfad($id, $ort));
     }
 
     /** Systemfehler ohne Anruf (z. B. ein Dienst, der beim Start abstürzt)? Fehler zu einem Anruf tragen dessen Art in „ursprungstyp“. */
@@ -321,8 +448,12 @@ final class Vorgaenge {
     /** Anzahl je Bereich (ohne Schlüssel, nur aus dem Bearbeitungsstand). */
     public static function anzahl(): array {
         self::einsammeln();
-        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
-        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) $n[self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen')['status']]++;
+        $n = ['neu' => 0, 'bearbeitung' => 0, 'ruecksprache' => 0, 'spaeter' => 0, 'spam' => 0, 'erledigt' => count(glob(self::ordner() . '/erledigt/*.json.enc') ?: []), 'papierkorb' => count(glob(self::ordner() . '/papierkorb/*.json.enc') ?: [])];
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            $st = self::stand($id, 'offen');
+            $n[self::istSpam($id, $st) ? 'spam' : (Wiedervorlage::spaeter($st) ? 'spaeter' : $st['status'])]++;
+        }
         return $n;
     }
 
@@ -349,6 +480,8 @@ final class Vorgaenge {
         if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Anliegen zur Rücksprache' : $m['ruecksprache'] . ' Anliegen zur Rücksprache',
             'text' => 'Bitte ansehen und zur Bearbeitung zurückschicken', 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
         if (!$vorgaenge) return $out;
+        if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
+            'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort auf eine Rücksprache' : $m['antworten'] . ' Antworten auf Rücksprachen',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . '/?bereich=bearbeitung'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
@@ -365,6 +498,12 @@ final class Vorgaenge {
         self::gesperrt(static function () use ($id, $nach): void {
             $von = self::ortOderFehler($id);
             if ($von === $nach) return;
+            // E-Mail-Anliegen: Erledigen zählt für den Spamfilter als erwünscht, Löschen aus dem Bereich Spam als Spam
+            if ($von === 'offen' && self::herkunft($id) === 'email') {
+                $istSpam = self::istSpam($id, self::stand($id, 'offen'));
+                if ($nach === 'erledigt' && !$istSpam) self::spamMelden($id, false);
+                elseif ($nach === 'papierkorb' && $istSpam) self::spamMelden($id, true);
+            }
             if (!is_dir(self::ordner() . self::ORTE[$nach])) mkdir(self::ordner() . self::ORTE[$nach], 0700, true);
             // Stand und Kommentare zuerst, das Anliegen selbst zuletzt: Es bestimmt den Ort (ort()), Beilagen bleiben so nie zurück.
             foreach (['.stand.json', '.kommentare', '.json.enc'] as $e) {
@@ -372,7 +511,14 @@ final class Vorgaenge {
                 rename(self::pfad($id, $von, $e), self::pfad($id, $nach, $e));
                 touch(self::pfad($id, $nach, $e));   // Löschfrist (erledigt, Papierkorb) zählt ab jetzt
             }
+            // Erledigt oder gelöscht: die Wiedervorlage endet
+            $s = self::stand($id, $nach);
+            if ($nach !== 'offen' && $s['wv'] !== null) {
+                self::standSchreiben($id, $nach, ['wv' => null] + $s);
+                Wiedervorlage::melden();
+            }
         });
+        if (self::herkunft($id) === 'email') self::mailMelden($id, $nach);   // E-Mail-Archiv in Dokumente: erledigt, wieder offen oder gelöscht
     }
 
     // ---- Tonaufnahmen (Spool von Kienzlefon, 14 Tage; lib/anlage.py pflege) --------------------------------------------
@@ -540,7 +686,7 @@ final class Vorgaenge {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext'], true) ? ['art' => $art] : [])
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext', 'kisms', 'mail'], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
             self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
         });
@@ -621,5 +767,193 @@ final class Vorgaenge {
             $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
             self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
         });
+    }
+
+    // ---- E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Antwort per E-Mail, Anhänge in den Posteingang von Dokumente --------------
+    public const MAIL_MAX = 6000;
+    public const SIGNATUR_MAX = 600;
+
+    /** Signatur unter jeder E-Mail-Antwort (Einstellungen → Antworttexte); leer = „Mit freundlichen Grüßen“ und der Praxisname. */
+    public static function signatur(string $praxis = ''): string {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
+        $t = is_array($d) && is_string($d['text'] ?? null) ? trim($d['text']) : '';
+        return $t !== '' ? $t : "Mit freundlichen Grüßen\n" . ($praxis !== '' ? $praxis : 'Ihr Praxisteam');
+    }
+
+    public static function signaturEigen(): string {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
+        return is_array($d) && is_string($d['text'] ?? null) ? $d['text'] : '';
+    }
+
+    public static function signaturSpeichern(string $text): void {
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+        if (mb_strlen($text) > self::SIGNATUR_MAX) throw new \InvalidArgumentException('Die Signatur ist länger als ' . self::SIGNATUR_MAX . ' Zeichen.');
+        self::schreiben(Anlage::$data . '/mail-signatur.json', (string)json_encode(['text' => $text], JSON_UNESCAPED_UNICODE), 0600);
+    }
+
+    /**
+     * Absenderadresse für die Antwort (Regel, Wunsch des Nutzers 20.12.2026): die Adresse, an die der Patient geschrieben hat, wenn sie in
+     * der Basis als Absender eingerichtet ist; sonst die für das Telefon eingestellte Adresse. Liefert [Kennung, Adresse]; $wunsch = von
+     * Hand gewählte Kennung (nur wenn es sie gibt).
+     */
+    public static function mailAbsender(\PraxisherzModul $k, array $v, ?string $wunsch = null): array {
+        $konten = method_exists($k, 'mailKonten') ? $k->mailKonten() : [];
+        if ($wunsch !== null) foreach ($konten as $c) if ($c['id'] === $wunsch) return [$c['id'], $c['absender']];
+        $an = array_map('strtolower', array_filter((array)($v['daten']['an'] ?? []), 'is_string'));
+        foreach ($konten as $c) if (in_array(strtolower($c['absender']), $an, true)) return [$c['id'], $c['absender']];
+        foreach ($konten as $c) if ($c['standard']) return [$c['id'], $c['absender']];
+        return ['', (string)($konten[0]['absender'] ?? '')];
+    }
+
+    /** Vorschlag für die Antwort auf eine E-Mail (ohne Gesundheitsangaben; vor dem Senden änderbar). */
+    public static function mailVorlage(array $v): string {
+        $d = (array)($v['daten'] ?? []);
+        $name = trim((string)($d['vorname'] ?? '') . ' ' . (string)($d['nachname'] ?? ''));
+        return 'Guten Tag' . ($name !== '' ? ' ' . $name : '') . ",\n\nvielen Dank für Ihre Nachricht. ";
+    }
+
+    /**
+     * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die Absenderadresse (E-Mail-Verbindung der Basis), mit der Signatur darunter.
+     * Der Text steht danach verschlüsselt im Verlauf; im Stand nur Zeit und Name. Nie an eine andere Adresse als die des Anliegens.
+     */
+    public static function mailSenden(\PraxisherzModul $k, string $id, string $text, string $praxis = '', ?string $von = null): void {
+        $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
+        $d = (array)$v['daten'];
+        $an = is_string($d['email'] ?? null) && filter_var($d['email'], FILTER_VALIDATE_EMAIL) ? (string)$d['email'] : '';
+        if (($d['quelle'] ?? '') !== 'email' || $an === '') throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine E-Mail-Adresse.');
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+        if ($text === '' || mb_strlen($text) > self::MAIL_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::MAIL_MAX . ' Zeichen.');
+        $betreff = trim((string)($d['betreff'] ?? ''));
+        $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
+        [$konto] = self::mailAbsender($k, $v, $von);
+        // Selber Gesprächsfaden beim Patienten (In-Reply-To auf seine Nachricht) und eine Marke in der Message-ID: Kommt die Antwort als
+        // unzustellbar zurück oder antwortet der Patient darauf, findet sich darüber dieses Anliegen wieder (markeMerken).
+        $marke = bin2hex(random_bytes(8));
+        $kopf = ['marke' => $marke, 'antwort_auf' => is_string($d['antwort_id'] ?? null) ? trim($d['antwort_id']) : ''];
+        $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto, $kopf);
+        self::markeMerken($marke, $id);
+        self::kommentieren($k, $id, mb_substr("E-Mail an den Absender:\n" . $text, 0, 2000), 'mail');
+        self::spamMelden($id, false);                // beantwortet = erwünscht
+        self::mailMelden($id, 'antwort', $k->name() ?: $k->benutzer(), $text);   // steht danach im E-Mail-Archiv von Dokumente
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            $m = $s['mail'] ?? [];
+            $m['antworten'] = array_slice([...(array)($m['antworten'] ?? []), ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]], -10);
+            self::standSchreiben($id, $ort, ['mail' => $m] + $s);
+        });
+    }
+
+    public const MARKEN_TAGE = 90;
+    private static function markenDatei(): string { return Anlage::$data . '/mail-marken.json'; }
+
+    /** Marken verschickter Antworten: Marke → [Anliegen, Zeit]. Keine Adressen, keine Inhalte; nach MARKEN_TAGE vergessen. */
+    private static function marken(): array {
+        $d = json_decode((string)@file_get_contents(self::markenDatei()), true);
+        return is_array($d) ? array_filter($d, fn($e) => is_array($e) && is_string($e[0] ?? null) && (int)($e[1] ?? 0) > time() - self::MARKEN_TAGE * 86400) : [];
+    }
+
+    private static function markeMerken(string $marke, string $id): void {
+        self::gesperrt(static function () use ($marke, $id): void {
+            $m = array_slice(self::marken(), -3000, null, true);
+            $m[$marke] = [$id, time()];
+            self::schreiben(self::markenDatei(), (string)json_encode($m), 0600);
+        });
+    }
+
+    /** Anliegen zu einer Marke (aus einer verschickten Antwort), null = unbekannt oder inzwischen gelöscht. */
+    public static function zurMarke(string $marke): ?string {
+        if (!preg_match('/^[0-9a-f]{16}$/D', $marke)) return null;
+        $id = self::marken()[$marke][0] ?? null;
+        return is_string($id) && self::ort($id) !== null ? $id : null;
+    }
+
+    /** Statuscode des Mailservers in Alltagssprache (nur die gängigen; sonst allgemein). */
+    public static function zustellGrund(string $code): string {
+        return match (true) {
+            in_array($code, ['5.1.1', '5.1.10', '5.1.0', '5.1.2', '5.1.3', '5.4.4'], true) => 'Die Adresse gibt es nicht (mehr).',
+            in_array($code, ['5.2.2', '5.2.3'], true) => 'Das Postfach des Empfängers ist voll.',
+            str_starts_with($code, '5.7.') => 'Der Mailserver des Empfängers hat die Nachricht abgelehnt.',
+            in_array($code, ['5.2.1', '5.2.0'], true) => 'Das Postfach des Empfängers nimmt nichts an.',
+            default => 'Der Mailserver des Empfängers hat die Nachricht nicht angenommen.',
+        };
+    }
+
+    /**
+     * Unzustellbar-Meldungen aus Dokumente (dokumente_telefon/zustellfehler/<marke>.json {marke, code, zeit}) dem Anliegen zuordnen: im Stand
+     * steht mail.fehler {zeit, code}; ein erledigtes Anliegen kommt zurück unter „Neu“, damit jemand den Patienten anders erreicht.
+     */
+    private static function zustellfehler(string $ax): int {
+        $n = 0;
+        foreach (@glob($ax . '/zustellfehler/*.json') ?: [] as $f) {
+            $w = is_link($f) || (int)@filesize($f) > 2048 ? null : json_decode((string)@file_get_contents($f), true);
+            @unlink($f);
+            $id = is_array($w) ? self::zurMarke((string)($w['marke'] ?? '')) : null;
+            if ($id === null) continue;
+            $code = preg_match('/^5\.\d{1,3}\.\d{1,3}$/D', (string)($w['code'] ?? '')) ? (string)$w['code'] : '';
+            $zeit = (int)($w['zeit'] ?? 0);
+            self::gesperrt(static function () use ($id, $code, $zeit): void {
+                $ort = self::ort($id);
+                if ($ort === null) return;
+                if ($ort !== 'offen') { self::verschieben($id, 'offen'); $ort = 'offen'; }
+                $s = self::stand($id, $ort);
+                $m = (array)($s['mail'] ?? []);
+                $m['fehler'] = ['zeit' => $zeit > 0 && $zeit <= time() + 300 ? $zeit : time(), 'code' => $code];
+                self::standSchreiben($id, $ort, ['mail' => $m, 'status' => $s['status'] === 'ruecksprache' ? 'ruecksprache' : 'neu'] + $s);
+            });
+            $n++;
+        }
+        return $n;
+    }
+
+    /** „Gesehen“ an der Unzustellbar-Meldung: der Hinweis verschwindet, im Anliegen bleibt die Zeile stehen. */
+    public static function zustellfehlerGesehen(string $id): void {
+        self::gesperrt(static function () use ($id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            if (!is_array($s['mail']['fehler'] ?? null)) return;
+            $m = $s['mail'];
+            $m['fehler']['gesehen'] = true;
+            self::standSchreiben($id, $ort, ['mail' => $m] + $s);
+        });
+    }
+
+    /** Zahl der offenen Anliegen mit einer noch nicht gesehenen Unzustellbar-Meldung. */
+    public static function zustellfehlerOffen(): int {
+        $n = 0;
+        foreach (glob(self::ordner() . '/*_mail*-*.stand.json') ?: [] as $f) {
+            $d = json_decode((string)@file_get_contents($f), true);
+            if (is_array($d['mail']['fehler'] ?? null) && empty($d['mail']['fehler']['gesehen'])) $n++;
+        }
+        return $n;
+    }
+
+    /**
+     * Anhänge einer E-Mail in den Posteingang von Dokumente geben (ein Klick): mit dem Patienten, der diesem Anliegen zugeordnet ist
+     * ($patient aus gewaehlt() bzw. dem eindeutigen Treffer; null = ohne Patient). Dokumente holt den Wunsch in der nächsten Minute ab.
+     */
+    public static function anhaengeUebernehmen(\PraxisherzModul $k, string $id, ?array $patient): int {
+        $v = self::eins($k, $id) ?? throw new \InvalidArgumentException('Unbekannter Vorgang.');
+        $d = (array)$v['daten'];
+        $kennung = (string)($d['mail_kennung'] ?? '');
+        $anhaenge = array_values(array_filter((array)($d['anhaenge'] ?? []), 'is_array'));
+        if (!$anhaenge || !preg_match('/^[0-9]{8}_[0-9]{6}_mails?-[0-9a-f]{12}$/D', $kennung)) throw new \InvalidArgumentException('Diese Nachricht hat keine Anhänge.');
+        if (!empty($v['stand']['mail']['uebernommen'])) throw new \InvalidArgumentException('Die Anhänge sind schon im Posteingang.');
+        $ordner = self::$austauschDokumente . '/uebernehmen';
+        if (!@is_dir(self::$austauschDokumente)) throw new \InvalidArgumentException('Das Modul Dokumente ist nicht eingerichtet.');
+        if (!@is_dir($ordner)) { @mkdir($ordner, 0770); @chmod($ordner, 0770); }
+        $geb = (string)($patient['geburt'] ?? '');
+        $wunsch = ['kennung' => $kennung, 'nr' => [], 'wer' => $k->name() ?: $k->benutzer(), 'patient' => $patient ? ['nachname' => (string)($patient['nachname'] ?? ''), 'vorname' => (string)($patient['vorname'] ?? ''),
+            'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : '', 'nummer' => preg_match('/^\d{1,12}$/D', (string)($patient['nummer'] ?? '')) ? (string)$patient['nummer'] : ''] : null];
+        $tmp = $ordner . '/.' . $kennung . '.' . bin2hex(random_bytes(4));
+        if (@file_put_contents($tmp, (string)json_encode($wunsch, JSON_UNESCAPED_UNICODE)) === false) throw new \RuntimeException('Der Austauschordner mit Dokumente ist nicht beschreibbar.');
+        @chmod($tmp, 0660);
+        rename($tmp, "$ordner/$kennung.json");
+        self::gesperrt(static function () use ($k, $id): void {
+            $ort = self::ortOderFehler($id);
+            $s = self::stand($id, $ort);
+            self::standSchreiben($id, $ort, ['mail' => ['uebernommen' => ['zeit' => time(), 'name' => $k->name() ?: $k->benutzer()]] + (array)($s['mail'] ?? [])] + $s);
+        });
+        return count($anhaenge);
     }
 }

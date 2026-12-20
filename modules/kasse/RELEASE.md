@@ -1,5 +1,41 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.146
+
+- **Rechnung drucken mit einem Drucker-Knopf** (Wünsche des Nutzers 19.12.2026, in Kasse und Signatur gleich; Basis ab 0.22.0-beta.400): An der T2med-Rechnung
+  steht ein Drucker – ein Klick druckt die Rechnung sofort am Praxisdrucker. Ohne Klick druckt die Kasse sie nach der Zahlung von selbst, wenn das in
+  Einstellungen → Zahlung & Druck so vorgewählt ist; „nicht drucken“ bzw. „danach drucken“ daneben ändert das für diese eine Rechnung (`druck_danach` ja|nein an
+  `start_invoice` und `invoice_later`). Wurde die Rechnung vorher gedruckt, wird sie nach der Zahlung nie noch einmal gedruckt.
+- **Rückfrage vor jedem zweiten Druck:** noch einmal auf den Drucker, „Rechnung nochmals drucken“ und „Beleg noch einmal drucken“ nach
+  einem Druck von selbst fragen erst nach.
+- Für eigene Rechnungen (IGeL/GOÄ) bleibt es bei der Einstellung; sie entstehen erst mit der Zahlung. Nur mit Tests und in der Vorschau (Chromium, Praxisdrucker
+  nachgestellt) geprüft, nicht mit echtem Drucker und nicht auf der VM.
+
+## 2.3.4-beta.145
+
+- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
+
+## 2.3.4-beta.144
+
+- **„Freie Eingabe (IGeL, GOÄ)“ als rundes „+“ im Spaltenkopf** „Vorgänge“ (`#free-entry`, Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379) statt der gestrichelten Zeile über der Liste. Nur Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 2.3.4-beta.143
+
+- Hintergrunddienste (Buchhaltung, Signatur-Ablage, Zahlungen) dürfen in den Meldeordner des Patientenverzeichnisses schreiben
+  (`ReadWritePaths`), wie die Web-Einheit. Vorsorglich, kein bekannter Fehler. Nicht auf der VM geprüft.
+
+## 2.3.4-beta.142
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (`uebergabeEinloesen`, `launchGdt` mit übernommenem Kontext; Zahlung geht ohne Messauftrag an das GDT-Gerät der Kasse) und weitergeben; FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 2.3.4-beta.141
+
+- **Versandwunsch aus dem Patientenverzeichnis der Basis** (Praxis → Patienten; Verbindung `patienten`, `core_api = "11"`): Rechnungen gehen
+  nach dem Wunsch, der E-Mail-Adresse, Handynummer und dem Passwortweg aus dem Verzeichnis; nur ohne Wunsch dort gilt der hier gemerkte. Gemerkte
+  Wünsche gehen auch ins Verzeichnis. **Per E-Mail ohne schriftliche Einwilligung** (Fragebogen, Unterschrift am Pad; ein hier aus Fragebogen
+  oder Signatur übernommener Wunsch zählt auch) nur nach der Warnung in der Rückfrage – an der Kasse und beim Sammelversand; das wird als
+  mündliche Zustimmung mit Ihrem Namen vermerkt. Nicht mit echtem Versand und nicht auf der VM geprüft.
+
 ## 2.3.4-beta.140
 
 - **GDT-Eintrag ohne Aufruf nur an den PC dieses Browsers** (Wunsch des Nutzers 16.12.2026 „der Auftrag soll immer an den Agenten, wo der Browser gerade aktiv ist“): Die Zahlung aus der freien Eingabe mit Telefonbuch-Patient ging bisher ohne erkannten PC an den nächsten beliebigen Agent. Jetzt nur an den PC des Browsers; ist er nicht erkannt oder der Agent nicht verbunden, wird nichts geschickt, und die Zahlung trägt den Hinweis, sie in der Akte von Hand zu dokumentieren. Test `tests/ohne-akte.php`. Nicht mit T2med, nicht unter Windows, nicht auf der VM geprüft.

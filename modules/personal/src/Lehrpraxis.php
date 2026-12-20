@@ -286,6 +286,7 @@ final class Lehrpraxis {
 
     /** Freie Wochen für den Fragebogen bereitstellen (`freie-wochen.json`: nur Montage, nie Namen). Schreibt nur bei Änderung. */
     public static function wochenMelden(): void {
+        Kalender::melden();   // Ebene „Lehrpraxis“ im Praxiskalender der Basis
         if (!self::fragebogenDa()) return;
         $wochen = self::freieWochen();
         $datei = self::$austausch . '/freie-wochen.json';

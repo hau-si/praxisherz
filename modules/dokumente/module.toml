@@ -5,12 +5,12 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.28"
-core_api = "9"
-description = "Posteingang und Fax der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen (Absender, Art, Patient, dringend), vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker mit Telefonbuch und Sendeberichten (braucht das Modul Telefon)."
+version = "0.1.0-beta.55"
+core_api = "11"
+description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]
-packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
+packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "php-zip", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
 services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
 user = "ph-dokumente"
 data = "/var/lib/praxisherz/dokumente"
@@ -40,6 +40,13 @@ name = "Fax-Ausgang"
 label = "Faxe zum Senden ablegen (PDF) – erscheinen in Dokumente unter „Ausgang“"
 path = "faxablage"
 
+# Ordner „patientenablage“ als Windows-Freigabe „Patienten-Ausgang“: Dateien dort erscheinen als Entwürfe mit dem Weg „E-Mail an Patienten“.
+[[fileshare]]
+id = "patientenablage"
+name = "Patienten-Ausgang"
+label = "Dokumente für Patienten (PDF) – erscheinen unter „Ausgang“ als E-Mail"
+path = "patientenablage"
+
 [[rights]]
 id = "eingang"
 label = "Dokumente: Posteingang bearbeiten, Aufgaben, vorlegen, in die Akte legen"
@@ -51,8 +58,17 @@ label = "Dokumente: vorgelegte und dringende Dokumente ärztlich vidieren"
 
 [[rights]]
 id = "fax"
-label = "Dokumente: Faxe senden, Sendeberichte und Telefonbuch"
+label = "Dokumente: Faxe und E-Mails an Patienten senden, Sendeberichte und Telefonbuch"
 mfa = true
+
+# Drucker „vPatient“: Gedrucktes erscheint unter „Ausgang“ als Entwurf mit dem Weg „E-Mail an Patienten“.
+[[printers]]
+name = "vPatient"
+label = "An Patienten: erscheint in Dokumente unter „Ausgang“ als E-Mail"
+command = "printer/vpatient"
+formats = ["application/pdf", "application/postscript"]
+paper = "A4"
+share = ["ipp", "samba"]
 
 # Faxdrucker: ein Drucker „vFax“; weitere (vFax2, vFaxLabor …) trägt der Admin in den Einstellungen des Moduls ein. Das Modul schreibt die
 # Namen nach drucker.json, die Basis legt sie beim Abgleichen an (Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“).
@@ -65,11 +81,11 @@ command = "printer/vfax"
 formats = ["application/pdf", "application/postscript"]
 paper = "A4"
 share = ["ipp", "samba"]
-max = 10
+max = 9
 
 [[connections]]
 id = "nachrichten"
-purpose = "Kurze E-Mail bei neuem Fax (ohne Absender und Inhalt)"
+purpose = "Kurze E-Mail bei neuem Fax (ohne Absender und Inhalt); Dokumente verschlüsselt per E-Mail an Patienten, Passwort per SMS"
 required = false
 
 [[connections]]
@@ -80,6 +96,16 @@ required = false
 [[connections]]
 id = "ki"
 purpose = "Dokumente von einem KI-Anbieter der Basis erfassen lassen (Art, Absender, Zusammenfassung, Patient, Dringendes)"
+required = false
+
+[[connections]]
+id = "patienten"
+purpose = "Patientenverzeichnis der Basis: Patientennummer für den GDT-Weg, E-Mail und Handy für den Versand an Patienten"
+required = false
+
+[[connections]]
+id = "ablage"
+purpose = "Rechnungen aus dem E-Mail-Archiv mit einem Klick in einen Netzwerkordner legen (Rechnungsausgang)"
 required = false
 
 [[connections]]
@@ -96,6 +122,11 @@ purpose = "Faxe über die Telefonanlage senden und empfangene Faxe in den Postei
 [[exchange]]
 module = "personal"
 purpose = "Vorgelegte Dokumente abwesender Ärztinnen und Ärzte der Vertretung zeigen"
+
+# Aufgaben: Arbeitsplätze als Ziel einer Aufgabe zum Dokument; Zahlen offener Aufgaben für „Mein Tag“ (nie Inhalte).
+[[exchange]]
+module = "tasks"
+purpose = "Aufgaben zum Dokument auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
 
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]

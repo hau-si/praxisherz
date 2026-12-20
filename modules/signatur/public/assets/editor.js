@@ -213,6 +213,22 @@
           });
           p.appendChild(el('p', 'muted klein-text', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: am besten davor einen Baustein „Patientendaten“ mit E-Mail und Telefon setzen, den der Patient am Pad bestätigt oder ändert. Mit seiner Unterschrift unter dem Dokument bestätigt der Patient auch diese Wahl; schreiben Sie den Wunsch deshalb am besten in die Möglichkeit selbst („Per E-Mail als geschützte Datei, Passwort per SMS“).'));
         }
+        // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Patientenverzeichnis der Basis (Praxis → Patienten).
+        [['dokversand', 'Dokumentenversand: Die Antwort legt im Patientenverzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
+         ['einwilligung', 'Einwilligung in den Versand per E-Mail (gilt mit der Unterschrift am Pad als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
+          var name = art[0];
+          p.appendChild(haken(art[1], Array.isArray(b[name]), function (an) {
+            if (an) b[name] = (b.optionen || []).map(function (o, n) { return art[3][n] || ''; }); else delete b[name];
+            eigenschaften();
+          }));
+          if (!Array.isArray(b[name])) return;
+          (b.optionen || []).forEach(function (o, n) {
+            var s = el('select');
+            art[2].forEach(function (w) { var x = el('option', '', w[1]); x.value = w[0]; x.selected = (b[name][n] || '') === w[0]; s.appendChild(x); });
+            s.addEventListener('change', function () { b[name][n] = s.value; aendern(); });
+            p.appendChild(feld('„' + o + '“ bedeutet', s));
+          });
+        });
       }
     }
     if (b.typ === 'liste') {
@@ -274,7 +290,13 @@
   Object.keys(D.arten).forEach(function (k) { art.appendChild(new Option(D.arten[k], k)); });
   $('ed-titel').value = vorlage.titel; art.value = vorlage.art; $('ed-aktiv').checked = vorlage.aktiv; $('ed-kuerzel').value = vorlage.kuerzel || ''; $('ed-gruppen').value = vorlage.gruppen || '';
   $('ed-leistungen').value = vorlage.leistungen || ''; $('ed-ablauf').checked = !!vorlage.ablauf; $('ed-zweite').value = vorlage.zweite || '';
-  if (vorlage.leistungen || vorlage.ablauf || vorlage.zweite) $('ed-mehr').open = true;
+  // Symbol und Farbe der Vorlage (Startseite): Auswahlknöpfe vom Server, hier vorbelegt.
+  function wahlWert(name) { var r = document.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : ''; }
+  ['ed-symbol', 'ed-farbe'].forEach(function (name) {
+    var soll = name === 'ed-symbol' ? (vorlage.symbol || '') : String(vorlage.farbe || 0);
+    document.querySelectorAll('input[name="' + name + '"]').forEach(function (r) { r.checked = r.value === soll; r.addEventListener('change', aendern); });
+  });
+  if (vorlage.leistungen || vorlage.ablauf || vorlage.zweite || vorlage.symbol || vorlage.farbe) $('ed-mehr').open = true;
   // Sprachfassungen: Übersetzen mit DeepL (Verbindung der Basis), Ergebnis als inaktive Vorlage zum Prüfen.
   (function () {
     var box = $('ed-sprachen'); if (!box || !vorlage.id) return;
@@ -348,7 +370,7 @@
     var knopf = $('ed-speichern'); knopf.disabled = true; meldung('Wird gespeichert …');
     fetch(D.basis + '/editor/speichern', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf },
       body: JSON.stringify({ id: vorlage.id, titel: $('ed-titel').value, art: art.value, aktiv: $('ed-aktiv').checked, kuerzel: $('ed-kuerzel').value.trim(), gruppen: $('ed-gruppen').value,
-        leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), bloecke: bloecke }) })
+        leistungen: $('ed-leistungen').value, ablauf: $('ed-ablauf').checked, zweite: $('ed-zweite').value.trim(), symbol: wahlWert('ed-symbol'), farbe: parseInt(wahlWert('ed-farbe') || '0', 10), bloecke: bloecke }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
         knopf.disabled = false;

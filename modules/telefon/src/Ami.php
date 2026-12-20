@@ -35,7 +35,8 @@ final class Ami {
     public function aktion(string $name, array $felder = []): array {
         $id = 'ks' . (++$this->nr);
         $text = "Action: $name\r\nActionID: $id\r\n";
-        foreach ($felder as $k => $v) $text .= $k . ': ' . str_replace(["\r", "\n"], '', (string)$v) . "\r\n";
+        // Ein Feld mit mehreren Werten (Liste) wird je Wert eine Zeile, z. B. mehrere „Variable“ beim Wählen.
+        foreach ($felder as $k => $v) foreach ((array)$v as $w) $text .= $k . ': ' . str_replace(["\r", "\n"], '', (string)$w) . "\r\n";
         fwrite($this->s, $text . "\r\n");
         $out = [];
         $liste = false;

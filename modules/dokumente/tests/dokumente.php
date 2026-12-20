@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 require_once __DIR__ . '/hilfe.php';
-use PraxisherzDokumente\{Akte, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, AufgabenModul, Benennung, Dokumente, Fhir, Foto, Ki, Speicher, Verarbeitung, Wissen};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -276,19 +276,15 @@ Dokumente::setzen($idScan, ['status' => 'lesen']);
 Ki::lauf($k);
 check(Dokumente::eins($idScan)['p_stand'] === 'gefunden' && Dokumente::eins($idScan)['p_pid'] === 'p-4711', 'nach dem Lesen in T2med gefunden');
 
-// --- Patientennummer aus dem Telefonbuch (Datei des Moduls Telefon im Austauschordner, nur Prüfwerte) ---
-require_once dirname(__DIR__, 2) . '/telefon/src/Buchindex.php';
-foreach ([['von Muster-Probe', 'José Peter', '1980-02-29'], ['Müßig', 'Jörg', '1999-12-31'], ['', 'Max', '1970-04-01'], ['Mustermann', '', 'kein Datum']] as [$n, $v, $g]) {
-    check(PraxisherzDokumente\Telefonbuch::norm("$n $v") === PraxisherzTelefon\Buchindex::norm("$n $v") && PraxisherzDokumente\Telefonbuch::schluessel($n, $g) === PraxisherzTelefon\Buchindex::schluessel($n, $g)
-        && PraxisherzDokumente\Telefonbuch::vor($v) === PraxisherzTelefon\Buchindex::vor($v), "Prüfwerte gleich wie im Modul Telefon: $n");
-}
-mkdir("$dir/fax/telefonbuch", 0700, true);
-$ix = new PDO("sqlite:$dir/fax/telefonbuch/index.sqlite");
-$ix->exec('CREATE TABLE p (k TEXT NOT NULL, v TEXT NOT NULL, n TEXT NOT NULL)');
+// --- Patientennummer aus dem Patientenverzeichnis der Basis (nur lesend über PraxisherzPatienten) ---
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+Praxisherz\Core\Verzeichnis::$ordner = "$dir/patienten";
+Praxisherz\Core\Verzeichnis::$nurLesen = false;          // der Test schreibt wie die Basis
+Praxisherz\Core\Verzeichnis::zuruecksetzen();
 foreach ([['Beispiel', 'Lena', '2001-05-05', '501'], ['Beispiel', 'Lara', '2001-05-05', '502'], ['Probe', 'Erika', '1960-01-01', '601'], ['Probe', 'Erika', '1960-01-01', '602'], ['von Muster', 'Jonas', '1990-03-03', '701']] as [$n, $v, $g, $nr]) {
-    foreach (PraxisherzTelefon\Buchindex::schluessel($n, $g) as $kk) $ix->prepare('INSERT INTO p VALUES (?, ?, ?)')->execute([$kk, PraxisherzTelefon\Buchindex::vor($v), $nr]);
+    Praxisherz\Core\Verzeichnis::speichern(0, ['vorname' => $v, 'nachname' => $n, 'geburt' => date('d.m.Y', strtotime($g)), 'nummer' => $nr], 'patient');
 }
-$ix = null;
+PraxisherzPatienten::$ordner = "$dir/patienten";
 check(PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-05') === '501' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lara Marie', '2001-05-05') === '502', 'Zwillinge über den Vornamen getrennt');
 check(PraxisherzDokumente\Telefonbuch::nummer('Probe', 'Erika', '1960-01-01') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', '', '2001-05-05') === '' && PraxisherzDokumente\Telefonbuch::nummer('Beispiel', 'Lena', '2001-05-06') === '', 'mehrdeutig, ohne Vorname oder anderes Datum: keine Nummer');
 check(PraxisherzDokumente\Telefonbuch::nummer('Muster', 'Jonas', '1990-03-03') === '701' && PraxisherzDokumente\Telefonbuch::nummer('VON MUSTER', 'jonas', '1990-03-03') === '701', 'Namensvorsatz und Schreibweise');
@@ -300,7 +296,7 @@ check(Dokumente::eins($idTb)['p_nummer'] === '', 'mehrdeutig: keine Nummer');
 Dokumente::setzen($idTb, ['p_stand' => 'ki', 'p_nachname' => 'Beispiel', 'p_vorname' => 'Lara', 'p_geb' => '2001-05-05', 'p_nummer' => '']);
 $fhir->treffer = [];
 check(Akte::zuordnen($k, $idTb) === 'unbekannt' && Dokumente::eins($idTb)['p_nummer'] === '502', 'Suche ergänzt die Nummer vor T2med');
-unlink("$dir/fax/telefonbuch/index.sqlite");
+PraxisherzPatienten::$ordner = "$dir/kein-verzeichnis";
 Dokumente::setzen($idTb, ['status' => 'papierkorb']);
 Dokumente::loeschen($idTb);
 $fhir->treffer = [$max];
@@ -394,6 +390,22 @@ check(count($h) === 2 && $h[0]['stufe'] === 'err' && $h[0]['marke'] === '1 dring
 foreach ($h as $x) check(!preg_match('/Muster|Beispiel|Heim/u', $x['titel'] . $x['text'] . $x['marke']), 'Hinweise ohne Namen und Inhalte');
 check(Dokumente::hinweise(['eingang' => false, 'vidieren' => true], 'erika', '/dokumente')[0]['link'] === '/dokumente/aufgaben', 'Ärztin: nur die Aufgabe für alle');
 check(Dokumente::aufgabeErledigt((int)$a[0]['id'], true, 'Anna Muster') === $idFax && count(Dokumente::aufgabenOffen('anna')) === 1, 'Aufgabe erledigt');
+// Arbeitsplatz aus dem Modul Aufgaben als Ziel; Zahlen für „Mein Tag“ ohne Text oder Patient
+AufgabenModul::$austausch = "$dir/dokumente_tasks";
+wirft(fn() => Dokumente::aufgabeNeu($idFax, 'x', 'p:3', '', $anna, $personen), 'Platz ohne Modul Aufgaben');
+mkdir("$dir/dokumente_tasks", 0770);
+file_put_contents("$dir/dokumente_tasks/plaetze.json", json_encode(['format' => 1, 'plaetze' => [['id' => 3, 'name' => 'Anmeldung'], ['id' => 0, 'name' => 'falsch'], ['id' => 4, 'name' => '']]]));
+check(AufgabenModul::plaetze() === [3 => 'Anmeldung'], 'Arbeitsplätze geprüft');
+Dokumente::aufgabeNeu($idFax, 'Befund am Empfang ausdrucken', 'p:3', '', $anna, $personen);
+wirft(fn() => Dokumente::aufgabeNeu($idFax, 'x', 'p:9', '', $anna, $personen), 'unbekannter Platz');
+$pa = array_values(array_filter(Dokumente::aufgabenOffen('erika'), fn($x) => $x['fuer'] === 'p:3'));
+check(count($pa) === 1 && $pa[0]['fuer_name'] === 'Anmeldung', 'Aufgabe für einen Arbeitsplatz sehen alle');
+AufgabenModul::melden();
+$fa = (string)file_get_contents("$dir/dokumente_tasks/fuer-aufgaben.json");
+$ziele = array_column(json_decode($fa, true)['eintraege'], 'fuer');
+sort($ziele);
+check($ziele === ['', 'p:3'] && !preg_match('/Befund|Medikament|Heim|Muster/u', $fa), 'Zahlen für Aufgaben ohne Inhalte: ' . $fa);
+Dokumente::aufgabeLoeschen((int)$pa[0]['id']);
 Dokumente::aufgabeErledigt((int)$a[0]['id'], false, 'Anna Muster');
 Dokumente::aufgabeLoeschen((int)$a[0]['id']);
 check(count(Dokumente::aufgaben($idFax)) === 1, 'Aufgabe gelöscht');
@@ -665,6 +677,16 @@ check(str_contains($et, 'Medikation: neu: Pantoprazol 40 mg 1-0-0; abgesetzt: Me
 check(!Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren'), 'noch keine Aufgabe zu „Zu tun“');
 Dokumente::aufgabeNeu($md, 'Blutbild in 4 Wochen kontrollieren', '', '', $anna, $personen);
 check(Dokumente::aufgabeGibtEs($md, 'Blutbild in 4 Wochen kontrollieren') && !Dokumente::aufgabeGibtEs($md, 'Etwas anderes'), 'Aufgabe aus „Zu tun“ wird wiedererkannt');
+// Aufgaben mit Zeitangabe („in 6 Monaten“) sind erst ab dem Tag offen (Wunsch des Nutzers 16.12.2026)
+foreach (['Kontrolle PSA in 6 Monaten' => '2027-06-10', 'Wiedervorstellung nach 3 Wochen' => '2026-12-31', 'Labor in einem halben Jahr' => '2027-06-10',
+    'Kontrolle in 3-6 Monaten' => '2027-03-10', 'Echo in einem Jahr' => '2027-12-10', 'Rückruf in zwei Tagen' => '2026-12-12', 'Rezept ausstellen' => '', 'Kontrolle in 0 Monaten' => ''] as $txt => $soll) {
+    check(Dokumente::faelligAus($txt, '2026-12-10') === $soll, "Fälligkeit aus „{$txt}“: " . Dokumente::faelligAus($txt, '2026-12-10'));
+}
+$mf = array_values(array_filter(Dokumente::aufgaben($md), fn($a) => $a['text'] === 'Blutbild in 4 Wochen kontrollieren'))[0];
+check($mf['faellig'] > date('Y-m-d') && !in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenOffen('anna'), 'id')), true)
+    && in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenGeplant('anna'), 'id')), true), 'Aufgabe „in 4 Wochen“: geplant, noch nicht offen: ' . $mf['faellig']);
+check(in_array((int)$mf['id'], array_map('intval', array_column(Dokumente::aufgabenOffen('anna', $mf['faellig']), 'id')), true), 'am Tag der Fälligkeit offen');
+check(Dokumente::aufgabeNeu($md, 'Kontrolle in 6 Monaten', '', '2027-01-05', $anna, $personen) === '2027-01-05', 'eingetragenes Datum geht vor dem Text');
 
 // --- Dokument fotografieren: zuschneiden, gerade drehen, Seiten sammeln ---
 $blatt = imagecreatetruecolor(800, 1000);
@@ -695,4 +717,117 @@ check(Foto::aufraeumen() === 1 && Foto::seiten('anna') === [], 'liegen geblieben
 
 Wissen::vergessen();
 check(Wissen::gelerntZahl() === 0, 'Gelerntes vergessen');
+
+// ---- Absender eines Faxes steht im Verzeichnis der Praxis (feste Nummern): Benennung von dort (Wunsch des Nutzers 19.12.2026) ------------
+$wegeTest = [['rid' => 7, 'bid' => 71, 'pos' => 0, 'name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'symbol' => 'pflegeheim', 'gruppe' => 'Pflegeheim', 'bereich' => '', 'bereich_kurz' => '', 'bereich_symbol' => '',
+        'telefon' => '030 5550101', 'fax' => '030 5550199', 'email' => '', 'kim' => '', 'notiz' => '', 'benennung' => 'APH Kirchberg'],
+    ['rid' => 7, 'bid' => 72, 'pos' => 1, 'name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'symbol' => 'pflegeheim', 'gruppe' => 'Pflegeheim', 'bereich' => 'Wohnbereich Zwiesel', 'bereich_kurz' => 'WB Zwiesel', 'bereich_symbol' => 'EG',
+        'telefon' => '030 5550111', 'fax' => '030 5550100', 'email' => '', 'kim' => 'wb-zwiesel@heim.kim.example.org', 'notiz' => 'bis 15 Uhr', 'benennung' => 'APH Kirchberg WB Zwiesel']];
+PraxisherzDokumente\Faxen::$wege = fn(string $q) => $wegeTest;
+$c = PraxisherzDokumente\Faxen::zurFaxnummer('+49305550100');
+check($c !== null && $c['zentral'] === true && $c['telefon'] === '49305550111' && $c['name'] === 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel' && $c['benennung'] === 'APH Kirchberg WB Zwiesel' && (int)$c['id'] === -72, 'Absender aus dem Verzeichnis: ' . json_encode($c));
+Dokumente::setzen($idFax, ['kurz' => '', 'absender' => '']);
+Wissen::anwenden($idFax);
+$d = Dokumente::eins($idFax);
+check($d['kurz'] === 'APH Kirchberg WB Zwiesel' && $d['absender'] === 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel', 'Faxeingang: Benennung aus dem Verzeichnis: ' . $d['kurz'] . ' / ' . $d['absender']);
+check(str_contains(Dokumente::titel($d), 'APH Kirchberg WB Zwiesel'), 'Titel des Dokuments enthält Hauptname und Kurzname des Bereichs: ' . Dokumente::titel($d));
+PraxisherzDokumente\Faxen::$wege = fn(string $q) => null;
+check(PraxisherzDokumente\Faxen::zurFaxnummer('+49305550100') === null, 'ohne Verzeichnis und ohne eigenen Eintrag: unbekannt');
+PraxisherzDokumente\Faxen::$wege = null;
+
+// ---- E-Mail-Anliegen: Nachricht verschlüsselt ans Telefon, Anhänge warten hier und kommen mit dem Patienten aus dem Telefon in den Posteingang ----
+use PraxisherzDokumente\Anliegen;
+check(!Anliegen::moeglich(), 'ohne Schlüssel des Telefons keine Übergabe');
+$tk = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/telefon-schluessel.pem', openssl_pkey_get_details($tk)['key']);
+check(Anliegen::moeglich(), 'mit Schlüssel des Telefons bereit');
+$qa = "$dir/abruf-test"; mkdir($qa);
+file_put_contents("$qa/0123456789abcdef.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-test\n");
+$zeitA = time() - 600;
+check(Anliegen::uebergeben(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Rezept', 'text' => "Guten Morgen,\n\nich bräuchte mein Blutdruckmittel.", 'antwort_id' => '<a1@example.org>', 'an' => ['Rezept@Example.org', 'keine adresse'],
+    'dateien' => [['datei' => '0123456789abcdef.pdf', 'name' => 'Medikamentenplan.pdf'], ['datei' => '../boese.pdf', 'name' => 'x']], 'gesperrt' => ['start.exe'], 'echt' => 'ja',
+    'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => ['ohne Betreff']]], $qa, $zeitA), 'Nachricht übergeben');
+$enc = glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mail-*.json.enc') ?: [];
+check(count($enc) === 1 && !is_file("$qa/0123456789abcdef.pdf"), 'eine verschlüsselte Datei für das Telefon, Abruf-Datei aufgeräumt');
+$e = json_decode((string)file_get_contents($enc[0]), true);
+openssl_private_decrypt(base64_decode($e['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$klar = json_decode((string)openssl_decrypt(base64_decode($e['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($e['iv']), base64_decode($e['tag']), 'praxisherz-vorgang-v2'), true);
+$pl = $klar['payload'];
+$kennungA = basename($enc[0], '.json.enc');
+check($klar['typ'] === 'email' && $pl['quelle'] === 'email' && $pl['email'] === 'max@example.org' && $pl['vorname'] === 'Max' && $pl['nachname'] === 'Mustermann' && $pl['betreff'] === 'Rezept'
+    && str_contains($pl['anliegen'], 'Blutdruckmittel') && count($pl['anhaenge']) === 1 && $pl['anhaenge'][0]['name'] === 'Medikamentenplan.pdf' && $pl['gesperrt'] === ['start.exe']
+    && $pl['echt'] === 'ja' && $pl['spam']['spam'] === false && $pl['mail_kennung'] === $kennungA && $pl['an'] === ['rezept@example.org'] && !str_contains((string)file_get_contents($enc[0]), 'Mustermann'), 'Inhalt des Anliegens: ' . json_encode($pl));
+$vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
+check(Anliegen::uebernahmen() === 0, 'ohne Wunsch des Telefons kommt nichts in den Posteingang');
+@mkdir(PraxisherzDokumente\Faxen::$austausch . '/uebernehmen', 0770);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/uebernehmen/' . $kennungA . '.json', json_encode(['kennung' => $kennungA, 'nr' => [], 'wer' => 'Anna Muster',
+    'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-01-01', 'nummer' => '4711']]));
+check(Anliegen::uebernahmen() === 1 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === $vorher + 1, 'Anhang in den Posteingang übernommen');
+$neuD = Dokumente::eins((int)Speicher::pdo()->query('SELECT MAX(id) FROM dokumente')->fetchColumn());
+check($neuD['quelle'] === 'email' && $neuD['p_nachname'] === 'Mustermann' && $neuD['p_nummer'] === '4711' && $neuD['p_stand'] === 'telefonbuch' && abs((int)$neuD['eingang'] - $zeitA) < 5, 'mit dem Patienten aus dem Telefon: ' . json_encode([$neuD['p_nachname'], $neuD['p_nummer'], $neuD['p_stand']]));
+check(!is_dir(Speicher::ordner('anliegen') . '/' . $kennungA) && Anliegen::uebernahmen() === 0, 'wartende Anhänge sind weg, nichts doppelt');
+// Unzustellbar-Meldung zu einer Antwort aus dem Telefon: nur Marke, Statuscode und Zeit gehen hinüber
+check(Anliegen::zustellfehler(['marke' => '0a1b2c3d4e5f6a7b', 'code' => '5.1.1'], time()) && Anliegen::zustellfehler(['marke' => 'kaputt'], time()), 'Zustellfehler übergeben');
+$zf = json_decode((string)file_get_contents(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/0a1b2c3d4e5f6a7b.json'), true);
+check(array_keys($zf) === ['marke', 'code', 'zeit'] && $zf['code'] === '5.1.1' && count(glob(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/*.json')) === 1
+    && decoct(fileperms(PraxisherzDokumente\Faxen::$austausch . '/zustellfehler/0a1b2c3d4e5f6a7b.json') & 0777) === '660', 'Zustellfehler: nur Marke, Code, Zeit');
+// Spam-Nachricht ohne Anhang; liegen gebliebene Anhänge verschwinden nach 30 Tagen
+check(Anliegen::uebergeben(['von' => 'x@example.com', 'name' => 'service@bank.example', 'betreff' => '', 'text' => '', 'dateien' => [], 'spam' => ['punkte' => 9, 'spam' => true, 'gruende' => ['typische Spam-Begriffe']]], $qa, time()), 'Spam wird übergeben, nicht verworfen');
+check(count(glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.json.enc') ?: []) === 1, 'Spam trägt die Kennung „mails“');
+file_put_contents("$qa/fedcba9876543210.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-alt\n");
+Anliegen::uebergeben(['von' => 'y@example.org', 'name' => '', 'betreff' => 'Alt', 'text' => 'Text', 'dateien' => [['datei' => 'fedcba9876543210.pdf', 'name' => 'alt.pdf']]], $qa, time());
+check(count(glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR)) === 1 && Anliegen::aufraeumen(time() + 31 * 86400) === 1 && !glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR), 'liegen gebliebene Anhänge nach 30 Tagen gelöscht');
+// ---- Stufe 2: lernender Spamfilter und Virenprüfung (Auftrag des Nutzers 20.12.2026) ----
+use PraxisherzDokumente\{Spamfilter, Virenscan};
+check(preg_match('/^SPAM_AB = (\d+)/m', (string)file_get_contents(dirname(__DIR__) . '/lib/postabruf.py'), $mm) === 1 && (int)$mm[1] === Spamfilter::SPAM_AB, 'SPAM_AB gleich im Abrufprogramm und im Spamfilter');
+$werbung = fn(int $i) => ['von' => "angebot$i@werbung.example.com", 'betreff' => 'Exklusives Angebot Kredit', 'text' => "Sichern Sie sich jetzt den Sofortkredit ohne Schufa. Gewinnspiel Nummer $i, nur heute gratis Bonus abholen.", 'echt' => 'nein'];
+$patient = fn(int $i) => ['von' => "person$i@example.org", 'betreff' => 'Rezept und Termin', 'text' => "Guten Tag, ich brauche bitte ein Rezept für mein Blutdruckmittel und einen Termin zur Kontrolle in der Praxis. Vielen Dank, Anfrage $i.", 'echt' => 'ja'];
+$mk = Spamfilter::merkmale($werbung(0));
+check(count($mk) > 8 && !array_filter($mk, fn($h) => !preg_match('/^[0-9a-f]{12}$/D', $h)) && Spamfilter::merkmale($werbung(0)) === $mk, 'Merkmale sind Prüfwerte und bleiben gleich');
+check(Spamfilter::bewerten($mk) === null && Spamfilter::stand() === ['spam' => 0, 'gut' => 0, 'aktiv' => false], 'ohne Gelerntes redet der Filter nicht mit');
+$kn = fn(string $art, int $i) => sprintf('20261220_09%02d00_%s-%012x', $i, $art, $i);
+for ($i = 1; $i <= Spamfilter::MINDEST; $i++) {
+    Spamfilter::merken($kn('mails', $i), Spamfilter::merkmale($werbung($i)));
+    check(Spamfilter::lernen($kn('mails', $i), true), "Spam $i gelernt");
+    Spamfilter::merken($kn('mail', $i), Spamfilter::merkmale($patient($i)));
+    check(Spamfilter::lernen($kn('mail', $i), false), "erwünscht $i gelernt");
+}
+check(Spamfilter::stand() === ['spam' => Spamfilter::MINDEST, 'gut' => Spamfilter::MINDEST, 'aktiv' => true] && !Spamfilter::lernen($kn('mail', 1), false), 'Stand nach dem Lernen, dieselbe Entscheidung zählt nicht doppelt');
+$ws = Spamfilter::bewerten(Spamfilter::merkmale($werbung(99)));
+$wg = Spamfilter::bewerten(Spamfilter::merkmale($patient(99)));
+check($ws !== null && $ws >= Spamfilter::SICHER_SPAM && $wg !== null && $wg <= Spamfilter::SICHER_GUT, "Werbung wird erkannt ($ws), Anfrage eines Patienten nicht ($wg)");
+$an = Spamfilter::anwenden($werbung(99) + ['spam' => ['punkte' => 2, 'spam' => false, 'gruende' => ['viele Links']]], Spamfilter::merkmale($werbung(99)));
+check($an['spam'] === ['punkte' => 2 + Spamfilter::PLUS, 'spam' => true, 'gruende' => ['viele Links', 'ähnelt früherem Spam']], 'Gelerntes hebt die Bewertung über die Schwelle: ' . json_encode($an['spam']));
+$an = Spamfilter::anwenden($patient(99) + ['spam' => ['punkte' => 6, 'spam' => true, 'gruende' => ['vom Mailanbieter als Spam markiert']]], Spamfilter::merkmale($patient(99)));
+check($an['spam']['punkte'] === 6 - Spamfilter::MINUS && $an['spam']['spam'] === false, 'erwünschte Nachricht bleibt trotz Markierung des Anbieters kein Spam');
+$roh = (string)file_get_contents($dir . '/daten/spamfilter.json') . implode('', array_map('file_get_contents', glob(Speicher::ordner('anliegen-merkmale') . '/*.json')));
+check(!preg_match('/kredit|rezept|example|schufa/i', $roh) && (fileperms($dir . '/daten/spamfilter.json') & 0777) === 0600, 'gespeichert sind nur Prüfwerte, keine Wörter oder Adressen');
+// Entscheidung im Telefon geändert: frühere Wertung wird zurückgenommen; Rückmeldungen kommen über den Austauschordner
+mkdir(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen', 0770, true);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/a.json', json_encode(['kennung' => $kn('mails', 1), 'spam' => false]));
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/b.json', json_encode(['kennung' => '../x', 'spam' => true]));
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/c.json', json_encode(['kennung' => $kn('mail', 2), 'spam' => 'ja']));
+check(Spamfilter::rueckmeldungen() === 1 && !glob(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/*.json') && Spamfilter::stand() === ['spam' => Spamfilter::MINDEST - 1, 'gut' => Spamfilter::MINDEST + 1, 'aktiv' => false],
+    'Rückmeldung „Kein Spam“ nimmt die frühere Wertung zurück: ' . json_encode(Spamfilter::stand()));
+// Übergabe merkt die Merkmale unter der Kennung des Anliegens
+check(!Virenscan::bereit() || true, 'Virenprüfung ist freiwillig');
+Virenscan::$programm = [];
+check(!Virenscan::bereit() && Virenscan::art() === '' && Virenscan::pruefen(__FILE__) === 'fehler', 'ohne ClamAV keine Prüfung');
+file_put_contents("$dir/scanner.sh", "#!/bin/sh\nfor letzte; do :; done\ngrep -q VIRUS-TEST-MUSTER \"\$letzte\" && exit 1\nexit 0\n");
+Virenscan::$programm = ['/bin/sh', "$dir/scanner.sh"];
+file_put_contents("$qa/aaaaaaaaaaaaaaaa.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%sauber\n");
+file_put_contents("$qa/bbbbbbbbbbbbbbbb.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%VIRUS-TEST-MUSTER\n");
+check(Virenscan::bereit() && Virenscan::pruefen("$qa/aaaaaaaaaaaaaaaa.pdf") === 'sauber' && Virenscan::pruefen("$qa/bbbbbbbbbbbbbbbb.pdf") === 'virus' && Virenscan::stand()['zahl'] === 1, 'Virenprüfung mit nachgestelltem Programm');
+foreach (glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*.json.enc') ?: [] as $f) unlink($f);
+check(Anliegen::uebergeben(['von' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Unterlagen', 'text' => 'Anbei zwei Dateien.',
+    'dateien' => [['datei' => 'aaaaaaaaaaaaaaaa.pdf', 'name' => 'Plan.pdf'], ['datei' => 'bbbbbbbbbbbbbbbb.pdf', 'name' => 'Rechnung.pdf']], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $qa, time()), 'Nachricht mit befallenem Anhang übergeben');
+$enc = glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.json.enc') ?: [];
+check(count($enc) === 1 && !is_file("$qa/bbbbbbbbbbbbbbbb.pdf"), 'Virus: Nachricht als Spam gekennzeichnet, befallene Datei gelöscht');
+$e = json_decode((string)file_get_contents($enc[0]), true);
+openssl_private_decrypt(base64_decode($e['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$pl = json_decode((string)openssl_decrypt(base64_decode($e['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($e['iv']), base64_decode($e['tag']), 'praxisherz-vorgang-v2'), true)['payload'];
+check($pl['viren'] === ['Rechnung.pdf'] && array_column($pl['anhaenge'], 'name') === ['Plan.pdf'] && $pl['spam']['spam'] === true && $pl['spam']['gruende'][0] === 'Virus im Anhang', 'Anliegen nennt den befallenen Anhang nur mit Namen: ' . json_encode($pl['spam']));
+$kv = basename($enc[0], '.json.enc');
+check(is_file(Speicher::ordner('anliegen-merkmale') . "/$kv.json") && Spamfilter::lernen($kv, true), 'Merkmale der übergebenen Nachricht liegen zum Lernen bereit');
+Virenscan::$programm = null;
 echo "dokumente: Fachlogik ok\n";

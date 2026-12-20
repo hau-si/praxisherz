@@ -1,4 +1,7 @@
 """Abrufprogramm der Postfächer (lib/postabruf.py) gegen nachgebaute POP3- und IMAP-Server auf 127.0.0.1. Nur erfundene Nachrichten."""
+import base64
+import email
+import email.policy
 import hashlib
 import json
 import os
@@ -33,6 +36,9 @@ def nachricht(betreff: str, anhaenge: list, kopf: dict | None = None) -> bytes:
         haupt, unter = typ.split('/')
         m.add_attachment(inhalt, maintype=haupt, subtype=unter, filename=name)
     return m.as_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+
+
+MAX_DATEIEN_TEST = 10   # = MAX_DATEIEN in lib/postabruf.py (Test prüft das)
 
 
 class Postfach:
@@ -157,6 +163,53 @@ class Imap(socketserver.StreamRequestHandler):
                 self.sende(t + b' BAD')
 
 
+class Smtp(socketserver.StreamRequestHandler):
+    """Nachgebautes KIM-Clientmodul zum Senden: nimmt eine Nachricht an und merkt sie in server.box (dict)."""
+
+    def sende(self, text: str) -> None:
+        self.wfile.write(text.encode('latin-1') + b'\r\n')
+
+    def handle(self) -> None:
+        box = self.server.box
+        self.sende('220 clientmodul bereit')
+        daten = False
+        roh = b''
+        while True:
+            zeile = self.rfile.readline()
+            if not zeile:
+                return
+            if daten:
+                if zeile in (b'.\r\n', b'.\n'):
+                    daten = False
+                    box['nachricht'] = roh
+                    self.sende('250 angenommen')
+                else:
+                    roh += zeile
+                continue
+            befehl = zeile.decode('latin-1').strip()
+            oben = befehl.upper()
+            if oben.startswith('EHLO'):
+                self.wfile.write(b'250-clientmodul\r\n250 AUTH PLAIN LOGIN\r\n')
+            elif oben.startswith('AUTH PLAIN'):
+                teile = base64.b64decode(befehl.split(' ', 2)[2]).split(b'\x00')
+                box['nutzer'] = teile[1].decode()
+                self.sende('535 abgelehnt' if box.get('ablehnen') == 'anmeldung' else '235 ok')
+            elif oben.startswith('MAIL FROM'):
+                box['von'] = befehl
+                self.sende('250 ok')
+            elif oben.startswith('RCPT TO'):
+                box['an'] = befehl
+                self.sende('550 unbekannt' if box.get('ablehnen') == 'empfaenger' else '250 ok')
+            elif oben == 'DATA':
+                daten = True
+                self.sende('354 weiter')
+            elif oben == 'QUIT':
+                self.sende('221 bis bald')
+                return
+            else:
+                self.sende('250 ok')
+
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
@@ -211,6 +264,19 @@ class Abruf(unittest.TestCase):
         # Ohne KIM (gewöhnliche E-Mail) wird die Datei nicht ausgewertet.
         b = self.rufen(self.auftrag(port))
         self.assertNotIn('brief', b['nachrichten'][0])
+
+    def test_zu_viele_anhaenge(self) -> None:
+        # Mehr Anhänge als MAX_DATEIEN: die ersten werden übernommen, die Nachricht gilt als „teil“ (nie löschen, Hinweis an die Praxis).
+        quelle = SKRIPT.read_text(encoding='utf-8')
+        self.assertIn(f'MAX_DATEIEN = {MAX_DATEIEN_TEST}\n', quelle)
+        anhaenge = [(f'teil{i}.pdf', PDF + b'%' + str(i).encode(), 'application/pdf') for i in range(MAX_DATEIEN_TEST + 2)]
+        box = Postfach({'v1': nachricht('Befundpaket', anhaenge), 'v2': nachricht('Zwei', anhaenge[:2])})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual((n['v1']['stand'], n['v1']['ausgelassen'], len(n['v1']['dateien'])), ('teil', 2, MAX_DATEIEN_TEST))
+        self.assertEqual((n['v2']['stand'], len(n['v2']['dateien'])), ('ok', 2))
+        self.assertNotIn('ausgelassen', n['v2'])
 
     def test_pop3(self) -> None:
         box = Postfach({
@@ -335,6 +401,116 @@ class Abruf(unittest.TestCase):
         self.assertFalse(c['ok'])
         self.assertEqual(c['zertifikat'], abdruck)
         self.assertEqual(box.gesehen_nutzer, '')
+
+
+    def test_kim_senden(self) -> None:
+        """Senden per KIM: eine PDF geht per SMTP an das Clientmodul, mit Dienstkennung und dem Aufrufkontext im Benutzernamen."""
+        pdf = os.path.join(self.ordner, 'brief.pdf')
+        with open(pdf, 'wb') as f:
+            f.write(PDF)
+        box: dict = {}
+        port = self.starten(Smtp, box)
+        nutzer = 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1'
+        a = {'modus': 'senden', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '', 'nutzer': nutzer, 'passwort': 'geheim-nur-im-test',
+             'von': 'praxis@beispiel.kim.telematik', 'an': 'heim@anbieter.kim.telematik', 'betreff': 'Dokument von Praxis Beispiel', 'text': 'Guten Tag,\n\nanbei ein Dokument.',
+             'datei': pdf, 'datei_name': 'Dokument.pdf', 'dienst': 'KIM-Mail;Default;V1.0'}
+        r = self.rufen(a)
+        self.assertTrue(r['ok'], r)
+        self.assertRegex(r['kennung'], r'^<[^@>]+@beispiel\.kim\.telematik>$')
+        self.assertEqual(box['nutzer'], nutzer)
+        self.assertIn('praxis@beispiel.kim.telematik', box['von'])
+        self.assertIn('heim@anbieter.kim.telematik', box['an'])
+        m = email.message_from_bytes(box['nachricht'], policy=email.policy.default)
+        self.assertEqual(m['X-KIM-Dienstkennung'], 'KIM-Mail;Default;V1.0')
+        self.assertEqual(m['Subject'], 'Dokument von Praxis Beispiel')
+        anhang = [t for t in m.iter_attachments()]
+        self.assertEqual([(t.get_content_type(), t.get_filename()) for t in anhang], [('application/pdf', 'Dokument.pdf')])
+        self.assertEqual(anhang[0].get_content(), PDF)
+        self.assertIn('anbei ein Dokument', m.get_body(('plain',)).get_content())
+        # Ablehnungen kommen als verständliche Meldung zurück
+        box['ablehnen'] = 'empfaenger'
+        self.assertIn('Empfänger wurde abgelehnt', self.rufen(a)['fehler'])
+        box['ablehnen'] = 'anmeldung'
+        self.assertIn('Anmeldung zum Senden', self.rufen(a)['fehler'])
+        box['ablehnen'] = ''
+        self.assertIn('unvollständig', self.rufen({**a, 'an': 'keine adresse'})['fehler'])
+        with open(pdf, 'wb') as f:
+            f.write(b'kein pdf')
+        self.assertIn('keine PDF-Datei', self.rufen(a)['fehler'])
+
+
+    def test_anliegen_text_und_spam(self) -> None:
+        """Für Anliegen: reiner Text (HTML ohne Skripte), gesperrte Anhänge nur mit Namen, Echtheit des Absenders und Bewertung als Spam."""
+        def mail(betreff: str, klar: str = '', seite: str = '', kopf: dict | None = None, von: str = 'Max Mustermann <max@example.org>', anhang: list | None = None) -> bytes:
+            m = EmailMessage()
+            m['From'], m['To'], m['Subject'], m['Date'] = von, 'praxis@example.org', betreff, 'Mon, 14 Dec 2026 08:12:00 +0100'
+            m['Message-ID'] = '<a1@example.org>'
+            for k, v in (kopf or {}).items():
+                m[k] = v
+            if klar or not seite:
+                m.set_content(klar or ' ')
+            if seite:
+                (m.add_alternative if klar else m.set_content)(seite, subtype='html')
+            for name, daten, art in anhang or []:
+                m.add_attachment(daten, maintype=art.split('/')[0], subtype=art.split('/')[1], filename=name)
+            return m.as_bytes()
+        box = Postfach({
+            'm1': mail('Rezept', 'Guten Morgen,\r\n\r\nich bräuchte bitte wieder mein Blutdruckmittel.\r\n\r\n\r\n\r\nDanke', kopf={'Authentication-Results': 'mx.example.org; spf=pass; dkim=pass; dmarc=pass', 'Cc': 'Rezepte <Rezept@example.org>', 'Delivered-To': 'rezept@example.org'}),
+            'm2': mail('Hallo', seite='<html><head><style>p{color:red}</style></head><body><script>alert(1)</script><p>Bitte um <b>Rückruf</b></p><p>Danke</p></body></html>'),
+            'm3': mail('Sie haben gewonnen', 'Lotterie Gewinn! ' + ' '.join(f'https://bit.ly/x{i}' for i in range(8)),
+                       kopf={'Authentication-Results': 'mx.example.org; spf=fail; dmarc=fail', 'Reply-To': 'geld@example.net'}, von='"service@bank.example" <x9@example.com>'),
+            'm4': mail('Unterlagen', 'Anbei.', anhang=[('befund.pdf', PDF, 'application/pdf'), ('makro.docm', b'PK-kein-pdf', 'application/octet-stream'), ('start.exe', b'MZ' + b'x' * 50, 'application/octet-stream')]),
+            'm5': mail('Praxis-Newsletter', 'Neuigkeiten für Sie.', kopf={'List-Unsubscribe': '<mailto:ab@example.org>', 'X-Spam-Flag': 'YES'})})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, mit_text=True))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual(n['m1']['text'], 'Guten Morgen,\n\nich bräuchte bitte wieder mein Blutdruckmittel.\n\nDanke')
+        self.assertEqual((n['m1']['stand'], n['m1']['echt'], n['m1']['spam']['spam'], n['m1']['name'], n['m1']['von'], n['m1']['antwort_id']), ('ok', 'ja', False, 'Max Mustermann', 'max@example.org', '<a1@example.org>'))
+        self.assertEqual(n['m1']['an'], ['rezept@example.org', 'praxis@example.org'])   # Adressen, an die geschrieben wurde (für die Antwort von derselben Adresse)
+        self.assertEqual(n['m2']['text'], 'Bitte um Rückruf\n\nDanke')
+        self.assertNotIn('alert', n['m2']['text'])
+        self.assertTrue(n['m3']['spam']['spam'])
+        self.assertEqual(n['m3']['echt'], 'nein')
+        for grund in ('Absender nicht bestätigt', 'Absendername nennt eine andere Adresse', 'Antwort soll an eine andere Adresse gehen', 'typische Spam-Begriffe', 'verkürzte Links'):
+            self.assertIn(grund, n['m3']['spam']['gruende'])
+        self.assertEqual([d['name'] for d in n['m4']['dateien']], ['befund.pdf'])
+        self.assertEqual(n['m4']['gesperrt'], ['makro.docm', 'start.exe'])
+        self.assertIn('gefährlicher Anhang', n['m4']['spam']['gruende'])
+        self.assertFalse(n['m4']['spam']['spam'])
+        self.assertTrue(n['m5']['spam']['spam'])
+        self.assertIn('vom Mailanbieter als Spam markiert', n['m5']['spam']['gruende'])
+        # Ohne den Schalter bleibt alles wie bisher: kein Text, Nachricht ohne Anhang gilt als leer
+        b = {x['kennung']: x for x in self.rufen(self.auftrag(port))['nachrichten']}
+        self.assertNotIn('text', b['m1'])
+        self.assertEqual(b['m1']['stand'], 'leer')
+
+    def test_zustellfehler_und_bezug(self) -> None:
+        """Unzustellbar-Meldung zu einer eigenen Antwort: kein Anliegen, sondern Marke und Statuscode. Antwort des Patienten: Marke als Bezug."""
+        marke = '0a1b2c3d4e5f6a7b'
+
+        def bericht(status: str, aktion: str, mit_marke: bool = True) -> bytes:
+            kopf = f'Message-ID: <ph.{marke}.0a1b2c3d@example.org>\r\n' if mit_marke else 'Message-ID: <x@example.org>\r\n'
+            return ('From: Mail Delivery System <MAILER-DAEMON@mx.example.org>\r\nTo: praxis@example.org\r\nSubject: Undelivered Mail Returned to Sender\r\n'
+                    'Date: Mon, 14 Dec 2026 08:12:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/report; report-type=delivery-status; boundary="g"\r\n\r\n'
+                    '--g\r\nContent-Type: text/plain\r\n\r\nDie Nachricht konnte nicht zugestellt werden.\r\n'
+                    f'--g\r\nContent-Type: message/delivery-status\r\n\r\nReporting-MTA: dns; mx.example.org\r\n\r\nFinal-Recipient: rfc822; weg@example.org\r\nAction: {aktion}\r\nStatus: {status}\r\n'
+                    f'--g\r\nContent-Type: text/rfc822-headers\r\n\r\n{kopf}Subject: Re: Rezept\r\n--g--\r\n').encode()
+        antwort = EmailMessage()
+        antwort['From'], antwort['To'], antwort['Subject'], antwort['Date'] = 'Max Mustermann <max@example.org>', 'praxis@example.org', 'Re: Rezept', 'Mon, 14 Dec 2026 09:00:00 +0100'
+        antwort['In-Reply-To'] = f'<ph.{marke}.0a1b2c3d@example.org>'
+        antwort.set_content('Vielen Dank.')
+        box = Postfach({'f1': bericht('5.1.1', 'failed'), 'f2': bericht('4.4.1', 'delayed'), 'f3': bericht('5.1.1', 'failed', False), 'a1': antwort.as_bytes()})
+        port = self.starten(Pop3, box)
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(port, mit_text=True))['nachrichten']}
+        self.assertEqual((n['f1']['fehler'], n['f1']['stand']), ({'marke': marke, 'code': '5.1.1'}, 'ok'))
+        self.assertNotIn('text', n['f1'])
+        self.assertNotIn('fehler', n['f2'])       # nur verzögert: kein Fehler
+        self.assertNotIn('fehler', n['f3'])       # fremde Meldung ohne Marke: bleibt ein gewöhnliches Anliegen
+        self.assertEqual((n['a1']['bezug'], n['a1']['text']), (marke, 'Vielen Dank.'))
+        self.assertEqual(n['f3']['bezug'], '')
+        # ohne „mit_text“ (gewöhnliches Postfach) ändert sich nichts
+        n = {x['kennung']: x for x in self.rufen(self.auftrag(self.starten(Pop3, Postfach({'f1': bericht('5.1.1', 'failed')}))))['nachrichten']}
+        self.assertNotIn('fehler', n['f1'])
 
 
 if __name__ == '__main__':

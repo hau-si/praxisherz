@@ -1,0 +1,361 @@
+<?php
+declare(strict_types=1);
+namespace Praxisherz\Core;
+
+use Praxisherz\Core\View as V;
+
+/**
+ * Seite „Praxis → Patienten“ (Wahl des Nutzers 17.12.2026: Entwurf A = Liste links, Patient rechts mit Kontakt, Wünschen und Einwilligung).
+ * Nur Ausgabe; Prüfen und Speichern in Verzeichnis, Routen und Aktionen in Web::patienten(). Reiter: Patienten | Feste Nummern |
+ * Liste einlesen | Einstellungen.
+ */
+final class PatientenSeite {
+    public const PFAD = '/verwaltung/patienten';
+
+    /** Diesen Text muss ein Admin eintippen, bevor alle Patienten gelöscht werden. */
+    public const LOESCHEN_TEXT = 'Alle Patienten löschen';
+
+    public function __construct(private string $csrf, private bool $admin, private bool $fragebogen = false) {}
+
+    public static function werkzeuge(string $ansicht, string $art): string {
+        return V::reiter(self::PFAD, 'Patienten', 'person', $ansicht === '' && $art !== 'fest')
+            . V::reiter(self::PFAD . '?art=fest', 'Feste Nummern', 'adressbuch', $ansicht === '' && $art === 'fest')
+            . V::reiter(self::PFAD . '?ansicht=einlesen', 'Liste einlesen', 'import', $ansicht === 'einlesen' || $ansicht === 'pruefen')
+            . V::reiter(self::PFAD . '?ansicht=einstellungen', 'Einstellungen', 'einstellungen', $ansicht === 'einstellungen')
+            . '<a class="ib haupt" href="' . self::PFAD . ($art === 'fest' ? '?art=fest&amp;neu=1' : '?neu=1') . '" title="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer anlegen' : 'Patient anlegen') . '">' . V::icon('plus') . '</a>';
+    }
+
+    private function form(string $aktion, string $inhalt, string $extra = '', string $klasse = ''): string {
+        return '<form method="post" action="' . self::PFAD . '"' . ($klasse !== '' ? ' class="' . $klasse . '"' : '') . $extra . '>' . V::csrf($this->csrf)
+            . '<input type="hidden" name="aktion" value="' . V::h($aktion) . '">' . $inhalt . '</form>';
+    }
+
+    private static function datum(string $iso): string { return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $iso, $m) ? "$m[3].$m[2].$m[1]" : ''; }
+
+    private static function zahl(int $n): string { return number_format($n, 0, ',', '.'); }
+
+    /** Adresse der Liste mit den aktuellen Angaben (Suche, Filter, Art) und Zusätzen. */
+    private static function adresse(array $d, array $mehr = []): string {
+        $q = array_filter(['art' => $d['art'] === 'fest' ? 'fest' : '', 'q' => $d['q'], 'filter' => $d['filter'], 'gruppe' => $d['gruppe']] + $mehr, fn($v) => $v !== '' && $v !== null && $v !== 0);
+        return self::PFAD . ($q ? '?' . V::h(http_build_query($q)) : '');
+    }
+
+    /** Herkunft eines Felds als kleiner Text („aus Fragebogen, 12.12.2026“). */
+    private static function her(array $e, string $feld): string {
+        $h = Verzeichnis::herkunft($e)[$feld] ?? null;
+        if (!is_array($h) || count($h) !== 2) return $feld === 'email' && ($e['email'] ?? '') !== '' && $e['quelle'] === 't2med' ? '<small class="vz-her">aus der T2med-Liste</small>' : '';
+        $wer = match ((string)$h[0]) { 'hand' => 'von Hand', 'muendlich' => 'mündlich', 't2med' => 'aus der T2med-Liste', default => 'aus ' . ucfirst((string)$h[0]) };
+        return '<small class="vz-her">' . V::h($wer . ', ' . date('d.m.Y', (int)$h[1])) . '</small>';
+    }
+
+    /** @param array $d art, q, filter, gruppe, liste, gruppen, zahlen, stand, eintrag, neu, verlauf */
+    public function liste(array $d): string {
+        $art = $d['art'] === 'fest' ? 'fest' : 'patient';
+        $o = '<div class="vz">';
+        $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
+            . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
+            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name, Bereich oder Nummer suchen' : 'Name, Geburtsdatum, Patientennummer oder Telefon') . '" aria-label="Suchen"></form>';
+        if ($art === 'patient') {
+            $z = $d['zahlen'];
+            $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
+            foreach (Verzeichnis::FILTER as $k => [$titel]) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '" href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
+            $o .= '</div>';
+        } elseif (count($d['gruppen']) > 1) {
+            $o .= '<div class="vg-chips" role="group" aria-label="Gruppe"><a class="vg-chip' . ($d['gruppe'] === '' ? ' on' : '') . '" href="' . self::PFAD . '?art=fest">Alle</a>';
+            foreach ($d['gruppen'] as $g => $n) $o .= '<a class="vg-chip' . ($d['gruppe'] === (string)$g ? ' on' : '') . '" href="' . self::PFAD . '?' . V::h(http_build_query(['art' => 'fest', 'gruppe' => (string)$g])) . '">' . V::h((string)$g) . ' ' . (int)$n . '</a>';
+            $o .= '</div>';
+        }
+        $o .= '<div class="vz-zeilen">';
+        $gewaehlt = (int)($d['eintrag']['rid'] ?? 0);
+        $bGewaehlt = (int)($d['bereich'] ?? 0);
+        $bereiche = $art === 'fest' ? Verzeichnis::bereicheVon(array_map(fn($z) => (int)$z['rid'], $d['liste'])) : [];
+        foreach ($d['liste'] as $z) {
+            $an = (int)$z['rid'] === $gewaehlt && !($art === 'fest' && ($bGewaehlt > 0 || !empty($d['bneu'])));
+            $marken = '';
+            if ($art === 'patient') {
+                if ($z['email'] !== '') $marken .= V::icon('mail');
+                if (Verzeichnis::handyVon($z) !== '') $marken .= V::icon('sms');
+                if ($z['rechnung'] === 'mail' || $z['dokumente'] === 'mail') $marken .= '<span class="tag ok">E-Mail-Wunsch</span>';
+                elseif ((int)$z['hand'] === 1) $marken .= '<span class="tag warn">geändert</span>';
+            } elseif ($z['gruppe'] !== '') $marken = '<span class="tag">' . V::h($z['gruppe']) . '</span>';
+            $eigen = $art === 'fest' ? array_values(array_filter($bereiche[(int)$z['rid']] ?? [], fn($b) => (int)$b['pos'] === 0))[0] ?? null : null;
+            $unter = $art === 'fest' ? ($eigen ? self::wegeKurz($eigen) : implode(' · ', $z['telefone'])) : self::datum((string)$z['geburt']);
+            $o .= '<a class="vz-zeile' . ($an ? ' an' : '') . '" href="' . self::adresse($d, ['id' => (int)$z['rid']]) . '"' . ($an ? ' aria-current="true"' : '') . '>'
+                . '<span class="vz-z1"><strong>' . ($art === 'fest' ? self::symbol((string)($z['symbol'] ?? '')) : '') . V::h(Verzeichnis::name($z)) . '</strong>'
+                . ($art === 'fest' && ($z['kurz'] ?? '') !== '' ? '<small>' . V::h((string)$z['kurz']) . '</small>' : '') . ($art === 'patient' && $z['nummer'] !== '' ? '<small>Nr. ' . V::h($z['nummer']) . '</small>' : '') . '</span>'
+                . '<span class="vz-z2"><small>' . V::h($unter) . '</small><span class="vz-marken">' . $marken . '</span></span></a>';
+            // Bereiche der Einrichtung (Wahl des Nutzers 19.12.2026: Entwurf C): eingerückt darunter, jeder mit eigenen Nummern
+            foreach ($bereiche[(int)$z['rid']] ?? [] as $b) {
+                if ((int)$b['pos'] === 0) continue;
+                $ban = (int)$z['rid'] === $gewaehlt && (int)$b['bid'] === $bGewaehlt;
+                $o .= '<a class="vz-zeile vz-bereich' . ($ban ? ' an' : '') . '" href="' . self::adresse($d, ['id' => (int)$z['rid'], 'b' => (int)$b['bid']]) . '"' . ($ban ? ' aria-current="true"' : '') . '>'
+                    . '<span class="vz-z1"><strong>' . self::symbol((string)$b['symbol']) . V::h((string)$b['name']) . '</strong>' . ($b['kurz'] !== '' && $b['kurz'] !== $b['name'] ? '<small>' . V::h((string)$b['kurz']) . '</small>' : '') . '</span>'
+                    . '<span class="vz-z2"><small>' . V::h(self::wegeKurz($b)) . '</small></span></a>';
+            }
+        }
+        if (!$d['liste']) $o .= '<p class="leerstand">' . ($d['q'] !== '' || $d['filter'] !== '' ? 'Nichts gefunden.' : ($art === 'fest' ? 'Noch keine festen Nummern.' : 'Noch keine Patienten. Oben unter „Liste einlesen“ die Liste aus T2med einlesen.')) . '</p>';
+        elseif ($art === 'patient' && $d['q'] === '' && $d['filter'] === '' && $d['zahlen']['alle'] > count($d['liste'])) $o .= '<p class="muted vz-mehr">Die ersten ' . count($d['liste']) . ' von ' . self::zahl($d['zahlen']['alle']) . '. Bitte suchen.</p>';
+        $o .= '</div></section><div class="vz-rechts">';
+        if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
+        elseif ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
+        else $o .= '<section class="card"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
+            . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Liste aus T2med zuletzt eingelesen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
+        return $o . '</div></div>';
+    }
+
+    private static function nummernFelder(array $nummern, string $art): string {
+        $o = '<fieldset class="vz-nummern"><legend>Telefonnummern</legend>';
+        $zeilen = min(Verzeichnis::MAX_TELEFONE, max(2, count($nummern) + 1));
+        for ($i = 0; $i < $zeilen; $i++) {
+            $n = $nummern[$i] ?? ['original' => '', 'art' => ''];
+            $o .= '<div class="vz-nr"><input type="tel" name="tel[]" maxlength="40" value="' . V::h($n['original']) . '" placeholder="Nummer" aria-label="Telefonnummer ' . ($i + 1) . '">'
+                . '<input type="text" name="tel_art[]" maxlength="30" value="' . V::h($n['art']) . '" placeholder="' . ($art === 'fest' ? 'z. B. Fax, Durchwahl' : 'z. B. Privat, Arbeit, Tochter') . '" aria-label="Art der Nummer ' . ($i + 1) . '"></div>';
+        }
+        return $o . '</fieldset>';
+    }
+
+    private function loeschen(array $e, string $art): string {
+        return $this->form('loeschen', '<input type="hidden" name="art" value="' . $art . '"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '">'
+            . '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . V::icon('loeschen') . '</button>', '', 'inline');
+    }
+
+    /** Kleines Symbol eines festen Eintrags oder Bereichs: Bild aus der Symboltabelle oder runde Marke mit dem Zeichen (Stockwerk). */
+    public static function symbol(string $s): string {
+        if ($s === '' || Verzeichnis::symbol($s) === '') return '';
+        return in_array($s, Verzeichnis::ZIFFERN, true) ? '<span class="vz-ziffer" title="Stockwerk ' . V::h($s) . '">' . V::h($s) . '</span>' : '<span class="vz-sym" title="' . V::h(Verzeichnis::SYMBOLE[$s]) . '">' . V::icon($s) . '</span>';
+    }
+
+    /** Eine Zeile „030 … · Fax 030 … · E-Mail · KIM“ für die Liste. */
+    private static function wegeKurz(array $b): string {
+        return implode(' · ', array_filter([(string)$b['telefon'], $b['fax'] !== '' ? 'Fax ' . $b['fax'] : '', $b['email'] !== '' ? 'E-Mail' : '', $b['kim'] !== '' ? 'KIM' : '']));
+    }
+
+    /** Auswahl des Symbols: kleine Knöpfe; $ziffern = auch die Zeichen für Stockwerke. */
+    private static function symbolWahl(string $an, bool $ziffern): string {
+        $o = '<fieldset class="vz-symwahl"><legend>Symbol</legend>';
+        foreach (Verzeichnis::SYMBOLE as $s => $text) {
+            $o .= '<label title="' . V::h($text) . '"><input type="radio" name="symbol" value="' . V::h($s) . '"' . ($s === $an ? ' checked' : '') . '><span>' . ($s === '' ? 'Ohne' : V::icon($s)) . '</span></label>';
+        }
+        if ($ziffern) foreach (Verzeichnis::ZIFFERN as $z) $o .= '<label title="Stockwerk ' . V::h($z) . '"><input type="radio" name="symbol" value="' . V::h($z) . '"' . ($z === $an ? ' checked' : '') . '><span class="z">' . V::h($z) . '</span></label>';
+        return $o . '</fieldset>';
+    }
+
+    /** Vier Felder Telefon, Fax, E-Mail, KIM (bei der Einrichtung heißt das E-Mail-Feld email_fest, damit es sich nicht mit Patienten mischt). */
+    private static function wegeFelder(array $w, bool $bereich): string {
+        return '<div class="vz-zwei">' . V::input('telefon', 'Telefon', 'tel', (string)($w['telefon'] ?? ''), 'maxlength="40" placeholder="030 1234560"')
+            . V::input('fax', 'Fax', 'tel', (string)($w['fax'] ?? ''), 'maxlength="40" placeholder="030 1234569"')
+            . V::input($bereich ? 'email' : 'email_fest', 'E-Mail', 'email', (string)($w['email'] ?? ''), 'maxlength="120"')
+            . '<label>KIM-Adresse' . V::hilfe('Adresse im sicheren Netz der Praxen und Kliniken (Kommunikation im Medizinwesen). Steht meist auf dem Briefkopf oder im Verzeichnis Ihres KIM-Anbieters.')
+            . '<input type="email" name="kim" maxlength="120" value="' . V::h((string)($w['kim'] ?? '')) . '"></label></div>';
+    }
+
+    private function fest(?array $e, array $d): string {
+        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($e ? self::symbol((string)$e['symbol']) : '') . V::h($e ? Verzeichnis::name($e) : 'Neuer Eintrag') . '</h3>'
+            . ($e ? '<a class="ib haupt" href="' . self::adresse($d, ['id' => (int)$e['rid'], 'bneu' => 1]) . '" title="Bereich hinzufügen (z. B. Wohnbereich, Station, Stockwerk)" aria-label="Bereich hinzufügen">' . V::icon('plus') . '</a>' : '') . '</div>';
+        $gruppen = '';
+        foreach (array_keys($d['gruppen']) as $g) $gruppen .= '<option value="' . V::h((string)$g) . '">';
+        $o .= $this->form('speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '"><div class="vz-zwei">'
+            . V::input('name', 'Name', 'text', (string)($e['nachname'] ?? ($d['vor']['name'] ?? '')), 'maxlength="80" required placeholder="z. B. Altenpflegeheim Kirchberg"')
+            . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung von Dokumenten, z. B. „APH Kirchberg“. Kommt ein Fax von einer Nummer dieses Eintrags, steht der Kurzname im Namen des Dokuments – bei einem Bereich mit dessen Kurznamen dahinter.')
+            . '<input type="text" name="kurz" maxlength="40" value="' . V::h((string)($e['kurz'] ?? '')) . '" placeholder="z. B. APH Kirchberg"></label>'
+            . '<label>Gruppe<input type="text" name="gruppe" maxlength="40" list="vz-gruppen" value="' . V::h((string)($e['gruppe'] ?? '')) . '" placeholder="z. B. Pflegeheim"></label></div><datalist id="vz-gruppen">' . $gruppen . '</datalist>'
+            . self::symbolWahl((string)($e['symbol'] ?? ''), false)
+            . self::wegeFelder($e['wege'] ?? ['fax' => preg_match('/^\+?[0-9 ]{5,25}$/D', (string)($d['vor']['fax'] ?? '')) ? (string)$d['vor']['fax'] : ''], false) . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . '<button class="primary">Speichern</button>', '', 'vz-form');
+        if ($e && !$e['bereiche']) $o .= '<p class="muted small">Mehrere Wohnbereiche, Stationen oder Stockwerke mit eigenen Nummern? Mit dem „+“ oben einen Bereich hinzufügen.</p>';
+        return $o . ($e ? '<div class="vz-reihe">' . $this->loeschen($e, 'fest') . '</div>' : '') . '</section>';
+    }
+
+    /** Ein Bereich einer Einrichtung (eigener kleiner Eintrag mit Kurzname, Nummern, Adressen und Bemerkung). */
+    private function bereich(array $e, int $bid, array $d): string {
+        $b = null;
+        foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $b = $x;
+        $zurueck = self::adresse($d, ['id' => (int)$e['rid']]);
+        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($b ? self::symbol((string)$b['symbol']) . V::h((string)$b['name']) : 'Neuer Bereich') . '</h3>'
+            . '<a class="vz-gehoert" href="' . $zurueck . '">gehört zu: ' . V::h(Verzeichnis::name($e)) . '</a></div>';
+        if ($bid > 0 && !$b) return $o . '<p class="muted">Diesen Bereich gibt es nicht mehr.</p></section>';
+        $o .= $this->form('bereich-speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)($b['bid'] ?? 0) . '"><div class="vz-zwei">'
+            . V::input('name', 'Bereich', 'text', (string)($b['name'] ?? ''), 'maxlength="60" required placeholder="z. B. Wohnbereich Zwiesel"')
+            . '<label>Kurzname' . V::hilfe('Kurze Form für die Benennung, z. B. „WB Zwiesel“. Sie steht hinter dem Kurznamen der Einrichtung: „' . Verzeichnis::benennung($e) . ' WB Zwiesel“.')
+            . '<input type="text" name="kurz" maxlength="30" value="' . V::h((string)($b['kurz'] ?? '')) . '" placeholder="z. B. WB Zwiesel"></label></div>'
+            . self::symbolWahl((string)($b['symbol'] ?? ''), true)
+            . self::wegeFelder($b ?? [], true) . V::input('notiz', 'Bemerkung', 'text', (string)($b['notiz'] ?? ''), 'maxlength="200"')
+            . '<button class="primary">' . ($b ? 'Speichern' : 'Hinzufügen') . '</button> <a class="button secondary" href="' . $zurueck . '">Abbrechen</a>', '', 'vz-form');
+        if ($b) $o .= '<div class="vz-reihe">' . $this->form('bereich-loeschen', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)$b['bid'] . '">'
+            . '<button class="ib rot" title="Bereich löschen" aria-label="Bereich löschen" data-loeschen="Bereich löschen?">' . V::icon('loeschen') . '</button>', '', 'inline') . '</div>';
+        return $o . '</section>';
+    }
+
+    /** Auswahl als Knopfreihe (Radios). */
+    private static function seg(string $name, array $werte, string $an): string {
+        $o = '<div class="vz-seg" role="radiogroup">';
+        foreach ($werte as $w => $text) $o .= '<label><input type="radio" name="' . $name . '" value="' . V::h((string)$w) . '"' . ((string)$w === $an ? ' checked' : '') . '><span>' . V::h($text) . '</span></label>';
+        return $o . '</div>';
+    }
+
+    private function patient(?array $e, array $d): string {
+        $o = '';
+        if ($e) {
+            $quelle = $e['quelle'] === 't2med' ? ['buch', 'T2med-Liste'] : ['neutral', 'Von Hand'];
+            $o .= '<div class="patient-karte"><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
+                . '<div class="pk-text"><strong>' . V::h(trim($e['vorname'] . ' ' . $e['nachname'])) . '</strong><span>' . V::h(implode(' · ', array_filter([
+                    $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Patientennummer ' . $e['nummer'] : 'ohne Patientennummer',
+                    (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div></div>';
+        }
+        $t2 = $e && $e['quelle'] === 't2med';
+        $nr = (string)($e['nummer'] ?? '');
+        $nrFeld = '<label>Patientennummer (T2med)<input type="text" name="nummer" maxlength="12" inputmode="numeric" value="' . V::h($nr) . '"' . ($t2 ? ' readonly data-vz-nr' : '') . '></label>';
+        if ($t2) $nrFeld .= '<details class="vz-nr-aendern"><summary>Patientennummer ändern …</summary><p class="warn-text">' . V::icon('warnung')
+            . 'Die Nummer kommt aus T2med und entscheidet, zu welchem Patienten in T2med Dokumente, Einträge und „Akte öffnen“ gehören. Ändern Sie sie nur, wenn sie in T2med auch so lautet.</p>'
+            . V::checkbox('nummer_aendern', '1', 'Ich habe die Nummer in T2med geprüft – ändern erlauben', false) . '</details>';
+        $handyVorschlag = $e && $e['handy'] === '' ? Verzeichnis::handyVon($e) : '';
+        $o .= '<section class="card"><h3>' . ($e ? 'Patient' : 'Neuer Patient') . '</h3>' . $this->form('speichern', '<input type="hidden" name="art" value="patient"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '">'
+            . '<div class="vz-zwei">' . V::input('vorname', 'Vorname', 'text', (string)($e['vorname'] ?? ''), 'maxlength="80"') . V::input('nachname', 'Nachname', 'text', (string)($e['nachname'] ?? ''), 'maxlength="80" required')
+            . V::input('geburt', 'Geburtsdatum', 'text', self::datum((string)($e['geburt'] ?? '')), 'maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric"') . '<div>' . $nrFeld . '</div></div>'
+            . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
+            . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
+            . self::nummernFelder($e['nummern'] ?? [], 'patient')
+            . '<h4>Wünsche des Patienten</h4><div class="vz-wunsch"><div><span class="vz-wt">Rechnungen</span>' . self::seg('rechnung', Verzeichnis::RECHNUNG, (string)($e['rechnung'] ?? '')) . '</div>'
+            . '<div><span class="vz-wt">Dokumente (Befunde, Atteste)</span>' . self::seg('dokumente', Verzeichnis::DOKUMENTE, (string)($e['dokumente'] ?? '')) . '</div>'
+            . '<div><span class="vz-wt">Passwort der E-Mail</span>' . self::seg('passwort', Verzeichnis::PASSWORT, (string)($e['passwort'] ?? '')) . '</div></div>'
+            . ($e ? self::her($e, 'wunsch') : '') . V::input('notiz', 'Bemerkung', 'text', (string)($e['notiz'] ?? ''), 'maxlength="200"')
+            . '<button class="primary">Speichern</button>', '', 'vz-form') . '</section>';
+        if (!$e) return $o;
+        $o .= $this->einwilligung($e);
+        $verlauf = '';
+        foreach ($d['verlauf'] as $v) $verlauf .= '<li><span class="muted">' . V::h(date('d.m.Y H:i', (int)$v['zeit'])) . '</span> ' . V::h((string)$v['text']) . ((string)$v['wer'] !== '' ? ' <span class="muted">· ' . V::h((string)$v['wer']) . '</span>' : '') . '</li>';
+        $o .= '<details class="fold"><summary>Verlauf</summary>' . ($verlauf !== '' ? '<ul class="vz-verlauf">' . $verlauf . '</ul>' : '<p class="muted">Noch keine Änderungen.</p>') . '</details>';
+        return $o . '<div class="vz-reihe">' . $this->loeschen($e, 'patient') . '</div>';
+    }
+
+    /** Einwilligung in den Versand per E-Mail: Stand und Knöpfe (mündlich/abgelehnt/zurücksetzen). Fragebogen und Signatur melden sie selbst. */
+    private function einwilligung(array $e): string {
+        $stand = (string)$e['einw'];
+        $text = match (true) {
+            Verzeichnis::ohneRueckfrage($e) => ['ok', 'Eingewilligt (' . Verzeichnis::EINW_QUELLE[$e['einw_quelle']] . ') am ' . date('d.m.Y', (int)$e['einw_zeit'])
+                . ' – E-Mails gehen ohne Rückfrage.'],
+            $stand === 'ja' => ['warn', 'Eingewilligt (' . (Verzeichnis::EINW_QUELLE[$e['einw_quelle']] ?? '?') . ') am ' . date('d.m.Y', (int)$e['einw_zeit'])
+                . ((string)$e['einw_wer'] !== '' ? ', vermerkt von ' . $e['einw_wer'] : '') . ' – vor jedem Versand per E-Mail kommt eine Warnung.'],
+            $stand === 'nein' => ['err', 'Abgelehnt am ' . date('d.m.Y', (int)$e['einw_zeit']) . '.'],
+            $stand === 'geschickt' => ['warn', 'Fragebogen am ' . date('d.m.Y', (int)$e['einw_zeit']) . ' geschickt, noch nicht ausgefüllt.'],
+            default => ['', 'Keine Einwilligung. Versand per E-Mail nur nach Warnung (z. B. bei mündlicher Zustimmung).'],
+        };
+        $rid = '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '">';
+        $knoepfe = '';
+        if (!($stand === 'ja' && $e['einw_quelle'] === 'muendlich')) $knoepfe .= $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value="ja"><input type="hidden" name="quelle" value="muendlich">'
+            . '<button class="secondary" data-frage="Mündliche Zustimmung vermerken? Sie gilt nicht als schriftliche Einwilligung.">Mündlich zugestimmt</button>', '', 'inline');
+        if ($stand !== 'nein') $knoepfe .= $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value="nein"><input type="hidden" name="quelle" value="hand"><button class="secondary">Abgelehnt</button>', '', 'inline');
+        if ($stand !== '') $knoepfe .= $this->form('einwilligung', $rid . '<input type="hidden" name="stand" value=""><input type="hidden" name="quelle" value="hand"><button class="secondary" data-frage="Einwilligung zurücksetzen?">Zurücksetzen</button>', '', 'inline');
+        // Fragebogen „Versand und Einwilligung“ über das Modul Fragebogen (zuerst E-Mail, sonst SMS)
+        $anfrage = '';
+        if ((int)($e['anfrage'] ?? 0) > 0) {
+            $anfrage = '<p><span class="tag warn">Angefordert</span> Fragebogen zur Einwilligung am ' . date('d.m.Y H:i', (int)$e['anfrage']) . ' angefordert – das Modul Fragebogen schickt ihn in der nächsten Minute.</p>';
+        } elseif (!Verzeichnis::ohneRueckfrage($e)) {
+            if ((string)($e['anfrage_stand'] ?? '') !== '') $anfrage = '<p class="error">Fragebogen nicht geschickt: ' . V::h(Verzeichnis::ANFRAGE_GRUND[$e['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
+            if ($this->fragebogen && ((string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '')) {
+                $weg = (string)$e['email'] !== '' ? 'per E-Mail' : 'per SMS';
+                $knoepfe = $this->form('anfordern', $rid . '<button class="primary mit-icon">' . V::icon('mail') . 'Fragebogen zur Einwilligung schicken</button>', '', 'inline') . $knoepfe;
+                $anfrage .= '<p class="muted">Der Fragebogen geht ' . $weg . ' an den Patienten; er wählt dort, wie er Rechnungen und Dokumente bekommt, und unterschreibt.</p>';
+            } elseif ($this->fragebogen) {
+                $anfrage .= '<p class="muted">Für den Fragebogen zur Einwilligung bitte zuerst E-Mail-Adresse oder Handynummer eintragen.</p>';
+            }
+        }
+        return '<section class="card"><h3>Einwilligung in den Versand per E-Mail ' . V::hilfe('Ohne Rückfrage verschicken Kasse und Dokumente per E-Mail nur, wenn der Patient im Fragebogen oder am Unterschriftenpad eingewilligt und unterschrieben hat. '
+            . 'Sonst warnen sie vor dem Versand; wer dann trotzdem sendet (z. B. nach mündlicher Zustimmung), wird hier vermerkt.') . '</h3>'
+            . '<p>' . ($text[0] !== '' ? '<span class="tag ' . $text[0] . '">' . ($text[0] === 'ok' ? 'Ja' : ($text[0] === 'err' ? 'Nein' : 'Offen')) . '</span> ' : '') . V::h($text[1]) . '</p>'
+            . $anfrage . '<div class="vz-reihe">' . $knoepfe . '</div></section>';
+    }
+
+    /** Liste aus T2med einlesen: Datei wählen (Hochladen in Teilen über core.js, [data-vz-ablage]). */
+    public function einlesen(array $st): string {
+        return '<section class="card"><h3>Liste aus T2med einlesen</h3>'
+            . '<ol><li>In T2med die Patientensuche so einstellen, dass sie alle Patienten zeigt, und das Ergebnis als Liste (CSV) ausgeben.</li>'
+            . '<li>Die Datei hier auswählen oder auf die Fläche ziehen. Praxisherz zeigt zuerst, was sich ändern würde – eingelesen wird erst nach Ihrer Bestätigung.</li></ol>'
+            . '<div class="vz-ablage" data-vz-ablage data-ziel="' . self::PFAD . '/einlesen" data-weiter="' . self::PFAD . '?ansicht=pruefen" data-csrf="' . V::h($this->csrf) . '" '
+            . 'data-max="' . Verzeichnis::IMPORT_MAX . '" data-teil="' . Verzeichnis::TEIL_MAX . '"><p><strong>Datei hierher ziehen</strong> oder</p>'
+            . '<p><button type="button" class="primary" data-vz-wahl>Datei auswählen</button><input type="file" data-vz-datei accept=".csv,.txt,text/csv,text/plain" hidden></p>'
+            . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
+            . '<div data-vz-lauf hidden><progress class="progress" data-vz-balken max="100" value="0"></progress><p data-vz-status role="status" aria-live="polite"></p></div>'
+            . '<p class="error" data-vz-fehler role="alert" hidden></p>'
+            . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
+            . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
+            . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
+    }
+
+    /** Vergleich der hochgeladenen Liste mit dem Verzeichnis und die Entscheidung für alle abweichenden Einträge. */
+    public function pruefen(array $v): string {
+        $regel = Verzeichnis::regeln();
+        $wahl = static fn(string $w, string $text) => '<label class="check"><input type="radio" name="wahl" value="' . $w . '" required' . ($regel['abweichend'] === $w ? ' checked' : '') . '> ' . $text . '</label>';
+        $o = '<section class="card"><h3>Liste aus T2med einlesen <span class="tag warn">Prüfen</span></h3><p class="muted">' . self::zahl($v['zeilen']) . ' Patienten in der Datei. Noch ist nichts geändert.</p>';
+        $zeile = static fn(string $marke, int $n, string $text, string $rechts = '') => '<tr><td><span class="tag ' . $marke . '">' . self::zahl($n) . '</span></td><td>' . $text . '</td><td>' . $rechts . '</td></tr>';
+        $t = '<table class="vz-tab"><tbody>' . $zeile('ok', $v['neu'], 'neue Patienten', 'werden ergänzt') . $zeile('', $v['gleich'], 'unverändert') . $zeile('opt', $v['geaendert'], 'in T2med geändert', 'werden übernommen');
+        if ($v['abweichend'] > 0) $t .= $zeile('warn', $v['abweichend'], 'hier von Hand geändert und in T2med anders', '<span class="vz-wahl">'
+            . $wahl('t2med', 'T2med übernehmen') . $wahl('hand', 'verwerfen (meine Fassung bleibt)')
+            . $wahl('beide', 'zusammenführen ' . V::hilfe('Name und Geburtsdatum kommen aus T2med, die Telefonnummern beider Seiten bleiben.')) . '</span>');
+        if ($v['fehlen'] > 0) $t .= $zeile('err', $v['fehlen'], 'stehen im Verzeichnis, fehlen in der Datei', V::checkbox('fehlende', '1', 'aus dem Verzeichnis entfernen', $regel['fehlende'] === 'entfernen'));
+        // E-Mail: aus welcher Spalte, wie viele – fehlt die Spalte, sagt die Seite es (vorher kamen dann still keine Adressen an)
+        $spalten = (array)($v['email_spalten'] ?? []);
+        $t .= $spalten ? $zeile(($v['mit_email'] ?? 0) > 0 ? 'ok' : 'warn', (int)($v['mit_email'] ?? 0), 'mit E-Mail-Adresse (Spalte „' . V::h(implode('“, „', $spalten)) . '“)',
+                ($v['kontakt_bleibt'] ?? 0) > 0 ? self::zahl((int)$v['kontakt_bleibt']) . ' in Praxisherz eingetragene Adressen bleiben (Regel unter Einstellungen)' : '')
+            : '<tr><td><span class="tag warn">!</span></td><td colspan="2">Die Datei hat keine Spalte mit E-Mail-Adressen. In T2med in der Patientensuche die Spalte „E-Mail“ einblenden und die Liste neu ausgeben, '
+                . 'dann kommen auch die Adressen mit. Vorhandene Adressen in Praxisherz bleiben.</td></tr>';
+        $t .= '</tbody></table>';
+        $neben = [];
+        if ($v['verstorben'] > 0) $neben[] = self::zahl($v['verstorben']) . ' Verstorbene werden ausgelassen';
+        if ($v['ohne_nummer'] > 0) $neben[] = self::zahl($v['ohne_nummer']) . ' Zeilen ohne Patientennummer werden ausgelassen';
+        if ($v['doppelt'] > 0) $neben[] = self::zahl($v['doppelt']) . ' Patientennummern stehen doppelt in der Datei (die letzte Zeile gilt)';
+        if ($v['ohne_telefon'] > 0) $neben[] = self::zahl($v['ohne_telefon']) . ' Patienten haben keine Telefonnummer';
+        if ($v['unklar'] > 0) $neben[] = 'Nummern ohne Vorwahl: ' . self::zahl($v['unklar']) . ' – sie lassen sich keinem Anrufer zuordnen (Ortsvorwahl unter Einstellungen eintragen)';
+        if ($neben) $t .= '<p class="muted">' . V::h(implode('. ', $neben)) . '.</p>';
+        if ($v['beispiele']) {
+            $fassung = static fn(array $f) => V::h(trim($f['nachname'] . ', ' . $f['vorname'], ', ')) . ($f['geburt'] !== '' ? ' · * ' . self::datum((string)$f['geburt']) : '') . '<br><span class="muted">'
+                . V::h(implode(' · ', [...$f['telefone'], ...(($f['email'] ?? '') !== '' ? [$f['email']] : [])]) ?: 'keine Nummer') . '</span>';
+            $t .= '<details class="how"><summary>Abweichende Einträge ansehen</summary><table class="vz-tab"><thead><tr><th>Patient</th><th>Hier</th><th>In der Liste aus T2med</th></tr></thead><tbody>';
+            foreach ($v['beispiele'] as $x) $t .= '<tr><td>Nr. ' . V::h($x['nummer']) . '</td><td>' . $fassung($x['hier']) . '</td><td>' . $fassung($x['t2med']) . '</td></tr>';
+            $t .= '</tbody></table></details>';
+        }
+        return $o . '<form method="post" action="' . self::PFAD . '">' . V::csrf($this->csrf) . $t
+            . '<div class="vz-reihe"><button class="primary" type="submit" name="aktion" value="import-anwenden" data-wartet>Einlesen</button>'
+            . '<button class="secondary" type="submit" name="aktion" value="import-abbrechen" formnovalidate>Abbrechen</button></div></form></section>';
+    }
+
+    /** Einstellungen: Ortsvorwahl, alle Patienten löschen (nur Admin). */
+    public function einstellungen(array $st, array $nutzer): string {
+        $o = '<section class="card"><h3>Ortsvorwahl</h3>' . $this->form('einstellungen', '<label>Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
+            . '<input type="text" name="ortsvorwahl" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
+        $o .= '<section class="card"><h3>Wer das Verzeichnis nutzt</h3><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
+            : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
+        $o .= $this->regelnKarte();
+        if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card" id="alle-loeschen"><h3>Alle Patienten löschen</h3><p>Entfernt alle ' . self::zahl($st['patienten'])
+            . ' Patienten mit Kontaktdaten, Wünschen und Einwilligungen; feste Nummern bleiben. Das lässt sich nicht rückgängig machen (nur über die Sicherung).</p>'
+            . $this->form('alle-loeschen', '<label>Zur Bestätigung „' . self::LOESCHEN_TEXT . '“ eintippen<input type="text" name="bestaetigung" maxlength="40" autocomplete="off" required pattern="\\s*' . self::LOESCHEN_TEXT . '\\s*" '
+                . 'title="Genau „' . self::LOESCHEN_TEXT . '“ eintippen" placeholder="' . self::LOESCHEN_TEXT . '"></label><button class="danger">Löschen</button>') . '</section>';
+        return $o;
+    }
+
+    /** So geht erneutes Einlesen, und die Regeln dafür (ändern nur Admins). */
+    private function regelnKarte(): string {
+        $r = Verzeichnis::regeln();
+        $o = '<section class="card" id="regeln"><h3>Erneut einlesen: so geht es</h3><ul>'
+            . '<li>Neue Liste aus T2med einfach wieder unter „Liste einlesen“ hochladen (z. B. einmal im Monat). Erkannt wird jeder Patient an seiner <strong>Patientennummer</strong>.</li>'
+            . '<li><strong>Neu</strong> in T2med: wird ergänzt. <strong>Unverändert</strong> seit dem letzten Einlesen: bleibt, wie er ist – auch mit Ihren Änderungen.</li>'
+            . '<li><strong>In T2med geändert</strong> und hier nicht von Hand bearbeitet: Name, Geburtsdatum, Telefonnummern und E-Mail kommen aus T2med.</li>'
+            . '<li><strong>Konflikt:</strong> hier von Hand bearbeitet und in T2med anders – es gilt die Regel unten (oder Ihre Wahl beim Einlesen).</li>'
+            . '<li>Handynummer für SMS, Wünsche (Rechnung, Dokumente, Passwort), Einwilligungen und Verlauf ändert das Einlesen nie.</li>'
+            . '<li>Vor dem Übernehmen zeigt Praxisherz immer, was sich ändern würde; eingelesen wird erst nach Ihrer Bestätigung.</li></ul>';
+        if (!$this->admin) {
+            $o .= '<p class="muted">Regeln: ' . V::h(implode(' · ', array_map(fn($k) => Verzeichnis::REGELN[$k][$r[$k]], array_keys(Verzeichnis::REGELN)))) . ' (ändern können Admins).</p>';
+            return $o . '</section>';
+        }
+        $titel = ['abweichend' => ['Konflikt: hier bearbeitet, in T2med anders', 'Vorauswahl beim Einlesen; „Jedes Mal fragen“ lässt die Wahl offen.'],
+            'fehlende' => ['Patient fehlt in der neuen Liste', 'Vorauswahl beim Einlesen. Von Hand angelegte Patienten bleiben immer.'],
+            'kontakt' => ['E-Mail in Praxisherz eingetragen, in T2med eine andere', 'Gilt für Adressen von Hand, aus Fragebogen oder Signatur. Eine leere Adresse in T2med löscht nie eine eingetragene.']];
+        $felder = '';
+        foreach (Verzeichnis::REGELN as $k => $werte) {
+            $felder .= '<fieldset class="vz-regel"><legend>' . V::h($titel[$k][0]) . ' ' . V::hilfe($titel[$k][1]) . '</legend><span class="vz-wahl">';
+            foreach ($werte as $w => $text) $felder .= '<label class="check"><input type="radio" name="' . $k . '" value="' . $w . '"' . ($r[$k] === $w ? ' checked' : '') . '> ' . V::h($text) . '</label>';
+            $felder .= '</span></fieldset>';
+        }
+        return $o . '<h3>Regeln</h3>' . $this->form('regeln', $felder . '<button class="primary">Regeln speichern</button>') . '</section>';
+    }
+}

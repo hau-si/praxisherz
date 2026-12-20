@@ -82,6 +82,13 @@ function test_seite(): void {
     $p = $b->get('/verwaltung/verbindungen');
     check(str_contains($p->body, 'class="card verb-kachel" href="/verwaltung/verbindungen?v=mail"') && str_contains($p->body, 'href="/verwaltung/verbindungen?v=ablage"') && !str_contains($p->body, 'name="host"'), 'Verbindungen als Kacheln');
     check(str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'name="host"') && str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'Alle Verbindungen</a>'), 'Verbindung öffnet sich allein');
+    // Fehler seit 23.11.2026: dem SMTP-Formular fehlte die öffnende Klammer – „Speichern“ hing an keinem Formular, ein Stück Code stand als Text auf der Seite.
+    $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail"(?:(?!</form>).)*name="host"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, '>form method='), 'SMTP-Formular ist kein Formular');
+    check(str_contains($m, '<div class="form-zwei">') && str_contains($p->body, 'class="muted hilfe-zeile verb-intro"') && !str_contains($m, 'verb-intro'), 'Verbindungen: zwei Spalten, Einleitung nur in der Übersicht');
+    $ab = $b->get('/verwaltung/verbindungen?v=ablage')->body;
+    check(preg_match('#<details class="fold" id="ziel-neu"( open)?>#', $ab) === 1 && str_contains($ab, 'id="ziel-form"'), 'Netzwerkspeicher: Formular nicht im Aufklappbereich');
     $p->body = verb_alle($b);
     check($p->status === 200 && !str_contains($p->body, 'name="base_url"') && str_contains($p->body, 'href="/verwaltung/t2med"'), 'Verbindungen: T2med steht jetzt unter Einrichtung → T2med');
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, 'Steuer<b>') && str_contains($p->body, 'Steuer&lt;b&gt;büro'), 'Inhalte nicht maskiert');
@@ -89,9 +96,9 @@ function test_seite(): void {
     check(str_contains($p->body, '<section class="card"><h2><svg class="h-ico"'), 'Verbindungen: gewählte Verbindung ohne Karte oder Symbol');
     // Einrichtung → T2med: Reiter FHIR-Verbindung, GDT, Funktionsleiste
     $p = $b->get('/verwaltung/t2med');
-    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && strpos($leiste[1], 'Drittanbieter-Anbindung') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
+    check($p->status === 200 && str_contains($p->body, '<nav class="start-tools" aria-label="T2med">') && preg_match('#<nav class="start-tools" aria-label="T2med">(.*?)</nav>#s', $p->body, $leiste) === 1 && substr_count($leiste[1], 'class="button ') === 5 && !str_contains($leiste[1], 'Drittanbieter-Anbindung') && strpos($leiste[1], 'Drittanbieter') < strpos($leiste[1], 'Funktionsleiste'), 'T2med: Reiterleiste fehlt');
     check(preg_match('#<a class="button primary mit-icon" href="/verwaltung/t2med" aria-current="page">#', $p->body) === 1, 'T2med: Reiter FHIR nicht gewählt');
-    check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"'), 'T2med: Formular unvollständig');
+    check(str_contains($p->body, 'value="https://t2med.example.org:16567/fhir"') && str_contains($p->body, 'gespeichert – leer lassen') && str_contains($p->body, 'name="zurueck" value="t2med"') && str_contains($p->body, '<div class="form-zwei">') && str_contains($p->body, 'data-hilfe="Schlüssel der FHIR-Schnittstelle'), 'T2med: Formular unvollständig');
     check(str_contains($p->body, 'FHIR-Server antwortet') && preg_match('#<h2><svg class="h-ico"[^>]*>.*?</svg>Verbindung zu T2med \(FHIR\) <span class="tag ok">✓ eingerichtet</span></h2>#s', $p->body) === 1, 'T2med: Prüfung oder Status fehlt');
     check(!str_contains($p->body, '<script>') && str_contains($p->body, 'data-menu="praxis"') && !str_contains($p->body, 'data-menu="einrichten"'), 'T2med: Seitenleiste ohne Gruppe Einrichten');
     $p = $b->get('/verwaltung/t2med?reiter=funktionsleiste');
@@ -102,6 +109,7 @@ function test_seite(): void {
     check(!str_contains($p->body, 'IGeL <b>') && str_contains($p->body, 'IGeL &lt;b&gt;'), 'Kontext nicht maskiert');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
     check(str_contains($p->body, 'C:\\Praxisherz\\GDT\\AUFRUFi.gdt') && str_contains($p->body, 'T2MED_PX') && str_contains($p->body, 'Noch kein Arbeitsplatz'), 'GDT: Anleitung fehlt');
+    check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'Noch kein Modul nutzt GDT') && !str_contains($p->body, 'gdt/alle.zip'), 'GDT ohne Modul: Hinweis fehlt');
     check($b->get('/verwaltung/t2med?reiter=<x>')->status === 200, 'unbekannter Reiter → FHIR');
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 't2med', 'zurueck' => 't2med']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med', 'Rückweg zur Seite T2med');
@@ -133,7 +141,11 @@ function test_zugang_je_modul(): void {
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
     check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check(str_contains($p->body, '<span class="t2-ohne">') && str_contains($p->body, 'class="small t2-freigabe"') && str_contains($p->body, '<details class="how"><summary>Was geht womit?</summary>'), 'Zugang: Datum nur mit Haken, Erklärungen zugeklappt');
     check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
+    $p = $b->get('/verwaltung/t2med?reiter=gdt');
+    check(str_contains($p->body, 'id="gdt-dateien"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'href="/verwaltung/t2med/gdt/alle.zip"')
+        && str_contains($p->body, 'PRAXHZKA'), 'Reiter GDT: Gerätedateien zum Herunterladen fehlen');
     // Gerätedatei im Aufbau der Exporte von T2med
     $r = $b->get('/verwaltung/t2med/gdt/kasse.json');
     $j = json_decode($r->body, true);
@@ -150,6 +162,13 @@ function test_zugang_je_modul(): void {
     foreach (array_keys(\Praxisherz\Core\T2medZugang::KUERZEL) as $akt) $gruppen[] = 'Praxisherz ' . \Praxisherz\Core\T2medZugang::kennungen($akt)['kuerzel'];
     check(count(array_unique($gruppen)) === count($gruppen) && max(array_map('mb_strlen', $gruppen)) <= 16, 'Gerätegruppen eindeutig und kurz genug');
     check($b->get('/verwaltung/t2med/gdt/gibt-es-nicht.json')->status === 404, 'unbekanntes Gerät');
+    // Sono-Befunde haben je Organ eine Zeile: mehr Befundzeilen als die Vorgabe
+    $sono = \Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => 'sono', 'modul' => 'sono', 'name' => 'Sono']);
+    check(($sono['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) >= 50 && ($j['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) === 5, 'Gerätedatei: Befundzeilen Sono');
+    foreach (['fragebogen', 'fragebogen-scores'] as $akt) {
+        $fb = \Praxisherz\Core\T2medZugang::geraetDatei(['aktion' => $akt, 'modul' => 'fragebogen', 'name' => 'Fragebogen']);
+        check(($fb['geraet']['konfiguration']['anzahlDerZeilen'] ?? 0) >= 50, 'Gerätedatei: Befundzeilen ' . $akt);
+    }
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
@@ -293,6 +312,19 @@ function test_nachrichten(): void {
     }
     try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
     try { (new PraxisherzModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
+    // E-Mail mit Anhang (core_api 10): Anhang liegt vor dem Auftrag als <auftrag>.anhang; Grenze gleich der des Dienstes
+    check(preg_match('/^MAX_ANHANG = (\\d+) \\* 1024 \\* 1024/m', (string)file_get_contents(dirname(__DIR__, 2) . '/core/lib/praxisherz/nachrichten.py'), $m) === 1 && (int)$m[1] * 1048576 === PraxisherzModul::ANHANG_MAX, 'ANHANG_MAX gleich MAX_ANHANG');
+    file_put_contents("$dir/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => true, 'mail' => true]]));
+    $k = new PraxisherzModul('telefon', ['X' => '1'], $dir, $dir);
+    $zip = "PK\x03\x04" . str_repeat('x', 50);
+    $job = $k->mailSenden('patient@example.org', 'Ihr Dokument', 'Im Anhang.', ['name' => 'Laborbefund 17.12.2026.zip', 'typ' => 'application/zip', 'daten' => $zip]);
+    $a = json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true);
+    check($a['anhang'] === ['name' => 'Laborbefund 17.12.2026.zip', 'typ' => 'application/zip'] && !isset($a['anhang']['daten']), 'Auftrag mit Anhang');
+    check(file_get_contents("$dir/ausgang/$job.anhang") === $zip && decoct(fileperms("$dir/ausgang/$job.anhang") & 0777) === '640', 'Anhang abgelegt');
+    foreach ([['name' => 'a.exe', 'typ' => 'application/zip', 'daten' => $zip], ['name' => '../a.zip', 'typ' => 'application/zip', 'daten' => $zip], ['name' => 'a.pdf', 'typ' => 'application/pdf', 'daten' => $zip],
+              ['name' => 'a.zip', 'typ' => 'text/plain', 'daten' => 'x'], ['name' => 'a.zip', 'typ' => 'application/zip', 'daten' => $zip . str_repeat('0', PraxisherzModul::ANHANG_MAX)]] as $falsch) {
+        try { $k->mailSenden('patient@example.org', 'x', 'x', $falsch); throw new LogicException('falscher Anhang angenommen: ' . $falsch['name']); } catch (InvalidArgumentException) {}
+    }
 }
 
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
@@ -376,6 +408,16 @@ function test_ki_anbieter(): void {
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => ' Praxis-KI ', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'schluessel' => ' geheim-beispiel ']);
     $a = req_v($env);
     check($r->status === 303 && $a['action'] === 'ki' && $a['daten']['name'] === 'Praxis-KI' && $a['daten']['schluessel'] === 'geheim-beispiel' && $a['daten']['datenschutz'] === false && $a['wer']['login'] !== '', 'KI: Speicher-Anfrage falsch: ' . json_encode($a));
+    check(str_contains($seite, 'name="zeiten" value="praxis"') && str_contains($seite, 'name="vorlauf"') && str_contains($seite, 'name="wol"'), 'Felder „Nur zu den Praxiszeiten“ fehlen');
+    // Eigener Server nur zu den Praxiszeiten (17.12.2026): Felder gehen an ki.py, ohne Wahl nicht
+    check(!isset($a['daten']['zeiten']), 'zeiten ohne Wahl gesetzt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Keller', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'zeiten' => 'praxis', 'vorlauf' => '45', 'wol' => 'AA:BB:CC:DD:EE:01']);
+    $a = req_v($env);
+    check(($a['daten']['zeiten'] ?? '') === 'praxis' && $a['daten']['vorlauf'] === '45' && $a['daten']['wol'] === 'AA:BB:CC:DD:EE:01', 'KI: Praxiszeiten nicht übergeben: ' . json_encode($a));
+    check(!isset($a['daten']['denken']), 'Denkmodus ohne Haken gesetzt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'name' => 'Gründlich', 'art' => 'lokal', 'url' => 'http://192.0.2.21:8000/v1', 'modell' => 'modell-a', 'denken' => '1']);
+    check((req_v($env)['daten']['denken'] ?? null) === true, 'Denkmodus nicht übergeben');
+    check(str_contains($seite, 'name="denken"'), 'Haken Denkmodus fehlt');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki', 'id' => '0a0a0a0a', 'name' => 'Extern', 'art' => 'openai', 'modell' => 'gpt-4.1', 'datenschutz' => '1']);
     $a = req_v($env);
     check($a['daten']['id'] === '0a0a0a0a' && $a['daten']['datenschutz'] === true && $a['daten']['schluessel'] === '', 'KI: Bestätigung wird nicht übergeben');
@@ -405,6 +447,35 @@ function test_ki_anbieter(): void {
     check($r->status === 422 && anfragen_v($env) === [], 'KI: fremdes Modul in der Reihenfolge');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-entfernen', 'id' => '0a0a0a0a']);
     check(req_v($env) === ['action' => 'ki-entfernen', 'id' => '0a0a0a0a'], 'KI: Entfernen-Anfrage falsch');
+}
+
+function test_virenschutz(): void {
+    // Virenschutz (ClamAV) aus der Weboberfläche: Einrichtung → Sicherheit → Virenschutz, ein Knopf legt den Auftrag ab
+    [$env, $c] = con_env([]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $page = $b->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, 'nicht eingerichtet') && str_contains($page, '>Virenschutz einrichten</button>') && str_contains($page, 'name="aktion" value="virenschutz"') && !str_contains($page, 'Virenschutz entfernen'), 'Virenschutz: Knopf zum Einrichten');
+    check(str_contains($b->get('/verwaltung/sicherheit')->body, '/verwaltung/sicherheit?bereich=viren'), 'Reiter Virenschutz');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'virenschutz', 'zurueck' => 'viren']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/sicherheit?bereich=viren' && req_v($env) === ['action' => 'virenschutz', 'daten' => ['entfernen' => false]], 'Auftrag zum Einrichten');
+    [$env2, $c2] = con_env(['virenschutz' => ['zustand' => 'laeuft_einrichtung', 'meldung' => '', 'zeit' => time(), 'signaturen' => 0]]);
+    [$b2] = admin_browser($env2);
+    $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
+    $r = $b2->get('/verwaltung/sicherheit?bereich=viren');
+    check(str_contains($r->body, 'wird eingerichtet') && !str_contains($r->body, '<button class="primary"') && str_contains((string)$r->header('Refresh'), 'bereich=viren'), 'während der Einrichtung lädt die Seite von selbst neu');
+    [$env3, $c3] = con_env(['virenschutz' => ['zustand' => 'bereit', 'meldung' => '', 'zeit' => time(), 'signaturen' => time() - 5 * 86400]]);
+    [$b3] = admin_browser($env3);
+    $b3->web = fn() => $b3->defaultWeb(null, null, $c3);
+    $page = $b3->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, '✓ eingerichtet') && str_contains($page, 'älter als drei Tage') && str_contains($page, 'data-loeschen="Virenschutz entfernen?"'), 'eingerichtet: Alter der Signaturen, Entfernen mit Rückfrage');
+    $b3->post('/verwaltung/verbindungen', ['aktion' => 'virenschutz-weg', 'zurueck' => 'viren']);
+    check(req_v($env3) === ['action' => 'virenschutz', 'daten' => ['entfernen' => true]], 'Auftrag zum Entfernen');
+    [$env4, $c4] = con_env(['virenschutz' => ['zustand' => 'fehler', 'meldung' => 'apt-get scheiterte: kein Netz', 'zeit' => time(), 'signaturen' => 0]]);
+    [$b4] = admin_browser($env4);
+    $b4->web = fn() => $b4->defaultWeb(null, null, $c4);
+    $page = $b4->get('/verwaltung/sicherheit?bereich=viren')->body;
+    check(str_contains($page, 'apt-get scheiterte: kein Netz') && str_contains($page, '>Virenschutz einrichten</button>'), 'Fehler mit Grund, neuer Versuch möglich');
 }
 
 function test_uebersetzung_lokal(): void {
@@ -503,7 +574,56 @@ function test_monatsgrenzen(): void {
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '30', 'mail' => '']);
     check($r->status === 422 && anfragen_v($env) === [], 'Warnung unter 50 % angenommen');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']);
-    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org']], 'Auftrag Monatsgrenzen');
+    check(req_v($env) === ['action' => 'grenzen', 'daten' => ['sms' => '100', 'briefe' => '', 'ki' => '500', 'warnung' => '75', 'mail' => 'leitung@example.org', 'guthaben_sms' => '', 'guthaben_briefe' => '']], 'Auftrag Monatsgrenzen');
+}
+
+function test_guthaben_schwelle(): void {
+    // Wunsch des Nutzers 19.12.2026: Schwelle je Anbieter; darunter roter Hinweis bei der Verbindung, in der Kachel und auf der Startseite.
+    [$env, $c] = con_env(['grenzen' => ['sms' => 0, 'briefe' => 0, 'ki' => 0, 'warnung' => 80, 'mail' => 'leitung@example.org', 'guthaben_sms' => 20, 'guthaben_briefe' => 50],
+        'sms' => ['anbieter' => 'seven', 'absender' => 'Praxis', 'schluessel_gesetzt' => true], 'letterxpress' => ['username' => 'praxis', 'modus' => 'live', 'schluessel_gesetzt' => true],
+        'guthaben' => ['sms' => ['wert' => 12.5, 'zeit' => time()], 'letterxpress' => ['wert' => 80.0, 'zeit' => time()]]]);
+    check(array_keys($c->guthabenNiedrig()) === ['sms'] && $c->guthabenNiedrig()['sms']['schwelle'] === 20, 'niedriges Guthaben nicht erkannt');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $s = $b->get('/verwaltung/verbindungen?v=sms')->body;
+    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen"'), 'Hinweis bei der SMS-Verbindung fehlt');
+    check(!str_contains($b->get('/verwaltung/verbindungen?v=letterxpress')->body, 'unter der Schwelle'), 'Letterxpress über der Schwelle gewarnt');
+    $alle = $b->get('/verwaltung/verbindungen')->body;
+    check(str_contains($alle, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=sms"') || str_contains($alle, 'fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"'), 'Kachel SMS nicht rot');
+    $g = $b->get('/verwaltung/verbindungen?v=grenzen')->body;
+    check(str_contains($g, 'name="guthaben_sms" value="20"') && str_contains($g, 'name="guthaben_briefe" value="50"') && str_contains($g, 'einmal am Tag'), 'Felder der Schwellen fehlen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => '', 'guthaben_sms' => '-3', 'guthaben_briefe' => '']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Schwelle angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'grenzen', 'sms' => '', 'briefe' => '', 'ki' => '', 'warnung' => '80', 'mail' => 'leitung@example.org', 'guthaben_sms' => '25', 'guthaben_briefe' => '40']);
+    $auftrag = req_v($env)['daten'];
+    check($auftrag['guthaben_sms'] === '25' && $auftrag['guthaben_briefe'] === '40', 'Auftrag ohne Schwellen');
+}
+
+function test_ki_rechner(): void {
+    // Karte je KI-Rechner (Entwurf B, 19.12.2026): Zustand aus dem KI-Dienst, Knöpfe, automatisch aus, Einrichtung mit dem öffentlichen Schlüssel.
+    [$env, $c] = con_env(['ki' => ['anbieter' => [['id' => 'a1b2c3d4', 'name' => 'KI-Rechner Text', 'art' => 'lokal', 'url' => 'http://192.0.2.30:11434/v1', 'extern' => false]],
+        'vorrang' => [], 'rechner' => ['192.0.2.30' => ['aus' => true]]]]);
+    Connections::$kiRechner = $env->dir . '/ki/rechner.json'; @mkdir($env->dir . '/ki');
+    $pub = 'ssh-ed25519 ' . str_repeat('A', 68) . ' praxisherz-ki';
+    file_put_contents(Connections::$kiRechner, json_encode(['schluessel' => $pub, 'nutzer' => 'ph-aus', 'rechner' => ['192.0.2.30' => [
+        'an' => true, 'wartend' => 2, 'anbieter' => ['KI-Rechner Text'], 'mac' => 'aa:bb:cc:dd:ee:01', 'aus' => true, 'heute_an' => mktime(7, 30), 'heute_aus' => mktime(18, 0),
+        'letzte' => ['zeit' => time(), 'was' => 'aus', 'ok' => false, 'meldung' => 'Der Rechner kennt den Schlüssel <b> nicht']]]]));
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'KI-Rechner 192.0.2.30') && str_contains($seite, 'läuft') && str_contains($seite, '2 Aufträge warten') && str_contains($seite, ', wenn leer'), 'Karte KI-Rechner');
+    check(str_contains($seite, 'Schlüssel &lt;b&gt; nicht') && !str_contains($seite, 'Schlüssel <b> nicht'), 'Meldung nicht maskiert');
+    check(str_contains($seite, 'restrict ' . $pub) && str_contains($seite, 'sudo useradd -m -s /bin/sh ph-aus') && str_contains($seite, 'name="aus" value="1" checked'), 'Einrichtung fehlt');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => '1']);
+    check(req_v($env) === ['action' => 'ki-rechner', 'host' => '192.0.2.30', 'aus' => true], 'Auftrag automatisch aus');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner-befehl', 'host' => '192.0.2.30', 'tun' => 'aus']);
+    check(req_v($env) === ['action' => 'ki-rechner-befehl', 'host' => '192.0.2.30', 'tun' => 'aus'], 'Auftrag herunterfahren');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ki-rechner-befehl', 'host' => 'x;rm', 'tun' => 'aus']);
+    check($r->status === 422 && anfragen_v($env) === [], 'ungültige Adresse angenommen');
+    // Ohne gültigen Schlüssel keine Befehle zum Kopieren
+    file_put_contents(Connections::$kiRechner, json_encode(['schluessel' => "ssh-ed25519 x' ; rm", 'rechner' => ['192.0.2.30' => ['an' => false]]]));
+    $seite = $b->get('/verwaltung/verbindungen?v=ki')->body;
+    check(str_contains($seite, 'wird gerade erzeugt') && !str_contains($seite, 'sudo useradd'), 'ungültiger Schlüssel angezeigt');
 }
 
 function test_avv(): void {
@@ -555,6 +675,47 @@ function test_avv(): void {
     check(str_contains($br->get('/verwaltung/verbindungen?v=sms')->body, 'avv-einzeln'), 'AVV in der geöffneten Verbindung');
     $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-zuruecksetzen', 'v' => 'sms', 'zurueck' => 'einzeln']);
     check(!is_file($env->dir . '/avv/sms.pdf') && str_contains($br->get('/verwaltung/verbindungen')->body, 'data-avv-hochladen="sms"'), 'Zurücksetzen');
+}
+
+/** Mehrere Absenderadressen: verwalten, Zuordnung, Modulhilfe. */
+function test_mehrere_absender(): void {
+    [$env, $c] = con_env(['mail' => ['art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 587, 'sicherheit' => 'starttls', 'benutzer' => 'praxis', 'absender' => 'praxis@example.org', 'passwort_gesetzt' => true],
+        'mail_weitere' => [['id' => '0a1b2c3d', 'art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 465, 'sicherheit' => 'smtps', 'benutzer' => 'rezept', 'absender' => 'rezept@example.org', 'passwort_gesetzt' => true]],
+        'mail_wahl' => ['system' => '', 'module' => ['fragebogen' => '0a1b2c3d']],
+        'nutzung' => [['modul' => 'fragebogen', 'name' => 'Fragebogen', 'verbindung' => 'nachrichten', 'zweck' => 'Einladungen', 'pflicht' => false],
+            ['modul' => 'beispiel', 'name' => 'Beispielmodul', 'verbindung' => 't2med', 'zweck' => 'Patient lesen', 'pflicht' => true]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(str_contains($m, 'Weitere Absenderadressen') && str_contains($m, 'rezept@example.org') && str_contains($m, 'id="mail-neu"')
+        && preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail-konto"(?:(?!</form>).)*name="id" value="0a1b2c3d"(?:(?!</form>).)*name="absender"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, 'Mail-Passwort'), 'weitere Absenderadresse mit eigenem Formular');
+    check(preg_match('#name="aktion" value="mail-wahl"(?:(?!</form>).)*<select name="system">(?:(?!</form>).)*<label>Fragebogen<select name="modul\[fragebogen\]">(?:(?!</select>).)*<option value="0a1b2c3d" selected>rezept@example.org</option>(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+        && !str_contains($m, 'modul[beispiel]'), 'Zuordnung: Systemmails und Module mit Versand, gespeicherte Wahl vorgewählt');
+    check(str_contains($m, 'data-loeschen="Absenderadresse entfernen?"'), 'Entfernen fragt nach');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto', 'id' => '', 'host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'benutzer' => 'bogen', 'passwort' => 'Geheim-3', 'absender' => 'bogen@example.org']);
+    $a = req_v($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/verbindungen?v=mail' && $a['action'] === 'mail-konto' && $a['daten']['absender'] === 'bogen@example.org' && $a['daten']['port'] === 587, 'Absenderadresse anlegen: ' . json_encode($a['action']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-wahl', 'system' => '0a1b2c3d', 'modul' => ['fragebogen' => '', 'telefon' => '0a1b2c3d', 'x y' => '0a1b2c3d']]);
+    $a = req_v($env);
+    check($a['action'] === 'mail-wahl' && $a['daten'] === ['system' => '0a1b2c3d', 'module' => ['telefon' => '0a1b2c3d']], 'Zuordnung speichern: ' . json_encode($a['daten']));
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '0a1b2c3d']);
+    check(req_v($env) === ['action' => 'mail-konto-entfernen', 'id' => '0a1b2c3d'], 'Absenderadresse entfernen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d']);
+    check(req_v($env) === ['action' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d'], 'Anmeldung einer weiteren Adresse prüfen');
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '../x'])->status === 422, 'falsche Kennung abgelehnt');
+    // Modulhilfe: Adressen ohne Zugangsdaten, Wunsch-Absender nur aus der Liste
+    $dir = $env->dir . '/mk';
+    mkdir("$dir/ausgang", 0770, true);
+    file_put_contents("$dir/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/ausgang", 'sms' => false, 'mail' => true,
+        'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'rezept@example.org']], 'standard' => '0a1b2c3d']]));
+    $k = new PraxisherzModul('telefon', ['X' => '1'], $dir, $dir);
+    check($k->mailKonten() === [['id' => '', 'absender' => 'praxis@example.org', 'standard' => false], ['id' => '0a1b2c3d', 'absender' => 'rezept@example.org', 'standard' => true]], 'mailKonten');
+    $job = $k->mailSenden('patient@example.org', 'Re: Frage', 'Text', null, '0a1b2c3d');
+    check(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true)['von'] === '0a1b2c3d', 'Auftrag mit Wunsch-Absender');
+    $job = $k->mailSenden('patient@example.org', 'Hinweis', 'Text');
+    check(!isset(json_decode((string)file_get_contents("$dir/ausgang/$job.json"), true)['von']), 'ohne Wunsch entscheidet die Basis');
+    try { $k->mailSenden('patient@example.org', 'x', 'x', null, 'ffffffff'); throw new LogicException('unbekannter Absender angenommen'); } catch (InvalidArgumentException) {}
 }
 
 run_tests();

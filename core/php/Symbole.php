@@ -18,6 +18,7 @@ final class Symbole {
         'Dokumente und Geräte' => ['dokument', 'pdf', 'kopfzeile', 'fusszeile', 'checkliste', 'bild', 'ordner', 'tabelle', 'link', 'qr', 'etikett', 'geraet', 'bildschirm', 'pad', 'unterschrift', 'warenkorb', 'vorrat', 'stern', 'stern-voll', 'herz', 'herz-voll', 'schloss', 'schluessel'],
         'Zustand' => ['ok', 'warnung', 'fehler', 'wartet', 'pause', 'abspielen', 'anhalten'],
         'Medizin' => ['lunge', 'magen', 'niere', 'gehirn', 'knochen', 'tropfen', 'spritze', 'tablette', 'waage', 'thermometer', 'kind', 'rauchen', 'glas', 'schlaf', 'bewegung', 'ernaehrung', 'reise', 'schutz', 'stimmung', 'schmerz', 'virus', 'puls'],
+        'Einrichtungen' => ['arztpraxis', 'krankenhaus', 'apotheke', 'pflegeheim', 'labor', 'pflegedienst', 'sanitaetshaus', 'physiotherapie'],
         'Sonographie' => ['sono-abdomen', 'sono-urogenital', 'sono-carotis', 'sono-echo', 'sono-venen', 'sono-schilddruese', 'sono-thorax', 'sono-aorta'],
     ];
 
@@ -119,6 +120,16 @@ final class Symbole {
         'sono-schilddruese' => '<path d="M7.5 4.5c-2 2.5-2.8 6-2.3 9.8.3 2.4 1.6 4.2 3.3 4.2 1.7 0 2.5-1.7 2.5-3.5h2c0 1.8.8 3.5 2.5 3.5 1.7 0 3-1.8 3.3-4.2.5-3.8-.3-7.3-2.3-9.8-.5 3.5-1.5 6.3-3.5 7.5h-2c-2-1.2-3-4-3.5-7.5z"/>',
         'sono-thorax' => '<path d="M12 3.5v8"/><path d="M12 8.5c-1.3-2-3-3.5-4.5-3.5C5 5 3.5 9.5 3.5 15c0 3 1 4.5 2.8 4.5 2.4 0 4.2-1.4 4.2-4v-4"/><path d="M12 8.5c1.3-2 3-3.5 4.5-3.5C19 5 20.5 9.5 20.5 15c0 3-1 4.5-2.8 4.5-2.4 0-4.2-1.4-4.2-4v-4"/>',
         'sono-aorta' => '<path d="M10 3v4.5c-2 .8-3 2.6-3 4.5s1 3.7 3 4.5L8 21"/><path d="M14 3v4.5c2 .8 3 2.6 3 4.5s-1 3.7-3 4.5l2 4.5"/><path d="M12 18v3"/>',
+        // Einrichtungen (Empfänger im Fax-Telefonbuch u. a.)
+        'arztpraxis' => '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M12 11.5v6M9 14.5h6"/>',
+        'krankenhaus' => '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M2 21h20M9 8v6M15 8v6M9 11h6M10 21v-3h4v3"/>',
+        'apotheke' => '<path d="M4 11h16a8 7 0 01-16 0z"/><path d="M8 21h8M12 18v3"/><path d="M13 11l5-8"/>',
+        'pflegeheim' => '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M12 18.5l-3-2.8a1.8 1.8 0 012.6-2.5l.4.4.4-.4a1.8 1.8 0 012.6 2.5z"/>',
+        'labor' => '<path d="M9 3h6M10 3v6.5L4.6 18.5A1.7 1.7 0 006 21h12a1.7 1.7 0 001.4-2.5L14 9.5V3"/><path d="M7 15h10"/>',
+        // Pflegedienst = Auto mit Kreuz, Sanitätshaus = Gehstütze, Physiotherapie = Figur mit gestreckten Armen
+        'pflegedienst' => '<path d="M3 16v-4l2.5-5h9L17 12h3a1 1 0 011 1v3h-2"/><path d="M9 16h6"/><circle cx="6.5" cy="16.5" r="2"/><circle cx="17" cy="16.5" r="2"/><path d="M10 8.5v3M8.5 10h3"/>',
+        'sanitaetshaus' => '<path d="M9 3h6"/><path d="M12 3v9"/><path d="M8.5 9h7"/><path d="M12 12l-3 9M12 12l3 9"/><path d="M7.5 21h3M13.5 21h3"/>',
+        'physiotherapie' => '<circle cx="12" cy="4.5" r="2"/><path d="M4 9l8 1.5L20 9"/><path d="M12 10.5V15"/><path d="M12 15l-4 6M12 15l4 6"/>',
         // Medizin (u. a. Symbole der Fragebögen)
         'lunge' => '<path d="M12 3v8M12 8l-3 3M12 8l3 3"/><path d="M8.5 7C5.5 7 4 11 4 16c0 2 1 3 2.5 3S9 18 9 16V9"/><path d="M15.5 7c3 0 4.5 4 4.5 9 0 2-1 3-2.5 3S15 18 15 16V9"/>',
         'magen' => '<path d="M9 3v4c0 2 1 3 3 3h2c3 0 6 2.5 6 6s-3 5-7 5c-5 0-8-3-8-7 0-1.5.5-3 1-4"/>',

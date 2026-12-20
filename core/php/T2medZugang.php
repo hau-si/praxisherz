@@ -6,7 +6,8 @@ namespace Praxisherz\Core;
 /**
  * Zugang je Modul zu T2med (Einrichtung → T2med → Zugang je Modul).
  *
- * Je Modul genau ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent).
+ * Je Modul ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent). „Ohne Aufruf“ (Device Flow,
+ * nur mit Freigabe) geht seit Basis beta.361 auch zusätzlich zu GDT: dann zuerst ohne Aufruf zurück, GDT als Grundstufe.
  * „Ohne Aufruf“ gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med, 15.12.2026).
  * Gespeichert und an die Module verteilt wird im root-Dienst (verbindungen.py, Aktion „t2med-zugang“); hier stehen Anzeige,
  * Formular-Auswertung und die Gerätedateien für den GDT-Import in T2med.
@@ -21,6 +22,12 @@ final class T2medZugang {
     /** Informationstyp in T2med (Feld eintragFachinformationstyp): 2 = Befund, 145 = Sonographie (aus Exporten von T2med abgelesen). */
     public const INFOTYP = ['sono' => 145];
     public const INFOTYP_VORGABE = 2;
+    /**
+     * „Anzahl der Zeilen“ in der Gerätedatei: so viele Befundzeilen (6220) übernimmt T2med in den Eintrag. Sono-Befunde haben je Organ eine Zeile
+     * (Meldung des Nutzers 17.12.2026: nach 5 Zeilen abgeschnitten). Höchstwert in T2med nicht bekannt.
+     */
+    public const ZEILEN = ['sono' => 99, 'fragebogen' => 99];
+    public const ZEILEN_VORGABE = 5;
 
     /** Module, die Telefon und E-Mail aus T2med brauchen (SMS, E-Mail, Platzhalter im Dokument); alle anderen bekommen sie nicht. */
     public const KONTAKT = ['kasse', 'signatur', 'fragebogen', 'telefon'];
@@ -46,7 +53,7 @@ final class T2medZugang {
         $z['weg'] = $z['weg'] === 'gdt' ? 'gdt' : 'fhir';
         $z['freigabe'] = is_string($z['freigabe']) ? $z['freigabe'] : '';
         $z['aufruf'] = $z['weg'] === 'fhir' && $z['aufruf'] === true;
-        $z['ohne'] = $z['weg'] === 'fhir' && $z['ohne'] === true && $z['freigabe'] !== '';
+        $z['ohne'] = $z['ohne'] === true && $z['freigabe'] !== '';
         return $z;
     }
 
@@ -59,8 +66,8 @@ final class T2medZugang {
             $frei = trim((string)($post['freigabe_' . $mid] ?? ''));
             if ($frei !== '' && !self::datumGueltig($frei)) throw new Problem('Datum der Freigabe (' . $module[$mid] . ') bitte als Datum eintragen.', 422);
             $ohne = ($post['ohne_' . $mid] ?? '') === '1';
-            if ($ohne && $weg === 'fhir' && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
-            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne && $weg === 'fhir', 'freigabe' => $frei];
+            if ($ohne && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
+            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne, 'freigabe' => $frei];
         }
         return $out;
     }
@@ -131,7 +138,7 @@ final class T2medZugang {
                 'dokumenteUebernehmen' => true, 'kurzeintragGewuenscht' => true, 'koerpermassStrukturiertUebernehmen' => false,
                 'kostentraegerIKUebertragen' => false, 'sswUebertragen' => false, 'telefonUebertragen' => $kontakt, 'emailUebertragen' => $kontakt,
                 'zeitpunktUebernehmen' => true, 'messauftragGruppenweitSuchen' => false, 'inhaltsbeschreibungUebernehmen' => true,
-                'anzahlDerZeilen' => 5, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
+                'anzahlDerZeilen' => self::ZEILEN[$g['modul']] ?? self::ZEILEN_VORGABE, 'messergebnisPraesentationTyp' => 1, 'freieKategorieAuswertung' => 1, 'nachtraeglicheBefundung' => 1,
                 'verwendeteMessergebnisFelder' => [2],   // Befund (6220)
                 // T2med erlaubt je Arbeitsplatz nur ein Gerät je Gerätegruppe („An dieser Station ist bereits ein Gerät für die Gerätegruppe … eingerichtet“,
                 // Meldung des Nutzers 16.12.2026): jedes Gerät bekommt deshalb eine eigene Gruppe. T2med nimmt höchstens 16 Zeichen

@@ -7,8 +7,33 @@ require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
 use Praxisherz\Core\{Auth, Connections, PasswordPolicy, Totp};
 
+function test_ersteinrichtung_ohne_app_mit_empfehlung(): void {
+    // Vorgabe (Wunsch des Nutzers 17.12.2026): App für Admins dringend empfohlen und rot markiert, aber keine Pflicht.
+    $env = new Env();
+    $token = $env->users->setupToken(null);
+    $b = new Browser($env);
+    $b->post('/einrichten', ['t' => $token, 'login' => 'anna', 'display' => 'Anna Beispiel', 'password' => 'Wiesen-Blume-Fahrrad-7', 'password2' => 'Wiesen-Blume-Fahrrad-7']);
+    check($b->last->header('Location') === '/konto/otp?empfohlen=1&weiter=%2F', 'Empfehlung nicht gezeigt: ' . $b->last->header('Location'));
+    $page = $b->get('/konto/otp?empfohlen=1&weiter=%2F');
+    check($page->status === 200 && str_contains($page->body, 'id="otp-empfehlung"') && str_contains($page->body, 'Später einrichten') && str_contains($page->body, 'href="/"'), 'Empfehlungsseite');
+    check($b->get('/')->status === 200 && str_contains($b->last->body, 'Anna Beispiel'), 'ohne App nicht angemeldet');
+    check(str_contains($b->get('/konto')->body, 'dringend empfohlen'), 'Mein Konto ohne rote Markierung');
+    $b->post('/bestaetigen', ['password' => 'Wiesen-Blume-Fahrrad-7', 'weiter' => '/verwaltung/benutzer']);
+    check($b->last->header('Location') === '/verwaltung/benutzer', 'Bestätigung ohne App nicht möglich');
+    check(str_contains($b->get('/verwaltung/benutzer')->body, 'ohne App – dringend empfohlen'), 'Benutzerliste ohne rote Markierung');
+    // Nach dem Einrichten verlangt die Anmeldung den Code.
+    $page = $b->get('/konto/otp');
+    preg_match('/<code class="secret">([A-Z2-7 ]+)<\/code>/', $page->body, $m);
+    $b->post('/konto/otp', ['code' => code_now(str_replace(' ', '', $m[1])), 'weiter' => '/']);
+    check($b->last->status === 200 && str_contains($b->last->body, 'href="/"'), 'Einrichtung aus der Empfehlung');
+    $c = new Browser($env);
+    $c->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($c->last->header('Location') === '/anmelden/code', 'mit App kein Code verlangt');
+}
+
 function test_ersteinrichtung_mit_link_und_otp(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     $token = $env->users->setupToken(null);
     $b = new Browser($env);
     check($b->get('/einrichten?t=' . $token)->status === 200, 'Einrichtungsseite fehlt');
@@ -183,6 +208,7 @@ function test_anzeigename_im_konto_aendern(): void {
 
 function test_modul_admin_braucht_otp(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     [$id] = $env->user('bert');
     $env->users->setAccess($id, 'kasse', true, []);
     $b = new Browser($env);
@@ -199,7 +225,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(str_contains($page, 'Gruppen</h2>') && str_contains($page, 'Benutzer</h2>'), 'Benutzer und Gruppen nicht auf einer Seite');
     // Entwurf C: Benutzerliste, Gruppen als Kacheln darunter, „Benutzer anlegen“ und „Gruppe hinzufügen“ oben rechts.
     check(str_contains($page, 'class="benutzer-zeile" href="/verwaltung/benutzer/') && str_contains($page, 'class="card gruppen-kachel" href="/verwaltung/gruppen?name=MFA"')
-        && str_contains($page, 'href="/verwaltung/benutzer/neu">') && str_contains($page, 'href="/verwaltung/gruppen?neu=1">'), 'Benutzer und Gruppen: Liste, Kacheln oder Knöpfe oben fehlen');
+        && str_contains($page, 'class="ib haupt" href="/verwaltung/benutzer/neu"') && str_contains($page, 'class="ib haupt" href="/verwaltung/gruppen?neu=1"'), 'Benutzer und Gruppen: Liste, Kacheln oder das runde „+“ fehlen');
     $g1 = $b->get('/verwaltung/gruppen?name=MFA')->body;
     check(str_contains($g1, ' MFA</h2>') && !str_contains($g1, ' Arzt</h2>') && !str_contains($g1, 'Neue Gruppe</h2>'), 'Einzelne Gruppe');
     $g2 = $b->get('/verwaltung/gruppen?neu=1')->body;
@@ -256,7 +282,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     preg_match('/(\\d+) von (\\d+) nötigen/', $b->get('/')->body, $c2);
     check($c2[2] === $c0[2], 'Wieder beachten wirkt nicht');
     $prax = $b->get('/verwaltung/praxis')->body . $b->get('/verwaltung/praxis?bereich=konto')->body;
-    check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Anschrift <span class="tag opt">nicht ausgefüllt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
+    check(str_contains($prax, 'class="h-ico"') && str_contains($prax, 'Name und Anschrift <span class="tag opt">Anschrift fehlt</span>') && str_contains($prax, 'Kontodaten für Überweisungen <span class="tag ok">✓ ausgefüllt</span>'), 'Praxis und Daten: Symbole oder Statusschilder fehlen');
     check(str_contains($b->get('/konto')->body, 'Authenticator-App</h2><span class="tag ok fold-status">eingerichtet</span>'), 'Konto: Statusschild der Authenticator-App fehlt');
     // Sicherheit (Entwurf A): Reiter Firewall | Zugang | Passwörter | Protokoll, je Reiter ein Bereich.
     $page = $b->get('/verwaltung/sicherheit')->body;
@@ -293,11 +319,28 @@ function test_rollen_matrix_speichern(): void {
     $b->post('/verwaltung/benutzer', ['login' => 'dora', 'display' => 'Dora']);
     $id = (int)$env->users->byLogin('dora')['id'];
     // Rolle MFA, aber „paid“ einzeln abgewählt und „catalog“ einzeln dazu
-    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten', 'kasse:catalog']]);
+    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten', 'core:patienten', 'kasse:catalog']]);
     check($env->users->roles($id) === ['MFA'], 'Rolle nicht gespeichert');
     check($env->users->overrides($id) === ['kasse:catalog' => true, 'kasse:paid' => false], 'Einzeländerungen falsch: ' . json_encode($env->users->overrides($id)));
     $b->get('/verwaltung/benutzer/' . $id);
     check(str_contains($b->last->body, 'class="matrix"') && str_contains($b->last->body, 'recht abw') && str_contains($b->last->body, 'data-rolle checked'), 'Matrix zeigt Rolle/Abweichung nicht');
+    // Durchsicht vom 19.12.2026 (Punkte 8 und 9): Reiter Benutzer | Gruppen auch beim einzelnen Benutzer, Rechte je Modul einklappbar mit Zähler
+    // (offen, wo etwas von der Rolle abweicht), Speichern oben und unten, Formular in zwei Spalten.
+    $seite = $b->last->body;
+    check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
+        && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">2 von \d+</span></h3>#', $seite) === 1
+        && substr_count($seite, '<button>Speichern</button>') === 2 && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern');
+    $neu = $b->get('/verwaltung/benutzer/neu')->body;
+    check(str_contains($neu, 'href="/verwaltung/gruppen"') && str_contains($neu, '<div class="form-zwei">') && str_contains($neu, 'hilfe-knopf'), 'Benutzer anlegen: Reiter, zwei Spalten, Erklärung hinter „?“');
+    // Punkte 1 und 5–7: Praxisdaten in zwei Spalten ohne losen Satz; Server: rote Knöpfe fragen nach, Erklärung hinter „?“
+    foreach (['konto', 'steuer'] as $bereich) {
+        $pd = $b->get('/verwaltung/praxis?bereich=' . $bereich)->body;
+        check(str_contains($pd, '<div class="kartenkopf">') && str_contains($pd, '<div class="form-zwei">') && !str_contains($pd, 'Diese Angaben gelten für alle Module (Rechnungen'), "Praxisdaten $bereich: zwei Spalten, Erklärung hinter „?“");
+    }
+    $ns = $b->get('/verwaltung/server?bereich=neustart')->body;
+    check(str_contains($ns, 'data-loeschen="Dienste neu starten?"') && str_contains($ns, 'data-loeschen="Server neu starten?"'), 'Neustart fragt nach');
+    $sn = $b->get('/verwaltung/server')->body;
+    check(preg_match('#<p class="muted hilfe-zeile">Unter diesem Namen[^<]*<strong>[^<]*</strong>\. ?<[a-z]+[^>]*hilfe-knopf#', $sn) === 1, 'Servername: Erklärung hinter „?“');
     $b->get('/verwaltung/benutzer');
     check(str_contains($b->last->body, 'title="MFA"'), 'Rollen-Symbol fehlt in der Benutzerliste');
     $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['Gibtesnicht']]);
@@ -512,6 +555,7 @@ function test_passkey_bestaetigt_heikle_aktion(): void {
 
 function test_admin_mit_passkey_ohne_otp_muss_otp_einrichten(): void {
     $env = new Env();
+    $env->db->store('sicherheit.otp_pflicht', '1');
     [$id] = $env->user('dora', true);
     $user = $env->users->find($id);
     $device = new SoftAuthenticator();

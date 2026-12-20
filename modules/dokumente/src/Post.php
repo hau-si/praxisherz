@@ -48,7 +48,8 @@ final class Post {
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
             'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
-            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => []];
+            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [],
+            'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false];
     }
 
     public static function eins(string $id): ?array {
@@ -120,13 +121,21 @@ final class Post {
                 $kontext[$n] = self::zeile($f[$n] ?? '', 64);
                 if (!preg_match('/^[^#\s]{1,64}$/Du', $kontext[$n])) throw new \InvalidArgumentException($titel . ' fehlt (genau wie im Konnektor, ohne Leerzeichen und „#“).');
             }
-            $neu = ['adresse' => $adresse, 'fachdienst' => $fach] + $kontext;
+            // Senden (Wunsch des Nutzers 19.12.2026): SMTP-Port des Clientmoduls und Mailserver des Anbieters für den Versand; leer = nur abrufen.
+            $sp = self::zeile($f['smtp_port'] ?? ($alt['smtp_port'] ?? ''), 5);
+            $sf = strtolower(self::zeile($f['smtp_fachdienst'] ?? ($alt['smtp_fachdienst'] ?? ''), 120));
+            if ($sp === '0') $sp = '';
+            if ($sp !== '' && (!preg_match('/^[0-9]{1,5}$/D', $sp) || (int)$sp < 1 || (int)$sp > 65535)) throw new \InvalidArgumentException('SMTP-Port des Clientmoduls bitte als Zahl von 1 bis 65535 (leer = nicht senden).');
+            if ($sp !== '' && !preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $sf)) throw new \InvalidArgumentException('Zum Senden fehlt der Mailserver des KIM-Anbieters für den Versand mit Port (steht in T2med im SMTP-Benutzernamen zwischen dem ersten und dem zweiten „#“).');
+            if ($sp !== '' && (int)$sp === (int)$port) throw new \InvalidArgumentException('Der SMTP-Port zum Senden ist ein anderer als der POP3-Port zum Abrufen.');
+            $neu = ['adresse' => $adresse, 'fachdienst' => $fach, 'smtp_port' => (int)$sp, 'smtp_fachdienst' => $sp === '' ? '' : $sf] + $kontext;
             $nutzer = $adresse;
         } else {
             $nutzer = self::zeile($f['nutzer'] ?? '', 120);
             if ($nutzer === '') throw new \InvalidArgumentException('Benutzername fehlt (meist die vollständige E-Mail-Adresse).');
             $ordner = self::zeile($f['ordner'] ?? '', 80) ?: 'INBOX';
-            $neu = ['ordner' => $ordner];
+            // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang)
+            $neu = ['ordner' => $ordner, 'anliegen' => !empty($f['anliegen'])];
         }
         $pw = is_string($f['passwort'] ?? null) ? $f['passwort'] : '';
         if (strlen($pw) > 300 || preg_match('/[\x00-\x1f\x7f]/', $pw)) throw new \InvalidArgumentException('Passwort ungültig.');
@@ -165,6 +174,28 @@ final class Post {
         return ['modus' => $modus, 'kim' => $p['art'] === 'kim', 'protokoll' => $p['protokoll'], 'host' => $p['host'], 'port' => (int)$p['port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
             'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
             'nur_dienste' => $p['art'] === 'kim' ? self::BEFUND_DIENSTE : []];
+    }
+
+    /** KIM-Postfach, über das gesendet werden kann (eingeschaltet, mit SMTP-Port), sonst null. */
+    public static function kimSendefach(): ?array {
+        foreach (self::alle() as $p) if ($p['art'] === 'kim' && $p['an'] && (int)$p['smtp_port'] > 0 && $p['smtp_fachdienst'] !== '') return $p;
+        return null;
+    }
+
+    /** Dienstkennung für freie Nachrichten mit Anhang (kein eArztbrief). Aus der Spezifikation, nicht an einem echten Clientmodul geprüft. */
+    public const KIM_DIENST = 'KIM-Mail;Default;V1.0';
+
+    /**
+     * Eine PDF per KIM senden: geht per SMTP an das Clientmodul, das signiert und verschlüsselt. $n = [an, betreff, text, datei, datei_name].
+     * Liefert die Message-ID; wirft RuntimeException mit dem Grund. Nie Inhalte ins Protokoll.
+     */
+    public static function kimSenden(array $p, array $n, \PraxisherzModul $k): string {
+        $a = ['modus' => 'senden', 'host' => $p['host'], 'port' => (int)$p['smtp_port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
+            'nutzer' => $p['adresse'] . '#' . $p['smtp_fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'],
+            'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'von' => $p['adresse'], 'dienst' => self::KIM_DIENST] + $n;
+        $r = self::rufen($a, 120);
+        if (!($r['ok'] ?? false)) throw new \RuntimeException((string)($r['fehler'] ?? 'Senden gescheitert.'));
+        return (string)($r['kennung'] ?? '');
     }
 
     /** Abrufprogramm starten: Auftrag über die Standardeingabe, Antwort (JSON) von der Standardausgabe. */
@@ -248,13 +279,34 @@ final class Post {
                 $kennt[] = $z['kennung'];
                 if ($p['loeschen'] && $z['stand'] === 'ok') $weg[] = $z['kennung'];
             }
-            $a = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF], self::ZEIT);
+            // Postfach für Anliegen: mit Text und Bewertung abrufen und an das Telefon geben (nur, solange das Telefon seinen Schlüssel bereitstellt)
+            $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
+            $a = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen], self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
                 if (!is_array($n) || !is_string($n['kennung'] ?? null) || $n['kennung'] === '') continue;
-                $stand = in_array($n['stand'] ?? '', ['ok', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
-                if ($stand === 'ok') {
+                $stand = in_array($n['stand'] ?? '', ['ok', 'teil', 'leer', 'gross', 'warten', 'dienst'], true) ? $n['stand'] : 'leer';
+                // Unzustellbar-Meldung zu einer Antwort aus dem Telefon: dem Anliegen melden statt ein neues anzulegen
+                if ($anliegen && is_array($n['fehler'] ?? null)) {
+                    if (!Anliegen::zustellfehler($n['fehler'], (int)($n['zeit'] ?? 0))) continue;
+                    self::merken($p['id'], $n['kennung'], 'ok');
+                    continue;
+                }
+                if ($anliegen && in_array($stand, ['ok', 'teil', 'leer'], true) && (trim((string)($n['text'] ?? '')) !== '' || !empty($n['dateien']))) {
+                    $zeit = (int)($n['zeit'] ?? 0);
+                    if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
+                    // Nicht übergeben (Telefon gerade nicht erreichbar): nicht merken, die Nachricht kommt beim nächsten Abruf wieder
+                    $info = null;
+                    if (!Anliegen::uebergeben($n, $ziel, $zeit, $info)) continue;
+                    // Jede E-Mail kommt zusätzlich ins E-Mail-Archiv (Spam in den Ordner „Spam“); ein Fehler dort hält die Übergabe ans Telefon nie auf
+                    try { if (is_array($info)) Mailarchiv::aufnehmen($info, $zeit); } catch (\Throwable) { /* nur das Archiv fehlt dann */ }
+                    $neu++;
+                    self::merken($p['id'], $n['kennung'], $stand === 'teil' ? 'teil' : 'ok');
+                    continue;
+                }
+                if ($stand === 'ok' || $stand === 'teil') {
+                    $fehlt = 0;
                     $zeit = (int)($n['zeit'] ?? 0);
                     if ($zeit <= 0 || $zeit > time() + 300) $zeit = time();
                     $von = self::zeile($n['von'] ?? '', 120);
@@ -262,7 +314,9 @@ final class Post {
                     $da = 0;
                     foreach ((array)($n['dateien'] ?? []) as $d) {
                         $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
-                        if ($datei === '' || !is_file($datei) || is_link($datei)) continue;
+                        if ($datei === '' || !is_file($datei) || is_link($datei)) { $fehlt++; continue; }
+                        // Virenprüfung (nur mit ClamAV auf dem Server): Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
+                        if (Virenscan::bereit() && Virenscan::pruefen($datei) === 'virus') { @unlink($datei); $fehlt++; continue; }
                         try {
                             $dok = Dokumente::anlegen($p['art'], Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1)), $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                             if ($dok > 0) {
@@ -274,11 +328,13 @@ final class Post {
                             }
                             $da++;
                         } catch (\InvalidArgumentException) {
-                            // Anhang nicht lesbar: auslassen
+                            // Anhang nicht lesbar oder zu groß: auslassen, die Nachricht aber nie löschen
+                            $fehlt++;
                         }
                         @unlink($datei);
                     }
-                    if ($da === 0) $stand = 'leer';
+                    if ($fehlt > 0) $stand = 'teil';
+                    elseif ($da === 0 && $stand === 'ok') $stand = 'leer';
                 }
                 self::merken($p['id'], $n['kennung'], $stand);
             }
@@ -332,6 +388,23 @@ final class Post {
             }
         } finally { flock($lock, LOCK_UN); fclose($lock); }
         return [$neu, $fehler];
+    }
+
+    /**
+     * Nachrichten, die nicht vollständig übernommen wurden (Stand „teil“: Anhang ausgelassen; „gross“: ganze Nachricht zu groß).
+     * Sie werden nie gelöscht; der Hinweis bleibt, bis die Nachricht vom Server verschwindet oder ein Admin „Erledigt“ wählt.
+     * @return array<string,int> Postfach → Zahl
+     */
+    public static function unvollstaendig(): array {
+        $out = [];
+        foreach (Speicher::pdo()->query("SELECT postfach, COUNT(*) n FROM post_gesehen WHERE stand IN ('teil', 'gross') GROUP BY postfach")->fetchAll(\PDO::FETCH_ASSOC) as $z) $out[(string)$z['postfach']] = (int)$z['n'];
+        return $out;
+    }
+
+    /** „Erledigt“ für die unvollständigen Nachrichten eines Postfachs (von Hand nachgesehen); gelöscht werden sie weiterhin nie. */
+    public static function unvollstaendigErledigt(string $id): void {
+        if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new \RuntimeException('Postfach nicht gefunden.');
+        Speicher::pdo()->prepare("UPDATE post_gesehen SET stand = 'gesehen' WHERE postfach = ? AND stand IN ('teil', 'gross')")->execute([$id]);
     }
 
     /** Postfächer, deren Abruf seit längerem scheitert (für den Hinweis an Admins). */

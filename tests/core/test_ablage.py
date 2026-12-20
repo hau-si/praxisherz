@@ -697,7 +697,8 @@ class Nachrichten(Verbindungen):
 
     def test_verteilen(self):
         zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())
-        self.assertEqual(zeit['nachrichten'], {'ausgang': str(self.aus), 'sms': True, 'mail': True})
+        self.assertEqual(zeit['nachrichten'], {'ausgang': str(self.aus), 'sms': True, 'mail': True,
+                                               'konten': [{'id': '', 'absender': 'praxis@example.org'}], 'standard': ''})
         self.assertNotIn('SMS-Schluessel-1', json.dumps(zeit))
         self.assertNotIn('nachrichten', json.loads((self.t / 'etc/module/beispiel.json').read_text()))
         self.assertEqual(oct(self.aus.stat().st_mode & 0o7777), '0o2770')
@@ -730,6 +731,69 @@ class Nachrichten(Verbindungen):
         for geheim in ('+491701234567', 'fax@example.org', 'Rezept'):
             self.assertNotIn(geheim, buf.getvalue())
 
+    def test_gespraechsfaden_und_marke(self):
+        # Antwort im selben Gesprächsfaden (In-Reply-To, References) und Marke in der Message-ID zum Zuordnen eines Zustellfehlers
+        faden = {'antwort_auf': '<abc.1@mail.example.org>', 'marke': '0a1b2c3d4e5f6a7b'}
+        self.auftrag('20261220-1000-faden', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Re: Frage', 'text': 'x', **faden})
+        self.auftrag('20261220-1001-ohne', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Hinweis', 'text': 'x'})
+        self.auftrag('20261220-1002-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'antwort_auf': 'abc\r\nBcc: x@example.org'})
+        self.auftrag('20261220-1003-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'marke': 'ZZ'})
+        post = []
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.vb, '_smtp', lambda c, f: f(mock.Mock(send_message=post.append))):
+            r = self.na.abarbeiten()
+        self.assertEqual(r, {'gesendet': 2, 'fehler': 2, 'wartet': 0})
+        faden, ohne = post
+        self.assertEqual((faden['In-Reply-To'], faden['References'], faden['X-Praxisherz-Marke']), ('<abc.1@mail.example.org>', '<abc.1@mail.example.org>', '0a1b2c3d4e5f6a7b'))
+        self.assertRegex(faden['Message-ID'], r'^<ph\.0a1b2c3d4e5f6a7b\.[0-9a-f]{8}@example\.org>$')
+        self.assertIsNone(ohne['In-Reply-To'])
+        self.assertIsNone(ohne['X-Praxisherz-Marke'])
+        self.assertIn('Gesprächsfaden', self.ergebnis('20261220-1002-falsch')['meldung'])
+
+    def test_mehrere_absender(self):
+        # Weitere Absenderadressen (Wunsch des Nutzers 20.12.2026): eigener SMTP-Zugang je Adresse, Standard je Modul und für Systemmails,
+        # ein Modul kann je Nachricht eine Adresse wünschen (Antwort von der Adresse, an die geschrieben wurde).
+        zweite = {**self.MAIL, 'absender': 'rezept@example.org', 'benutzer': 'rezept', 'passwort': 'Mail-Passwort-2'}
+        self.request({'action': 'mail-konto', 'daten': zweite})
+        self.request({'action': 'mail-konto', 'daten': {**self.MAIL, 'absender': 'bogen@example.org', 'passwort': 'Mail-Passwort-3'}})
+        c = self.vb.load()
+        rezept, bogen = (k['id'] for k in c['mail_weitere'])
+        self.assertRegex(rezept, r'^[0-9a-f]{8}$')
+        with self.assertRaises(self.vb.Fehler):
+            self.vb.set_mail_konto(c, zweite)                              # dieselbe Adresse zweimal
+        with self.assertRaises(self.vb.Fehler):
+            self.vb.set_mail_konto(c, {**self.MAIL, 'absender': 'PRAXIS@example.org'})   # ist schon die erste Verbindung
+        self.request({'action': 'mail-konto', 'daten': {**zweite, 'id': rezept, 'passwort': ''}})
+        self.assertEqual(self.vb.load()['mail_weitere'][0]['passwort'], 'Mail-Passwort-2', 'leeres Passwort behält das gespeicherte')
+        self.request({'action': 'mail-wahl', 'daten': {'system': rezept, 'module': {'zeit': bogen, 'gibtsnicht': 'ffffffff', 'beispiel': 'kein'}}})
+        c = self.vb.load()
+        self.assertEqual(c['mail_wahl'], {'system': rezept, 'module': {'zeit': bogen}})
+        self.assertEqual(self.vb.mail_system(c)['absender'], 'rezept@example.org')
+        zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())['nachrichten']
+        self.assertEqual((zeit['standard'], [k['absender'] for k in zeit['konten']]), (bogen, ['praxis@example.org', 'rezept@example.org', 'bogen@example.org']))
+        self.assertNotIn('Mail-Passwort', json.dumps(zeit))
+        st = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+        self.assertEqual([k['absender'] for k in st['mail_weitere']], ['rezept@example.org', 'bogen@example.org'])
+        self.assertNotIn('Mail-Passwort', json.dumps(st))
+        self.auftrag('20261220-0900-standard', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Einladung', 'text': 'x'})
+        self.auftrag('20261220-0901-wunsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'Re: Frage', 'text': 'x', 'von': rezept})
+        self.auftrag('20261220-0902-fremd', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'von': 'ffffffff'})
+        self.auftrag('20261220-0903-falsch', {'art': 'mail', 'an': 'a@example.org', 'betreff': 'x', 'text': 'x', 'von': '../x'})
+        gesendet = []
+
+        def versand(konto, an, betreff, text, anhang=None, kopf=None):
+            gesendet.append((betreff, konto['absender']))
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(self.vb, 'send_mail', versand):
+            r = self.na.abarbeiten()
+        self.assertEqual(r, {'gesendet': 3, 'fehler': 1, 'wartet': 0})
+        self.assertEqual(gesendet, [('Einladung', 'bogen@example.org'), ('Re: Frage', 'rezept@example.org'), ('x', 'praxis@example.org')])
+        self.assertIn('Absenderadresse', self.ergebnis('20261220-0903-falsch')['meldung'])
+        # Entfernen: Zuordnungen fallen auf die erste Verbindung zurück
+        self.request({'action': 'mail-konto-entfernen', 'id': bogen})
+        c = self.vb.load()
+        self.assertEqual((len(c['mail_weitere']), c['mail_wahl']), (1, {'system': rezept, 'module': {}}))
+        self.request({'action': 'mail', 'loeschen': True})
+        self.assertEqual(self.vb.load()['mail_weitere'], [])
+
     def test_wiederholen_und_grenze(self):
         def kaputt(cfg, job):
             raise self.na.Fehler('seven.io nicht erreichbar')
@@ -744,6 +808,43 @@ class Nachrichten(Verbindungen):
         with contextlib.redirect_stdout(io.StringIO()):
             r = self.na.abarbeiten(send=lambda cfg, job: None)
         self.assertEqual((r['gesendet'], r['wartet']), (self.na.GRENZE['sms'], 1))
+
+    def test_anhang(self):
+        """E-Mail mit Anhang (core_api 10): <auftrag>.anhang wird gelesen, geprüft, angehängt und mit dem Auftrag gelöscht."""
+        gesendet = []
+        zip_daten = b'PK\x03\x04' + b'x' * 100
+        self.auftrag('20261217-0900-zip1', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'Ihr Dokument', 'text': 'Im Anhang.',
+                                           'anhang': {'name': 'Laborbefund 2026-12-17.zip', 'typ': 'application/zip'}})
+        (self.aus / '20261217-0900-zip1.anhang').write_bytes(zip_daten)
+        self.auftrag('20261217-0900-fehlt', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.pdf', 'typ': 'application/pdf'}})
+        self.auftrag('20261217-0900-falsch', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.pdf', 'typ': 'application/pdf'}})
+        (self.aus / '20261217-0900-falsch.anhang').write_bytes(zip_daten)            # ZIP-Inhalt als PDF angegeben
+        self.auftrag('20261217-0900-name', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': '../a.zip', 'typ': 'application/zip'}})
+        self.auftrag('20261217-0900-exe', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.exe', 'typ': 'application/x-msdownload'}})
+        (self.aus / '20261217-0900-waise.anhang').write_bytes(zip_daten)             # Anhang ohne Auftrag
+        alt = time.time() - 2 * 86400
+        os.utime(self.aus / '20261217-0900-waise.anhang', (alt, alt))
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertEqual((r['gesendet'], r['fehler']), (1, 4))
+        self.assertEqual(gesendet[0]['anhang'], {'name': 'Laborbefund 2026-12-17.zip', 'typ': 'application/zip', 'daten': zip_daten})
+        self.assertEqual(self.ergebnis('20261217-0900-fehlt')['meldung'], 'Anhang fehlt.')
+        self.assertIn('passt nicht', self.ergebnis('20261217-0900-falsch')['meldung'])
+        self.assertIn('Dateiname', self.ergebnis('20261217-0900-name')['meldung'])
+        self.assertIn('PDF oder ZIP', self.ergebnis('20261217-0900-exe')['meldung'])
+        self.assertEqual(list(self.aus.glob('*.anhang')), [], 'Anhänge gehen mit dem Auftrag, verwaiste nach einem Tag')
+        # zu groß
+        self.auftrag('20261217-0900-gross', {'art': 'mail', 'an': 'patient@example.org', 'betreff': 'x', 'text': 'x', 'anhang': {'name': 'a.zip', 'typ': 'application/zip'}})
+        (self.aus / '20261217-0900-gross.anhang').write_bytes(b'PK\x03\x04' + b'0' * self.na.MAX_ANHANG)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.na.abarbeiten(send=lambda cfg, job: gesendet.append(job))
+        self.assertIn('zu groß', self.ergebnis('20261217-0900-gross')['meldung'])
+        # Aufbau der Nachricht über SMTP (ohne Netz): Anhang mit Dateiname und Art
+        nachrichten = []
+        with mock.patch.object(self.vb, '_smtp', lambda c, f: f(mock.Mock(send_message=nachrichten.append))):
+            self.vb.send_mail(self.MAIL, ['patient@example.org'], 'Ihr Dokument', 'Text', {'name': 'Befund.zip', 'typ': 'application/zip', 'daten': zip_daten})
+        teile = [x for x in nachrichten[0].iter_attachments()]
+        self.assertEqual((len(teile), teile[0].get_filename(), teile[0].get_content_type(), teile[0].get_content()), (1, 'Befund.zip', 'application/zip', zip_daten))
 
     def test_stand_fuer_die_basis(self):
         """Ein Fehlschlag steht sofort (beim ersten Versuch) in stand.json, ohne Empfänger; ein Erfolg hebt ihn wieder auf."""
@@ -766,6 +867,50 @@ class Nachrichten(Verbindungen):
         self.assertEqual(json.loads(datei.read_text())['mail'], {'ok': True, 'meldung': '', 'seit': 0, 'zeit': 3000})
         self.assertNotIn('Mail-Passwort-1', datei.read_text())
 
+    def test_guthaben_schwelle(self):
+        """Einmal am Tag: Guthaben abfragen; unter der Schwelle eine E-Mail je Unterschreitung, nach dem Aufladen wieder scharf."""
+        st = self.request({'action': 'grenzen', 'daten': {'warnung': '80', 'guthaben_sms': 'viel'}})
+        self.assertFalse(st['letzte']['ok'])
+        self.assertIn('ganzen Euro', st['letzte']['meldung'])
+        st = self.request({'action': 'grenzen', 'daten': {'warnung': '80', 'mail': 'leitung@example.org', 'guthaben_sms': '20', 'guthaben_briefe': '50'}})
+        self.assertEqual((st['grenzen']['guthaben_sms'], st['grenzen']['guthaben_briefe']), (20, 50))
+        stand = lambda: json.loads((self.t / 'state-verb' / 'status.json').read_text())['guthaben']  # noqa: E731
+        post = []
+        mail = lambda c, an, betreff, text: post.append((an, betreff, text))  # noqa: E731
+        werte = {'wert': 35.5}
+        with mock.patch.object(self.vb, '_sms_call', lambda c, was, daten: {'wert': werte['wert']}):
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # über der Schwelle; Letterxpress ist nicht eingerichtet
+            self.assertEqual((stand()['sms']['wert'], post), (35.5, []))
+            self.assertNotIn('letterxpress', stand())
+            werte['wert'] = 12.0
+            self.assertEqual(self.vb.guthaben_lauf(mail), ['seven.io (SMS)'])
+            self.assertEqual(post[0][0], ['leitung@example.org'])
+            self.assertIn('unter 20 €', post[0][1])
+            self.assertIn('12,00 €', post[0][2])
+            self.assertNotIn('SMS-Schluessel-1', post[0][2])
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # am nächsten Tag: keine zweite E-Mail
+            self.assertEqual(len(post), 1)
+            self.assertIn('gewarnt', stand()['sms'])
+            self.vb.sms_balance({'api_key': 'x'})                                 # Abfrage von Hand lässt den Merker stehen
+            self.assertIn('gewarnt', stand()['sms'])
+            werte['wert'] = 60.0
+            self.vb.guthaben_lauf(mail)                                           # aufgeladen: Merker weg
+            self.assertNotIn('gewarnt', stand()['sms'])
+            werte['wert'] = 3.0
+            self.assertEqual(self.vb.guthaben_lauf(mail), ['seven.io (SMS)'])
+            self.assertEqual(len(post), 2)
+
+            def kaputt(c, an, betreff, text):
+                raise self.vb.Fehler('Mailserver nicht erreichbar')
+            stand_alt = json.loads((self.t / 'state-verb' / 'status.json').read_text())
+            stand_alt['guthaben']['sms'].pop('gewarnt')
+            (self.t / 'state-verb' / 'status.json').write_text(json.dumps(stand_alt))
+            self.assertEqual(self.vb.guthaben_lauf(kaputt), [])                   # Versand gescheitert: nicht als gewarnt merken
+            self.assertNotIn('gewarnt', stand()['sms'])
+        with mock.patch.object(self.vb, '_sms_call', side_effect=self.vb.Fehler('seven.io nicht erreichbar')):
+            self.assertEqual(self.vb.guthaben_lauf(mail), [])                     # Anbieter nicht erreichbar: letzter Wert bleibt
+            self.assertEqual(stand()['sms']['wert'], 3.0)
+
     def test_monatsgrenzen(self):
         """SMS der Module zählen je Monat, an der Grenze gesperrt; Warn-E-Mails für SMS und KI je Monat und Stufe einmal."""
         st = self.request({'action': 'grenzen', 'daten': {'sms': 'viele', 'warnung': '80'}})
@@ -773,7 +918,7 @@ class Nachrichten(Verbindungen):
         self.assertIn('ganze Zahl', st['letzte']['meldung'])
         self.request({'action': 'grenzen', 'daten': {'sms': '5', 'briefe': '20', 'ki': '10', 'warnung': '60', 'mail': 'leitung@example.org'}})
         k = json.loads((self.t / 'etc/nachrichten.json').read_text())
-        self.assertEqual(k['grenzen'], {'sms': 5, 'briefe': 20, 'ki': 10, 'warnung': 60, 'mail': 'leitung@example.org'})
+        self.assertEqual(k['grenzen'], {'sms': 5, 'briefe': 20, 'ki': 10, 'warnung': 60, 'mail': 'leitung@example.org', 'guthaben_sms': 0, 'guthaben_briefe': 0})
         self.assertEqual(json.loads((self.t / 'etc/ki.json').read_text())['grenze'], 10)
         gesendet = []
         for i in range(6):
@@ -845,6 +990,79 @@ class Ki(Verbindungen):
     def ergebnis(self, name, ordner=None):
         return json.loads((ordner or self.aus).joinpath(f'{name}.ergebnis').read_text())
 
+    def test_ohne_denkmodus_und_rueckfall(self):
+        """Kennt ein eigener Server „reasoning_effort“ nicht (HTTP 400), fragt der Dienst noch einmal ohne; externe Anbieter bekommen die Angabe nie."""
+        koerper = []
+
+        def http(url, kopf, roh, zeit):
+            d = json.loads(roh)
+            koerper.append(d)
+            if 'reasoning_effort' in d:
+                return 400, json.dumps({'error': {'message': 'unknown field reasoning_effort'}}).encode()
+            return 200, json.dumps({'choices': [{'message': {'content': 'Kurz.'}}]}).encode()
+        self.auftrag('20261219-1800-a', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x', 'json': True})
+        self.assertEqual(self.ki.abarbeiten(5, http=http), 1)
+        self.assertEqual(self.ergebnis('20261219-1800-a')['text'], 'Kurz.')
+        self.assertEqual([('reasoning_effort' in d, 'response_format' in d) for d in koerper], [(True, True), (False, True)])
+        a = {'id': 'a1', 'art': 'ionos', 'modell': 'm', 'schluessel': 'x', 'bestaetigt': {'wer': 'x'}}
+        koerper.clear()
+        self.ki.fragen(a, {'art': 'text', 'anweisung': 'x', 'text': 'x'}, http=http)
+        self.assertNotIn('reasoning_effort', koerper[0])
+        # Denkmodus ausdrücklich an (zweiter Eintrag, etwa nur für Dokumente): keine Angabe, das Modell denkt wie es will
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'name': 'KI-Server gründlich', 'denken': True}})
+        g = next(x for x in st['ki']['anbieter'] if x['name'] == 'KI-Server gründlich')
+        self.assertIs(g['denken'], True)
+        koerper.clear()
+        self.ki.fragen({**g, 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1'}, {'art': 'text', 'anweisung': 'x', 'text': 'x'}, http=http)
+        self.assertNotIn('reasoning_effort', koerper[0])
+
+    def test_ki_rechner_einstellen_und_befehl(self):
+        """Einstellung „automatisch aus“ je KI-Rechner und Befehle von Hand (Entwurf B, 19.12.2026)."""
+        st = self.request({'action': 'ki-rechner', 'host': '192.0.2.20', 'aus': True})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        self.assertEqual(st['ki']['rechner'], {'192.0.2.20': {'aus': True}})
+        self.assertEqual(json.loads((self.t / 'etc/ki.json').read_text())['rechner'], {'192.0.2.20': {'aus': True}})
+        self.assertFalse(self.request({'action': 'ki-rechner', 'host': '192.0.2.99', 'aus': True})['letzte']['ok'])
+        st = self.request({'action': 'ki-rechner-befehl', 'host': '192.0.2.20', 'tun': 'aus'})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        befehl = json.loads((self.t / 'ki' / '_rechner' / 'befehl.json').read_text())
+        self.assertEqual((befehl['host'], befehl['tun']), ('192.0.2.20', 'aus'))
+        self.assertFalse(self.request({'action': 'ki-rechner-befehl', 'host': '192.0.2.20', 'tun': 'neustart'})['letzte']['ok'])
+        self.assertNotIn('_rechner', [m for m, _, _, _ in self.ki.wartend(json.loads((self.t / 'etc/ki.json').read_text()))])
+        # Anbieter weg ⇒ Einstellung des Rechners fällt mit weg
+        st = self.request({'action': 'ki-entfernen', 'id': self.lokal})
+        self.assertEqual(st['ki']['rechner'], {})
+
+    def test_nur_praxiszeiten(self):
+        """Eigener Server nur zu den Praxiszeiten: außerhalb antwortet der Dienst mit „beschäftigt“ (Module versuchen es später), ohne den Server zu fragen."""
+        zeiten = {'format': 1, 'stand': 'ab' * 16, 'woche': {'sprech': {t: ['08:00-12:00'] for t in ('mo', 'di', 'mi', 'do', 'fr')}}, 'ereignisse': []}
+        self.request({'action': 'zeiten', 'daten': zeiten})
+        st = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', 'vorlauf': 45, 'wol': 'AA-BB-CC-DD-EE-01'}})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        a = st['ki']['anbieter'][0]
+        self.assertEqual((a['zeiten'], a['vorlauf'], a['wol']), ('praxis', 45, 'aa:bb:cc:dd:ee:01'))
+        dienst = json.loads((self.t / 'etc/ki.json').read_text())
+        self.assertEqual(dienst['zeiten']['woche']['sprech']['mo'], ['08:00-12:00'])
+        self.assertNotIn('wol', json.dumps(json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']))   # Module erfahren die MAC nicht
+        for falsch in ({'vorlauf': 300}, {'wol': 'aa:bb'}):
+            with self.subTest(falsch):
+                self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', **falsch}})['letzte']['ok'])
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        nachts = datetime(2027, 1, 4, 3, 0, tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
+        morgens = datetime(2027, 1, 4, 7, 20, tzinfo=ZoneInfo('Europe/Berlin')).timestamp()
+        (self.t / 'state-ki').mkdir(exist_ok=True)
+        self.auftrag('20270104-0300-a', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer(self.ki._anbieter(dienst), 'zeit', self.aus, '20270104-0300-a', 0, self.http(), 0, dienst['zeiten'], nachts)
+        e = self.ergebnis('20270104-0300-a')
+        self.assertEqual(e['stand'], 'fehler')
+        self.assertIn('beschäftigt', e['meldung'])
+        self.assertIn('heute ab 07:15', e['meldung'])
+        self.assertEqual(self.anfragen, [])
+        self.auftrag('20270104-0720-b', {'art': 'text', 'anbieter': self.lokal, 'anweisung': 'x', 'text': 'x'})
+        self.ki._einer(self.ki._anbieter(dienst), 'zeit', self.aus, '20270104-0720-b', 0, self.http(), 0, dienst['zeiten'], morgens)
+        self.assertEqual(self.ergebnis('20270104-0720-b')['stand'], 'fertig')
+
     def test_anbieter_pruefen_und_verteilen(self):
         st = self.request({'action': 'ki', 'daten': self.OPENAI})
         self.assertFalse(st['letzte']['ok'])                                   # externer Dienst nur mit bestätigten Datenschutz-Hinweisen
@@ -902,6 +1120,7 @@ class Ki(Verbindungen):
         self.assertEqual(url, 'http://192.0.2.20:11434/v1/chat/completions')
         self.assertNotIn('Authorization', kopf)
         self.assertEqual(json.loads(koerper)['model'], 'llama3.1:8b')
+        self.assertEqual(json.loads(koerper)['reasoning_effort'], 'none')            # eigener Server ohne Denkmodus (19.12.2026)
         self.assertIn(b'whisper-large', self.anfragen[1][2])
         self.assertIn(b'RIFF erfundene Aufnahme', self.anfragen[1][2])
         stand = (self.t / 'state-ki' / 'stand.json').read_text()

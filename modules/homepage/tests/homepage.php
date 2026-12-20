@@ -114,6 +114,13 @@ check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, 0
 check(praxisherz_hinweise_pruefen($koerper . ' ', (string)$jetzt, $sig, $schluessel, 0, $jetzt) === 'Schlüssel stimmt nicht', 'veränderter Körper');
 check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, str_repeat('0', 64), 0, $jetzt) === 'Schlüssel stimmt nicht', 'falscher Schlüssel');
 check(str_contains((string)praxisherz_hinweise_pruefen($koerper, (string)($jetzt - 400), Homepage::signatur($schluessel, $jetzt - 400, $koerper), $schluessel, 0, $jetzt), 'Uhrzeit'), 'zu alt');
+// Uhr abweichend: Meldung nennt die Uhr der Homepage (Webspaces gehen eher falsch), das Umrechnen und nur nebenbei die Uhr des Praxisservers
+$t = Homepage::uhrText($jetzt - 3600, $jetzt);
+check(str_contains($t, 'Uhr der Homepage geht um etwa 60 Minuten nach') && str_contains($t, 'Anbieter des Webspaces') && str_contains($t, 'Nur falls'), 'Uhr nach: ' . $t);
+$t = Homepage::uhrText($jetzt + 3 * 3600, $jetzt);
+check(str_contains($t, 'um etwa 3 Stunden vor'), 'Uhr vor: ' . $t);
+check(str_contains(Homepage::uhrText(0, $jetzt), 'nicht zu lesen'), 'ohne Uhrzeit der Homepage');
+check(str_contains(Homepage::uhrText($jetzt - 30, $jetzt), 'erneut übertragen'), 'Uhren stimmen wieder');
 check(praxisherz_hinweise_pruefen($koerper, (string)$jetzt, $sig, $schluessel, $jetzt + 1, $jetzt) === 'veraltete Übertragung', 'Wiederholung älterer Übertragung');
 check(praxisherz_hinweise_pruefen($koerper, '', $sig, $schluessel, 0, $jetzt) !== null, 'ohne Zeit');
 $roh = ['format' => 1, 'zeit' => $jetzt, 'hinweise' => [
@@ -151,6 +158,16 @@ check(Homepage::hinweise('/homepage') === [], 'nach gelungener Übertragung kein
 Speicher::setzen('ausstehend', '1');
 check((Homepage::hinweise('/homepage')[0]['stufe'] ?? '') === 'warn' && Homepage::hinweise('/homepage')[0]['marke'] === 'offen', 'Hinweis: Änderungen noch nicht übertragen');
 Speicher::setzen('ausstehend', '0');
+// Falsche Uhr gemerkt (eine Stunde vor): Die Homepage lehnt ab, das Modul übernimmt ihre Uhrzeit aus der Antwort und schickt sofort noch einmal.
+Speicher::setzen('uhr_versatz', '3600');
+$st = Homepage::uebertragen($k);
+check($st['ok'] === true && Homepage::versatz() === 0, 'Uhr umgerechnet und erneut geschickt: ' . json_encode($st, JSON_UNESCAPED_UNICODE));
+check(Homepage::$homepageUhr > 0 && abs(Homepage::$homepageUhr - time()) < 10, 'Uhrzeit der Homepage aus der Antwort gelesen');
+Speicher::setzen('uhr_versatz', '-7200');
+check(count(Homepage::hinweise('/homepage')) === 1 && Homepage::hinweise('/homepage')[0]['titel'] === 'Uhr der Homepage weicht ab'
+    && str_contains(Homepage::hinweise('/homepage')[0]['text'], 'um etwa 2 Stunden nach') && Homepage::hinweise('/homepage')[0]['zahl'] === 0
+    && mb_strlen(Homepage::hinweise('/homepage')[0]['text']) <= 160, 'Hinweis bei großem Versatz: ' . json_encode(Homepage::hinweise('/homepage'), JSON_UNESCAPED_UNICODE));
+Speicher::setzen('uhr_versatz', '0');
 $wp = json_decode((string)file_get_contents($optionen), true);
 check(count($wp["praxisherz_hinweise"]["hinweise"]) === 3 && $wp["praxisherz_hinweise"]["hinweise"][2]["kurz"] === 'Neue Telefonzeiten. Ab Januar erreichen Sie uns auch mittwochs nachmittags.', 'in WordPress angekommen: ' . json_encode(array_column($wp["praxisherz_hinweise"]["hinweise"], "kurz"), JSON_UNESCAPED_UNICODE));
 check(Homepage::ueberblick()[0]['state'] === 'done', 'Überblick: verbunden');
@@ -238,4 +255,12 @@ check($st['ok'] === false && str_contains($st['meldung'], 'nicht erreichbar') &&
 Homepage::trennen();
 check(!Homepage::eingerichtet() && Homepage::nachAenderung($k) === null, 'getrennt: nur vormerken');
 
+// KI-Entwurf einer Mitteilung: gesäubert, als ausgeschaltete freie Mitteilung gespeichert
+$kiP = \PraxisherzHomepage\KiEntwurf::pruefen(['titel' => 'Grippeimpfstoff ist da', 'text' => 'Impfung ohne Termin in der offenen Sprechstunde.', 'farbe' => 'pink', 'symbol' => 'spritze', 'orte' => ['fenster'], 'von' => 'x']);
+check($kiP['entwurf'] === ['titel' => 'Grippeimpfstoff ist da', 'text' => 'Impfung ohne Termin in der offenen Sprechstunde.', 'farbe' => 'standard', 'symbol' => 'spritze'], 'KI-Entwurf gesäubert: ' . json_encode($kiP['entwurf'], JSON_UNESCAPED_UNICODE));
+$kiId = \PraxisherzHomepage\KiEntwurf::speichern($kiP['entwurf'], 'anna');
+$kiM = array_values(array_filter(Mitteilungen::alle(), fn($m) => (int)$m['id'] === $kiId))[0] ?? null;
+check($kiM && !$kiM['aktiv'] && $kiM['art'] === 'frei' && $kiM['orte'] === ['leiste', 'kasten'], 'KI-Entwurf als ausgeschaltete Mitteilung');
+wirft(fn() => \PraxisherzHomepage\KiEntwurf::pruefen(['titel' => 'Nur Titel']), 'KI-Entwurf ohne Text');
+check(mb_strlen(\PraxisherzHomepage\KiEntwurf::ANWEISUNG) < 8000, 'Anweisung passt in einen Auftrag');
 echo "Homepage: alle Tests bestanden.\n";

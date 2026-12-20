@@ -5,7 +5,7 @@
 [module]
 id = "personal"
 name = "Personal"
-version = "0.1.0-beta.57"
+version = "0.1.0-beta.62"
 core_api = "8"
 description = "Personalakte mit Vertragsständen, Gehalt nach Tarif (MFA) samt nächster Stufe und Sonderzahlung, Stundenlohn, Kosten, Fortbildungen und Nachweise mit Auffrischung, Gespräche, Dokumente, Fristen. Zeiterfassung mit Stempeluhr, Pausen, Warnungen und Auswertung. Urlaub, Stundenkonto und Dienstplan."
 
@@ -96,6 +96,11 @@ required = false
 [[connections]]
 id = "nachrichten"
 purpose = "E-Mail an die Praxisleitung, wenn eine Frist näher rückt (ohne Gehalt und ohne Gesprächsinhalte)"
+required = false
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Urlaube des Teams und Lehrpraxis im Praxiskalender der Basis anzeigen (Name und Zeitraum, nie krank oder ein Grund)"
 required = false
 
 [backup]

@@ -21,7 +21,7 @@ use Praxisherz\Core\{Auth, Modules, Oidc, Response, Starter, Web};
 const K_OFFEN = 'offen';            // bewusst ohne Anmeldung erreichbar (Anmeldeseite, Passwort vergessen, Hilfe zum Zertifikat …)
 const K_SCHLUESSEL = 'schluessel';  // Schnittstelle mit eigenem Schlüssel (Agent, Starter, OpenID Connect, Prüfung für nginx); ohne Cookie-Sitzung
 const K_ANGEMELDET = 'angemeldet';  // jede vollständig angemeldete Person
-const K_ZEITEN = 'zeiten';          // Basis-Recht core:zeiten oder Basis-Admin
+const K_ZEITEN = 'zeiten';          // Basis-Recht der MFA (core:zeiten bzw. core:patienten) oder Basis-Admin
 const K_ADMIN = 'admin';            // nur Basis-Admin (mit frischer Bestätigung)
 
 /** Bekannte, noch nicht behobene Lücken: „rolle METHODE /pfad“ → Grund. Soll leer sein. */
@@ -69,6 +69,8 @@ const ROUTEN = [
     '/hilfe/arbeitsplatz' => [['GET', '/hilfe/arbeitsplatz', K_OFFEN, ['niemand' => 200]]],
     '/arbeitsplatz/koppeln' => [['GET', '/arbeitsplatz/koppeln?code=' . HEX32 . '&weiter=/', K_OFFEN, ['niemand' => 303]]],
     '/uhrzeit/korrigieren' => [['POST', '/uhrzeit/korrigieren', K_ANGEMELDET, ['ok' => 303]]],
+    '/uhrzeit/abgleichen' => [['POST', '/uhrzeit/abgleichen', K_ANGEMELDET, ['ok' => [200, 403, 503]]]],
+    '/uhrzeit/stellen' => [['POST', '/uhrzeit/stellen', K_ANGEMELDET, ['ok' => [200, 403, 422, 503]]]],
     // Ohne Anmeldung merkt die Basis die Anfrage des Dienstes vor (Tabelle oidc_pending, 10 Minuten) und schickt zur Anmeldung: 'merkt_vor'.
     '/oidc/authorize' => [['GET', '/oidc/authorize', K_ANGEMELDET, ['ok' => [303, 400], 'merkt_vor' => true]]],
     '/oidc/abmelden' => [['GET', '/oidc/abmelden', K_ANGEMELDET], ['POST', '/oidc/abmelden', K_ANGEMELDET, ['ausgelassen' => 'meldet die Testsitzung ab; ohne CSRF-Marke wird geprüft']]],
@@ -84,6 +86,7 @@ const ROUTEN = [
     'POST /neu/gelesen' => [['POST', '/neu/gelesen', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /konto/hinweise' => [['POST', '/konto/hinweise', K_ANGEMELDET, ['ok' => [200, 303]]]],
     'POST /erste-schritte/ausblenden' => [['POST', '/erste-schritte/ausblenden', K_ANGEMELDET, ['ok' => [200, 303]]]],
+    'POST /tour/gesehen' => [['POST', '/tour/gesehen', K_ANGEMELDET, ['ok' => [204]]]],
     'GET /gesperrt' => [['GET', '/gesperrt', K_ANGEMELDET, ['ok' => 303]]],
     'POST /konto/passwort' => [['POST', '/konto/passwort', K_ANGEMELDET, ['ok' => [303, 403, 422]]]],
     'GET /konto/otp' => [['GET', '/konto/otp', K_ANGEMELDET]],
@@ -92,6 +95,7 @@ const ROUTEN = [
     'POST /konto/farbe' => [['POST', '/konto/farbe', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['farbe' => '3']]]],
     'POST /konto/email' => [['POST', '/konto/email', K_ANGEMELDET, ['ausgelassen' => 'braucht den Mailversand']]],
     'POST /konto/handy' => [['POST', '/konto/handy', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['handy' => '']]]],
+    'POST /konto/t2med' => [['POST', '/konto/t2med', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['aktion' => 'loeschen']]]],
     'POST /konto/arbeitsplatz' => [['POST', '/konto/arbeitsplatz', K_ANGEMELDET, ['ok' => 303, 'post' => ['platz' => '']]]],
     'POST /konto/name' => [['POST', '/konto/name', K_ANGEMELDET, ['ok' => [200, 303, 422], 'post' => ['display' => 'Carla Beispiel']]]],
     'POST /konto/email-code' => [['POST', '/konto/email-code', K_ANGEMELDET, ['ok' => [303, 422], 'post' => ['code' => '0000000000000000']]]],
@@ -114,6 +118,16 @@ const ROUTEN = [
         ['POST', '/verwaltung/zeiten?ansicht=urlaube', K_ZEITEN, ['post' => ['aktion' => 'praxis-loeschen', 'id' => 'gibtesnicht'], 'ausgelassen' => 'gleiche Route wie oben; hier nur die Ablehnung trotz „ansicht=urlaube“']],
     ],
     '/verwaltung/zeiten/aushang.pdf' => [['GET', '/verwaltung/zeiten/aushang.pdf?e=beispiel', K_ZEITEN]],
+    '/verwaltung/zeiten/vertretung.pdf' => [['GET', '/verwaltung/zeiten/vertretung.pdf?p=x', K_ZEITEN, ['ok' => 404]]],
+    // -- Patientenverzeichnis: Basis-Recht core:patienten (Gruppe MFA hat es auch) --
+    '/verwaltung/patienten*' => [
+        ['GET', '/verwaltung/patienten', K_ZEITEN], ['GET', '/verwaltung/patienten?art=fest', K_ZEITEN], ['GET', '/verwaltung/patienten?ansicht=einlesen', K_ZEITEN],
+        ['GET', '/verwaltung/patienten?ansicht=einstellungen', K_ZEITEN], ['GET', '/verwaltung/patienten?neu=1', K_ZEITEN],
+        ['POST', '/verwaltung/patienten', K_ZEITEN, ['post' => ['aktion' => 'einstellungen', 'ortsvorwahl' => '030'], 'ok' => 303]],
+        ['POST', '/verwaltung/patienten/einlesen?von=0&gesamt=10', K_ZEITEN, ['ok' => 422]], ['POST', '/verwaltung/patienten/einlesen/lesen', K_ZEITEN, ['ok' => 422]],
+        ['GET', '/verwaltung/patienten/gibt-es-nicht', K_ZEITEN, ['ok' => 404]],
+    ],
+    '/patienten/wahl' => [['GET', '/patienten/wahl?q=muster', K_ZEITEN]],
     // -- Verwaltung: nur Basis-Admin (admin()) --
     '/verwaltung/*' => [['GET', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ok' => 404]], ['POST', '/verwaltung/gibt-es-nicht', K_ADMIN, ['ausgelassen' => 'nur Ablehnung']]],
     '#^/verwaltung/(benutzer|gruppen)(/|$)#' => [],   // keine eigene Route: Wache um die Routen für Benutzer und Gruppen (siehe dort)
@@ -128,7 +142,7 @@ const ROUTEN = [
         ['POST', '/verwaltung/benutzer/{uid}/loeschen', K_ADMIN, ['ausgelassen' => 'löscht das Konto']],
     ],
     '/verwaltung/assistent' => [['GET', '/verwaltung/assistent', K_ADMIN], ['POST', '/verwaltung/assistent', K_ADMIN, ['post' => ['aktion' => 'fertig'], 'ausgelassen' => 'ändert die Einrichtung']]],
-    '/verwaltung/sicherheit' => [['GET', '/verwaltung/sicherheit', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=diagnose', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=karten', K_ADMIN],
+    '/verwaltung/sicherheit' => [['GET', '/verwaltung/sicherheit', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=diagnose', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=viren', K_ADMIN], ['GET', '/verwaltung/sicherheit?bereich=karten', K_ADMIN],
         ['POST', '/verwaltung/sicherheit', K_ADMIN, ['ausgelassen' => 'zeigt nur die Seite; hier nur die Ablehnung']]],
     '/verwaltung/sicherheit/diagnose.txt' => [['GET', '/verwaltung/sicherheit/diagnose.txt', K_ADMIN]],
     '/verwaltung/passwortregeln' => [['POST', '/verwaltung/passwortregeln', K_ADMIN, ['post' => ['laenge' => '8'], 'ausgelassen' => 'ändert die Passwortregeln']]],
@@ -233,7 +247,7 @@ function rr_umgebung_bauen(): array {
     // Mitarbeiterin der Gruppe MFA: hat von Haus aus das Basis-Recht core:zeiten.
     [$zid] = $env->user('dora');
     $env->users->setRoles($zid, ['MFA']);
-    check($env->users->basisRechte($zid) === ['zeiten'], 'Gruppe MFA ohne Recht core:zeiten');
+    check($env->users->basisRechte($zid) === ['zeiten', 'patienten'], 'Gruppe MFA ohne Rechte core:zeiten und core:patienten');
     $rollen = ['admin' => $admin];
     foreach (['mitarbeiterin' => 'carla', 'zeiten' => 'dora'] as $rolle => $login) {
         $b = new Browser($env); $web($b);
@@ -486,7 +500,7 @@ function test_admin_ohne_code_und_ohne_bestaetigung(): void {
         $p = (string)parse_url($pfad, PHP_URL_PATH);
         // Stufe „otp“: alles führt zur Code-Eingabe. Ausnahmen: die Code-Eingabe selbst, Abmelden (ohne Marke erlaubt, solange nicht
         // vollständig angemeldet), die Restzeit der Sitzung, die Uhr-Korrektur (eigener Test uhrzeit.php) und der Einstieg für OpenID Connect.
-        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/uhrzeit/korrigieren', '/oidc/authorize', '/oidc/abmelden'], true)) {
+        if (!in_array($p, ['/anmelden/code', '/anmelden/code/sms', '/abmelden', '/sitzung/stand', '/uhrzeit/korrigieren', '/uhrzeit/abgleichen', '/uhrzeit/stellen', '/oidc/authorize', '/oidc/abmelden'], true)) {
             $vor = rr_stand($env);
             $r = rr_anfrage($vorCode, $methode, $pfad, $zus);
             $bef->pruefe($r->status === 303 && $r->header('Location') === '/anmelden/code', 'admin-vor-code', $methode, $pfad, 'ohne Code erreichbar: ' . rr_kurz($r));

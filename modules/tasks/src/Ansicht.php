@@ -129,7 +129,7 @@ final class Ansicht {
             }
         }
         // „Neue Aufgabe“ auf jeder Seite (Wunsch des Nutzers 16.12.2026: war unter Einstellungen versteckt)
-        if (self::$r['listen'] && $route !== '/aufgabe') $o .= '<a class="button primary mit-icon tk-neu" href="' . tk_h(self::u('/aufgabe')) . '">' . self::ico('plus') . 'Neue Aufgabe</a>';
+        if (self::$r['listen'] && $route !== '/aufgabe') $o .= '<a class="ib haupt tk-neu" href="' . tk_h(self::u('/aufgabe')) . '" title="Neue Aufgabe" aria-label="Neue Aufgabe">' . self::ico('plus') . '</a>';
         return $o . '</nav></header>' . $unter;
     }
 
@@ -241,6 +241,15 @@ final class Ansicht {
         if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Meine Funktionen:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
+
+        // Aus anderen Modulen (nur Zahlen mit Link; abgehakt wird dort): Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, QM-Lesepflichten
+        $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))));
+        if ($andere) {
+            $o .= '<section class="card tk-andere"><h2>Aus anderen Modulen</h2><ul class="tk-andere-liste">';
+            foreach ($andere as $z) $o .= '<li><a href="' . tk_h($z['link']) . '"><strong>' . tk_h($z['titel']) . '</strong><span>' . tk_h($z['text']) . '</span><small class="muted">' . tk_h($z['fuer']) . '</small>'
+                . self::ico('weiter') . '</a></li>';
+            $o .= '</ul></section>';
+        }
 
         $pins = $pv['platz'] > 0 ? (Notizen::offen()[$pv['platz']] ?? []) : [];
         if ($pins) {
@@ -925,7 +934,7 @@ final class Ansicht {
 
         $l = '<section class="card tk-vneu-wahl"><h2>Aus der Bestellung übernehmen</h2>'
             . '<form method="get" action="' . tk_h(self::u('/vorrat')) . '" class="tk-vneu-suche" role="search"><input type="hidden" name="ort" value="' . $oid . '"><input type="hidden" name="neu" value="1">'
-            . '<input type="search" name="scan" maxlength="' . Scan::MAX . '" placeholder="Artikel suchen oder QR-Etikett scannen" aria-label="Bestellartikel suchen oder QR-Etikett scannen" autocomplete="off" data-scanfeld="senden" data-vneu-suche' . ($gew ? '' : ' autofocus') . '></form>';
+            . '<input type="search" name="scan" maxlength="' . Scan::MAX . '" placeholder="Artikel suchen oder Etikett scannen" aria-label="Bestellartikel suchen oder QR-Etikett scannen" autocomplete="off" data-scanfeld="senden" data-vneu-suche' . ($gew ? '' : ' autofocus') . '></form>';
         foreach (Bestellung::nachGruppen($artikel) as $g) {
             $l .= '<section class="tk-kgruppe" data-vneu-gruppe><h3>' . tk_h($g['name']) . '</h3><ul class="tk-kacheln tk-vneu-kacheln">';
             foreach ($g['artikel'] as $a) {

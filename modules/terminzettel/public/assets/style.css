@@ -22,7 +22,6 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .tz-intro { margin: 0 0 12px; max-width: 60em; }
 .tz-speichern { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 10px 14px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -4px 14px rgba(32, 60, 67, .08); }
 .tz-body { padding: 4px 0 12px; }
-.tz-zeile { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; padding: 10px 14px; margin: 0 0 8px; }
 .tz details.fold pre { overflow: auto; font-size: 12px; }
 
 .tz label { display: block; margin: 8px 0 2px; font-size: 13px; font-weight: 500; }
@@ -51,3 +50,28 @@ button.klein { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 .klein-text { font-size: 12px; margin: 6px 0 0; max-width: 34em; }
 .hilfe { position: relative; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 4px; border-radius: 50%; background: var(--soft); color: var(--teal); font-size: 12px; font-weight: 700; cursor: help; vertical-align: middle; }
 .hilfe:hover::after, .hilfe:focus::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 150%; transform: translateX(calc(-50% + var(--tip-shift, 0px))); width: min(280px, calc(100vw - 24px)); padding: 9px 11px; border-radius: 10px; background: #203c43; color: #ffffff; font-size: 13px; font-weight: 400; line-height: 1.4; z-index: 5; text-align: left; }
+
+/* Einrichtung in Schritten; Bausteine mit Schalter (Entwurf B, 19.12.2026) */
+details.tz-einr { margin: 0 0 14px; }
+details.tz-einr > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
+details.tz-einr > summary::-webkit-details-marker { display: none; }
+details.tz-einr > summary h2 { margin: 0; font-size: 16px; }
+details.tz-einr[open] > summary { margin-bottom: 10px; }
+.tz-schritte { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.tz ol.tz-schritte li { margin: 0; }
+.tz-schritt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfb; font-size: 14px; }
+.tz-schritt > span:nth-child(2) { flex: 1; min-width: 0; }
+.tz-schritt form { margin: 0; }
+.tz-nr { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #c0392b; color: #ffffff; font-size: 13px; font-weight: 700; }
+.tz-schritt.ok .tz-nr { background: #12695d; }
+.tz-nr svg { width: 14px; height: 14px; }
+.tz details.fold > summary { display: flex; align-items: center; gap: 10px; }
+.tz label.tz-schalter { margin: 0; flex: none; display: inline-flex; cursor: pointer; }
+.tz-schalter input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.tz-schalter span { position: relative; display: block; width: 36px; height: 20px; border-radius: 999px; background: #cad8d2; }
+.tz-schalter span::after { content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ffffff; }
+.tz-schalter input:checked + span { background: #12695d; }
+.tz-schalter input:checked + span::after { left: 18px; }
+.tz-schalter input:focus-visible + span { outline: 2px solid #a3d0c2; outline-offset: 2px; }
+.tz details.fold:has(> summary .tz-schalter input:not(:checked)) > summary h2 { color: var(--muted); }
+.seg span { padding: 2px 10px; }

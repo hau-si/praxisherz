@@ -159,9 +159,9 @@ button.ed-mini.breit { padding: 0 9px; }
 .us-dokwerkzeug { display: grid; gap: 8px; margin-bottom: 8px; }
 .us-dokwerkzeug input[type=search] { width: 100%; }
 .us-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.us-chip { border: 1px solid #dce5e2; background: #ffffff; border-radius: 999px; padding: 4px 12px; font-size: 14px; cursor: pointer; color: inherit; }
+.us-chip { border: 1px solid #eef4f1; background: #eef4f1; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; cursor: pointer; color: #315f53; min-height: 0; }
 .us-chip.an { background: var(--teal, #12695d); border-color: var(--teal, #12695d); color: #ffffff; }
-.us-zuletzt .us-chip { background: #f1f5f4; }
+.us-zuletzt .us-chip { background: #ffffff; border-color: #dce5e2; }
 .us-dokzeile { display: flex; align-items: center; border-bottom: 1px solid #eef4f1; }
 .us-dokzeile .us-dok { flex: 1; border-bottom: 0 !important; }
 .us-stern { background: none; border: 0; padding: 8px; color: #8a9b96; cursor: pointer; }
@@ -207,3 +207,57 @@ button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
 .us-wahl p { margin: 0 0 8px; }
 .us-wahl-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
 .us-chip svg.ico { width: 15px; height: 15px; vertical-align: -2px; margin-right: 5px; }
+
+/* Startseite wie im Fragebogen (Entwurf A, 19.12.2026): Abschnitte zum Aufklappen, Symbol je Vorlage, rechts die Spalte mit den Knöpfen. */
+.us-ws { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+@media (max-width: 1100px) { .us-ws { grid-template-columns: 1fr; } }
+.us-sym { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: #f1f5f4; color: #12695d; }
+.us-sym[class*="pf-"] { background: var(--pf); color: #ffffff; }
+.us-dok .us-sym { display: inline-flex; }
+.us-sym .ico { width: 18px; height: 18px; }
+.us-abschnitt { border-bottom: 1px solid #eef4f1; }
+.us-abschnitt[hidden] { display: none; }
+.us-abschnitt > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 10px 2px; cursor: pointer; font-weight: 600; font-size: 14px; color: #315f53; }
+.us-abschnitt > summary::-webkit-details-marker { display: none; }
+.us-abschnitt > summary .ico { width: 16px; height: 16px; }
+.us-abschnitt.fav > summary .ico { color: #d99a00; }
+.us-abschnitt > summary small { margin-left: auto; font-weight: 400; color: #5c6e69; }
+.us-abschnitt > summary small::after { content: " ▸"; }
+.us-abschnitt[open] > summary small::after { content: " ▾"; }
+.us-abschnitt-liste .us-dokzeile:last-child { border-bottom: 0; }
+.us-dokzeile[hidden] { display: none; }
+.us-korb { position: sticky; top: 12px; display: grid; gap: 6px; padding: 14px; background: #fbfcfb; border: 1px solid #cad8d2; border-radius: 12px; }
+.us-korb h3 { margin: 0; font-size: 15px; }
+.us-korb-wahl { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; padding: 9px 10px; border: 1px dashed #a3d0c2; border-radius: 10px; background: #eef4f1; min-height: 52px; }
+.us-korb-wahl.leer { color: #5c6e69; justify-content: center; font-size: 14px; }
+.us-korb .us-korb-los { width: 100%; justify-content: center; margin-top: 8px; }
+.us-korb .us-kontakt { margin-top: 6px; }
+.us-symwahl { border: 1px solid #cad8d2; border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.us-symwahl legend { font-size: 13px; font-weight: 600; color: #5c6e69; padding: 0 4px; }
+.us-symraster, .us-farbraster { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; }
+.us-symknopf, .us-farbknopf { position: relative; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; cursor: pointer; border: 2px solid transparent; }
+.us-symknopf { width: 34px; height: 34px; color: #12695d; }
+.us-symknopf.us-symauto { width: auto; padding: 0 8px; font-size: 13px; }
+.us-symknopf:hover { background: #f1f5f4; }
+.us-symknopf input, .us-farbknopf input { position: absolute; opacity: 0; pointer-events: none; }
+.us-symknopf:has(input:checked), .us-farbknopf:has(input:checked) { border-color: #12695d; background: #f1f5f4; }
+.us-symknopf:has(input:focus-visible), .us-farbknopf:has(input:focus-visible) { outline: 2px solid #12695d; outline-offset: 1px; }
+.us-farbknopf { padding: 1px; }
+.us-farbknopf .us-sym { width: 22px; height: 22px; border-radius: 6px; }
+.us-pv-tasten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.us-pv-tasten .button { justify-content: center; background: #ffffff; color: #12695d; border: 1px solid #cad8d2; }
+.us-pv-tasten .button:disabled { opacity: .55; }
+
+/* Drucken vor oder nach dem Vorgang (ein Drucker-Knopf; in Kasse und Signatur gleich – docs/MODUL-GESTALTUNG.md): Klick druckt sofort, sonst danach von selbst */
+.dw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0; padding: 8px 12px; border: 1px solid #cad8d2; border-radius: 12px; background: #ffffff; }
+.dw-p { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 2px solid #12695d; background: #ffffff; color: #12695d; cursor: pointer; }
+.dw-p svg { width: 22px; height: 22px; }
+.dw-p:hover { background: #eef4f1; }
+.dw-p.fertig { border-color: #a3d0c2; background: #eef4f1; }
+.dw-p[aria-busy="true"] { opacity: .6; cursor: default; }
+.dw-txt { flex: 1; min-width: 130px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 400; color: #5c6e69; }
+.dw-txt b { font-size: 14px; font-weight: 600; color: #1d2b27; }
+.dw-x { flex: none; margin-left: auto; min-height: 0; font-weight: 400; padding: 4px 0; border: 0; background: none; color: #5c6e69; font-size: 13px; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.dw-x:hover { color: #12695d; }
+.dw-p.fragt, button.ib.fragt { border-color: #886100; color: #886100; }
+.us-korb .dw { margin: 12px 0 4px; }

@@ -76,6 +76,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
   `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`.
+  Einrichtungen (Gruppe „Einrichtungen“, seit Basis 0.22.0-beta.370, z. B. für Empfänger im Fax-Telefonbuch): `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,
   `spritze`, `tablette`, `virus`, `thermometer`, `schmerz`, `waage`, `ernaehrung`, `bewegung`, `schlaf`, `rauchen`, `glas`, `stimmung`, `kind`, `reise`, `schutz`.
 - **Patient aus T2med:** überall dieselbe Marke mit rotem Herz und „T2med“: `PraxisherzModul::t2medMarke()` bzw. `Praxisherz.t2medMarke()` (`.tag.t2med`). Nur zeigen, wenn der Patient wirklich per FHIR aus T2med kam.
@@ -129,6 +130,30 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
+### Bedienung über die Tastatur (seit 20.12.2026, `core.js`; angelehnt an die Kürzel von T2med)
+
+- Überall dieselben Tasten: `Strg+F` Suche der Seite, `Strg+Leertaste` Menü durchsuchen, `Strg+S` Speichern, `Strg+D` Drucken, `Alt+N` Neu („+“),
+  `Alt+1…0` Knopf der Knopfleiste (Reihenfolge der Leiste, 1 = Start; Ziffern erscheinen bei gedrücktem Alt), `Alt+Bild↓/↑` nächster/voriger Eintrag der
+  Liste links, `Esc` Feld verlassen/schließen, zweimal `Strg`, `F1` oder `?` Übersicht. Alt steht dort, wo T2med Strg+N, Strg+Ziffer und Strg+Bild
+  benutzt – der Browser gibt diese Tasten nicht her. Zusätzlich ohne Strg (abschaltbar): `/`, `J`/`K`, `N`.
+- **Damit eine neue Seite mitmacht:** Liste links als `.vg-liste` mit `.vg-zeile` (Zeile als Link, sonst mit `button.vg-zeile-kopf`; andere Listen mit
+  `data-tasten-liste` am Behälter), „Neu“ als `.ib.haupt` im Spalten- oder Kartenkopf (sonst `data-tasten-neu`), Suchfeld als `input[type=search]` oder mit
+  Platzhalter „… suchen“, Knopfleiste in `.seitenkopf .start-tools`, Speichern-Knopf mit dem Wort „Speichern“ (sonst `data-tasten-speichern`),
+  Drucker-Knopf `.dw-p` oder `data-tasten-druck`.
+- Eigene Tasten eines Moduls: Abhörer am `document`, bei Treffer `preventDefault()` – dann hält sich die Basis zurück. Einzeltasten nie während einer Eingabe;
+  eigene Tasten in der Übersicht nennen (`data-tasten-hinweis="…"` an einem Element der Seite). Keine Kürzel auf `Strg+N|T|W|Tab|Ziffer|Bild` legen.
+- Seiten, auf denen ein Scanner „tippt“, tragen `data-scan-warte`: dort gibt es keine Einzeltasten.
+
+### Drucken vor oder nach einem Vorgang (gewählt am 19.12.2026, ein Drucker-Knopf `.dw`)
+
+- **Ein runder Drucker-Knopf** (`.dw-p`): Klick **druckt sofort** (Rechnung vor dem Bezahlen, Dokument zum Mitlesen). Daneben zwei Zeilen (`.dw-txt`):
+  „Jetzt drucken“ / „Gedruckt 14:32“ und darunter, was sonst geschieht („sonst danach von selbst“, „danach kein Ausdruck“, „danach nicht noch einmal“).
+- Ohne Klick druckt das Modul **danach von selbst**, wenn das in den **Einstellungen des Moduls vorgewählt** ist; der kleine Textknopf rechts (`.dw-x`,
+  „nicht drucken“ / „danach drucken“) ändert das für diesen einen Vorgang.
+- **Vorher gedruckt ⇒ danach nicht von selbst noch einmal. Vor jedem zweiten Druck wird nachgefragt.**
+- Die Stile stehen gleichlautend in `modules/kasse/public/assets/style.css` und `modules/signatur/public/assets/style.css` (die Kasse lädt `core.css` im iframe
+  nicht). Druckaufträge nie mit Patientendaten im Titel.
+
 ### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
 
 Gilt für Arbeitsseiten mit einer Liste von Vorgängen links (Kasse: Rechnungen, Signatur: Unterschriften, Telefon: Anliegen) und für künftige Module.
@@ -137,6 +162,7 @@ Die Zeilen dürfen Links sein (`a.vg-zeile`, Auswahl über `?id=`, so im Telefon
 - **Breite 380 px**, rechts die Arbeitsfläche (`grid-template-columns: 380px minmax(0, 1fr)`).
 - **Aufbau von oben nach unten:** Überschrift „Vorgänge“ mit rundem Drehpfeil (aktualisieren) · Reiter mit Anzahl (zuerst „Offen“, dann
   das Erledigte, zuletzt „Alle“) · Suchfeld · Filterchips (Art) · die Liste.
+  Chips sehen in allen Modulen gleich aus: gefüllt und rund (hellgrau-grün), die Auswahl dunkelgrün mit weißer Schrift; keine umrandeten oder eckigen Chips.
 - **Zeile:** farbiger Seitenstreifen links für den Zustand (`gruen` = offen/in Ordnung, `gelb` = wartet/zurückgestellt, `blau` = in
   Arbeit, `rot` = Fehler/storniert, `grau` = erledigt), Name fett, darunter klein Dokument bzw. Rechnungsnummer und Zeit, rechts Betrag oder
   Zustand. Die gewählte Zeile ist hellgrün hinterlegt (`aktiv`).
@@ -211,9 +237,18 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
     Karte („T2m-Rechnung“ mit Herz, „IGeL“ mit Igel). Die Mitte wechselt, das Bezahl- bzw. Abschlussfeld bleibt rechts an derselben Stelle.
   - Der Name hat Vorrang: Er wird nicht gekürzt, Knöpfe rücken notfalls in eine zweite Zeile.
   - Ohne Patient darf die Karte das Eingabefeld für den Namen tragen.
+  - **Der Patient steht nur in dieser Karte, nie ein zweites Mal als Formular** (Durchsicht vom 19.12.2026). Braucht ein Modul weitere
+    Angaben zum Patienten (Fragebogen: Handynummer, E-Mail, fehlendes Geburtsdatum oder Geschlecht), hängen sie als schmaler Streifen unten
+    an der Karte und erscheinen erst, wenn ein Patient gewählt ist. Ohne Patienten meldet die Aktion „Bitte oben einen Patienten wählen.“
+  - **Raster:** links die Spalte mit der Liste des Moduls (380 px), rechts oben die Karte, darunter die Arbeitsfläche – auch dort, wo links
+    keine Vorgänge stehen (Scores: links die Liste der Scores).
+  - **„Neu“ in der linken Spalte** ist ein rundes grünes „+“ (`.ib.haupt`, mit `title` und `aria-label`) im Spaltenkopf, in
+    `span.vg-kopf-knoepfe` vor dem Drehpfeil. Keine breiten Knöpfe und keine gestrichelten Zeilen über der Liste.
+  - **Knöpfe an einem Vorgang:** die Hauptschritte mit Symbol und Text in einer Zeile unter dem Kopf des Vorgangs; Nebenaktionen
+    (Übernehmen, Dringend, Löschen) als runde Symbolknöpfe oben rechts neben dem Namen (Telefon-Anliegen, Entwurf B vom 19.12.2026).
   - **Ohne Patienten aus T2med: Patientenwahl der Basis** (Entwurf A, gewählt am 11.12.2026; Basis ab 0.22.0-beta.264), in allen Modulen gleich:
     `Praxisherz.patientWahl(ziel, {modul, csrf, ablage, waehlen(p, beimLaden), entfernen()})`. Die leere Karte ist selbst das Suchfeld
-    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Telefonbuch des Moduls Telefon klappen darunter auf
+    (Name, Geburtsdatum TT.MM.JJJJ oder Patientennummer), die Treffer aus dem Patientenverzeichnis der Basis (Praxis → Patienten) klappen darunter auf
     (Pfeiltasten, Enter), daneben „Von Hand“ (Nachname, Vorname, Geburtsdatum, Patientennummer freiwillig). Nach der Wahl steht die Karte
     mit Etikett „Telefonbuch“ bzw. „Von Hand“ da; mit Patientennummer öffnet ein Klick die Akte. `ablage` = Satz unter der Karte, wenn das
     Modul mit Nummer und Geburtsdatum auch ohne Aufruf aus der Akte ablegen kann (Einstellung „ohne Akte“). Der gewählte Patient gilt für
@@ -223,8 +258,8 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
   Telefon-Anliegen). Gilt überall, wo ein Patient zu einem Dokument, Anliegen oder Vorgang gesucht wird:
   1. **Automatisch** gilt ein Patient aus dem Telefonbuch nur, wenn genau ein Treffer zwei Merkmale erfüllt (Telefonnummer, Name,
      Geburtsdatum); sonst wählt ein Mensch.
-  2. **Ein Suchfeld** über das Telefonbuch des Moduls Telefon, immer das Bauteil der Basis `Praxisherz.telefonbuchSuche(feld, {waehlen(t),
-     ohne(satz), nichts, leer, pfad, nach, liste})` (core.js; Anfrage `GET <telefon>/patienten/wahl?q=`, Recht `patienten`). Gesucht wird nach
+  2. **Ein Suchfeld** über das Patientenverzeichnis der Basis, immer das Bauteil der Basis `Praxisherz.telefonbuchSuche(feld, {waehlen(t),
+     ohne(satz), nichts, leer, nach, liste})` (core.js; Anfrage `GET /patienten/wahl?q=` an die Basis, Recht der Basis „Patienten“). Gesucht wird nach
      Namensteilen, Geburtsdatum (TT.MM.JJJJ) und Patientennummer, vorbelegt mit dem bekannten Namen.
   3. **Treffer** zeigen Name, Geburtsdatum und Patientennummer, **nie Telefonnummern**. Wählen mit Klick oder Pfeiltasten und Enter; die
      Wahl wird sofort gespeichert (kein zweiter Knopf). Vorhandene Kandidaten stehen als Zeilen mit „Diesen wählen“ darüber.

@@ -229,7 +229,7 @@
       if (r.getAttribute('data-leistungen').split('|').some(function (e) { return e && schluessel.indexOf(e) >= 0; })) treffer.push(r);
     });
     var wahl = treffer[0] || document.querySelector('input[name="vorlage_id"][data-standard]') || document.querySelector('input[name="vorlage_id"][data-art="igel"]');
-    if (wahl) wahl.checked = true;
+    if (wahl) { wahl.checked = true; if (window.sgDokZeigen) window.sgDokZeigen(); }
     patientZeigen('kasse', d);
     return treffer;
   }
@@ -245,7 +245,7 @@
     }
     var titel = function (r) { var t = r.closest('.us-dok').querySelector('strong'); return t ? t.textContent : 'Vorlage'; };
     var senden = function (r) {
-      r.checked = true;
+      r.checked = true; if (window.sgDokZeigen) window.sgDokZeigen();
       if (pad && !pad.value) { hinweis.textContent = 'Vorlage „' + titel(r) + '“ gewählt. Bitte das Pad wählen und „Vorgang anlegen und ans Pad senden“ klicken.'; pad.focus(); return; }
       hinweis.textContent = 'Vorlage „' + titel(r) + '“ wird ans Pad geschickt …';
       if (form.requestSubmit) form.requestSubmit(); else form.submit();
@@ -267,20 +267,14 @@
   }
   // Pad und Druck-Haken je Browser merken und beim nächsten Vorgang vorbelegen (Wunsch des Nutzers 11.12.2026: weniger Klicks).
   // Die Vorwahl nach Arbeitsplatz (Server) geht beim Pad vor; gemerkt wird erst beim Absenden.
-  var DRUCK = 'sg-druck';
   (function () {
     var form = document.getElementById('n-form'), pad = document.getElementById('n-pad');
     if (!form) return;
     if (pad && !pad.value) {
       try { var p = localStorage.getItem(PADWAHL); if (p && pad.querySelector('option[value="' + parseInt(p, 10) + '"]')) pad.value = String(parseInt(p, 10)); } catch (e) { /* ohne localStorage */ }
     }
-    var haken = ['druck_vorher', 'druck_nachher'].map(function (n) { return form.querySelector('input[name="' + n + '"]'); }).filter(Boolean);
-    try { var d = JSON.parse(localStorage.getItem(DRUCK) || '{}'); haken.forEach(function (h) { if (d[h.name] === true) h.checked = true; }); } catch (e) { /* ohne localStorage */ }
     form.addEventListener('submit', function () {
-      try {
-        if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value);
-        var d = {}; haken.forEach(function (h) { d[h.name] = h.checked; }); localStorage.setItem(DRUCK, JSON.stringify(d));
-      } catch (e) { /* ohne localStorage */ }
+      try { if (pad && pad.value) localStorage.setItem(PADWAHL, pad.value); } catch (e) { /* ohne localStorage */ }
     });
   })();
   // #uebergabe=<base64url-JSON> aus der Kasse. Das Fragment geht nie an den Server; geprüft wird die Liste beim Anlegen noch einmal.
@@ -415,6 +409,18 @@
   // Solange ein Vorgang am Pad unterschrieben wird, die Liste alle 5 Sekunden neu laden (ohne das Formular erneut zu senden).
   // Liegt ein Vorgang am Pad: Mit Live-Vorschau (Startseite) Bild und Stand alle 2 s holen und neu laden, sobald der Vorgang
   // das Pad verlässt (Vorschau weg); sonst wie bisher alle 5 s neu laden. Im Hintergrund-Tab wird nicht gefragt.
+  // Am Pad blättern vom PC aus: „Weiter“/„Zurück“ unter der Vorschau; unterschreiben und „OK“ bleiben beim Patienten.
+  document.querySelectorAll('[data-pad-tasten] [data-pad-taste]').forEach(function (kn) {
+    kn.addEventListener('click', function () {
+      var meta = document.querySelector('meta[name="praxisherz-csrf"]'), basisPfad = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+      kn.disabled = true;
+      fetch(basisPfad + '/pad-taste', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': meta ? meta.content : '' },
+        body: JSON.stringify({ id: parseInt(kn.parentNode.getAttribute('data-pad-tasten'), 10), taste: kn.getAttribute('data-pad-taste') }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Nicht möglich.'); }); })
+        .catch(function (e) { if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(e.message || 'Nicht möglich.', false, kn); })
+        .then(function () { setTimeout(function () { kn.disabled = false; }, 1200); });
+    });
+  });
   var vorschau = document.querySelector('.us-padvorschau[data-vorschau]');
   if (vorschau) {
     var basis = vorschau.getAttribute('data-vorschau'), bild = vorschau.querySelector('img'), text = vorschau.querySelector('.us-pv-text'), zuletzt = '', fehlt = 0, gesehen = false;
@@ -424,7 +430,7 @@
         if (!j) { fehlt++; if (gesehen || fehlt > 15) { location.replace(location.pathname + location.search); return; } setTimeout(holen, 2000); return; }
         gesehen = true; fehlt = 0;
         var marke = j.seite + '/' + j.seiten + '/' + j.zeit;
-        if (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
+        if (marke !== zuletzt && (j.seite + '/' + j.seiten !== zuletzt.split('/').slice(0, 2).join('/') || j.art !== 'unterschrift')) { bild.src = basis + '.png?t=' + Date.now(); bild.hidden = false; }
         zuletzt = marke;
         vorschau.classList.add('live');
         text.textContent = 'Live · ' + (j.art === 'unterschrift' ? 'Unterschriftsseite' : 'Seite') + ' ' + j.seite + ' von ' + j.seiten + (j.art === 'unterschrift' ? (j.punkte > 0 ? ' · wird unterschrieben' : ' · noch keine Unterschrift') : '');
@@ -468,37 +474,56 @@
   // Dokumentliste: Suche nach Namensteilen, Gruppenfilter, Favoriten (Stern), zuletzt gewählte (wie im Fax).
   var dokSuche = document.getElementById('dok-suche'), dokFilter = '';
   var dokBasis = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  // Abschnitte (Entwurf A wie im Fragebogen): Zahl je Abschnitt, leere Abschnitte ausblenden; bei der Suche alle Treffer aufklappen.
+  function dokAbschnitte(suche) {
+    document.querySelectorAll('[data-us-abschnitt]').forEach(function (a) {
+      var alle = a.querySelectorAll('.us-dokzeile'), sichtbar = 0;
+      alle.forEach(function (z) { if (!z.hidden) sichtbar++; });
+      var zahl = a.querySelector('[data-us-zahl]'); if (zahl) zahl.textContent = String(suche ? sichtbar : alle.length);
+      a.hidden = sichtbar === 0;
+      if (suche && sichtbar) { if (!a.hasAttribute('data-vorher')) a.setAttribute('data-vorher', a.open ? '1' : '0'); a.open = true; }
+      else if (!suche && a.hasAttribute('data-vorher')) { a.open = a.getAttribute('data-vorher') === '1' || !!a.querySelector('input[name="vorlage_id"]:checked'); a.removeAttribute('data-vorher'); }
+    });
+  }
   function dokFiltern() {
     var q = dokSuche ? dokSuche.value.trim().toLowerCase() : '', n = 0;
     document.querySelectorAll('.us-dokzeile').forEach(function (z) {
-      var ja = (!q || (z.getAttribute('data-name') || '').indexOf(q) >= 0)
-        && (!dokFilter || (dokFilter === 'fav' ? z.getAttribute('data-fav') === '1' : ('|' + (z.getAttribute('data-gruppen') || '') + '|').indexOf('|' + dokFilter.slice(2) + '|') >= 0));
+      var ja = !q || (z.getAttribute('data-name') || '').indexOf(q) >= 0 || (z.getAttribute('data-gruppen') || '').indexOf(q) >= 0;
       z.hidden = !ja; if (ja) n++;
     });
+    dokAbschnitte(q !== '');
     var leer = document.getElementById('dok-leer'); if (leer) leer.hidden = n > 0;
   }
   if (dokSuche) dokSuche.addEventListener('input', dokFiltern);
-  document.querySelectorAll('.us-chip[data-filter]').forEach(function (c) {
-    c.addEventListener('click', function () {
-      dokFilter = c.getAttribute('data-filter');
-      document.querySelectorAll('.us-chip[data-filter]').forEach(function (x) { x.classList.toggle('an', x === c); });
-      dokFiltern();
-    });
-  });
+  // Rechte Spalte: das gewählte Dokument mit seinem Symbol.
+  var dokGewaehlt = document.getElementById('n-gewaehlt-dok');
+  function dokZeigen() {
+    if (!dokGewaehlt) return;
+    var r = document.querySelector('input[name="vorlage_id"]:checked');
+    dokGewaehlt.textContent = '';
+    dokGewaehlt.classList.toggle('leer', !r);
+    if (!r) { dokGewaehlt.textContent = dokGewaehlt.getAttribute('data-leer') || ''; return; }
+    var bild = r.parentNode.querySelector('.us-sym');
+    if (bild) dokGewaehlt.appendChild(bild.cloneNode(true));
+    var t = document.createElement('strong'); t.textContent = r.getAttribute('data-titel') || ''; dokGewaehlt.appendChild(t);
+    var a = r.closest('[data-us-abschnitt]'); if (a) { a.hidden = false; a.open = true; }
+  }
+  document.addEventListener('change', function (e) { if (e.target && e.target.name === 'vorlage_id') dokZeigen(); });
+  dokZeigen();
+  window.sgDokZeigen = dokZeigen;
   document.querySelectorAll('.us-chip[data-waehle]').forEach(function (c) {
     c.addEventListener('click', function () {
-      var r = document.querySelector('input[name="vorlage_id"][value="' + c.getAttribute('data-waehle') + '"]');
+      var r = document.querySelector('input[name="vorlage_id"][data-original="' + c.getAttribute('data-waehle') + '"]') || document.querySelector('input[name="vorlage_id"][value="' + c.getAttribute('data-waehle') + '"]');
       if (!r) return;
       if (dokSuche) dokSuche.value = '';
-      dokFilter = ''; document.querySelectorAll('.us-chip[data-filter]').forEach(function (x) { x.classList.toggle('an', x.getAttribute('data-filter') === ''); });
-      dokFiltern(); r.checked = true; r.focus();
+      dokFiltern(); r.checked = true; dokZeigen(); r.focus();
     });
   });
   // Sprachfassung wählen: Der Auswahlpunkt der Zeile bekommt die ID der gewählten Fassung.
   document.querySelectorAll('select.us-sprache').forEach(function (s) {
     s.addEventListener('change', function () {
       var r = s.closest('.us-dokzeile').querySelector('input[name="vorlage_id"]');
-      if (r) { r.value = s.value; r.checked = true; }
+      if (r) { r.value = s.value; r.checked = true; dokZeigen(); }
     });
   });
   document.querySelectorAll('.us-stern[data-favorit]').forEach(function (s) {
@@ -508,7 +533,16 @@
         body: JSON.stringify({ id: parseInt(s.getAttribute('data-favorit'), 10), an: an }) })
         .then(function (r) { if (!r.ok) throw new Error(); s.classList.toggle('an', an); s.setAttribute('aria-pressed', an ? 'true' : 'false');
           s.title = an ? 'Favorit entfernen' : 'Als Favorit oben anzeigen';
-          var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav'); dokFiltern(); })
+          var z = s.closest('.us-dokzeile'); if (an) z.setAttribute('data-fav', '1'); else z.removeAttribute('data-fav');
+          // Favoriten stehen nur im Abschnitt Favoriten, sonst in ihrer Gruppe (data-heim); nach Namen einsortieren.
+          var ziel = document.querySelector('[data-us-abschnitt="' + (an ? 'fav' : (z.getAttribute('data-heim') || '').replace(/"/g, '')) + '"] [data-us-liste]');
+          if (ziel) {
+            var nach = null, name = z.getAttribute('data-name') || '';
+            ziel.querySelectorAll('.us-dokzeile').forEach(function (x) { if (!nach && (x.getAttribute('data-name') || '').localeCompare(name, 'de') > 0) nach = x; });
+            ziel.insertBefore(z, nach);
+            ziel.parentNode.hidden = false; ziel.parentNode.open = true;
+          }
+          dokFiltern(); })
         .catch(function () {
           var t = 'Favorit konnte nicht gespeichert werden. Bitte die Seite neu laden.';
           if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(t, false, s); else s.title = t;
@@ -543,4 +577,69 @@
   });
   suche.addEventListener('input', zeigen);
   zeigen();
+
+  // ---- Drucken vor oder nach der Unterschrift (ein Drucker-Knopf wie in der Kasse) --------------------------------------------
+  // Klick: sofort drucken (Dokument zum Mitlesen); sonst danach von selbst, „nicht drucken“ wählt es ab. Zweiter Druck nur nach Nachfrage.
+  var druckBasis = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
+  function druckAnfrage(daten) {
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]'), feld = document.querySelector('input[name="praxisherz-csrf"]');
+    var csrf = meta ? meta.getAttribute('content') : (feld ? feld.value : '');
+    return fetch(druckBasis + '/druck', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf }, body: JSON.stringify(daten) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Drucken nicht möglich (HTTP ' + r.status + ').'); return j; }); });
+  }
+  function druckMeldung(text, ok) {
+    if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok);
+  }
+  /** Kleine Rückfrage direkt am Knopf: derselbe Knopf wird für 6 s zu „Noch einmal?“; der zweite Klick bestätigt. */
+  function nachfragen(knopf, frage) {
+    if (knopf.dataset.bestaetigt === '1') { delete knopf.dataset.bestaetigt; return true; }
+    var alt = knopf.title;
+    knopf.dataset.bestaetigt = '1'; knopf.classList.add('fragt'); knopf.title = frage + ' (noch einmal klicken)';
+    druckMeldung(frage + ' Zum Bestätigen noch einmal auf den Drucker klicken.', true);
+    setTimeout(function () { if (knopf.dataset.bestaetigt === '1') { delete knopf.dataset.bestaetigt; knopf.classList.remove('fragt'); knopf.title = alt; } }, 6000);
+    return false;
+  }
+  (function () {
+    var dw = document.querySelector('[data-dw]'), form = document.getElementById('n-form');
+    if (!dw || !form) return;
+    var vor = dw.querySelector('[data-dw-vor]'), nach = dw.querySelector('[data-dw-nach]'), haken = dw.querySelector('input[name="druck_nachher"]');
+    var titel = dw.querySelector('[data-dw-titel]'), text = dw.querySelector('[data-dw-text]'), gedruckt = '';
+    function schluessel() { var f = new FormData(form); return [f.get('vorlage_id'), f.get('patient'), f.get('geburtsdatum')].join('|'); }
+    function zeigen() {
+      var schon = gedruckt !== '' && gedruckt.split('@')[0] === schluessel();
+      vor.classList.toggle('fertig', schon);
+      titel.textContent = schon ? 'Gedruckt ' + gedruckt.split('@')[1] : 'Jetzt drucken';
+      text.textContent = haken.checked ? (schon ? 'danach auch unterschrieben' : 'sonst danach von selbst') : (schon ? 'danach nicht noch einmal' : 'danach kein Ausdruck');
+      nach.textContent = haken.checked ? 'nicht drucken' : (schon ? 'danach auch drucken' : 'danach drucken');
+      nach.setAttribute('aria-pressed', haken.checked ? 'true' : 'false');
+    }
+    form.addEventListener('change', zeigen);
+    nach.addEventListener('click', function () { haken.checked = !haken.checked; zeigen(); });
+    vor.addEventListener('click', function () {
+      var f = new FormData(form), felder = {};
+      f.forEach(function (w, n) { if (typeof w === 'string' && n !== 'praxisherz-csrf' && n !== 'aktion') felder[n] = w; });
+      if (!felder.vorlage_id) { druckMeldung('Bitte zuerst links ein Dokument wählen.', false); return; }
+      if (!felder.patient) { druckMeldung('Bitte zuerst den Patienten wählen.', false); return; }
+      var schon = gedruckt !== '' && gedruckt.split('@')[0] === schluessel();
+      if (schon && !nachfragen(vor, 'Schon gedruckt um ' + gedruckt.split('@')[1] + ' Uhr. Noch einmal drucken?')) return;
+      vor.classList.remove('fragt'); vor.setAttribute('aria-busy', 'true');
+      druckAnfrage({ art: 'vorher', felder: felder }).then(function (j) { gedruckt = schluessel() + '@' + j.zeit; haken.checked = false; zeigen(); druckMeldung('Dokument gedruckt.', true); })
+        .catch(function (e) { druckMeldung(e.message, false); }).then(function () { vor.removeAttribute('aria-busy'); });
+    });
+    zeigen();
+  })();
+  document.addEventListener('click', function (ev) {
+    var k = ev.target.closest ? ev.target.closest('[data-druck]') : null;
+    if (!k) return;
+    ev.preventDefault();
+    var frage = k.getAttribute('data-druck-frage') || '';
+    if (frage && !nachfragen(k, frage)) return;
+    k.classList.remove('fragt'); k.setAttribute('aria-busy', 'true');
+    druckAnfrage({ art: 'vorgang', id: parseInt(k.getAttribute('data-druck'), 10), nochmal: frage !== '' }).then(function (j) {
+      k.classList.remove('rot'); k.classList.add('an');
+      k.setAttribute('data-druck-frage', 'Schon gedruckt um ' + j.zeit + ' Uhr. Noch einmal drucken?');
+      k.title = 'Gedruckt um ' + j.zeit + ' – noch einmal drucken';
+      druckMeldung('Gedruckt.', true);
+    }).catch(function (e) { druckMeldung(e.message, false); }).then(function () { k.removeAttribute('aria-busy'); });
+  });
 })();

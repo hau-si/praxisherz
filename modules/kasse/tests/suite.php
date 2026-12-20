@@ -164,7 +164,7 @@ try {
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), "feld('manage-toggle').hidden = !st.katalog;"), 'app.js blendet „Leistungen verwalten“ ohne Recht nicht aus');
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/igel' => 'igel.php'") && str_contains((string)file_get_contents($seiten . 'igel.php'), 'id="s-catalog"') && !str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="s-catalog"'), 'IGeL-Liste liegt nicht auf eigener Seite');
     foreach (['start', 'vorgaenge', 'settings', 'igel'] as $seite) check(str_contains((string)file_get_contents($seiten . $seite . '.php'), 'Kopf::knoepfe('), 'Seitenkopf mit Symbolen fehlt: ' . $seite);
-    check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="checklist-fold"'), 'Aktualisieren-Knopf oder zuklappbare Einrichtungsliste fehlt');
+    check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'start.php'), 'id="free-entry" class="ib haupt"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="checklist-fold"'), 'Aktualisieren-Knopf oder zuklappbare Einrichtungsliste fehlt');
     $kopf = \PraxisherzKasse\Kopf::knoepfe('igel', '/kasse/', true, true);
     check(substr_count($kopf, '<svg') === 4 && str_contains($kopf, 'aria-current="page"') && !str_contains(\PraxisherzKasse\Kopf::knoepfe('start', '/kasse/', false, false), 'IGeL'), 'Kopfknöpfe falsch');
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/vorgaenge.js');

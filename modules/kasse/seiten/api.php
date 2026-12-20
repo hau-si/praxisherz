@@ -100,7 +100,7 @@ ks_json_antworten(static function (): array {
         'versand_senden' => static function () use ($app, $eingabe, $recht): array {
             $recht('letter', 'Zum Sammelversand fehlt das Recht „Rechnungen per Post oder E-Mail versenden“. Bitte den Admin fragen.');
             if (!is_array($eingabe['ids'] ?? null)) throw new Problem('Ungültige Auswahl.', 422);
-            return $app->versandSenden($eingabe['ids']);
+            return $app->versandSenden($eingabe['ids'], ($eingabe['muendlich'] ?? false) === true);
         },
         'processed' => static fn(): array => ['items' => $app->processed(7), 'now' => time(), 'rights' => ['storno' => Suite::can('storno')]],
         'storno' => static function () use ($app, $eingabe, $text, $recht): array {

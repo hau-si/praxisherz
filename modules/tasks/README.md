@@ -22,6 +22,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was es kann
 
 - **Meine Aufgaben:** was heute an meinem Arbeitsplatz und in meinen Funktionen ansteht; abhaken, auf Wunsch mit Messwert (z. B. Kühlschrank-Temperatur mit Sollbereich) und Notiz.
+- **Aus anderen Modulen:** In „Meine Aufgaben“ steht, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie, Ihren Arbeitsplatz oder alle anstehen – mit Link dorthin; erledigt wird dort (nichts doppelt).
 - **Fälligkeit und Vorlauf je Aufgabe:** wöchentlich, monatlich, je Quartal, Halbjahr oder Jahr mit wählbarem Fälligkeitstag (z. B. 15. im 2. Monat des Quartals);
   „Anzeigen ab … Tagen vor der Fälligkeit“ lässt die Aufgabe erst kurz vorher erscheinen. Nicht Abgehaktes bleibt als überfällig stehen.
 - **Neue Aufgabe** über den Knopf oben rechts auf jeder Seite (mit Recht „Listen“).

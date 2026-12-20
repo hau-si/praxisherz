@@ -160,10 +160,17 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 - Modul-eigene Zugänge speichert das Modul mit demselben Verschlüsselungsverfahren der Basis, aber mit eigenem
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
-- Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im Telefonbuch des
-  Moduls Telefon oder von Hand. Der Browser fragt dafür das Telefon direkt; die Basis selbst sieht nie Patientendaten. So ein Patient hat
-  keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
+- Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im
+  **Patientenverzeichnis der Basis** (Praxis → Patienten) oder von Hand. So ein Patient hat keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
   Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
+- **Patientenverzeichnis der Basis** (seit Basis 0.22.0-beta.358, Wunsch des Nutzers 17.12.2026): Telefonbuch (Patienten aus der
+  CSV-Liste der T2med-Patientensuche oder von Hand, feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die
+  Einwilligung in den Versand per E-Mail stehen an einer Stelle: `/var/lib/praxisherz/patienten/patienten.sqlite` (ph-core, Gruppe
+  ph-patienten, 0640). Das ist die einzige Stelle, an der die Basis selbst Patientendaten hält; sie geht mit der Sicherung mit, Protokolle
+  nennen nie Inhalte. Module mit der Verbindung `patienten` lesen die Datei nur (`PraxisherzPatienten`) und melden Änderungen als Datei
+  in `/var/spool/praxisherz/patienten`; die Basis übernimmt sie (Dienst `praxisherz-patienten`) und erkennt das Modul am Besitzer der
+  Datei. Ohne Rückfrage per E-Mail verschickt ein Modul nur mit schriftlicher Einwilligung aus Fragebogen oder Signatur; eine mündliche
+  Zustimmung hält die Praxis mit Person und Zeit fest, vor jedem Versand kommt dann eine Warnung. Recht der Basis „Patienten“ (MFA).
 
 ## Zugang, Zertifikat und Drucken
 
@@ -236,9 +243,10 @@ Grundsatz: **so wenig Daten wie möglich, so wenig Rechte wie möglich, nichts a
 
 - Eine Anmeldung in der Basis; die Basis prüft die Sitzung und reicht Benutzer und Rechte an das Modul weiter
   (Reverse-Proxy). Module prüfen Rechte selbst noch einmal.
-- **Admin nur mit Passwort und OTP oder mit Passkey.** Ein Passkey (WebAuthn, nur mit Nutzerprüfung am Gerät) ersetzt
-  Passwort und OTP; OTP bleibt für Admins als Rückfall Pflicht. Wiederherstellungscodes werden einmal angezeigt und zum Ausdrucken angeboten.
-  Zurücksetzen nur lokal an der Server-Konsole (root).
+- **Admin mit Passwort und OTP (dringend empfohlen) oder mit Passkey.** Ein Passkey (WebAuthn, nur mit Nutzerprüfung am Gerät) ersetzt
+  Passwort und OTP; OTP ist für Admins dringend empfohlen und rot markiert (Pflicht nur mit der Einstellung unter Sicherheit → Zugang; Vorgabe aus seit Basis 0.22.0-beta.357); mit eingerichteter App verlangt die Anmeldung den Code. Wiederherstellungscodes werden einmal angezeigt und zum Ausdrucken angeboten.
+  Zurücksetzen nur lokal an der Server-Konsole (root). Passt der Code wegen falscher Server-Uhr nicht, lässt sich die Uhr nach richtigem Passwort auf der
+  Code-Seite abgleichen oder stellen (protokolliert); alte Codes bleiben ungültig. Notweg: `sudo praxisherz-admin uhrzeit`.
 - Mitarbeiter mit eigenen Konten und Rechten je Modul, ohne Zugriff auf Schlüssel und Einstellungen.
 - **Mitarbeiterkarte (seit Basis 0.22.0-beta.123, abschaltbar, `docs/KARTENANMELDUNG.md`):** Eine vom Server mit AES geprüfte DESFire-Karte auf dem Leser
   des PCs meldet an; Abnehmen meldet sofort ab. Nur Browser, die ein Admin mit dem Leser verbunden hat. Für Admin-Konten ersetzt die Karte Passwort und OTP
@@ -351,6 +359,9 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
    auf dem Schlüsselblatt. Empfohlen: Versionierung oder Objektsperre am Bucket (Schutz vor Löschen vom Server aus).
 6. **Zeitplan:** täglich nachts; Aufbewahrung einstellbar, Vorgabe 7 täglich, 4 wöchentlich, 12 monatlich,
    3 jährlich; Aufräumen (`forget --prune`) wöchentlich.
+   **Umfang** (Sicherung → Umfang): Basis und Datenordner der Module immer; wählbare Teile der Module (`[[backup.optional]]`);
+   auf Wunsch die **Netzwerkordner** aus Verbindungen – für die Dauer der Sicherung nur lesend eingehängt
+   (`/run/praxisherz/sicherung-quellen/<Kennung>`), nie in eine Sicherung auf demselben Gerät, nie eine restic-Ablage darin.
 7. **Prüfen:** wöchentlich `restic check`, monatlich zusätzlich Lesetest eines Teils der Daten und eine
    **automatische Probe-Wiederherstellung** der Datenbanken in einen Testordner mit Unversehrtheitsprüfung.
    Fehler oder eine zu alte letzte Sicherung meldet die Glocke, optional per E-Mail.

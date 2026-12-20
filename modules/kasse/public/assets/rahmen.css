@@ -20,8 +20,6 @@ main.modul { max-width: 1400px; }
 .start-tab { border: 1px solid #dce5e2; background: #ffffff; border-radius: 14px; padding: 2px 6px; font-size: 12px; cursor: pointer; color: inherit; }
 .start-tab.on { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
 
-.free-entry { width: 100%; text-align: left; border: 1px dashed #b9c7c3; background: transparent; border-radius: 10px; padding: 8px 10px; margin-bottom: 0; cursor: pointer; color: inherit; font: inherit; }
-.free-entry.aktiv { border-style: solid; border-color: #1f6f5c; background: #eef4f1; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
 .start-inv { border: 1px solid #dce5e2; border-radius: 10px; padding: 6px 8px; margin-bottom: 6px; background: #ffffff; }
 .start-inv.aktiv { border: 2px solid #1f6f5c; background: #eef4f1; padding: 5px 7px; }

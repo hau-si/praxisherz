@@ -10,6 +10,10 @@ putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
 require $root . '/modules/telefon/src/bootstrap.php';
 use PraxisherzTelefon\{Anlage, Vorgaenge};
 Anlage::$data = "$ziel/telefon";
+// Nachrichten-Ausgang nachgestellt: damit zeigt das Anliegen die SMS-Karte (verschickt wird in der Vorschau nichts)
+if (!is_dir("$ziel/verbindungen")) mkdir("$ziel/verbindungen", 0755, true);
+if (!is_dir("$ziel/telefon-ausgang")) mkdir("$ziel/telefon-ausgang", 0755, true);
+if (!is_file("$ziel/verbindungen/telefon.json")) file_put_contents("$ziel/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$ziel/telefon-ausgang", 'sms' => true, 'mail' => true]]));
 $tk = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'anna'], "$ziel/verbindungen", "$ziel/schluessel");
 if (!is_file("$ziel/telefon/anlage.json")) {
     $cfg = Anlage::laden();
@@ -59,17 +63,23 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         // Online-Anfrage über die Homepage mit zwei Anliegen (Aufbau wie Anfragen::pruefen im Modul Homepage; gleiche Angaben wie im Bild homepage-anfrage)
         ['mehrere_anliegen', '0170 7654321', ['quelle' => 'homepage', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '14.02.1968', 'anliegen_liste' => [
             ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3\nAtorvastatin – 20 mg N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte'],
-            ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500']];
+            ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500', 'web-0a1b2c3d'],
+        // E-Mail einer Patientin als Anliegen (Aufbau wie Anliegen::uebergeben im Modul Dokumente; alles erfunden)
+        ['email', '', ['quelle' => 'email', 'email' => 'erika.musterfrau@example.org', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'betreff' => 'Befund vom Augenarzt und Frage zum Termin',
+            'anliegen' => "Guten Tag,\n\nim Anhang schicke ich Ihnen den Befund vom Augenarzt. Können Sie mir bitte sagen, ob ich zum nächsten Termin nüchtern kommen muss?\n\nVielen Dank und freundliche Grüße\nErika Musterfrau",
+            'anhaenge' => [['nr' => 1, 'name' => 'Befund-Augenarzt.pdf', 'groesse' => 184320, 'seiten' => 2]], 'gesperrt' => [], 'echt' => 'ja', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []],
+            'mail_kennung' => $heute . '_104000_mail-0a1b2c3d4e5f'], '104000', 'mail-0a1b2c3d4e5f']];
     $py = 'import sys, json; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
         . ' from kienzlefon.crypto import TelepraxisEncryptor;'
         . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
         . ' [e.write_payload(p, p["_kienzlefon"]["vorgang_id"]) for p in json.loads(sys.argv[4])]';
     $nutz = [];
-    foreach ($v as $i => [$typ, $tel, $daten, $uhr]) {
-        $id = $heute . '_' . $uhr . '_00000' . ($i + 1);
+    foreach ($v as $i => $zeile) {
+        [$typ, $tel, $daten, $uhr] = $zeile;
+        $id = $heute . '_' . $uhr . '_' . ($zeile[4] ?? '00000' . ($i + 1));
         $audio = $daten['_audio'] ?? [];
         unset($daten['_audio']);
-        $nutz[] = ['typ' => $typ, 'telefon' => $tel] + (($daten['quelle'] ?? '') === 'homepage' ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
+        $nutz[] = ['typ' => $typ] + ($tel !== '' ? ['telefon' => $tel] : []) + (in_array($daten['quelle'] ?? '', ['homepage', 'email'], true) ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
             + ($audio ? ['audio' => $audio, 'ivr_kategorie' => 'rezept_ueberweisung'] : [])];
         foreach ($audio as $j => $a) {
             // Erfundener Ton mit wechselnder Lautstärke (Sinus), damit die Kurve etwas zeigt
@@ -89,24 +99,26 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         Vorgaenge::kommentieren($tk, $heute . '_081200_000001', 'Rezept: Ramipril 5 mg, 100 Stück (N3). Abholung in der Praxis, nicht dringend.', 'ki', 'KI');
         Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Termin zur Blutdruckkontrolle gewünscht, möglichst vormittags. Klingt dringend (Kopfschmerzen seit gestern).', 'ki', 'KI');
     }
-    // Telefonverzeichnis (erfunden, Aufbau wie Verzeichnis::schritt): Max über Nummer und Name, Erika mit gemeinsamer Festnetznummer.
-    @mkdir("$ziel/telefon/t2med", 0700, true);
-    $vz = new PDO('sqlite:' . "$ziel/telefon/t2med/patienten.sqlite");
-    $vz->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);');
-    \PraxisherzTelefon\Verzeichnis::einfuegen($vz, [
-        ['id' => 'v1', 'nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1970-04-01', 'telefone' => ['030 1234580']],
-        ['id' => 'v2', 'nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1985-05-12', 'telefone' => ['0170 1234567', '030 1234590']],
-        ['id' => 'v3', 'nummer' => '4713', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburt' => '1983-09-30', 'telefone' => ['030 1234590']]], '030');
-    $vz->exec("INSERT OR REPLACE INTO meta VALUES ('anzahl', '3'), ('stand', '" . time() . "')");
-    $vz = null;
-    // Feste Nummern des Telefonbuchs (erfunden)
-    foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
-        ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
-        ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
-        \PraxisherzTelefon\Verzeichnis::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest');
+    // Telefonbuch = Patientenverzeichnis der Basis (erfunden): Max über Nummer und Name, Erika und Erik mit gemeinsamer Festnetznummer, feste Nummern.
+    require_once $root . '/core/php/Verzeichnis.php';
+    $vz = Praxisherz\Core\Verzeichnis::class;
+    $vz::$ordner = "$ziel/patienten";
+    $vz::$nurLesen = false;
+    $vz::zuruecksetzen();
+    if ($vz::stand()['anzahl'] === 0) {
+        $vz::einstellungenSpeichern(['ortsvorwahl' => '030']);
+        foreach ([['4711', 'Max', 'Mustermann', '01.04.1970', ['030 1234580']], ['4712', 'Erika', 'Musterfrau', '12.05.1985', ['0170 1234567', '030 1234590']],
+            ['4713', 'Erik', 'Musterfrau', '30.09.1983', ['030 1234590']]] as [$nr, $vor, $nach, $geb, $tel]) {
+            $vz::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburt' => $geb, 'tel' => $tel], 'patient', 'Vorschau');
+        }
+        foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
+            ['Labor Beispiel', 'Labor', 'Befundauskunft', ['030 1234594'], ['']], ['Pflegedienst Sonnenschein', 'Pflege', '', ['030 1234595'], ['']],
+            ['Dr. med. Erika Beispiel', 'Kollegen', 'Kardiologie', ['030 1234596'], ['']]] as [$name, $gruppe, $notiz, $tel, $arten]) {
+            $vz::speichern(0, ['name' => $name, 'gruppe' => $gruppe, 'notiz' => $notiz, 'tel' => $tel, 'tel_art' => $arten], 'fest', 'Vorschau');
+        }
     }
-    \PraxisherzTelefon\Verzeichnis::zuruecksetzen();
+    $vz::zuruecksetzen();
+    putenv("PRAXISHERZ_PATIENTEN_ORDNER=$ziel/patienten");
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

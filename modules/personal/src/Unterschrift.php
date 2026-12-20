@@ -23,7 +23,8 @@ final class Unterschrift {
         $d = json_decode(Speicher::einstellung('sig_auftraege', ''), true);
         $out = [];
         foreach (is_array($d) ? $d : [] as $k => $x) {
-            if (is_string($k) && preg_match('/^[0-9a-f]{16}$/D', $k) && is_array($x) && is_string($x['ziel'] ?? null) && is_int($x['zeit'] ?? null)
+            $k = (string)$k;   // PHP macht aus einer Kennung nur aus Ziffern einen Zahlenschlüssel
+            if (preg_match('/^[0-9a-f]{16}$/D', $k) && is_array($x) && is_string($x['ziel'] ?? null) && is_int($x['zeit'] ?? null)
                 && preg_match('/^(ma|lehr):[1-9][0-9]{0,9}$/D', $x['ziel'])) $out[$k] = ['ziel' => $x['ziel'], 'zeit' => $x['zeit']];
         }
         return $out;

@@ -4,9 +4,13 @@ declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
 function cli(Env $env, string ...$args): array {
+    return cli_mit($env, '', ...$args);
+}
+
+function cli_mit(Env $env, string $vorne, string ...$args): array {
     file_put_contents($env->dir . '/core.json', json_encode(['hostnames' => ['praxisherz.example.org'], 'data_dir' => $env->dir, 'secret_key' => $env->dir . '/secret.key',
         'modules' => $env->dir . '/modules.json']));
-    $cmd = 'PRAXISHERZ_ADMIN_TEST=1 PRAXISHERZ_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-admin')
+    $cmd = $vorne . 'PRAXISHERZ_ADMIN_TEST=1 PRAXISHERZ_CORE_CONFIG=' . escapeshellarg($env->dir . '/core.json') . ' php ' . escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-admin')
         . ' ' . implode(' ', array_map('escapeshellarg', $args)) . ' 2>&1';
     exec($cmd, $out, $code);
     return [$code, implode("\n", $out)];
@@ -53,9 +57,23 @@ function test_entsperren_und_liste(): void {
     check($code === 0 && str_contains($out, 'anna') && str_contains($out, 'Basis-Admin') && !str_contains($out, 'argon'), 'Liste falsch: ' . $out);
 }
 
+function test_uhrzeit(): void {
+    $env = new Env();
+    $prog = $env->dir . '/servername-nachbau';
+    file_put_contents($prog, "#!/bin/sh\necho \"aufruf: \$*\" >> " . escapeshellarg($env->dir . '/uhr') . "\necho fertig\n");
+    chmod($prog, 0755);
+    $vorne = 'PRAXISHERZ_SERVERNAME_PROGRAMM=' . escapeshellarg($prog) . ' ';
+    [$code, $out] = cli_mit($env, $vorne, 'uhrzeit');
+    check($code === 0 && str_contains($out, 'fertig') && str_contains($out, 'Server-Zeit jetzt'), 'Abgleich: ' . $out);
+    [$code] = cli_mit($env, $vorne, 'uhrzeit', '2026-12-17 14:30');
+    check($code === 0 && file_get_contents($env->dir . '/uhr') === "aufruf: uhrzeit\naufruf: uhrzeit 2026-12-17 14:30\n", 'Aufrufe: ' . file_get_contents($env->dir . '/uhr'));
+    [$code, $out] = cli_mit($env, $vorne, 'uhrzeit', 'morgen');
+    check($code === 1 && str_contains($out, 'Bitte so angeben'), 'ungültige Uhrzeit');
+}
+
 function test_falsche_aufrufe(): void {
     $env = new Env();
-    foreach ([[], ['zuruecksetzen'], ['loeschen', 'anna'], ['benutzer', 'x'], ['einrichtungslink', 'a', 'b']] as $args) {
+    foreach ([[], ['zuruecksetzen'], ['loeschen', 'anna'], ['benutzer', 'x'], ['einrichtungslink', 'a', 'b'], ['uhrzeit', 'a', 'b']] as $args) {
         [$code] = cli($env, ...$args);
         check($code === 2, 'falscher Aufruf ' . json_encode($args) . ' nicht abgewiesen');
     }

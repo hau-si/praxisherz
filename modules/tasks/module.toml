@@ -4,7 +4,7 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.41"
+version = "0.1.0-beta.43"
 core_api = "8"
 description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern Bestellliste je Lieferant mit QR-Etiketten sowie Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente)."
 
@@ -48,6 +48,19 @@ label = "Aufgaben: Gerätebuch pflegen und Wartungen eintragen"
 [[exchange]]
 module = "personal"
 purpose = "Arbeitsplätze an den Dienstplan im Modul Personal geben; der Dienstplan bestimmt den Arbeitsplatz des Tages"
+
+# Aus anderen Modulen in „Mein Tag“ (nur Zahlen, nie Inhalte); die Module bekommen die Arbeitsplätze als Ziel.
+[[exchange]]
+module = "telefon"
+purpose = "Arbeitsplätze als Ziel von Wiedervorlagen geben; offene Wiedervorlagen in „Mein Tag“ zählen"
+
+[[exchange]]
+module = "dokumente"
+purpose = "Arbeitsplätze als Ziel von Aufgaben zu Dokumenten geben; offene Aufgaben in „Mein Tag“ zählen"
+
+[[exchange]]
+module = "qm"
+purpose = "Offene Lesepflichten im QM in „Mein Tag“ zählen"
 
 [[connections]]
 id = "nachrichten"

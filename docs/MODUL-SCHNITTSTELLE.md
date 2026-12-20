@@ -116,7 +116,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `t2med` | `base_url`, `launch_urls` (Liste), `api_key`, `ca_pem` (leer = Zertifikate des Systems), `pin` (nur genau dieses Zertifikat) |
 | `mail` | `host`, `port`, `sicherheit` (`starttls`/`smtps`), `benutzer`, `passwort`, `absender` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
-| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
+| `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
 $fhir = $k->verbindung('t2med');      // null, wenn nicht eingerichtet
@@ -170,6 +170,8 @@ $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail'
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
+// Ab core_api 10 (Basis 0.22.0-beta.355): eine Datei anhängen, PDF oder ZIP, höchstens PraxisherzModul::ANHANG_MAX (8 MB)
+$job = $k->mailSenden('patient@example.org', 'Ihr Dokument', $text, ['name' => 'Befund.zip', 'typ' => 'application/zip', 'daten' => $zip]);
 // Ab Basis 0.22.0-beta.109: letzte Benachrichtigung eines Zwecks merken und anzeigen (Datei im eigenen Datenordner)
 $k->nachrichtMerken($daten . '/melden-letzte.json', $job);            // oder ('', 'Grund'), wenn schon das Ablegen scheiterte
 $k->nachrichtGemerkt($daten . '/melden-letzte.json');                 // wie nachricht() plus 'zeit'; null = noch keine
@@ -181,7 +183,10 @@ die Google-Anmeldung der Basis abgelaufen ist. Die Basis selbst zeigt einen Fehl
 und im Einrichtungs-Überblick (`/var/lib/praxisherz/nachrichten/stand.json`). Ein Auftrag, der länger als zwei Minuten liegt, meldet
 `wartet` mit dem Hinweis, dass der Versand gerade scheitert.
 
-Texte so knapp wie möglich und **ohne Befunde, Diagnosen oder Anhänge**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt.
+Texte so knapp wie möglich und **ohne Befunde oder Diagnosen**; SMS und E-Mail sind nicht Ende-zu-Ende verschlüsselt. Dokumente für
+Patienten gehen nur **verschlüsselt** als Anhang (ZIP mit AES-256 oder PDF mit Passwort), das Passwort auf einem zweiten Weg (SMS) oder als
+Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>.anhang` neben `<auftrag>.json` (zuerst der Anhang, dann der
+Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
 
 ## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)
@@ -483,6 +488,9 @@ keine Anmerkungen, keine Schlüssel in diesem Ordner. Ziele und Maßnahmen liege
 
 ## Rechnungsversand laut Patient (Fragebogen → Kasse, Signatur → Kasse)
 
+Seit Basis 0.22.0-beta.359 geht derselbe Wunsch zusätzlich ins Patientenverzeichnis der Basis (Abschnitt „Patientenverzeichnis“); die Kasse
+liest zuerst dort und nimmt diesen Austausch nur noch für Patienten ohne Wunsch im Verzeichnis.
+
 Austauschordner `fragebogen_kasse` (beide Module melden ihn mit `[[exchange]]` an). Hat eine Auswahlfrage des Fragebogens die Bedeutung
 „Rechnungsversand“ (Baustein-Feld `versand`: je Antwort `post`, `postdup`, `emailsms`, `emailgeb`, `email` oder leer; Feld `vorwahl` = Nummer der vorbelegten Antwort), schreibt der Fragebogen nach dem Ausfüllen – bei
 falschem Geburtsdatum erst nach der Freigabe durch die Praxis – `versand/<16 Hex>.json` (erst unter anderem Namen, dann umbenennen, 0660):
@@ -509,13 +517,112 @@ früheren Modul Fax). Das Modul Dokumente legt Sendeaufträge ab, der Faxdienst 
 empfangene Faxe nach `empfang/` (`<name>.pdf`, zuletzt `<name>.json`). Das vollständige Format steht in
 `modules/telefon/docs/AUSTAUSCH-FAX.md`. Den früheren Ordner `dokumente_fax` gibt es nicht mehr.
 
-**Patientennummer aus dem Telefonbuch** (Telefon 0.1.0-beta.119, Dokumente 0.1.0-beta.23): Telefon schreibt `telefonbuch/index.sqlite`
-(0660) neu, wenn sich das Telefonbuch geändert hat (beim Abruf der Hinweise und nach dem Update). Tabelle `p (k, v, n)`: `k` = SHA-256 über
-`praxisherz-telefonbuch-v1|n|<Nachname>|<JJJJ-MM-TT>` (Nachname kleingeschrieben, Umlaute als ae/oe/ue/ss, nur a–z; je Patient der ganze
-Nachname und – wenn anders – sein letztes Wort), `v` = SHA-256 über `praxisherz-telefonbuch-v1|v|<erstes Wort des Vornamens>`, `n` =
-Patientennummer ohne führende Nullen. Nur Patienten mit Nummer, Vorname und Geburtsdatum; keine Namen, keine Telefonnummern. Dokumente
-übernimmt eine Nummer nur, wenn Nachname, Vorname und Geburtsdatum genau eine Nummer ergeben (`PraxisherzDokumente\Telefonbuch`, gleich
-`PraxisherzTelefon\Buchindex`, Test).
+**Patientennummer aus dem Telefonbuch:** Seit Basis 0.22.0-beta.358 liest Dokumente sie aus dem Patientenverzeichnis der Basis
+(Abschnitt „Patientenverzeichnis“); den früheren Index `telefonbuch/index.sqlite` im Austauschordner gibt es nicht mehr.
+
+### Absenderadressen für E-Mails (Basis ab 0.22.0-beta.411)
+
+Die Verbindung `nachrichten` enthält zusätzlich `konten` = `[{id, absender}]` (id `''` = die erste E-Mail-Verbindung der Basis, sonst 8 Hex)
+und `standard` = die in der Basis für dieses Modul eingestellte Kennung. `PraxisherzModul::mailKonten()` liefert sie mit `standard: bool`;
+`mailSenden($an, $betreff, $text, $anhang, $von)` nimmt eine Kennung aus dieser Liste. Im Auftrag steht sie als `von`; fehlt sie, verschickt
+der Dienst über die für das Modul eingestellte Adresse, sonst über die erste Verbindung. Zugangsdaten bekommt ein Modul nie.
+
+### E-Mail-Anliegen (Dokumente → Telefon, ab Dokumente 0.1.0-beta.47 und Telefon 0.1.0-beta.148)
+
+Im selben Austauschordner `dokumente_telefon`:
+
+- `telefon-schluessel.pem`: öffentlicher RSA-Schlüssel des Telefons (legt das Telefon ab).
+- `anfragen/<JJJJMMTT_HHMMSS>_mail-<12 Hex>.json.enc` (Spam-Verdacht: `_mails-`): eine E-Mail als Anliegen, Format 2 der Anliegen (RSA-OAEP +
+  AES-256-GCM, AAD `praxisherz-vorgang-v2`). Inhalt `{typ: "email", received_at, payload}` mit `payload` = `quelle: "email"`, `email`, `vorname`,
+  `nachname` (aus dem Anzeigenamen), `betreff`, `anliegen` (Text der Nachricht, nur Text), `anhaenge` [{nr, name, groesse, seiten}], `gesperrt`
+  (Namen nicht angenommener Anhänge), `echt` ja|nein|'' (Angabe des Mailservers zum Absender), `spam` {punkte, spam, gruende}, `antwort_id`, `an` (Adressen, an die geschrieben wurde; seit Dokumente beta.48),
+  `mail_kennung` (= Dateiname ohne Endung). Das Telefon verschiebt die Datei in seinen Datenordner.
+- `uebernehmen/<Kennung>.json` (Telefon → Dokumente): `{kennung, nr: [] (leer = alle), wer, patient: {nachname, vorname, geburtsdatum JJJJ-MM-TT,
+  nummer} | null}`. Dokumente legt die wartenden Anhänge dieser Nachricht als Dokumente an (Hintergrunddienst, jede Minute) und löscht die Datei.
+
+- `spam-lernen/<Kennung>.json` (Telefon → Dokumente, seit Dokumente beta.49/Telefon beta.152): `{kennung, spam: true|false}` = Entscheidung
+  der Praxis zu dieser Nachricht für den lernenden Spamfilter. Dokumente liest und löscht die Datei im Hintergrund. Das Anliegen trägt
+  zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
+- `zurueck/<Kennung>.json` (Dokumente → Telefon, seit Dokumente beta.54/Telefon beta.158): `{kennung}` – die E-Mail wurde im E-Mail-Archiv
+  von Dokumente in einen Ordner gelegt. Das Telefon legt das Anliegen in den Papierkorb, aber nur, solange es unberührt ist (Stand „Neu“,
+  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). `spam-lernen` verschiebt seit Dokumente beta.55 auch
+  die archivierte E-Mail zwischen Eingang und Ordner „Spam“.
+- `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
+  `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb`. Dokumente übernimmt das an
+  der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB.
+- `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem
+  Telefon kam als unzustellbar zurück. `marke` = die 16 Hex-Zeichen, die das Telefon der Antwort mitgegeben hat (`mailSenden(…, $kopf)`,
+  siehe unten), `code` = Status des Mailservers wie `5.1.1` ('' = unbekannt). Keine Adresse, kein Text. Das Anliegen trägt seitdem auch
+  `bezug` (Marke, wenn der Patient auf eine Antwort der Praxis antwortet; sonst '').
+
+**Gesprächsfaden und Marke (Basis ab 0.22.0-beta.415):** `mailSenden($an, $betreff, $text, $anhang, $von, $kopf)` mit
+`$kopf = ['antwort_auf' => '<Message-ID der Nachricht, auf die geantwortet wird>', 'marke' => '<16 Hex-Zeichen>']` (beides freiwillig,
+Auftragsfelder `antwort_auf` und `marke`). Die Basis setzt `In-Reply-To`/`References` und schreibt die Marke in die Message-ID
+(`<ph.<marke>.<8 Hex>@<Domain des Absenders>>`) und in den Kopf `X-Praxisherz-Marke`. Eine ältere Basis lässt beides weg.
+
+Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente nie; nach 30 Tagen ohne Übernahme werden sie gelöscht.
+
+## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
+
+Praxis → Patienten ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
+Hand, feste Nummern wie Apotheke und Labor), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die Einwilligung in den Versand
+per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die Basis hat die Datei beim Update einmal übernommen.
+
+- **Anmelden:** `[[connections]] id = "patienten"` (Zweck nennen). Die Modulverwaltung nimmt den Modulbenutzer in die Gruppe
+  `ph-patienten` auf und erlaubt PHP und den Diensten des Moduls den Ordner der Datei (lesen) und den der Meldungen (schreiben).
+- **Lesen:** `\PraxisherzPatienten::verzeichnis()` liefert die Klasse `Praxisherz\Core\Verzeichnis` der Basis, fest auf „nur lesen“
+  gestellt (oder `null`, wenn es noch kein Verzeichnis gibt). Nützlich: `finden`, `nachPatientennummer`, `patientWahl`, `suchen`,
+  `nachNummer`, `alleNachNummer`, `eintrag` (mit `email`, `handy`, `rechnung`, `dokumente`, `passwort`, `einw`, `einw_quelle`,
+  `einw_zeit`, `einw_wer`), `handyVon`, `ohneRueckfrage`, `einstellungen` (Ortsvorwahl). Kurzform `\PraxisherzPatienten::finden($nummer,
+  $vorname, $nachname, $geburtsdatum)`: Patientennummer (führende Nullen egal), sonst Geburtsdatum JJJJ-MM-TT und dieselben Namensteile
+  (ohne Titel, Reihenfolge egal; zweiter Vorname oder „von“ nur auf einer Seite geht auch); `null` = keiner oder nicht eindeutig.
+  Python (Hilfsprogramme ohne PHP) liest die Datei `/var/lib/praxisherz/patienten/patienten.sqlite` selbst nur mit `mode=ro`
+  (Beispiel `modules/telefon/lib/anrufername.agi`); Tests setzen den Ordner über `PRAXISHERZ_PATIENTEN_ORDNER`.
+- **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
+  (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
+  Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
+
+  ```json
+  {"format": 1, "patient": {"nummer": "4711", "vorname": "Max", "nachname": "Mustermann", "geburtsdatum": "1970-04-01"},
+   "email": "max@example.org", "handy": "+491701234567", "rechnung": "mail", "dokumente": "mail", "passwort": "sms",
+   "einwilligung": "ja", "einw_quelle": "muendlich", "wer": "Carla Muster", "anlegen": false}
+  ```
+
+  `telefon` (Basis ab 0.22.0-beta.410, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
+  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
+
+  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: true` (jedes Modul, z. B. Dokumente
+  mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
+  `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359). `rechnung` post|postdup|mail,
+  `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
+  bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
+- **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
+  unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
+  sie überschreibt keine schriftliche. `geschickt` (Fragebogen zur Einwilligung verschickt) überschreibt kein erteiltes „ja“. Ohne
+  schriftliche Einwilligung darf ein Modul per E-Mail nur nach einer Warnung an die Person am Bildschirm verschicken.
+- **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Patienten bzw. die Meldung `anfordern` setzt am Eintrag
+  `anfrage` (Zeit). Das Modul Fragebogen liest `Verzeichnis::anfragen()` jede Minute, legt eine Einladung mit dem eingestellten Bogen an
+  (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
+  `anfrage: "erledigt"`. Ausgefüllt und unterschrieben meldet es Wünsche, Kontakt und `einwilligung` (gilt dann als schriftlich).
+  Bedeutungen je Antwort: Fragebogen `auswahl` mit `versand`, `dokversand` (mail|nein), `einwilligung` (ja|nein); Signatur `einzel` genauso.
+- **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
+  brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
+
+### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.405)
+
+Feste Einträge (Praxen, Pflegeheime, Labore …) haben Name, Kurzname, Gruppe, Symbol und Wege: Telefon, Fax, E-Mail, KIM-Adresse. Dazu
+beliebig viele **Bereiche** (Wohnbereich, Station, Stockwerk) mit eigenem Namen, Kurznamen, Symbol, Wegen und Bemerkung.
+
+- **Lesen:** `$k = PraxisherzPatienten::verzeichnis()`, dann `$k::festWege($suche)` – flache Liste aller Wege, je Zeile `rid`, `bid`,
+  `pos` (0 = die Einrichtung selbst, sonst Bereich), `name`, `kurz`, `symbol`, `gruppe`, `bereich`, `bereich_kurz`, `bereich_symbol`,
+  `telefon`, `fax`, `email`, `kim`, `notiz` und `benennung` (Kurzname der Einrichtung, sonst ihr Name, dahinter Kurzname des Bereichs,
+  sonst sein Name – z. B. „APH Kirchberg WB Zwiesel“). `$k::festZurNummer($nummer, 'fax'|'telefon')` liefert den Weg zu einer Nummer.
+  Vor dem Aufruf `method_exists($k, 'festWege')` prüfen (ältere Basis). Symbole: Namen aus `Verzeichnis::SYMBOLE` (Symboltabelle der
+  Basis) oder ein Zeichen aus `Verzeichnis::ZIFFERN` (UG, EG, 1–9; als kleine runde Marke zeigen, es gibt kein Bild dazu).
+- **Melden (nur zum Anlegen):** `PraxisherzPatienten::melden(['fest' => ['name' => …, 'kurz' => …, 'symbol' => …, 'gruppe' => …,
+  'notiz' => …, 'telefon' => …, 'fax' => …, 'email' => …, 'kim' => …]])`. Die Basis legt den Eintrag an, wenn sie die Faxnummer (sonst
+  die Telefonnummer) noch nicht kennt; kennt sie sie, ergänzt sie höchstens eine fehlende Telefonnummer. Geändert und gelöscht wird nur
+  auf der Seite der Basis. Gedacht für den einmaligen Umzug eigener Telefonbücher (Dokumente: Fax-Telefonbuch).
 
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 
@@ -539,6 +646,22 @@ und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; all
 
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 
+### „Mit KI erstellen“ (ab `core_api = "12"`)
+
+Module, die Vorlagen von der KI entwerfen lassen, nutzen den gemeinsamen Assistenten (beschreiben → prüfen → übernehmen):
+
+- **Seite:** ein Knopf `<button type="button" data-ki-entwurf="<pfad>/ki-entwurf" data-ki-csrf="…" data-ki-ziel="<CSS-Auswahl>" data-ki-titel="Fragebogen"
+  data-ki-platz="Beispieltext">`. `core.js` (`Praxisherz.kiAssistent`) setzt den Assistenten hinter das Ziel und schickt JSON an die Route
+  (Kopf `X-Praxisherz-Csrf`): `{aktion: "anbieter"}`, `{aktion: "start", beschreibung, anbieter, extern_ok[, vorher, wunsch]}`, `{aktion: "stand", job}`,
+  `{aktion: "uebernehmen", entwurf}`.
+- **Route des Moduls:** prüft Recht und CSRF und ruft `PraxisherzKiEntwurf::route($k, $anweisung, $pruefen, $speichern)`. `$anweisung` verlangt vom Modell
+  JSON; `$pruefen(array $json)` liefert `['titel', 'vorschau' => [[Text, klein], …], 'entwurf' => array]` oder wirft `InvalidArgumentException` – es muss
+  auch einen schon geprüften Entwurf annehmen (Übernehmen schickt ihn zurück, er wird erneut geprüft); `$speichern(array $entwurf)` speichert
+  **ausgeschaltet** und liefert die Adresse zum Bearbeiten.
+- **Regeln:** In die Anweisung gehören das Format und Verbote (keine erfundenen Zahlen, kein geschützter Wortlaut). Hinaus geht nur die Beschreibung der
+  Anwender; nie Patientendaten in einen Auftrag. Externe Anbieter nur mit dem Haken im Assistenten. Ergebnisse nur als Text anzeigen. Das Modul braucht
+  die Verbindung `ki` in `module.toml`.
+
 ## Dienstplan und Arbeitsplätze (Personal ↔ Aufgaben)
 
 Austauschordner `dokumente_personal` (beide Module melden ihn mit `[[exchange]]` an). Personal schreibt `abwesend.json` (0660, erst `.neu`, dann
@@ -552,6 +675,44 @@ Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<an
 heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (nach einer Pause oder zu einer Uhrzeit),
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
 Keine Gehalts-, Urlaubs- oder Krankheitsangaben im Ordner.
+
+## Aus anderen Modulen in „Mein Tag“ (Telefon, Dokumente, QM → Aufgaben)
+
+Seit Basis 0.22.0-beta.373 (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und
+Lesepflichten im QM bleiben in ihrem Modul und werden dort erledigt; Aufgaben zeigt in „Mein Tag“ nur Zahlen mit Link dorthin.
+
+Austauschordner `telefon_tasks`, `dokumente_tasks`, `qm_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu`
+schreiben, dann umbenennen. Aufgaben schreibt in jeden vorhandenen Ordner `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name"}]}`) – Telefon und
+Dokumente bieten die Arbeitsplätze als Ziel an. Das Modul schreibt `fuer-aufgaben.json`:
+
+```json
+{"format": 1, "eintraege": [{"ab": "JJJJ-MM-TT", "fuer": "", "art": "wiedervorlage", "n": 2}]}
+```
+
+- `ab`: ab diesem Tag zählt der Eintrag (Wiedervorlage: Tag der Wiedervorlage; Aufgabe: Fälligkeit, sonst Tag des Anlegens; Lesepflicht: Tag der Vorlage).
+- `fuer`: `""` = alle, `p:<id>` = Arbeitsplatz aus `plaetze.json`, `u:<anmeldename>` = eine Person.
+- `art`: `wiedervorlage` | `aufgabe` | `lesen`; `n`: Zahl (1–99999).
+- **Nie Inhalte:** kein Text, kein Titel, kein Patient, kein Absender. Titel, Wortlaut und Links stehen fest im Modul Aufgaben (`AndereModule::MODULE|ARTEN`).
+
+Aufgaben zählt je Modul, Art und Ziel, was heute fällig ist und die Person selbst, einen ihrer heutigen Arbeitsplätze oder alle betrifft.
+Fehlt ein Modul, fehlt sein Ordner; dann geschieht auf beiden Seiten nichts.
+
+## Vertretungsanfrage (Basis → Fragebogen → Basis, Basis ab 0.22.0-beta.377)
+
+Die Basis fragt für ihre Urlaube bei Vertretungspraxen an (Praxis → Öffnungszeiten → Vertretung). Hat das Modul Fragebogen die Verbindungen
+`zeiten` und `arbeitsplatz`, schickt es die E-Mail mit einem Link zu einer Antwortseite im Briefkasten (ohne Geburtsdatum); sonst schreibt die
+Basis selbst (Antwort per E-Mail, Eintrag von Hand).
+
+- **Auftrag:** im Paket `zeiten` das Feld `anfragen` (höchstens 8, je höchstens 3 Tage lang): `kennung` (16 Hex), `email`, `name`/`praxis`
+  (Name der angefragten Praxis), `von` (unsere Praxis), `betreff`, `text` (Anschreiben ohne Link), `text_online` (mit Platzhalter `{{link}}`),
+  `urlaube` [{`id` (16 Hex, Kennung des Urlaubs der Basis), `titel`, `zeitraum` (Text), `notiz`, `tage` = Praxistage JJJJ-MM-TT}]. Keine Patientendaten.
+- **Fragebogen:** je Kennung einmal (Merkliste `vt_erledigt`): Einladung (Spalte `vertretung`, nie in den Listen) mit Antwortseite – je Urlaub
+  `vu<i>` Auswahl ganz | an einzelnen Tagen | leider nicht, `vt<i>` Tage (bei „an einzelnen Tagen“), `vnotiz`, `vname` –, E-Mail über den
+  Nachrichten-Ausgang. Ohne Briefkasten geht `text` hinaus.
+- **Rückmeldung** in den Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/fragebogen`, Dateien 0660):
+  `vertretung-<kennung>.stand.json` {format 1, kennung, ok, online, meldung, zeit} und nach dem Ausfüllen `vertretung-<kennung>.json`
+  {format 1, kennung, antworten [{urlaub, stand ganz|teil|nein, tage}], notiz, name, zeit}. Die Basis liest und löscht beide beim Öffnen der
+  Öffnungszeiten und der Startseite (`Vertretungsanfrage::einsammeln`) und trägt die Antwort in den Urlaub ein (nur Tage, die noch Praxistage sind).
 
 ## Patientenübergabe zwischen Modulen
 
@@ -584,6 +745,14 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 
 ### Patient für alle Module im selben Tab (Basis ab 0.22.0-beta.254)
 
+**Patient aus GDT (Basis ab 0.22.0-beta.360, Wunsch des Nutzers 17.12.2026):** Kam der Patient über das GDT-Gerät in ein Modul (Kontext `gdt-…`),
+gibt `PraxisherzUebergabe::schreiben(…, $daten)` mit dem Datenordner des abgebenden Moduls Patient, Arbeitsplatz und Frist des Auftrags weiter
+(ohne Zugang zu T2med; `lesen()` liefert `art = gdt`, `patient`, `platz`). Das Zielmodul legt mit `PraxisherzGdt::uebernehmen($k, $daten, $d)` einen
+eigenen Kontext mit seiner Aktion an und schreibt das Ergebnis als **Ergebnis ohne Messauftrag** an sein GDT-Gerät zurück (in T2med „Annahme ohne
+Messauftrag“, so in den Gerätedateien der Basis). Nur mit Weg „GDT“; mit Weg FHIR meldet das Zielmodul, den Patienten dort aus T2med zu öffnen.
+Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Ein Zielmodul mit Weg GDT übernimmt ihn dann genauso
+(Sono, Fragebogen, Telefon und Kasse geben ihn mit). Dokumente bietet den Patienten des Tabs im Patientenfeld mit einem Klick an.
+
 Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
 für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen Browser. Gemeinsame Teile der Basis:
 
@@ -604,9 +773,9 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   und mit allen anderen anmelden.
 - **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.264):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
   geburtsdatum JJJJ-MM-TT, nummer})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
-  so einen Patienten nie. Die Suche fragt das Telefon direkt aus dem Browser: `GET /telefon/patienten/wahl?q=<Text>` (Recht `patienten`, sonst 403 mit `fehler`)
-  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Den Pfad des
-  Telefons findet core.js an `.menu-app[data-modul="telefon"]` der Seitenleiste. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
+  so einen Patienten nie. Die Suche fragt seit Basis 0.22.0-beta.358 die Basis: `GET /patienten/wahl?q=<Text>` (Recht der Basis „Patienten“, sonst 403 mit `fehler`)
+  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
+  gibt, sagt `body[data-verzeichnis]`. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
   (`einladungen.nummer`, DB 12) bei eingeschalteter Einstellung „ohne Akte“ über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
 
@@ -708,6 +877,11 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
 
 ## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
 
+**Vorrang Device Flow (Basis ab 0.22.0-beta.361):** Ist für ein Modul mit Weg GDT zusätzlich „ohne Aufruf“ freigegeben und eingeschaltet, bekommt es
+auch die Verbindungen `t2med` und `t2med_geraet`. `PraxisherzGdt::senden` (und damit `ablegen`/`zurueck`) legt dann zuerst über den Device Flow ab
+(`kontextOhneAkte` nach Patientennummer und Geburtsdatum, PDF als DocumentReference, Text als Freitext mit Kürzel `b`) und schreibt nur, wenn das nicht
+geht, die GDT-Datei. Ohne „ohne Aufruf“ bleibt es beim GDT-Weg. Module müssen dafür nichts ändern.
+
 Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
 `t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
 von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.
@@ -715,6 +889,16 @@ von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Ke
 **Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\<Kürzel>T2MD.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
 die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
 `X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+
+**Links `tel:` (Basis ab 0.22.0-beta.412, Agent ab 2.17.0):** Mit installiertem Telefon-Modul nennt der Sollzustand `tel` = `/starter/telefon`;
+der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{action: "waehlen", nummer, arbeitsplatz}` mit dem Kopf
+`X-Praxisherz-Weg: tel` dorthin. Die Basis lässt diesen Weg nur für das Telefon-Modul zu (unabhängig vom Zugang zu T2med – es ist kein Aufruf
+mit Patientenkontext). Antwort `{ok: true}` (das Telefon des Arbeitsplatzes wählt) oder `{url}` (PC ohne Telefon: Seite mit der Nummer im
+Wählfeld). Die Nummer steht in keinem Protokoll.
+
+**Wählen am Symbol des Agenten (Basis ab 0.22.0-beta.415, Agent ab 2.18.0, nur Windows):** Derselbe Weg mit `{action: "favoriten",
+arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (höchstens 20 werden angenommen, Name ≤ 40 Zeichen, Nummer
+`+?[0-9]{3,20}`; keine Patienten). Der Agent fragt alle fünf Minuten; gewählt wird wie oben mit `waehlen`.
 
 **PHP (`\PraxisherzGdt`):**
 
@@ -735,3 +919,25 @@ nachname, vorname, geburtsdatum, geschlecht}, titel, text, pdf (Base64)}` (Text 
 nächsten Abruf eines passenden Agents (ab 2.10.0) ab und schickt Satz 6310 (CP-1252) mit dem PDF als Anhang (Felder 6302–6305); der Agent schreibt
 `T2MD<Kürzel>.gdt` und das PDF nach `C:\Praxisherz\GDT`. Liegt die vorige Datei noch dort, wartet der Auftrag (bis zu einem Tag).
 **Nicht mit T2med geprüft:** Anhang über 6302–6305, Überschrift 6227.
+
+## Praxiskalender: Ebenen aus Modulen (Basis ab 0.22.0-beta.389)
+
+Der Kalender unter Praxis → Öffnungszeiten zeigt Ebenen, die ein Modul liefert. Das Modul Personal (ab 0.1.0-beta.60) schreibt dafür
+`kalender.json` in seinen Ordner der Verbindung `arbeitsplatz` (`/var/spool/praxisherz/arbeitsplatz/personal`, Datei 0660); die Basis liest nur,
+prüft jede Angabe und speichert nichts.
+
+```json
+{"format": 1, "von": "2026-10-18", "bis": "2028-12-18",
+ "personen": [{"name": "Carla Beispiel", "login": "carla"}],
+ "team": [{"name": "Carla Beispiel", "login": "carla", "art": "urlaub", "halb": "", "von": "2027-02-08", "bis": "2027-02-19"}],
+ "lehr": [{"name": "Mia Beispiel", "art": "Famulatur", "von": "2027-03-01", "bis": "2027-03-26"}]}
+```
+
+- `personen` (ab Personal 0.1.0-beta.61, darf fehlen): alle aktiven Personen, damit der Monat je Person eine Zeile zeigt.
+- `team`: genehmigte Abwesenheiten aktiver Personen; `art` nur `urlaub` oder `abwesend` (alles andere, auch krank, heißt „abwesend“ – krank im
+  Urlaub bleibt „urlaub“), `halb` leer, `vm` oder `nm`, `login` für die Farbe der Person (darf leer sein). Praxisurlaub fehlt.
+- `lehr`: geplante und geleistete Zeiten der Lehrpraxis mit der Art im Klartext.
+- `dienste` (ab Personal 0.1.0-beta.62, darf fehlen): Dienste veröffentlichter Wochen, je Block zwischen den Pausen
+  `{"name", "login", "art": "mfa", "tag": "2027-02-08", "von": 450, "bis": 780, "platz": "Empfang"}` (Minuten seit Mitternacht).
+- `mindest` (darf fehlen): Mindestbesetzung `[{"art": "mfa", "name": "MFA", "zahl": 2}]`, `art` leer = alle zusammen.
+- Höchstens 512 KB und 3000 Zeilen je Ebene; ungültige Zeilen fallen weg, ein anderes `format` wird nicht gelesen.

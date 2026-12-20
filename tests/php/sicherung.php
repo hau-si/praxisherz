@@ -48,10 +48,20 @@ function test_seite(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
     $p = $b->get('/verwaltung/sicherung');
-    check($p->status === 200 && str_contains($p->body, 'Schlüsselblatt jetzt drucken') && str_contains($p->body, '5 MB geprüft, 1 MB neu'), 'Seite unvollständig');
+    check($p->status === 200 && str_contains($p->body, 'Blatt anzeigen und drucken') && substr_count($p->body, 'Blatt anzeigen und drucken') === 1 && str_contains($p->body, 'data-loeschen="Daten ersetzen?"') && str_contains($p->body, '5 MB geprüft, 1 MB neu'), 'Seite unvollständig');
     check(!str_contains($p->body, '<script>') && !str_contains($p->body, '<b>kaputt') && str_contains($p->body, 'pack &lt;b&gt;kaputt'), 'nicht maskiert');
     check(str_contains($p->body, '<code>abcdef12</code>') && !str_contains($p->body, '&lt;x&gt;'), 'Liste der Sicherungen falsch gefiltert');
     check(!str_contains($p->body, 'abcde-fghij'), 'Passwort auf der Übersichtsseite');
+    // Aufbewahrung: gespeicherte Werte, Erklärung je Feld, Zeitstrahl (Wunsch des Nutzers 20.12.2026)
+    check(str_contains($p->body, 'name="daily" value="7"') && substr_count($p->body, 'data-hilfe="Von den letzten so vielen') === 4 && str_contains($p->body, '<svg viewBox="0 0 1000 74" class="aufb-svg"')
+        && substr_count($p->body, 'class="aufb-tag"') === 7 && str_contains($p->body, 'höchstens 26 Sicherungen bleiben'), 'Aufbewahrung mit Erklärung und Zeitstrahl');
+    check(str_contains($p->body, 'Steht nach der nächsten Sicherung hier.'), 'Platzbedarf vor der ersten Sicherung');
+    file_put_contents(Backup::$state . '/status.json', json_encode(json_decode((string)file_get_contents(Backup::$state . '/status.json'), true) + ['aufbewahren' => ['daily' => 14, 'weekly' => 0, 'monthly' => 24, 'yearly' => 'x'],
+        'platz' => ['teile' => ['core' => 3 * 1048576, 'telefon' => 5 * 1073741824, '<x>' => 1], 'zeit' => time(), 'ziel' => ['belegt' => 2 * 1073741824, 'voll' => 40 * 1073741824, 'anzahl' => 23], 'online' => ['belegt' => 'x']]]));
+    $p2 = $b->get('/verwaltung/sicherung');
+    check(str_contains($p2->body, 'name="daily" value="14"') && str_contains($p2->body, 'name="weekly" value="0"') && str_contains($p2->body, 'name="yearly" value="3"') && substr_count($p2->body, 'class="aufb-monat"') === 24, 'gespeicherte Aufbewahrung angezeigt');
+    check(str_contains($p2->body, '<td>Basis</td>') && str_contains($p2->body, '5,0 GB') && str_contains($p2->body, '3,0 MB') && str_contains($p2->body, '23 Sicherungen') && str_contains($p2->body, '<strong>2,0 GB</strong> belegt') && str_contains($p2->body, 'einzeln zusammen 40 GB') && !str_contains($p2->body, 'Onlinespeicher</td>')
+        && !str_contains($p2->body, '&lt;x&gt;') && strpos($p2->body, '5,0 GB') < strpos($p2->body, '3,0 MB'), 'Platzbedarf je Teil, größter zuerst');
     $s = $b->get('/verwaltung/sicherung/blatt');
     check($s->status === 200 && str_contains($s->body, 'abcde-fghij') && $s->header('Cache-Control') === 'no-store', 'Blatt fehlt oder wird zwischengespeichert');
     check(str_contains((string)$s->header('Content-Security-Policy'), "default-src 'none'"), 'Blatt ohne strenge CSP');
@@ -64,6 +74,20 @@ function test_seite(): void {
     check(str_contains(implode("\n", $env->audit->recent()), 'sicherung-wiederherstellen core abcdef12'), 'Wiederherstellen nicht protokolliert');
     $b->post('/verwaltung/sicherung', ['aktion' => 'pruefen', 'lesen' => '1']);
     check(req_b($env) === ['action' => 'pruefen', 'lesen' => true], 'Prüfen mit Lesen');
+    // Umfang mit Netzwerkordnern (Wunsch des Nutzers 20.12.2026: alles klar wählbar, damit eine Sicherung genügt)
+    file_put_contents(Backup::$state . '/status.json', json_encode(json_decode((string)file_get_contents(Backup::$state . '/status.json'), true) + ['netzordner' => [
+        ['id' => 'nas', 'name' => 'Praxis-NAS <b>', 'art' => 'smb', 'an' => true, 'erstes' => false, 'online' => true],
+        ['id' => 'fern', 'name' => 'Zweitspeicher', 'art' => 'sftp', 'an' => false, 'erstes' => true, 'online' => true],
+        ['id' => 'selbst', 'name' => 'Sicherungs-NAS', 'art' => 'smb', 'an' => false, 'erstes' => false, 'online' => false], ['id' => '../x', 'name' => 'böse']]]));
+    $u = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($u, '<strong>Basis</strong> <span class="tag ok">immer dabei</span>') && str_contains($u, 'name="netz[nas]" value="1" checked> <strong>Praxis-NAS &lt;b&gt;</strong>')
+        && str_contains($u, 'wird gesichert in: Onlinespeicher') && str_contains($u, 'möglich in: erste Sicherung und Onlinespeicher') && str_contains($u, 'name="netz[selbst]" value="1" disabled')
+        && str_contains($u, 'liegt auf dem Gerät der Sicherung') && !str_contains($u, 'böse') && substr_count($u, 'name="aktion" value="netz-zurueck"') === 1, 'Umfang mit Netzwerkordnern');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'umfang', 'netz' => ['fern' => '1', 'fremd' => '1']]);
+    check(req_b($env) === ['action' => 'umfang', 'umfang' => [], 'netzordner' => ['fern']], 'Umfang speichern: nur bekannte Netzwerkordner');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'netz-zurueck', 'id' => 'nas']);
+    check(req_b($env) === ['action' => 'netz-zurueck', 'id' => 'nas'], 'Netzwerkordner zurückholen');
+    check($b->post('/verwaltung/sicherung', ['aktion' => 'netz-zurueck', 'id' => 'fern'])->status === 422, 'Zurückholen eines nicht gesicherten Ordners');
     unlink(Backup::$state . '/blatt.html');
     check($b->get('/verwaltung/sicherung/blatt')->status === 404, 'Blatt nach dem Löschen noch abrufbar');
     $env->user('bert');

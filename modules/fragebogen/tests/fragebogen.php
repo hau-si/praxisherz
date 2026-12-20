@@ -20,29 +20,29 @@ $k = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/
 // ---- Fragebögen ---------------------------------------------------------------------------------------------------------
 Boegen::musterAnlegen();
 $alle = Boegen::alle();
-check(count($alle) === 17 && count(Boegen::alle(true)) === 3, 'siebzehn Muster; CAT und alle Muster aus Dateien ausgeschaltet');
+check(count($alle) === 18 && count(Boegen::alle(true)) === 4, 'achtzehn Muster; CAT und alle Muster aus Dateien außer „Versand und Einwilligung“ ausgeschaltet');
 $titel = array_column($alle, 'titel');
 foreach (['Aufnahmebogen', 'Datenschutzerklärung', 'Gesundheitsuntersuchung', 'CAT-Test (COPD)', 'Aufnahmebogen (ausführlich)', 'Aufnahmebogen Privatpatienten', 'Rechnungsversand (Privatpatienten)', 'Reisemedizinische Beratung',
     'Kopfschmerz-Fragebogen', 'ACT – Asthmakontrolltest', 'DMP Asthma – Verlaufsbogen', 'DMP COPD – Verlaufsbogen', 'DMP KHK – Verlaufsbogen', 'DMP Diabetes mellitus Typ 2 – Verlaufsbogen', 'DMP Osteoporose – Verlaufsbogen', 'Aufnahmebogen Vertretung'] as $t) check(in_array($t, $titel, true), "Muster $t");
 Boegen::loeschen($alle[0]['id']);
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 16, 'gelöschte Muster kommen nicht wieder');
+check(count(Boegen::alle()) === 17, 'gelöschte Muster kommen nicht wieder');
 // Vorhandene Installation (Merkliste kennt nur die ersten beiden Dateien): neue Muster kommen einmal dazu, ausgeschaltet; Gelöschte und Vorhandene nicht wieder
 $mvWeg = array_values(array_filter(Boegen::alle(), fn($b) => in_array($b['muster'], ['reise', 'kopfschmerz', 'dmpkhk'], true)));
 foreach ($mvWeg as $b) Boegen::loeschen($b['id']);
 Speicher::setzen('muster_dateien', json_encode(['aufnahmelang', 'privat', 'dmpkhk', 'act']));
 Boegen::musterAnlegen();
 $mvDa = array_column(Boegen::alle(), 'aktiv', 'muster');
-check(count($mvWeg) === 3 && count(Boegen::alle()) === 15 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
+check(count($mvWeg) === 3 && count(Boegen::alle()) === 16 && isset($mvDa['reise'], $mvDa['kopfschmerz']) && !isset($mvDa['dmpkhk']) && !isset($mvDa['act']) && !$mvDa['reise'] && json_decode(Speicher::wert('muster_dateien'), true) == array_merge(['aufnahmelang', 'privat', 'dmpkhk', 'act'], array_values(array_diff(Muster::DATEIEN, ['aufnahmelang', 'privat', 'dmpkhk', 'act']))),
     'neue Muster kommen in vorhandene Installationen, jede Kennung einmal');
 Boegen::musterAnlegen();
-check(count(Boegen::alle()) === 15, 'kein zweites Mal');
-foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', ''], true)) as $b) Boegen::loeschen($b['id']);
+check(count(Boegen::alle()) === 16, 'kein zweites Mal');
+foreach (array_filter(Boegen::alle(), fn($b) => !in_array($b['muster'], ['aufnahme', 'datenschutz', 'checkup', 'cat', 'aufnahmelang', 'privat', 'einwilligung', ''], true)) as $b) Boegen::loeschen($b['id']);
 // Muster aus Dateien: vollständig lesbar, mit englischer Fassung für jeden Baustein, Bedingungen und Unterschriften bleiben erhalten
 check(array_keys(Muster::dateien()) === Muster::DATEIEN, 'alle Musterdateien lesbar');
 foreach (Muster::dateien() as $schluessel => $m) {
     $p = Boegen::pruefen($m);
-    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && ($m['aktiv'] ?? true) === false && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
+    check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && (($m['aktiv'] ?? true) === false || $schluessel === 'einwilligung') && $p['kuerzel'] !== '' && mb_strlen($m['kurz']) <= 120 && mb_strlen($m['titel'] . ' (neues Muster)') <= 80, "Muster $schluessel: gültig, Kennungen bleiben, ausgeschaltet");
     if (!in_array($schluessel, ['aufnahmelang', 'privat', 'vertretung'], true)) continue;
     check(array_column($p['bausteine'], 'id') === array_column($m['bausteine'], 'id') && count($p['sprachen']['en']['bausteine']) === count($p['bausteine']), "Muster $schluessel: Kennungen und englische Fassung vollständig");
     check(($m['aktiv'] ?? true) === false && end($p['bausteine'])['typ'] === 'unterschrift', "Muster $schluessel: ausgeschaltet, endet mit Unterschrift");
@@ -1220,5 +1220,108 @@ check(count($lpDatei) === 1 && $lpJ['name'] === 'Lea Marie Probe' && $lpJ['adres
 check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einladungen::eins($lpEin['id'])['geb_ok'] === -1, 'Name aus dem Bogen in der Liste');
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
+
+// ---- Patientenverzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$Z = \PraxisherzFragebogen\Zentral::class;
+$V = \Praxisherz\Core\Verzeichnis::class;
+$ewId = $Z::bogenId();
+$ewB = Boegen::eins($ewId);
+check($ewId > 0 && $ewB['aktiv'] && $ewB['titel'] === 'Versand und Einwilligung' && $Z::istEinwilligung($ewB['daten']), 'Muster „Versand und Einwilligung“ eingeschaltet und gefunden');
+check(!isset(array_values(array_filter(Boegen::fuerBriefkasten($ewB['daten'])['bausteine'], fn($b) => $b['id'] === 'einw'))[0]['einwilligung']), 'Bedeutung geht nicht an den Briefkasten');
+foreach (['rgversand', 'privat'] as $mu) {
+    $ids = array_column(json_decode((string)file_get_contents(dirname(__DIR__) . "/muster/$mu.json"), true)['daten']['bausteine'], 'id');
+    check(in_array('dokversand', $ids, true) && in_array('einw', $ids, true) && array_search('einw', $ids, true) < array_search('unterschrift', $ids, true), "Muster $mu fragt Dokumente und Einwilligung vor der Unterschrift");
+}
+$ewE = ['id' => 'ew-einladung-1', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'telefon' => '', 'email' => '', 'bogen' => $ewB['daten']];
+$ewA = ['rgversand' => 0, 'dokversand' => 0, 'ewmail' => 'max@example.org', 'ewhandy' => '0170 1234567', 'einw' => 0, 'unterschrift' => 'data:image/png;base64,AAAA'];
+check($Z::wahl($ewE, ['antworten' => $ewA]) === ['rechnung' => 'mail', 'passwort' => 'sms', 'dokumente' => 'mail', 'einwilligung' => 'ja', 'email' => 'max@example.org', 'handy' => '0170 1234567'],
+    'Wahl aus dem Bogen: ' . json_encode($Z::wahl($ewE, ['antworten' => $ewA])));
+check(!isset($Z::wahl($ewE, ['antworten' => ['unterschrift' => ''] + $ewA])['einwilligung']) && $Z::wahl($ewE, ['antworten' => ['einw' => 1] + $ewA])['einwilligung'] === 'nein', 'Ja nur mit Unterschrift');
+check($Z::wahl($ewE, ['antworten' => ['ewmail' => 'x@example.org']]) === [], 'ohne Wahl nichts zu melden');
+$ewDir = sys_get_temp_dir() . '/fb-zentral-' . bin2hex(random_bytes(4));
+mkdir("$ewDir/spool", 0770, true);
+$V::$ordner = "$ewDir/patienten"; $V::$meldungen = "$ewDir/spool"; $V::$nurLesen = false; $V::zuruecksetzen();
+$ewRid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org'], 'patient', 'Test');
+$ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => ['0151 2345678']], 'patient', 'Test');
+$V::anfordern($ewRid, 'Carla'); $V::anfordern($ewOhne, 'Carla');
+$V::zuruecksetzen();
+\PraxisherzPatienten::$ordner = "$ewDir/patienten"; \PraxisherzPatienten::$meldungen = "$ewDir/spool";
+// Vorbelegung beim Schicken: Handynummer und E-Mail aus dem Verzeichnis (Nummer, sonst Name + Geburtsdatum; Festnetz nie)
+check($Z::kontakt('4711', '', '') === ['telefon' => '', 'email' => 'max@example.org'] && $Z::kontakt('004712', 'egal', '') === ['telefon' => '+491512345678', 'email' => ''], 'Kontakt über die Patientennummer');
+check($Z::kontakt('', 'Erika Musterfrau', '1985-05-12')['telefon'] === '+491512345678' && $Z::kontakt('', 'Musterfrau Erika', '1985-05-12')['telefon'] === '+491512345678', 'Kontakt über Name und Geburtsdatum');
+check($Z::kontakt('', 'Erika Musterfrau', '1985-05-13') === ['telefon' => '', 'email' => ''] && $Z::kontakt('9999', '', '') === ['telefon' => '', 'email' => ''] && $Z::kontakt("47'11", '', '') === ['telefon' => '', 'email' => ''], 'unbekannt oder ungültig: nichts');
+$vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
+check($Z::auftraege($k, 'Praxis Dr. Beispiel') === 2 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === $vorher + 2, 'beide angeforderten Fragebögen angelegt und geschickt');
+$ewNeu = Speicher::pdo()->query("SELECT * FROM einladungen ORDER BY erstellt DESC, rowid DESC LIMIT 2")->fetchAll();
+$wege = array_column($ewNeu, 'wege', 'email');
+check(($wege['max@example.org'] ?? '') === 'email' && in_array('sms', $wege, true), 'zuerst per E-Mail, ohne E-Mail-Adresse per SMS: ' . json_encode($wege));
+$mails = array_filter(glob("$dir/ausgang/*/*.json") ?: glob("$dir/ausgang/*.json") ?: [], fn($f) => str_contains((string)file_get_contents($f), 'Einwilligung'));
+check($mails && str_contains((string)file_get_contents(array_values($mails)[0]), 'nur mit Ihrer Einwilligung elektronisch'), 'Text: Dokumente nur nach Einwilligung elektronisch');
+check($Z::auftraege($k, 'Praxis') === 0, 'jede Anforderung nur einmal, auch bevor die Basis zurückgemeldet hat');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::$besitzerVon = fn() => 'fragebogen';
+check(($V::meldungen(['fragebogen'])['ok'] ?? 0) === 2, 'Rückmeldungen übernommen');
+$ewP = $V::eintrag($ewRid);
+check((int)$ewP['anfrage'] === 0 && $ewP['einw'] === 'geschickt' && $ewP['einw_quelle'] === 'fragebogen', 'Anforderung erledigt, „Fragebogen geschickt“ vermerkt');
+// Ausgefüllt mit Unterschrift: schriftliche Einwilligung, Wünsche und Kontakt im Verzeichnis
+// Meldeordner nicht beschreibbar (Hintergrunddienst bis beta.77): die Meldung bleibt an der Einladung offen und wird im Abgleich nachgeholt
+$ewId = 'EwNachholen0123456789A';
+Speicher::pdo()->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, geb_ok, ausgefuellt, antworten)
+    VALUES (?, 0, 'Versand und Einwilligung', ?, '', 'Max Mustermann', '1970-04-01', '', '', '', '', '', 'ausgefuellt', ?, ?, 'test', ?, '', '', '4711', 1, ?, ?)")
+    ->execute([$ewId, json_encode($ewB['daten']), time() + 86400, time(), time(), time(), $k->verschluesseln((string)json_encode(['antworten' => $ewA]), 'antworten')]);
+\PraxisherzPatienten::$meldungen = "$ewDir/gibtsnicht";
+check($Z::meldenMerken(Einladungen::eins($ewId), ['antworten' => $ewA]) === false && (int)Einladungen::eins($ewId)['zentral_offen'] === 1, 'gescheiterte Meldung gemerkt');
+check($Z::nachholen($k) === 0 && (int)Einladungen::eins($ewId)['zentral_offen'] === 1, 'Ordner weiter nicht erreichbar: bleibt offen');
+\PraxisherzPatienten::$meldungen = "$ewDir/spool";
+check($Z::nachholen($k) === 1 && (int)Einladungen::eins($ewId)['zentral_offen'] === 0 && $Z::nachholen($k) === 0, 'nachgemeldet');
+Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ewId]);
+check($Z::melden($ewE, ['antworten' => $ewA]) === true, 'Wahl gemeldet');
+$V::meldungen(['fragebogen']);
+$ewP = $V::eintrag($ewRid);
+check($V::ohneRueckfrage($ewP) && $ewP['rechnung'] === 'mail' && $ewP['dokumente'] === 'mail' && $ewP['passwort'] === 'sms' && $ewP['handy'] === '+491701234567', 'Einwilligung aus dem Fragebogen gilt ohne Rückfrage: ' . json_encode(array_intersect_key($ewP, array_flip(['einw', 'einw_quelle', 'rechnung', 'dokumente', 'passwort', 'handy']))));
+// Ohne Adresse: Rückmeldung mit Grund
+$V::speichern($ewOhne, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => [], 'handy' => ''], 'patient', 'Test');
+$pdoZ = new PDO("sqlite:$ewDir/patienten/patienten.sqlite"); $pdoZ->exec("UPDATE patienten SET anfrage = 5 WHERE rid = $ewOhne"); $pdoZ = null;
+$V::$nurLesen = true; $V::zuruecksetzen();
+check($Z::auftraege($k, 'Praxis') === 0, 'ohne E-Mail und Handy nichts geschickt');
+$V::$nurLesen = false; $V::zuruecksetzen(); $V::meldungen(['fragebogen']);
+check($V::eintrag($ewOhne)['anfrage_stand'] === 'adresse' && (int)$V::eintrag($ewOhne)['anfrage'] === 0, 'Grund zurückgemeldet');
+$V::$besitzerVon = null;
+exec('rm -r ' . escapeshellarg($ewDir));
+
+// ---- Vertretungsanfrage der Basis: Auftrag im Paket „zeiten“, Antwortseite ohne Geburtsdatum, Antwort als Datei an die Basis ----
+$vtDir = "$dir/vt"; mkdir($vtDir);
+\PraxisherzFragebogen\Vertretung::$ordner = $vtDir;
+$vtK = 'a1b2c3d4e5f6a7b8';
+$vtAuftrag = ['kennung' => $vtK, 'email' => 'praxis@example.org', 'praxis' => 'Hausarztpraxis Erika Muster', 'von' => 'Praxis Dr. med. Erika Beispiel',
+    'betreff' => 'Vertretung gesucht: 23.12. – 03.01.', 'text' => "Liebe Kolleginnen und Kollegen,\n\nAntwort per E-Mail.", 'text_online' => "Liebe Kolleginnen und Kollegen,\n\nOnline: {{link}}",
+    'urlaube' => [['id' => 'aaaaaaaaaaaaaaaa', 'titel' => 'Winterurlaub', 'zeitraum' => 'Mi 23.12.2026 – So 03.01.2027', 'notiz' => 'Labor bitte nur Notfälle', 'tage' => ['2026-12-23', '2026-12-24', '2026-12-28']],
+        ['id' => 'bbbbbbbbbbbbbbbb', 'titel' => 'Fortbildung', 'zeitraum' => 'Mo 15.03.2027', 'notiz' => '', 'tage' => ['2027-03-15']]]];
+check(\PraxisherzFragebogen\Vertretung::auftrag(['kennung' => 'x'] + $vtAuftrag) === null && \PraxisherzFragebogen\Vertretung::auftrag(['email' => 'kaputt'] + $vtAuftrag) === null, 'ungültige Aufträge verworfen');
+$vtVerb = json_decode((string)file_get_contents("$dir/verbindungen/fragebogen.json"), true);
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode($vtVerb + ['zeiten' => ['format' => 1, 'anfragen' => [$vtAuftrag]]]));
+$vtK2 = new PraxisherzModul('fragebogen', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
+$vorher = count(glob("$dir/ausgang/*.json"));
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich mit Vertretungsanfrage');
+$vtStand = json_decode((string)file_get_contents("$vtDir/vertretung-$vtK.stand.json"), true);
+check(($vtStand['ok'] ?? false) === true && $vtStand['online'] === true && substr(sprintf('%o', fileperms("$vtDir/vertretung-$vtK.stand.json")), -3) === '660', 'Stand an die Basis: ' . json_encode($vtStand));
+$vtMails = array_values(array_filter(array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/ausgang/*.json")), fn($m) => ($m['betreff'] ?? '') === 'Vertretung gesucht: 23.12. – 03.01.'));
+check(count(glob("$dir/ausgang/*.json")) === $vorher + 1 && count($vtMails) === 1 && $vtMails[0]['an'] === ['praxis@example.org'] && str_contains($vtMails[0]['text'], $url . '/f/') && !str_contains($vtMails[0]['text'], '{{link}}'), 'Anschreiben mit Link verschickt');
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'] && count(glob("$dir/ausgang/*.json")) === $vorher + 1, 'jeder Auftrag nur einmal');
+$vtE = Speicher::pdo()->query("SELECT * FROM einladungen WHERE vertretung <> ''")->fetch();
+check($vtE && $vtE['status'] === 'offen' && $vtE['geburtsdatum'] === '' && !in_array($vtE['id'], array_column(array_merge(...array_map(fn($r) => Einladungen::liste($r), array_keys(Einladungen::REITER))), 'id'), true), 'Einladung im Briefkasten, nicht in den Listen');
+[$code, $auf] = bk($url, '/f/' . $vtE['id'] . '/oeffnen', ['code' => '']);
+$vtIds = array_column($auf['bogen']['bausteine'], 'id');
+check($code === 200 && ($auf['bogen']['ohne_geb'] ?? false) === true && $vtIds === ['vtinfo', 'vu0', 'vt0', 'vu1', 'vt1', 'vnotiz', 'vname'], 'Antwortseite ohne Geburtsdatum: ' . json_encode($vtIds));
+$b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $vtE['id'], 'geburtsdatum' => '', 'antworten' => ['vu0' => 1, 'vt0' => [0, 2], 'vu1' => 0, 'vnotiz' => 'Sprechstunde nur vormittags', 'vname' => 'Max Muster']],
+    $auf['schluessel'], $vtE['id']);
+[$code, $j] = bk($url, '/f/' . $vtE['id'] . '/senden', ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 20);
+check($code === 200 && ($j['ok'] ?? false), 'Antwort abgeschickt');
+check(Einladungen::abgleichen($vtK2, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Antwort abgeholt');
+$vtA = json_decode((string)@file_get_contents("$vtDir/vertretung-$vtK.json"), true);
+check(is_array($vtA) && $vtA['antworten'] === [['urlaub' => 'aaaaaaaaaaaaaaaa', 'stand' => 'teil', 'tage' => ['2026-12-23', '2026-12-28']], ['urlaub' => 'bbbbbbbbbbbbbbbb', 'stand' => 'ganz', 'tage' => []]]
+    && $vtA['notiz'] === 'Sprechstunde nur vormittags' && $vtA['name'] === 'Max Muster' && Einladungen::eins($vtE['id'])['status'] === 'abgelegt', 'Antwort an die Basis: ' . json_encode($vtA, JSON_UNESCAPED_UNICODE));
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode($vtVerb));
+\PraxisherzFragebogen\Vertretung::$ordner = null;
 
 echo "Fragebogen: alle Tests bestanden\n";

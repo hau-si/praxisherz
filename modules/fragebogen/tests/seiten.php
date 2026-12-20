@@ -100,8 +100,14 @@ check(str_contains($o, 'class="fb-sym pf-9 gross"'), 'Symbol in der Vorlagenlist
 $o = aufruf($dir, '/fragebogen/', 'einladen');
 check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 // Kacheln beim Einladen (Entwurf C + Gruppen aus B): Stern und Reihenfolge je Benutzer, Gruppen, mehrere Bögen in einer Einladung
-check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
+check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'fb-pk-kontakt') && str_contains($o, 'form="fb-einladen" data-fb-feld="email"') && str_contains($o, 'id="fb-einladen"')
+    && substr_count($o, 'name="name"') === 1 && !str_contains($o, 'von Hand – oder in T2med') && str_contains($o, 'vg-kopf-knoepfe') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
+// Vorbelegung von Handynummer und E-Mail aus dem Patientenverzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
+$kontaktApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/kontakt', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
+$o = $kontaktApi(['nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']);
+check(str_contains($o, '#CODE=200') && str_contains($o, '"telefon":""') && str_contains($o, '"email":""'), 'Kontakt-Abfrage ohne Verzeichnis: leer');
+check(str_contains($kontaktApi(['nummer' => '4711'], 'einladen', []), '#CODE=403') && str_contains($kontaktApi(['nummer' => '4711'], 'lesen'), '#CODE=403'), 'Kontakt-Abfrage nur mit CSRF-Marke und Recht');
 $aufn = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'einladen', []), '#CODE=403'), 'Auswahl ohne CSRF');
 check(str_contains($wahlApi(['aktion' => 'favorit', 'id' => $aufn, 'an' => true], 'lesen'), '#CODE=403'), 'Auswahl ohne Recht');
@@ -192,7 +198,7 @@ check(str_contains($o, 'value="Neden geldiniz?"') && str_contains($o, 'Weshalb k
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?id=' . $aufId . '&sprache=ar', 'vorlagen'), 'dir="rtl"'), 'Arabisch von rechts');
 $vorher = (int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn();
 aufruf($dir, '/fragebogen/vorlagen', 'vorlagen', 'mitarbeiter', $post(['aktion' => 'muster-neu']));
-check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 17 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 17, 'Muster neu hinzugefügt');
+check((int)db($dir)->query('SELECT COUNT(*) FROM boegen')->fetchColumn() === $vorher + 18 && (int)db($dir)->query("SELECT COUNT(*) FROM boegen WHERE titel LIKE '%(neues Muster)' AND aktiv = 0")->fetchColumn() === 18, 'Muster neu hinzugefügt');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'einladen', 'bogen' => (string)$aufId, 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'geschlecht' => 'm', 'weg' => 'qr']));
 $e2 = db($dir)->query("SELECT * FROM einladungen WHERE geschlecht = 'm'")->fetch();
 check($e2 && !in_array('schw', array_column(json_decode($e2['bogen'], true)['bausteine'], 'id'), true), 'Geschlecht beim Einladen: Frage für Frauen fehlt');
@@ -369,7 +375,7 @@ check(str_contains($o, 'id="sc-editor-daten"') && str_contains($o, 'So schreiben
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen?art=scores', 'scores'), '#CODE=403'), 'Score-Vorlagen nur mit Recht');
 // Mappe: rechnen, merken, Verlauf, gemerkte Angabe, löschen
 $o = aufruf($dir, '/fragebogen/scores', 'scores');
-check(str_contains($o, 'id="sc-daten"') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
+check(str_contains($o, 'id="sc-daten"') && str_contains($o, '<aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte">') && str_contains($o, '<div class="sc-pk"><div id="sc-pkarte">') && stripos($o, 'Beispiel-Score ' . '\\u003Ci' . '\\u003E') !== false && !str_contains($o, 'Beispiel-Score <i>') && !str_contains($o, ' style="'), 'Mappe: Daten im JSON-Block ohne spitze Klammern');
 $j = $js($api(['aktion' => 'rechnen', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]));
 check(($j['fertig'] ?? true) === false && in_array('gewicht', (array)($j['offen'] ?? $j['fehlt'] ?? []), true), 'unvollständig: Gewicht fehlt');
 check(str_contains($api(['aktion' => 'speichern', 'score' => $sid, 'patient' => $max, 'antworten' => ['sturz' => 'nein']]), '#CODE=422'), 'unvollständig wird nicht gemerkt');

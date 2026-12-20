@@ -6,35 +6,46 @@
     if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(text, !!ok, bei || null);
   };
 
-  // Chips: nur im Browser filtern (die Suche fragt den Server, weil sie auch den Text der Dokumente durchsucht).
+  // Liste filtern, im Browser: Chips (Dringend, Eingänge, Ohne Patient) und das Suchfeld beim Tippen (Patient, Absender, Titel). Enter schickt die
+  // Suche an den Server, der auch den Text aller Dokumente durchsucht (Offen, Beim Arzt, Erledigt).
   var chips = document.querySelector('[data-dk-chips]');
+  var suchfeld = document.querySelector('.dk .vg-spalte input[type="search"][data-dk-q]');
+  var wahl = {};
   if (chips) {
-    var wahl = {};
     try { wahl = JSON.parse(sessionStorage.getItem('dk-chips') || '{}') || {}; } catch (e) { wahl = {}; }
-    var filtern = function () {
-      var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile');
-      Array.prototype.forEach.call(zeilen, function (z) {
-        var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
-          && ((!wahl.fax && !wahl.scan) || (wahl.fax && z.dataset.quelle === 'fax') || (wahl.scan && z.dataset.quelle !== 'fax'));
-        z.hidden = !ok;
-        if (ok) sichtbar++;
-      });
-      var keine = document.querySelector('[data-dk-keine]');
-      if (keine) keine.hidden = sichtbar > 0 || zeilen.length === 0;
-      Array.prototype.forEach.call(chips.querySelectorAll('[data-dk-chip]'), function (c) {
-        c.classList.toggle('on', !!wahl[c.dataset.dkChip]);
-        c.setAttribute('aria-pressed', wahl[c.dataset.dkChip] ? 'true' : 'false');
-      });
-    };
-    chips.addEventListener('click', function (e) {
-      var c = e.target.closest('[data-dk-chip]');
-      if (!c) return;
-      wahl[c.dataset.dkChip] = !wahl[c.dataset.dkChip];
-      try { sessionStorage.setItem('dk-chips', JSON.stringify(wahl)); } catch (e2) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
-      filtern();
-    });
-    filtern();
   }
+  var grund = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
+  var filtern = function () {
+    // Was der Server schon gesucht hat, nicht noch einmal im Browser filtern (dort zählt auch der Text der Dokumente).
+    var text = suchfeld && suchfeld.value.trim() !== suchfeld.dataset.dkQ.trim() ? grund(suchfeld.value).split(/\s+/).filter(Boolean) : [];
+    var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile[data-id]');
+    Array.prototype.forEach.call(zeilen, function (z) {
+      // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM oder E-Mail); keiner gewählt = alle.
+      var q = z.dataset.quelle, hier = grund(z.dataset.suche);
+      var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
+        && ((!wahl.fax && !wahl.scan && !wahl.kim && !wahl.email) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.kim && q === 'kim') || (wahl.email && q === 'email'))
+        && text.every(function (w) { return hier.indexOf(w) >= 0; });
+      z.hidden = !ok;
+      if (ok) sichtbar++;
+    });
+    var keine = document.querySelector('[data-dk-keine]');
+    if (keine) keine.hidden = sichtbar > 0 || zeilen.length === 0;
+    var enter = document.querySelector('[data-dk-enter]');
+    if (enter) enter.hidden = text.length === 0;
+    if (chips) Array.prototype.forEach.call(chips.querySelectorAll('[data-dk-chip]'), function (c) {
+      c.classList.toggle('on', !!wahl[c.dataset.dkChip]);
+      c.setAttribute('aria-pressed', wahl[c.dataset.dkChip] ? 'true' : 'false');
+    });
+  };
+  if (chips) chips.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-dk-chip]');
+    if (!c) return;
+    wahl[c.dataset.dkChip] = !wahl[c.dataset.dkChip];
+    try { sessionStorage.setItem('dk-chips', JSON.stringify(wahl)); } catch (e2) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
+    filtern();
+  });
+  if (suchfeld) suchfeld.addEventListener('input', filtern);
+  if (chips || suchfeld) filtern();
 
   // Filter unter dem Suchfeld: Die Auswahl gilt sofort.
   document.addEventListener('change', function (e) {
@@ -267,6 +278,27 @@
         if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
       }
     }) : null;
+    // Patient dieses Tabs (aus T2med oder gewählt in einem anderen Modul, Praxisherz.patient): mit einem Klick übernehmen. Die Patientennummer
+    // entscheidet wie beim Telefonbuch den Abgleich mit T2med.
+    var tab = window.Praxisherz && window.Praxisherz.patient ? window.Praxisherz.patient.lesen() : null;
+    if (tab && pForm && /^[0-9]{1,12}$/.test(tab.nummer || '')) {
+      var teile = String(tab.nachname ? '' : tab.name || '').trim().split(/\s+/);
+      var nach = tab.nachname || teile.pop() || '', vor = tab.vorname || teile.join(' ');
+      var jetzt = pForm.querySelector('[name="nummer"]');
+      if (nach && (!jetzt || jetzt.value !== tab.nummer)) {
+        var knopf = document.createElement('button');
+        knopf.type = 'button'; knopf.className = 'button secondary dk-tabpatient';
+        knopf.textContent = 'Patient aus diesem Tab übernehmen: ' + (vor + ' ' + nach).trim() + (tab.geburtsdatum ? ', geb. ' + datum(tab.geburtsdatum) : '') + ' (Nr. ' + tab.nummer + ')';
+        knopf.addEventListener('click', function () {
+          var setze = function (n, v) { var f = pForm.querySelector('[name="' + n + '"]'); if (f) f.value = v; };
+          setze('nachname', nach); setze('vorname', vor); setze('geburtsdatum', datum(tab.geburtsdatum)); setze('nummer', tab.nummer);
+          quelle.value = 'telefonbuch';
+          knopf.disabled = true;
+          if (pForm.requestSubmit) pForm.requestSubmit(); else pForm.submit();
+        });
+        ps.parentNode.insertBefore(knopf, ps);
+      }
+    }
     if (suche) {
       ps.hidden = false;
       handZeigen(false);
@@ -348,4 +380,91 @@
         }).catch(function () { /* nächster Versuch */ });
     }, 8000);
   }
+  // ---- E-Mails: Zeilen auf einen Ordner ziehen (mehrere mit Strg/Umschalt + Klick), „Rückgängig“, Antwortvorschläge ----
+  var ordner = document.querySelector('[data-dk-ordner]');
+  if (ordner) {
+    var zeilen = Array.prototype.slice.call(document.querySelectorAll('[data-dk-mail]'));
+    var gezogen = null, letzte = null;
+    var gewaehlt = function () { return zeilen.filter(function (z) { return z.classList.contains('dk-gewaehlt'); }); };
+    var schicken = function (ids, ziel) {
+      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel})})
+        .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); });
+    };
+    var neuLaden = function (ok) {
+      var u = new URL(location.href);
+      ['id', 'fehler', 's'].forEach(function (n) { u.searchParams.delete(n); });
+      u.searchParams.set('ok', ok);
+      location.href = u.toString();
+    };
+    zeilen.forEach(function (z) {
+      z.addEventListener('click', function (e) {
+        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+        e.preventDefault();
+        if (e.shiftKey && letzte) {
+          var a = zeilen.indexOf(letzte), b = zeilen.indexOf(z);
+          zeilen.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (x) { x.classList.add('dk-gewaehlt'); });
+        } else z.classList.toggle('dk-gewaehlt');
+        letzte = z;
+      });
+      z.addEventListener('dragstart', function (e) {
+        var mit = z.classList.contains('dk-gewaehlt') ? gewaehlt() : [z];
+        gezogen = mit.map(function (x) { return Number(x.dataset.dkMail); });
+        mit.forEach(function (x) { x.classList.add('dk-gezogen'); });
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gezogen.join(',')); }
+      });
+      z.addEventListener('dragend', function () {
+        zeilen.forEach(function (x) { x.classList.remove('dk-gezogen'); });
+        gezogen = null;
+        ordner.querySelectorAll('.dk-ziel').forEach(function (x) { x.classList.remove('dk-ziel'); });
+      });
+    });
+    ordner.querySelectorAll('[data-dk-ziel]').forEach(function (o) {
+      o.addEventListener('dragover', function (e) { if (gezogen) { e.preventDefault(); o.classList.add('dk-ziel'); } });
+      o.addEventListener('dragleave', function () { o.classList.remove('dk-ziel'); });
+      o.addEventListener('drop', function (e) {
+        if (!gezogen) return;
+        e.preventDefault();
+        var ids = gezogen;
+        o.classList.remove('dk-ziel');
+        ordner.setAttribute('aria-busy', 'true');
+        schicken(ids, o.dataset.dkZiel).then(function (a) {
+          // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
+          try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
+          if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
+          neuLaden('mail-verschoben');
+        }).catch(function () { ordner.removeAttribute('aria-busy'); });
+      });
+    });
+    // „Rückgängig“ an der Meldung nach dem Verschieben
+    var merk = null;
+    try { merk = JSON.parse(sessionStorage.getItem('dk-mail-zurueck') || 'null'); } catch (x) { merk = null; }
+    var hinweis = document.querySelector('main.dk p.notice[role=status]');
+    if (merk && merk.vorher && Date.now() - merk.zeit < 60000 && hinweis && /[?&]ok=mail-verschoben/.test(location.search) && Object.keys(merk.vorher).length) {
+      var knopf = document.createElement('button');
+      knopf.type = 'button';
+      knopf.className = 'dk-link dk-rueck';
+      knopf.textContent = 'Rückgängig';
+      hinweis.appendChild(document.createTextNode(' '));
+      hinweis.appendChild(knopf);
+      knopf.addEventListener('click', function () {
+        knopf.disabled = true;
+        var nach = {};
+        Object.keys(merk.vorher).forEach(function (id) { (nach[merk.vorher[id]] = nach[merk.vorher[id]] || []).push(Number(id)); });
+        var kette = Promise.resolve();
+        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel); }); });
+        kette.then(function () { sessionStorage.removeItem('dk-mail-zurueck'); neuLaden('mail-zurueck'); }).catch(function () { knopf.disabled = false; });
+      });
+    } else if (merk && (!/[?&]ok=mail-verschoben/.test(location.search) || Date.now() - merk.zeit >= 60000)) {
+      try { sessionStorage.removeItem('dk-mail-zurueck'); } catch (x) { /* egal */ }
+    }
+  }
+  document.querySelectorAll('[data-dk-antwort]').forEach(function (k) {
+    k.addEventListener('click', function () {
+      var feld = k.closest('form').querySelector('[data-dk-antworttext]');
+      if (!feld) return;
+      feld.value = 'Guten Tag,\n\n' + k.dataset.dkAntwort;
+      k.parentNode.querySelectorAll('.vg-chip').forEach(function (x) { x.classList.toggle('on', x === k); });
+      feld.focus();
+    });
+  });
 })();

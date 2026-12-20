@@ -98,32 +98,50 @@ Zusammen mit „Pause beginnen“ und „Ausstempeln“ auf dem Sichtschutz brau
 
 ## Offen
 
-- **Kartenleser unter macOS und Linux:** Der Agent wird ohne Systembibliotheken gebaut; PC/SC braucht dort eine eigene Fassung.
+- **Anmeldung in T2med mit der Karte unter Linux und macOS:** nicht gebaut. Sie braucht das vordere Fenster (Titel, Programm), eine Farbmessung im Fenster und nachgestellte Tastendrücke. Unter Wayland sind alle drei für fremde Programme gesperrt; unter X11 ginge es; am Mac nur mit den Freigaben „Bedienungshilfen“ und „Bildschirmaufnahme“.
+- **Kartenleser unter Linux (Agent 2.13.0):** Der Agent läuft dort als Dienst `praxisherz-agent` und spricht den Kartendienst `pcscd` über dessen
+  Socket an (`karte_linux.go`, ohne C-Bibliothek; Pakete `pcscd` und `libccid` der Distribution). An- und Abmelden mit der Karte und „Rechner sperren“
+  (`loginctl lock-sessions`) gehen damit; Sichtschutz und Symbol in der Leiste zeichnet seit Agent 2.15.0 `symbol-linux.py` (GTK 3).
+- **Kartenleser unter macOS (Agent 2.14.0):** `karte_darwin.go` lädt PCSC.framework über purego (Apache 2.0, `vendor`). Nur gebaut, **nicht an einem Mac ausgeführt**; den Sichtschutz zeichnet seit Agent 2.15.0 `symbol-macos.js` (ebenfalls ungeprüft).
 - **Windows per Karte entsperren:** geht mit einem gemeinsamen lokalen Windows-Konto nicht ohne Zusatzsoftware oder Domäne.
 - **Terminalserver:** Der Leser muss am PC des Agents hängen; Sitzungen über Remotedesktop sind nicht bedacht.
 
-## Plan: Anmeldung in T2med mit der Karte (nicht gebaut)
+## Anmeldung in T2med mit der Karte (Basis 0.22.0-beta.356, Agent 2.12.0)
 
-Ziel: Liegt die Karte auf, soll auch T2med mit dem passenden Benutzer arbeiten. Ist diese Person dort schon angemeldet, geschieht nichts; sonst
-wird der Benutzerwechsel angestoßen.
+Auf Wunsch des Nutzers (17.12.2026) gebaut, freiwillig und mit Vorgabe aus. Die frühere Entscheidung „kein Fernsteuern der T2med-Oberfläche“
+ist damit aufgehoben; T2med hat diesen Weg nicht freigegeben (Rückfrage an API@t2med.de empfohlen).
 
-Was feststeht:
+- **Hinterlegen:** jede Person selbst unter Mein Konto → „T2med-Anmeldung mit Karte“, bestätigt mit dem eigenen Praxisherz-Passwort.
+  Gespeichert in `settings` `t2med.anm.<uid>`: innen secretbox mit Schlüssel aus dem Praxisherz-Passwort (Argon2id, `sodium_crypto_pwhash`),
+  außen mit dem Schlüssel der Basis. Ohne Passwort nicht zu öffnen – auch nicht für Admins oder aus einer Sicherung.
+- **Tageskopie:** Anmeldung mit Passwort (nicht Passkey) legt `t2med.heute.<uid>` an (nur Schlüssel der Basis, gilt bis Mitternacht).
+  Passwort ändern verschlüsselt neu; Zurücksetzen durch einen Admin löscht beides; Ausschalten löscht alle Tageskopien.
+- **Freigabe:** nur bei einer am Server geprüften Karte (DESFire), allgemein erlaubt, am PC eingeschaltet und mit Tageskopie → Feld `t2med`
+  der Antwort auf `/agent/karte` (Verbindung mit Zertifikat des Agents). Protokoll nur „T2med-Anmeldung freigegeben“.
+- **Agent:** hält die Daten nur im Arbeitsspeicher, solange die Karte liegt (höchstens bis Mitternacht, höchstens 3 Abgaben je Auflegen).
+  `t2med.json` enthält nur Titel, Programm und Nummer des Auflegens. Das Symbol holt die Daten über die lokale Pipe `\\.\pipe\PraxisherzT2med`
+  (nur lesbar für Personen am PC; Gegenstelle muss dasselbe Programm in der Sitzung am Bildschirm sein) und tippt nur, solange das erkannte
+  Fenster vorn ist; je Fenster nur einmal (sonst droht eine Kontosperre in T2med).
 
-- Die dokumentierte FHIR-Schnittstelle von T2med kennt weder „wer ist am Client angemeldet“ noch „Benutzer wechseln“. Nach der Vorgabe von T2med
-  nutzt Praxisherz nur dokumentierte Funktionen.
-- Praxisherz kennt am PC bisher nur die GDT-Übergabe (Akte öffnen) und die Aufrufe aus der Funktionsleiste.
+**Erkennung und Tippfolge** (nach Bildern des Nutzers): Anmeldemaske und Hauptfenster heißen beide „T2med“. Die Maske ist eine ganz blaue Fläche
+(Sperrmaske mit vorgewähltem Benutzer, nur Passwortfeld mit Cursor, darunter „Benutzer wechseln“; nach „Benutzer wechseln“ Benutzername mit Cursor
+und markiertem alten Namen, Passwort, „Anmelden“). Der Agent prüft acht Messpunkte (`t2medMesspunkte`), alle müssen blau sein. Folge in der
+Sperrmaske: Tab, Tab, Leertaste, warten bis die Maske wieder erkannt ist, Strg+A, Benutzername, Tab, Passwort, Tab, Leertaste. Knöpfe reagieren
+auf die Leertaste, nicht auf Enter. Strg+Umschalt+Q (Benutzer wechseln) geht nur aus dem angemeldeten Hauptfenster und setzt den Cursor ins
+Feld Benutzername (Angabe des Nutzers). **Wer angemeldet ist**, weiß das Symbol aus dem eigenen Verlauf (`T2medTipper.Sehen|Getippt|Wer`): nach dem
+eigenen Tippen erscheint innerhalb von 15 s das Hauptfenster ⇒ diese Person (Prüfwert `t2medKennung` des T2med-Benutzernamens, auch in `t2med.json`);
+Maske, anderer T2med-Prozess oder Anmeldung von Hand ⇒ unbekannt. Das Symbol sieht auch ohne Karte hin. Liegt die Karte einer anderen Person
+(Kartenwechsel am Leser) ⇒ Strg+Umschalt+Q, einmal je Auflegen; dieselbe Person ⇒ nichts; unbekannt ⇒ nur mit der Einstellung „Auch wechseln,
+wenn der Agent nicht weiß, wer in T2med angemeldet ist“. Den Namen unten links im Hauptfenster liest der Agent nicht. Über das Menü unten links (Name → „Abmelden“)
+lässt sich T2med abmelden; ein Abmelden beim Abnehmen der Karte ist **nicht** gebaut (bräuchte Mausklicks im Hauptfenster).
 
-Schritte:
+**Nach vorn holen (seit Agent 2.12.2, je PC, Vorgabe aus):** Beim Auflegen sucht das Symbol höchstens 15 s ein sichtbares T2med-Fenster, holt es aus der
+Taskleiste und nach vorn; danach Anmeldung bzw. Benutzerwechsel wie oben.
 
-1. **Zuordnung:** Je Konto in Praxisherz das T2med-Benutzerkürzel hinterlegen (Benutzer und Gruppen). Braucht keinen Zugriff auf T2med.
-2. **Anfrage an T2med** (API@t2med.de): Gibt es einen unterstützten Weg, (a) den am Client angemeldeten Benutzer zu erfahren und (b) den
-   Benutzerwechsel von außen anzustoßen – etwa als Startparameter, Aufrufadresse oder GDT-Satz? Gibt es eine Anmeldung über einen fremden
-   Anmeldedienst (OpenID Connect; Praxisherz ist bereits Anbieter, Einrichtung → Dienste)?
-3. **Je nach Antwort:**
-   - *Aufruf oder Parameter vorhanden:* Der Agent stößt nach dem Auflegen den Wechsel an (neue Auftragsart neben `gdt`), T2med fragt selbst
-     nach dem Passwort. Kein T2med-Passwort in Praxisherz.
-   - *Anmeldung über OpenID Connect möglich:* T2med meldet über Praxisherz an; die Karte gilt dann für beide.
-   - *Nichts davon:* Praxisherz zeigt nach dem Auflegen nur einen Hinweis („In T2med ist vielleicht noch jemand anderes angemeldet“). Ein
-     Fernsteuern der T2med-Oberfläche (Tastatureingaben, gespeichertes Passwort am PC) wird **nicht** gebaut: unsicher und ohne Zusage von T2med.
-4. **Abnehmen der Karte:** Der gesperrte Windows-Bildschirm schützt auch T2med. Ein Abmelden in T2med selbst nur, wenn T2med dafür einen
-   Weg nennt.
+**Fehlersuche (seit Agent 2.12.1):** Im Protokoll des Agents (Symbol → Protokoll, `starter.log`) stehen je Auflegen „Karte anerkannt“, „T2med-Anmeldung
+bereit“ und mit „Symbol:“ davor, was das Symbol gesehen hat: Programm passt nicht, keine Anmeldemaske erkannt (mit den Farben an den acht Messpunkten),
+unbekannt wer angemeldet ist, Maske nach Strg+Umschalt+Q als neues Fenster (seit Agent 2.12.4 übernommen), Zugangsdaten nicht erhalten (seit Agent 2.12.3 mit Grund: Pipe nicht gefunden, belegt, Zugriff verweigert mit
+Windows-Fehlernummer – oder „der Dienst hat nichts abgegeben“; dann nennt die Zeile „T2med-Anmeldung: …“ des Dienstes ohne „Symbol:“ den Grund, z. B.
+Remotedesktop-Sitzung, anderes Programm, schon dreimal abgegeben oder keine Zugangsdaten bereit), Abbruch oder „eingetippt“.
+Fehlt „T2med-Anmeldung bereit“, hat der Server nichts freigegeben (allgemein aus, am PC aus, nichts hinterlegt oder heute nicht mit Passwort angemeldet;
+im Protokoll der Basis steht dann „karte-aufgelegt“ ohne „(T2med-Anmeldung freigegeben)“).

@@ -88,7 +88,7 @@ function test_eingaben_und_texte(): void {
 }
 
 function test_seite_und_recht(): void {
-    [$env, $c] = con_env();
+    [$env, $c] = con_env(['mail' => ['host' => 'smtp.example.org', 'port' => 587, 'absender' => 'praxis@example.org']]);
     Zeiten::$heute = '2026-11-28';
     $mods = [];
     foreach ($env->modules->all() as $id => $m) { if ($id === 'kasse') $m['connections'][] = ['id' => 'zeiten', 'purpose' => 'Test', 'required' => false]; $mods[] = $m; }
@@ -130,6 +130,56 @@ function test_seite_und_recht(): void {
     check($vf['ok'] === false && str_contains($vf['fehler'], 'liegt vor'), 'Vorschau mit Fehler');
     $neuSeite = $m->get('/verwaltung/zeiten?neu=1')->body;
     check(str_contains($neuSeite, 'data-zt-vorschau') && str_contains($neuSeite, 'So hört es der Anrufer'), 'Vorschau auch bei neuem Eintrag');
+    // Jahresplaner (Entwurf C): Zeitraum wählen, „Wir vertreten“ eintragen, Tag öffnen, Zeitraum entfernen, „Praxis geschlossen“
+    $jp = $m->get('/verwaltung/zeiten?von=2027-01-22&bis=2027-01-18')->body;
+    check(str_contains($jp, 'data-zt-jahr') && str_contains($jp, 'zt-umschalter') && str_contains($jp, 'name="praxen[]" value="' . $pid . '"') && str_contains($jp, 'value="2027-01-18"')
+        && str_contains($jp, 'class="t sel" data-d="2027-01-18"'), 'Auswahl im Jahresplaner');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertreten', 'von' => '2027-01-18', 'bis' => '2027-01-22', 'praxen' => [$pid], 'neue_praxis' => 'Praxis am Markt', 'notiz' => '']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?tag=2027-01-18' && count((new Zeiten($env->db))->vertretungen()) === 2, 'Wir vertreten eintragen: ' . $r->status);
+    req_v($env);
+    $vt = $m->follow()->body;
+    check(str_contains($vt, 'Wir vertreten am 18.01.2027') && str_contains($vt, 'Praxis am Markt') && str_contains($vt, 'class="t v') && str_contains($vt, 'Vertretung für 2 Praxen eingetragen.'), 'Tag mit Vertretung');
+    $start = $m->get('/')->body;
+    check(str_contains($start, 'id="praxiskalender"') && str_contains($start, 'Vertretung für 2 Praxen: 5 Tage') && str_contains($start, 'ab 18.01.') && str_contains($start, 'Weihnachtsurlaub'), 'Startseite: Praxiskalender');
+    $v = (new Zeiten($env->db))->vertretungen()[0];
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertreten-weg', 'id' => $v['id'], 'von' => '2027-01-18', 'bis' => '2027-01-22']);
+    check($r->status === 303 && count((new Zeiten($env->db))->vertretungen()) === 1, 'Zeitraum entfernt');
+    req_v($env);
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'schliessen', 'art' => 'fortbildung', 'von' => '2027-03-15', 'bis' => '2027-03-16', 'titel' => '', 'homepage' => '1']);
+    $neuE = array_values(array_filter((new Zeiten($env->db))->ereignisse(), fn($x) => $x['art'] === 'fortbildung'));
+    check($r->status === 303 && count($neuE) === 1 && $r->header('Location') === '/verwaltung/zeiten?e=' . $neuE[0]['id'] && $neuE[0]['homepage'] && !$neuE[0]['telefon'], 'Praxis geschlossen aus dem Planer');
+    req_v($env);
+    check($m->post('/verwaltung/zeiten', ['aktion' => 'vertreten', 'von' => '2027-01-18', 'bis' => '2027-01-22'])->status === 422, 'ohne Praxis abgelehnt');
+    // Reiter „Vertretung“: Matrix, Anfrage per E-Mail (Ton der Praxis) und per Fax-Bogen, Antwort von Hand
+    $zz = new Zeiten($env->db);
+    $zz->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $pm = $zz->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika', 'hzv' => '1']);
+    $pf = $zz->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '030 1234571']);
+    $mx = $m->get('/verwaltung/zeiten?ansicht=vertretung')->body;
+    check(str_contains($mx, 'zt-matrix') && str_contains($mx, 'name="w[]" value="' . $eid . '|' . $pm . '"') && str_contains($mx, 'data-zt-weg="fax"') && str_contains($mx, 'Liebe Erika,')
+        && str_contains($mx, 'HZV-Patientinnen') && str_contains($mx, 'aria-current="page"'), 'Matrix mit Haken und Anschreiben');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertretung-senden', 'w' => [$eid . '|' . $pm, $eid . '|' . $pf], 'notiz' => [$eid => 'Labor bitte nur Notfälle'],
+        'absender' => 'Carla Muster', 'fax' => '030 1234567', 'tage' => '14']);
+    $mail = [];
+    foreach (anfragen_v($env) as $f) { $x = json_decode((string)file_get_contents($f), true); if ($x['action'] === 'mail-senden') $mail = $x; }
+    anfragen_v_leeren($env);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/zeiten?ansicht=vertretung&fax=' . $pf && $mail['action'] === 'mail-senden' && $mail['an'] === 'praxis@example.org'
+        && str_contains($mail['text'], 'Liebe Erika,') && str_contains($mail['text'], 'Labor bitte nur Notfälle') && str_contains($mail['text'], 'Carla Muster') && str_starts_with($mail['betreff'], 'Vertretung gesucht: 23.12.'),
+        'Anfrage per E-Mail: ' . json_encode($mail, JSON_UNESCAPED_UNICODE));
+    $st = array_column(Zeiten::anfragen((new Zeiten($env->db))->ereignis($eid)), 'weg', 'praxis');
+    check($st[$pm] === 'mail' && $st[$pf] === 'fax', 'Anfragen vermerkt');
+    $fx = $m->follow()->body;
+    check(str_contains($fx, 'Fax-Bögen bereit') && str_contains($fx, 'vertretung.pdf?p=' . $pf) && str_contains($fx, 'offen'), 'Fax-Bogen bereit');
+    $pdf = $m->get('/verwaltung/zeiten/vertretung.pdf?p=' . $pf);
+    check($pdf->status === 200 && str_starts_with($pdf->body, '%PDF-') && str_contains($pdf->body, 'Vertretungsanfrage') && str_contains($pdf->body, 'Ausgef'), 'Fax-Bogen als PDF');
+    check($m->get('/verwaltung/zeiten/vertretung.pdf?p=' . $pid)->status === 404, 'ohne offene Anfrage kein Bogen');
+    $an = $m->get('/verwaltung/zeiten?ansicht=vertretung&a=' . $eid . '&p=' . $pf)->body;
+    check(str_contains($an, 'Antwort von Hausarztpraxis Erika Muster') && str_contains($an, 'name="tage[]" value="2026-12-23"'), 'Antwort-Karte');
+    $r = $m->post('/verwaltung/zeiten', ['aktion' => 'vertretung-antwort', 'a' => $eid, 'p' => $pf, 'stand' => 'teil', 'tage' => ['2026-12-28', '2026-12-29'], 'notiz' => 'nur vormittags']);
+    anfragen_v_leeren($env);
+    $e = (new Zeiten($env->db))->ereignis($eid);
+    check($r->status === 303 && in_array(['von' => '2026-12-28', 'bis' => '2026-12-29', 'praxen' => [$pf]], $e['vertretung'], true) && array_column(Zeiten::anfragen($e), 'stand', 'praxis')[$pf] === 'teil', 'Antwort eingetragen');
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, '28.12. – 29.12.'), 'Zelle zeigt die Zusage');
     $f = $m->post('/verwaltung/zeiten', ['aktion' => 'ereignis', 'art' => 'urlaub', 'von' => '2026-12-23', 'bis' => '2026-12-01', 'titel' => '<b>x']);
     check($f->status === 422 && str_contains($f->body, 'liegt vor') && str_contains($f->body, '&lt;b&gt;x'), 'Fehler mit Eingabe zurück');
     $w = $m->post('/verwaltung/zeiten', ['aktion' => 'woche', 'sprech' => ['08:00-12:00', '08-12', '', '', '', '', ''], 'telefon' => array_fill(0, 7, '')]);
@@ -146,8 +196,72 @@ function test_seite_und_recht(): void {
         && str_contains($ein, 'href="/verwaltung/zeiten?ansicht=praxen"') && !str_contains($ein, 'mit-icon" href="/verwaltung/zeiten?ansicht=praxen"'), 'Reiter Einstellungen mit Unterreitern (Entwurf A)');
     check(!str_contains($m->get('/verwaltung/zeiten?ansicht=woche')->body, 'zt-unter'), 'Unterreiter nur unter Einstellungen');
     $ul = $m->get('/verwaltung/zeiten?ansicht=urlaube')->body;
-    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel</td>')
-        && str_contains($ul, 'aria-current="page"') && str_contains($ul, '?ansicht=urlaube'), 'Reiter Urlaube mit Liste');
+    check(str_contains($ul, 'Urlaube und Schließungen') && str_contains($ul, '>Weihnachtsurlaub</a>') && str_contains($ul, '12 Tage') && str_contains($ul, '<td>Praxis Dr. med. Erika Beispiel')
+        && str_contains($ul, 'aria-current="page"') && !str_contains($ul, 'mit-icon" href="/verwaltung/zeiten?ansicht=urlaube"'), 'Urlaube als Liste, gehört zum Reiter Kalender');
+    // Kalender (19.12.2026): höchstens fünf Knöpfe, „+“ fragt „Praxis geschlossen“ oder „Wir vertreten“, links die nächsten Schließungen mit Abdeckung
+    $kal = $m->get('/verwaltung/zeiten')->body;
+    check(substr_count($kal, 'class="button primary mit-icon"') + substr_count($kal, 'class="button secondary mit-icon" href="/verwaltung/zeiten?ansicht=') === 3
+        && str_contains($kal, 'class="plus-menue"') && str_contains($kal, 'href="/verwaltung/zeiten?neu=1"') && str_contains($kal, 'href="/verwaltung/zeiten?wir=1"'), 'Kopf: Kalender, Zeiten, Einstellungen und das „+“ mit Auswahl');
+    check(str_contains($kal, 'Nächste Schließungen') && str_contains($kal, 'class="zt-deckung"') && str_contains($kal, '>Weihnachtsurlaub</a>') && str_contains($kal, 'Praxistagen vertreten')
+        && str_contains($kal, '?ansicht=vertretung#u-') && str_contains($kal, '<h2>Wir vertreten</h2>') && str_contains($kal, 'class="zt-grid zt-kal"'), 'Kalender: Karten mit Abdeckung und Weg zum Anfragen');
+    check(str_contains($m->get('/verwaltung/zeiten?wir=1')->body, 'id="zt-art-vt" checked'), '„+“ → Wir vertreten wählt den Teil vor');
+    // Ebenen aus dem Modul Personal: ohne Datei keine Chips; mit Datei Striche, Wortlaut am Tag und in der Auswahl; Ungültiges fällt weg
+    $eo = sys_get_temp_dir() . '/ph-kal-' . bin2hex(random_bytes(4));
+    mkdir($eo, 0700);
+    \Praxisherz\Core\Kalenderebenen::$ordner = $eo;
+    check(!str_contains($m->get('/verwaltung/zeiten')->body, 'data-zt-ebenen'), 'ohne Datei des Moduls Personal keine Ebenen');
+    $t1 = \Praxisherz\Core\Zeiten::plus(\Praxisherz\Core\Zeiten::heute(), 20);
+    while ((int)date('N', (int)strtotime($t1 . ' 12:00:00')) !== 1) $t1 = \Praxisherz\Core\Zeiten::plus($t1, 1);   // Montag: am Wochenende zeigt der Kalender keine Striche
+    $t2 = \Praxisherz\Core\Zeiten::plus($t1, 2);
+    file_put_contents($eo . '/kalender.json', json_encode(['format' => 1, 'team' => [
+        ['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'urlaub', 'halb' => '', 'von' => $t1, 'bis' => $t2],
+        ['name' => 'Ben <b>Beispiel', 'login' => 'Nicht Gültig', 'art' => 'krank', 'halb' => 'vm', 'von' => $t1, 'bis' => $t1],
+        ['name' => 'Ohne Datum', 'art' => 'urlaub', 'von' => 'morgen', 'bis' => $t1], 'kaputt',
+    ], 'lehr' => [['name' => 'Mia Beispiel', 'art' => 'Famulatur', 'von' => $t2, 'bis' => $t2]]]));
+    $eb = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($eb['team']) === 2 && $eb['team'][1]['art'] === 'abwesend' && $eb['team'][1]['login'] === '' && count($eb['lehr']) === 1, 'Ebenen geprüft: fremde Art wird „abwesend“, ungültige Zeilen fallen weg');
+    $kal = $m->get('/verwaltung/zeiten')->body;
+    check(str_contains($kal, 'data-zt-ebenen') && str_contains($kal, 'data-ebene="team"') && str_contains($kal, 'data-ebene="lehr"') && str_contains($kal, 'class="zt-str zt-e-team"')
+        && str_contains($kal, 'Urlaub: Carla Beispiel · abwesend: Ben &lt;b&gt;Beispiel (vormittags)') && str_contains($kal, 'Lehrpraxis: Mia Beispiel (Famulatur)')
+        && !str_contains($kal, 'Ben <b>'), 'Kalender zeigt Team und Lehrpraxis, Namen maskiert');
+    check(str_contains($m->get('/verwaltung/zeiten?von=' . $t1 . '&bis=' . $t2)->body, 'class="zt-wahl-team small">In dieser Zeit – Urlaub: Carla Beispiel'), 'Auswahl nennt, wer in der Zeit fehlt');
+    // Monat als Zeitstrahl und Woche als Zeitraster (Wahl des Nutzers 19.12.2026: Monat B, Woche A)
+    $eb2 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb2['personen'] = [['name' => 'Dora Muster', 'login' => 'dora'], ['name' => 'Carla Beispiel', 'login' => 'carla'], 'kaputt', ['name' => '']];
+    file_put_contents($eo . '/kalender.json', json_encode($eb2));
+    check(count(\Praxisherz\Core\Kalenderebenen::lesen()['personen']) === 2, 'Personenliste geprüft');
+    $mo = $m->get('/verwaltung/zeiten?zeit=monat&ab=' . substr($t1, 0, 7))->body;
+    $n = (int)date('t', (int)strtotime($t1 . ' 12:00:00'));
+    check(str_contains($mo, 'class="zt-zs tage-' . $n . '"') && str_contains($mo, 'data-zt-jahr="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '"') && substr_count($mo, ' data-d="') === $n
+        && str_contains($mo, '>Dora Muster</span>') && str_contains($mo, '>Carla Beispiel</span>') && str_contains($mo, 'title="Urlaub"') && str_contains($mo, '>Mia Beispiel (Famulatur)</span>')
+        && str_contains($mo, '<a href="/verwaltung/zeiten?zeit=monat&amp;ab=' . substr($t1, 0, 7) . '" class="on"') && str_contains($mo, 'zt-grid zt-kal zt-weit'), 'Monat: Zeile je Person (auch ohne Abwesenheit) und Lehrpraxis, Tage anklickbar');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'class="zt-wo spalten-') && str_contains($wo, 'data-zt-jahr="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '"') && str_contains($wo, 'data-d="' . $t1 . '"')
+        && str_contains($wo, '<small class="zt-e-team">Urlaub: Carla Beispiel') && str_contains($wo, '<span class="c o') && str_contains($wo, '<span class="c"'), 'Woche: beginnt am Montag, Sprechzeiten hell, Team im Tageskopf');
+    $aw = $m->get('/verwaltung/zeiten?zeit=woche&von=' . $t1 . '&bis=' . $t2)->body;
+    check(str_contains($aw, 'data-d="' . $t1 . '"') && str_contains($aw, 'href="/verwaltung/zeiten?zeit=woche&amp;woche=' . $t1 . '">Abbrechen'), 'Auswahl in der Woche: „Abbrechen“ führt in dieselbe Woche zurück');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=unsinn')->body, 'class="zt-jahr"'), 'unbekannte Ansicht zeigt das Jahr');
+    // Dienste aus dem Dienstplan in der Woche: Balken je Person, Warnung bei zu wenig Personal während der Sprechzeit
+    $K = '\\Praxisherz\\Core\\Kalenderebenen';
+    $dz = fn(string $n, string $art, int $von, int $bis) => ['name' => $n, 'login' => '', 'art' => $art, 'tag' => '2027-01-04', 'von' => $von, 'bis' => $bis, 'platz' => ''];
+    check($K::knapp([$dz('A', 'mfa', 450, 780), $dz('B', 'mfa', 480, 600), $dz('C', 'arzt', 480, 1080)], [[480, 720], [900, 1080]], [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2]])
+        === ['10:00–12:00 nur 1 MFA', '15:00–18:00 ohne MFA'], 'knapp: Zeiten unter der Mindestbesetzung, nur in der Sprechzeit');
+    check($K::knapp([$dz('A', 'mfa', 450, 780)], [[480, 720]], []) === [] && $K::knapp([], [[480, 540]], [['art' => '', 'name' => 'Personen', 'zahl' => 1]]) === ['8:00–9:00 niemand im Dienst'], 'knapp: ohne Vorgabe keine Warnung; niemand im Dienst');
+    $eb3 = json_decode((string)file_get_contents($eo . '/kalender.json'), true);
+    $eb3['dienste'] = [['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'mfa', 'tag' => $t1, 'von' => 450, 'bis' => 780, 'platz' => 'Empfang'], ['name' => 'Kaputt', 'tag' => $t1, 'von' => 900, 'bis' => 800], 'x'];
+    $eb3['mindest'] = [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2], ['art' => 'mfa', 'name' => 'MFA', 'zahl' => 0]];
+    file_put_contents($eo . '/kalender.json', json_encode($eb3));
+    $gel = \Praxisherz\Core\Kalenderebenen::lesen();
+    check(count($gel['dienste']) === 1 && count($gel['mindest']) === 1, 'Dienste und Mindestbesetzung geprüft');
+    $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
+    check(str_contains($wo, 'data-ebene="dienst"') && str_contains($wo, 'class="zt-db zt-e-dienst"') && str_contains($wo, 'title="Carla Beispiel 7:30–13:00 · Empfang">Carla</i>')
+        && str_contains($wo, '<small class="knapp zt-e-dienst">') && str_contains($wo, 'nur 1 MFA'), 'Woche: Balken mit Zeit und Arbeitsplatz, Warnung im Tageskopf');
+    check(!str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=' . \Praxisherz\Core\Zeiten::plus($t2, 14))->body, 'data-ebene="dienst"'), 'Woche ohne Dienste: kein Chip');
+    file_put_contents($eo . '/kalender.json', '{"format":2}');
+    check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');
+    unlink($eo . '/kalender.json'); rmdir($eo);
+    \Praxisherz\Core\Kalenderebenen::$ordner = null;
+    check(str_contains($m->get('/verwaltung/zeiten?ansicht=aushang')->body, 'zt-unter') && str_contains($m->get('/verwaltung/zeiten?ansicht=vertretung')->body, ' id="u-'), 'Aushang unter Einstellungen, Urlaubszeilen der Anfrage anspringbar');
     $wo = $m->get('/verwaltung/zeiten?ansicht=woche')->body;
     check(str_contains($wo, 'value="08:00-12:00"') && str_contains($wo, 'data-zeiten data-tag="mo" data-art="sprech"') && str_contains($wo, 'details class="zt-kopie" data-kopie="di"')
         && substr_count($wo, 'data-kopie-ziel') === 42, 'Wochenansicht mit Kopieren');
@@ -263,6 +377,119 @@ function test_google(): void {
     $paket = $zt->paket();
     $e = array_values(array_filter($paket['ereignisse'], fn($x) => $x['id'] === $id))[0];
     check($e['google'] === true && $zt->feiertage()['google'] === false && array_values(array_filter($paket['ereignisse'], fn($x) => $x['art'] === 'feiertag'))[0]['google'] === false, 'Google im Paket');
+    Zeiten::$heute = null;
+}
+
+function test_wir_vertreten(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-17';   // Donnerstag
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $a = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'Praxis@Example.org', 'fax' => '030 1234570']);
+    $b = $z->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '+49 30 1234571']);
+    $c = $z->praxisSpeichern(['name' => 'Praxis am Markt']);
+    check($z->praxis($a)['email'] === 'praxis@example.org' && $z->praxis($b)['fax'] === '+49 30 1234571' && $z->praxis($c)['email'] === '', 'E-Mail und Fax der Praxis');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'email' => 'keine-adresse']), 422, 'E-Mail ungültig');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'fax' => 'per Fax']), 422, 'Fax ungültig');
+    $h = $z->praxisSpeichern(['name' => 'Praxis Erika Freundin', 'hzv' => '1', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika']);
+    check($z->praxis($h)['hzv'] === true && $z->praxis($h)['stil'] === 'persoenlich' && $z->praxis($a)['stil'] === 'kollegial' && $z->praxis($a)['hzv'] === false, 'HZV und Ton');
+    problem(fn() => $z->praxisSpeichern(['name' => 'X', 'stil' => 'persoenlich']), 422, 'persönlich ohne Anrede');
+    $z->praxisLoeschen($h);
+    check(!isset($z->paket()['praxen'][0]['email']) && !isset($z->paket()['praxen'][0]['fax']), 'E-Mail und Fax gehen nicht an die Homepage');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => 'gibtsnicht', 'z_von' => ['2026-12-21']]), 422, 'unbekannte Praxis');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => $a]), 422, 'ohne Zeitraum');
+    problem(fn() => $z->vertretungSpeichern(['praxis' => $a, 'z_von' => ['2026-12-22'], 'z_bis' => ['2026-12-21']]), 422, 'Bis vor Von');
+    $v1 = $z->vertretungSpeichern(['praxis' => $a, 'z_von' => ['2026-12-17', '2027-02-01'], 'z_bis' => ['2026-12-23', '2027-02-05'], 'notiz' => 'Schlüssel liegt bereit']);
+    $z->vertretungSpeichern(['praxis' => $b, 'z_von' => ['2026-12-21'], 'z_bis' => ['2026-12-30']]);
+    $z->vertretungSpeichern(['praxis' => $c, 'z_von' => ['2027-03-01'], 'z_bis' => ['']]);
+    check(count($z->vertretungen()) === 3 && $z->vertretung($v1)['notiz'] === 'Schlüssel liegt bereit', 'Einträge gespeichert');
+    check(array_column($z->vertretenAm('2026-12-22'), 'name') === ['Praxis Dr. med. Max Beispiel', 'Hausarztpraxis Erika Muster'] && $z->vertretenAm('2026-12-31') === [], 'wen wir an einem Tag vertreten');
+    $l = $z->vertretenLage();
+    // Block 17.12.–30.12.: Werktage 17., 18., 21.–24., 28.–30. = 9; 25./26. Feiertag, Wochenenden zählen nicht.
+    check($l['praxen'] === 3 && $l['heute'] && $l['block']['von'] === '2026-12-17' && $l['block']['bis'] === '2026-12-30' && $l['block']['tage'] === 9, 'Lage ab heute: ' . json_encode($l));
+    check(count($l['block']['namen']) === 2 && $l['tage'] === 9 + 5 + 1, 'alle kommenden Werktage');
+    $p = $z->paket();
+    check(count($p['vertreten']) === 4 && $p['vertreten'][0] === ['von' => '2026-12-17', 'bis' => '2026-12-23', 'praxis' => 'Praxis Dr. med. Max Beispiel'], 'Paket mit „Wir vertreten“');
+    problem(fn() => $z->praxisLoeschen($c), 409, 'Praxis mit kommender Vertretung nicht löschen');
+    $z->vertretungLoeschen($v1);
+    check(count($z->vertretungen()) === 2, 'gelöscht');
+    Zeiten::$heute = null;
+}
+
+function test_vertretungsanfrage(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $z->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $a = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org']);
+    $b = $z->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'fax' => '030 1234571']);
+    $id = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'vnotiz' => 'Labor bitte nur Notfälle']);
+    $e = $z->ereignis($id);
+    // Praxistage: 23., 24., 28.–31.12. (25./26. Feiertag, 1.1. Feiertag, Wochenenden zu)
+    check($z->praxistageIn($e) === ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] && $e['vnotiz'] === 'Labor bitte nur Notfälle', 'Praxistage des Urlaubs');
+    $z->anfrageMerken($id, $a, 'mail');
+    $z->anfrageMerken($id, $b, 'fax');
+    check(array_column(Zeiten::anfragen($z->ereignis($id)), 'stand') === ['offen', 'offen'], 'Anfragen vermerkt');
+    // Speichern des Formulars behält Anfragen und Notiz
+    $z->ereignisSpeichern(['id' => $id, 'art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03']);
+    check(count(Zeiten::anfragen($z->ereignis($id))) === 2 && $z->ereignis($id)['vnotiz'] === 'Labor bitte nur Notfälle', 'Formular behält Anfragen');
+    problem(fn() => $z->antwortEintragen($id, $a, 'teil', ['2026-12-25'], '', 'mail'), 422, 'Feiertag gehört nicht dazu');
+    problem(fn() => $z->antwortEintragen($id, $a, 'teil', [], '', 'mail'), 422, 'teilweise ohne Tage');
+    $e = $z->antwortEintragen($id, $a, 'teil', ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-30'], 'Sprechstunde nur vormittags', 'mail');
+    // 23./24./28. hängen über Feiertage und Wochenende zusammen, 30. allein (29. fehlt)
+    check($e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2026-12-28', 'praxen' => [$a]], ['von' => '2026-12-30', 'bis' => '2026-12-30', 'praxen' => [$a]]], 'Teilweise als Zeiträume: ' . json_encode($e['vertretung']));
+    check($z->abgedeckt($e) === ['tage' => 4, 'von' => 6], 'abgedeckt 4 von 6');
+    $e = $z->antwortEintragen($id, $b, 'ganz', [], '', 'fax');
+    check($z->abgedeckt($e) === ['tage' => 6, 'von' => 6] && count($e['vertretung']) === 3, 'ganz dazu');
+    $e = $z->antwortEintragen($id, $a, 'nein', [], '', 'mail');
+    check($e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2027-01-03', 'praxen' => [$b]]], 'Absage entfernt nur diese Praxis');
+    $st = array_column(Zeiten::anfragen($e), 'stand', 'praxis');
+    check($st[$a] === 'nein' && $st[$b] === 'ganz', 'Stand je Praxis');
+    $e = $z->antwortEintragen($id, $a, 'teil', $z->praxistageIn($e), '', 'hand');
+    check(array_column(Zeiten::anfragen($e), 'stand', 'praxis')[$a] === 'ganz', 'alle Tage = ganz');
+    $sonder = $z->ereignisSpeichern(['art' => 'sonder', 'von' => '2026-12-12', 'zeiten' => '9-12']);
+    problem(fn() => $z->anfrageMerken($sonder, $a, 'mail'), 422, 'keine Anfrage bei Sonderöffnung');
+    Zeiten::$heute = null;
+}
+
+function test_vertretung_ueber_fragebogen(): void {
+    $env = new Env();
+    Zeiten::$heute = '2026-12-01';
+    $z = new Zeiten($env->db);
+    $z->feiertageSpeichern('BY', [], [], true, true, false);
+    $z->wocheSpeichern(['mo' => '8-12', 'di' => '8-12', 'mi' => '8-12', 'do' => '8-12', 'fr' => '8-12'], []);
+    $p = $z->praxisSpeichern(['name' => 'Praxis Dr. med. Max Beispiel', 'email' => 'praxis@example.org', 'stil' => 'foermlich']);
+    $eid = $z->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Winterurlaub', 'von' => '2026-12-23', 'bis' => '2027-01-03', 'vnotiz' => 'Labor bitte nur Notfälle']);
+    $va = new Praxisherz\Core\Vertretungsanfrage($z, $env->db);
+    Praxisherz\Core\Vertretungsanfrage::$ordner = $env->dir . '/fb';
+    mkdir($env->dir . '/fb');
+    $mods = [];
+    foreach ($env->modules->all() as $id => $m) $mods[] = $m;
+    $mods[] = ['module' => ['id' => 'fragebogen', 'name' => 'Fragebogen'], 'connections' => [['id' => 'zeiten'], ['id' => 'arbeitsplatz']]];
+    check(Praxisherz\Core\Vertretungsanfrage::fragebogenDa(Praxisherz\Core\Modules::fromArray($mods)) && !Praxisherz\Core\Vertretungsanfrage::fragebogenDa($env->modules), 'Fragebogen erkannt');
+    $z->anfrageMerken($eid, $p, 'mail');
+    $k = $va->auftrag($z->praxis($p), $va->offeneFuer($p), 'Carla Muster', '2026-12-15', 'Praxis Beispiel', '030 1234567');
+    $z->anfrageMerken($eid, $p, 'mail', $k);
+    $pk = $z->paket('Praxis Beispiel')['anfragen'];
+    check(count($pk) === 1 && $pk[0]['kennung'] === $k && $pk[0]['email'] === 'praxis@example.org' && str_contains($pk[0]['text_online'], '{{link}}') && str_contains($pk[0]['text_online'], 'Sehr geehrte Damen und Herren')
+        && !str_contains($pk[0]['text'], '{{link}}') && $pk[0]['urlaube'][0]['tage'] === ['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'] && $pk[0]['urlaube'][0]['notiz'] === 'Labor bitte nur Notfälle'
+        && !isset($pk[0]['seit']), 'Auftrag im Paket: ' . json_encode($pk, JSON_UNESCAPED_UNICODE));
+    check(!$va->einsammeln(), 'nichts einzusammeln');
+    file_put_contents($env->dir . "/fb/vertretung-$k.stand.json", json_encode(['format' => 1, 'kennung' => $k, 'ok' => true, 'online' => true]));
+    file_put_contents($env->dir . '/fb/vertretung-ffffffffffffffff.json', json_encode(['format' => 1, 'kennung' => 'ffffffffffffffff', 'antworten' => []]));
+    check($va->einsammeln() && $va->auftraege()[$k]['stand'] === 'verschickt' && $va->auftraege()[$k]['online'] && $z->paket()['anfragen'] === [] && glob($env->dir . '/fb/*') === [], 'Stand übernommen, Fremdes gelöscht');
+    file_put_contents($env->dir . "/fb/vertretung-$k.json", json_encode(['format' => 1, 'kennung' => $k, 'antworten' => [['urlaub' => $eid, 'stand' => 'teil', 'tage' => ['2026-12-23', '2026-12-24', '2026-12-25']],
+        ['urlaub' => 'gibtsnicht', 'stand' => 'ganz']], 'notiz' => 'nur vormittags', 'name' => 'Max Muster']));
+    check($va->einsammeln(), 'Antwort eingesammelt');
+    $e = $z->ereignis($eid);
+    $a = Zeiten::anfragen($e)[0];
+    check($a['stand'] === 'teil' && $a['weg'] === 'mail' && ($a['neu'] ?? false) && $a['notiz'] === 'nur vormittags (Max Muster)' && $e['vertretung'] === [['von' => '2026-12-23', 'bis' => '2026-12-24', 'praxen' => [$p]]],
+        'Antwort im Urlaub (Feiertag 25.12. fällt weg): ' . json_encode($a, JSON_UNESCAPED_UNICODE) . json_encode($e['vertretung']));
+    check($va->neueAntworten() === 1 && $va->auftraege()[$k]['stand'] === 'beantwortet', 'neue Antwort gezählt');
+    $z->antwortenGesehen();
+    check($va->neueAntworten() === 0, 'gesehen');
+    Praxisherz\Core\Vertretungsanfrage::$ordner = null;
     Zeiten::$heute = null;
 }
 

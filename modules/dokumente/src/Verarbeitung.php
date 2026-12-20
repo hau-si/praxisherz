@@ -164,7 +164,7 @@ final class Verarbeitung {
         $start = time();
         $n = 0;
         try {
-            foreach (Speicher::pdo()->query("SELECT id FROM dokumente WHERE status = 'neu' ORDER BY eingang, id LIMIT " . $max)->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+            foreach (Speicher::pdo()->query("SELECT id FROM dokumente WHERE status = 'neu' AND quelle != 'mail' ORDER BY eingang, id LIMIT " . $max)->fetchAll(\PDO::FETCH_COLUMN) as $id) {
                 if (time() - $start > $sekunden) break;
                 self::aufbereiten((int)$id);
                 $n++;

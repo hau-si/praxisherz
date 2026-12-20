@@ -1,0 +1,1430 @@
+<?php
+declare(strict_types=1);
+namespace Praxisherz\Core;
+
+/**
+ * Zentrales Telefon- und Patientenverzeichnis der Basis (Praxis → Patienten; Wunsch des Nutzers 17.12.2026: Telefonbuch, Kontaktdaten und
+ * Versandwunsch zentral statt in Telefon und Kasse). Patienten (aus der CSV-Liste der Patientensuche von T2med oder von Hand) und feste
+ * Nummern (Apotheken, Labor …) mit Name, Geburtsdatum, Telefonnummern, Handy, E-Mail, Wünschen für Rechnungen und Dokumente und der
+ * Einwilligung in den Versand per E-Mail.
+ *
+ * Gespeichert in /var/lib/praxisherz/patienten/patienten.sqlite (Besitzer ph-core, Gruppe ph-patienten, 0640; Journal, kein WAL): Module mit
+ * der Verbindung „patienten“ gehören zur Gruppe und lesen die Datei nur (PraxisherzPatienten der Modulhilfe, lib/anrufername.agi des Telefons).
+ * Ändern dürfen nur die Basis (Seite, ph-core) und – über Meldungen im Ordner /var/spool/praxisherz/patienten – die Module (meldungen()).
+ * Die Tabellen patienten und telefone behalten den Aufbau des früheren Telefonbuchs des Moduls Telefon (dessen Datei übernimmt die Basis
+ * einmal, core/lib/praxisherz/patienten.py).
+ */
+final class Verzeichnis {
+    public const MAX_PATIENTEN = 200000;
+    public const FASSUNG = 6;
+    /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
+    public const RECHNUNG = ['' => 'Nicht festgelegt', 'post' => 'Post', 'postdup' => 'Post + Duplikat', 'mail' => 'E-Mail'];
+    public const DOKUMENTE = ['' => 'Nicht festgelegt', 'nein' => 'Nur in der Praxis', 'mail' => 'Per E-Mail'];
+    public const PASSWORT = ['' => 'Nicht festgelegt', 'sms' => 'Per SMS', 'geb' => 'Geburtsdatum'];
+    /** Einwilligung in den Versand per E-Mail: Stand und woher. Ohne Rückfrage versenden die Module nur mit „ja“ aus Fragebogen oder Signatur. */
+    public const EINW = ['' => 'Keine', 'geschickt' => 'Fragebogen geschickt', 'ja' => 'Eingewilligt', 'nein' => 'Abgelehnt'];
+    public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand'];
+    /** Warum das Modul Fragebogen einen angeforderten Fragebogen zur Einwilligung nicht schicken konnte (anfrage_stand). */
+    public const ANFRAGE_GRUND = ['adresse' => 'Keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'Im Fragebogen ist kein Bogen zur Einwilligung eingestellt',
+        'versand' => 'Versand gescheitert (E-Mail/SMS der Basis prüfen)', 'daten' => 'Name oder Geburtsdatum fehlt'];
+    /** Ordner des Verzeichnisses (Tests setzen ihn). */
+    public static string $ordner = '/var/lib/praxisherz/patienten';
+    /** Ordner der Meldungen der Module (Tests setzen ihn). */
+    public static string $meldungen = '/var/spool/praxisherz/patienten';
+    /** Liste aus T2med (CSV) höchstens so groß (80 000 Patienten sind etwa 40 MB). */
+    public const IMPORT_MAX = 64_000_000;
+    /** Die Liste kommt in Teilen dieser Größe an; die Basis nimmt Anfragen bis 1 MB an. */
+    public const TEIL_MAX = 750_000;
+    /** Eine hochgeladene, noch nicht eingelesene Liste wird nach dieser Zeit gelöscht. */
+    public const IMPORT_FRIST = 3600;
+    public const MAX_TELEFONE = 8;
+    /** Feste Einträge: Bereiche je Einrichtung (z. B. Wohnbereiche eines Pflegeheims), kleine Symbole (Namen aus der Symboltabelle der Basis). */
+    public const MAX_BEREICHE = 30;
+    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',
+        'pflegedienst' => 'Pflegedienst', 'sanitaetshaus' => 'Sanitätshaus', 'physiotherapie' => 'Physiotherapie', 'person' => 'Person'];
+    /** Zeichen für Bereiche (Stockwerke): werden als kleine runde Marke mit dem Text gezeigt, nicht als Bild. */
+    public const ZIFFERN = ['UG', 'EG', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+    /** Gültiges Symbol eines festen Eintrags oder Bereichs ('' = keins): Name aus SYMBOLE oder Zeichen aus ZIFFERN. */
+    public static function symbol(mixed $v): string {
+        $v = is_string($v) ? $v : '';
+        return isset(self::SYMBOLE[$v]) || in_array($v, self::ZIFFERN, true) ? $v : '';
+    }
+
+    private static function ordner(): string {
+        $d = self::$ordner;
+        if (!is_dir($d)) @mkdir($d, 0750, true);
+        return $d;
+    }
+
+    public static function datei(): string { return self::ordner() . '/patienten.sqlite'; }
+
+    // ---- Einstellungen -------------------------------------------------------------------------------------------
+    /** Ortsvorwahl der Praxis (für Nummern ohne Vorwahl); steht in der Datei, damit auch die Module sie lesen. */
+    public static function einstellungen(): array {
+        $db = self::db();
+        $vw = $db ? (string)$db->query("SELECT v FROM meta WHERE k = 'ortsvorwahl'")->fetchColumn() : '';
+        return ['ortsvorwahl' => preg_match('/^0[1-9][0-9]{1,5}$/D', $vw) ? $vw : ''];
+    }
+
+    /**
+     * Regeln für das erneute Einlesen der Liste aus T2med (Einstellungen, nur Admin): abweichend = Vorwahl für Patienten, die hier von Hand
+     * geändert wurden und in T2med anders sind (fragen = jedes Mal wählen); fehlende = Patienten, die in der neuen Liste fehlen;
+     * kontakt = E-Mail-Adressen, die in Praxisherz eingetragen wurden (von Hand, Fragebogen, Signatur …): eigen = bleiben, T2med füllt
+     * nur Lücken; t2med = eine Adresse aus T2med ersetzt sie. Eine leere Adresse in T2med löscht nie eine in Praxisherz eingetragene.
+     */
+    public const REGELN = [
+        'abweichend' => ['fragen' => 'Jedes Mal fragen', 't2med' => 'T2med übernehmen', 'hand' => 'Meine Fassung behalten', 'beide' => 'Zusammenführen'],
+        'fehlende' => ['behalten' => 'Im Verzeichnis behalten', 'entfernen' => 'Aus dem Verzeichnis entfernen'],
+        'kontakt' => ['eigen' => 'In Praxisherz eingetragene Adresse behalten', 't2med' => 'Adresse aus T2med übernehmen'],
+    ];
+
+    public static function regeln(): array {
+        $db = self::db();
+        $r = $db ? json_decode((string)$db->query("SELECT v FROM meta WHERE k = 'regeln'")->fetchColumn(), true) : null;
+        $o = [];
+        foreach (self::REGELN as $k => $werte) $o[$k] = is_array($r) && isset($werte[$r[$k] ?? '']) ? (string)$r[$k] : array_key_first($werte);
+        return $o;
+    }
+
+    public static function regelnSpeichern(array $p): void {
+        $neu = [];
+        foreach (self::REGELN as $k => $werte) {
+            if (!isset($werte[(string)($p[$k] ?? '')])) throw new \InvalidArgumentException('Bitte zu jeder Regel eine Wahl treffen.');
+            $neu[$k] = (string)$p[$k];
+        }
+        self::schreiben()->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['regeln', (string)json_encode($neu)]);
+        self::vorschauVerwerfen();
+    }
+
+    public static function einstellungenSpeichern(array $p): void {
+        $vw = preg_replace('/\D/', '', (string)($p['ortsvorwahl'] ?? '')) ?? '';
+        if ($vw !== '' && !preg_match('/^0[1-9][0-9]{1,5}$/D', $vw)) throw new \InvalidArgumentException('Ortsvorwahl: mit 0 beginnen, z. B. 030 oder 02331.');
+        $db = self::schreiben();
+        $alt = self::einstellungen()['ortsvorwahl'];
+        $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['ortsvorwahl', $vw]);
+        // Nummern ohne Vorwahl neu verschlüsseln, wenn sich die Ortsvorwahl ändert
+        if ($alt !== $vw) {
+            $db->beginTransaction();
+            $neu = $db->prepare('UPDATE telefone SET schluessel = ? WHERE rowid = ?');
+            foreach ($db->query('SELECT rowid AS r, original FROM telefone')->fetchAll() as $t) $neu->execute([self::schluessel((string)$t['original'], $vw) ?? '', $t['r']]);
+            $db->commit();
+        }
+    }
+
+    // ---- Nummern ---------------------------------------------------------------------------------------------------
+    /**
+     * Einheitlicher Schlüssel einer Telefonnummer (wie kienzlefon-t2med Phone::key, gleich in lib/anrufername.agi): Ziffern ohne +,
+     * deutsch mit 49. 030 1234567, +49 30 1234567, 0049…, 49301234567 und „+49 (0)30 …“ ergeben 49301234567. Ohne Vorwahl nur mit
+     * eingestellter Ortsvorwahl. null, wenn sich nichts Eindeutiges ergibt.
+     */
+    public static function schluessel(string $roh, string $ortsvorwahl = ''): ?string {
+        $s = trim(str_ireplace(['tel:', '(0)'], '', $roh));
+        if (!preg_match('/^\+?[0-9 ()\/.-]{3,40}$/D', $s)) return null;
+        $plus = str_starts_with($s, '+');
+        $d = preg_replace('/\D/', '', $s) ?? '';
+        $k = match (true) {
+            $plus => $d,
+            str_starts_with($d, '00') => substr($d, 2),
+            str_starts_with($d, '0') => '49' . substr($d, 1),
+            str_starts_with($d, '49') && strlen($d) >= 10 => $d,
+            $ortsvorwahl !== '' && strlen($d) >= 3 && strlen($d) <= 9 => '49' . substr($ortsvorwahl, 1) . $d,
+            default => '',
+        };
+        return preg_match('/^[1-9][0-9]{5,14}$/D', $k) ? $k : null;
+    }
+
+    /** Anzeige: 49301234567 → 030 1234567, sonst +… */
+    public static function anzeige(string $schluessel): string { return str_starts_with($schluessel, '49') ? '0' . substr($schluessel, 2) : '+' . $schluessel; }
+
+    public static function suchname(string $vorname, string $nachname): string {
+        $s = mb_strtolower($vorname . ' ' . $nachname);
+        return strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', 'é' => 'e', 'è' => 'e', 'á' => 'a', 'à' => 'a']);
+    }
+
+    private static function neueDb(string $datei): \PDO {
+        $pdo = new \PDO('sqlite:' . $datei, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC]);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS patienten (rid INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, nummer TEXT NOT NULL, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, suchname TEXT NOT NULL)');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS telefone (rid INTEGER NOT NULL, original TEXT NOT NULL, schluessel TEXT NOT NULL)');
+        $pdo->exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
+        $pdo->exec('PRAGMA busy_timeout = 5000');
+        self::schema($pdo);
+        @chmod($datei, 0640);                                   // Gruppe ph-patienten: Module mit der Verbindung „patienten“ lesen
+        return $pdo;
+    }
+
+    /**
+     * Fassung 2 (Telefonbuch, Telefon beta.65): Einträge sind Patienten (art = patient; quelle t2med = aus einer Liste oder aus T2med
+     * geladen, hand = hier angelegt) oder feste Nummern (art = fest, z. B. Apotheken; Name steht in nachname, dazu gruppe und notiz).
+     * hand = 1: hier von Hand geändert; t2stand = Prüfsumme der zuletzt eingelesenen Fassung aus T2med (für die Rückfrage beim
+     * erneuten Einlesen). Die Spalten kommen nur dazu: lib/anrufername.agi liest weiter patienten und telefone.
+     * Fassung 3 (Telefon beta.109): E-Mail-Adresse des Patienten (aus der Liste von T2med oder von Hand).
+     * Fassung 4 (Basis beta.358, zentral): Handy, Wünsche (rechnung, dokumente, passwort), Einwilligung (einw, einw_quelle, einw_zeit, einw_wer),
+     * herkunft (JSON: Feld → [Quelle, Zeit]), geaendert, Tabelle verlauf (wer hat was geändert, ohne Inhalte). Journal statt WAL, damit die
+     * Module die Datei nur lesend öffnen können.
+     * Fassung 5 (Basis beta.359): anfrage = Zeit, zu der jemand den Fragebogen zur Einwilligung angefordert hat (0 = keine; das Modul Fragebogen
+     * schickt ihn und meldet zurück), anfrage_stand = Grund, wenn es nicht ging (ANFRAGE_GRUND).
+     * Fassung 6 (Basis beta.405, Wunsch des Nutzers 19.12.2026): feste Einträge mit kurz (Kurzname für die Benennung) und symbol; Tabelle
+     * bereiche = Wege je Einrichtung: pos 0 = die Einrichtung selbst, pos ≥ 1 = Bereich (name, kurz, notiz), je Zeile telefon, fax, email, kim
+     * (wie eingegeben). Die Tabelle telefone bleibt das Suchregister über die Nummer (Anrufername, Suche) und wird für feste Einträge aus den
+     * Bereichen neu geschrieben (art = Bereich bzw. „Fax …“).
+     */
+    private static function schema(\PDO $pdo): void {
+        if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG) return;
+        $hat = static fn(string $tabelle): array => array_column($pdo->query("PRAGMA table_info($tabelle)")->fetchAll(), 'name');
+        $p = $hat('patienten');
+        foreach (['art' => "'patient'", 'quelle' => "'t2med'", 'hand' => '0', 'gruppe' => "''", 'notiz' => "''", 't2stand' => "''", 'email' => "''", 'handy' => "''", 'rechnung' => "''",
+            'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''"] as $spalte => $vorgabe) {
+            if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . (in_array($spalte, ['hand', 'einw_zeit', 'geaendert', 'anfrage'], true) ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
+        }
+        $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS verlauf_rid ON verlauf(rid)');
+        if (strtolower((string)$pdo->query('PRAGMA journal_mode')->fetchColumn()) === 'wal') $pdo->exec('PRAGMA journal_mode = DELETE');
+        if (!in_array('art', $hat('telefone'), true)) $pdo->exec("ALTER TABLE telefone ADD COLUMN art TEXT NOT NULL DEFAULT ''");
+        $imp = $hat('imp');
+        if ($imp && !in_array('email', $imp, true)) $pdo->exec("ALTER TABLE imp ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_schluessel ON telefone(schluessel)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_rid ON telefone(rid)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $pdo->exec("CREATE TABLE IF NOT EXISTS bereiche (bid INTEGER PRIMARY KEY, rid INTEGER NOT NULL, pos INTEGER NOT NULL, name TEXT NOT NULL DEFAULT '', kurz TEXT NOT NULL DEFAULT '', "
+            . "telefon TEXT NOT NULL DEFAULT '', fax TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', kim TEXT NOT NULL DEFAULT '', notiz TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '')");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS bereiche_rid ON bereiche(rid)');
+        // Vorhandene feste Einträge: ihre Nummern werden Wege (erste Telefon- und erste Faxnummer = die Einrichtung selbst, weitere = Bereiche mit der bisherigen „Art“ als Namen).
+        foreach ($pdo->query("SELECT rid FROM patienten WHERE art = 'fest' AND rid NOT IN (SELECT rid FROM bereiche)")->fetchAll(\PDO::FETCH_COLUMN) as $rid) {
+            $t = $pdo->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
+            $t->execute([$rid]);
+            self::bereicheSchreiben($pdo, (int)$rid, self::bereicheAusNummern($t->fetchAll()));
+        }
+        $pdo->exec('PRAGMA user_version = ' . self::FASSUNG);
+    }
+
+    private const LEER = ['name' => '', 'kurz' => '', 'telefon' => '', 'fax' => '', 'email' => '', 'kim' => '', 'notiz' => '', 'symbol' => ''];
+
+    /** Nummern mit freier „Art“ (alte Form, tel[]/tel_art[]) als Wege: erste Telefon- und erste Faxnummer gehören zur Einrichtung, weitere werden Bereiche. */
+    private static function bereicheAusNummern(array $nummern): array {
+        $o = [self::LEER];
+        foreach ($nummern as $n) {
+            $art = (string)($n['art'] ?? '');
+            $fax = preg_match('/fax/i', $art) === 1;
+            $name = trim((string)preg_replace('/\b(fax|telefon|tel\.?|zentrale)\b[:\s-]*/iu', '', $art));
+            $feld = $fax ? 'fax' : 'telefon';
+            if ($name === '' && $o[0][$feld] === '') { $o[0][$feld] = (string)$n['original']; continue; }
+            if ($name === '' && !$fax && $o[0]['telefon'] !== '') $name = 'Weitere Nummer';
+            if ($name === '') $name = 'Fax';
+            $treffer = null;
+            foreach ($o as $i => $b) if ($i > 0 && $b['name'] === $name && $b[$feld] === '') { $treffer = $i; break; }
+            if ($treffer === null) { $o[] = ['name' => $name] + self::LEER; $treffer = count($o) - 1; }
+            $o[$treffer][$feld] = (string)$n['original'];
+        }
+        return array_slice($o, 0, self::MAX_BEREICHE + 1);
+    }
+
+    /** Wege eines festen Eintrags ersetzen (Zeile 0 = die Einrichtung) und das Suchregister telefone daraus neu schreiben. */
+    private static function bereicheSchreiben(\PDO $db, int $rid, array $bereiche, ?string $vorwahl = null): void {
+        $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
+        $st = $db->prepare('INSERT INTO bereiche (rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach (array_values($bereiche) as $pos => $b) $st->execute([$rid, $pos, $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'] ?? '']);
+        self::registerSchreiben($db, $rid, $vorwahl);
+    }
+
+    private static function registerSchreiben(\PDO $db, int $rid, ?string $vorwahl = null): void {
+        if ($vorwahl === null) {
+            $v = $db->query("SELECT v FROM meta WHERE k = 'ortsvorwahl'")->fetchColumn();
+            $vorwahl = is_string($v) ? $v : '';
+        }
+        $b = $db->prepare('SELECT name, kurz, telefon, fax FROM bereiche WHERE rid = ? ORDER BY pos, bid');
+        $b->execute([$rid]);
+        $nummern = [];
+        foreach ($b->fetchAll() as $z) {
+            $wie = $z['name'] !== '' ? $z['name'] : $z['kurz'];
+            if ($z['telefon'] !== '') $nummern[preg_replace('/\D/', '', $z['telefon'])] ??= ['original' => $z['telefon'], 'art' => mb_substr($wie, 0, 30)];
+            if ($z['fax'] !== '') $nummern[preg_replace('/\D/', '', $z['fax'])] ??= ['original' => $z['fax'], 'art' => mb_substr(trim('Fax ' . $wie), 0, 30)];
+        }
+        self::nummernSchreiben($db, $rid, array_values($nummern), $vorwahl);
+    }
+
+    /** @param list<array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}> $liste */
+    public static function einfuegen(\PDO $pdo, array $liste, string $ortsvorwahl = ''): void {
+        $pdo->beginTransaction();
+        $p = $pdo->prepare('INSERT OR IGNORE INTO patienten (id, nummer, vorname, nachname, geburt, suchname) VALUES (?, ?, ?, ?, ?, ?)');
+        $t = $pdo->prepare('INSERT INTO telefone (rid, original, schluessel) VALUES (?, ?, ?)');
+        foreach ($liste as $x) {
+            $p->execute([$x['id'], $x['nummer'], $x['vorname'], $x['nachname'], $x['geburt'], self::suchname($x['vorname'], $x['nachname'])]);
+            if ($p->rowCount() === 0) continue;
+            $rid = (int)$pdo->lastInsertId();
+            foreach ($x['telefone'] as $tel) $t->execute([$rid, $tel, self::schluessel($tel, $ortsvorwahl) ?? '']);
+        }
+        $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_schluessel ON telefone(schluessel)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $pdo->commit();
+    }
+
+    // ---- Lesen -------------------------------------------------------------------------------------------------
+    private static ?\PDO $lesen = null;
+
+    /** Module (PraxisherzPatienten der Modulhilfe): nur lesend öffnen, nie das Schema ändern, nie schreiben. */
+    public static bool $nurLesen = false;
+
+    private static function db(): ?\PDO {
+        if (self::$lesen) return self::$lesen;
+        if (!is_file(self::datei())) return null;
+        if (self::$nurLesen) {
+            $pdo = new \PDO('sqlite:' . self::datei(), null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION, \PDO::ATTR_DEFAULT_FETCH_MODE => \PDO::FETCH_ASSOC,
+                \PDO::SQLITE_ATTR_OPEN_FLAGS => \PDO::SQLITE_OPEN_READONLY]);
+            $pdo->exec('PRAGMA busy_timeout = 5000');
+            // Eine noch nicht umgestellte Datei (eben aus dem Telefon übernommen) gilt als nicht bereit; die Basis stellt sie um.
+            return (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG ? self::$lesen = $pdo : null;
+        }
+        // Schreibend geöffnet (kein „sqlite:file:…?mode=ro“, das lehnt open_basedir ab): ältere Dateien bekommen hier die neuen Spalten.
+        return self::$lesen = self::neueDb(self::datei());
+    }
+
+    /** Verbindung zum Schreiben; legt die Datei an, wenn es noch kein Telefonbuch gibt. */
+    private static function schreiben(): \PDO {
+        if (self::$nurLesen) throw new \LogicException('Das Patientenverzeichnis ist hier nur lesbar (Änderungen über PraxisherzPatienten::melden).');
+        return self::db() ?? (self::$lesen = self::neueDb(self::datei()));
+    }
+
+    public static function zuruecksetzen(): void { self::$lesen = null; }
+
+    /** Stand des Verzeichnisses: anzahl, zeit (0 = keins). */
+    public static function stand(): array {
+        $db = self::db();
+        if (!$db) return ['anzahl' => 0, 'zeit' => 0, 'begrenzt' => false, 'patienten' => 0, 'fest' => 0];
+        $m = $db->query('SELECT k, v FROM meta')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        $n = $db->query('SELECT art, COUNT(*) FROM patienten GROUP BY art')->fetchAll(\PDO::FETCH_KEY_PAIR);
+        return ['anzahl' => (int)array_sum($n), 'zeit' => (int)($m['stand'] ?? 0), 'begrenzt' => ($m['begrenzt'] ?? '0') === '1', 'patienten' => (int)($n['patient'] ?? 0), 'fest' => (int)($n['fest'] ?? 0)];
+    }
+
+    /** Alle Patienten löschen (Einstellungen); feste Nummern bleiben. */
+    public static function loeschen(): void {
+        self::importAbbrechen();
+        $db = self::db();
+        if (!$db) return;
+        $db->beginTransaction();
+        $db->exec("DELETE FROM telefone WHERE rid IN (SELECT rid FROM patienten WHERE art = 'patient')");
+        $db->exec("DELETE FROM verlauf WHERE rid IN (SELECT rid FROM patienten WHERE art = 'patient')");
+        $db->exec("DELETE FROM patienten WHERE art = 'patient'");
+        $db->exec("DELETE FROM meta WHERE k IN ('stand', 'anzahl', 'begrenzt')");
+        $db->commit();
+    }
+
+    private static function mitTelefonen(array $zeilen): array {
+        $db = self::db();
+        $st = $db->prepare('SELECT original FROM telefone WHERE rid = ?');
+        foreach ($zeilen as &$z) {
+            $st->execute([$z['rid']]);
+            $z['telefone'] = array_column($st->fetchAll(), 'original');
+            unset($z['suchname']);
+        }
+        return $zeilen;
+    }
+
+    /**
+     * Suche: nur Ziffern (bis 12) = Patientennummer genau; sieht es nach Telefonnummer aus, auch über die Nummer; sonst müssen alle
+     * Wörter im Namen vorkommen (Reihenfolge egal, ä = ae). Höchstens $max Treffer, nach Nachname sortiert.
+     */
+    public static function suchen(string $q, int $max = 30, string $art = ''): array {
+        $db = self::db();
+        $q = trim(mb_substr($q, 0, 100));
+        if (!$db || $q === '') return [];
+        $treffer = [];
+        $digits = preg_replace('/\D/', '', $q) ?? '';
+        if (preg_match('/^\+?[0-9 ()\/.-]+$/D', $q) && $digits !== '') {
+            if (strlen($digits) <= 12 && ctype_digit(str_replace(' ', '', $q))) {
+                $st = $db->prepare('SELECT * FROM patienten WHERE nummer = ?');
+                $st->execute([$digits]);
+                foreach ($st->fetchAll() as $z) $treffer[$z['rid']] = $z;
+            }
+            $k = self::schluessel($q, self::einstellungen()['ortsvorwahl']);
+            if ($k !== null || strlen($digits) >= 5) {
+                $st = $db->prepare("SELECT p.* FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ? OR (? <> '' AND t.schluessel LIKE ?) LIMIT ?");
+                $st->execute([$k ?? '', strlen($digits) >= 5 ? '1' : '', '%' . (str_starts_with($digits, '0') ? substr($digits, 1) : $digits), $max]);
+                foreach ($st->fetchAll() as $z) $treffer[$z['rid']] = $z;
+            }
+        } else {
+            $woerter = array_slice(array_filter(preg_split('/[\s,]+/u', self::suchname($q, '')) ?: [], fn($w) => $w !== ''), 0, 5);
+            if (!$woerter) return [];
+            $sql = 'SELECT * FROM patienten WHERE ' . ($art !== '' ? 'art = ? AND ' : '') . implode(' AND ', array_fill(0, count($woerter), "suchname LIKE ? ESCAPE '\\'")) . ' ORDER BY nachname, vorname LIMIT ' . (int)$max;
+            $st = $db->prepare($sql);
+            $st->execute([...($art !== '' ? [$art] : []), ...array_map(fn($w) => '%' . addcslashes($w, '%_\\') . '%', $woerter)]);
+            foreach ($st->fetchAll() as $z) $treffer[$z['rid']] = $z;
+        }
+        $liste = array_values($art === '' ? $treffer : array_filter($treffer, fn($z) => $z['art'] === $art));
+        usort($liste, fn($a, $b) => [$a['nachname'], $a['vorname']] <=> [$b['nachname'], $b['vorname']]);
+        return self::mitTelefonen(array_slice($liste, 0, $max));
+    }
+
+    /**
+     * Patientenwahl der anderen Module (Bauteil der Basis, Praxisherz.patientWahl): nur Patienten, jedes Wort muss passen –
+     * Ziffernfolge bis 12 Stellen = Patientennummer, TT.MM.JJJJ = Geburtsdatum, sonst Namensteil. Liefert nur Nummer, Namen und
+     * Geburtsdatum (keine Telefonnummern, keine festen Nummern). Ohne passenden Namensteil nur bei genauer Nummer oder genauem Datum.
+     * @return list<array{nummer:string,vorname:string,nachname:string,geburt:string}>
+     */
+    public static function patientWahl(string $q, int $max = 10): array {
+        $db = self::db();
+        $q = trim(mb_substr($q, 0, 100));
+        if (!$db || $q === '') return [];
+        $wo = ["art = 'patient'"]; $werte = [];
+        foreach (array_slice(preg_split('/[\s,]+/u', $q) ?: [], 0, 5) as $w) {
+            if ($w === '') continue;
+            if (preg_match('/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/D', $w, $m) && checkdate((int)$m[2], (int)$m[1], (int)$m[3])) {
+                $wo[] = 'geburt = ?'; $werte[] = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
+            } elseif (preg_match('/^\d{1,12}$/D', $w)) {
+                $wo[] = '(nummer = ? OR nummer = ?)'; $werte[] = $w; $werte[] = ltrim($w, '0') !== '' ? ltrim($w, '0') : '0';
+            } else {
+                $n = self::suchname($w, '');
+                $n = trim($n);
+                if (mb_strlen($n) < 2) continue;
+                $wo[] = "suchname LIKE ? ESCAPE '\\'"; $werte[] = '%' . addcslashes($n, '%_\\') . '%';
+            }
+        }
+        if (count($wo) < 2) return [];
+        $st = $db->prepare('SELECT nummer, vorname, nachname, geburt FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
+        $st->execute($werte);
+        return array_map(fn($z) => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt']], $st->fetchAll());
+    }
+
+    /** Patient mit dieser Patientennummer (mit oder ohne führende Nullen) samt Telefonnummern; null, wenn keiner oder mehrere. */
+    public static function nachPatientennummer(string $nr): ?array {
+        $db = self::db();
+        $nr = ltrim(trim($nr), '0');
+        if (!$db || !preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) return null;
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND (nummer = ? OR ltrim(nummer, '0') = ?) LIMIT 2");
+        $st->execute([$nr, $nr]);
+        $rids = $st->fetchAll(\PDO::FETCH_COLUMN);
+        return count($rids) === 1 ? self::eintrag((int)$rids[0]) : null;
+    }
+
+    /** Patient zu einer Anrufernummer; null, wenn keiner oder mehrere verschiedene. */
+    public static function nachNummer(string $nummer): ?array {
+        $db = self::db();
+        $k = $db ? self::schluessel($nummer, self::einstellungen()['ortsvorwahl']) : null;
+        if ($k === null) return null;
+        $st = $db->prepare('SELECT DISTINCT p.* FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ? LIMIT 3');
+        $st->execute([$k]);
+        $z = $st->fetchAll();
+        return count($z) === 1 ? self::mitTelefonen($z)[0] : null;
+    }
+
+    /** Alle Einträge zu einer Nummer (gemeinsame Festnetznummern ergeben mehrere Treffer). */
+    public static function alleNachNummer(string $nummer, int $max = 10): array {
+        $db = self::db();
+        $k = $db ? self::schluessel($nummer, self::einstellungen()['ortsvorwahl']) : null;
+        if ($k === null) return [];
+        $st = $db->prepare('SELECT DISTINCT p.* FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ? ORDER BY p.nachname, p.vorname LIMIT ' . max(1, min(50, $max)));
+        $st->execute([$k]);
+        return self::mitTelefonen($st->fetchAll());
+    }
+
+    /** Patienten mit dieser E-Mail-Adresse (für E-Mail-Anliegen: nur ein Vorschlag – eine Absenderadresse lässt sich fälschen). */
+    public static function nachEmail(string $mail, int $max = 5): array {
+        $db = self::db();
+        $mail = self::email($mail);
+        if (!$db || $mail === '') return [];
+        $st = $db->prepare("SELECT * FROM patienten WHERE art = 'patient' AND email = ? ORDER BY nachname, vorname LIMIT " . max(1, min(20, $max)));
+        $st->execute([$mail]);
+        return self::mitTelefonen($st->fetchAll());
+    }
+
+    /** Geburtsdatum aus der Spracherkennung („12.05.1985“, „12. Mai 1985“, „1985-05-12“) als JJJJ-MM-TT, sonst ''. */
+    public static function datum(string $text): string {
+        $t = mb_strtolower(trim($text));
+        $monate = ['januar' => 1, 'jänner' => 1, 'februar' => 2, 'märz' => 3, 'maerz' => 3, 'april' => 4, 'mai' => 5, 'juni' => 6, 'juli' => 7, 'august' => 8,
+            'september' => 9, 'oktober' => 10, 'november' => 11, 'dezember' => 12];
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})/', $t, $m)) [$j, $mo, $d] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        elseif (preg_match('/(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})/', $t, $m)) [$d, $mo, $j] = [(int)$m[1], (int)$m[2], (int)$m[3]];
+        elseif (preg_match('/(\d{1,2})\.?\s+([a-zäöü]+)\s+(\d{4})/u', $t, $m) && isset($monate[$m[2]])) [$d, $mo, $j] = [(int)$m[1], $monate[$m[2]], (int)$m[3]];
+        else return '';
+        return checkdate($mo, $d, $j) ? sprintf('%04d-%02d-%02d', $j, $mo, $d) : '';
+    }
+
+    // ---- Ansehen und bearbeiten --------------------------------------------------------------------------
+    /** Ein Eintrag mit seinen Nummern (`nummern` = [original, art]) oder null. */
+    public static function eintrag(int $rid): ?array {
+        $db = self::db();
+        if (!$db) return null;
+        $st = $db->prepare('SELECT * FROM patienten WHERE rid = ?');
+        $st->execute([$rid]);
+        $z = $st->fetch();
+        if (!$z) return null;
+        $t = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
+        $t->execute([$rid]);
+        $z['nummern'] = $t->fetchAll();
+        $z['telefone'] = array_column($z['nummern'], 'original');
+        unset($z['suchname']);
+        if (($z['art'] ?? '') === 'fest') {
+            $alle = self::bereicheVon([(int)$z['rid']])[(int)$z['rid']] ?? [];
+            $z['wege'] = ($alle[0] ?? null) && (int)$alle[0]['pos'] === 0 ? array_shift($alle) : self::LEER;      // die Einrichtung selbst
+            $z['bereiche'] = $alle;
+        }
+        return $z;
+    }
+
+    /** Wege fester Einträge je rid (Zeile mit pos 0 = die Einrichtung, danach die Bereiche). Ältere Datei ohne die Tabelle: leer. @param list<int> $rids */
+    public static function bereicheVon(array $rids): array {
+        $db = self::db();
+        if (!$db || !$rids) return [];
+        try {
+            $o = [];
+            foreach (array_chunk(array_map('intval', $rids), 400) as $teil) {
+                foreach ($db->query('SELECT * FROM bereiche WHERE rid IN (' . implode(',', $teil) . ') ORDER BY rid, pos, bid')->fetchAll() as $b) $o[(int)$b['rid']][] = $b;
+            }
+            return $o;
+        } catch (\PDOException) {
+            return [];
+        }
+    }
+
+    /** Name für die Benennung von Dokumenten: Kurzname der Einrichtung (sonst ihr Name), dahinter der Kurzname des Bereichs (sonst sein Name). */
+    public static function benennung(array $eintrag, ?array $bereich = null): string {
+        $haupt = trim((string)($eintrag['kurz'] ?? '')) !== '' ? (string)$eintrag['kurz'] : (string)($eintrag['nachname'] ?? $eintrag['name'] ?? '');
+        $b = $bereich ? (trim((string)$bereich['kurz']) !== '' ? (string)$bereich['kurz'] : (string)$bereich['name']) : '';
+        return trim($haupt . ' ' . $b);
+    }
+
+    /**
+     * Alle Wege der festen Einträge als flache Liste (für Module: Empfänger beim Faxen, Absender eines Faxes, KIM-Adresse): je Zeile
+     * rid, bid, name (Einrichtung), kurz, symbol, gruppe, bereich (Name des Bereichs, '' = Einrichtung selbst), bereich_kurz, bereich_symbol,
+     * telefon, fax, email, kim, notiz, benennung. $q: alle Wörter müssen in Name, Kurznamen, Bereich oder Gruppe vorkommen; Ziffern suchen in den Nummern.
+     */
+    public static function festWege(string $q = '', int $max = 2000): array {
+        $db = self::db();
+        if (!$db) return [];
+        try {
+            $zeilen = $db->query("SELECT p.rid, p.nachname AS name, p.kurz, p.symbol, p.gruppe, b.bid, b.pos, b.name AS bereich, b.kurz AS bereich_kurz, b.symbol AS bereich_symbol, b.telefon, b.fax, b.email, b.kim, b.notiz "
+                . "FROM patienten p JOIN bereiche b ON b.rid = p.rid WHERE p.art = 'fest' ORDER BY p.nachname COLLATE NOCASE, p.rid, b.pos, b.bid LIMIT 20000")->fetchAll();
+        } catch (\PDOException) {
+            return [];
+        }
+        $woerter = array_values(array_filter(preg_split('/\s+/', mb_strtolower(trim($q))) ?: [], fn($w) => $w !== ''));
+        $o = [];
+        foreach ($zeilen as $z) {
+            if ($z['telefon'] === '' && $z['fax'] === '' && $z['email'] === '' && $z['kim'] === '') continue;
+            $text = mb_strtolower($z['name'] . ' ' . $z['kurz'] . ' ' . $z['bereich'] . ' ' . $z['bereich_kurz'] . ' ' . $z['gruppe']);
+            $ziffern = preg_replace('/\D/', '', $z['telefon'] . ' ' . $z['fax']) ?? '';
+            foreach ($woerter as $w) {
+                $nur = preg_replace('/\D/', '', $w) ?? '';
+                if (!str_contains($text, $w) && !($nur !== '' && strlen($nur) >= 3 && str_contains($ziffern, ltrim($nur, '0')))) continue 2;
+            }
+            $z['benennung'] = self::benennung($z, (int)$z['pos'] > 0 ? ['kurz' => $z['bereich_kurz'], 'name' => $z['bereich']] : null);
+            $o[] = $z;
+            if (count($o) >= $max) break;
+        }
+        return $o;
+    }
+
+    /** Weg eines festen Eintrags zu einer Nummer ($feld fax | telefon), z. B. der Absender eines empfangenen Faxes; null = unbekannt. */
+    public static function festZurNummer(string $nummer, string $feld = 'fax'): ?array {
+        $vw = self::einstellungen()['ortsvorwahl'];
+        $k = self::schluessel($nummer, $vw);
+        if ($k === null || !in_array($feld, ['fax', 'telefon'], true)) return null;
+        foreach (self::festWege() as $w) if ($w[$feld] !== '' && self::schluessel((string)$w[$feld], $vw) === $k) return $w;
+        return null;
+    }
+
+    /** Gruppen der festen Nummern mit Anzahl (Apotheke => 2 …), nach Namen sortiert. */
+    public static function gruppen(): array {
+        $db = self::db();
+        if (!$db) return [];
+        return array_map('intval', $db->query("SELECT gruppe, COUNT(*) FROM patienten WHERE art = 'fest' AND gruppe <> '' GROUP BY gruppe ORDER BY gruppe COLLATE NOCASE")->fetchAll(\PDO::FETCH_KEY_PAIR));
+    }
+
+    /** Filter der Patientenliste (Seite Praxis → Patienten). */
+    public const FILTER = ['email' => ['mit E-Mail', "email <> ''"], 'wunsch' => ['E-Mail-Wunsch', "(rechnung = 'mail' OR dokumente = 'mail')"],
+        'einw' => ['Einwilligung', "einw = 'ja'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
+
+    /** Zahl der Patienten je Filter (und alle). */
+    public static function zahlen(): array {
+        $db = self::db();
+        $o = ['alle' => 0] + array_fill_keys(array_keys(self::FILTER), 0);
+        if (!$db) return $o;
+        $sql = "SELECT COUNT(*) AS alle";
+        foreach (self::FILTER as $k => [, $wo]) $sql .= ", SUM(CASE WHEN $wo THEN 1 ELSE 0 END) AS $k";
+        $z = $db->query($sql . " FROM patienten WHERE art = 'patient'")->fetch();
+        foreach ($o as $k => $_) $o[$k] = (int)($z[$k] ?? 0);
+        return $o;
+    }
+
+    /**
+     * Liste für die Seite: feste Nummern (alle, wahlweise eine Gruppe) oder Patienten (ohne Suchwort die ersten $max nach Namen,
+     * wahlweise mit Filter). Mit Suchwort wie suchen().
+     */
+    public static function liste(string $art, string $q = '', string $gruppe = '', int $max = 200, string $filter = ''): array {
+        $db = self::db();
+        if (!$db) return [];
+        $art = $art === 'fest' ? 'fest' : 'patient';
+        $wo = $art === 'patient' && isset(self::FILTER[$filter]) ? ' AND ' . self::FILTER[$filter][1] : '';
+        if (trim($q) !== '') {
+            $zeilen = self::suchen($q, $max, $art);
+            if ($wo !== '') {
+                $ids = array_column($zeilen, 'rid');
+                $passt = $ids ? $db->query('SELECT rid FROM patienten WHERE rid IN (' . implode(',', array_map('intval', $ids)) . ')' . $wo)->fetchAll(\PDO::FETCH_COLUMN) : [];
+                $zeilen = array_values(array_filter($zeilen, fn($z) => in_array($z['rid'], $passt)));
+            }
+        } else {
+            $st = $db->prepare('SELECT * FROM patienten WHERE art = ?' . $wo . ' ORDER BY nachname COLLATE NOCASE, vorname COLLATE NOCASE LIMIT ' . max(1, min(1000, $max)));
+            $st->execute([$art]);
+            $zeilen = self::mitTelefonen($st->fetchAll());
+        }
+        return $gruppe === '' ? $zeilen : array_values(array_filter($zeilen, fn($z) => $z['gruppe'] === $gruppe));
+    }
+
+    public const EMAIL_MAX = 120;
+
+    /** E-Mail-Adresse prüfen: gültig (klein geschrieben) oder ''. */
+    public static function email(string $roh): string {
+        $roh = trim($roh);
+        if ($roh === '' || strlen($roh) > self::EMAIL_MAX) return '';
+        return filter_var($roh, FILTER_VALIDATE_EMAIL) !== false ? mb_strtolower($roh) : '';
+    }
+
+    /** Erste gültige Adresse aus einer Zelle („max@example.org“, „Max <max@example.org>“, „mailto:…“, mehrere mit ; oder ,). */
+    public static function emailAus(string $zelle): string {
+        if (($m = self::email(self::text($zelle, self::EMAIL_MAX))) !== '') return $m;
+        if (preg_match_all('/[^\s<>;,:"\'()\[\]]+@[^\s<>;,:"\'()\[\]]+/u', mb_substr($zelle, 0, 1000), $t)) foreach ($t[0] as $kandidat) if (($m = self::email($kandidat)) !== '') return $m;
+        return '';
+    }
+
+    private static function text(mixed $v, int $max): string {
+        $t = is_scalar($v) ? trim(preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$v) ?? '') : '';
+        return mb_substr($t, 0, $max);
+    }
+
+    /** Nummern aus dem Formular (tel[] und tel_art[]): leere Zeilen fallen weg, jede Nummer nur einmal. */
+    private static function nummernPruefen(array $p): array {
+        $o = [];
+        $arten = is_array($p['tel_art'] ?? null) ? array_values($p['tel_art']) : [];
+        foreach (array_values(is_array($p['tel'] ?? null) ? $p['tel'] : []) as $i => $roh) {
+            $n = self::text($roh, 40);
+            if ($n === '') continue;
+            if (!preg_match('/^\+?[0-9 ()\/.-]{3,40}$/D', $n)) throw new \InvalidArgumentException('Telefonnummer „' . $n . '“: nur Ziffern, Leerzeichen, + ( ) / . und -.');
+            $o[preg_replace('/\D/', '', $n)] = ['original' => $n, 'art' => self::text($arten[$i] ?? '', 30)];
+        }
+        if (count($o) > self::MAX_TELEFONE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_TELEFONE . ' Nummern je Eintrag.');
+        return array_values($o);
+    }
+
+    private static function nummernSchreiben(\PDO $db, int $rid, array $nummern, string $vorwahl, bool $neu = false): void {
+        if (!$neu) $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
+        $t = $db->prepare('INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, ?)');
+        foreach ($nummern as $n) $t->execute([$rid, $n['original'], self::schluessel($n['original'], $vorwahl) ?? '', $n['art']]);
+    }
+
+    /** Gültige Handynummer (wie PraxisherzModul::handy: +[1-9] mit 8–15 Ziffern, deutsche nur +4915/16/17) oder ''. */
+    public static function handy(string $roh): string {
+        $d = preg_replace('/[\s\/().-]/', '', trim($roh)) ?? '';
+        if (str_starts_with($d, '00')) $d = '+' . substr($d, 2);
+        elseif (str_starts_with($d, '0')) $d = '+49' . substr($d, 1);
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/D', $d)) return '';
+        return str_starts_with($d, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $d) ? '' : $d;
+    }
+
+    /** Handy des Eintrags: eingetragen, sonst die erste gültige Handynummer unter seinen Telefonnummern. */
+    public static function handyVon(array $e): string {
+        if (($e['handy'] ?? '') !== '') return (string)$e['handy'];
+        foreach ((array)($e['telefone'] ?? []) as $t) if (($h = self::handy((string)$t)) !== '') return $h;
+        return '';
+    }
+
+    /** Herkunft je Feld (email, handy, wunsch, einw): [Quelle, Zeit]. */
+    public static function herkunft(array $e): array {
+        $h = json_decode((string)($e['herkunft'] ?? ''), true);
+        return is_array($h) ? $h : [];
+    }
+
+    private static function vermerk(\PDO $db, int $rid, string $wer, string $text, ?int $zeit = null): void {
+        $db->prepare('INSERT INTO verlauf (rid, zeit, wer, text) VALUES (?, ?, ?, ?)')->execute([$rid, $zeit ?? time(), mb_substr($wer, 0, 80), mb_substr($text, 0, 200)]);
+    }
+
+    /** Verlauf eines Eintrags (neueste zuerst): zeit, wer, text – ohne die geänderten Werte. */
+    public static function verlauf(int $rid, int $max = 30): array {
+        $db = self::db();
+        if (!$db) return [];
+        $st = $db->prepare('SELECT zeit, wer, text FROM verlauf WHERE rid = ? ORDER BY zeit DESC, rowid DESC LIMIT ' . max(1, min(200, $max)));
+        $st->execute([$rid]);
+        return $st->fetchAll();
+    }
+
+    /** Ein Feld des Formulars aus einer festen Auswahl (sonst Fehler). */
+    private static function wahl(array $p, string $feld, array $erlaubt, string $alt): string {
+        if (!array_key_exists($feld, $p)) return $alt;
+        $w = is_scalar($p[$feld]) ? (string)$p[$feld] : '';
+        if (!array_key_exists($w, $erlaubt)) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        return $w;
+    }
+
+    /**
+     * Eintrag anlegen ($rid = 0) oder ändern. Feste Nummer: name, gruppe, notiz, tel[]. Patient: vorname, nachname, geburt (TT.MM.JJJJ),
+     * nummer, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
+     * bestätigt hat (nummer_aendern = 1); sie entscheidet über den Abgleich mit der Liste aus T2med. Ein Patient aus T2med gilt danach als
+     * „von Hand geändert“. $wer steht im Verlauf (ohne Werte).
+     */
+    public static function speichern(int $rid, array $p, string $art, string $wer = ''): int {
+        $art = $art === 'fest' ? 'fest' : 'patient';
+        $alt = $rid > 0 ? self::eintrag($rid) : null;
+        if ($rid > 0 && (!$alt || $alt['art'] !== $art)) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        $nummern = self::nummernPruefen($p);
+        $notiz = self::text($p['notiz'] ?? '', 200);
+        [$handy, $rechnung, $dokumente, $passwort] = ['', '', '', ''];
+        if ($art === 'fest') {
+            [$vor, $nach, $geb, $nr, $gruppe, $mail] = ['', self::text($p['name'] ?? '', 80), '', '', self::text($p['gruppe'] ?? '', 40), ''];
+            if ($nach === '') throw new \InvalidArgumentException('Bitte einen Namen eintragen.');
+            // Neue Form: Wege der Einrichtung (telefon, fax, email, kim); alte Form (tel[] mit freier Art) wird umgesetzt. Bereiche bleiben erhalten.
+            $neueForm = array_key_exists('telefon', $p) || array_key_exists('fax', $p) || array_key_exists('kim', $p);
+            if ($neueForm) {
+                $wege = [self::wegePruefen($p, false)];
+                foreach ($alt['bereiche'] ?? [] as $b) $wege[] = $b;
+            } else {
+                $wege = self::bereicheAusNummern($nummern);
+                if ($alt) { $wege[0] += ['email' => '', 'kim' => '']; $wege[0]['email'] = (string)($alt['wege']['email'] ?? ''); $wege[0]['kim'] = (string)($alt['wege']['kim'] ?? ''); }
+            }
+            $hat = false;
+            foreach ($wege as $b) if ($b['telefon'] !== '' || $b['fax'] !== '' || $b['email'] !== '' || $b['kim'] !== '') $hat = true;
+            if (!$hat) throw new \InvalidArgumentException('Bitte mindestens eine Telefonnummer, Faxnummer, E-Mail- oder KIM-Adresse eintragen.');
+            $kurz = self::text($p['kurz'] ?? ($alt['kurz'] ?? ''), 40);
+            $symbol = array_key_exists('symbol', $p) ? self::symbol($p['symbol']) : (string)($alt['symbol'] ?? '');
+        } else {
+            [$vor, $nach, $gruppe] = [self::text($p['vorname'] ?? '', 80), self::text($p['nachname'] ?? '', 80), ''];
+            if ($nach === '') throw new \InvalidArgumentException('Bitte den Nachnamen eintragen.');
+            $roh = self::text($p['geburt'] ?? '', 20);
+            $geb = $roh === '' ? '' : self::datum($roh);
+            if ($roh !== '' && $geb === '') throw new \InvalidArgumentException('Geburtsdatum bitte als TT.MM.JJJJ.');
+            $nr = self::text($p['nummer'] ?? ($alt['nummer'] ?? ''), 12);
+            if ($alt && $alt['quelle'] === 't2med' && $nr !== (string)$alt['nummer'] && ($p['nummer_aendern'] ?? '') !== '1') {
+                throw new \InvalidArgumentException('Die Patientennummer kommt aus T2med. Ändern Sie sie nur, wenn sie in T2med auch so lautet – bitte die Warnung bestätigen.');
+            }
+            if ($nr !== '' && !ctype_digit($nr)) throw new \InvalidArgumentException('Patientennummer: nur Ziffern.');
+            $roh = self::text($p['email'] ?? ($alt['email'] ?? ''), self::EMAIL_MAX);
+            $mail = self::email($roh);
+            if ($roh !== '' && $mail === '') throw new \InvalidArgumentException('Die E-Mail-Adresse sieht nicht gültig aus.');
+            $roh = self::text($p['handy'] ?? ($alt['handy'] ?? ''), 40);
+            $handy = $roh === '' ? '' : self::handy($roh);
+            if ($roh !== '' && $handy === '') throw new \InvalidArgumentException('Das ist keine Handynummer (z. B. 0170 1234567).');
+            $rechnung = self::wahl($p, 'rechnung', self::RECHNUNG, (string)($alt['rechnung'] ?? ''));
+            $dokumente = self::wahl($p, 'dokumente', self::DOKUMENTE, (string)($alt['dokumente'] ?? ''));
+            $passwort = self::wahl($p, 'passwort', self::PASSWORT, (string)($alt['passwort'] ?? ''));
+        }
+        $db = self::schreiben();
+        if ($art === 'patient' && $nr !== '') {
+            $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND nummer = ? AND rid <> ?");
+            $st->execute([$nr, $rid]);
+            if ($st->fetchColumn() !== false) throw new \InvalidArgumentException('Die Patientennummer ' . $nr . ' gibt es schon im Verzeichnis.');
+        }
+        $vorwahl = self::einstellungen()['ortsvorwahl'];
+        $jetzt = time();
+        $herkunft = $alt ? self::herkunft($alt) : [];
+        $was = [];
+        foreach (['email' => [$mail, 'E-Mail'], 'handy' => [$handy, 'Handy'], 'wunsch' => [$rechnung . '|' . $dokumente . '|' . $passwort, 'Wünsche']] as $feld => [$wert, $text]) {
+            $vorher = $feld === 'wunsch' ? ($alt ? $alt['rechnung'] . '|' . $alt['dokumente'] . '|' . $alt['passwort'] : '||') : (string)($alt[$feld] ?? '');
+            if ($wert !== $vorher) { $herkunft[$feld] = ['hand', $jetzt]; $was[] = $text; }
+        }
+        $db->beginTransaction();
+        if ($alt) {
+            if ($nr !== (string)$alt['nummer']) $was[] = 'Patientennummer';
+            if ([$vor, $nach, $geb] !== [(string)$alt['vorname'], (string)$alt['nachname'], (string)$alt['geburt']]) $was[] = 'Name/Geburtsdatum';
+            $db->prepare('UPDATE patienten SET nummer = ?, vorname = ?, nachname = ?, geburt = ?, suchname = ?, gruppe = ?, notiz = ?, email = ?, hand = ?, handy = ?, rechnung = ?, dokumente = ?, passwort = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+                ->execute([$nr, $vor, $nach, $geb, self::suchname($vor, $nach), $gruppe, $notiz, $mail, $alt['quelle'] === 't2med' ? 1 : (int)$alt['hand'], $handy, $rechnung, $dokumente, $passwort,
+                    (string)json_encode($herkunft), $jetzt, $rid]);
+        } else {
+            $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, herkunft, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, (string)json_encode($herkunft), $jetzt]);
+            $rid = (int)$db->lastInsertId();
+            $was = ['Angelegt'];
+        }
+        if ($art === 'fest') {
+            $db->prepare('UPDATE patienten SET kurz = ?, symbol = ? WHERE rid = ?')->execute([$kurz, $symbol, $rid]);
+            self::bereicheSchreiben($db, $rid, $wege, $vorwahl);
+        } else {
+            self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
+        }
+        if ($wer !== '' && $was) self::vermerk($db, $rid, $wer, implode(', ', array_unique($was)) . ($alt ? ' geändert' : ''), $jetzt);
+        $db->commit();
+        self::vorschauVerwerfen();
+        return $rid;
+    }
+
+    /** Wege aus dem Formular prüfen (telefon, fax, email, kim, notiz; bei Bereichen name, kurz, symbol). */
+    private static function wegePruefen(array $p, bool $bereich): array {
+        $o = self::LEER;
+        foreach (['telefon' => 'Telefonnummer', 'fax' => 'Faxnummer'] as $f => $wort) {
+            $n = self::text($p[$f] ?? '', 40);
+            if ($n !== '' && (!preg_match('/^\+?[0-9 ()\/.-]{3,40}$/D', $n) || strlen(preg_replace('/\D/', '', $n) ?? '') < 3)) throw new \InvalidArgumentException($wort . ' „' . $n . '“: nur Ziffern, Leerzeichen, + ( ) / . und -.');
+            $o[$f] = $n;
+        }
+        if ($o['telefon'] !== '' && preg_replace('/\D/', '', $o['telefon']) === preg_replace('/\D/', '', $o['fax'])) throw new \InvalidArgumentException('Telefonnummer und Faxnummer sind gleich. Bitte bei „Telefon“ die Nummer eintragen, unter der jemand abnimmt.');
+        foreach (['email' => 'E-Mail-Adresse', 'kim' => 'KIM-Adresse'] as $f => $wort) {
+            $roh = self::text($p[$f === 'email' && !$bereich ? 'email_fest' : $f] ?? ($p[$f] ?? ''), self::EMAIL_MAX);
+            $o[$f] = self::email($roh);
+            if ($roh !== '' && $o[$f] === '') throw new \InvalidArgumentException('Die ' . $wort . ' sieht nicht gültig aus.');
+        }
+        if ($bereich) {
+            $o['name'] = self::text($p['name'] ?? '', 60);
+            $o['kurz'] = self::text($p['kurz'] ?? '', 30);
+            $o['notiz'] = self::text($p['notiz'] ?? '', 200);
+            $o['symbol'] = self::symbol($p['symbol'] ?? '');
+            if ($o['name'] === '' && $o['kurz'] !== '') $o['name'] = $o['kurz'];
+            if ($o['name'] === '') throw new \InvalidArgumentException('Bitte einen Namen für den Bereich eintragen (z. B. „Wohnbereich 1“).');
+        }
+        return $o;
+    }
+
+    /** Bereich einer Einrichtung anlegen ($bid = 0) oder ändern; liefert die Kennung des Bereichs. */
+    public static function bereichSpeichern(int $rid, int $bid, array $p, string $wer = ''): int {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'fest') throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
+        $b = self::wegePruefen($p, true);
+        $db = self::schreiben();
+        $alt = null;
+        foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $alt = $x;
+        if ($bid > 0 && !$alt) throw new \InvalidArgumentException('Diesen Bereich gibt es nicht mehr.');
+        if (!$alt && count($e['bereiche']) >= self::MAX_BEREICHE) throw new \InvalidArgumentException('Höchstens ' . self::MAX_BEREICHE . ' Bereiche je Eintrag.');
+        $db->beginTransaction();
+        if ($alt) {
+            $db->prepare('UPDATE bereiche SET name = ?, kurz = ?, telefon = ?, fax = ?, email = ?, kim = ?, notiz = ?, symbol = ? WHERE bid = ?')
+                ->execute([$b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol'], $bid]);
+        } else {
+            $pos = (int)$db->query('SELECT COALESCE(MAX(pos), 0) + 1 FROM bereiche WHERE rid = ' . $rid)->fetchColumn();
+            $db->prepare('INSERT INTO bereiche (rid, pos, name, kurz, telefon, fax, email, kim, notiz, symbol) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([$rid, max(1, $pos), $b['name'], $b['kurz'], $b['telefon'], $b['fax'], $b['email'], $b['kim'], $b['notiz'], $b['symbol']]);
+            $bid = (int)$db->lastInsertId();
+        }
+        self::registerSchreiben($db, $rid);
+        $db->prepare('UPDATE patienten SET geaendert = ? WHERE rid = ?')->execute([time(), $rid]);
+        if ($wer !== '') self::vermerk($db, $rid, $wer, $alt ? 'Bereich geändert' : 'Bereich angelegt');
+        $db->commit();
+        return $bid;
+    }
+
+    public static function bereichLoeschen(int $rid, int $bid, string $wer = ''): void {
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $st = $db->prepare('DELETE FROM bereiche WHERE bid = ? AND rid = ? AND pos > 0');
+        $st->execute([$bid, $rid]);
+        if ($st->rowCount() > 0) {
+            self::registerSchreiben($db, $rid);
+            if ($wer !== '') self::vermerk($db, $rid, $wer, 'Bereich gelöscht');
+        }
+        $db->commit();
+    }
+
+    /**
+     * Festen Eintrag aus einem Modul übernehmen (Meldung mit `fest`: name, kurz, symbol, gruppe, notiz, telefon, fax, email, kim): nur neue –
+     * gibt es die Fax- oder Telefonnummer schon, wird höchstens eine fehlende Telefonnummer ergänzt. Für den einmaligen Umzug des Fax-Telefonbuchs.
+     */
+    private static function festMelden(array $f, string $modul): string {
+        $name = self::text($f['name'] ?? '', 80);
+        if ($name === '') return 'format';
+        try {
+            $w = self::wegePruefen(['telefon' => $f['telefon'] ?? '', 'fax' => $f['fax'] ?? '', 'email' => $f['email'] ?? '', 'kim' => $f['kim'] ?? ''], false);
+        } catch (\InvalidArgumentException) {
+            return 'format';
+        }
+        if ($w['telefon'] === '' && $w['fax'] === '') return 'format';
+        $da = $w['fax'] !== '' ? self::festZurNummer($w['fax'], 'fax') : self::festZurNummer($w['telefon'], 'telefon');
+        if ($da) {
+            if ($w['telefon'] === '' || $da['telefon'] !== '') return 'gleich';
+            $db = self::schreiben();
+            $db->beginTransaction();
+            $db->prepare('UPDATE bereiche SET telefon = ? WHERE bid = ?')->execute([$w['telefon'], (int)$da['bid']]);
+            self::registerSchreiben($db, (int)$da['rid']);
+            self::vermerk($db, (int)$da['rid'], 'Modul ' . $modul, 'Telefonnummer ergänzt');
+            $db->commit();
+            return 'ok';
+        }
+        try {
+            self::speichern(0, ['name' => $name, 'kurz' => $f['kurz'] ?? '', 'symbol' => $f['symbol'] ?? '', 'gruppe' => $f['gruppe'] ?? '', 'notiz' => $f['notiz'] ?? '',
+                'telefon' => $w['telefon'], 'fax' => $w['fax'], 'email' => $w['email'], 'kim' => $w['kim']], 'fest', 'Modul ' . $modul);
+        } catch (\InvalidArgumentException) {
+            return 'format';
+        }
+        return 'neu';
+    }
+
+    /**
+     * Einwilligung in den Versand per E-Mail von Hand setzen (ja | nein | '' = zurücksetzen), z. B. nach mündlicher Zustimmung (quelle
+     * muendlich) oder einem Papierformular (hand). Fragebogen und Signatur melden sie selbst (meldungen()).
+     */
+    public static function einwilligungSetzen(int $rid, string $stand, string $quelle, string $wer, ?int $zeit = null): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (!array_key_exists($stand, self::EINW) || ($stand !== '' && !isset(self::EINW_QUELLE[$quelle]))) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        $zeit ??= time();
+        $db = self::schreiben();
+        $h = self::herkunft($e);
+        $h['einw'] = [$stand === '' ? 'hand' : $quelle, $zeit];
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET einw = ?, einw_quelle = ?, einw_zeit = ?, einw_wer = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+            ->execute([$stand, $stand === '' ? '' : $quelle, $stand === '' ? 0 : $zeit, $stand === '' ? '' : mb_substr($wer, 0, 80), (string)json_encode($h), $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, match ($stand) { '' => 'Einwilligung zurückgesetzt', 'nein' => 'Einwilligung abgelehnt (' . self::EINW_QUELLE[$quelle] . ')',
+            'geschickt' => 'Fragebogen zur Einwilligung geschickt', default => 'Einwilligung (' . self::EINW_QUELLE[$quelle] . ')' }, $zeit);
+        $db->commit();
+    }
+
+    /** Darf ohne Rückfrage per E-Mail versendet werden? Nur mit Einwilligung aus Fragebogen oder Signatur. */
+    public static function ohneRueckfrage(array $e): bool {
+        return ($e['einw'] ?? '') === 'ja' && in_array($e['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true);
+    }
+
+    /**
+     * Fragebogen zur Einwilligung (Versand und Einwilligung) anfordern: Das Modul Fragebogen schickt ihn beim nächsten Abgleich (jede Minute)
+     * per E-Mail, sonst per SMS, und meldet zurück. Nie bei schon schriftlicher Einwilligung.
+     */
+    public static function anfordern(int $rid, string $wer, ?int $zeit = null): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        if (self::ohneRueckfrage($e)) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
+        if ((string)$e['email'] === '' && self::handyVon($e) === '') throw new \InvalidArgumentException('Für den Fragebogen fehlt eine E-Mail-Adresse oder Handynummer.');
+        $zeit ??= time();
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $db->prepare("UPDATE patienten SET anfrage = ?, anfrage_stand = '', geaendert = ? WHERE rid = ?")->execute([$zeit, $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, 'Fragebogen zur Einwilligung angefordert', $zeit);
+        $db->commit();
+    }
+
+    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst. */
+    public static function anfragen(int $max = 20): array {
+        $db = self::db();
+        if (!$db) return [];
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 ORDER BY anfrage LIMIT ?");
+        $st->bindValue(1, $max, \PDO::PARAM_INT);
+        $st->execute();
+        return array_values(array_filter(array_map(fn($z) => self::eintrag((int)$z['rid']), $st->fetchAll())));
+    }
+
+    // ---- Meldungen der Module --------------------------------------------------------------------------------------
+    private const TITEL = ['dr', 'med', 'prof', 'dent', 'herr', 'frau', 'dipl', 'ing'];
+
+    /** Namensvorsätze, die beim Vergleich fehlen dürfen („Jonas Muster“ = „Jonas von Muster“). */
+    private const VORSATZ = ['von', 'van', 'de', 'der', 'den', 'zu', 'zur', 'vom', 'di', 'da', 'del', 'le', 'la', 'ten', 'ter'];
+
+    /** Wörter eines Namensteils in ihrer Reihenfolge, ohne Titel (erster Vorname = [0]). */
+    private static function woerter(string $s): array {
+        return array_values(array_diff(array_filter(preg_split('/[^a-z0-9]+/', self::suchname('', $s)) ?: [], fn($t) => $t !== ''), self::TITEL));
+    }
+
+    /** Namensteile ohne Titel, sortiert: „Mustermann, Dr. Max“ und „Max Mustermann“ ergeben dasselbe. */
+    public static function namensTeile(string $vorname, string $nachname): array {
+        $teile = preg_split('/[^a-z0-9]+/', self::suchname($vorname, $nachname)) ?: [];
+        $teile = array_values(array_diff(array_filter($teile, fn($t) => $t !== ''), self::TITEL));
+        sort($teile, SORT_STRING);
+        return $teile;
+    }
+
+    /**
+     * Patienten zu Angaben eines Moduls: Patientennummer (mit oder ohne führende Nullen) genau ein Treffer, sonst gleiches Geburtsdatum und
+     * gleiche Namensteile (ohne Titel, Reihenfolge egal; zur Not nur erster und letzter Teil). null = keiner oder nicht eindeutig.
+     */
+    public static function finden(string $nummer, string $vorname, string $nachname, string $geburt): ?array {
+        $db = self::db();
+        if (!$db) return null;
+        if ($nummer !== '' && ($e = self::nachPatientennummer($nummer))) return $e;
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geburt) || trim($vorname . $nachname) === '') return null;
+        $st = $db->prepare("SELECT rid, vorname, nachname FROM patienten WHERE art = 'patient' AND geburt = ? LIMIT 200");
+        $st->execute([$geburt]);
+        $zeilen = $st->fetchAll();
+        $ich = self::namensTeile($vorname, $nachname);
+        $treffer = array_values(array_filter($zeilen, fn($z) => self::namensTeile((string)$z['vorname'], (string)$z['nachname']) === $ich));
+        if (count($treffer) === 1) return self::eintrag((int)$treffer[0]['rid']);
+        if (count($treffer) > 1) return null;
+        // Zweiter Vorname oder Namensvorsatz („von“) nur auf einer Seite: erster Vorname und Nachname (ohne Titel und Vorsatz) müssen passen.
+        $ohne = static fn(array $t): array => array_values(array_diff($t, self::VORSATZ));
+        $wv = self::woerter($vorname); $wn = $ohne(self::namensTeile('', $nachname));
+        if (!$wv || !$wn) return null;
+        $treffer = array_values(array_filter($zeilen, function ($z) use ($wv, $wn, $ohne) {
+            $v = self::woerter((string)$z['vorname']);
+            return $v && $v[0] === $wv[0] && $ohne(self::namensTeile('', (string)$z['nachname'])) === $wn;
+        }));
+        return count($treffer) === 1 ? self::eintrag((int)$treffer[0]['rid']) : null;
+    }
+
+    /** Module, die Einwilligungen ohne Rückfrage melden dürfen (der Patient hat dort selbst gewählt und unterschrieben). */
+    public const EINW_MODULE = ['fragebogen', 'signatur'];
+
+    /**
+     * Eine Meldung eines Moduls übernehmen (Format in docs/MODUL-SCHNITTSTELLE.md, „Patientenverzeichnis“). Liefert 'ok', 'neu' oder den
+     * Grund, warum nichts geschah (ohne Patientendaten, fürs Protokoll).
+     */
+    public static function melden(array $m, string $modul, ?int $jetzt = null): string {
+        $jetzt ??= time();
+        if (($m['format'] ?? null) === 1 && is_array($m['fest'] ?? null)) return self::festMelden($m['fest'], $modul);
+        if (($m['format'] ?? null) !== 1 || !is_array($m['patient'] ?? null)) return 'format';
+        $p = $m['patient'];
+        $t = static fn(string $k, int $max = 80): string => self::text($p[$k] ?? '', $max);
+        [$nr, $vor, $nach] = [ltrim($t('nummer', 12), '0'), $t('vorname'), $t('nachname')];
+        $geb = self::datum($t('geburtsdatum', 20));
+        if ($nr !== '' && !ctype_digit($nr)) return 'nummer';
+        $e = self::finden($nr, $vor, $nach, $geb);
+        $db = self::schreiben();
+        $neu = false;
+        if (!$e) {
+            if (($m['anlegen'] ?? false) !== true || $nach === '' || $geb === '') return 'unbekannt';
+            if ($nr !== '' && self::nachPatientennummer($nr)) return 'nummer';
+            $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, herkunft, geaendert) VALUES (?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?)")
+                ->execute(['m:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), (string)json_encode(['angelegt' => [$modul, $jetzt]]), $jetzt]);
+            $e = self::eintrag((int)$db->lastInsertId());
+            $neu = true;
+        }
+        $rid = (int)$e['rid'];
+        $felder = []; $was = [];
+        $h = self::herkunft($e);
+        $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
+        if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
+        $handy = self::handy(self::text($m['handy'] ?? '', 40));
+        if ($handy !== '' && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
+        // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
+        $tel = self::text($m['telefon'] ?? '', 40);
+        $telSchluessel = preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $tel) ? (string)(self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '') : '';
+        if ($telSchluessel !== '') {
+            $st = $db->prepare('SELECT 1 FROM telefone WHERE rid = ? AND schluessel = ?');
+            $st->execute([$rid, $telSchluessel]);
+            if ($st->fetchColumn() !== false) $telSchluessel = '';
+            else $was[] = 'Telefonnummer';
+        }
+        $wunsch = false;
+        foreach (['rechnung' => self::RECHNUNG, 'dokumente' => self::DOKUMENTE, 'passwort' => self::PASSWORT] as $f => $erlaubt) {
+            $w = is_string($m[$f] ?? null) ? $m[$f] : '';
+            if ($w !== '' && array_key_exists($w, $erlaubt) && $w !== $e[$f]) { $felder[$f] = $w; $wunsch = true; }
+        }
+        if ($wunsch) { $h['wunsch'] = [$modul, $jetzt]; $was[] = 'Wünsche'; }
+        $einw = is_string($m['einwilligung'] ?? null) ? $m['einwilligung'] : '';
+        if ($einw !== '' && isset(self::EINW[$einw])) {
+            $quelle = in_array($modul, self::EINW_MODULE, true) ? $modul : (($m['einw_quelle'] ?? '') === 'muendlich' ? 'muendlich' : '');
+            // „geschickt“ überschreibt keine erteilte Einwilligung; mündlich keine schriftliche
+            $schriftlich = $e['einw'] === 'ja' && in_array($e['einw_quelle'], self::EINW_MODULE, true);
+            if ($quelle !== '' && !($einw === 'geschickt' && $e['einw'] === 'ja') && !($quelle === 'muendlich' && $schriftlich)) {
+                $felder += ['einw' => $einw, 'einw_quelle' => $quelle, 'einw_zeit' => $jetzt, 'einw_wer' => self::text($m['wer'] ?? '', 80)];
+                if ($einw !== 'geschickt' && (int)$e['anfrage'] > 0) $felder += ['anfrage' => 0, 'anfrage_stand' => ''];   // beantwortet: nichts mehr zu schicken
+                $h['einw'] = [$modul, $jetzt];
+                $was[] = $einw === 'geschickt' ? 'Fragebogen zur Einwilligung geschickt' : ($einw === 'ja' ? 'Einwilligung' : 'Einwilligung abgelehnt') . ' (' . self::EINW_QUELLE[$quelle] . ')';
+            }
+        }
+        // Fragebogen zur Einwilligung anfordern (jedes Modul, z. B. Dokumente mit einem Klick) bzw. Rückmeldung des Fragebogens dazu
+        if (($m['anfordern'] ?? false) === true && !self::ohneRueckfrage($e) && ((int)$e['anfrage'] === 0 || (string)$e['anfrage_stand'] !== '')) {
+            $felder += ['anfrage' => $jetzt, 'anfrage_stand' => ''];
+            $was[] = 'Fragebogen zur Einwilligung angefordert';
+        }
+        $antwort = is_string($m['anfrage'] ?? null) ? $m['anfrage'] : '';
+        if ($modul === 'fragebogen' && (int)$e['anfrage'] > 0 && ($antwort === 'erledigt' || ($antwort === 'fehler' && isset(self::ANFRAGE_GRUND[(string)($m['anfrage_grund'] ?? '')])))) {
+            $felder['anfrage'] = 0;
+            $felder['anfrage_stand'] = $antwort === 'fehler' ? (string)$m['anfrage_grund'] : '';
+            if ($antwort === 'fehler') $was[] = 'Fragebogen zur Einwilligung nicht geschickt: ' . self::ANFRAGE_GRUND[(string)$m['anfrage_grund']];
+        }
+        if (!$felder && $telSchluessel === '') return $neu ? 'neu' : 'gleich';
+        $felder['herkunft'] = (string)json_encode($h);
+        $felder['geaendert'] = $jetzt;
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE rid = ?')->execute([...array_values($felder), $rid]);
+        if ($telSchluessel !== '') $db->prepare("INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, '')")->execute([$rid, $tel, $telSchluessel]);
+        self::vermerk($db, $rid, self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul, implode(', ', $was), $jetzt);
+        $db->commit();
+        return $neu ? 'neu' : 'ok';
+    }
+
+    /**
+     * Meldungen der Module aus dem Ordner übernehmen (Dienst praxisherz-patienten, als ph-core). Das Modul ergibt sich aus dem Besitzer der
+     * Datei (ph-<modul>), nie aus dem Inhalt; nur Module aus $erlaubt (Verbindung „patienten“). Jede Datei wird danach gelöscht.
+     * @param list<string> $erlaubt
+     * @return array<string,int> Zahl je Ergebnis
+     */
+    public static ?\Closure $besitzerVon = null;       // Tests: Datei → Modul
+
+    public static function meldungen(array $erlaubt, int $max = 500): array {
+        $o = [];
+        foreach (array_slice(glob(self::$meldungen . '/*.json') ?: [], 0, $max) as $datei) {
+            $erg = 'datei';
+            try {
+                if (is_link($datei) || !is_file($datei) || !preg_match('/^[a-z0-9-]{1,40}\.json$/D', basename($datei)) || (int)filesize($datei) > 16384) continue;
+                $modul = self::$besitzerVon ? (self::$besitzerVon)($datei) : self::besitzer($datei);
+                if ($modul === '' || !in_array($modul, $erlaubt, true)) { $erg = 'fremd'; continue; }
+                $m = json_decode((string)file_get_contents($datei), true);
+                $erg = is_array($m) ? self::melden($m, $modul) : 'format';
+            } catch (\Throwable) {
+                $erg = 'fehler';
+            } finally {
+                @unlink($datei);
+                $o[$erg] = ($o[$erg] ?? 0) + 1;
+            }
+        }
+        return $o;
+    }
+
+    private static function besitzer(string $datei): string {
+        $uid = @fileowner($datei);
+        $n = $uid !== false && function_exists('posix_getpwuid') ? (posix_getpwuid($uid)['name'] ?? '') : '';
+        return preg_match('/^ph-([a-z][a-z0-9_]{1,31})$/D', $n, $x) ? $x[1] : '';
+    }
+
+    public static function entfernen(int $rid): void {
+        $db = self::db();
+        if (!$db) return;
+        $db->beginTransaction();
+        $db->prepare('DELETE FROM telefone WHERE rid = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM bereiche WHERE rid = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM verlauf WHERE rid = ?')->execute([$rid]);
+        $db->prepare('DELETE FROM patienten WHERE rid = ?')->execute([$rid]);
+        $db->commit();
+        self::vorschauVerwerfen();
+    }
+
+    // ---- Liste aus T2med einlesen (CSV aus der Patientensuche) ------------------------------------------------------------
+    // Ablauf für große Listen (bis 80 000 Patienten und mehr): Der Browser schickt die Datei in Teilen (importTeil), danach liest der
+    // Server sie in kurzen Schritten in die Zwischentabelle „imp“ (importLesen, je Aufruf etwa 1,5 s – so kann die Seite den Fortschritt
+    // zeigen und keine Anfrage läuft in eine Zeitgrenze), rechnet den Vergleich und hält ihn bis zur Entscheidung bereit (abgleich).
+    private static function importDatei(): string { return self::ordner() . '/import.csv'; }
+    private static function importStandDatei(): string { return self::ordner() . '/import.json'; }
+
+    private static function importStand(): ?array {
+        $s = json_decode((string)@file_get_contents(self::importStandDatei()), true);
+        return is_array($s) && isset($s['phase']) ? $s : null;
+    }
+
+    private static function importStandSchreiben(array $s): void {
+        $tmp = self::importStandDatei() . '.neu';
+        file_put_contents($tmp, (string)json_encode($s, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+        chmod($tmp, 0600);
+        rename($tmp, self::importStandDatei());
+    }
+
+    private static function utf8(string $s): string { return mb_check_encoding($s, 'UTF-8') ? $s : (string)mb_convert_encoding($s, 'UTF-8', 'Windows-1252'); }
+
+    /** Anfang der Datei prüfen: [Trennzeichen, Kopfzeile als Liste]. Wirft bei fremden Dateien eine verständliche Meldung. */
+    private static function csvAnfang(string $anfang): array {
+        if (str_starts_with($anfang, "\xEF\xBB\xBF")) $anfang = substr($anfang, 3);
+        if (str_starts_with($anfang, "PK\x03\x04")) throw new \InvalidArgumentException('Das ist eine Excel-Datei (.xlsx). Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.');
+        if (str_contains($anfang, "\0")) throw new \InvalidArgumentException('Die Datei ist keine CSV-Liste.');
+        $erste = self::utf8((string)strtok($anfang, "\r\n"));
+        $trenn = ';';
+        foreach ([';', "\t", ','] as $t) if (substr_count($erste, $t) > substr_count($erste, $trenn)) $trenn = $t;
+        $kopf = array_map(fn($x) => trim((string)$x), str_getcsv($erste, $trenn, '"', ''));
+        self::csvSpalten($kopf);
+        return [$trenn, $kopf];
+    }
+
+    /** Kopfzeile auswerten: [Spaltenname => Stelle, Stelle der Telefonspalte => Art]. */
+    private static function csvSpalten(array $kopf): array {
+        $spalte = array_flip($kopf);
+        foreach (['Patientennummer', 'Vorname', 'Nachname'] as $pflicht) {
+            if (!isset($spalte[$pflicht])) throw new \InvalidArgumentException('In der Datei fehlt die Spalte „' . $pflicht . '“. Erwartet wird die Liste aus der Patientensuche von T2med (CSV).');
+        }
+        $tel = [];
+        foreach ($kopf as $i => $name) if (preg_match('/^Telefon\s*\((.+)\)$/u', (string)$name, $m)) $tel[$i] = self::text($m[1], 30);
+        if (!$tel) throw new \InvalidArgumentException('In der Datei fehlen die Spalten mit den Telefonnummern („Telefon (Privat)“, „Telefon (Mobil)“ …).');
+        $mail = [];
+        // Jede Spalte mit „mail“ im Namen (E-Mail, Email, E-Mail-Adresse, Mailadresse, E-Mail (privat) …); die erste gültige Adresse gilt
+        foreach ($kopf as $i => $name) if (!isset($tel[$i]) && preg_match('/mail/iu', (string)$name)) $mail[] = $i;
+        $spalte["\0email"] = $mail;
+        return [$spalte, $tel];
+    }
+
+    /** Eine Zeile der Liste: Patient als Array, sonst 'leer', 'ohne_nummer' oder 'verstorben'. */
+    private static function csvZeile(array $z, array $spalte, array $tel): array|string {
+        if ($z === [null] || $z === []) return 'leer';
+        $feld = static fn(string $name): string => isset($spalte[$name]) ? self::text(self::utf8((string)($z[$spalte[$name]] ?? '')), 80) : '';
+        $nr = $feld('Patientennummer');
+        if (!preg_match('/^[0-9]{1,12}$/D', $nr)) return 'ohne_nummer';
+        if ($feld('Sterbedatum') !== '' || in_array(mb_strtolower($feld('Verstorben')), ['ja', 'true', '1', 'x', 'j', 'verstorben'], true)) return 'verstorben';
+        $nummern = [];
+        foreach ($tel as $i => $art) {
+            $n = self::text(self::utf8((string)($z[$i] ?? '')), 40);
+            if ($n !== '' && preg_match('/[0-9]{3}/', $n)) $nummern[preg_replace('/\D/', '', $n)] ??= ['original' => $n, 'art' => $art];
+        }
+        $mail = '';
+        foreach ((array)($spalte["\0email"] ?? []) as $i) if (($mail = self::emailAus(self::utf8((string)($z[$i] ?? '')))) !== '') break;
+        return ['nummer' => $nr, 'vorname' => $feld('Vorname'), 'nachname' => trim($feld('Namensvorsatz') . ' ' . $feld('Nachname')),
+            'geburt' => self::datum($feld('Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE), 'email' => $mail];
+    }
+
+    /**
+     * CSV aus T2med lesen (Patientensuche → Export): Trennzeichen ; (auch , oder Tab), Textfelder in Anführungszeichen, UTF-8 mit oder
+     * ohne BOM (sonst Windows-1252). Gebraucht werden die Spalten Patientennummer, Vorname, Nachname; dazu Geburtsdatum, Namensvorsatz,
+     * „E-Mail“ (erste gültige Adresse) und alle Spalten „Telefon (…)“. Die Nummern bleiben, wie sie in T2med stehen. Verstorbene und Zeilen ohne Patientennummer
+     * fallen weg. Liefert zeilen (nach Patientennummer), verstorben, ohne_nummer, doppelt. Für kleine Listen und Tests; das Einlesen
+     * selbst geht zeilenweise über importLesen.
+     */
+    public static function csvLesen(string $bytes): array {
+        [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000));
+        [$spalte, $tel] = self::csvSpalten($kopf);
+        $f = fopen('php://memory', 'w+');
+        fwrite($f, str_starts_with($bytes, "\xEF\xBB\xBF") ? substr($bytes, 3) : $bytes);
+        rewind($f);
+        fgetcsv($f, null, $trenn, '"', '');
+        $o = ['zeilen' => [], 'verstorben' => 0, 'ohne_nummer' => 0, 'doppelt' => 0];
+        while (($z = fgetcsv($f, null, $trenn, '"', '')) !== false) {
+            $p = self::csvZeile($z, $spalte, $tel);
+            if (is_string($p)) { if ($p !== 'leer') $o[$p]++; continue; }
+            if (isset($o['zeilen'][$p['nummer']])) $o['doppelt']++;
+            $o['zeilen'][$p['nummer']] = $p;
+        }
+        fclose($f);
+        if (!$o['zeilen']) throw new \InvalidArgumentException('Die Datei enthält keine Patienten mit Patientennummer.');
+        return $o;
+    }
+
+    private const DURCHEINANDER = 'Das Hochladen ist durcheinandergeraten. Bitte die Datei noch einmal auswählen.';
+
+    /**
+     * Einen Teil der Datei annehmen ($von = Stelle in der Datei, $gesamt = Größe der ganzen Datei). Der erste Teil ($von = 0) beginnt
+     * von vorn und wird gleich geprüft (Spalten). Liefert phase (hochladen | lesen) und die bisher angekommenen Bytes.
+     */
+    public static function importTeil(string $bytes, int $von, int $gesamt, ?int $jetzt = null): array {
+        if ($gesamt < 1 || $bytes === '') throw new \InvalidArgumentException('Die Datei ist leer.');
+        if ($gesamt > self::IMPORT_MAX) throw new \InvalidArgumentException('Die Datei ist zu groß (höchstens ' . intdiv(self::IMPORT_MAX, 1_000_000) . ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.');
+        if (strlen($bytes) > self::TEIL_MAX || $von < 0 || $von + strlen($bytes) > $gesamt) throw new \InvalidArgumentException(self::DURCHEINANDER);
+        if ($von === 0) {
+            self::importAbbrechen();
+            [$trenn, $kopf] = self::csvAnfang(substr($bytes, 0, 20000));
+            $s = ['phase' => 'hochladen', 'groesse' => $gesamt, 'zeit' => $jetzt ?? time(), 'trenn' => $trenn, 'kopf' => $kopf];
+            file_put_contents(self::importDatei(), '');
+            chmod(self::importDatei(), 0600);
+        } else {
+            $s = self::importStand();
+            clearstatcache(true, self::importDatei());
+            if (!$s || $s['phase'] !== 'hochladen' || (int)$s['groesse'] !== $gesamt || @filesize(self::importDatei()) !== $von) throw new \InvalidArgumentException(self::DURCHEINANDER);
+        }
+        if (file_put_contents(self::importDatei(), $bytes, FILE_APPEND | LOCK_EX) !== strlen($bytes)) throw new \RuntimeException('Die Datei ließ sich nicht ablegen (Speicherplatz?).');
+        $da = $von + strlen($bytes);
+        if ($da === $gesamt) $s = ['phase' => 'lesen', 'stelle' => 0, 'gesehen' => 0, 'verstorben' => 0, 'ohne_nummer' => 0, 'doppelt' => 0] + $s;
+        self::importStandSchreiben($s);
+        return ['phase' => $s['phase'], 'da' => $da];
+    }
+
+    /**
+     * Nächster Schritt nach dem Hochladen, höchstens etwa $dauer Sekunden: die Datei weiterlesen (phase lesen), danach den Vergleich
+     * rechnen (phase vergleich); bei „bereit“ ist nichts mehr zu tun. Liefert phase, anteil (0–1 der Datei) und patienten (bisher gelesen).
+     * Die Datei wird gelöscht, sobald sie gelesen ist; in der Zwischentabelle steht nur, was das Telefonbuch braucht.
+     */
+    public static function importLesen(float $dauer = 1.5): array {
+        $s = self::importStand();
+        if (!$s || $s['phase'] === 'hochladen') throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        try {
+            if ($s['phase'] === 'lesen') $s = self::importSchritt($s, $dauer);
+            elseif ($s['phase'] === 'vergleich') {
+                $s['vorschau'] = self::abgleichRechnen($s, false, 't2med', false);
+                $s['phase'] = 'bereit';
+            }
+        } catch (\InvalidArgumentException $e) {
+            self::importAbbrechen();
+            throw $e;
+        }
+        self::importStandSchreiben($s);
+        return ['phase' => $s['phase'], 'anteil' => $s['phase'] === 'lesen' ? round((int)$s['stelle'] / max(1, (int)$s['groesse']), 4) : 1, 'patienten' => (int)$s['gesehen']];
+    }
+
+    private static function importSchritt(array $s, float $dauer): array {
+        $db = self::schreiben();
+        [$spalte, $tel] = self::csvSpalten((array)$s['kopf']);
+        $trenn = (string)$s['trenn'];
+        $f = @fopen(self::importDatei(), 'r');
+        if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        if ((int)$s['stelle'] === 0) {
+            // Leeren statt verwerfen: DROP TABLE lehnt SQLite ab („table is locked“), solange auf der Verbindung noch eine Abfrage offen ist.
+            $db->exec('CREATE TABLE IF NOT EXISTS imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL, email TEXT NOT NULL DEFAULT \'\')');
+            $db->exec('DELETE FROM imp');
+            if (fread($f, 3) !== "\xEF\xBB\xBF") rewind($f);
+            fgetcsv($f, null, $trenn, '"', '');                       // Kopfzeile, schon beim Hochladen geprüft
+        } else fseek($f, (int)$s['stelle']);
+        $vorwahl = self::einstellungen()['ortsvorwahl'];
+        $neu = $db->prepare('INSERT OR IGNORE INTO imp (nummer, vorname, nachname, geburt, nummern, stand, unklar, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        $ers = $db->prepare('UPDATE imp SET vorname = ?, nachname = ?, geburt = ?, nummern = ?, stand = ?, unklar = ?, email = ? WHERE nummer = ?');
+        $ende = microtime(true) + $dauer;
+        $fertig = true;
+        $db->beginTransaction();
+        for ($i = 1; ($z = fgetcsv($f, null, $trenn, '"', '')) !== false; $i++) {
+            $p = self::csvZeile($z, $spalte, $tel);
+            if (is_string($p)) { if ($p !== 'leer') $s[$p]++; }
+            else {
+                $unklar = 0;
+                foreach ($p['nummern'] as $t) if (self::schluessel($t['original'], $vorwahl) === null) $unklar++;
+                // Prüfsumme ohne E-Mail wie bisher, damit Listen ohne Adresse nicht als geändert gelten
+                $pruef = [$p['vorname'], $p['nachname'], $p['geburt'], $p['nummern']];
+                if ($p['email'] !== '') $pruef[] = $p['email'];
+                $werte = [$p['vorname'], $p['nachname'], $p['geburt'], (string)json_encode($p['nummern']), hash('sha256', (string)json_encode($pruef)), $unklar, $p['email']];
+                $neu->execute([$p['nummer'], ...$werte]);
+                if ($neu->rowCount() === 0) { $s['doppelt']++; $ers->execute([...$werte, $p['nummer']]); }      // die letzte Zeile gilt
+                else $s['gesehen']++;
+            }
+            if ($i % 200 === 0 && microtime(true) > $ende) { $fertig = false; break; }
+        }
+        $s['stelle'] = (int)ftell($f);
+        fclose($f);
+        $db->commit();
+        if ((int)$s['gesehen'] > self::MAX_PATIENTEN) throw new \InvalidArgumentException('Zu viele Patienten in der Datei.');
+        if ($fertig) {
+            @unlink(self::importDatei());
+            if ((int)$s['gesehen'] === 0) throw new \InvalidArgumentException('Die Datei enthält keine Patienten mit Patientennummer.');
+            $s['phase'] = 'vergleich';
+        }
+        return $s;
+    }
+
+    /** Ganze Liste auf einmal ablegen und lesen (kleine Listen, Tests). Liefert die Zahl der Patienten. */
+    public static function importAblegen(string $bytes): int {
+        $gesamt = strlen($bytes);
+        for ($von = 0; $von < $gesamt || $von === 0; $von += self::TEIL_MAX) self::importTeil(substr($bytes, $von, self::TEIL_MAX), $von, $gesamt);
+        do { $r = self::importLesen(); } while ($r['phase'] !== 'bereit');
+        return $r['patienten'];
+    }
+
+    public static function importAbbrechen(): void {
+        @unlink(self::importDatei());
+        @unlink(self::importStandDatei());
+        try { self::db()?->exec('DELETE FROM imp'); } catch (\PDOException) { /* Tabelle gibt es noch nicht oder sie ist gerade gesperrt: das nächste Einlesen leert sie */ }
+    }
+
+    /** Liegt eine fertig gelesene Liste zur Entscheidung bereit? (Zu alte und liegengebliebene werden gelöscht.) */
+    public static function importOffen(?int $jetzt = null): bool {
+        $s = self::importStand();
+        if (!$s) return false;
+        if ((int)($s['zeit'] ?? 0) < ($jetzt ?? time()) - self::IMPORT_FRIST) { self::importAbbrechen(); return false; }
+        return $s['phase'] === 'bereit';
+    }
+
+    /** Nach einer Änderung am Telefonbuch stimmt der vorgerechnete Vergleich nicht mehr: beim nächsten Ansehen neu rechnen. */
+    private static function vorschauVerwerfen(): void {
+        $s = self::importStand();
+        if ($s && isset($s['vorschau'])) { unset($s['vorschau']); self::importStandSchreiben($s); }
+    }
+
+    private static function gleich(array $eintrag, array $csv): bool {
+        $n = static function (array $l): array { $x = array_map(fn($t) => preg_replace('/\D/', '', $t['original']), $l); sort($x); return $x; };
+        return [$eintrag['vorname'], $eintrag['nachname'], $eintrag['geburt'], $eintrag['email'] ?? ''] === [$csv['vorname'], $csv['nachname'], $csv['geburt'], $csv['email'] ?? ''] && $n($eintrag['nummern']) === $n($csv['nummern']);
+    }
+
+    /**
+     * Die gelesene Liste mit dem Telefonbuch vergleichen und – mit $anwenden – einlesen. Je Patient (Schlüssel: Patientennummer):
+     * neu → ergänzen; Fassung aus T2med seit dem letzten Einlesen gleich → nichts (eigene Änderungen bleiben); hier nicht von Hand
+     * geändert → aus T2med übernehmen; von Hand geändert und in T2med anders → „abweichend“, es gilt $wahl für alle:
+     * t2med = übernehmen, hand = verwerfen (eigene Fassung bleibt), beide = zusammenführen (Name, Geburtsdatum und E-Mail aus T2med –
+     * ohne Adresse dort bleibt die eigene –, Nummern beider Seiten). Patienten aus T2med, die in der Liste fehlen, bleiben, außer $fehlendeEntfernen. Feste Nummern werden nie berührt.
+     * Liefert Zahlen (neu, gleich, geaendert, abweichend, fehlen, verstorben, ohne_nummer, ohne_telefon, unklar) und Beispiele.
+     */
+    public static function abgleich(bool $anwenden = false, string $wahl = 't2med', bool $fehlendeEntfernen = false): array {
+        if (!self::importOffen()) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
+        if (!in_array($wahl, ['t2med', 'hand', 'beide'], true)) throw new \InvalidArgumentException('Bitte wählen, was mit den abweichenden Einträgen geschehen soll.');
+        $s = (array)self::importStand();
+        if (!$anwenden && is_array($s['vorschau'] ?? null)) return $s['vorschau'];
+        $o = self::abgleichRechnen($s, $anwenden, $wahl, $fehlendeEntfernen);
+        if ($anwenden) self::importAbbrechen();
+        else self::importStandSchreiben(['vorschau' => $o] + $s);
+        return $o;
+    }
+
+    /**
+     * Der Vergleich selbst, speicherschonend für große Listen: Unveränderte (Prüfsumme der T2med-Fassung gleich) zählt die Datenbank;
+     * nur neue und geänderte Patienten laufen stapelweise durch PHP.
+     */
+    private static function abgleichRechnen(array $s, bool $anwenden, string $wahl, bool $fehlendeEntfernen): array {
+        $db = self::schreiben();
+        $vorwahl = self::einstellungen()['ortsvorwahl'];
+        $db->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
+        $zahl = static fn(string $sql): int => (int)$db->query($sql)->fetchColumn();
+        // Zu einer Patientennummer gilt der älteste Eintrag (falls es aus früheren Fassungen doppelte gibt).
+        $zu = "p.rid = (SELECT MIN(x.rid) FROM patienten x WHERE x.art = 'patient' AND x.nummer = i.nummer)";
+        $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => 0, 'gleich' => $zahl("SELECT COUNT(*) FROM imp i JOIN patienten p ON $zu WHERE p.t2stand = i.stand"),
+            'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
+            'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => [],
+            'mit_email' => $zahl("SELECT COUNT(*) FROM imp WHERE email <> ''"), 'email_spalten' => self::emailSpalten((array)($s['kopf'] ?? [])), 'kontakt_bleibt' => 0];
+        $kontakt = self::regeln()['kontakt'];
+        // E-Mail nach der Regel: in Praxisherz eingetragene (Herkunft vermerkt) bleibt bei „eigen“; eine leere Adresse aus T2med löscht sie nie.
+        $mailWahl = static function (string $hier, array $h, string $t2) use ($kontakt): array {
+            $eigen = $hier !== '' && isset($h['email']);
+            if ($eigen && $hier !== $t2 && ($t2 === '' || $kontakt === 'eigen')) return [$hier, $h, $t2 !== ''];
+            if ($t2 !== $hier) unset($h['email']);
+            return [$t2, $h, false];
+        };
+        $fehlt = "FROM patienten p WHERE p.art = 'patient' AND p.quelle = 't2med' AND p.nummer <> '' AND NOT EXISTS (SELECT 1 FROM imp i WHERE i.nummer = p.nummer)";
+        // Vor dem Einlesen bestimmen: von Hand angelegte Patienten bleiben immer, auch wenn sie gleich zu T2med-Einträgen werden.
+        $o['fehlen'] = $zahl("SELECT COUNT(*) $fehlt");
+        $o['fehlende'] = $db->query("SELECT p.nummer, p.vorname, p.nachname $fehlt ORDER BY p.nachname COLLATE NOCASE, p.vorname COLLATE NOCASE LIMIT 50")->fetchAll();
+        if ($anwenden) {
+            $db->beginTransaction();
+            if ($fehlendeEntfernen) {
+                $db->exec("DELETE FROM telefone WHERE rid IN (SELECT p.rid $fehlt)");
+                $db->exec("DELETE FROM patienten WHERE rid IN (SELECT p.rid $fehlt)");
+            }
+        }
+        $neuP = $db->prepare("INSERT INTO patienten (id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email) VALUES (?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?)");
+        $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
+        $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
+        $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
+        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
+            FROM imp i LEFT JOIN patienten p ON $zu WHERE i.rowid > CAST(? AS INTEGER) AND (p.rid IS NULL OR p.t2stand <> i.stand) ORDER BY i.rowid LIMIT 1000");
+        for ($nach = 0; ; ) {
+            $stapel->execute([$nach]);
+            $zeilen = $stapel->fetchAll();
+            if (!$zeilen) break;
+            foreach ($zeilen as $z) {
+                $nach = (int)$z['zeile'];
+                $nr = (string)$z['nummer'];
+                $stand = (string)$z['stand'];
+                $c = ['vorname' => $z['vorname'], 'nachname' => $z['nachname'], 'geburt' => $z['geburt'], 'email' => (string)$z['email'], 'nummern' => (array)json_decode((string)$z['nummern'], true)];
+                if ($z['rid'] === null) {
+                    $o['neu']++;
+                    if ($anwenden) {
+                        $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand, $c['email']]);
+                        self::nummernSchreiben($db, (int)$db->lastInsertId(), $c['nummern'], $vorwahl, true);
+                    }
+                    continue;
+                }
+                $rid = (int)$z['rid'];
+                $telefone->execute([$rid]);
+                $a = ['vorname' => $z['p_vorname'], 'nachname' => $z['p_nachname'], 'geburt' => $z['p_geburt'], 'email' => (string)$z['p_email'], 'nummern' => $telefone->fetchAll()];
+                $eigen = (int)$z['hand'] === 1 || $z['quelle'] === 'hand';
+                $herkunft = self::herkunft(['herkunft' => $z['p_herkunft']]);
+                // Bleibt die eigene Adresse nach der Regel, zählt sie beim Vergleich nicht als Unterschied
+                [$mailRegel, , $bleibt] = $mailWahl($a['email'], $herkunft, $c['email']);
+                if ($bleibt) $o['kontakt_bleibt']++;
+                $c['email'] = $mailRegel;
+                if (self::gleich($a, $c)) {
+                    $o['gleich']++;
+                    if ($anwenden) $merken->execute([0, $stand, $rid]);
+                    continue;
+                }
+                if (!$eigen) {
+                    $o['geaendert']++;
+                    [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
+                    if ($anwenden) {
+                        $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
+                        self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
+                    }
+                    continue;
+                }
+                $o['abweichend']++;
+                if (count($o['beispiele']) < 50) $o['beispiele'][] = ['rid' => $rid, 'nummer' => $nr, 'hier' => ['vorname' => $a['vorname'], 'nachname' => $a['nachname'], 'geburt' => $a['geburt'], 'email' => $a['email'], 'telefone' => array_column($a['nummern'], 'original')],
+                    't2med' => ['vorname' => $c['vorname'], 'nachname' => $c['nachname'], 'geburt' => $c['geburt'], 'email' => $c['email'], 'telefone' => array_column($c['nummern'], 'original')]];
+                if (!$anwenden) continue;
+                if ($wahl === 'hand') { $merken->execute([1, $stand, $rid]); continue; }
+                $nummern = $c['nummern'];
+                if ($wahl === 'beide') {
+                    $da = array_map(fn($t) => preg_replace('/\D/', '', $t['original']), $nummern);
+                    foreach ($a['nummern'] as $t) if (!in_array(preg_replace('/\D/', '', $t['original']), $da, true)) $nummern[] = $t;
+                    $nummern = array_slice($nummern, 0, self::MAX_TELEFONE);
+                }
+                // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
+                [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
+                if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
+                $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
+                self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
+            }
+        }
+        if ($anwenden) {
+            $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
+            $db->commit();
+        }
+        return $o;
+    }
+
+    /** Namen der Spalten, aus denen die E-Mail-Adresse gelesen wird (für die Anzeige beim Prüfen). */
+    public static function emailSpalten(array $kopf): array {
+        $o = [];
+        foreach ($kopf as $name) if (!preg_match('/^Telefon\s*\(/u', (string)$name) && preg_match('/mail/iu', (string)$name)) $o[] = self::text($name, 40);
+        return $o;
+    }
+
+    /** Anzeigename „Nachname, Vorname“. */
+    public static function name(array $p): string {
+        return trim($p['nachname'] . ($p['vorname'] !== '' ? ', ' . $p['vorname'] : ''), ', ') ?: 'Patient';
+    }
+}

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,12 +26,15 @@ func main() {
 		return
 	}
 	// Für das Symbol in der Menüleiste (macOS, symbol-macos.js): Zustand als JSON, Knöpfe als eigene Aufrufe.
+	if len(os.Args) >= 2 && schutzBefehl(os.Args[1:], datenOrdner()) {
+		return
+	}
 	if len(os.Args) >= 2 {
 		switch os.Args[1] {
 		case "--ansicht":
 			fmt.Println(ansichtJSON(datenOrdner(), time.Now()))
-			// macOS: Das Symbol fragt alle 5 Sekunden; dabei auch nach Aufträgen von T2med auf dem GDT-Weg sehen (gdt.go).
-			if runtime.GOOS == "darwin" {
+			// macOS und Linux: Das Symbol fragt alle 5 Sekunden; dabei auch nach Aufträgen von T2med auf dem GDT-Weg sehen (gdt.go).
+			if runtime.GOOS != "windows" {
 				gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
 			}
 			return
@@ -38,6 +42,18 @@ func main() {
 			// Aufträge von T2med auf dem GDT-Weg jetzt abarbeiten (z. B. wenn T2med beim Gerät dieses Programm startet).
 			gdtPruefen(datenOrdner(), neuePlattform(datenOrdner()).GDTOrdner())
 			return
+		case "--anruf-wahl":
+			// Klick im Fenster „Anruf“ der Skripte (macOS, Linux): <Kennung> <Nr>; der Dienst öffnet die Akte (anruf.go).
+			if len(os.Args) == 4 && anrufKennungRe.MatchString(os.Args[2]) {
+				if nr, err := strconv.Atoi(os.Args[3]); err == nil && nr >= 0 && nr < AnrufMax {
+					if err := AnrufWahlSchreiben(datenOrdner(), os.Args[2], nr); err != nil {
+						fmt.Println("Nicht möglich: " + err.Error())
+						os.Exit(1)
+					}
+					return
+				}
+			}
+			os.Exit(2)
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
@@ -113,6 +129,18 @@ func main() {
 		os.Exit(2)
 	}
 	cfg, err := loadConfig(filepath.Join(dir, "client.json"))
+	if err == nil && istTelLink(arg) {
+		// Link tel:… (z. B. „Anrufen“ in T2med): Das Telefon dieses Arbeitsplatzes wählt sofort. Die Nummer kommt nie ins Protokoll.
+		var link string
+		if link, err = telWaehlen(cfg, arg, nil); err == nil && link != "" {
+			err = browserOeffnen(cfg, link)
+		}
+		if err != nil {
+			logError(dir, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
 		var link string
 		link, err = run(cfg, arg, nil)
@@ -226,10 +254,16 @@ func benutzerOrdner() string {
 // ansichtJSON: Inhalt des Symbols (wie das Statusfenster unter Windows) und ob sich der Agent inzwischen aktualisiert hat.
 func ansichtJSON(ordner string, jetzt time.Time) string {
 	s, ok := StatusLesen(ordner)
+	// Tel: Der Server hat ein Telefon-Modul (client.json) – das Mac-Symbol macht die Hilfs-App dann einmal je Benutzer zum Programm für tel-Links.
+	tel := false
+	if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
+		tel = cfg.Tel != ""
+	}
 	data, _ := json.Marshal(struct {
 		Ansicht
 		Neustart bool
-	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version)})
+		Tel      bool
+	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version), tel})
 	return string(data)
 }
 

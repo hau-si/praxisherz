@@ -50,6 +50,11 @@ function test_seite(): void {
     $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
     // Entwurf A: Reiter Drucker | Virtuelle Drucker | Zuordnung | Aufträge und Drehpfeil „Drucker suchen“.
     $haupt = $b->get('/verwaltung/drucker')->body;
+    // Durchsicht 19.12.2026: Hinzufügen nur über das „+“, Zuordnung in zwei Spalten
+    check(str_contains($haupt, 'href="/verwaltung/drucker?neu=1#neu"') && !str_contains($haupt, 'id="neu"') && !str_contains($haupt, 'name="adresse"'), 'Drucker: Hinzufügen steht ohne „+“ offen');
+    $neuSeite = $b->get('/verwaltung/drucker?neu=1')->body;
+    check(str_contains($neuSeite, 'id="neu"') && str_contains($neuSeite, 'name="adresse"') && str_contains($neuSeite, 'Netzwerk und USB durchsuchen'), 'Drucker: Karte „Drucker hinzufügen“ fehlt');
+    check(str_contains($b->get('/verwaltung/drucker?bereich=zuordnung')->body, '<div class="form-zwei">'), 'Drucker: Zuordnung nicht zweispaltig');
     check(str_contains($haupt, 'href="/verwaltung/drucker" aria-current="page"') && str_contains($haupt, 'href="/verwaltung/drucker?bereich=virtuell"') && str_contains($haupt, 'href="/verwaltung/drucker?bereich=zuordnung"')
         && str_contains($haupt, 'Aufträge<span class="zaehler">1</span>') && str_contains($haupt, 'value="suchen"><button class="secondary dreh"') && str_contains($haupt, 'class="mod-zeile"'), 'Seitenkopf der Druckerseite');
     $page = $b->get('/verwaltung/drucker?bereich=virtuell');
@@ -141,7 +146,7 @@ function test_auftraege_und_netz(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
     $page = $b->get('/verwaltung/drucker?bereich=auftraege')->body . $b->get('/verwaltung/drucker')->body;
-    check(str_contains($page, '<code>Bon-12</code>') && !str_contains($page, 'x; rm') && str_contains($page, 'Alle Aufträge von Bon abbrechen'), 'Aufträge');
+    check(str_contains($page, '<code>Bon-12</code>') && !str_contains($page, 'x; rm') && str_contains($page, 'Alle Aufträge von Bon abbrechen') && substr_count($page, 'data-loeschen=') >= 2, 'Aufträge');
     check(str_contains($page, 'Arbeitsgruppe: <strong>WORKGROUP') && !str_contains($page, 'Domäne'), 'Windows-Netz');
     $b->post('/verwaltung/drucker', ['aktion' => 'abbrechen', 'auftrag' => 'Bon-12']);
     check(req_p($env) === ['action' => 'abbrechen', 'auftrag' => 'Bon-12'], 'Abbrechen');
@@ -164,6 +169,18 @@ function test_dateifreigabe(): void {
     check(req_p($env) === ['action' => 'dateifreigabe', 'key' => 'fax/ablage', 'an' => false], 'Freigabe ausschalten');
     check($b->post('/verwaltung/drucker', ['aktion' => 'dateifreigabe', 'key' => 'fax/anderes', 'an' => '1'])->status === 422, 'unbekannte Freigabe');
     check(str_contains(implode("\n", $env->audit->recent()), 'drucker-dateifreigabe fax/ablage an'), 'Freigabe protokolliert');
+}
+
+function test_freigabe_pfad_mit_ip(): void {
+    // Eingeschaltete Freigabe: Pfad mit der IP-Adresse des Servers zum Kopieren (Scanner finden den Namen oft nicht; Wunsch des Nutzers 17.12.2026)
+    [$env, $p] = pr_env(['dateifreigaben' => [['key' => 'dokumente/scan', 'name' => 'Scaneingang', 'label' => 'Scaneingang', 'modul' => 'dokumente', 'an' => true]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, null, null, $p);
+    $_SERVER['SERVER_ADDR'] = '192.0.2.10';
+    $page = $b->get('/verwaltung/drucker')->body;
+    unset($_SERVER['SERVER_ADDR']);
+    check(str_contains($page, '<code>\\\\192.0.2.10\\Scaneingang</code>') && str_contains($page, 'data-copy="\\\\192.0.2.10\\Scaneingang"'), 'Pfad mit IP zum Kopieren');
+    check(str_contains($page, 'Benutzer <code>ph-dokumente</code>') && str_contains($page, 'NTLMv2'), 'Benutzer und Hinweis zum Scanner');
 }
 
 run_tests();

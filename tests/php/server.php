@@ -25,7 +25,7 @@ function test_server(): void {
         && json_decode((string)file_get_contents($f), true)['namen'] === ['praxisherz', '192.0.2.5'], 'Name ohne Endung: ' . @file_get_contents($f));
     unlink($f);
     $seite = $b->get('/verwaltung/praxis')->body;
-    check(str_contains($seite, 'name="praxis" value="Praxis Beispiel"') && str_contains($seite, 'Name der Praxis <span class="tag ok">✓ eingetragen</span>'), 'Praxisname steht unter Praxis');
+    check(str_contains($seite, 'name="praxis" value="Praxis Beispiel"') && str_contains($seite, 'Name und Anschrift <span class="tag opt">Anschrift fehlt</span>'), 'Praxisname steht unter Praxis');
     $r = $b->post('/verwaltung/praxis', ['aktion' => 'name', 'praxis' => ' Praxis Dr. Beispiel ']);
     check($r->status === 200 && json_decode((string)file_get_contents($f), true) === ['namen' => ['praxisherz.example.org', '192.0.2.5'], 'praxis' => 'Praxis Dr. Beispiel'], 'Praxisname: Anfrage mit unveränderten Servernamen');
     unlink($f);
@@ -33,6 +33,10 @@ function test_server(): void {
     $r = $b->post('/verwaltung/praxis', ['aktion' => 'anschrift', 'street' => 'Musterweg 1', 'city' => '12345 Musterstadt', 'contact' => 'Telefon 01234 56789']);
     check($r->status === 200 && str_contains($b->get('/verwaltung/praxis')->body, 'value="Musterweg 1"'), 'Anschrift speichern');
     check($b->post('/verwaltung/praxis', ['aktion' => 'anschrift', 'street' => '<b>', 'city' => '', 'contact' => ''])->status === 422, 'Anschrift mit < abgelehnt');
+    // Ein Formular für Name und Anschrift (Entwurf 5A): der Name geht nur bei Änderung an den Root-Dienst.
+    $r = $b->post('/verwaltung/praxis', ['aktion' => 'stamm', 'praxis' => 'Praxis Beispiel', 'street' => 'Musterweg 2', 'city' => '12345 Musterstadt', 'contact' => '']);
+    check($r->status === 200 && str_contains($r->body, 'Gespeichert.') && str_contains($r->body, 'value="Musterweg 2"') && str_contains($r->body, 'class="praxis-zwei"') && substr_count($r->body, '>Speichern</button>') === 1 && !is_file($f), 'Name und Anschrift in einem Formular, gleicher Name ohne Auftrag an den Root-Dienst');
+    check($b->post('/verwaltung/praxis', ['aktion' => 'stamm', 'praxis' => 'Praxis Beispiel', 'street' => '<b>', 'city' => '', 'contact' => ''])->status === 422, 'ein Formular: Anschrift mit < abgelehnt');
     foreach ([['kurzname' => ''], ['kurzname' => 'a b'], ['kurzname' => '-x'], ['endung' => '.example.net'], ['weitere' => 'a b!'],
               ['weitere' => implode("\n", array_map(fn($i) => "n$i.example.org", range(1, 11)))]] as $bad) {
         check($b->post('/verwaltung/server', $bad + $ok)->status === 422, 'ungültig angenommen: ' . json_encode($bad));

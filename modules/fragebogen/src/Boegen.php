@@ -36,6 +36,10 @@ final class Boegen {
     public const VON_PATIENT = 'Pat: ';
     public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
+    /** Bedeutung einer Antwort für den Versand von Dokumenten (Befunde, Atteste; Feld dokversand = Liste je Antwort), geht ins Patientenverzeichnis. */
+    public const DOKVERSAND = ['mail' => 'Dokumente per E-Mail', 'nein' => 'Dokumente nur in der Praxis'];
+    /** Bedeutung einer Antwort für die Einwilligung in den Versand per E-Mail (Feld einwilligung = Liste je Antwort), geht ins Patientenverzeichnis. */
+    public const EINWILLIGUNG = ['ja' => 'Willigt ein', 'nein' => 'Willigt nicht ein'];
 
     private static function text(mixed $w, int $max, bool $zeilen = false): string {
         $w = is_string($w) ? trim($w) : (is_int($w) || is_float($w) ? (string)$w : '');
@@ -115,6 +119,13 @@ final class Boegen {
                     $vs = [];
                     foreach (array_keys($opt) as $oi) $vs[] = isset(self::VERSAND[(string)($b['versand'][$oi] ?? '')]) ? (string)$b['versand'][$oi] : '';
                     if (array_filter($vs)) $n['versand'] = $vs;
+                }
+                // Dokumentenversand und Einwilligung in den Versand per E-Mail: je Antwort eine Bedeutung, geht ins Patientenverzeichnis der Basis.
+                foreach (['dokversand' => self::DOKVERSAND, 'einwilligung' => self::EINWILLIGUNG] as $feld => $erlaubt) {
+                    if ($typ !== 'auswahl' || !is_array($b[$feld] ?? null)) continue;
+                    $vs = [];
+                    foreach (array_keys($opt) as $oi) $vs[] = isset($erlaubt[(string)($b[$feld][$oi] ?? '')]) ? (string)$b[$feld][$oi] : '';
+                    if (array_filter($vs)) $n[$feld] = $vs;
                 }
                 // Vorbelegte Antwort (der Patient kann sie ändern); geht mit an den Briefkasten.
                 if ($typ === 'auswahl' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)) $n['vorwahl'] = (int)$b['vorwahl'];
@@ -227,7 +238,7 @@ final class Boegen {
     /** Symbol der mitgelieferten Muster, solange im Bogen keines gewählt ist (auch für vorhandene Installationen). */
     public const MUSTER_SYMBOL = ['aufnahme' => 'checkliste', 'aufnahmelang' => 'checkliste', 'datenschutz' => 'schutz', 'checkup' => 'puls', 'cat' => 'lunge',
         'privat' => 'euro', 'rgversand' => 'euro', 'lehrpraxis' => 'kalender', 'reise' => 'reise', 'kopfschmerz' => 'schmerz', 'act' => 'lunge', 'dmpasthma' => 'lunge', 'dmpcopd' => 'lunge',
-        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste'];
+        'dmpkhk' => 'herz', 'dmpdm2' => 'tropfen', 'dmposteo' => 'knochen', 'vertretung' => 'checkliste', 'einwilligung' => 'unterschrift'];
 
     /** Gewähltes Symbol und Farbe eines Bogens (Zeile aus alle()/eins()). */
     public static function aussehen(array $b): array {
@@ -506,7 +517,7 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['quelle']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['quelle']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = $b;
         }

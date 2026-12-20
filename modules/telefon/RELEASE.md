@@ -1,5 +1,342 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.161
+
+- Antworten und Stand werden auch für E-Mails gemeldet, die zuerst als Spam eingingen und dann „Kein Spam“ bekamen – sie liegen jetzt
+  ebenfalls im E-Mail-Archiv von Dokumente (Dokumente beta.55). Nur Tests.
+
+## 0.1.0-beta.160
+
+- **Firmware-Update der Snom-Telefone: Originalname in der Adresse.** Meldung des Nutzers (20.12.2026): Das Telefon startet nach
+  „Jetzt installieren“ sofort neu, ohne die Firmware zu laden. Ursache nach Snom-Anleitung: Das Telefon erkennt ein Update am
+  Dateinamen in der Adresse (`snomD785-10.1.241.12-SIP-r.bin`) und lädt eine Adresse, die es schon kennt, kein zweites Mal. Die
+  zentrale Verteilung nutzte die feste Adresse `…/firmware/D785.bin`. Jetzt: `…/firmware/<MODELL>/<Originalname>` (Name aus dem
+  Link oder der hochgeladenen Datei; `lib/prov-dienst` liefert dieselbe Datei, die alte Adresse geht weiter).
+- Die Firmware-Datei für `firmware_status` hat jetzt die Form aus der Snom-Anleitung (`<firmware-settings>` als oberstes Element).
+- Am echten Telefon noch nicht bestätigt.
+
+## 0.1.0-beta.159
+
+- **Installierte Firmware im Reiter „Firmware“** (Wunsch des Nutzers 20.12.2026): Tabelle je Telefon mit Modell, installierter Version, bereitgestellter
+  Version und der neuesten bei Snom gefundenen; grün „aktuell“ bzw. gelb „älter“ gegenüber der höheren der beiden. Die Spalte „Firmware“ in der
+  Geräte-Liste entfällt dafür wieder. Test `tests/seiten.php`.
+- **Firmware zentral vom Server** (Wunsch des Nutzers 20.12.2026): Die Telefone holen die Firmware wieder vom Praxisherz-Server (auch die über einen Link
+  geladene Datei liegt dort). „Direkt bei Snom im Internet“ ist eine Auswahl im Reiter Firmware (`provisionierung.firmware_direkt`, Aktion
+  `firmware-quelle`).
+- **Sicherung: jetzt auch die Anliegen** (Frage des Nutzers 20.12.2026: bisher nur `anlage.json` und `ami.json`): Gesichert wird der ganze Datenordner –
+  Anliegen mit Schlüssel und Tonaufnahmen, Antworttexte, Ansagetexte, Wartemusik, Statistik. Ausgenommen (`exclude`): Firmware, Sprachmodelle,
+  erzeugte Asterisk-Dateien und Protokolle, Einrichtungsdateien, Kopie des Telefonbuchs. Wählbar unter Sicherung → Umfang: die erzeugten
+  Sprachdateien der Ansagen (Vorgabe aus). Braucht Basis mit `exclude`/`optional` (siehe Basis-Notizen).
+
+## 0.1.0-beta.158
+
+- **E-Mail-Archiv in Dokumente** (Dokumente beta.54): Antworten auf E-Mail-Anliegen sowie Erledigen, Wieder-Öffnen und Löschen werden an
+  Dokumente gemeldet und stehen dort an der archivierten E-Mail. Legt Dokumente eine E-Mail in einen Ordner (z. B. Rechnungen, Werbung),
+  wandert das Anliegen hier in den Papierkorb – aber nur, solange es noch niemand angefasst hat (Stand „Neu“, kein Kommentar, keine
+  Antwort, keine Wiedervorlage, kein gewählter Patient). Nur Tests.
+
+## 0.1.0-beta.157
+
+- **Antwortvorschläge der KI gehen auf die E-Mail ein** (Meldung des Nutzers 20.12.2026): Für E-Mail-Anliegen gilt eine eigene Anweisung
+  (Antwort als E-Mail-Text in zwei bis fünf Sätzen statt einer SMS mit 160 Zeichen), der Betreff geht mit, und ein Vorschlag darf bis
+  900 Zeichen lang sein. Personenfelder (Name, Adresse, Geburtsdatum) gehen weiter nicht hinaus. Ist „Antworten vorschlagen“ nicht
+  eingeschaltet, steht am Antwortfeld, wo man es einschaltet (Einstellungen → KI).
+- **Antworttexte für E-Mails:** Unter Einstellungen → Antworttexte gibt es die Art „E-Mail“. An einem E-Mail-Anliegen stehen diese Texte
+  zuerst, danach die für „Sonstiges“ und „Alle Anliegen“.
+- Nur mit Tests und nachgestellter KI geprüft, nicht mit einem echten KI-Dienst.
+
+## 0.1.0-beta.156
+
+- **Firmware-Update wie bei 3CX** (Hinweis des Nutzers 20.12.2026: Telefon startet neu und richtet sich ein, aktualisiert aber die Firmware nicht):
+  Zusätzlich zum Firmware-Block in der Einstellungsdatei setzt Praxisherz `firmware_status` auf eine eigene Firmware-Datei je Modell
+  (`/<Schlüssel>/firmware/<MODELL>.xml`, vom Einrichtungsdienst aus `prov/<Schlüssel>/fw-<MODELL>.xml`), die nur die Firmware-Adresse enthält.
+  Tests in `test_anlage.py`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.155
+
+- **Filterblasen der Anliegen** (Wunsch des Nutzers 20.12.2026): eine Reihe mit **Rezepte, Überweisungen, Sonstiges, E-Mail** (je mit Zahl)
+  statt der beiden bisherigen Reihen (Art zum Umschalten, Herkunft zum Abwählen). Jede Blase lässt sich an- und abwählen; abgewählte
+  sind blass, nicht mehr durchgestrichen. „Rezept/Überweisung“ aus dem Sprachmenü zählt zu beiden Blasen, Termin und Rückruf zu
+  „Sonstiges“, E-Mails nur zu „E-Mail“. Die Wahl bleibt im Browser gemerkt. Nur Tests, nicht im Browser angesehen.
+
+## 0.1.0-beta.154
+
+- **Installierte Firmware in der Übersicht** (Wunsch des Nutzers 20.12.2026): Die Geräte-Liste hat eine Spalte „Firmware“. Modell und Firmware kommen
+  jetzt auch aus der laufenden Anmeldung des Telefons (`pjsip show contact` → `user_agent`, `anlage.kontakt_details`, eine Minute zwischengespeichert),
+  nicht nur aus dem letzten Abruf der Einstellungen; gilt auch für das „automatische“ Modell.
+- **Telefone hinter einem VPN-Router**: Unter „Zustand“ steht die eigene Adresse des Telefons (aus dem Via der Anmeldung), wenn sie von der gesehenen
+  abweicht. Neues Feld „Adresse fürs Webmenü“ beim Telefon (`nebenstellen[].webmenue`, z. B. Weiterleitung am Router `192.0.2.7:8080`); „Zugang und
+  Webmenü“ bietet Knöpfe für die eingetragene bzw. gesehene Adresse und für die eigene Adresse (von einem PC im Netz des Telefons).
+- **Ein Feld für Suchen und Wählen** (Hinweis des Nutzers 20.12.2026: auf „Anrufe“ standen Suchfeld und „Nummer wählen“ nebeneinander): Das Suchfeld
+  oben wählt jetzt auch – bei einer eingetippten Nummer steht als erste Zeile „<Nummer> wählen“, Enter wählt. Das eigene Wählfeld auf „Anrufe“ gibt es
+  nur noch ohne Suchfeld (kein Recht auf das Telefonbuch).
+  Tests `test_anlage…test_kontakt_details`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.153
+
+- **Zustellfehler am Anliegen** (Wunsch des Nutzers 20.12.2026; braucht Dokumente ab beta.50 und Basis ab beta.415): Jede Antwort per E-Mail
+  trägt eine Marke. Kommt sie als unzustellbar zurück, steht das rot am Anliegen („Unzustellbar“, mit Grund in Alltagssprache: Adresse gibt
+  es nicht, Postfach voll, abgelehnt), in der Liste und als Hinweis „E-Mail kam nicht an“; ein schon erledigtes Anliegen kommt zurück unter
+  „Neu“. „Gesehen“ nimmt den Hinweis weg. Gemerkt wird nur Marke → Anliegen (`<daten>/mail-marken.json`, 90 Tage), keine Adresse.
+- **Antwort im selben Gesprächsfaden:** Die Antwort bezieht sich auf die Nachricht des Patienten (`In-Reply-To`), sein Mailprogramm zeigt sie
+  im selben Verlauf. Antwortet der Patient darauf, verweist das neue Anliegen auf das frühere („früheres Anliegen öffnen“).
+- **Wählen am PC:** Einstellungen → „Wählen am PC“ (nur Admins): bis zu 15 Favoriten (Name, Rufnummer – nur Einrichtungen, keine Patienten)
+  für das Menü am Symbol des Agenten und der Schalter für Strg + Alt + W (Agent ab 2.18.0, Basis beta.415). Der Agent holt die Liste mit dem
+  Starter-Schlüssel (`action: favoriten`).
+- Nur Tests; nicht mit echtem Mailserver, nicht unter Windows, nicht auf der VM.
+
+## 0.1.0-beta.152
+
+- **Rückmeldungen an den Spamfilter** (Stufe 2, Auftrag des Nutzers 20.12.2026; braucht Dokumente ab beta.49): Entscheidungen zu
+  E-Mail-Anliegen gehen als Rückmeldung an den lernenden Spamfilter in Dokumente (`Vorgaenge::spamMelden`, nur Kennung und ja/nein, nie
+  Inhalte): „Als Spam einordnen“ und Spam in den Papierkorb = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht.
+- Befallene Anhänge (Virenprüfung in Dokumente) stehen am Anliegen mit Namen und „Virus gefunden – der Anhang wurde gelöscht“.
+- Nur Tests, nicht mit echten Nachrichten oder auf der VM.
+
+## 0.1.0-beta.151
+
+- **Telefon-Link vom PC wählt sofort** (Wunsch des Nutzers 20.12.2026): Klickt man an einem PC mit Praxisherz-Agent auf eine Telefonnummer
+  (Link `tel:`, z. B. „Anrufen“ in T2med), wählt das Telefon, das diesem PC zugeordnet ist (Anrufe → „Telefon am Arbeitsplatz“). Hat der PC
+  kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Braucht Basis 0.22.0-beta.412 und Agent 2.17.0.
+- **Das Telefon wählt direkt:** Beim Wählen vom PC (auch „Zurückrufen“ und das Wählfeld) ruft die Anlage das eigene Telefon mit dem Vermerk
+  „selbst annehmen“ an; es geht über Lautsprecher oder Headset an und wählt, ohne vorher zu klingeln. Je Telefon abschaltbar
+  (Einstellungen → Telefone → Gerät: „Wählt direkt, wenn am PC gewählt wird“). Snom-Telefone bekommen die Einstellung dafür mit der
+  automatischen Einrichtung (`intercom_enabled`, `answer_after_policy`).
+- **Geprüft:** mit Asterisk 20, dass beide Vermerke (Alert-Info `info=alert-autoanswer`, Call-Info `answer-after=0`) im Anruf an das Telefon
+  stehen. **Nicht geprüft:** echtes Snom-Telefon (nimmt es sofort an? stimmen die Namen der Einstellungen?), Windows, T2med, VM.
+
+## 0.1.0-beta.150
+
+- **Antwort auf E-Mails von der Adresse, an die geschrieben wurde** (Wunsch des Nutzers 20.12.2026; braucht Basis ab beta.411 und Dokumente ab
+  beta.48): Ist die Adresse, an die der Patient geschrieben hat, in der Basis als Absender eingerichtet, geht die Antwort von dort hinaus; sonst
+  von der Adresse, die in der Basis für das Telefon eingestellt ist. Gibt es mehrere Absenderadressen, steht an der Antwort eine Auswahl „von“
+  (vorgewählt nach dieser Regel). `Vorgaenge::mailAbsender`. Nur Tests, nicht mit echtem Mailversand.
+
+## 0.1.0-beta.149
+
+- **Rückrufnummer ohne eigene Kachel** (Wunsch des Nutzers 20.12.2026): Im Anliegen steht die Rückrufnummer nicht mehr als eigenes Feld. Sie steht
+  am Knopf „Zurückrufen“; weicht sie von der Nummer des Anrufers ab, zusätzlich klein im Kopf („Rückruf an …“). Hat der Anrufer die Nummer
+  aufgesprochen, bleibt die Aufnahme zum Nachhören.
+- **Nummer beim Patienten speichern:** Ist ein Patient gewählt oder eindeutig zugeordnet und steht die Nummer noch nicht bei ihm, bietet die
+  Patientenkarte „… beim Patienten speichern“ an (Recht Patienten). Die Nummer geht als Meldung ans Patientenverzeichnis der Basis (ab
+  0.22.0-beta.410) und kommt dort als weitere Telefonnummer dazu. Steht sie schon dort, erscheint nichts. Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.148
+
+- **E-Mails von Patienten als Anliegen** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A; braucht Dokumente ab beta.47 und ein
+  E-Mail-Postfach mit dem Haken „als Anliegen“): E-Mails stehen bei den Anliegen neben Anrufen und Online-Anfragen – Betreff und Text (nur Text,
+  Verweise nicht anklickbar), Absender, Anhänge. Ist die Absenderadresse nicht bestätigt, steht ein Hinweis darüber.
+- **Blasen nach Herkunft:** „Anrufe“, „E-Mails“, „Online-Anfragen“ mit Anzahl über der Liste; ein Klick blendet die Herkunft aus oder ein
+  (gemerkt im Browser, mindestens eine bleibt an).
+- **Spam:** Verdächtige E-Mails liegen im eigenen Reiter „Spam“ (nur sichtbar mit Inhalt), zählen nicht unter „Neu“, lösen keinen Ton aus und
+  bekommen kein Antwortfeld. „Kein Spam“ holt eine Nachricht nach „Neu“, „Als Spam einordnen“ legt sie dorthin.
+- **Patient:** Die E-Mail-Adresse aus dem Patientenverzeichnis zählt als Merkmal für die Zuordnung (Vorschlag; eine Absenderadresse lässt sich
+  fälschen – sicher zugeordnet ist erst mit einem zweiten Merkmal oder von Hand).
+- **Antwort per E-Mail statt SMS:** Bei E-Mail-Anliegen steht rechts „Antwort per E-Mail“ mit großem Textfeld (bis 6000 Zeichen), den
+  Antworttexten und den Vorschlägen der KI; die Antwort geht an die Absenderadresse („Re: Betreff“) über die E-Mail-Verbindung der Basis und
+  steht danach im Verlauf. Darunter hängt die **Signatur**, einstellbar unter Einstellungen → Antworttexte → „Signatur für E-Mails“.
+- **Anhänge in den Posteingang:** Knopf am Anliegen; Dokumente legt PDF und Bilder innerhalb einer Minute ab, mit dem hier zugeordneten Patienten.
+- KI-Zusammenfassung und Antwortvorschläge gelten auch für E-Mails (wie bisher nur der Text des Anliegens, nie Name oder Adresse).
+- **Nicht geprüft:** mit echtem Postfach und echtem Mailversand, mit einem KI-Dienst, auf der VM. Tests `tests/telefon.php`.
+
+## 0.1.0-beta.147
+
+- **Einstellungen → Telefone neu gegliedert** (Wahl des Nutzers 20.12.2026: Variante 1 mit Telefon-Seite nach Entwurf B): Eine Karte „Telefone“ mit vier
+  Reitern statt der drei Karten Telefone / Einrichtung / Tasten (`?b=telefone&t=alle|firmware|einrichtung`; die alten Adressen `b=tasten` und
+  `b=einrichtung` führen dorthin). **Geräte:** schlanke Liste (Modell, Firmware, angemeldet, Warteschlange, Tasten), ein Klick öffnet die Seite des
+  Telefons (`&tel=201`) mit Gerät (Name, Modell, MAC, Port, Warteschlange in einem Formular, Aktion `nebenstelle-geraet`), Zustand, Aktionen und Tasten.
+  **Für alle Telefone:** Tasten für alle, Klingeltöne, Zeitserver (Aktion `telefone-alle`). **Firmware** und **Einrichtung** (an/aus, Adresse) getrennt.
+  Ohne Admin bleibt die Liste mit Name und Warteschlange.
+- **Modell wird erkannt** (das Feld stand unter „Tasten“ und war Pflicht für die Firmware – vermutlich der Grund für das ausgebliebene Update): Modell ist
+  eine Auswahl, Vorgabe „automatisch“ = das Modell, das das Telefon beim Abruf nennt (`anlage.modell_erkannt`, `Anlage::modellVon`); gilt für die
+  Firmware-Adresse, die Zählung und „Jetzt installieren“.
+- **Behoben:** Nach dem Laden einer Firmware über einen Link bekamen die Telefone die Firmware-Adresse erst beim nächsten Speichern irgendeiner
+  Einstellung. Jetzt schreibt der Auftrag die Einstellungsdateien neu (`lib/haken.php anwenden`), und „Neu einrichten“/„Jetzt installieren“ tun es
+  vor dem Anstoßen ebenfalls.
+- **Behoben:** Der Einrichtungsdienst konnte seinen Merkordner (Modell, Firmware, letzter Abruf) nicht beschreiben, wenn es ihn bei seinem Start noch
+  nicht gab; jetzt `StateDirectory=praxisherz/telefon/prov-stand`.
+  Tests `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.146
+
+- **SMS mit dem Namen des zugeordneten Patienten** (Hinweis des Nutzers 20.12.2026): Ohne Whisper stand in der SMS „Guten Tag (Aufnahme anhören) (Aufnahme anhören)“,
+  obwohl der Patient zugeordnet war. Die Antworttexte nehmen Vor- und Nachname jetzt vom gewählten oder sicher erkannten Patienten aus dem Telefonbuch
+  (`Antworttexte::einsetzen(..., $patient)`); „(Aufnahme anhören)“ gilt nie als Name. Test `tests/antworten.php`.
+- **Firmware-Update der Telefone** (Hinweis des Nutzers 20.12.2026: Update kam auch nach Neustart nicht an): Über einen Link von snom.com geladene
+  Firmware holt das Telefon jetzt direkt dort per **https** (neuere Snom-Firmware lehnt Updates über http teils ab); hochgeladene weiter vom
+  Einrichtungsdienst. In der Firmware-Tabelle je Modell der Knopf **„Jetzt installieren“** (Rückfrage): alle Telefone dieses Modells holen ihre
+  Einstellungen und starten neu (`Anlage::telefoneNeu('modell:D735')`). Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.145
+
+- **Bis zu drei vorbereitete Antworten der KI bei „Sonstiges“** (Wunsch des Nutzers 19.12.2026, Entwurf C): Unter Einstellungen → KI gibt es die dritte Aufgabe
+  „Antworten vorschlagen“ mit eigener Wahl des Anbieters. Ist einer gewählt, bereitet der Dienst `praxisherz-telefon-ki` zu jedem neuen Anliegen „Sonstiges“
+  bis zu drei kurze Antworten vor; sie stehen als Vorschläge über dem SMS-Feld, Antippen übernimmt den Text. Geschickt wird nichts von selbst. Fehlen sie,
+  holt der Knopf „Antworten vorschlagen (KI)“ sie auf Wunsch. An die KI geht nur der Text des Anliegens (`Ki::FELDER`), nie Name, Geburtsdatum oder Nummern;
+  externe Anbieter nur mit der Zustimmung in den Einstellungen (`Ki::vorschlagen|antworten|fuerAntwort`, Kommentar-Art `kisms`, Aktion `vorgang-ki-antwort`).
+- Jede vorbereitete Antwort ist eine KI-Anfrage und zählt auf die Monatsgrenze der Basis. Nicht mit einem echten KI-Dienst oder Anruf, nicht auf der VM.
+
+## 0.1.0-beta.144
+
+- `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.
+
+## 0.1.0-beta.143
+
+- **Firmware über einen Link und Hinweis auf neue Firmware** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung der Telefone → Firmware ein Feld
+  „Link zur Firmware (snom.com)“: Praxisherz lädt die Datei selbst (Dienst praxisherz-telefon-ansagen, Auftrag `firmware-laden`; nur https auf
+  `*.snom.com`, Modell und Version aus dem Dateinamen, höchstens 300 MB) und stellt sie wie eine hochgeladene bereit (`firmware/<MODELL>.json` mit Version).
+  Einmal am Tag (Pflege 03:17) und per Knopf „Jetzt nach neuer Firmware suchen“ (Auftrag `firmware-pruefen`) liest Praxisherz die Firmware-Seite von
+  Snom, nimmt die neuesten Versionsnummern 10.1.x und prüft je Modell (bereitgestellt oder an einem Telefon gesehen), ob die Datei unter
+  `https://downloads.snom.com/fw/<v>/bin/snom<M>-<v>-SIP-r.bin` liegt. Ist sie neuer als die bereitgestellte bzw. die der Telefone, steht ein Hinweis
+  mit Knopf „Herunterladen“ (mit Rückfrage) da. Installiert wird nie von selbst. Ändert Snom die Seite, steht das als Hinweis da; der Link geht weiter.
+  Tests `test_ansagen.FirmwareLink`, `tests/seiten.php`. Nicht gegen die echten Snom-Server geprüft.
+
+## 0.1.0-beta.142
+
+- **„Erledigt“ und „Senden und erledigt“ schreiben auf Wunsch auch in die Akte** (Wunsch des Nutzers 19.12.2026): Steht der Patient fest (in T2med
+  aufgerufen und passend, oder eindeutig ohne Aufruf aus der Akte), tragen beide Knöpfe einen Haken „Auch in die Akte“ (vorbelegt). Der Eintrag ist der
+  Vorschlag aus „In die Akte“ (KI-Zusammenfassung bzw. Transkription, „Erledigt von …“), bei der SMS dazu „SMS an <Nummer>: <Text>“. Ohne festen
+  Patienten bleibt es wie bisher; ein Fehler beim Eintrag steht in der Meldung, das Erledigen gilt trotzdem.
+- **Neue Stimme = alle Ansagen neu, auch Urlaub, Vertretung, Feiertage** (Hinweis des Nutzers 19.12.2026: nach dem Wechsel der Google-Stimme sprachen
+  diese noch mit der alten): Die Prüfsummen der Ansagen enthalten jetzt Sprachausgabe, Stimme und Tempo (`kzf_einfach.stimme_kennung`, Google aus
+  `google-tts.conf`), ebenso die Sonderansagen aus den Öffnungszeiten (`metadata.json` „stimme“, Stand des Abgleichs) und das Gespräch mit der KI.
+  „Alle neu erzeugen“ spricht mit `PRAXISHERZ_ALLE_NEU=1` auch diese neu (über `lib/zeiten-abgleich`); Rückfrage nennt das. Beim Speichern einer
+  anderen Stimme, eines anderen Tempos oder einer anderen Sprachausgabe fragt die Seite vorher nach (app.js setzt `data-frage`).
+- **Symbol nach erkannter Art** (Wunsch des Nutzers 19.12.2026): Das Symbol eines Anliegens (Liste und Kopf) folgt der erkannten Art: Art laut
+  Telefonmenü, Teilanliegen, Felder (Medikamente → Rezept, Fachrichtung → Überweisung) und Anfang der KI-Zusammenfassung („Rezept …“, „Überweisung …“,
+  „Termin …“). Mehrere erkannte Arten zeigt ein Mischsymbol mit bis zu drei kleinen Zeichen. `Ansicht::erkannteArten`.
+- **Kleine Symbole an den Haken** (Wunsch des Nutzers): Erledigt (Haken), Akte (Dokument), KI-Zusammenfassung (Stern), Transkription (Notiz).
+  Tests `tests/antworten.php` (Anzeige); der Eintrag selbst nutzt `Akte::schreiben`/`schreibenOhneAkte` wie bisher.
+- **Dringend von der KI erkannt → Anliegen dringend markiert** (Wunsch des Nutzers 19.12.2026): An die Anweisung der Zusammenfassung (auch an eine eigene)
+  hängt `Ki::DRINGEND_ANWEISUNG`: Eilige Anliegen beginnen mit „DRINGEND:“. Beginnt die Antwort so (`Ki::dringend`, auch fett oder mit Warnzeichen davor), setzt
+  Praxisherz das Anliegen auf dringend (nur an, nie aus); es steht damit oben. Gilt für Knopf und Automatik. Test `tests/ki.php`.
+
+## 0.1.0-beta.141
+
+- **Anklopfen an den Snom-Telefonen von selbst an** (Wunsch des Nutzers 19.12.2026): Die Einstellungsdatei der Telefone setzt `call_waiting` auf `on`
+  (Ton und Anzeige), damit ein Anruf über die Taste 9 (Rufgruppe „ROT“) auch während eines Gesprächs ankommt. Die Telefone übernehmen das beim nächsten
+  Abruf ihrer Einstellungen (Neustart des Telefons). Am Telefon bleibt es änderbar. Name und Werte der Einstellung aus der Snom-Dokumentation,
+  **nicht an einem echten Telefon geprüft**.
+
+## 0.1.0-beta.140
+
+- **Kürzere Ansagen im einfachen Ablauf** (Wunsch des Nutzers 19.12.2026): Menü „Rezept oder Überweisung: die 1. Termin: die 2. Persönlich sprechen: die 3.
+  Fachpersonal und Rettungsdienst: die 9.“, Hinweis auf die Aufnahme, Fragen und Abschluss in je einem kurzen Satz (`kzf_einfach.TEXTE` = `Einfach::TEXTE`).
+  Begrüßung und Notfallsatz von Kienzlefon werden mit dem einfachen Ablauf gekürzt („Praxis …, guten Tag.“, „Im Notfall wählen Sie eins eins zwei.“) – nur, wenn dort
+  noch die unveränderte Vorgabe steht (`anlage.ANSAGEN_KURZ`, `ansagen_kuerzen` in `kienzlefon_toml`); eigene Texte bleiben. Nach dem Update erzeugt das Modul die
+  geänderten Ansagen von selbst neu. Ablauf, Tasten und die Ansage „geschlossen“ unverändert. Nicht mit echtem Anruf, echter Sprachausgabe oder auf der VM geprüft.
+- **Taste 9 klingelt auch an besetzten Telefonen** (Wunsch des Nutzers 19.12.2026): Die Vorrang-Warteschlange (Rufgruppe „ROT“, Telefone wählbar auf der Seite
+  Rufgruppen) klopft jetzt an, wenn ein Telefon gerade im Gespräch ist (`anlage.rot_anklopfen`: `ringinuse=yes` nur in `[kienzlefon-sonder]` der Datei
+  `queues-kienzlefon.conf`; „Normal“ klopft weiter nicht an). Am Telefon selbst muss „Anklopfen“ eingeschaltet sein. Mit echtem Asterisk geprüft
+  (Mitglieder ohne „ringinuse disabled“), **nicht mit echten Telefonen im Gespräch** und nicht auf der VM.
+
+## 0.1.0-beta.139
+
+- **Klingelton je Rufgruppe** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Einrichtung der Telefone je ein Klingelton für Anrufe aus der
+  Warteschlange (Normal) und aus ROT (Sonderqueue, rotes Telefon): wie am Telefon, Klingelton 1–10 oder lautlos. Die Anlage setzt vor jedem `Queue()`
+  `__PH_RUF=normal|rot` (Sonderqueue von Kienzlefon = rot) und vor dem Dial zum roten Telefon `rot`; der Rufversuch zum Telefon (Mitgliedskontext von
+  Kienzlefon, rotes Telefon; ohne Sprachmenü Queue-Option `b()`) läuft über `ph-klingelton`, das `Alert-Info: <http://127.0.0.1>;info=praxis-<gruppe>`
+  setzt. Die Einstellungsdatei der Snom-Telefone ordnet `praxis-normal` über `alert_group_ring_text/sound` und `praxis-rot` über
+  `alert_external_ring_text/sound` zu. Ohne Einstellung bleibt alles wie bisher. `anlage.klingelton_anwenden`, `Anlage::KLINGELTOENE`.
+- **Webmenü des Telefons öffnen**: In „Zugang“ (nach frischer Bestätigung) ein Knopf, der das Webmenü des Telefons mit Benutzer `admin` und dessen
+  Passwort öffnet (Adresse aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen); geht nur, wenn der PC das Telefon erreicht.
+  Tests `test_anlage…test_klingelton_je_rufgruppe`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.138
+
+- **Lampen-Tasten (BLF) in der Schreibweise von MikoPBX/3CX** (Hinweis des Nutzers 19.12.2026: dort leuchtete die Lampe einer freien Nebenstelle grün,
+  Eintrag `<sip:12@…;user=phone>|*20*`): Die Einstellungsdatei schreibt jetzt `blf <sip:202@HOST;user=phone>|*8` (bei Port 5062 mit `:5062`);
+  Codes (Warteschlange, Ruhe, Umleitung) und Parkplätze ohne Vorwahl. Druck auf die Taste, während die Nebenstelle klingelt, holt den Anruf heran:
+  neuer Wählplan `_*8XXX`/`_*8XXXX` → `PickupChan(PJSIP/<Nummer>)`. Ob die Lampe damit grün leuchtet, ist mit einem echten Telefon noch nicht geprüft.
+
+## 0.1.0-beta.137
+
+- **Admin-Zugang je Telefon** (Wahl des Nutzers 19.12.2026, Punkt 1): Jedes Telefon bekommt ein eigenes Webmenü-Passwort (Benutzer `admin`, 20 Zeichen) und
+  eine Admin-PIN (8 Ziffern), verschlüsselt in `anlage.json` (`nebenstellen[].admin`, Zweck `telefon-admin`; ältere Telefone bekommen ihn beim nächsten
+  Anwenden). Die Einstellungsdatei setzt `http_user`, `http_pass` und `admin_mode_password`; „Zugang“ zeigt beides nur nach frischer Bestätigung.
+- **Zeitserver** (Punkt 2): Einstellung „Zeitserver der Telefone“ unter Einrichtung (Vorgabe `de.pool.ntp.org`), in der Einstellungsdatei `ntp_server`.
+- **Telefonliste mit Einzelheiten** (Punkt 3, nur Admins): unter „Angemeldet“ die Adresse der Anmeldung (IP:Port aus `pjsip show contacts`, Status `adressen`),
+  Modell und Firmware aus der Kennung des Telefons und der letzte Abruf der Einstellungen (`lib/prov-dienst` schreibt `<Daten>/prov-stand/<mac>.json`,
+  Dienst mit `ReadWritePaths=-…/prov-stand`).
+  Tests in `test_anlage.py` und `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.136
+
+- **Telefone aus Praxisherz neu einrichten** (Wunsch des Nutzers 19.12.2026): Unter Einstellungen → Telefone hat jedes Telefon den Knopf **„Neu einrichten“**,
+  darunter **„Alle Telefone neu einrichten“** (nur Admins, mit Rückfrage). Die Anlage schickt dem Telefon ein SIP-NOTIFY `check-sync;reboot=true`
+  (`pjsip_notify.conf` `[snom-neu]`, Modul `res_pjsip_notify`): Das Snom holt die Einstellungsdatei neu und startet neu. Telefone im Gespräch und nicht
+  angemeldete Telefone werden ausgelassen und in der Meldung genannt. `anlage.py telefone-neu` (`{'nummern': [...]}`), `Anlage::telefoneNeu`.
+  Tests `test_anlage…test_telefone_neu_einrichten`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.135
+
+- **Zweiter Port 5062 für Telefone im VPN** (Fall des Nutzers 19.12.2026: Snom im Homeoffice über WireGuard hinter einem UniFi-Router; Einrichtung per HTTP
+  klappte, die Anmeldung auf UDP 5060 kam nie an der Anlage an, weil der Router SIP auf 5060 abfängt – SIP-ALG). Unter Einstellungen → Telefone steht neben
+  der MAC-Adresse die Wahl „Port 5060“ / „Port 5062 (VPN)“. Mit 5062 bekommt das Telefon einen eigenen Transport `transport-kfx-phone-vpn` (bind 5062,
+  gleiche `local_net`), die Einstellungsdatei trägt `{{HOST}}:5062` als Server und für die Lampen-Tasten ein, „Zugang“ zeigt den Port, die Firewall gibt
+  5062/udp für die Praxisnetze frei. Der zusätzliche Transport startet Asterisk einmal neu (wie jede Transportänderung, erst ohne laufendes Gespräch).
+  Außerdem leert die Einstellungsdatei den **Outbound-Proxy** des Telefons (`user_outbound`): Ein von früher eingetragener Proxy (im Fall des Nutzers die alte
+  Anlage) blieb sonst stehen, das Telefon schickte die Anmeldung dorthin und fragte nach dem Passwort.
+  Tests `test_anlage.EinrichtungTelefone.test_zweiter_port_fuer_vpn`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
+## 0.1.0-beta.134
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Betrifft die Telefone auf der Seite Rufgruppen. Nur Tests.
+
+## 0.1.0-beta.133
+
+- **Anliegen neu aufgebaut (Wahl des Nutzers 19.12.2026: Entwurf B „links lesen, rechts antworten“):** Der Patient steht nur noch in der Patientenkarte oben; der Kopf des Anliegens zeigt Symbol und Art (Rezept, Überweisung, Termin, Rückruf, Anliegen), den Namen des Anrufers nur, solange oben kein Patient zugeordnet ist. Links stehen Zusammenfassung, Angaben, Aufnahmen und der Verlauf mit Kommentarfeld (immer offen), rechts die Wege zum Patienten: SMS (vorbelegt aus den Antworttexten, „Senden und erledigt“), „Zurückrufen“, „In die Akte“, „Erledigt“ und „Wieder vorlegen“, Rücksprache mit Arzt. Die Reiter unter dem Anliegen und die dritte Patientenkarte am Akteneintrag entfallen (dort steht nur noch eine Zeile, wohin der Eintrag geht). Das Geburtsdatum steht nicht doppelt.
+- **SMS nur mit Handynummer:** Hat das Anliegen keine Handynummer (Rückrufnummer oder Nummer des Anrufers), erscheint keine SMS-Karte; von Hand geht es weiter über die Seite „SMS“.
+- **Handynummer ins Patientenverzeichnis:** Fehlt die Handynummer aus dem Anliegen im Verzeichnis oder ist sie dort anders, meldet das Telefon sie der Basis (`Verzeichnis::handyUebernehmen`; nur bei von Hand gewähltem oder sicher zugeordnetem Patienten mit Patientennummer, je Anliegen einmal, Merkliste `kontakt-gemeldet.json` ohne Nummern). Eine E-Mail-Adresse kennt ein Telefon-Anliegen nicht, deshalb wird keine übernommen.
+- **Symbol je Art** in der Liste links und im Kopf des Anliegens (`Ansicht::ART_SYMBOL`); die Liste zeigt außerdem, wer schon etwas dazugeschrieben hat.
+- **Startseite breiter:** Die rechte Spalte (Warteschlange, Telefone) steht nur noch auf der Seite „Anrufe“ (Knopf wieder im Kopf; „Statistik“ erreichen Sie von dort). Über der Startseite bleibt eine schmale Leiste mit Zustand der Anlage, Warteschlange an/ab, „Mein Telefon“ und dem Wählfeld. Das Suchfeld „Name oder Nummer suchen“ im Seitenkopf der Startseite ist weg (das Suchfeld der Liste bleibt).
+- Vorschau: SMS-Ausgang nachgestellt, damit die SMS-Karte im Bild erscheint. Nur Tests und Vorschau; nicht mit echtem Anruf, SMS-Versand, T2med oder auf der VM.
+
+## 0.1.0-beta.132
+
+- **Anliegen (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026):** Die Patientenkarte steht ohne grünen Kasten und ohne Überschrift über dem Anliegen, wie in Kasse und Sono (`section.tf-patient.mit-karte`). Knopfzeile nach Entwurf B: „Zurückrufen“, „Erledigt“ und „Wieder vorlegen“ in einer Zeile unter dem Kopf (`.tf-knoepfe-haupt`), Übernehmen, Dringend und Löschen rund oben rechts neben dem Namen (`.tf-knoepfe-rund`).
+- Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.1.0-beta.131
+
+- **Wiedervorlage** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf B): Am Anliegen legt „Morgen wieder vorlegen“ es mit einem Klick auf den nächsten
+  Praxistag; geschlossene Tage, Feiertage und Wochenenden ohne Sprechzeiten (aus den Öffnungszeiten der Basis) werden übersprungen – ist morgen zu,
+  heißt der Knopf z. B. „Am Mi, 23.12. wieder vorlegen“. Der Pfeil daneben öffnet die Auswahl: nächster, übernächster Praxistag, nächste Woche oder
+  ein Datum; für alle, einen Arbeitsplatz aus dem Modul Aufgaben (z. B. Anmeldung), nur mich oder eine Person; dazu eine Notiz (verschlüsselt im
+  Verlauf). Bis zum Tag steht das Anliegen unter dem neuen Reiter „Später“, am Tag kommt es mit der Marke „Wiedervorlage“ oben in seinen Reiter zurück.
+  Oben im Anliegen steht, wann und für wen, mit „Aufheben“. Erledigen oder Löschen beendet die Wiedervorlage.
+- **In Aufgaben nur als Zahl** (Wunsch des Nutzers: nichts doppelt führen): „Mein Tag“ zeigt „Telefon: 3 Wiedervorlagen für Anmeldung“ mit Link
+  hierher; abgehakt wird hier. Übertragen werden nur Tag, Ziel und Zahl (Austauschordner `telefon_tasks`), nie Patientendaten.
+- Nur Tests und Vorschau (Chromium), nicht auf der VM.
+
+## 0.1.0-beta.130
+
+- **Verlauf als eigene Fläche** (Wunsch des Nutzers 17.12.2026: Kommentare verschwanden unten in einem Reiter): Die Kommentare eines Anliegens stehen jetzt
+  immer sichtbar als Fläche „Verlauf“ direkt unter dem Anliegen (Ältestes zuerst, Name und Zeit je Eintrag, Frage und Antwort der Rücksprache blau),
+  mit dem Feld für einen neuen Kommentar am Ende (`section.tf-verlauf`). Der Reiter „Kommentare“ entfällt; die Reiter darunter sind In die Akte, SMS und Rücksprache.
+  Nur in Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM.
+
+## 0.1.0-beta.129
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (Akteneintrag ohne Messauftrag an das GDT-Gerät des Telefons) und weitergeben; FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 0.1.0-beta.128
+
+- **Telefonbuch steht jetzt in der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358; Wunsch des Nutzers 17.12.2026): Patienten, feste Nummern,
+  Liste aus T2med einlesen und die Ortsvorwahl pflegt die Basis. Das Telefon liest nur (Verbindung `patienten`, `core_api = "11"`): Suche oben,
+  Namen in „Anrufe“, Zuordnung der Anliegen, Anrufername am Telefon und „Akte öffnen“ beim Klingeln (`lib/anrufername.agi`, `kzf_einfach`,
+  `telefon-ereignisse` lesen dieselbe Datei). Die Seite `/telefon/telefonbuch` leitet in die Basis weiter; das Recht „Telefonbuch bearbeiten“, das
+  Einlesen im Telefon, „Alle Patienten löschen“ und der Index für Dokumente (`Buchindex`) sind entfallen. Unter Einstellungen bleiben „Name des
+  Anrufers am Telefon“ und „Akte des Anrufers am PC anbieten“.
+- Die alte Datei `t2med/patienten.sqlite` löscht der Haken nach dem Update erst, wenn das Verzeichnis der Basis lesbar ist und mindestens so viele
+  Einträge hat (`Verzeichnis::altesEntfernen`). Ändert sich die Ortsvorwahl in der Basis, schreibt das Telefon die Wahlregeln der Anlage mit
+  Sprachmenü beim nächsten Hinweis-Abruf neu (`Anlage::vorwahlNachziehen`).
+- Tests angepasst (`tests/zentral.php` beschreibt ein Testverzeichnis wie die Basis). Nicht mit echter Anlage, echten Telefonen oder auf der VM geprüft.
+
+## 0.1.0-beta.127
+
+- **Postleitzahl der Vertretungspraxis Ziffer für Ziffer** (Meldung des Nutzers 16.12.2026: „83Tausendvierhundertelf“): Der einfache Ablauf liest fünfstellige Zahlen im Ort einzeln vor (`kzf_einfach.plz_sprechen`, „8 3 4 1 1 Beispielstadt“), wie schon die Telefonnummer. Wirkt, sobald die Ansagen neu erzeugt werden (nach dem Update von selbst beim nächsten Abgleich der Öffnungszeiten). Test `tests/test_einfach.py`. Nicht mit echter Sprachausgabe geprüft.
+
 ## 0.1.0-beta.126
 
 - **Hinweis vor den Fragen ohne KI** (Wunsch des Nutzers 16.12.2026: die Praxis nutzt nur lokale KI): Vorgabe des Textes „Hinweis auf die Aufnahme

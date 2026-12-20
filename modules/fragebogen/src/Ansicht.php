@@ -8,7 +8,7 @@ final class Ansicht {
         'eingeladen' => 'Einladung angelegt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
-        'import' => 'Fragebogen übernommen.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
+        'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
         'muster' => 'Mitgelieferte Muster hinzugefügt (ausgeschaltet; bitte prüfen und einschalten).', 'sprache-deepl' => 'Mit DeepL übersetzt. Bitte prüfen und bei Bedarf verbessern.',
         'sprache' => 'Sprachfassung gespeichert.', 'sprache-weg' => 'Sprachfassung gelöscht.',
@@ -56,6 +56,12 @@ final class Ansicht {
 
     /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
     public static function hilfe(string $text): string { fb_modul(); return \PraxisherzModul::hilfe($text); }
+
+    /** Knopf „Mit KI“ (Assistent der Basis, core.js): $art '' = Fragebogen, score = Score. */
+    public static function kiKnopf(string $art, string $titel, string $platz): string {
+        return '<button type="button" class="button secondary mit-icon" data-ki-entwurf="' . fb_h(fb_basis() . '/ki-entwurf' . ($art !== '' ? '?art=' . $art : '')) . '" data-ki-csrf="' . fb_h(self::$csrf)
+            . '" data-ki-ziel=".fb-werkzeuge" data-ki-titel="' . fb_h($titel) . '" data-ki-platz="' . fb_h($platz) . '">' . self::ico('stern') . 'Mit KI</button>';
+    }
 
     public static function ico(string $name): string {
         fb_modul();
@@ -162,7 +168,9 @@ final class Ansicht {
 
     private static function spalte(string $reiter, string $aktiv, array $zaehler): string {
         $liste = Einladungen::liste($reiter);
-        $o = '<aside class="vg-spalte"><div class="vg-kopf"><h2>Fragebögen</h2>' . self::form('abgleich', [], 'inline') . self::ib('dreh', 'Jetzt mit dem Briefkasten abgleichen') . '</form></div><nav class="vg-reiter">';
+        $o = '<aside class="vg-spalte"><div class="vg-kopf"><h2>Fragebögen</h2><span class="vg-kopf-knoepfe">'
+            . (self::$r['einladen'] ? '<a class="ib haupt" href="' . fb_h(self::u('/')) . '#einladen" title="Neuen Fragebogen schicken" aria-label="Neuen Fragebogen schicken">' . self::ico('plus') . '</a>' : '')
+            . self::form('abgleich', [], 'inline') . self::ib('dreh', 'Jetzt mit dem Briefkasten abgleichen') . '</form></span></div><nav class="vg-reiter">';
         foreach (Einladungen::REITER as $r => $t) {
             if (!self::$r['lesen'] && in_array($r, ['ausgefuellt', 'abgelegt', 'archiv'], true)) continue;
             $o .= '<a class="vg-tab' . ($r === $reiter ? ' on' : '') . '" href="' . fb_h(self::u('/', ['reiter' => $r])) . '">' . fb_h($t)
@@ -414,15 +422,9 @@ final class Ansicht {
             . '<p class="muted klein" data-fb-ziehen-hinweis>Stern = Favorit · Ziehen oder Alt + Pfeil: eigene Reihenfolge</p></div>';
         $faktor = Einladungen::einstellungen()['faktor'];
         $n = $k->nachrichtenBereit();
-        $korb = '<aside class="fb-korb"><fieldset class="fb-patient-felder" data-fb-felder><legend>Patient <small data-fb-quelle>von Hand – oder in T2med „Fragebogen“ klicken</small></legend><p class="fb-korb-patient" data-fb-kurz hidden></p><div class="fb-raster">'
-            . '<label>Name<input name="name" maxlength="80" autocomplete="off" required data-fb-feld="name"></label>'
-            . '<label>Geburtsdatum<input type="date" name="geburtsdatum" required data-fb-feld="geburtsdatum"></label>'
-            . '<label>Geschlecht<select name="geschlecht" data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
-            . '<label>Handynummer<input name="telefon" maxlength="40" inputmode="tel" autocomplete="off" data-fb-feld="telefon"></label>'
-            . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off" data-fb-feld="email"></label></div>'
-            . '<input type="hidden" name="nummer" value="" data-fb-nummer>'
+        $korb = '<aside class="fb-korb">'
             . ($faktor === 'waehlen' ? '<label class="fb-check"><input type="checkbox" name="sms_code" value="1"> Zusätzlich einen Code per SMS verlangen</label>' : '')
-            . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '') . '</fieldset>'
+            . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '')
             . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
             . '<p class="muted klein" data-fb-lehr-info hidden>Anmeldung zur Lehrpraxis: Es genügt die E-Mail-Adresse. Name, Anschrift und alles Weitere fragt der Bogen; ein Geburtsdatum ist nicht nötig.</p>'
             . '<p class="fb-ablage" data-fb-ablage>Links einen Fragebogen anhaken</p><p class="muted klein" data-fb-korb-info hidden></p>'
@@ -438,10 +440,25 @@ final class Ansicht {
             . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm</button></div>'
             . '<p class="muted klein">Ein Klick druckt bzw. verschickt sofort. Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal; im Link stehen keine Patientendaten.</p></aside>';
         $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
-        $o .= self::form('einladen', [], 'fb-einladen-form') . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
+        $o .= str_replace('<form method="post"', '<form method="post" id="fb-einladen"', self::form('einladen', [], 'fb-einladen-form')) . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
             . '<script type="application/json" id="fb-auswahl">' . str_replace('</', '<\/', (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
             . '<div class="fb-ws" data-fb-ws>' . $mitte . $korb . '</div></form>';
         return $o . '</section>';
+    }
+
+    /**
+     * Kontaktfelder des Patienten, hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026: Patient nur noch oben).
+     * Sie gehören zum Formular „Schicken“ (form="fb-einladen"); Name, Geburtsdatum und Nummer füllt fragebogen.js aus der Karte.
+     */
+    private static function kontaktFelder(string $ablage): string {
+        $f = ' form="fb-einladen"';
+        return '<fieldset class="fb-patient-felder fb-pk-kontakt" data-fb-felder><legend class="sr-only">Angaben zum Patienten</legend>'
+            . '<input type="hidden" name="name" value=""' . $f . ' data-fb-feld="name"><input type="hidden" name="nummer" value=""' . $f . ' data-fb-nummer><div class="fb-raster">'
+            . '<label>Geburtsdatum<input type="date" name="geburtsdatum"' . $f . ' data-fb-feld="geburtsdatum"></label>'
+            . '<label>Geschlecht<select name="geschlecht"' . $f . ' data-fb-feld="geschlecht"><option value="">unbekannt</option><option value="w">weiblich</option><option value="m">männlich</option><option value="d">divers</option></select></label>'
+            . '<label>Handynummer<input name="telefon" maxlength="40" inputmode="tel" autocomplete="off"' . $f . ' data-fb-feld="telefon"></label>'
+            . '<label>E-Mail<input type="email" name="email" maxlength="254" autocomplete="off"' . $f . ' data-fb-feld="email"></label></div>'
+            . ($ablage !== '' ? '<p class="ph-ablage" data-fb-ablage-satz hidden>' . self::ico('haken') . ' ' . fb_h($ablage) . '</p>' : '') . '</fieldset>';
     }
 
     public static function start(\PraxisherzModul $k, string $meldung, array $q): string {
@@ -451,8 +468,8 @@ final class Ansicht {
         $e = is_string($q['id'] ?? null) ? Einladungen::eins($q['id']) : null;
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
         // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
-        $ablage = Einladungen::einstellungen()['ohne_akte'] ? ' data-ablage="Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt."' : '';
-        $rechts = '<div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' . $ablage : '') . '></div>';
+        $ablage = Einladungen::einstellungen()['ohne_akte'] ? 'Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '';
+        $rechts = '<div class="fb-pk"><div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>';
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);
@@ -495,6 +512,7 @@ final class Ansicht {
         }
         if ($id > 0 || ($q['neu'] ?? '') === '1') return $o . self::editor($id > 0 ? Boegen::eins($id) : null);
         $o .= ScoreAnsicht::reiter('') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(self::u('/vorlagen', ['neu' => '1'])) . '">' . self::ico('plus') . 'Neuer Fragebogen</a>'
+            . self::kiKnopf('', 'Fragebogen', 'Was soll der Fragebogen abfragen? z. B. „Kurzer Bogen vor einer Reiseimpfung: Reiseziel, Dauer, Vorerkrankungen, Allergien“')
             . '<label class="button secondary mit-icon fb-import">' . self::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-fb-import hidden></label>'
             . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Alle mitgelieferten Muster in der neuesten Fassung zusätzlich anlegen (ausgeschaltet, mit dem Zusatz „neues Muster“)">'
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card"><ul class="fb-vorlagen">';
@@ -720,6 +738,13 @@ final class Ansicht {
             . '“ davor (Angabe des Patienten). Vorbelegt sind die Kürzel, die T2med für diese Karteikartentypen mitbringt (fa, soz, alc); heißen sie in Ihrem T2med anders, tragen Sie hier Ihr Kürzel ein. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
         foreach (Boegen::EINTRAEGE as $s => $name) $o .= '<label>' . fb_h($name) . ' (Kürzel)<input name="eintrag_' . $s . '" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" autocomplete="off" value="' . fb_h($kz[$s] ?? '') . '"></label>';
         $o .= '</div><button class="primary">Speichern</button></form></section>';
+        // Versand und Einwilligung: Bogen, den „Fragebogen zur Einwilligung schicken“ (Praxis → Patienten, Dokumente) verschickt
+        $eb = Zentral::bogenId();
+        $o .= '<section class="card" id="einwilligung">' . self::form('einw-bogen') . '<h2>Versand und Einwilligung' . self::hilfe('Fordert jemand unter Praxis → Patienten oder im Modul Dokumente den Fragebogen zur Einwilligung an, schickt dieses Modul ihn innerhalb einer Minute – per E-Mail, ohne E-Mail-Adresse per SMS. Was der Patient wählt (Rechnungen, Dokumente, Passwort) und seine unterschriebene Einwilligung gehen ins Patientenverzeichnis.') . '</h2>'
+            . '<label>Fragebogen zur Einwilligung<select name="bogen"><option value="0"' . ($eb === 0 ? ' selected' : '') . '>– keiner –</option>';
+        foreach (Boegen::alle() as $b) $o .= '<option value="' . (int)$b['id'] . '"' . ((int)$b['id'] === $eb ? ' selected' : '') . (!$b['aktiv'] ? ' disabled' : '') . '>' . fb_h($b['titel']) . (!$b['aktiv'] ? ' (ausgeschaltet)' : '') . '</option>';
+        $o .= '</select></label><p class="muted klein">Der Bogen braucht eine Frage mit der Bedeutung „Einwilligung“ und eine Unterschrift (wie das Muster „Versand und Einwilligung“). '
+            . 'Der Text des Musters ist ein Vorschlag und nicht rechtlich geprüft.</p><button class="primary">Speichern</button></form></section>';
         $o .= ScoreAnsicht::einstellungenKarte();
         return $o . '</div>';
     }

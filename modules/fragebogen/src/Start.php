@@ -84,10 +84,10 @@ final class Start {
      * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
      * (so lange nimmt die Basis das Ergebnis für diesen Auftrag an). Keine Kontaktdaten (GDT liefert sie nicht mit).
      */
-    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null): array {
+    public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {
         $jetzt ??= time();
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
-        $g = \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
+        $g ??= \PraxisherzGdt::anlegen($k, Speicher::$data, $eingabe, $jetzt);
         $p = $g['patient'];
         $patient = ['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'telefon' => $p['telefon'], 'email' => $p['email'],
             'geschlecht' => Boegen::geschlecht((string)$p['geschlecht']), 'gdt' => true];
@@ -171,7 +171,8 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         \PraxisherzFhir::kontextPruefen($kontext);
-        return \PraxisherzUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt);
+        if (\PraxisherzGdt::istKontext($kontext)) return \PraxisherzUebergabe::schreiben('fragebogen', $ziel, $kontext, '', 0, '', $jetzt, Speicher::$data);
+        return \PraxisherzUebergabe::schreiben('fragebogen', $ziel, $kontext, self::token($k, $kontext, $jetzt) ?? '', (int)(self::patient($kontext, $jetzt)['bis'] ?? 0), '', $jetzt, '', self::patient($kontext, $jetzt) ?? []);
     }
 
     /** Übergabe aus einem anderen Modul einlösen: wie ein Aufruf aus T2med (Patient sofort laden); liefert den Startcode für einloesen(). */
@@ -179,6 +180,12 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
+        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+            $a = self::ausGdt($k, [], $host, $jetzt, \PraxisherzGdt::uebernehmen($k, Speicher::$data, $d, $jetzt));
+            if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
+            return $m[1];
+        }
         $basis = $d['basis'] !== '' && $fhir->erlaubt($d['basis']) ? $d['basis'] : $fhir->basisUrl();
         self::$sofort = true;
         try {

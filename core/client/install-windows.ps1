@@ -145,6 +145,44 @@ foreach ($scheme in (Get-Content schemas.txt | Where-Object { $_ -match '^praxis
     } else { Say 'unverändert' "Aufruf $scheme" }
 }
 
+# Servername: Kennt dieser PC den Namen des Servers nicht (kein Eintrag im Router/DNS), scheitern Anmeldung, Browser und Drucker.
+# Dann trägt das Skript ihn in die hosts-Datei von Windows ein – mit der Adresse, unter der der Server gerade antwortet
+# (aus dem Zertifikat bzw. die Adresse, über die das Paket geladen wurde). Eigene Zeilen tragen die Marke „# Praxisherz“.
+function ServerAntwortet($ip) {
+    $c = New-Object Net.Sockets.TcpClient
+    try { $w = $c.BeginConnect($ip, 443, $null, $null); return ($w.AsyncWaitHandle.WaitOne(3000) -and $c.Connected) } catch { return $false } finally { $c.Close() }
+}
+function NameBekannt($name) { try { return [bool]([Net.Dns]::GetHostAddresses($name) | Where-Object { $_.AddressFamily -eq 'InterNetwork' }) } catch { return $false } }
+function ServernameSichern {
+    $cfg = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'client.json') -Raw | ConvertFrom-Json
+    $name = ([Uri]$cfg.server_url).Host
+    $ip = $null
+    if ([Net.IPAddress]::TryParse($name, [ref]$ip)) { return }
+    $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+    $marke = '# Praxisherz'
+    $muster = '^\s*(\d+\.\d+\.\d+\.\d+)\s+' + [regex]::Escape($name) + '\s+' + [regex]::Escape($marke) + '\s*$'
+    $zeilen = @(); if (Test-Path -LiteralPath $hosts) { $zeilen = @([IO.File]::ReadAllLines($hosts, [Text.Encoding]::Default)) }
+    # Eigener früherer Eintrag, dessen Adresse nicht mehr antwortet (Server hat eine neue Adresse): entfernen und neu bestimmen.
+    $bleibt = @(); $geaendert = $false
+    foreach ($z in $zeilen) {
+        if ($z -match $muster -and -not (ServerAntwortet $Matches[1])) { $geaendert = $true; continue }
+        $bleibt += $z
+    }
+    if ($geaendert) { [IO.File]::WriteAllLines($hosts, [string[]]$bleibt, [Text.Encoding]::Default); & ipconfig.exe /flushdns | Out-Null }
+    if (NameBekannt $name) { Say 'unverändert' "Servername $name (dieser PC kennt ihn)"; return }
+    $kandidaten = @(); foreach ($k in @($cfg.server_ips) + @($cfg.hosts_ip)) { if ($k -and ($k -match '^\d+\.\d+\.\d+\.\d+$') -and ($kandidaten -notcontains $k)) { $kandidaten += $k } }
+    foreach ($k in $kandidaten) {
+        if (ServerAntwortet $k) {
+            [IO.File]::AppendAllText($hosts, "`r`n$k`t$name`t$marke`r`n", [Text.Encoding]::Default)
+            & ipconfig.exe /flushdns | Out-Null
+            Say 'neu' "Servername $name in der hosts-Datei von Windows ($k)"
+            return
+        }
+    }
+    throw ("Dieser PC kennt den Servernamen $name nicht, und unter keiner bekannten Adresse antwortet der Server. Bitte Praxisherz an diesem PC im Browser über die IP-Adresse des Servers öffnen (https://<IP-Adresse>), dort unter Einrichtung → Arbeitsplätze das Paket neu laden und erneut ausführen – oder den Namen im Router eintragen.")
+}
+ServernameSichern
+
 # Agent bei Praxisherz anmelden (eigener Zugang für diesen PC, nur für System und Administratoren lesbar).
 $out = & $exe --anmelden 2>&1
 if ($LASTEXITCODE -ne 0) { throw ('Anmelden bei Praxisherz fehlgeschlagen: ' + ($out -join ' ')) }

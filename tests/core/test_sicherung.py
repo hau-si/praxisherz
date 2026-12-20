@@ -45,6 +45,7 @@ class Umgebung(unittest.TestCase):
                'PRAXISHERZ_SICHERUNG_PRAXISHERZ_ETC': self.t / 'etc/praxisherz', 'PRAXISHERZ_SICHERUNG_DATA': self.t / 'data',
                'PRAXISHERZ_SICHERUNG_MODULES': self.t / 'data/core/modules.json',
                'PRAXISHERZ_SICHERUNG_ZIELE': self.t / 'etc/praxisherz/verbindungen/konfiguration.json', 'PRAXISHERZ_SICHERUNG_MNT': self.t / 'mnt',
+               'PRAXISHERZ_SICHERUNG_QUELLEN': self.t / 'quellen', 'PRAXISHERZ_SSHFS': self.t / 'bin/mount', 'PRAXISHERZ_APT': self.t / 'fehlt',
                'PRAXISHERZ_SICHERUNG_TIMER': self.t / 'timer.d/zeitplan.conf', 'PRAXISHERZ_SYSTEMCTL': self.t / 'fehlt',
                'PRAXISHERZ_SICHERUNG_CA': self.t / 'etc/praxisherz/ca/ca.crt',
                'PRAXISHERZ_WARTUNG': self.t / 'etc/praxisherz/wartungszugang.json', 'PRAXISHERZ_WARTUNG_HINWEIS': self.t / 'issue.d/praxisherz-passwort.issue',
@@ -151,6 +152,12 @@ class Sichern(Umgebung):
         s = self.status()
         self.assertTrue(s['letzte_sicherung']['ok'])
         self.assertFalse(any('36 Stunden' in w or 'fehlt' in w for w in s['warnungen']), s['warnungen'])
+        # Platzbedarf je Teil (Wunsch des Nutzers 20.12.2026): die Basis mit Datenbankstand, CA und Protokoll; das Passwort zählt nicht mit
+        self.assertGreater(s['platz']['teile']['core'], 0)
+        self.assertGreater(s['platz']['zeit'], 0)
+        if REAL:
+            self.assertGreater(s['platz']['ziel']['belegt'], 0)
+            self.assertEqual(s['platz']['ziel']['anzahl'], 1)
 
     def test_falsches_passwort(self):
         self.ready()
@@ -291,6 +298,92 @@ class Schluesselblatt(Umgebung):
         (self.t / 'data/beispiel/neu.txt').write_text('neu')
         self.assertIn('wiederhergestellt', self.s.restore_part('latest', 'beispiel', ['true'], ['true']))
         self.assertEqual((self.t / 'data/beispiel/daten.txt').read_text(), 'Modul-Daten')
+
+    def test_netzwerkordner_mit_sichern(self):
+        """Sicherung → Umfang (Wunsch des Nutzers 20.12.2026): gewählte Netzwerkordner kommen nur lesend eingehängt mit in die Sicherung –
+        nie die Ablage einer Sicherung darin, nie auf das Gerät, auf dem sie selbst liegen; zurück geht es in einen neuen Unterordner."""
+        ziele = self.t / 'etc/praxisherz/verbindungen/konfiguration.json'
+        ziele.parent.mkdir(parents=True, exist_ok=True)
+        ziele.write_text(json.dumps({'ablage': [
+            {'id': 'nas', 'name': 'Praxis-NAS', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'bilder',
+             'benutzer': 'praxisherz', 'passwort': 'erfunden'},
+            {'id': 'fern', 'name': 'Zweitspeicher', 'art': 'sftp', 'host': '192.0.2.30', 'port': 22, 'benutzer': 'praxisherz', 'ordner': 'ablage',
+             'hostkey': 'x ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIErfundenerSchluesselNurFuerDenTest0000000000000'}]}))
+        self.ready()
+        self.assertEqual([(n['id'], n['an'], n['erstes'], n['online']) for n in self.s.netzordner()], [('nas', False, True, False), ('fern', False, True, False)])
+        for schlecht in (['fremd'], 'nas', [1]):
+            with self.assertRaises(self.s.Fehler):
+                self.s.dispatch({'action': 'umfang', 'umfang': {}, 'netzordner': schlecht})
+        self.assertIn('gespeichert', self.s.dispatch({'action': 'umfang', 'umfang': {}, 'netzordner': ['nas', 'fern']}))
+        self.assertEqual([n['an'] for n in self.status()['netzordner']], [True, True])
+        # Das nachgebaute „mount“ hängt nichts ein: Die Ordner liegen einfach an der Stelle, an der sie eingehängt wären.
+        bilder = self.t / 'quellen/nas/bilder'
+        (bilder / '4711').mkdir(parents=True)
+        (bilder / '4711/bild.jpg').write_text('Sonobild')
+        for n in ('data', 'index', 'keys', 'snapshots'):
+            (bilder / 'alte-sicherung' / n).mkdir(parents=True)
+        (bilder / 'alte-sicherung/config').write_text('restic')
+        (bilder / 'alte-sicherung/data/gross').write_text('nie sichern')
+        (self.t / 'quellen/fern').mkdir(parents=True)
+        (self.t / 'quellen/fern/brief.pdf').write_text('Befund')
+        r = self.s.backup()
+        self.assertEqual(r['hinweise'], [])
+        log = (self.t / 'mount.log').read_text()
+        self.assertIn('-t cifs //nas.example.org/praxis ' + str(self.t / 'quellen/nas') + ' -o ro,credentials=', log)
+        self.assertIn('praxisherz@192.0.2.30:ablage ' + str(self.t / 'quellen/fern') + ' -F /dev/null -o ro,port=22,', log)
+        self.assertIn('umount ' + str(self.t / 'quellen/nas'), log)
+        out = self.restore_all()
+        self.assertEqual((out / str(bilder).lstrip('/') / '4711/bild.jpg').read_text(), 'Sonobild')
+        self.assertEqual((out / str(self.t / 'quellen/fern').lstrip('/') / 'brief.pdf').read_text(), 'Befund')
+        self.assertFalse((out / str(bilder).lstrip('/') / 'alte-sicherung').exists())
+        self.assertEqual(self.status()['platz']['teile']['netz-nas'], len('Sonobild'))
+        # Zurückholen: neuer Unterordner im Netzwerkordner, Vorhandenes bleibt.
+        (bilder / '4711/bild.jpg').write_text('später verändert')
+        zurueck = self.t / 'quellen/nas-zurueck/bilder'
+        zurueck.mkdir(parents=True)
+        self.assertIn('zurückgeholt', self.s.dispatch({'action': 'netz-zurueck', 'id': 'nas'}))
+        self.assertEqual([p.read_text() for p in zurueck.glob('aus-sicherung-*/4711/bild.jpg')], ['Sonobild'])
+        self.assertIn('-o rw,credentials=', (self.t / 'mount.log').read_text())
+        with self.assertRaises(self.s.Fehler):
+            self.s.dispatch({'action': 'netz-zurueck', 'id': 'fremd'})
+        # Liegt die Sicherung auf demselben Gerät, kommt der Ordner dort nicht mit (kein Gewinn) – nur in eine zweite Sicherung woanders.
+        self.s._write(self.t / 'etc/praxisherz/sicherung/einstellungen.json', {**self.s.settings(), 'ziel': {'art': 'ziel', 'id': 'nas', 'ordner': 'sicherung'}}, 0o600)
+        self.assertEqual([(n['id'], n['erstes']) for n in self.s.netzordner()], [('nas', False), ('fern', True)])
+        with self.s.Quellen([]) as q:
+            self.assertEqual(q.fuer(self.s.settings()['ziel'])[0], [str(self.t / 'quellen/fern')])
+            self.assertEqual(q.fuer(None), ([str(bilder), str(self.t / 'quellen/fern')], [str(bilder / 'alte-sicherung')]))
+
+    def test_netzwerkordner_fehlt_sicherung_laeuft_weiter(self):
+        ziele = self.t / 'etc/praxisherz/verbindungen/konfiguration.json'
+        ziele.parent.mkdir(parents=True, exist_ok=True)
+        nas = {'id': 'nas', 'name': 'Praxis-NAS', 'art': 'smb', 'host': 'nas.example.org', 'freigabe': 'praxis', 'ordner': 'bilder', 'gast': True}
+        ziele.write_text(json.dumps({'ablage': [nas]}))
+        self.ready()
+        self.s.dispatch({'action': 'umfang', 'umfang': {}, 'netzordner': ['nas']})
+        r = self.s.backup()
+        self.assertTrue(r['ok'])
+        self.assertIn('Netzwerkordner „Praxis-NAS“ nicht gesichert', r['hinweise'][0])
+
+    def test_umfang_ausnahmen_und_waehlbare_teile(self):
+        """Sicherung → Umfang (Wunsch des Nutzers 20.12.2026): „exclude“ kommt nie mit, „optional“ nur, wenn eingeschaltet (Vorgabe des Moduls)."""
+        d = self.t / 'data/beispiel'
+        for n in ('daten', 'firmware', 'ton'):
+            (d / n).mkdir(parents=True)
+            (d / n / 'x.txt').write_text(n)
+        registry = {'modules': [{'module': {'id': 'beispiel'}, 'backup': {'paths': [str(d)], 'snapshot': None, 'exclude': [str(d / 'firmware')],
+                                                                        'optional': [{'id': 'ton', 'label': 'Ton', 'paths': [str(d / 'ton')], 'default': False}]}}]}
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        self.ready()
+        _, excludes, _ = self.s.prepare()
+        self.assertIn(str(d / 'firmware'), excludes)
+        self.assertIn(str(d / 'ton'), excludes)
+        self.assertIn('gespeichert', self.s.dispatch({'action': 'umfang', 'umfang': {'beispiel': {'ton': True}}}))
+        _, excludes, _ = self.s.prepare()
+        self.assertNotIn(str(d / 'ton'), excludes)
+        self.assertEqual(self.status()['umfang'], {'beispiel': {'ton': True}})
+        for schlecht in ({'fremd': {}}, {'beispiel': {'firmware': True}}, {'beispiel': {'ton': 'ja'}}):
+            with self.assertRaises(self.s.Fehler):
+                self.s.dispatch({'action': 'umfang', 'umfang': schlecht})
 
 
 class Wiederherstellen(Umgebung):
@@ -829,6 +922,7 @@ class Anfragen(Umgebung):
         self.assertEqual(s['warnungen'], [])
         s = self.request({'action': 'aufbewahren', 'aufbewahren': {'daily': 14, 'weekly': 8, 'monthly': 24, 'yearly': 10}})
         self.assertEqual(self.s.settings()['aufbewahren']['daily'], 14)
+        self.assertEqual(self.s.read_status()['aufbewahren'], {'daily': 14, 'weekly': 8, 'monthly': 24, 'yearly': 10})   # für die Anzeige
         for bad in ({'action': 'aufbewahren', 'aufbewahren': {'daily': -1, 'weekly': 1, 'monthly': 1, 'yearly': 1}},
                     {'action': 'aufbewahren', 'aufbewahren': {'daily': 0, 'weekly': 0, 'monthly': 0, 'yearly': 0}},
                     {'action': 'wiederherstellen', 'teil': '../core', 'snapshot': 'latest'}, {'action': 'loeschen'}, 'kein json'):

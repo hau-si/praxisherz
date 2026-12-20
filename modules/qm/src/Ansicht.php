@@ -96,18 +96,17 @@ final class Ansicht {
     // ---- Startseite (Lesemappe) -------------------------------------------------------------------------------------
 
     public static function start(string $meldung): string {
-        $vorname = preg_split('/\s+/u', trim(preg_replace('/^(dr\.|prof\.|med\.|\s)+/iu', '', self::$name) ?? ''))[0] ?? '';
         $mappe = Dokumente::lesemappe(self::$login);
         $vid = self::$r['vidieren'] ? Dokumente::zuVidieren() : [];
         $faellig = (self::$r['vidieren'] || self::$r['schreiben']) ? Dokumente::faellig() : [];
         $entw = self::$r['schreiben'] ? Dokumente::entwuerfe() : [];
         $heute = date('Y-m-d');
-        $o = '<div class="qm">' . self::seitenkopf('start', 'QM', 'Guten Tag' . ($vorname !== '' ? ', ' . $vorname : '')) . $meldung;
+        $o = '<div class="qm">' . self::seitenkopf('start', 'QM', 'Meine Lesemappe') . $meldung;
         $o .= '<div class="qm-zahlen"><a class="card qm-zahl" href="#mappe"><span class="muted">Für mich zu lesen</span><strong>' . count($mappe) . '</strong></a>';
         if (self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="#vidieren"><span class="muted">Von mir zu vidieren</span><strong>' . count($vid) . '</strong></a>';
         if ($faellig || self::$r['vidieren']) $o .= '<a class="card qm-zahl" href="' . qm_h(self::u('/handbuch', ['zustand' => 'faellig'])) . '"><span class="muted">Prüfung fällig</span><strong' . ($faellig ? ' class="qm-rot"' : '') . '>' . count($faellig) . '</strong></a>';
         $o .= '<form class="card qm-suche" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search"><label class="qm-unsichtbar" for="qm-q">Dokument suchen</label>'
-            . '<input id="qm-q" name="q" type="search" placeholder="Dokument suchen, z. B. „notf“ oder „hyg“" autocomplete="off"><div class="qm-chips">';
+            . '<input id="qm-q" name="q" type="search" placeholder="Dokument suchen" title="Wortteile genügen, z. B. „notf“ oder „hyg“" autocomplete="off"><div class="qm-chips">';
         foreach (array_slice(Dokumente::alleTags(), 0, 8, true) as $t => $n) $o .= '<a class="qm-chip" href="' . qm_h(self::u('/handbuch', ['tag' => $t])) . '">#' . qm_h($t) . '</a>';
         $o .= '</div></form></div>';
 
@@ -159,10 +158,10 @@ final class Ansicht {
         $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Handbuch') . $meldung . '<div class="qm-baumseite' . ($gewaehlt > 0 ? ' mit-dok' : '') . '">';
 
         // Suche und Filter
-        $o .= '<section class="card qm-baum">' . (self::$r['schreiben'] ? '<p class="qm-neu"><a class="button primary mit-icon" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '">' . self::sym('plus') . 'Neues Dokument</a></p>' : '')
+        $o .= '<section class="card qm-baum">' . (self::$r['schreiben'] ? '<p class="qm-neu"><a class="ib haupt" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '" title="Neues Dokument" aria-label="Neues Dokument">' . self::sym('plus') . '</a></p>' : '')
             . '<form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
         foreach (['ordner', 'tag', 'zustand'] as $k) if ($filter[$k] !== '') $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$filter[$k]) . '">';
-        $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Dokument suchen, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
+        $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Dokument suchen" title="Wortteile genügen, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'
             . '</div><label class="check"><input type="checkbox" name="text" value="1"' . ($filter['text'] ? ' checked' : '') . '> auch im Text der Dokumente suchen</label><div class="qm-chips">';
         $zustaende = ['' => 'Alle'] + ($mitEntwuerfen ? ['entwurf' => 'Entwurf', 'pruefung' => 'Zur Prüfung'] : []) + ['freigegeben' => 'Freigegeben', 'faellig' => 'Prüfung fällig', 'archiv' => 'Archiv'];
         foreach ($zustaende as $k => $t) $o .= '<a class="qm-chip' . ($filter['zustand'] === $k ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['zustand' => $k]))) . '">' . qm_h($t) . '</a>';

@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.10.5"
+const version = "2.18.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -69,6 +69,7 @@ type Soll struct {
 	ServerIPs         []string  `json:"server_ips"`
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
+	Tel               string    `json:"tel"`      // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
 	Aktionen          Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
@@ -155,6 +156,7 @@ type Agent struct {
 	// Mitarbeiterkarte: Leser (nil = dieses System hat keinen), Wächter und Schalter aus dem Sollzustand.
 	Kartenleser Kartenleser
 	karten      *Kartenwaechter
+	t2med       *T2medAblage // Zugangsdaten für T2med, nur im Arbeitsspeicher
 	karteAn     atomic.Bool
 	// Eigenes Zertifikat: Client mit Zertifikat und letzter Versuch, es einzutragen.
 	mtls          *http.Client
@@ -229,6 +231,52 @@ func (a *Agent) anstoss() {
 	_ = os.Remove(datei)
 	a.druckerH, a.druckerFehlerH, a.stand = "", "", ""
 	a.altPruefung = time.Time{}
+}
+
+// Meldungen des Symbols: Das Symbol läuft in der Sitzung der Person und darf in den Datenordner nicht schreiben, nur in „anstoss“.
+// Dort hängt es Zeilen an symbol.log an (T2med-Anmeldung: was es gesehen hat, warum es nicht getippt hat; nie Fenstertitel,
+// Benutzernamen oder Passwörter); der Dienst übernimmt sie mit „Symbol:“ davor ins Protokoll starter.log.
+const (
+	symbolLog       = "symbol.log"
+	symbolLogMax    = 32 * 1024
+	symbolLogZeilen = 50
+)
+
+// symbolMelden: eine Zeile anhängen (im Symbol); scheitert das, ins eigene Protokoll.
+func symbolMelden(ordner, format string, args ...any) {
+	zeile := kuerzen(einzeilig(fmt.Sprintf(format, args...)), 300)
+	datei := filepath.Join(ordner, "anstoss", symbolLog)
+	if st, err := os.Lstat(datei); err == nil && (!st.Mode().IsRegular() || st.Size() > symbolLogMax) {
+		return
+	}
+	f, err := os.OpenFile(datei, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o666)
+	if err != nil {
+		protokoll(ordner, "%s", zeile)
+		return
+	}
+	_, _ = f.WriteString(nowString() + " " + zeile + "\n")
+	f.Close()
+}
+
+// symbolMeldungen: Zeilen des Symbols lesen und die Datei löschen (im Dienst).
+func symbolMeldungen(ordner string) []string {
+	datei := filepath.Join(ordner, "anstoss", symbolLog)
+	st, err := os.Lstat(datei)
+	if err != nil {
+		return nil
+	}
+	var roh []byte
+	if st.Mode().IsRegular() && st.Size() <= 2*symbolLogMax {
+		roh, _ = os.ReadFile(datei)
+	}
+	_ = os.Remove(datei)
+	var out []string
+	for _, z := range strings.Split(string(roh), "\n") {
+		if z = kuerzen(einzeilig(z), 340); z != "" && len(out) < symbolLogZeilen {
+			out = append(out, z)
+		}
+	}
+	return out
 }
 
 // altNameRe: Druckernamen, wie Windows sie erlaubt und wie sie bei alten Einrichtungen vorkommen (z. B. „SumUp-Rechnung“).
@@ -682,7 +730,7 @@ func (a *Agent) angleichen(s *Soll) error {
 			}
 		}
 	}
-	if len(s.Aktionen) > 0 {
+	if len(s.Aktionen) > 0 || s.Tel != "" {
 		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "aktionen": s.Aktionen}
 		geraete := map[string]string{}
 		for datei, aktion := range s.GDT.Geraete {
@@ -692,6 +740,11 @@ func (a *Agent) angleichen(s *Soll) error {
 		}
 		if len(geraete) > 0 {
 			neu["gdt"] = geraete
+		}
+		tel := ""
+		if pathRe.MatchString(s.Tel) && !strings.Contains(s.Tel, "..") {
+			tel = s.Tel
+			neu["tel"] = tel
 		}
 		if platzRe.MatchString(a.ac.ID) {
 			neu["arbeitsplatz"] = a.ac.ID // keine Zugangsdaten: damit kommen Ergebnisse auf dem GDT-Weg an diesen PC zurück
@@ -718,12 +771,14 @@ func (a *Agent) angleichen(s *Soll) error {
 			}
 		}
 		// Das Schema ist immer dasselbe; eingetragen wird es einmal je Start des Agents (und nach einem Fehler erneut).
-		if a.schemaH == "" {
+		// Mit Telefon-Modul meldet sich das Programm zusätzlich für Links tel:… an (telLinks); ändert sich das, wird neu eingetragen.
+		if soll := Schema + "|" + tel; a.schemaH != soll {
+			telLinks = tel != ""
 			if err := a.Plattform.Schemata(a.Programm); err != nil {
 				meldungen = append(meldungen, "Aufrufe: "+err.Error())
 				fehler = true
 			} else {
-				a.schemaH = Schema
+				a.schemaH = soll
 			}
 		}
 		if a.schemaH != "" {
@@ -1000,6 +1055,9 @@ func (a *Agent) Dienst(stop <-chan struct{}) error {
 			a.zertBinden()
 			a.kartenStarten(stop)
 			a.anstoss()
+			for _, z := range symbolMeldungen(a.Ordner) {
+				protokoll(a.Ordner, "Symbol: %s", z)
+			}
 			a.anrufWahl()
 			for _, n := range aufrufeAufraeumen(a.Plattform.GDTOrdner(), time.Now()) {
 				protokoll(a.Ordner, "GDT: Aufrufdatei %s lag länger als %v (von T2med nicht übernommen), entfernt", n, AufrufAlt)
@@ -1033,6 +1091,7 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 	if a.karten != nil || a.Kartenleser == nil {
 		return
 	}
+	a.t2med = &T2medAblage{}
 	a.karten = &Kartenwaechter{
 		Leser:     a.Kartenleser,
 		Server:    kartenServer(a.verbindung, a.ac.Token),
@@ -1043,7 +1102,20 @@ func (a *Agent) kartenStarten(stop <-chan struct{}) {
 				protokoll(a.Ordner, "Sichtschutz: %v", err)
 			}
 		},
+		T2med: func(v *T2medVorgabe) {
+			nr := a.t2med.Setzen(v, time.Now())
+			bereit := a.t2med.Bereit(time.Now())
+			if !bereit {
+				v = nil
+			}
+			if err := t2medFensterSchreiben(a.Ordner, v, nr); err != nil {
+				protokoll(a.Ordner, "T2med-Anmeldung: %v", err)
+			} else if bereit {
+				protokoll(a.Ordner, "T2med-Anmeldung bereit, bis die Karte abgenommen wird")
+			}
+		},
 	}
+	t2medPipeStarten(a.t2med, a.Ordner, stop)
 	go a.karten.Schleife(stop, a.karteAn.Load)
 }
 

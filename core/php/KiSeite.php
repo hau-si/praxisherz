@@ -53,17 +53,19 @@ final class KiSeite {
      * @param callable $hidden  fn(string $aktion, array $extra = []): string – CSRF und Aktion
      * @param callable $testLine fn(array $tests, string $key): string
      */
-    public static function abschnitt(array $ki, array $tests, array $stand, array $module, callable $hidden, callable $testLine): string {
+    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine): string {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
         $o = '<section><h2>KI-Anbieter</h2><p class="muted">Hier tragen Sie einen oder mehrere KI-Dienste ein. In den Modulen (z. B. Telefon, Dokumente) wählen Sie dann je Aufgabe, '
             . 'welcher Anbieter sie erledigt. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
-            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>';
+            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>'
+            . self::rechnerKarten($ki, $rechner, $hidden);
         foreach ($anbieter as $a) {
             $id = (string)($a['id'] ?? '');
             $extern = (bool)($a['extern'] ?? true);
             $fehler = $stand[$id] ?? null;
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
-                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>') . '</h3></summary>'
+                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
+                . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '') . '</h3></summary>'
                 . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
                 . self::formular($a, $hidden)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
@@ -86,6 +88,64 @@ final class KiSeite {
             $o .= '</ol></details>';
         }
         return $o . '</section>';
+    }
+
+    /** Uhrzeit in deutscher Zeit. */
+    private static function uhr(?int $t): string {
+        return $t ? (new \DateTimeImmutable('@' . $t))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('H:i') : '–';
+    }
+
+    /**
+     * Eine Karte je KI-Rechner (eigene Server mit derselben Adresse; Wahl des Nutzers 19.12.2026: Entwurf B): Zustand, wartende Aufträge,
+     * heutige Zeiten, Einschalten/Herunterfahren, automatisch aus nach Praxisende und die Einrichtung des Herunterfahrens auf dem Rechner.
+     */
+    public static function rechnerKarten(array $ki, array $stand, callable $hidden): string {
+        $o = '';
+        $einst = (array)($ki['rechner'] ?? []);
+        foreach ((array)($stand['rechner'] ?? []) as $host => $r) {
+            if (!is_array($r)) continue;
+            $host = (string)$host;
+            $an = ($r['an'] ?? false) === true;
+            $n = (int)($r['wartend'] ?? 0);
+            $auto = ($einst[$host]['aus'] ?? false) === true;
+            $letzte = is_array($r['letzte'] ?? null) ? $r['letzte'] : null;
+            $o .= '<div class="card ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
+                . '<div class="ki-rechner-kopf"><span class="ki-rechner-punkt ' . ($an ? 'an' : 'aus') . '">' . Symbole::svg('geraet') . '</span><div>'
+                . '<h3>KI-Rechner ' . V::h($host) . ' ' . ($an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>') . '</h3>'
+                . '<p class="muted">' . ($n ? $n . ($n === 1 ? ' Auftrag wartet' : ' Aufträge warten') : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
+                . '<div class="ki-rechner-zeiten"><div><small>Heute an</small><b>' . V::h(self::uhr(isset($r['heute_an']) ? (int)$r['heute_an'] : null)) . '</b></div>'
+                . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'
+                . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
+                    . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
+                . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein'])
+                . '<button class="secondary"' . (($r['mac'] ?? '') === '' ? ' title="Erst beim Anbieter eine MAC-Adresse eintragen"' : '') . '>Einschalten</button></form> '
+                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'aus'])
+                . '<button class="secondary" data-frage="KI-Rechner herunterfahren?">Herunterfahren</button></form></div>'
+                . '<form method="post" action="/verwaltung/verbindungen">' . $hidden('ki-rechner', ['host' => $host])
+                . '<label class="check"><input type="checkbox" name="aus" value="1"' . ($auto ? ' checked' : '') . '> Nach Praxisende automatisch herunterfahren, sobald nichts mehr wartet</label> '
+                . '<button class="secondary">Speichern</button></form>'
+                . self::rechnerEinrichten((string)($stand['schluessel'] ?? ''), (string)($stand['nutzer'] ?? 'ph-aus'))
+                . '</div>';
+        }
+        return $o;
+    }
+
+    /** Einmalige Einrichtung auf dem KI-Rechner: eigener Benutzer, der mit dem Schlüssel von Praxisherz nur herunterfahren kann. */
+    private static function rechnerEinrichten(string $schluessel, string $nutzer): string {
+        if (!preg_match('/^ssh-ed25519 [A-Za-z0-9+\/=]{40,100}( [\w.@-]{1,40})?$/D', $schluessel) || !preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $nutzer)) {
+            return '<p class="muted">Der Schlüssel zum Herunterfahren wird gerade erzeugt; die Einrichtung erscheint hier in einer Minute.</p>';
+        }
+        $b = fn(string $t): string => '<pre class="ki-befehl"><code>' . V::h($t) . '</code></pre>';
+        return '<details class="fold"><summary><h3>Herunterfahren einrichten (einmal auf dem KI-Rechner)</h3></summary>'
+            . '<p>Praxisherz fährt den Rechner per SSH herunter. Der Schlüssel unten kann <b>nur</b> herunterfahren – keine Anmeldung, keine anderen Befehle. '
+            . 'Die vier Befehle einzeln auf dem KI-Rechner eingeben:</p>'
+            . $b('sudo useradd -m -s /bin/sh ' . $nutzer)
+            . $b("echo '" . $nutzer . " ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff' | sudo tee /etc/sudoers.d/" . $nutzer . ' >/dev/null && sudo chmod 0440 /etc/sudoers.d/' . $nutzer)
+            . $b('sudo install -d -m 700 -o ' . $nutzer . ' -g ' . $nutzer . ' /home/' . $nutzer . '/.ssh')
+            . $b("echo 'command=\"sudo /usr/bin/systemctl poweroff\",restrict " . $schluessel . "' | sudo tee /home/" . $nutzer . '/.ssh/authorized_keys >/dev/null && sudo chown '
+                . $nutzer . ': /home/' . $nutzer . '/.ssh/authorized_keys')
+            . '<p class="muted">SSH muss auf dem KI-Rechner von Praxisherz aus erreichbar sein (Firewall: <code>sudo ufw allow OpenSSH</code>). '
+            . 'Einen eigenen Zeitplan zum Herunterfahren auf dem Rechner (z. B. <code>/etc/cron.d/ki-aus</code>) danach entfernen.</p></details>';
     }
 
     /** Gleiche Reihenfolge wie ki.reihenfolge im Dienst: erst die eingestellten Module, dann Telefon, dann nach der Kennung. */
@@ -111,6 +171,21 @@ final class KiSeite {
         return $d;
     }
 
+    /** Nur bei eigenem Server: läuft er nur zu den Praxiszeiten, wartet die Arbeit bis kurz vor Praxisbeginn (Wunsch des Nutzers 17.12.2026). */
+    private static function zeitenFelder(array $a): string {
+        $praxis = ($a['zeiten'] ?? '') === 'praxis';
+        return '<fieldset class="ki-zeiten"><legend>Wann läuft der eigene Server?</legend>'
+            . '<label class="check"><input type="radio" name="zeiten" value=""' . ($praxis ? '' : ' checked') . '> Immer</label>'
+            . '<label class="check"><input type="radio" name="zeiten" value="praxis"' . ($praxis ? ' checked' : '') . '> Nur zu den Praxiszeiten (Praxis → Öffnungszeiten)</label>'
+            . V::input('vorlauf', 'Arbeit beginnt so viele Minuten vor Praxisbeginn (0 bis 240)', 'number', (string)(int)($a['vorlauf'] ?? 30), 'min="0" max="240"')
+            . V::input('wol', 'MAC-Adresse zum Wecken (Wake-on-LAN, freiwillig)', 'text', (string)($a['wol'] ?? ''), 'maxlength="20" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off"')
+            . '<label class="check"><input type="checkbox" name="denken" value="1"' . (($a['denken'] ?? false) === true ? ' checked' : '') . '> '
+            . 'Denkmodus: gründlicher, aber etwa zehnmal langsamer – nur für Dokumente sinnvoll, nie fürs Telefon</label>'
+            . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
+            . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein (im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
+            . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
+    }
+
     private static function formular(array $a, callable $hidden): string {
         $neu = !$a;
         $art = (string)($a['art'] ?? 'lokal');
@@ -119,21 +194,25 @@ final class KiSeite {
         foreach (self::ARTEN as $k => $t) $opt .= '<option value="' . $k . '"' . ($k === $art ? ' selected' : '') . '>' . V::h($t) . '</option>';
         $gesetzt = (bool)($a['schluessel_gesetzt'] ?? false);
         return '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $hidden('ki', $neu ? [] : ['id' => (string)$a['id']])
+            . '<div class="form-zwei"><div>'
             . V::input('name', 'Name (so erscheint der Anbieter in den Modulen)', 'text', (string)($a['name'] ?? ''), 'maxlength="40" placeholder="z. B. KI-Server im Keller"')
             . '<label>Art<select name="art">' . $opt . '</select></label>'
             . V::input('url', 'Adresse (nur bei eigenem oder anderem Server)', 'text', (string)($a['url'] ?? ''), 'maxlength="200" placeholder="http://192.0.2.20:11434/v1"')
+            . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
+            . '<p class="muted small hilfe-zeile">Welcher Schlüssel?' . V::hilfe('Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.') . '</p>'
+            . '</div><div>'
             . V::input('modell', 'Modell für Texte', 'text', (string)($a['modell'] ?? ''), 'maxlength="80" placeholder="z. B. llama3.1:8b oder gpt-4.1-mini" list="ki-' . $liste . '-text"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_map(fn($v) => $v[0], self::VORGABEN))) . '"')
             . V::input('modell_ton', 'Modell für Aufnahmen (freiwillig; wandelt Sprache in Text um)', 'text', (string)($a['modell_ton'] ?? ''), 'maxlength="80" placeholder="z. B. whisper-1" list="ki-ionos-ton"'
                 . ' data-ki-vorgabe="' . V::h((string)json_encode(array_filter(array_map(fn($v) => $v[1], self::VORGABEN)))) . '"')
-            . '<p class="hint">Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
-            . V::h(self::VORGABEN['ionos'][0]) . ' und ' . V::h(self::VORGABEN['ionos'][1]) . ', bei STACKIT ' . V::h(self::VORGABEN['stackit'][0])
+            . '<p class="muted small hilfe-zeile">Welches Modell?' . V::hilfe('Bei IONOS und STACKIT schlägt Praxisherz passende Modelle vor (Feld anklicken); leer gelassen gelten bei IONOS '
+            . self::VORGABEN['ionos'][0] . ' und ' . self::VORGABEN['ionos'][1] . ', bei STACKIT ' . self::VORGABEN['stackit'][0]
             . '. STACKIT wandelt keine Aufnahmen um – dafür Whisper in der Praxis oder einen zweiten Anbieter nehmen. '
             . 'Bei noirdoc tragen Sie die Modelle selbst ein, so wie sie in der Modellübersicht von noirdoc stehen; nehmen Sie nur Modelle, bei denen noirdoc '
-            . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).</p>'
+            . 'die Verschwiegenheit nach § 203 StGB und einen Ort in der EU ausweist (gilt dort je Modell, nicht für alle).') . '</p>'
             . V::input('plaetze', 'Gleichzeitige Anfragen (1 bis 8)', 'number', (string)max(1, (int)($a['plaetze'] ?? 1)), 'min="1" max="8" required title="Ein eigener KI-Server schafft meist nur eine Anfrage auf einmal, mit genug Grafikspeicher auch zwei; externe Dienste mehrere. So viele Gespräche kann die KI am Telefon auch gleichzeitig führen."')
-            . V::input('schluessel', 'API-Schlüssel', 'password', '', 'autocomplete="new-password" placeholder="' . ($gesetzt ? 'gespeichert – leer lassen für unverändert' : 'bei eigenem Server oft nicht nötig') . '"')
-            . '<p class="hint">Bei IONOS hier den Token-Wert (das lange Geheimnis) eintragen, nicht die Token-ID; bei STACKIT den Auth-Token von AI Model Serving aus dem STACKIT-Portal; bei noirdoc den Schlüssel, der mit „px-“ beginnt.</p>'
+            . '</div></div>'
+            . self::zeitenFelder($a)
             . ($gesetzt ? '<label class="check"><input type="checkbox" name="schluessel_entfernen" value="1"> Gespeicherten Schlüssel entfernen</label>' : '')
             . '<details class="how"><summary>Datenschutz-Hinweise für externe Dienste</summary><p>' . V::h(self::WARNUNG) . '</p></details>'
             . '<label class="check"><input type="checkbox" name="datenschutz" value="1"> Ich habe die Datenschutz-Hinweise gelesen und die Voraussetzungen geprüft '

@@ -1,5 +1,18 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.44
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten).
+- **Kleinigkeiten in der Liste und der Befundkarte** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026): Die Marken „Am Gerät“ und „Bilder da“ brechen nicht mehr um, das Suchfeld heißt „Name oder Nummer suchen“ (Eingabetaste sucht weiter in allen), das Symbol am Knopf „Normalbefund“ hat Abstand (Basis ab 0.22.0-beta.383). Nur Tests und Vorschau.
+
+## 0.1.0-beta.43
+
+- **„Neue Untersuchung“ als rundes „+“ im Spaltenkopf** (`#so-plus`, Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379) statt des breiten Knopfs über der Liste. Nur Tests und Vorschau.
+
+## 0.1.0-beta.42
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); eine FHIR-Übergabe trägt den Patienten mit, damit ein Modul mit Weg GDT ihn übernehmen kann. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
 ## 0.1.0-beta.41
 
 - Hinweise „PC nicht als Arbeitsplatz erkannt“ verweisen auf die Erkennung über den Agent (Basis beta.337) statt auf die Auswahl von Hand.

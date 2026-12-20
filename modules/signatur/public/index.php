@@ -48,6 +48,10 @@ try {
     // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
     if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $darfVorgang = $k->recht('vorgaenge');
+    if ($darfVorgang) {
+        // Praxisdrucker für den Hintergrund merken; fällige Ausdrucke nach der Unterschrift (je Vorgang einmal, auch der Pad-Dienst druckt).
+        try { \PraxisherzSignatur\Druck::merken($k); if (\PraxisherzSignatur\Druck::offen() > 0) \PraxisherzSignatur\Druck::lauf($k); } catch (Throwable) { /* Druck hält keine Seite auf */ }
+    }
     $darfVorlage = $k->recht('vorlagen');
     if (!$darfVorgang && !$darfVorlage) $k->verweigern();
     if ($rel === '/hinweise') {
@@ -111,7 +115,8 @@ try {
             }
             $in = json_decode((string)file_get_contents('php://input', false, null, 0, 300000), true);
             if (!is_array($in)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
-            $id = Seite::vorlageSpeichern(['id' => (int)($in['id'] ?? 0), 'art' => (string)($in['art'] ?? ''), 'titel' => (string)($in['titel'] ?? ''), 'aktiv' => !empty($in['aktiv']), 'kuerzel' => (string)($in['kuerzel'] ?? ''), 'gruppen' => (string)($in['gruppen'] ?? ''), 'leistungen' => (string)($in['leistungen'] ?? ''), 'ablauf' => !empty($in['ablauf']), 'zweite' => (string)($in['zweite'] ?? ''), 'bloecke' => $in['bloecke'] ?? null]);
+            $id = Seite::vorlageSpeichern(['id' => (int)($in['id'] ?? 0), 'art' => (string)($in['art'] ?? ''), 'titel' => (string)($in['titel'] ?? ''), 'aktiv' => !empty($in['aktiv']), 'kuerzel' => (string)($in['kuerzel'] ?? ''), 'gruppen' => (string)($in['gruppen'] ?? ''), 'leistungen' => (string)($in['leistungen'] ?? ''), 'ablauf' => !empty($in['ablauf']), 'zweite' => (string)($in['zweite'] ?? ''), 'bloecke' => $in['bloecke'] ?? null]
+                + (array_key_exists('symbol', $in) ? ['symbol' => (string)$in['symbol']] : []) + (array_key_exists('farbe', $in) ? ['farbe' => (int)$in['farbe']] : []));
             $v = Seite::vorlage($id);
             $antwort(['ok' => true, 'id' => $id, 'version' => (int)$v['version']]);
         } catch (InvalidArgumentException $e) {
@@ -135,6 +140,16 @@ try {
         header('X-Content-Type-Options: nosniff');
         echo $json;
         exit;
+    }
+    if ($rel === '/ki-entwurf') {
+        // Vorlage von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „vorlagen“.
+        $antwort = static function (array $d, int $code): never { header('Content-Type: application/json; charset=utf-8'); http_response_code($code); echo json_encode($d, JSON_UNESCAPED_UNICODE); exit; };
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $antwort(['error' => 'Nur POST.'], 405);
+        if (!$darfVorlage) $antwort(['error' => 'Keine Berechtigung für Vorlagen.'], 403);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $antwort(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!class_exists('PraxisherzKiEntwurf')) $antwort(['error' => 'Dafür ist eine neuere Basis nötig (Einrichtung → Updates).'], 422);
+        $ki = \PraxisherzSignatur\KiEntwurf::class;
+        \PraxisherzKiEntwurf::route($k, $ki::ANWEISUNG, [$ki, 'pruefen'], static fn(array $e): string => $base . '/editor?vorlage=' . $ki::speichern($e) . '&ki=1');
     }
     if ($rel === '/editor/uebersetzen') {
         // Sprachfassung mit DeepL anlegen/erneuern (inaktiv, zum Prüfen). JSON {id, sprache}, Suite-CSRF im Kopf, Recht „vorlagen“.
@@ -180,6 +195,44 @@ try {
         if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
         $s = Seite::patientSchluessel(mb_substr(trim((string)($_GET['patient_id'] ?? '')), 0, 64), mb_substr((string)($_GET['name'] ?? ''), 0, 80), mb_substr((string)($_GET['geb'] ?? ''), 0, 20));
         echo json_encode(['einwilligungen' => array_map(fn($e) => ['vorlage' => $e['vorlage_id'], 'bis' => date('d.m.Y', $e['bis']), 'gueltig' => $e['gueltig']], Seite::einwilligungen($s))], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($rel === '/druck') {
+        // Drucken vor und nach der Unterschrift. JSON {art: vorher (felder des Formulars) | vorgang (id, nochmal) | danach (id, an)}, Suite-CSRF im Kopf.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
+        if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], JSON_UNESCAPED_UNICODE); exit; }
+        $in = json_decode((string)file_get_contents('php://input', false, null, 0, 40000), true);
+        try {
+            $art = is_array($in) ? (string)($in['art'] ?? '') : '';
+            if ($art === 'vorher') {
+                $f = array_filter(is_array($in['felder'] ?? null) ? $in['felder'] : [], 'is_string');
+                \PraxisherzSignatur\Druck::vorher($k, $f, (string)($f['kontext'] ?? ''));
+                echo json_encode(['ok' => true, 'zeit' => date('H:i')]);
+            } elseif ($art === 'vorgang') {
+                $wo = \PraxisherzSignatur\Druck::vorgang($k, (int)($in['id'] ?? 0), ($in['nochmal'] ?? false) === true);
+                echo json_encode(['ok' => true, 'zeit' => date('H:i'), 'wo' => $wo]);
+            } elseif ($art === 'danach') {
+                \PraxisherzSignatur\Druck::danachSetzen((int)($in['id'] ?? 0), ($in['an'] ?? false) === true);
+                echo '{"ok":true}';
+            } else throw new InvalidArgumentException('Unbekannte Anfrage.');
+        } catch (InvalidArgumentException | RuntimeException $e) { http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
+        exit;
+    }
+    if ($rel === '/pad-taste') {
+        // Am Pad weiterblättern vom PC aus. JSON {id, taste: weiter|zurueck}, Suite-CSRF im Kopf, Recht auf Vorgänge.
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') { http_response_code(405); echo '{"error":"Nur POST."}'; exit; }
+        if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo json_encode(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], JSON_UNESCAPED_UNICODE); exit; }
+        $in = json_decode((string)file_get_contents('php://input', false, null, 0, 1000), true);
+        try {
+            Seite::padTaste((int)($in['id'] ?? 0), (string)($in['taste'] ?? ''));
+            echo '{"ok":true}';
+        } catch (InvalidArgumentException $e) { http_response_code(409); echo json_encode(['error' => $e->getMessage()], JSON_UNESCAPED_UNICODE); }
         exit;
     }
     if ($rel === '/favorit') {
@@ -309,6 +362,9 @@ try {
                 }
             } elseif ($aktion === 'ohne-akte' && $k->istAdmin()) {
                 Seite::einstellungSetzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
+                $meldung = 'Gespeichert.';
+            } elseif ($aktion === 'druck-vorwahl' && ($darfVorlage || $k->istAdmin())) {
+                Seite::einstellungSetzen('druck_nachher', ($_POST['druck_nachher'] ?? '') === '1' ? '1' : '');
                 $meldung = 'Gespeichert.';
             } elseif ($aktion === 'einwilligung-zeit' && ($darfVorlage || $k->istAdmin())) {
                 Seite::einwilligungMonateSetzen($_POST['monate'] ?? '');

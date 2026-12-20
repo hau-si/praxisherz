@@ -196,7 +196,7 @@ final class UrlaubAnsicht {
         $o .= '<div class="pe-breit"><table class="pe-plan' . ($zeit === 'monat' ? '' : ' pe-plan-' . $zeit) . '"><thead><tr><th class="n" scope="col">Name</th>';
         foreach ($tage as $d) {
             $we = (int)date('N', strtotime($d . ' 12:00:00')) > 5;
-            $o .= '<th scope="col" class="' . ($we ? 'we' : '') . ($d === $heute ? ' heute' : '') . '"><span>' . Zeiten::wochentag($d) . '</span>' . ($zeit === 'woche' ? self::h(substr(self::dm($d), 0, 6)) : (int)substr($d, 8, 2)) . '</th>';
+            $o .= '<th scope="col" class="' . ($we ? 'we' : '') . ($d === $heute ? ' heute' : '') . (isset($pt['vertreten'][$d]) ? ' vt' : '') . '"' . (isset($pt['vertreten'][$d]) ? ' title="' . self::h('Wir vertreten: ' . $pt['vertreten'][$d]) . '"' : '') . '><span>' . Zeiten::wochentag($d) . '</span>' . ($zeit === 'woche' ? self::h(substr(self::dm($d), 0, 6)) : (int)substr($d, 8, 2)) . '</th>';
         }
         $o .= '</tr></thead><tbody>';
         foreach ($team as $m) {
@@ -209,6 +209,7 @@ final class UrlaubAnsicht {
                 elseif (!Urlaub::arbeitstag($m, $d)) { $kl = 'we'; $text = ''; }
                 elseif ($a) [$kl, $text] = self::sicht($a, (bool)$eigen);
                 elseif (isset($pt['zu'][$d])) { $kl = 'zu'; $text = 'Praxis geschlossen'; }
+                elseif (isset($pt['vertreten'][$d])) { $kl = 'vt'; $text = 'Wir vertreten: ' . $pt['vertreten'][$d]; }
                 else { $kl = ''; $text = ''; }
                 if ($gemeint && $d >= $mark['von'] && $d <= $mark['bis']) { $kl = trim($kl . ' pe-dieser'); $text = trim($text . ' · dieser Antrag', ' ·'); }
                 $tip = $text;

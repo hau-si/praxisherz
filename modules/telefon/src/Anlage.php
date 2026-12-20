@@ -42,6 +42,7 @@ final class Anlage {
 
     /** Prüfen (lib/anlage.py), speichern, anwenden. Liefert das Ergebnis von „anwenden“. */
     public static function speichern(array $cfg, \PraxisherzModul $k): array {
+        $cfg = self::adminErgaenzen($cfg, $k);
         $klar = self::klartext($cfg, $k);
         $r = self::python('pruefen', $klar);
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Einstellungen ungültig.'));
@@ -56,17 +57,91 @@ final class Anlage {
     /** Gespeicherte Einstellungen an Asterisk geben (nach dem Speichern und nach einem Update). */
     public static function anwenden(\PraxisherzModul $k, ?array $cfg = null): array {
         $cfg ??= self::laden();
+        // Telefone ohne eigenen Admin-Zugang (angelegt vor Telefon beta.137) bekommen ihn hier; speichern ruft anwenden danach erneut.
+        $voll = self::adminErgaenzen($cfg, $k);
+        if ($voll !== $cfg) return self::speichern($voll, $k);
         // Schlüsselpaar für die Vorgänge vor dem ersten Start des Whisper-Workers (der braucht den öffentlichen Teil).
         if ($cfg['kienzlefon']['aktiv'] ?? false) Vorgaenge::schluesselSicherstellen($k);
+        $vw = Verzeichnis::einstellungen()['ortsvorwahl'];
         $r = self::python('anwenden', self::klartext($cfg, $k));
         if (($r['ok'] ?? false) !== true) throw new \RuntimeException((string)($r['fehler'] ?? 'Die Anlage ließ sich nicht neu laden.'));
+        @file_put_contents(self::vorwahlDatei(), $vw);
         return $r;
+    }
+
+    private static function vorwahlDatei(): string { return self::$data . '/vorwahl-angewendet'; }
+
+    /**
+     * Die Ortsvorwahl steht im Patientenverzeichnis der Basis (Praxis → Patienten). Ändert sie sich dort, schreibt das Telefon die Wahlregeln
+     * mit Sprachmenü beim nächsten Hinweis-Abruf neu (sonst wählt die Anlage Nummern ohne 0 mit der alten Vorwahl). true = neu angewendet.
+     */
+    public static function vorwahlNachziehen(\PraxisherzModul $k): bool {
+        if (!self::eingerichtet() || !(self::laden()['kienzlefon']['aktiv'] ?? false)) return false;
+        $vw = Verzeichnis::einstellungen()['ortsvorwahl'];
+        $alt = @file_get_contents(self::vorwahlDatei());
+        if ($alt === $vw) return false;
+        @file_put_contents(self::vorwahlDatei(), $vw);      // zuerst merken: nur ein Abruf wendet an
+        try { self::anwenden($k); }
+        catch (\Throwable $e) { @unlink(self::vorwahlDatei()); error_log('telefon: Wahlregeln nach neuer Ortsvorwahl nicht geschrieben: ' . get_class($e)); return false; }
+        return true;
     }
 
     /** Offene Kanäle der Anlage (Name, Kontext, Zustand, Dauer); leer, wenn sie nicht läuft oder nicht antwortet. */
     public static function kanaele(): array {
         try { $d = self::python('kanaele', null); } catch (\RuntimeException) { return []; }
         return array_values(array_filter((array)($d['kanaele'] ?? []), 'is_array'));
+    }
+
+    /** Jedes Telefon bekommt einen eigenen Admin-Zugang (Webmenü-Passwort und Admin-PIN am Gerät), verschlüsselt gespeichert. */
+    public static function adminErgaenzen(array $cfg, \PraxisherzModul $k): array {
+        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) {
+            if ((string)($n['admin'] ?? '') !== '') continue;
+            $pin = '';
+            for ($j = 0; $j < 8; $j++) $pin .= (string)random_int(0, 9);
+            $cfg['nebenstellen'][$i]['admin'] = $k->verschluesseln(substr(self::neuesPasswort(), 0, 20) . ':' . $pin, 'telefon-admin');
+        }
+        return $cfg;
+    }
+
+    /** Admin-Zugang eines Telefons im Klartext: ['passwort' => …, 'pin' => …] (nur für die Anzeige „Zugang“). */
+    public static function nebenstelleAdmin(array $cfg, string $nr, \PraxisherzModul $k): array {
+        foreach ($cfg['nebenstellen'] as $n) {
+            if ($n['nummer'] !== $nr) continue;
+            $teile = explode(':', self::offen((string)($n['admin'] ?? ''), $k, 'telefon-admin'), 2);
+            return ['passwort' => $teile[0], 'pin' => $teile[1] ?? ''];
+        }
+        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+    }
+
+    /** Letzter Abruf der Einstellungen je MAC-Adresse (schreibt lib/prov-dienst): Zeit, Adresse, Modell, Firmware. */
+    public static function provStand(): array {
+        static $merk = null;
+        if ($merk !== null) return $merk;
+        $out = [];
+        // unter „#Nummer“: was das angemeldete Telefon selbst nennt (aktueller als der letzte Abruf; „eigene“ = seine Adresse im eigenen Netz)
+        foreach (self::telefonDetails() as $nr => $x) $out['#' . $nr] = ['zeit' => 0, 'ip' => '', 'modell' => $x['modell'], 'firmware' => $x['firmware'], 'eigene' => $x['eigene']];
+        foreach (glob(self::$data . '/prov-stand/*.json') ?: [] as $f) {
+            if (!preg_match('/\/([0-9a-f]{12})\.json$/D', $f, $m) || is_link($f)) continue;
+            $d = json_decode((string)@file_get_contents($f, false, null, 0, 4096), true);
+            if (is_array($d)) $out[$m[1]] = ['zeit' => (int)($d['zeit'] ?? 0), 'ip' => (string)($d['ip'] ?? ''), 'modell' => (string)($d['modell'] ?? ''), 'firmware' => (string)($d['firmware'] ?? '')];
+        }
+        return $merk = $out;
+    }
+
+    /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
+    public static function telefoneNeu(array $cfg, string $nummer): string {
+        $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
+        $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
+        // „modell:D735“: alle Telefone dieses Modells (Knopf an der Firmware)
+        if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => self::modellVon($n, self::provStand()) === $mm[1] && ($n['mac'] ?? '') !== '')));
+        if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
+        $d = self::python('telefone-neu', ['nummern' => $ziele]);
+        if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
+        $teile = [];
+        if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu und startet neu (etwa eine Minute).';
+        if ($d['gespraech'] ?? []) $teile[] = 'Im Gespräch, darum ausgelassen: ' . implode(', ', $d['gespraech']) . '.';
+        if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort Stecker ziehen und wieder einstecken).';
+        return implode(' ', $teile);
     }
 
     /** Alle offenen Kanäle auflegen (hängengebliebene Gespräche). Liefert die Meldung für die Seite. */
@@ -154,7 +229,10 @@ final class Anlage {
     /** Passwörter für den Generator entschlüsseln und den Praxisnamen der Basis mitgeben. */
     public static function klartext(array $cfg, \PraxisherzModul $k): array {
         foreach ($cfg['leitungen'] ?? [] as $i => $l) $cfg['leitungen'][$i]['passwort'] = self::offen((string)($l['passwort'] ?? ''), $k, 'leitung');
-        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) $cfg['nebenstellen'][$i]['passwort'] = self::offen((string)($n['passwort'] ?? ''), $k, 'nebenstelle');
+        foreach ($cfg['nebenstellen'] ?? [] as $i => $n) {
+            $cfg['nebenstellen'][$i]['passwort'] = self::offen((string)($n['passwort'] ?? ''), $k, 'nebenstelle');
+            $cfg['nebenstellen'][$i]['admin'] = self::offen((string)($n['admin'] ?? ''), $k, 'telefon-admin');
+        }
         if (isset($cfg['kienzlefon']['google']['schluessel'])) $cfg['kienzlefon']['google']['schluessel'] = self::offen((string)$cfg['kienzlefon']['google']['schluessel'], $k, 'google');
         $name = preg_replace('/[^\p{L}\p{N} .&\/-]/u', '', $k->praxis()['name']) ?? '';
         $cfg['praxis'] = mb_substr(trim($name), 0, 60);
@@ -408,10 +486,10 @@ final class Anlage {
     }
 
     // ---- Ansagen und Piper (optional nachgeladen, lib/ansagen-auftrag über praxisherz-telefon-ansagen.path) ------------
-    public const AUFTRAEGE = ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'erzeugen', 'whisper-einrichten', 'whisper-entfernen'];
+    public const AUFTRAEGE = ['piper-einrichten', 'piper-entfernen', 'kokoro-einrichten', 'kokoro-entfernen', 'erzeugen', 'whisper-einrichten', 'whisper-entfernen', 'firmware-laden', 'firmware-pruefen'];
 
     /** Auftrag für den Ansagen-Dienst ablegen (einer zur Zeit). */
-    public static function auftrag(string $aktion, bool $alle = false): void {
+    public static function auftrag(string $aktion, bool $alle = false, array $extra = []): void {
         if (!in_array($aktion, self::AUFTRAEGE, true)) throw new \InvalidArgumentException('Unbekannter Auftrag.');
         $dir = self::$data . '/kienzlefon';
         if (!is_dir($dir)) mkdir($dir, 0700, true);
@@ -420,7 +498,7 @@ final class Anlage {
         if ($aktion === 'erzeugen' && !self::ttsBereit()) throw new \InvalidArgumentException(match (self::laden()['kienzlefon']['tts'] ?? 'piper') {
             'google' => 'Erst den Google-Schlüssel eintragen und speichern.', 'kokoro' => 'Erst Kokoro einrichten.', default => 'Erst Piper einrichten.' });
         $tmp = "$dir/.auftrag." . bin2hex(random_bytes(4));
-        file_put_contents($tmp, (string)json_encode(['aktion' => $aktion, 'alle' => $alle]));
+        file_put_contents($tmp, (string)json_encode(['aktion' => $aktion, 'alle' => $alle] + $extra));
         chmod($tmp, 0600);
         rename($tmp, "$dir/auftrag.json");
     }
@@ -509,6 +587,43 @@ final class Anlage {
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
     }
 
+    /** Gängige Snom-Modelle für die Auswahl beim Telefon (weitere kommen aus der bereitgestellten Firmware). */
+    public const MODELLE = ['D120', 'D140', 'D150', 'D315', 'D335', 'D385', 'D713', 'D717', 'D735', 'D785', 'D812', 'D815', 'D862', 'D865'];
+
+    /** Was die angemeldeten Telefone selbst nennen (Modell, Firmware, eigene Adresse), je Nummer; leer, wenn die Anlage nicht läuft. */
+    public static function telefonDetails(): array {
+        try { $d = self::python('telefone-details', null); } catch (\Throwable) { return []; }
+        $out = [];
+        foreach ((array)($d['telefone'] ?? []) as $nr => $x) {
+            if (is_array($x)) $out[(string)$nr] = ['modell' => (string)($x['modell'] ?? ''), 'firmware' => (string)($x['firmware'] ?? ''), 'eigene' => filter_var((string)($x['eigene'] ?? ''), FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ?: ''];
+        }
+        return $out;
+    }
+
+    /** Modell eines Telefons: das gewählte, sonst das beim Abruf der Einstellungen erkannte (provStand). */
+    public static function modellVon(array $n, array $provStand): string {
+        $m = (string)($n['modell'] ?? '');
+        if ($m === '') $m = (string)($provStand[(string)($n['mac'] ?? '')]['modell'] ?? '');
+        if ($m === '') $m = (string)($provStand['#' . (string)($n['nummer'] ?? '')]['modell'] ?? '');   // aus der Anmeldung (EinstAnsicht legt sie unter „#Nummer“ dazu)
+        return preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) ? $m : '';
+    }
+
+    /** Seite eines Telefons, Abschnitt „Gerät“ (nur Admins): Name, Modell, MAC-Adresse, Port und Warteschlange in einem. */
+    public static function nebenstelleGeraet(array $cfg, array $p): array {
+        $cfg = self::nebenstelleMac(self::nebenstelleSpeichern($cfg, $p), $p);
+        foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) {
+            $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            $cfg['nebenstellen'][$i]['webmenue'] = strtolower(trim((string)preg_replace('#^https?://|/+$#i', '', trim((string)($p['webmenue'] ?? '')))));
+            $cfg['nebenstellen'][$i]['direkt'] = !empty($p['direkt']);   // beim Wählen vom PC selbst annehmen (Anrufe::DIREKT)
+        }
+        return $cfg;
+    }
+
+    /** Für alle Telefone: Klingeltöne je Rufgruppe und Zeitserver (die automatische Einrichtung selbst bleibt, wie sie ist). */
+    public static function telefoneAlle(array $cfg, array $p): array {
+        return self::provisionierungSpeichern($cfg, ['aktiv' => ($cfg['provisionierung']['aktiv'] ?? false) ? '1' : ''] + $p);
+    }
+
     /** MAC-Adresse eines Telefons eintragen (nur Admins: wer sie kennt, bekommt die Zugangsdaten des Telefons). Leer = keine automatische Einrichtung. */
     public static function nebenstelleMac(array $cfg, array $p): array {
         $nr = (string)($p['nummer'] ?? '');
@@ -517,6 +632,7 @@ final class Anlage {
             $mac = trim((string)($p['mac'] ?? ''));
             $roh = strtolower(preg_replace('/[\s:.\-]/', '', $mac) ?? '');
             $cfg['nebenstellen'][$i]['mac'] = preg_match('/^[0-9a-f]{12}$/D', $roh) ? $roh : $mac;
+            if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = (string)$p['port'] === '5062' ? 5062 : 5060;
             return $cfg;
         }
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
@@ -527,9 +643,20 @@ final class Anlage {
         $aktiv = !empty($p['aktiv']);
         $schluessel = (string)($cfg['provisionierung']['schluessel'] ?? '');
         if ($aktiv && !preg_match('/^[0-9a-f]{32}$/D', $schluessel)) $schluessel = bin2hex(random_bytes(16));
-        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel];
+        $zeit = trim((string)($p['zeitserver'] ?? ($cfg['provisionierung']['zeitserver'] ?? '')));
+        $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit,
+            'firmware_direkt' => isset($p['firmware_direkt_gesetzt']) ? !empty($p['firmware_direkt']) : (bool)($cfg['provisionierung']['firmware_direkt'] ?? false)];
+        foreach (['normal', 'rot'] as $g) {
+            $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
+            $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';
+        }
         return $cfg;
     }
+
+    /** Klingeltöne der Snom-Telefone je Rufgruppe (gleich KLINGELTOENE in lib/anlage.py). */
+    public const KLINGELTOENE = ['standard' => 'wie am Telefon eingestellt', 'Ringer1' => 'Klingelton 1', 'Ringer2' => 'Klingelton 2', 'Ringer3' => 'Klingelton 3',
+        'Ringer4' => 'Klingelton 4', 'Ringer5' => 'Klingelton 5', 'Ringer6' => 'Klingelton 6', 'Ringer7' => 'Klingelton 7', 'Ringer8' => 'Klingelton 8',
+        'Ringer9' => 'Klingelton 9', 'Ringer10' => 'Klingelton 10', 'silent' => 'lautlos (nur Anzeige und Lampe)'];
 
     /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
     public const TASTEN_MAX = 24;
@@ -566,7 +693,7 @@ final class Anlage {
         $nr = (string)($p['nummer'] ?? '');
         foreach ($cfg['nebenstellen'] as $i => $n) {
             if ($n['nummer'] !== $nr) continue;
-            $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            if (isset($p['modell'])) $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)$p['modell']));
             $cfg['nebenstellen'][$i]['tasten'] = empty($p['eigene']) ? null : self::tastenAusFormular($p);
             return $cfg;
         }
@@ -582,13 +709,30 @@ final class Anlage {
     }
 
     /** Hochgeladene Firmware je Modell: [modell => [groesse, zeit, sha256]]. */
+    /** Firmware über einen Link von snom.com laden lassen (Dienst praxisherz-telefon-ansagen); Modell und Version stehen im Dateinamen. */
+    public static function firmwareLink(string $url, string $modell = ''): void {
+        $url = trim($url);
+        if (!preg_match('#^https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin$#D', $url)) throw new \InvalidArgumentException('Bitte einen https-Link von snom.com auf eine .bin-Datei eintragen.');
+        if (!preg_match('/snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})-[0-9.]+-SIP/i', basename($url), $m)) throw new \InvalidArgumentException('Im Link steht kein Snom-Modell mit Version (z. B. snomD735-10.1.215.13-SIP-r.bin).');
+        $modell = strtoupper(trim($modell));
+        if ($modell !== '' && $modell !== strtoupper($m[1])) throw new \InvalidArgumentException('Der Link gehört zu ' . strtoupper($m[1]) . ', nicht zu ' . $modell . '.');
+        self::auftrag('firmware-laden', false, ['url' => $url, 'modell' => strtoupper($m[1])]);
+    }
+
+    /** Hinweis auf neuere Firmware (lib/ansagen-auftrag firmware-pruefen, täglich und auf Knopfdruck): ['zeit', 'modelle' => [M => [version, url]], 'fehler']. */
+    public static function firmwareNeu(): array {
+        $d = json_decode((string)@file_get_contents(self::firmwareOrdner() . '/neu.json'), true);
+        return is_array($d) ? $d + ['zeit' => 0, 'modelle' => [], 'fehler' => ''] : ['zeit' => 0, 'modelle' => [], 'fehler' => ''];
+    }
+
     public static function firmwareListe(): array {
         $out = [];
         foreach (glob(self::firmwareOrdner() . '/*.bin') ?: [] as $f) {
             $m = basename($f, '.bin');
             if (!preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) || is_link($f)) continue;
             $info = json_decode((string)@file_get_contents(self::firmwareOrdner() . '/' . $m . '.json'), true);
-            $out[$m] = ['groesse' => (int)filesize($f), 'zeit' => (int)filemtime($f), 'sha256' => is_array($info) ? (string)($info['sha256'] ?? '') : '', 'name' => is_array($info) ? (string)($info['name'] ?? '') : ''];
+            $out[$m] = ['groesse' => (int)filesize($f), 'zeit' => (int)filemtime($f), 'sha256' => is_array($info) ? (string)($info['sha256'] ?? '') : '', 'name' => is_array($info) ? (string)($info['name'] ?? '') : '',
+                'version' => is_array($info) ? (string)($info['version'] ?? '') : ''];
         }
         ksort($out);
         return $out;
@@ -629,7 +773,7 @@ final class Anlage {
 
     /** Neuer Schlüssel: die bisherige Adresse gilt nicht mehr, die Telefone müssen die neue Adresse bekommen. */
     public static function provisionierungSchluesselNeu(array $cfg): array {
-        $cfg['provisionierung'] = ['aktiv' => (bool)($cfg['provisionierung']['aktiv'] ?? false), 'schluessel' => bin2hex(random_bytes(16))];
+        $cfg['provisionierung'] = ['schluessel' => bin2hex(random_bytes(16))] + $cfg['provisionierung'] + ['aktiv' => false];
         return $cfg;
     }
 
@@ -684,7 +828,7 @@ final class Anlage {
         if (self::$runner) return (self::$runner)($aktion, $eingabe);
         $script = dirname(__DIR__) . '/lib/anlage.py';
         $env = ['PRAXISHERZ_DATEN' => self::$data, 'PATH' => '/usr/bin:/bin', 'LANG' => 'C.UTF-8'];
-        foreach (['PRAXISHERZ_ASTERISK', 'PRAXISHERZ_PROGRAMM', 'PRAXISHERZ_AUSTAUSCH'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
+        foreach (['PRAXISHERZ_ASTERISK', 'PRAXISHERZ_PROGRAMM', 'PRAXISHERZ_AUSTAUSCH', 'PRAXISHERZ_PATIENTEN_ORDNER'] as $v) if (getenv($v) !== false) $env[$v] = (string)getenv($v);   // nur Tests und Haken
         $p = proc_open(['/usr/bin/python3', '-B', $script, $aktion], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, self::$data, $env);
         if (!is_resource($p)) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar.');
         fwrite($pipes[0], $eingabe === null ? '' : (string)json_encode($eingabe, JSON_UNESCAPED_UNICODE));

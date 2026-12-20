@@ -5,11 +5,13 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -352,7 +354,8 @@ class Anlage(unittest.TestCase):
         echt = self.a.rx
         try:
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
-            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'}, 'gespraeche': 1, 'wartend': 3})
+            self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'},
+                                               'adressen': {'201': '192.0.2.21:5060'}, 'gespraeche': 1, 'wartend': 3})
             self.assertEqual(len(aufrufe), 4)
             aufrufe.clear()
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (1, 'Unable to connect to remote asterisk'))[1]
@@ -384,6 +387,9 @@ class KienzlefonBruecke(unittest.TestCase):
         self.a.PROGRAM = HERE.parent
         self.a.KZF_SOURCE = HERE.parent / 'kienzlefon'
         self.a.KZF_BIN = HERE.parent / 'lib' / 'kzf-bin'
+        p = mock.patch.dict(os.environ, {'PRAXISHERZ_PATIENTEN_ORDNER': str(self.tmp / 'zentral')})   # Patientenverzeichnis der Basis
+        p.start()
+        self.addCleanup(p.stop)
 
     def tearDown(self):
         subprocess.run(['rm', '-r', '--', str(self.tmp)], check=False)
@@ -460,6 +466,48 @@ class KienzlefonBruecke(unittest.TestCase):
         self.a.anwenden(b)
         self.assertIn('timeout=19\n', (etc / 'queues-kfx.conf').read_text())
         self.assertNotIn('ph-klingeln', (etc / 'extensions-kienzlefon.conf').read_text())
+
+    def test_klingelton_je_rufgruppe(self):
+        """Klingelton für Normal und ROT (Wunsch des Nutzers 19.12.2026): Anrufe tragen Alert-Info, die Telefone ordnen den Klingelton zu."""
+        b = self.cfg()
+        b['klingelton'] = {'normal': 'silent', 'rot': 'Ringer3'}
+        c = self.a.check(b)
+        self.assertEqual(c['klingelton'], {'normal': 'silent', 'rot': 'Ringer3'})
+        self.a.anwenden(b)
+        etc = self.tmp / 'asterisk' / 'etc'
+        ivr = (etc / 'extensions-kienzlefon.conf').read_text()
+        self.assertIn(self.a.KLINGELN_DIAL_ALT[:-1] + ',b(ph-klingelton^s^1))', ivr)
+        self.assertIn(' same => n,Set(__PH_RUF=normal)\n same => n,Queue(praxis', ivr)
+        self.assertIn(' same => n,Set(__PH_RUF=rot)\n same => n,Queue(kienzlefon-sonder', ivr)
+        self.assertNotIn(self.a.KLINGELN_DIAL_ALT + '\n', ivr)
+        tel = (etc / 'extensions-kfx-telefonie.conf').read_text()
+        self.assertIn('[ph-klingelton]', tel)
+        self.assertIn('Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})', tel)
+        xml = self.a.snom_datei(c['nebenstellen'][0], [], '', '', c['klingelton'])
+        self.assertIn('<call_waiting perm="">on</call_waiting>', xml)   # Anklopfen an: Taste 9 (ROT) klingelt auch im Gespräch
+        # Wählen vom PC: Telefon nimmt den Anruf der Anlage selbst an (Vorgabe an, je Telefon abschaltbar)
+        self.assertIn('<intercom_enabled perm="">on</intercom_enabled>', xml)
+        self.assertIn('<answer_after_policy perm="">idle</answer_after_policy>', xml)
+        aus = self.a.snom_datei({**c['nebenstellen'][0], 'direkt': False}, [], '', '', c['klingelton'])
+        self.assertIn('<intercom_enabled perm="">off</intercom_enabled>', aus)
+        self.assertIn('<answer_after_policy perm="">off</answer_after_policy>', aus)
+        self.assertTrue(c['nebenstellen'][0]['direkt'])
+        self.assertIn('<alert_group_ring_text perm="R">praxis-normal</alert_group_ring_text>\n    <alert_group_ring_sound perm="R">silent</alert_group_ring_sound>', xml)
+        self.assertIn('<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>', xml)
+        # Nur ROT: Normal bleibt unverändert (PH_RUF leer, kein Alert-Info)
+        b['klingelton'] = {'normal': 'standard', 'rot': 'Ringer2'}
+        self.a.anwenden(b)
+        ivr = (etc / 'extensions-kienzlefon.conf').read_text()
+        self.assertIn(' same => n,Set(__PH_RUF=)\n same => n,Queue(praxis', ivr)
+        self.assertNotIn('alert_group', self.a.snom_datei(c['nebenstellen'][0], [], '', '', self.a.check(b)['klingelton']))
+        # Ohne Einstellung: nichts geändert
+        b['klingelton'] = {}
+        self.a.anwenden(b)
+        self.assertNotIn('PH_RUF', (etc / 'extensions-kienzlefon.conf').read_text())
+        self.assertNotIn('ph-klingelton', (etc / 'extensions-kfx-telefonie.conf').read_text())
+        b['klingelton'] = {'normal': 'laut'}
+        with self.assertRaises(self.a.Fehler):
+            self.a.check(b)
 
     def test_toml_set(self):
         t = '[a]\n# Kommentar\nx = 1\n\n[b]\ny = "z"\n'
@@ -555,8 +603,12 @@ class KienzlefonBruecke(unittest.TestCase):
         for gesperrt in ('0033123456789', '0900123456', '0137123456', '11833'):
             self.assertFalse(decide_number(regeln, gesperrt).allowed, gesperrt)
         # Mit Ortsvorwahl und erlaubten Zielen (Haken der Anlage) gilt beides auch mit Sprachmenü.
-        (self.tmp / 't2med').mkdir(exist_ok=True)
-        (self.tmp / 't2med' / 'einstellungen.json').write_text(json.dumps({'ortsvorwahl': '030'}))
+        (self.tmp / 'zentral').mkdir()       # Ortsvorwahl steht im Patientenverzeichnis der Basis (Praxis → Patienten)
+        con = sqlite3.connect(self.tmp / 'zentral' / 'patienten.sqlite')
+        con.execute('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)')
+        con.execute("INSERT INTO meta VALUES ('ortsvorwahl', '030')")
+        con.commit()
+        con.close()
         b['telefon']['ausland'] = b['telefon']['sonderrufnummern'] = True
         self.a.anwenden(b)
         regeln = load_config(datei).dial_rules
@@ -780,6 +832,46 @@ class MehrereNetze(unittest.TestCase):
 class EinrichtungTelefone(unittest.TestCase):
     """MAC-Adressen der Telefone und Einstellungsdateien für die automatische Einrichtung (Snom)."""
 
+    def test_zweiter_port_fuer_vpn(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = load(Path(d))
+            cfg = beispiel()
+            c = a.check(cfg)
+            self.assertEqual({x['port'] for x in c['nebenstellen']}, {5060})
+            self.assertNotIn('5062', a.render_pjsip(c)[1])
+            cfg['nebenstellen'][0]['port'] = '5062'
+            c = a.check(cfg)
+            phone = a.render_pjsip(c)[1]
+            self.assertIn('[transport-kfx-phone-vpn]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:5062\n', phone)
+            n0, n1 = c['nebenstellen'][0]['nummer'], c['nebenstellen'][1]['nummer']
+            self.assertIn(f'[{n0}]\ntype=endpoint\ntransport=transport-kfx-phone-vpn\n', phone)
+            self.assertIn(f'[{n1}]\ntype=endpoint\ntransport=transport-kfx-phone\n', phone)
+            self.assertEqual(c['nebenstellen'][0]['port'], 5062)
+            xml = a.snom_datei(c['nebenstellen'][0], [{'art': 'blf', 'ziel': '202', 'name': 'B'}])
+            self.assertIn('{{HOST}}:5062</user_host>', xml)
+            self.assertIn('blf &lt;sip:202@{{HOST}}:5062;user=phone&gt;|*8', xml)
+            self.assertIn('<user_outbound idx="1" perm="R"></user_outbound>', xml)   # alter Outbound-Proxy wird geleert
+            self.assertNotIn('http_pass', xml)
+            cfg['nebenstellen'][0]['admin'] = 'abcdefghijkmnpqr2345:12345678'
+            c = a.check(cfg)
+            xml = a.snom_datei(c['nebenstellen'][0], [], 'k', 'ntp.example.org')
+            self.assertIn('<http_pass perm="R">abcdefghijkmnpqr2345</http_pass>', xml)
+            self.assertIn('<admin_mode_password perm="R">12345678</admin_mode_password>', xml)
+            self.assertIn('<ntp_server perm="R">ntp.example.org</ntp_server>', xml)
+            cfg['nebenstellen'][0]['admin'] = 'kurz:1'
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+            cfg['nebenstellen'][0]['admin'] = ''
+            cfg['provisionierung'] = {'zeitserver': 'kaputt server'}
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+            self.assertEqual(a.parse_contact_addresses('  Contact:  201/sip:201@192.0.2.7:5062;line=x  abc Avail 1.0\n  Contact:  202/sip:202@192.0.2.8  abc Avail 1.0\n'),
+                             {'201': '192.0.2.7:5062', '202': '192.0.2.8'})
+            self.assertIn('{{HOST}}</user_host>', a.snom_datei(c['nebenstellen'][1]))
+            cfg['nebenstellen'][0]['port'] = 5070
+            with self.assertRaises(a.Fehler):
+                a.check(cfg)
+
     def test_mac_und_schluessel_pruefen(self):
         with tempfile.TemporaryDirectory() as d:
             a = load(Path(d))
@@ -788,7 +880,7 @@ class EinrichtungTelefone(unittest.TestCase):
             cfg['nebenstellen'][1]['mac'] = '000413-a1b2c4'
             c = a.check(cfg)
             self.assertEqual([x['mac'] for x in c['nebenstellen']], ['000413a1b2c3', '000413a1b2c4', ''])
-            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': ''})
+            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False})
             for schlecht, text in (('00:04:13', 'MAC-Adresse ungültig'), ('zz0413a1b2c3', 'MAC-Adresse ungültig')):
                 cfg = beispiel()
                 cfg['nebenstellen'][0]['mac'] = schlecht
@@ -835,14 +927,14 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIsNone(c['nebenstellen'][0]['tasten'])
             a.provisionierung_schreiben(c)
             text = datei.read_text(encoding='utf-8')
-            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf sip:{zweite}@{{{{HOST}}}}</fkey>', text)
+            self.assertIn(f'<fkey idx="0" context="active" label="{c["nebenstellen"][1]["name"]}" perm="">blf &lt;sip:{zweite}@{{{{HOST}}}};user=phone&gt;|*8</fkey>', text)
             self.assertIn('<fkey idx="2" context="active" label="Labor &amp; Co" perm="">speed 0301234567</fkey>', text)
             self.assertNotIn('idx="1"', text.split('functionKeys')[1])
             cfg['nebenstellen'][0]['tasten'] = [{'art': 'kurzwahl', 'ziel': '112', 'name': 'Notruf'}]
             a.provisionierung_schreiben(a.check(cfg))
             text = datei.read_text(encoding='utf-8')
             self.assertIn('speed 112', text)
-            self.assertNotIn('blf sip:', text)
+            self.assertNotIn('blf &lt;sip:', text)
             cfg['nebenstellen'][0]['tasten'] = []   # eigene leere Liste = keine Tasten an diesem Telefon
             a.provisionierung_schreiben(a.check(cfg))
             self.assertNotIn('functionKeys', datei.read_text(encoding='utf-8'))
@@ -860,6 +952,29 @@ class EinrichtungTelefone(unittest.TestCase):
             text = datei.read_text(encoding='utf-8')
             self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin</firmware>', text)
             self.assertIn('auto_update', text)
+            # Über einen Link von snom.com geladen: das Telefon holt sie direkt dort per https
+            url = 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin'
+            (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.215.13-SIP-r.bin', datei.read_text(encoding='utf-8'))   # Vorgabe: zentral
+            cfg['provisionierung']['firmware_direkt'] = True
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
+            # wie 3CX: eigene Firmware-Datei je Modell, auf die firmware_status zeigt
+            self.assertIn(f'<firmware_status perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.xml</firmware_status>', datei.read_text(encoding='utf-8'))
+            fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
+            self.assertTrue(fw.startswith('<?xml') and f'<firmware perm="">{url}</firmware>' in fw and 'phone-settings' not in fw, fw)
+            self.assertIn('?>\n<firmware-settings>\n', fw)       # Form aus der Snom-Anleitung: <firmware-settings> als oberstes Element
+            # Zentral vom Server: unter dem Originalnamen – daran erkennt das Telefon das Update (feste Adresse „D735.bin“: nur Neustart, 20.12.2026)
+            for meta in ({'url': 'https://example.org/fw/snomD735-10.1.241.12-SIP-r.bin'}, {'name': 'snomD735-10.1.241.12-SIP-r.bin'}):
+                (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps(meta))
+                a.provisionierung_schreiben(a.check(cfg))
+                fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
+                self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.241.12-SIP-r.bin</firmware>', fw)
+            (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': 'https://example.org/snomD735-1.bin'}))
+            a.provisionierung_schreiben(a.check(cfg))
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))
+            (Path(d) / 'firmware' / 'D735.json').unlink()
             with self.assertRaises(a.Fehler):
                 a.check({**cfg, 'nebenstellen': [{**cfg['nebenstellen'][0], 'modell': '../x'}]})
             cfg['tasten'] = []
@@ -920,7 +1035,15 @@ class ProvDienst(unittest.TestCase):
                 r2 = c2.getresponse()
                 self.assertEqual((r2.status, r2.getheader('Content-Type'), len(r2.read())), (200, 'application/octet-stream', 400000))
                 self.assertEqual(hole(f'/{"00" * 16}/firmware/D735.bin')[0], 404)
+                c3 = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                c3.request('HEAD', f'/{schluessel}/firmware/D735/snomD735-10.1.241.12-SIP-r.bin')
+                self.assertEqual(c3.getresponse().status, 200)      # Originalname in der Adresse, dieselbe Datei
+                self.assertEqual(hole(f'/{schluessel}/firmware/D735/../../x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/D999.bin')[0], 404)
+                # Firmware-Datei je Modell (Ziel von firmware_status), mit eingesetztem Servernamen
+                (Path(d) / 'prov' / schluessel / 'fw-D735.xml').write_text('<f>http://{{HOST}}:8780/x.bin</f>', encoding='utf-8')
+                self.assertEqual(hole(f'/{schluessel}/firmware/D735.xml'), (200, '<f>http://praxis.example.org:8780/x.bin</f>'))
+                self.assertEqual(hole(f'/{schluessel}/firmware/D785.xml')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/../prov/x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', 'böse host')[0], 400)
                 dienst.fehler.clear()
@@ -962,10 +1085,12 @@ class Lampen(unittest.TestCase):
                               ('parken', '701', 'Parken 701')])
             x = c['nebenstellen'][0]
             xml = a.snom_datei(x, c['tasten'])
-            for wert in (f'blf sip:*41{n1}@{{{{HOST}}}}', f'blf sip:*42{n1}@{{{{HOST}}}}', 'speed *8', 'blf sip:703@{{HOST}}', 'blf sip:701@{{HOST}}'):
+            for wert in (f'blf &lt;sip:*41{n1}@{{{{HOST}}}};user=phone&gt;', f'blf &lt;sip:*42{n1}@{{{{HOST}}}};user=phone&gt;', 'speed *8',
+                         'blf &lt;sip:703@{{HOST}};user=phone&gt;', 'blf &lt;sip:701@{{HOST}};user=phone&gt;'):
                 self.assertIn(f'perm="">{wert}</fkey>', xml)
             alles = '\n'.join(a.render(c).values())
             self.assertIn(f'exten => *41{n1},hint,Custom:kfxdnd{n1}\n', alles)
+            self.assertIn('exten => _*8XXX,1,NoOp(Anruf von ${EXTEN:2} heranholen)\n same => n,PickupChan(PJSIP/${EXTEN:2})\n', alles)
             self.assertIn(f'exten => *42{n1},hint,Custom:kfxcf{n1}\n', alles)
             self.assertIn(f' same => n,GotoIf($["${{DB_EXISTS(kfxcf/{n1})}}${{KFX_CF}}"="1"]?um)\n', alles)
             self.assertIn(f' same => n,Goto(kfx-phone-local,{n2},1)\n', alles)
@@ -1009,7 +1134,7 @@ class Lampen(unittest.TestCase):
                 xml = a.snom_datei(x, c['tasten'])
                 if x['warteschlange']:
                     self.assertIn(hint, alles)
-                    self.assertIn(f'label="Warteschlange" perm="">blf sip:*40{x["nummer"]}@{{{{HOST}}}}</fkey>', xml)
+                    self.assertIn(f'label="Warteschlange" perm="">blf &lt;sip:*40{x["nummer"]}@{{{{HOST}}}};user=phone&gt;</fkey>', xml)
                 else:
                     self.assertNotIn(hint, alles)
                     self.assertNotIn('*40', xml)
@@ -1062,3 +1187,55 @@ class OffeneKanaele(unittest.TestCase):
         self.assertEqual(mod.kanaele(), [])
         with self.assertRaises(mod.Fehler):
             mod.kanaele_beenden()
+
+    def test_kontakt_details(self):
+        """Was das angemeldete Telefon selbst nennt: Modell und Firmware aus der Kennung, eigene Adresse aus dem Via (VPN: andere als die gesehene)."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        ersatz = t / 'asterisk'
+        ersatz.write_text('#!/bin/sh\ncase "$4" in\n'
+                          '  "core show version") echo "Asterisk 22.5.0" ;;\n'
+                          '  "pjsip show contacts") echo "  Contact:  201/sip:201@192.0.2.7:5062;line=abc            0a1b2c3d4e Avail        12.345" ;;\n'
+                          '  "pjsip show contact 201/sip:201@192.0.2.7:5062;line=abc")'
+                          ' echo " user_agent           : snomD735/10.1.184.14"; echo " via_addr             : 198.51.100.50" ;;\n'
+                          'esac\n')
+        ersatz.chmod(0o755)
+        mod = load(t)
+        mod.ASTERISK = str(ersatz)
+        self.assertEqual(mod.kontakt_details(), {'201': {'modell': 'D735', 'firmware': '10.1.184.14', 'eigene': '198.51.100.50'}})
+        ersatz.write_text('#!/bin/sh\nexit 1\n')
+        self.assertEqual(mod.kontakt_details()['201']['modell'], 'D735')   # eine Minute zwischengespeichert
+        cfg = beispiel()
+        cfg['nebenstellen'][0]['webmenue'] = '192.0.2.7:8080'
+        self.assertEqual(mod.check(cfg)['nebenstellen'][0]['webmenue'], '192.0.2.7:8080')
+        cfg['nebenstellen'][0]['webmenue'] = 'http://x/'
+        with self.assertRaises(mod.Fehler):
+            mod.check(cfg)
+
+    def test_telefone_neu_einrichten(self):
+        """Knopf „Neu einrichten“: nur angemeldete Telefone ohne Gespräch bekommen check-sync."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        protokoll = t / 'aufrufe.txt'
+        ersatz = t / 'asterisk'
+        ersatz.write_text('#!/bin/sh\n'
+                          f'echo "$4" >> {protokoll}\n'
+                          'case "$4" in\n'
+                          '  "core show version") echo "Asterisk 22.5.0" ;;\n'
+                          '  "core show channels concise") echo "PJSIP/203-0000000b!kfx-phone-local!s!3!Up!Dial!x!!!!3!60!!1700000000.12" ;;\n'
+                          '  "pjsip show contacts")\n'
+                          '    echo "  Contact:  201/sip:201@192.0.2.7:5062;line=abc            0a1b2c3d4e Avail        12.345"\n'
+                          '    echo "  Contact:  203/sip:203@192.0.2.9:5060                     0a1b2c3d4f Avail         3.000" ;;\n'
+                          'esac\n')
+        ersatz.chmod(0o755)
+        mod = load(t)
+        mod.ASTERISK = str(ersatz)
+        self.assertEqual(mod.telefone_neu({'nummern': ['201', '202', '203']}), {'ok': True, 'neu': ['201'], 'gespraech': ['203'], 'abgemeldet': ['202']})
+        aufrufe = protokoll.read_text().splitlines()
+        self.assertIn('pjsip send notify snom-neu endpoint 201', aufrufe)
+        self.assertFalse(any('endpoint 20' in a and not a.endswith('201') for a in aufrufe))
+        for schlecht in ({'nummern': ['201; core stop now']}, {'nummern': []}, {}):
+            with self.assertRaises(mod.Fehler):
+                mod.telefone_neu(schlecht)
+        self.assertIn('Event=>check-sync\\;reboot=true', mod.base_files()['pjsip_notify.conf'])
+        self.assertIn('res_pjsip_notify', mod.MODULES)

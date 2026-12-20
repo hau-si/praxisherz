@@ -68,6 +68,30 @@ class Einstellungen(unittest.TestCase):
         self.assertEqual(ke.FUNKTIONEN, d['f'])
 
 
+class KurzeBegruessung(unittest.TestCase):
+    def test_nur_die_vorgabe_wird_gekuerzt(self):
+        import anlage
+        alt = {n: a for n, (a, _) in anlage.ANSAGEN_KURZ.items()}
+        beispiel = (MODUL / 'kienzlefon' / 'config' / 'kienzlefon.toml.example').read_text(encoding='utf-8')
+        import tomllib
+        vorher = tomllib.loads(beispiel)['ansagen']
+        for n in alt:                       # die alten Texte sind genau die Vorgabe von Kienzlefon
+            self.assertEqual(vorher[n], alt[n])
+        nachher = tomllib.loads(anlage.ansagen_kuerzen(beispiel))['ansagen']
+        for n, (_, neu) in anlage.ANSAGEN_KURZ.items():
+            self.assertEqual(nachher[n], neu)
+            self.assertLess(len(neu), len(alt[n]))
+        self.assertEqual({k: v for k, v in nachher.items() if k not in alt}, {k: v for k, v in vorher.items() if k not in alt})
+        eigen = anlage.toml_set(beispiel, 'ansagen', 'greeting_open', 'Eigene Begrüßung der Praxis.')
+        self.assertEqual(tomllib.loads(anlage.ansagen_kuerzen(eigen))['ansagen']['greeting_open'], 'Eigene Begrüßung der Praxis.')
+
+    def test_texte_kurz(self):
+        for name, (_, satz) in ke.TEXTE.items():
+            if name.endswith('_menue'):
+                self.assertLessEqual(len(satz), 50, name)
+                self.assertIn('{taste}', satz)
+
+
 class Zeiten(unittest.TestCase):
     e = ke.pruefen({})
 
@@ -87,11 +111,15 @@ class Zeiten(unittest.TestCase):
         jetzt = datetime.combine(MONTAG + timedelta(days=2), datetime.min.time()).replace(hour=9)
         liste = ke.abschnitte(paket(dienste=dienste), jetzt, self.e, tage=3)
         vorher = next(a for a in liste if a['von'] <= jetzt < a['bis'])
-        self.assertIn('Heute ab 13 Uhr übernimmt den ärztlichen Bereitschaftsdienst: Praxis Dr. Erika Beispiel, Musterweg 1, 12345 Musterstadt, Telefon 0 3 0, 1 2 3 4 5 6 7.',
+        self.assertIn('Heute ab 13 Uhr übernimmt den ärztlichen Bereitschaftsdienst: Praxis Dr. Erika Beispiel, Musterweg 1, 1 2 3 4 5 Musterstadt, Telefon 0 3 0, 1 2 3 4 5 6 7.',
                       vorher['text'])
         waehrend = next(a for a in liste if a['von'] <= jetzt.replace(hour=15) < a['bis'])
         self.assertIn('übernimmt bis 19 Uhr', waehrend['text'])
         self.assertIn('Wir sind morgen ab 8 Uhr', waehrend['text'])
+
+    def test_plz_einzeln(self):
+        self.assertEqual(ke.plz_sprechen('83411 Beispielstadt'), '8 3 4 1 1 Beispielstadt')
+        self.assertEqual(ke.plz_sprechen('Beispielstadt 1234'), 'Beispielstadt 1234')   # nur fünfstellig
 
     def test_urlaub_mit_vertretung(self):
         di = (MONTAG + timedelta(days=1)).isoformat()
@@ -109,14 +137,18 @@ class Telefonbuch(unittest.TestCase):
     def test_bekannt(self):
         t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, t, True)
-        (t / 't2med').mkdir()
-        con = sqlite3.connect(t / 't2med' / 'patienten.sqlite')
-        con.execute("CREATE TABLE patienten (rid INTEGER PRIMARY KEY, nachname TEXT, vorname TEXT, art TEXT)")
+        con = sqlite3.connect(t / 'patienten.sqlite')
+        con.execute("CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)")
+        con.execute("CREATE TABLE patienten (rid INTEGER PRIMARY KEY, nummer TEXT, nachname TEXT, vorname TEXT, geburt TEXT, art TEXT)")
         con.execute("CREATE TABLE telefone (rid INTEGER, original TEXT, schluessel TEXT)")
-        con.execute("INSERT INTO patienten VALUES (1, 'Mustermann', 'Max', 'patient'), (2, 'Labor Beispiel', '', 'fest')")
+        con.execute("INSERT INTO meta VALUES ('ortsvorwahl', '030')")
+        con.execute("INSERT INTO patienten VALUES (1, '4711', 'Mustermann', 'Max', '', 'patient'), (2, '', 'Labor Beispiel', '', '', 'fest')")
         con.execute("INSERT INTO telefone VALUES (1, '0301234567', '49301234567'), (2, '0307654321', '49307654321')")
         con.commit()
         con.close()
+        p = mock.patch.dict('os.environ', {'PRAXISHERZ_PATIENTEN_ORDNER': str(t)})
+        p.start()
+        self.addCleanup(p.stop)
         self.assertTrue(ke.nummer_bekannt(t, '+49 30 1234567'))
         self.assertTrue(ke.nummer_bekannt(t, '0301234567'))
         self.assertFalse(ke.nummer_bekannt(t, '0307654321'))     # feste Nummer, kein Patient
@@ -225,7 +257,7 @@ class Ablauf(unittest.TestCase):
     def test_hinweis_vor_aufnahme(self):
         k = self.anruf('0309999999', {'greeting_open': '1'}, offen=True, telefon=True)
         self.assertLess(k.gespielt.index('hinweis'), k.gespielt.index('name'))
-        self.assertIn('legen Sie bitte auf', ke.TEXTE['hinweis'][1])
+        self.assertIn('bitte auflegen', ke.TEXTE['hinweis'][1])
         self.assertNotIn('KI', ke.TEXTE['hinweis'][1])    # die Vorgabe nennt keine KI (lokale KI, Wunsch des Nutzers 16.12.2026)
 
     def test_geschlossen_ohne_taste_mit_hinweis(self):

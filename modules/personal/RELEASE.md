@@ -1,5 +1,34 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.62
+
+- **Dienste im Praxiskalender der Basis** (ab Basis beta.391): Das Modul meldet die Dienste veröffentlichter Wochen (Name, Zeit, Arbeitsplatz,
+  Berufsgruppe) und die Mindestbesetzung an den Kalender; Entwürfe nie. Nur Tests.
+
+## 0.1.0-beta.61
+
+- **Praxiskalender der Basis:** Die Meldung an den Kalender enthält jetzt auch die Liste aller aktiven Personen (Name und Anmeldename), damit
+  der Monat dort je Person eine Zeile zeigt – auch für Personen ohne Abwesenheit. Nur Tests.
+
+## 0.1.0-beta.60
+
+- **Urlaube und Lehrpraxis im Praxiskalender der Basis** (ab Basis beta.389): Das Modul meldet genehmigte Abwesenheiten (Name, Zeitraum, „Urlaub“
+  oder „abwesend“ – nie krank, Mutterschutz oder ein Grund; ohne Praxisurlaub) und geplante Zeiten der Lehrpraxis an den Kalender unter
+  Praxis → Öffnungszeiten. Neue Verbindung `arbeitsplatz` (nur der Ordner für diese Datei). Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.59
+
+- **Fehlerbehebung Unterschrift am Pad:** Bestand die zufällige Kennung eines Auftrags nur aus Ziffern (etwa einer von 2000), ging der Auftrag
+  verloren – die Seite zeigte „wartet“ nicht, und das unterschriebene PDF wäre nicht in die Akte gekommen. Aufgefallen durch einen gescheiterten
+  Prüflauf auf GitHub. Mit Test.
+
+## 0.1.0-beta.58
+
+- **Wir vertreten andere Praxen:** Tage aus dem Paket `zeiten` der Basis (`vertreten`, ab Basis beta.374) stehen in `praxistage` (Art `vertreten`,
+  Name = Praxen) und erscheinen im Urlaubsplan (blaues „V“, Tageskopf unterstrichen, Titel mit den Praxen) und im Dienstplan (Feld ohne Dienst = „V“).
+  Kein Einfluss auf Soll, Urlaubstage oder Schließtage. Wunsch des Nutzers 17.12.2026 (Entwurf C).
+- Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.57
 
 - **Urlaub von der Startseite aus öffnen (Wunsch des Nutzers 14.12.2026):** Ein Urlaub unter „Mein Überblick“ der Startseite (genehmigt,

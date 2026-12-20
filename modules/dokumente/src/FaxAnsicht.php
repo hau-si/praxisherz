@@ -9,10 +9,15 @@ namespace PraxisherzDokumente;
  */
 final class FaxAnsicht {
     public const BEREICHE = ['offen' => 'Zu senden', 'gesendet' => 'Gesendet', 'buch' => 'Telefonbuch'];
+    /** Feste Nummern im zentralen Verzeichnis der Basis: dort werden die Einträge des Telefonbuchs gepflegt. */
+    public const ZENTRAL = '/verwaltung/patienten';
     public const MELDUNGEN = ['fax-entwurf' => 'Als Entwurf im Ausgang abgelegt. Jetzt Empfänger wählen.', 'fax-gesendet' => 'Das Fax ist unterwegs.', 'fax-mehrere' => 'Die Faxe sind unterwegs.',
         'fax-erneut' => 'Das Fax wird erneut gesendet.', 'fax-abbruch' => 'Das Fax wird abgebrochen.', 'fax-weg' => 'Gelöscht.', 'fax-zurueck' => 'Das Fax liegt wieder bei den Entwürfen.',
-        'kontakt' => 'Im Telefonbuch gespeichert.', 'kontakt-weg' => 'Aus dem Telefonbuch gelöscht.', 'fax-hochgeladen' => 'Hochgeladen. Jetzt Empfänger wählen.'];
-    public const STAND = ['queued' => 'Wartet auf die Leitung', 'preparing' => 'Wird vorbereitet', 'calling' => 'Wählt', 'sending' => 'Sendet', 'retry' => 'Wartet auf den nächsten Versuch', 'abbruch' => 'Wird abgebrochen'];
+        'kim-gesendet' => 'Per KIM gesendet: an das Clientmodul übergeben.', 'kontakt' => 'Im Telefonbuch gespeichert.', 'kontakt-weg' => 'Aus dem Telefonbuch gelöscht.', 'fax-hochgeladen' => 'Hochgeladen. Jetzt Empfänger wählen.',
+        'pp-entwurf' => 'Im Ausgang abgelegt. Jetzt E-Mail und Passwortweg prüfen.', 'pp-gesendet' => 'Die E-Mail ist unterwegs; das Passwort folgt per SMS bzw. ist das Geburtsdatum.',
+        'pp-nochmal' => 'Wieder ein Entwurf. Beim Senden gibt es ein neues Passwort.',
+        'pp-einwilligung' => 'Angefordert. Das Modul Fragebogen schickt dem Patienten in der nächsten Minute den Fragebogen „Versand und Einwilligung“ (per E-Mail, sonst per SMS).'];
+    public const STAND = ['mail' => 'E-Mail wird verschickt', 'sms' => 'Passwort per SMS unterwegs', 'queued' => 'Wartet auf die Leitung', 'preparing' => 'Wird vorbereitet', 'calling' => 'Wählt', 'sending' => 'Sendet', 'retry' => 'Wartet auf den nächsten Versuch', 'abbruch' => 'Wird abgebrochen'];
 
     private static function u(array $q = []): string { return Ansicht::u('/ausgang', $q); }
     private static function grund(string $g): string { return Faxen::GRUND[$g] ?? ($g !== '' ? $g : 'unbekannt'); }
@@ -29,9 +34,10 @@ final class FaxAnsicht {
         $n = count(Faxen::versuche($f));
         if ($n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry')) $marke .= '<span class="tag">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span>';
         $marke .= '<span class="tag">' . (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten') . '</span>';
+        $marke = ($f['weg'] === 'mail' ? '<span class="tag opt">' . Ansicht::ico('mail') . 'E-Mail</span>' : ($f['weg'] === 'kim' ? '<span class="tag opt">' . Ansicht::ico('schloss') . 'KIM</span>' : '<span class="tag">' . Ansicht::ico('fax') . 'Fax</span>')) . $marke;
         $wann = (int)($f['fertig'] ?: ($f['auftrag_zeit'] ?: $f['erstellt']));
         return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span><strong>'
-            . dk_h($f['name'] !== '' ? $f['name'] : 'Noch kein Empfänger') . '</strong><small>' . dk_h($f['titel']) . '</small></span><small>' . dk_h(Ansicht::kurz($wann)) . '</small></span>'
+            . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><small>' . dk_h($f['titel']) . '</small></span><small>' . dk_h(Ansicht::kurz($wann)) . '</small></span>'
             . '<span class="vg-fuss"><span class="vg-marken">' . $marke . '</span></span></a>';
     }
 
@@ -44,15 +50,15 @@ final class FaxAnsicht {
         $o = '<main class="modul dk">' . Ansicht::kopfzeile('/ausgang', $kopf) . $meldung;
         if (!Faxen::bereit()) $o .= '<p class="error">Zum Faxen fehlt die Telefonanlage: Das Modul Telefon ist nicht installiert (Einrichtung → Module). Entwürfe lassen sich vorbereiten, aber noch nicht senden.</p>';
         $o .= '<div class="dk-raster" data-dk-stand="' . dk_h(Faxen::stand()) . '" data-dk-standurl="' . dk_h(Ansicht::u('/ausgang/stand')) . '">';
-        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>Fax-Ausgang</strong>';
-        if ($bereich === 'buch') $o .= '<a class="ib" href="' . dk_h(self::u(['bereich' => 'buch', 'neu' => 1])) . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
-        else $o .= '<label class="ib" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>Ausgang</strong>';
+        if ($bereich === 'buch') $o .= '<a class="ib haupt" href="' . dk_h(Faxen::zentralWege() !== null ? self::ZENTRAL . '?art=fest&neu=1' : self::u(['bereich' => 'buch', 'neu' => 1])) . '" title="Eintrag hinzufügen" aria-label="Eintrag hinzufügen">' . Ansicht::ico('plus') . '</a>';
+        else $o .= '<label class="ib haupt" title="Dokument zum Faxen hochladen (PDF oder Bild)" aria-label="Dokument zum Faxen hochladen">' . Ansicht::ico('plus')
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(Ansicht::u('/ausgang/hochladen')) . '" data-dk-danach="fax-hochgeladen"></label>';
         $o .= '</div><nav class="vg-reiter" aria-label="Bereich">';
         foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u(['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text
             . '<span class="n">' . (int)$z[['offen' => 'offen', 'gesendet' => 'fertig', 'buch' => 'buch'][$b]] . '</span></a>';
         $o .= '</nav><form method="get" action="' . dk_h(self::u()) . '" role="search">' . ($bereich !== 'offen' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
-            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Faxe suchen') . '" aria-label="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Faxe durchsuchen') . '"></form>'
+            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Ausgang durchsuchen') . '" aria-label="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
             . '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
 
         if ($bereich === 'buch') return $o . self::buch($q, $suche, $param);
@@ -67,10 +73,12 @@ final class FaxAnsicht {
         $o .= '</div></aside>';
         if ($f === null) {
             $drucker = implode(', ', array_map(fn($d) => '„' . $d['name'] . '“', Faxen::drucker()));
-            return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Fax gewählt</h2><p class="muted">So kommt ein Dokument hierher: am PC auf den Faxdrucker ' . dk_h($drucker) . ' drucken, mit dem „+“ über der Liste hochladen, '
-                . 'in den Netzwerkordner „Fax-Ausgang“ legen oder im Posteingang „Als Fax senden“ wählen.</p></section></div></main>';
+            return $o . '<section class="card dk-leer dk-arbeit"><h2>Nichts gewählt</h2><p class="muted">So kommt ein Dokument hierher: am PC auf den Faxdrucker ' . dk_h($drucker) . ' bzw. für Patienten auf „' . Patientenpost::DRUCKER . '“ drucken, '
+                . 'mit dem „+“ über der Liste hochladen, in den Netzwerkordner „Fax-Ausgang“ bzw. „Patienten-Ausgang“ legen oder im Posteingang „Als Fax“ bzw. „An Patienten“ wählen. '
+                . 'Der Weg (Fax oder E-Mail an Patienten) folgt dem Drucker bzw. Ordner und lässt sich je Entwurf umschalten.</p></section></div></main>';
         }
-        return $o . '<div class="dk-arbeit"><div class="dk-flaeche">' . self::dokument($f) . self::rechts($f) . '</div></div></div></main>';
+        $oben = $f['weg'] === 'mail' ? '<div class="dk-pk">' . PatientenpostAnsicht::oben($f) . '</div>' : '';
+        return $o . '<div class="dk-arbeit">' . $oben . '<div class="dk-flaeche">' . self::dokument($f) . self::rechts($f, $k) . '</div></div></div></main>';
     }
 
     private static function dokument(array $f): string {
@@ -104,20 +112,44 @@ final class FaxAnsicht {
         return $o . '</tbody></table>';
     }
 
-    private static function rechts(array $f): string {
+    /** Umschalter oben rechts (Entwurf A): Fax | E-Mail an Patienten. */
+    /** Umschalter Fax | E-Mail an Patienten über der rechten Spalte: der gewählte Weg grün mit Haken, der andere ein normaler Knopf. */
+    private static function umschalter(array $f): string {
+        $o = '<div class="dk-weg" role="group" aria-label="Weg">';
+        $wege = ['fax' => ['fax', 'Per Fax', 'Als Fax senden'], 'mail' => ['mail', 'Per E-Mail', 'Als E-Mail an den Patienten senden']];
+        if ($f['weg'] === 'kim' || Kim::bereit()) $wege['kim'] = ['schloss', 'Per KIM', 'Verschlüsselt per KIM an eine Praxis, Klinik oder Einrichtung senden'];
+        foreach ($wege as $weg => [$ico, $text, $titel]) {
+            $o .= $f['weg'] === $weg
+                ? '<span class="dk-weg-an" aria-current="true">' . Ansicht::ico('haken') . dk_h($text) . '</span>'
+                : Ansicht::form('pp-weg', (int)$f['id'], '<input type="hidden" name="weg" value="' . $weg . '"><button title="' . dk_h($titel) . '">' . Ansicht::ico($ico) . dk_h($text) . '</button>', 'dk-weg-form');
+        }
+        return $o . '</div>';
+    }
+
+    /** Symbol eines Empfängers ('' = keins). */
+    public static function kontaktSymbol(array $c): string {
+        $s = (string)($c['symbol'] ?? '');
+        return $s !== '' && isset(Faxen::SYMBOLE[$s]) ? '<span class="dk-ksym" title="' . dk_h(Faxen::SYMBOLE[$s]) . '">' . Ansicht::ico($s) . '</span>' : '';
+    }
+
+    private static function rechts(array $f, \PraxisherzModul $k): string {
         $id = (int)$f['id'];
         $status = (string)$f['status'];
-        $o = '<aside class="dk-rechts">';
+        $o = '<aside class="dk-rechts">' . ($status === 'entwurf' ? self::umschalter($f) : '');
+        if ($f['weg'] === 'mail') return $o . PatientenpostAnsicht::rechts($f, $k) . self::verlaufKarte($f) . '</aside>';
+        if ($f['weg'] === 'kim') return $o . self::kim($f, $k) . self::verlaufKarte($f) . '</aside>';
         if ($status === 'entwurf') {
             $buch = '';
             $kontakte = Faxen::kontakte();
+            $symbolZu = array_column($kontakte, 'symbol', 'nummer');
             foreach ($kontakte as $c) $buch .= '<option value="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h(Faxen::anzeige($c['nummer'])) . '</option>';
             $chips = '';
             $schon = [];
             foreach ([...array_filter($kontakte, fn($c) => (int)$c['favorit'] === 1), ...Faxen::zuletzt()] as $c) {
                 if (isset($schon[$c['nummer']]) || count($schon) >= 10) continue;
                 $schon[$c['nummer']] = true;
-                $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">' . dk_h($c['name']) . '</button>';
+                $chips .= '<button type="button" class="vg-chip" data-fx-wahl data-name="' . dk_h($c['name']) . '" data-nummer="' . dk_h(Faxen::anzeige($c['nummer'])) . '" title="' . dk_h(Faxen::anzeige($c['nummer'])) . '">'
+                    . self::kontaktSymbol(['symbol' => $symbolZu[$c['nummer']] ?? '']) . dk_h($c['name']) . '</button>';
             }
             $weitere = '';
             for ($i = 1; $i < Faxen::MAX_EMPFAENGER; $i++) $weitere .= self::empfZeile($i);
@@ -158,35 +190,97 @@ final class FaxAnsicht {
             if ($da && $status !== 'gesendet') $o .= Ansicht::form('fax-entwurf-zurueck', $id, '<button class="button secondary mit-icon" title="Zurück zu den Entwürfen, um die Nummer zu ändern">' . Ansicht::ico('bearbeiten') . 'Empfänger ändern</button>');
             $o .= Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Fax löschen" aria-label="Fax löschen" data-loeschen="Fax und Bericht löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div></section>';
         }
-        $verlauf = Faxen::verlauf($f);
-        if ($verlauf) {
-            $o .= '<details class="card dk-karte dk-verlauf"><summary><h3>Verlauf</h3></summary><ul>';
-            foreach ($verlauf as $v) $o .= '<li><span>' . dk_h(Ansicht::zeit((int)($v['z'] ?? 0))) . '</span> ' . dk_h((string)($v['t'] ?? '')) . (($v['w'] ?? '') !== '' ? ' <small>(' . dk_h((string)$v['w']) . ')</small>' : '') . '</li>';
-            $o .= '</ul></details>';
+        return $o . self::verlaufKarte($f) . '</aside>';
+    }
+
+    /** Weg „Per KIM“: Empfänger aus dem Verzeichnis der Praxis oder von Hand, Betreff und Text, Senden über das KIM-Clientmodul. */
+    private static function kim(array $f, \PraxisherzModul $k): string {
+        $id = (int)$f['id'];
+        $d = Kim::daten($f);
+        $praxis = (string)($k->praxis()['name'] ?? '');
+        if ($f['status'] === 'entwurf') {
+            $liste = '';
+            foreach (Kim::empfaenger() as $e) $liste .= '<option value="' . dk_h($e['name']) . '">' . dk_h($e['kim']) . '</option>';
+            $gross = is_file(Faxen::pfad($f)) && (int)filesize(Faxen::pfad($f)) > Kim::PDF_MAX;
+            $o = '<section class="card dk-karte"><h3>Senden an</h3>' . Ansicht::form('kim-senden', $id, '<datalist id="kim-buch">' . $liste . '</datalist>'
+                . '<label class="dk-feld"><span>Empfänger oder KIM-Adresse</span><input name="an" list="kim-buch" maxlength="160" required spellcheck="false" autocomplete="off" value="' . dk_h($d['name'] !== '' ? $d['name'] : $d['an']) . '" placeholder="Name aus dem Verzeichnis oder …@….kim.telematik"></label>'
+                . ($d['an'] !== '' ? '<p class="dk-klein">' . dk_h($d['an']) . '</p>' : ($liste === '' ? '<p class="dk-klein">Im Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern) hat noch kein Eintrag eine KIM-Adresse.</p>' : ''))
+                . Ansicht::feld('Betreff', 'betreff', $d['betreff'] !== '' ? $d['betreff'] : Kim::vorgabeBetreff($praxis), 'maxlength="120"')
+                . '<label class="dk-feld"><span>Text</span><textarea name="text" rows="5" maxlength="' . Kim::TEXT_MAX . '">' . dk_h($d['text'] !== '' ? $d['text'] : Kim::vorgabeText($praxis)) . '</textarea></label>'
+                . ($gross ? '<p class="error">Das Dokument ist für KIM zu groß (höchstens 10 MB).</p>' : '')
+                . '<p class="dk-klein">Das Dokument geht als PDF mit. Das KIM-Clientmodul signiert und verschlüsselt die Nachricht; lesen kann sie nur der Empfänger.</p>'
+                . '<div class="dk-reihe"><button class="button primary mit-icon"' . ($gross || !Kim::bereit() ? ' disabled' : '') . ' data-frage="Per KIM senden?">' . Ansicht::ico('senden') . 'Per KIM senden</button>'
+                . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Nur speichern</button></div>', 'dk-faxform')
+                . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
+                . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
+            return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">Zum Senden fehlen beim KIM-Postfach der SMTP-Port und der Mailserver für den Versand (Einstellungen → E-Mail und KIM).</p>');
         }
-        return $o . '</aside>';
+        $o = '<section class="card dk-karte"><h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($d['name'] !== '' ? $d['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($d['an']) . '</dd></dl></section>';
+        if ($f['status'] === 'gesendet') return $o . '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'An das KIM-Clientmodul übergeben</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))
+            . '. Kann der Empfänger nicht erreicht werden, kommt eine Fehlermeldung in das KIM-Postfach.</p></div>'
+            . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
+        return $o . '<div class="dk-dringend" role="alert"><strong>' . Ansicht::ico('warnung') . 'Nicht gesendet</strong>' . ($f['fehlertext'] !== '' ? '<p>' . dk_h((string)$f['fehlertext']) . '</p>' : '')
+            . '<p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig'])) . '</p></div><div class="dk-reihe">'
+            . (is_file(Faxen::pfad($f)) ? Ansicht::form('kim-nochmal', $id, '<button class="button primary mit-icon">' . Ansicht::ico('bearbeiten') . 'Ändern und erneut senden</button>') : '')
+            . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
+    }
+
+    public static function verlaufKarte(array $f): string {
+        $verlauf = Faxen::verlauf($f);
+        if (!$verlauf) return '';
+        $o = '<details class="card dk-karte dk-verlauf"><summary><h3>Verlauf</h3></summary><ul>';
+        foreach ($verlauf as $v) $o .= '<li><span>' . dk_h(Ansicht::zeit((int)($v['z'] ?? 0))) . '</span> ' . dk_h((string)($v['t'] ?? '')) . (($v['w'] ?? '') !== '' ? ' <small>(' . dk_h((string)$v['w']) . ')</small>' : '') . '</li>';
+        return $o . '</ul></details>';
     }
 
     /** Reiter „Telefonbuch“: links die Einträge, rechts der gewählte oder ein neuer Eintrag. */
     private static function buch(array $q, string $suche, callable $param): string {
         $liste = Faxen::kontakte($suche);
         $neu = !empty($q['neu']);
-        $c = !$neu && (int)($q['k'] ?? 0) > 0 ? Faxen::kontakt((int)$q['k']) : null;
+        $zentral = Faxen::zentralWege() !== null;
+        if ($zentral) $neu = false;                                   // neue Einträge legt man im zentralen Verzeichnis an
+        $c = !$neu && (int)($q['k'] ?? 0) !== 0 ? Faxen::kontakt((int)$q['k']) : null;
         if ($c === null && !$neu && $liste) $c = $liste[0];
         $o = '';
-        foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . dk_h($x['name'])
+        foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . self::kontaktSymbol($x) . dk_h($x['name'])
             . '</strong><small>' . dk_h(Faxen::anzeige($x['nummer'])) . ($x['notiz'] !== '' ? ' · ' . dk_h($x['notiz']) : '') . '</small></span>' . ((int)$x['favorit'] ? '<small title="Favorit">' . Ansicht::ico('stern-voll') . '</small>' : '') . '</span></a>';
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Das Telefonbuch ist leer.') . '</p>';
         $o .= '</div></aside>';
         $id = $c ? (int)$c['id'] : 0;
         Ansicht::$zurueck = self::u($param($id ? ['k' => $id] : []));
+        // Eintrag aus dem zentralen Verzeichnis: hier nur ansehen und als Favorit merken, geändert wird er unter Praxis → Patienten → Feste Nummern.
+        if ($c && !empty($c['zentral'])) {
+            $zeile = fn(string $was, string $wert) => $wert === '' ? '' : '<p class="dk-buchzeile"><span>' . $was . '</span><strong>' . dk_h($wert) . '</strong></p>';
+            $ziel = self::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'id' => (int)$c['rid']] + ((int)$c['pos'] > 0 ? ['b' => (int)$c['bid']] : []));
+            return $o . '<section class="card dk-arbeit dk-buch"><h2>' . self::kontaktSymbol($c) . dk_h($c['name']) . '</h2>'
+                . $zeile('Fax', Faxen::anzeige((string)$c['nummer'])) . $zeile('Telefon', Faxen::anzeige((string)$c['telefon'])) . $zeile('E-Mail', (string)$c['email']) . $zeile('KIM', (string)$c['kim'])
+                . $zeile('Benennung', (string)$c['benennung']) . $zeile('Bemerkung', (string)$c['notiz'])
+                . '<div class="dk-knopfzeile">' . Ansicht::form('kontakt-favorit', 0, '<input type="hidden" name="nummer" value="' . dk_h((string)$c['nummer']) . '"><input type="hidden" name="an" value="' . ((int)$c['favorit'] ? '0' : '1') . '">'
+                    . '<button class="button secondary mit-icon">' . Ansicht::ico((int)$c['favorit'] ? 'stern-voll' : 'stern') . ((int)$c['favorit'] ? 'Kein Favorit mehr' : 'Als Favorit merken') . '</button>', 'inline')
+                . ' <a class="button secondary mit-icon" href="' . dk_h($ziel) . '">' . Ansicht::ico('bearbeiten') . 'Im Verzeichnis ändern</a></div>'
+                . '<p class="dk-klein">Die Einträge stehen im Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern). Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.</p></section></div></main>';
+        }
+        if ($zentral && !$c) return $o . '<section class="card dk-arbeit dk-buch"><p class="leerstand">' . Ansicht::ico('adressbuch') . ($liste ? 'Links einen Eintrag wählen.' : 'Noch keine Einträge mit Faxnummer.') . '</p>'
+            . '<p class="dk-klein">Neue Einträge legen Sie mit dem „+“ im Verzeichnis der Praxis an (Praxis → Patienten → Feste Nummern).</p></section></div></main>';
+        // Neuer Eintrag aus einem empfangenen Fax („Telefonnummer hinterlegen“): Name und Faxnummer kommen vorbelegt aus der Adresse.
+        $vor = $neu ? ['name' => mb_substr(trim((string)($q['name'] ?? '')), 0, 80), 'nummer' => Faxen::nummer((string)($q['nummer'] ?? ''))] : [];
         $o .= '<section class="card dk-arbeit dk-buch"><h2>' . ($c ? dk_h($c['name']) : 'Neuer Eintrag') . '</h2>' . Ansicht::form('kontakt', $id,
-            Ansicht::feld('Name', 'name', (string)($c['name'] ?? ''), 'maxlength="80" required') . Ansicht::feld('Faxnummer', 'nummer', Faxen::anzeige((string)($c['nummer'] ?? '')), 'maxlength="40" inputmode="tel" required placeholder="030 1234567"')
+            Ansicht::feld('Name', 'name', (string)($c['name'] ?? $vor['name'] ?? ''), 'maxlength="80" required') . Ansicht::feld('Faxnummer', 'nummer', Faxen::anzeige((string)($c['nummer'] ?? $vor['nummer'] ?? '')), 'maxlength="40" inputmode="tel" required placeholder="030 1234567"')
+            . Ansicht::feld('Telefonnummer zum Anrufen (freiwillig)', 'telefon', Faxen::anzeige((string)($c['telefon'] ?? '')), 'maxlength="40" inputmode="tel" placeholder="030 1234560" title="„Absender anrufen“ an einem empfangenen Fax wählt diese Nummer, nie die Faxnummer."')
             . Ansicht::feld('Notiz (freiwillig)', 'notiz', (string)($c['notiz'] ?? ''), 'maxlength="200"')
+            . self::symbolWahl((string)($c['symbol'] ?? ''))
             . '<label class="dk-haken"><input type="checkbox" name="favorit" value="1"' . ($c && (int)$c['favorit'] ? ' checked' : '') . '> Favorit ' . Ansicht::hilfe('Favoriten stehen beim Senden als Knopf über dem Empfängerfeld.') . '</label>'
             . '<button class="button primary">' . ($c ? 'Speichern' : 'Hinzufügen') . '</button>', 'dk-einstform');
+        if ($c && $zentral) $o .= '<p class="dk-klein">Dieser Eintrag stammt aus dem früheren Fax-Telefonbuch und wird in das Verzeichnis der Praxis übernommen (dauert höchstens einige Minuten).</p>';
         if ($c) $o .= Ansicht::form('kontakt-loeschen', $id, '<button class="ib rot" title="Eintrag löschen" aria-label="Eintrag löschen" data-loeschen="Eintrag löschen?">' . Ansicht::ico('loeschen') . '</button>');
         return $o . '</section></div></main>';
+    }
+
+    /** Auswahl des Symbols im Telefonbuch: kleine Knöpfe mit Bild und Namen. */
+    private static function symbolWahl(string $an): string {
+        $o = '<fieldset class="dk-fs dk-symwahl"><legend>Symbol (freiwillig)</legend><div class="dk-symwahl-reihe">';
+        foreach (Faxen::SYMBOLE as $s => $text) $o .= '<label><input type="radio" name="symbol" value="' . dk_h($s) . '"' . ($s === $an ? ' checked' : '') . '><span>' . ($s !== '' ? Ansicht::ico($s) : '') . dk_h($text) . '</span></label>';
+        return $o . '</div></fieldset>';
     }
 
     /** Bereich „Fax“ der Einstellungen (nur Admin). */
@@ -211,6 +305,8 @@ final class FaxAnsicht {
         return $o . '<h3>Faxdrucker ' . Ansicht::hilfe('Was am PC auf einen Faxdrucker gedruckt wird, erscheint als Entwurf im Ausgang. Ein Drucker mit fester Faxnummer belegt den Empfänger vor; mit „sofort“ wird ohne weiteren Klick gesendet (z. B. „vFaxLabor“).') . '</h3>'
             . Ansicht::einstForm('fax-drucker', '<div class="dk-tabelle"><table class="dk-drucker"><thead><tr><th>Name (beginnt mit ' . Faxen::VORSATZ . ')</th><th>Bezeichnung</th><th>Feste Faxnummer</th><th>Sofort</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
                 . '<p class="dk-klein">Nach dem Speichern legt die Basis die Drucker an: Praxis → Drucker → „Virtuelle Drucker der Module abgleichen“. Leere Zeilen entfallen.</p><button class="button secondary">Speichern</button>')
-            . '<h3>Ordner „Fax-Ausgang“</h3><p>Dateien (PDF, PNG, JPEG) im Netzwerkordner <strong>„Fax-Ausgang“</strong> dieses Servers werden zu Entwürfen (einschalten: Praxis → Drucker bzw. Einrichtung → Dienste → Netzwerkordner).</p></div></details>';
+            . '<h3>Ordner „Fax-Ausgang“</h3><p>Dateien (PDF, PNG, JPEG) im Netzwerkordner <strong>„Fax-Ausgang“</strong> dieses Servers werden zu Entwürfen (einschalten: <a href="/verwaltung/drucker#ablage">Praxis → Drucker → Ordner zum Ablegen</a>).</p>'
+            . '<h3>E-Mail an Patienten</h3><p>Was am PC auf den Drucker <strong>„' . Patientenpost::DRUCKER . '“</strong> gedruckt oder in den Netzwerkordner <strong>„Patienten-Ausgang“</strong> gelegt wird, erscheint im Ausgang mit dem Weg „E-Mail an Patienten“. '
+            . 'Verschickt wird verschlüsselt (ZIP oder PDF mit Passwort) über die E-Mail der Basis, das Passwort per SMS oder als Geburtsdatum (Einrichtung → Verbindungen).</p></div></details>';
     }
 }

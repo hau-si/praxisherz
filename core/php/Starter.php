@@ -14,7 +14,7 @@ final class Starter {
     public const SYSTEMS = [
         'windows' => ['label' => 'Windows', 'scripts' => ['install-windows.cmd', 'install-windows.ps1', 'install-drucker.ps1', 'deinstallieren.ps1'], 'assets' => ['praxisherz-starter-windows-amd64.exe', 'praxisherz-starter-windows-arm64.exe']],
         'macos' => ['label' => 'macOS', 'scripts' => ['install-macos.command', 'deinstallieren-macos.command'], 'assets' => ['praxisherz-starter-darwin-amd64', 'praxisherz-starter-darwin-arm64']],
-        'linux' => ['label' => 'Linux', 'scripts' => ['install-linux.sh'], 'assets' => ['praxisherz-starter-linux-amd64', 'praxisherz-starter-linux-arm64', 'praxisherz-starter-linux-arm']],
+        'linux' => ['label' => 'Linux', 'scripts' => ['install-linux.sh', 'deinstallieren-linux.sh'], 'assets' => ['praxisherz-starter-linux-amd64', 'praxisherz-starter-linux-arm64', 'praxisherz-starter-linux-arm']],
     ];
 
     public function __construct(private Database $db, private Secrets $secrets, private Config $config, private string $root, private string $certificate = self::CERTIFICATE) {}
@@ -63,8 +63,9 @@ final class Starter {
      * @param array<string,string> $kontexte Aktion → Pfad auf dem Server (/starter/<modul>)
      * @param list<array{name:string,url:string,papier?:string}> $drucker virtuelle Drucker der Module (Einrichtung am Arbeitsplatz)
      * @param list<string> $ips IPv4-Adressen des Servers (Ausweg, wenn der PC den Servernamen nicht kennt)
+     * @param string $hier IPv4-Adresse, unter der der Server beim Laden des Pakets erreicht wurde (für die hosts-Datei des PCs)
      */
-    public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = []): array {
+    public function files(string $system, array $kontexte, string $serverUrl, array $drucker = [], array $ips = [], string $hier = ''): array {
         $spec = self::SYSTEMS[$system] ?? throw new Problem('Unbekanntes Betriebssystem.', 404);
         if (!$kontexte) throw new Problem('Kein installiertes Modul wird aus T2med aufgerufen.', 404);
         $pem = @file_get_contents($this->certificate);
@@ -75,6 +76,9 @@ final class Starter {
         $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => $kontexte];
         $ips = array_values(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));
         if ($ips) $client['server_ips'] = array_slice($ips, 0, 5);
+        // Adresse, über die der Browser den Server beim Laden des Pakets erreicht hat: Kennt der PC den Servernamen nicht, trägt das
+        // Einrichtungsskript ihn damit in die hosts-Datei ein (vorher scheiterte die Einrichtung ohne Eintrag im Router).
+        if (filter_var($hier, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false && !str_starts_with($hier, '127.')) $client['hosts_ip'] = $hier;
         $files = [
             'client.json' => ['data' => json_encode($client, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", 'mode' => 0600],
             'schemas.txt' => ['data' => self::SCHEMA . "\n", 'mode' => 0644],
@@ -150,7 +154,7 @@ final class Starter {
             'windows' => ["Diese ZIP-Datei mit Rechtsklick → „Alle extrahieren …“ entpacken (nicht direkt aus der ZIP starten).", "Im entpackten Ordner „install-windows.cmd“ doppelklicken. Meldet Windows „Der Computer wurde durch Windows geschützt“: „Weitere Informationen“ → „Trotzdem ausführen“.", "Die Frage nach Administratorrechten mit „Ja“ bestätigen (das Fenster kann hinter anderen liegen).", "„Arbeitsplatz eingerichtet“ erscheint. Der Ordner kann danach gelöscht werden; Starter, Zertifikat und Drucker hält der Praxisherz-Agent ab jetzt selbst aktuell.",
                 "Nur falls die Drucker nicht erscheinen (Notweg): „install-drucker.ps1“ mit Rechtsklick → „Mit PowerShell ausführen“ als Administrator starten; es richtet die Drucker aus „drucker.txt“ von Hand ein."],
             'macos' => ["Die ZIP-Datei doppelklicken (entpackt in „Downloads“).", "Programm „Terminal“ öffnen (Finder → Programme → Dienstprogramme), „bash “ (mit Leerzeichen) eintippen, die Datei „install-macos.command“ aus dem entpackten Ordner ins Terminal-Fenster ziehen und die Eingabetaste drücken. So meldet macOS keine „Schadsoftware“. (Doppelklick geht auch: Nach der Meldung „Fertig“ wählen, dann Systemeinstellungen → Datenschutz & Sicherheit → ganz unten „Dennoch öffnen“.)", "Das Mac-Passwort eingeben (beim Tippen unsichtbar); fragt macOS beim Zertifikat noch einmal, ebenfalls bestätigen.", "„Praxisherz-Agent eingerichtet“ erscheint, oben in der Menüleiste ein Herz. Drucker, Zertifikat und Aufrufe aus T2med hält der Agent ab jetzt selbst aktuell. Der Ordner kann danach gelöscht werden.", "Entfernen: im Terminal  bash \"/Library/Application Support/Praxisherz/deinstallieren-macos.command\""],
-            default => ["Die ZIP-Datei entpacken (unzip praxisherz-starter-linux.zip -d praxisherz-starter).", "Im Terminal im entpackten Ordner:  bash install-linux.sh", "Das Zertifikat server.crt im Browser als vertrauenswürdig importieren."],
+            default => ["Die ZIP-Datei entpacken (unzip praxisherz-starter-linux.zip -d praxisherz-starter).", "Im Terminal im entpackten Ordner:  bash install-linux.sh  (fragt einmal nach dem Passwort für sudo).", "Der Praxisherz-Agent läuft danach als Dienst und richtet Zertifikat und Drucker selbst ein. Für die Mitarbeiterkarte muss der Kartendienst pcscd installiert sein."],
         };
         $text = 'Praxisherz-Starter – Einrichtung des Arbeitsplatzes' . $nl . $nl;
         foreach ($steps as $i => $s) $text .= ($i + 1) . '. ' . $s . $nl;

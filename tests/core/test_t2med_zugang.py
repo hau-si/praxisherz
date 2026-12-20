@@ -43,10 +43,13 @@ class Pruefen(unittest.TestCase):
             with self.subTest(d=d), self.assertRaises(v.Fehler):
                 v.set_zugang({}, d)
 
-    def test_ohne_bei_gdt_unwirksam(self):
+    def test_ohne_bei_gdt_als_zusatz(self):
+        # Seit Basis beta.361: „ohne Aufruf“ mit Freigabe auch bei GDT (Rückschrieb zuerst über den Device Flow, GDT als Grundstufe)
         c = {'t2med_zugang': {'sono': {'weg': 'gdt', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'}}}
-        self.assertFalse(v.zugang_von(c, 'sono')['ohne'])
+        self.assertTrue(v.zugang_von(c, 'sono')['ohne'])
         self.assertFalse(v.zugang_von(c, 'sono')['aufruf'])
+        c['t2med_zugang']['sono']['freigabe'] = ''
+        self.assertFalse(v.zugang_von(c, 'sono')['ohne'], 'nur mit Freigabe')
 
 
 class Verteilen(unittest.TestCase):
@@ -80,6 +83,12 @@ class Verteilen(unittest.TestCase):
         self.assertNotIn('t2med_geraet', out['signatur.json'])
         self.assertNotIn('t2med_zugang', out['andere.json'])
         self.assertEqual(self.geraet_module, ['sono'])
+        # GDT mit „ohne Aufruf“ und Freigabe: Verbindung und Zugangstoken für den Vorrang des Device Flow, dazu der Ergebnisordner
+        out2 = self.verteilen({'kasse': {'weg': 'gdt', 'aufruf': False, 'ohne': True, 'freigabe': '2027-01-15'}})
+        self.assertIn('t2med', out2['kasse.json'])
+        self.assertIn('t2med_geraet', out2['kasse.json'])
+        self.assertTrue(out2['kasse.json']['t2med_zugang']['ohne'] and out2['kasse.json']['t2med_zugang']['weg'] == 'gdt' and 'ordner' in out2['kasse.json']['t2med_zugang'])
+        self.assertEqual(self.geraet_module, ['kasse'])
 
 
 if __name__ == '__main__':

@@ -299,45 +299,51 @@ def _erzeugen(d: dict, ziel: str) -> None:
         if zeile:
             seite.text(RAND, y, zeile, groesse)
         y -= abstand
-    # Unterschriftsblock (passt er nicht mehr, auf eine neue Seite)
-    hoehe = 112.0
-    if y - 24 - hoehe < UNTEN - 30:
-        seite, y = neue_seite(False)
-    oben = y - 24
-    seite.flaeche(RAND, oben - hoehe, 228, hoehe, FLAECHE)
-    seite.text(RAND + 10, oben - 18, 'Unterschriftsnachweis', 9, True)
-    zeit = time.localtime(int(d.get('zeit') or 0)) if d.get('zeit') else None
-    nachweis = [
-        'Zeitpunkt: ' + (time.strftime('%d.%m.%Y, %H:%M:%S', zeit) if zeit else 'unbekannt'),
-        'Gerät: signotec-Pad' + (' „' + d['pad'] + '“' if d.get('pad') else ''),
-        'Vorgang: ' + str(d.get('vorgang', '')),
-        'Prüfsumme: ' + (d.get('pruefsumme') or 'keine Unterschriftsdaten'),
-        'Biometrische Daten: in der Praxis gespeichert' if d.get('pruefsumme') else '',
-    ]
-    for i, z in enumerate(x for x in nachweis if x):
-        seite.text(RAND + 10, oben - 36 - i * 14, z, 8, farbe=GRAU)
-    links = RAND + 260
-    linie_y = oben - hoehe + 26
-    if d.get('bild'):
-        bb, bh, _ = d['bild']
-        maxb, maxh = BREITE - RAND - links, 72.0
-        f = min(maxb / bb, maxh / bh)
-        seite.bild(links, linie_y + 4, bb * f, bh * f)
-    seite.linie(links, linie_y, BREITE - RAND, linie_y, 0.8)
-    seite.text(links, linie_y - 13, patient, 9, farbe=GRAU)
-    if d.get('zweite'):
-        # Zweite Unterschrift (z. B. Ärztin/Arzt) unter dem Block, rechts neben einer Beschriftung.
-        y2 = oben - hoehe - 24
-        if y2 - 80 < UNTEN - 30:
-            seite, y2 = neue_seite(False)
-        linie2 = y2 - 70
-        if d.get('bild2'):
-            bb, bh, _ = d['bild2']
-            f = min((BREITE - RAND - links) / bb, 60.0 / bh)
-            seite.bild(links, linie2 + 4, bb * f, bh * f, b'Im2')
-        seite.linie(links, linie2, BREITE - RAND, linie2, 0.8)
-        seite.text(links, linie2 - 13, d['zweite'], 9, farbe=GRAU)
-        seite.text(RAND + 10, linie2 + 20, 'Zweite Unterschrift', 9, True)
+    if d.get('entwurf'):
+        # Ausdruck vor der Unterschrift: kein Nachweis, nur der Hinweis, dass am Pad unterschrieben wird.
+        if y - 30 < UNTEN:
+            seite, y = neue_seite(False)
+        seite.text(RAND, y - 24, 'Exemplar zum Mitlesen – unterschrieben wird am Unterschriftenpad.', 8.5, farbe=GRAU)
+    else:
+        # Unterschriftsblock (passt er nicht mehr, auf eine neue Seite)
+        hoehe = 112.0
+        if y - 24 - hoehe < UNTEN - 30:
+            seite, y = neue_seite(False)
+        oben = y - 24
+        seite.flaeche(RAND, oben - hoehe, 228, hoehe, FLAECHE)
+        seite.text(RAND + 10, oben - 18, 'Unterschriftsnachweis', 9, True)
+        zeit = time.localtime(int(d.get('zeit') or 0)) if d.get('zeit') else None
+        nachweis = [
+            'Zeitpunkt: ' + (time.strftime('%d.%m.%Y, %H:%M:%S', zeit) if zeit else 'unbekannt'),
+            'Gerät: signotec-Pad' + (' „' + d['pad'] + '“' if d.get('pad') else ''),
+            'Vorgang: ' + str(d.get('vorgang', '')),
+            'Prüfsumme: ' + (d.get('pruefsumme') or 'keine Unterschriftsdaten'),
+            'Biometrische Daten: in der Praxis gespeichert' if d.get('pruefsumme') else '',
+        ]
+        for i, z in enumerate(x for x in nachweis if x):
+            seite.text(RAND + 10, oben - 36 - i * 14, z, 8, farbe=GRAU)
+        links = RAND + 260
+        linie_y = oben - hoehe + 26
+        if d.get('bild'):
+            bb, bh, _ = d['bild']
+            maxb, maxh = BREITE - RAND - links, 72.0
+            f = min(maxb / bb, maxh / bh)
+            seite.bild(links, linie_y + 4, bb * f, bh * f)
+        seite.linie(links, linie_y, BREITE - RAND, linie_y, 0.8)
+        seite.text(links, linie_y - 13, patient, 9, farbe=GRAU)
+        if d.get('zweite'):
+            # Zweite Unterschrift (z. B. Ärztin/Arzt) unter dem Block, rechts neben einer Beschriftung.
+            y2 = oben - hoehe - 24
+            if y2 - 80 < UNTEN - 30:
+                seite, y2 = neue_seite(False)
+            linie2 = y2 - 70
+            if d.get('bild2'):
+                bb, bh, _ = d['bild2']
+                f = min((BREITE - RAND - links) / bb, 60.0 / bh)
+                seite.bild(links, linie2 + 4, bb * f, bh * f, b'Im2')
+            seite.linie(links, linie2, BREITE - RAND, linie2, 0.8)
+            seite.text(links, linie2 - 13, d['zweite'], 9, farbe=GRAU)
+            seite.text(RAND + 10, linie2 + 20, 'Zweite Unterschrift', 9, True)
     for i, s in enumerate(seiten):
         s.text(BREITE - RAND, 40, f'Seite {i + 1} von {len(seiten)}', 8, farbe=GRAU, rechts=True)
     daten = _zusammensetzen(seiten, d.get('bild'), titel, patient, int(d.get('zeit') or time.time()), d.get('bild2'))
@@ -451,3 +457,13 @@ def vorgang_pdf(c, vid: int, ordner: str) -> str:
         'zweite': zweite, 'bild2': unterschriftsbild(png2) if zweite and os.path.isfile(png2) else None,
     }, ziel)
     return ziel
+
+
+if __name__ == '__main__':
+    # Aufruf aus PHP (Druck vor der Unterschrift): Angaben als JSON über die Standardeingabe, Ziel als Argument. Nie Inhalte ausgeben.
+    import sys
+    try:
+        erzeugen(dict(json.load(sys.stdin), entwurf=True, bild=None, bild2=None), sys.argv[1])
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(type(exc).__name__ + '\n')
+        sys.exit(1)

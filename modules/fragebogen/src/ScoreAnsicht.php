@@ -52,17 +52,17 @@ final class ScoreAnsicht {
         $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
             'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => Einladungen::einstellungen()['ohne_akte']];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
-            . '<div id="sc-pkarte"></div>'
-            . '<div class="sc-zw"><aside class="sc-links">'
-            . '<section class="card sc-patient" id="sc-patient" aria-live="polite"></section>'
+            // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
+            . '<div class="sc-zw"><aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte"><h2>Scores</h2>'
+            . '<div class="sc-suche"><input type="search" id="sc-suche" placeholder="Score suchen (Name, Stichwort, Fachgebiet)" aria-label="Score suchen" autocomplete="off">'
+            . '<div class="vg-chips" id="sc-chips"></div></div>'
+            . '<ul class="sc-liste" id="sc-liste"></ul><p class="muted klein sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></section></aside>'
+            . '<div class="sc-rechts"><div class="sc-pk"><div id="sc-pkarte"></div><div class="sc-patient" id="sc-patient" aria-live="polite"></div></div>'
+            . '<section class="card sc-score" id="sc-score" hidden></section>'
             . '<section class="card" id="sc-angaben" hidden><h2>Angaben für alle Scores' . Ansicht::hilfe('Größe, Gewicht, Laborwerte und Vorerkrankungen geben Sie je Patient nur einmal ein; jeder Score, der sie braucht, ist damit vorbelegt. '
                 . 'T2med liefert über die Schnittstelle nur Alter und Geschlecht – Messwerte darf Praxisherz dort nicht lesen. Größe und Gewicht aus einem ausgefüllten Fragebogen des Patienten werden übernommen. '
                 . 'Werte, die älter als ' . $e['angaben_tage'] . ' Tage sind, werden nicht mehr vorbelegt (Einstellungen).') . '</h2><div id="sc-angaben-liste"></div></section>'
-            . '<section class="card" id="sc-mappe" hidden><h2>Heute in der Mappe</h2><div id="sc-mappe-liste"></div></section></aside>'
-            . '<div class="sc-rechts"><div class="sc-suche"><input type="search" id="sc-suche" placeholder="Score suchen (Name, Stichwort, Fachgebiet)" aria-label="Score suchen" autocomplete="off">'
-            . '<div class="vg-chips" id="sc-chips"></div></div>'
-            . '<section class="card sc-score" id="sc-score" hidden></section>'
-            . '<section class="card" id="sc-liste-karte"><ul class="sc-liste" id="sc-liste"></ul><p class="muted klein sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></section>'
+            . '<section class="card" id="sc-mappe" hidden><h2>Heute in der Mappe</h2><div id="sc-mappe-liste"></div></section>'
             . '<section class="card" id="sc-verlauf" hidden><h2>Verlauf dieses Patienten</h2><div id="sc-verlauf-liste"></div></section>'
             . '<noscript><p class="error">Die Scores brauchen JavaScript.</p></noscript></div></div>';
     }
@@ -87,6 +87,7 @@ final class ScoreAnsicht {
         }
         $alle = Scores::alle();
         $o .= self::reiter('scores') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'neu' => '1'])) . '">' . Ansicht::ico('plus') . 'Neuer Score</a>'
+            . Ansicht::kiKnopf('score', 'Score', 'Welchen Score? z. B. „Punktesystem für das Risiko einer tiefen Beinvenenthrombose mit Einstufung niedrig/mittel/hoch“')
             . '<label class="button secondary mit-icon fb-import">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
             . ($alle ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/scores/export')) . '">' . Ansicht::ico('export') . 'Alle exportieren</a>' : '') . '</div>';
         if (!$alle) {

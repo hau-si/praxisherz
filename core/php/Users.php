@@ -290,6 +290,25 @@ final class Users {
     }
 
     /** Braucht dieses Konto OTP? Ja, sobald es irgendeine Admin-Rolle hat. */
+    /** Admin-Konten ohne Authenticator-App: nur mit dieser Einstellung gesperrt, sonst dringend empfohlen (rot markiert). Vorgabe aus. */
+    public function otpPflichtAn(): bool { return $this->db->setting('sicherheit.otp_pflicht') === '1'; }
+
+    /** Muss dieses Konto die App einrichten, bevor es weiterkommt? */
+    public function otpPflicht(array $user): bool { return $this->needsOtp($user) && $this->otpPflichtAn(); }
+
+    /** Admin-Konto ohne App (dringend empfohlen)? */
+    public function otpFehlt(array $user): bool { return $this->needsOtp($user) && !$this->hasOtp($user); }
+
+    /** Verlangt die Anmeldung bzw. Bestätigung einen Code? (Admin-Rolle mit eingerichteter App) */
+    public function codeNoetig(array $user): bool { return $this->needsOtp($user) && $this->hasOtp($user); }
+
+    /** Stufe nach dem Passwort: full | otp | enroll. */
+    public function stufe(array $user): string {
+        if ($this->codeNoetig($user)) return 'otp';
+        return $this->otpPflicht($user) ? 'enroll' : 'full';
+    }
+
+    /** Admin-Rolle: zweiter Faktor gehört dazu (Pflicht nur mit otpPflichtAn). */
     public function needsOtp(array $user): bool {
         if ((int)$user['admin'] === 1) return true;
         foreach ($this->access((int)$user['id']) as $a) if ($a['admin']) return true;
@@ -394,6 +413,8 @@ final class Users {
             $this->db->query('DELETE FROM recovery_codes WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM passkeys WHERE user_id=?', [$id]);
             $this->db->query('DELETE FROM sessions WHERE user_id=?', [$id]);
+            // Hinterlegte T2med-Anmeldung hängt am alten Passwort: weg damit (T2medKarte)
+            $this->db->query('DELETE FROM settings WHERE key IN (?,?)', ['t2med.anm.' . $id, 't2med.heute.' . $id]);
         });
     }
 

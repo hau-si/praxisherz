@@ -73,6 +73,22 @@ class AblaufTest(unittest.TestCase):
         self.assertIn('danke', f.log)
         self.assertGreater(self.c.execute('SELECT unterschrieben FROM vorgaenge WHERE id=1').fetchone()[0], 0)
 
+    def test_blaettern_vom_pc(self):
+        """Die Praxis blättert vom PC aus (vorgaenge.fern): „Weiter“ wirkt wie die Taste am Pad; „OK“ nimmt das Pad nie von dort an."""
+        self.c.execute("ALTER TABLE vorgaenge ADD COLUMN fern TEXT NOT NULL DEFAULT ''")
+        self.c.execute("UPDATE vorgaenge SET fern='Weiter' WHERE id=1")
+        self.c.commit()
+        erg, f = self.lauf(['(nichts)', 'OK'])          # erste Runde ohne Taste am Pad: der Wunsch vom PC blättert zur Unterschrift
+        self.assertEqual(erg, 'unterschrieben')
+        self.assertEqual(self.c.execute('SELECT fern FROM vorgaenge WHERE id=1').fetchone()[0], '')
+        self.c.execute("UPDATE vorgaenge SET status='am_pad', fern='OK' WHERE id=1")
+        self.c.commit()
+        erg, f = self.lauf(['(nichts)', '(nichts)'])
+        self.assertEqual(erg, 'fehler')                 # nur noch „Verbindung getrennt“ des Ersatz-Pads
+        self.assertNotIn('ok', f.log)
+        self.assertEqual(self.c.execute('SELECT fern FROM vorgaenge WHERE id=1').fetchone()[0], '')
+        self.assertIsNone(padauftrag.fern_taste(self.c, 1, {1: 'k:OK'}))
+
     def test_pdf_nach_der_unterschrift(self):
         erg, _ = self.lauf(['Weiter', 'OK'])
         self.assertEqual(erg, 'unterschrieben')

@@ -3,6 +3,7 @@ declare(strict_types=1);
 // Modul telefon: Telefonverzeichnis (Einlesen der Liste, Suche, Nummern), Statistik, Seiten. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
+require __DIR__ . '/zentral.php';
 use PraxisherzTelefon\{Anlage, Ansicht, Statistik, StatistikAnsicht, T2med, Verzeichnis};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
@@ -30,7 +31,7 @@ check(!method_exists(Verzeichnis::class, 'starten') && !method_exists(Verzeichni
     'kein Laden aller Patienten über FHIR mehr');
 check(!defined(T2med::class . '::DEMO_SCHLUESSEL'), 'kein Demo-Schlüssel im Quelltext');
 check((new T2med([]))->ohneSchluessel() && !(new T2med(['api_key' => 'eigener-schluessel']))->ohneSchluessel(), 'fehlender Schlüssel erkannt');
-Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030', 'anrufername' => '1']);
+Verzeichnis::einstellungenSpeichern(['anrufername' => '1']);
 $kopf = 'Patientennummer;Vorname;Nachname;Geburtsdatum;"Telefon (Privat)";"Telefon (Mobil)"';
 $liste = static fn(array $zeilen): string => $kopf . "\n" . implode("\n", $zeilen) . "\n";
 $vier = [
@@ -38,9 +39,17 @@ $vier = [
     '4712;Maria;Mustermann;12.03.1975;"030 1234567";',
     '4713;Erika;Beispiel;05.05.1980;"+49 (0)40 9876543";',
     '4714;Jürgen;Groß;kaputt;"1234567";'];
-check(Verzeichnis::importAblegen($liste($vier)) === 4, 'Liste gelesen');
-Verzeichnis::abgleich(true);
-Verzeichnis::zuruecksetzen();
+PraxisherzPatienten::$ordner = "$dir/patienten";
+check(Verzeichnis::stand()['anzahl'] === 0 && Verzeichnis::suchen('max') === [], 'ohne Verzeichnis der Basis: leer');
+// Die Basis liest die Liste ein (Praxis → Patienten); das Telefon liest nur.
+check(zentral("$dir/patienten", static function ($z) use ($liste, $vier) {
+    $z::einstellungenSpeichern(['ortsvorwahl' => '030']);
+    $n = $z::importAblegen($liste($vier));
+    $z::abgleich(true);
+    return $n;
+}) === 4, 'Liste gelesen');
+check(Verzeichnis::einstellungen()['ortsvorwahl'] === '030' && Verzeichnis::einstellungen()['anrufername'], 'Ortsvorwahl aus der Basis, Anrufername aus dem Telefon');
+check(!method_exists(Verzeichnis::class, 'speichern') && !method_exists(Verzeichnis::class, 'importAblegen') && !method_exists(Verzeichnis::class, 'loeschen'), 'Telefon schreibt nicht ins Verzeichnis');
 check(Verzeichnis::stand()['patienten'] === 4, 'Stand: ' . json_encode(Verzeichnis::stand()));
 
 // Suche
@@ -82,7 +91,6 @@ $zuviel = array_fill(0, 4, ['sicher' => false, 'vorname' => 'X', 'nachname' => '
 check(Verzeichnis::zuordnen($zuviel) === ['p' => null, 'vorschlaege' => [], 'zuviele' => true], 'mehr als drei: nur von Hand');
 check(Verzeichnis::zuordnen([]) === ['p' => null, 'vorschlaege' => [], 'zuviele' => false], 'keiner');
 check(Verzeichnis::zumAnliegen(['telefon' => '040 9876543', 'vorname' => '(Aufnahme anhören)', 'nachname' => '(Aufnahme anhören)'])[0]['vorname'] === 'Erika', '„(Aufnahme anhören)“ ist kein Name');
-wirft(fn() => Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '12']), 'Ortsvorwahl geprüft', 'Ortsvorwahl');
 
 // Statistik (Tabellen wie lib/telefon-ereignisse)
 $s = "$dir/daten/statistik";
@@ -118,11 +126,22 @@ check(str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($h
 Ansicht::$patienten = false;
 check(!str_contains(Ansicht::anrufeStand($stand, 'x', true), 'Mustermann'), 'ohne Recht keine Namen');
 // Feste Nummern überstehen ein erneutes Einlesen und „Patienten löschen“.
-$apo = Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
-Verzeichnis::importAblegen($liste($vier));
-Verzeichnis::abgleich(true, 't2med', true);
-Verzeichnis::zuruecksetzen();
+zentral("$dir/patienten", static function ($z) use ($liste, $vier) {
+    $z::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234590']], 'fest');
+    $z::importAblegen($liste($vier));
+    $z::abgleich(true, 't2med', true);
+});
 check(Verzeichnis::stand()['fest'] === 1 && Verzeichnis::stand()['patienten'] === 4 && Verzeichnis::name(Verzeichnis::nachNummer('030 1234590')) === 'Apotheke am Markt', 'feste Nummer bleibt beim erneuten Einlesen: ' . json_encode(Verzeichnis::stand()));
-Verzeichnis::loeschen();
+zentral("$dir/patienten", static fn($z) => $z::loeschen());
 check(Verzeichnis::stand()['patienten'] === 0 && Verzeichnis::stand()['fest'] === 1, 'Patienten gelöscht, feste Nummer bleibt');
+// Ortsvorwahl in der Basis geändert ⇒ mit Sprachmenü schreibt das Telefon die Wahlregeln beim nächsten Hinweis-Abruf neu (einmal).
+$angewendet = 0;
+Anlage::$runner = static function (string $aktion) use (&$angewendet): array { if ($aktion === 'anwenden') $angewendet++; return ['ok' => true]; };
+check(!Anlage::vorwahlNachziehen($k), 'ohne Anlage nichts');
+file_put_contents("$dir/daten/anlage.json", json_encode(['kienzlefon' => ['aktiv' => true]]));
+Anlage::anwenden($k);
+check(!Anlage::vorwahlNachziehen($k) && $angewendet === 1, 'gleiche Vorwahl: nichts');
+zentral("$dir/patienten", static fn($z) => $z::einstellungenSpeichern(['ortsvorwahl' => '089']));
+check(Anlage::vorwahlNachziehen($k) && $angewendet === 2 && !Anlage::vorwahlNachziehen($k) && $angewendet === 2, 'neue Vorwahl: einmal neu angewendet');
+Anlage::$runner = null;
 echo "t2med.php: alles in Ordnung\n";

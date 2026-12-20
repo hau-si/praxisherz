@@ -12,6 +12,8 @@ $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzQm\Speicher::$data = $daten;
 $austausch = (string)getenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzQm\Befragung::$austausch = $austausch;
+$austausch = (string)getenv('PRAXISHERZ_QM_TASKS');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzQm\AufgabenModul::$austausch = $austausch;
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function qm_basis(): string {

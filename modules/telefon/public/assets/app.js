@@ -102,6 +102,7 @@ document.addEventListener('click', (e) => {
     if (w) { e.preventDefault(); waehlen(w.dataset.nummer); return; }
     const s = e.target.closest('.tf-suchen');
     if (s && box) { const f = box.querySelector('input'); f.value = s.dataset.suche; f.focus(); f.dispatchEvent(new Event('input')); }
+    else if (s) location.href = '/verwaltung/patienten?q=' + encodeURIComponent(s.dataset.suche || '');   // Startseite ohne Suchfeld oben: Patientenverzeichnis der Basis
   });
   if (box) {
     const feld = box.querySelector('input');
@@ -113,9 +114,21 @@ document.addEventListener('click', (e) => {
       aktiv = (i + z.length) % z.length;
       z.forEach((x, j) => x.classList.toggle('aktiv', j === aktiv));
     };
+    // Eingetippte Nummer direkt wählen (ein Feld für Suchen und Wählen): erste Zeile der Liste, Enter wählt sie.
+    const alsNummer = (q) => { const n = q.replace(/[\s\/().-]/g, ''); return box.dataset.waehlen && /^\+?[0-9*#]{2,20}$/.test(n) ? n : ''; };
+    const wahlZeile = (n) => {
+      const z = document.createElement('div'); z.className = 'tf-treffer-zeile tf-treffer-wahl'; z.setAttribute('role', 'option');
+      const k = document.createElement('button'); k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = n; k.textContent = ' ' + n + ' wählen';
+      if (window.Praxisherz && window.Praxisherz.symbol) k.insertBefore(window.Praxisherz.symbol('telefon'), k.firstChild);
+      const m = document.createElement('span'); m.className = 'muted'; m.textContent = 'Enter · Ihr Telefon klingelt zuerst';
+      z.appendChild(k); z.appendChild(m);
+      return z;
+    };
     const zeigen = (d) => {
       liste.innerHTML = ''; aktiv = -1;
-      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Seite „Telefonbuch“).</p>'; liste.hidden = false; return; }
+      const n = alsNummer(feld.value.trim());
+      if (n) { liste.appendChild(wahlZeile(n)); if (!d.verzeichnis || !d.treffer.length) { liste.hidden = false; return; } }
+      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Praxis → Patienten).</p>'; liste.hidden = false; return; }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
         const z = document.createElement('div'); z.className = 'tf-treffer-zeile'; z.setAttribute('role', 'option');
@@ -155,8 +168,11 @@ document.addEventListener('click', (e) => {
       else if (e.key === 'Enter') {
         e.preventDefault();
         const z = liste.querySelectorAll('.tf-treffer-zeile')[aktiv < 0 ? 0 : aktiv];
+        const w = z && z.classList.contains('tf-treffer-wahl') && z.querySelector('.tf-tel-waehlen');
         const a = z && z.querySelector('.tf-akte');
-        if (a) akte(a.dataset.akte);
+        if (w) { waehlen(w.dataset.nummer); liste.hidden = true; feld.value = ''; }
+        else if (a) akte(a.dataset.akte);
+        else { const n = alsNummer(feld.value.trim()); if (n) { waehlen(n); liste.hidden = true; feld.value = ''; } }
       } else if (e.key === 'Escape') { liste.hidden = true; }
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
@@ -218,7 +234,12 @@ document.addEventListener('click', (e) => {
   if (!liste) return;
   const feld = document.getElementById('tf-filter');
   const leer = document.getElementById('tf-filter-leer');
-  let art = '';
+  // Filterblasen (Rezepte, Überweisungen, Sonstiges, E-Mail): abgewählte Blasen blenden diese Anliegen aus; gemerkt im Browser.
+  let aus = [];
+  try { aus = JSON.parse(localStorage.getItem('tf-gruppen-aus') || '[]'); } catch (e) { aus = []; }
+  if (!Array.isArray(aus)) aus = [];
+  const blasen = document.querySelectorAll('.tf-spalte .vg-chip[data-gruppe]');
+  const blasenZeigen = () => blasen.forEach((c) => { const an = !aus.includes(c.dataset.gruppe); c.classList.toggle('on', an); c.setAttribute('aria-pressed', an ? 'true' : 'false'); });
   const filtern = () => {
     const q = (feld ? feld.value : '').trim().toLowerCase();
     const ziffern = q.replace(/\D/g, '');
@@ -226,18 +247,25 @@ document.addEventListener('click', (e) => {
     liste.querySelectorAll('.vg-zeile').forEach((z) => {
       alle++;
       const text = z.dataset.suche || '';
-      const passt = (!art || z.dataset.art === art) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
+      // ein Anliegen bleibt sichtbar, solange eine seiner Gruppen angewählt ist
+      const gruppen = (z.dataset.gruppe || '').split(' ').filter(Boolean);
+      const passt = (!blasen.length || !gruppen.length || gruppen.some((g) => !aus.includes(g))) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
       z.hidden = !passt;
       if (passt) n++;
     });
     if (leer) leer.hidden = !alle || n > 0;
   };
   if (feld) feld.addEventListener('input', filtern);
-  document.querySelectorAll('.tf-spalte .vg-chip').forEach((c) => c.addEventListener('click', () => {
-    art = c.dataset.art || '';
-    document.querySelectorAll('.tf-spalte .vg-chip').forEach((x) => x.classList.toggle('on', x === c));
+  blasen.forEach((c) => c.addEventListener('click', () => {
+    const q = c.dataset.gruppe;
+    aus = aus.includes(q) ? aus.filter((x) => x !== q) : [...aus, q];
+    // nie alles ausblenden: die letzte Blase bleibt an
+    if ([...blasen].every((x) => aus.includes(x.dataset.gruppe))) aus = aus.filter((x) => x !== q);
+    try { localStorage.setItem('tf-gruppen-aus', JSON.stringify(aus)); } catch (e) { /* ohne Speicher gilt die Wahl nur für diese Seite */ }
+    blasenZeigen();
     filtern();
   }));
+  blasenZeigen();
   filtern();
   const stand = document.getElementById('tf-leiste-stand');
   if (stand && window.fetch) setInterval(() => {
@@ -283,8 +311,9 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
 
 // Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
 (() => {
-  document.querySelectorAll('.tf-sms').forEach((box) => {
+  document.querySelectorAll('.tf-sms, .tf-mail').forEach((box) => {
     const feld = box.querySelector('textarea[name="text"]');
+    if (!feld) return;
     box.querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => {
       feld.value = k.dataset.smsText;
       box.querySelectorAll('[data-sms-text]').forEach((x) => x.classList.toggle('on', x === k));
@@ -309,71 +338,6 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   if (!anker || !/^[a-z0-9-]+$/.test(anker)) return;
   const ziel = document.querySelector('.tf-einst .einst-nav a[data-b="' + anker + '"]');
   if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
-})();
-
-// Telefonbuch: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an den Server (auch sehr große Listen), danach liest
-// der Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
-(() => {
-  const ablage = document.getElementById('tb-ablage');
-  if (!ablage) return;
-  const wahl = document.getElementById('tb-datei');
-  const lauf = document.getElementById('tb-lauf');
-  const balken = document.getElementById('tb-balken');
-  const status = document.getElementById('tb-status');
-  const fehler = document.getElementById('tb-fehler');
-  const zahl = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  let aktiv = false;
-  const zeigen = (anteil, text) => { balken.value = Math.round(anteil * 100); status.textContent = text; };
-  const senden = (url, koerper) => fetch(url, {method: 'POST', credentials: 'same-origin', body: koerper,
-    headers: {'Content-Type': 'application/octet-stream', 'X-Praxisherz-CSRF': ablage.dataset.csrf, 'X-Praxisherz-Hintergrund': '1'}})
-    .then(r => r.text().then(t => {
-      let j = null;
-      try { j = JSON.parse(t); } catch (e) { j = null; }
-      if (r.ok && j && j.ok) return j;
-      throw new Error((j && j.fehler) || ('Das Einlesen hat nicht geklappt (HTTP ' + r.status + '). Bitte noch einmal versuchen.'));
-    }), () => { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
-  const abbruch = text => {
-    aktiv = false;
-    lauf.hidden = true;
-    ablage.hidden = false;
-    wahl.value = '';
-    fehler.textContent = text;
-    fehler.hidden = false;
-  };
-  // Hochladen = erste Hälfte des Balkens, Lesen = bis 95 %, Vergleich = Rest.
-  const lesen = () => senden(ablage.dataset.ziel + '/lesen', '').then(j => {
-    if (j.phase === 'bereit') { zeigen(1, 'Fertig – der Vergleich wird angezeigt …'); location.href = ablage.dataset.weiter; return null; }
-    if (j.phase === 'vergleich') zeigen(0.95, zahl(j.patienten) + ' Patienten gelesen. Vergleich mit dem Telefonbuch …');
-    else zeigen(0.5 + 0.45 * j.anteil, 'Liste wird gelesen … ' + zahl(j.patienten) + ' Patienten');
-    return lesen();
-  });
-  const hochladen = (datei, von) => {
-    const teil = Number(ablage.dataset.teil);
-    return senden(ablage.dataset.ziel + '?von=' + von + '&gesamt=' + datei.size, datei.slice(von, von + teil)).then(j => {
-      zeigen(0.5 * j.da / datei.size, 'Wird hochgeladen … ' + Math.round(100 * j.da / datei.size) + ' %');
-      return j.phase === 'lesen' ? lesen() : hochladen(datei, j.da);
-    });
-  };
-  const start = datei => {
-    if (aktiv || !datei) return;
-    fehler.hidden = true;
-    if (/\.xlsx?$/i.test(datei.name)) { abbruch('Das ist eine Excel-Datei. Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.'); return; }
-    if (datei.size < 1) { abbruch('Die Datei ist leer.'); return; }
-    if (datei.size > Number(ablage.dataset.max)) { abbruch('Die Datei ist zu groß (höchstens ' + Math.floor(Number(ablage.dataset.max) / 1e6) + ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'); return; }
-    aktiv = true;
-    ablage.hidden = true;
-    lauf.hidden = false;
-    zeigen(0, 'Wird hochgeladen … 0 %');
-    hochladen(datei, 0).catch(e => abbruch(e.message));
-  };
-  document.getElementById('tb-wahl').addEventListener('click', () => wahl.click());
-  wahl.addEventListener('change', () => start(wahl.files[0]));
-  // Ziehen und Ablegen: Die ganze Seite nimmt die Datei nicht als Download an, die Fläche zeigt, wo sie hingehört.
-  ['dragenter', 'dragover'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.add('zieht'); }));
-  ['dragleave', 'drop'].forEach(n => ablage.addEventListener(n, e => { e.preventDefault(); ablage.classList.remove('zieht'); }));
-  ablage.addEventListener('drop', e => start(e.dataTransfer && e.dataTransfer.files[0]));
-  ['dragover', 'drop'].forEach(n => window.addEventListener(n, e => { if (!aktiv) e.preventDefault(); }));
-  window.addEventListener('beforeunload', e => { if (aktiv && balken.value < 100) { e.preventDefault(); e.returnValue = ''; } });
 })();
 
 // Hörprobe der Google-Stimme (Einstellungen → Sprachmenü): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
@@ -593,4 +557,23 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   ps.hidden = false;
   const auf = ps.closest('details');
   if (auf) auf.addEventListener('toggle', () => { if (auf.open) { feld.focus(); feld.select(); } });
+})();
+
+// Andere Stimme, anderes Tempo oder andere Sprachausgabe: Rückfrage vor dem Speichern, denn danach werden alle Ansagen neu gesprochen
+// (auch Urlaub, Vertretung, Feiertage; Wunsch des Nutzers 19.12.2026). Die Rückfrage selbst stellt core.js (data-frage am Formular).
+(() => {
+  const felder = document.querySelectorAll('select[name="google_stimme"], input[name="google_tempo"], select[name="tts"]');
+  felder.forEach((f) => {
+    const form = f.form;
+    if (!form) return;
+    const vorher = f.value;
+    const pruefen = () => {
+      const geaendert = Array.from(form.querySelectorAll('select[name="google_stimme"], input[name="google_tempo"], select[name="tts"]')).some((x) => x.dataset.vorher !== undefined && x.value !== x.dataset.vorher);
+      if (geaendert) form.setAttribute('data-frage', 'Stimme geändert: Alle Ansagen werden neu gesprochen, auch Urlaub, Vertretung und Feiertage. Das dauert einige Minuten (bei Google viele Anfragen). Speichern?');
+      else form.removeAttribute('data-frage');
+    };
+    f.dataset.vorher = vorher;
+    f.addEventListener('change', pruefen);
+    f.addEventListener('input', pruefen);
+  });
 })();

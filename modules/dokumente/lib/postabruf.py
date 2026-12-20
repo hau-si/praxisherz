@@ -8,13 +8,18 @@ macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
           nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer)}
+Senden (KIM über das Clientmodul, das signiert und verschlüsselt): {modus: senden, host, port (SMTP des Clientmoduls), sicher, abdruck,
+          nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF), datei_name, dienst (X-KIM-Dienstkennung)} → {ok, kennung}
 Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
            geloescht: [kennung …]}
 """
 import email
 import email.policy
+import email.message
 import email.utils
 import hashlib
+import html
+import html.parser
 import hmac
 import imaplib
 import ipaddress
@@ -23,6 +28,7 @@ import os
 import poplib
 import re
 import secrets
+import smtplib
 import socket
 import ssl
 import sys
@@ -198,7 +204,182 @@ def fuer_praxissoftware(m) -> bool:
     return False
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None) -> dict:
+# ---- Text einer Nachricht (für Anliegen der Patienten) und Bewertung als Spam -----------------------------------
+MAX_TEXT = 20000
+GESPERRT = ('exe', 'scr', 'bat', 'cmd', 'com', 'js', 'vbs', 'jar', 'msi', 'ps1', 'lnk', 'iso', 'img', 'htm', 'html', 'svg', 'docm', 'xlsm', 'pptm')
+KURZLINKS = ('bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'cutt.ly', 'rb.gy')
+SPAMWORTE = ('gewinn', 'lotterie', 'lottery', 'bitcoin', 'krypto', 'crypto', 'casino', 'viagra', 'cialis', 'erbschaft', 'inheritance', 'kredit ohne', 'schnell geld',
+             'passwort bestätigen', 'konto gesperrt', 'konto wurde gesperrt', 'verify your account', 'suchmaschinenoptimierung', 'seo-', 'backlink', 'geschenkkarte',
+             'gift card', 'millionen', 'investition', 'rolex')
+SPAM_AB = 5                      # ab so vielen Punkten gilt eine Nachricht als verdächtig
+
+
+class _OhneTags(html.parser.HTMLParser):
+    """HTML zu reinem Text: Skripte und Stile fallen weg, Absätze werden Zeilenumbrüche. Nichts wird nachgeladen."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.teile: list[str] = []
+        self.aus = 0
+        self.links = 0
+
+    def handle_starttag(self, tag, attrs) -> None:
+        if tag in ('script', 'style', 'head', 'title'):
+            self.aus += 1
+        elif tag in ('br', 'p', 'div', 'tr', 'li', 'h1', 'h2', 'h3'):
+            self.teile.append('\n')
+        if tag == 'a':
+            self.links += 1
+
+    def handle_endtag(self, tag) -> None:
+        if tag in ('script', 'style', 'head', 'title') and self.aus:
+            self.aus -= 1
+        elif tag in ('p', 'div', 'tr', 'li'):
+            self.teile.append('\n')
+
+    def handle_data(self, data) -> None:
+        if not self.aus:
+            self.teile.append(data)
+
+
+def reiner_text(m) -> tuple[str, int, bool]:
+    """(Text, Zahl der Links, nur HTML). Bevorzugt den Textteil; aus HTML wird Text ohne Formatierung."""
+    klar, seite = '', ''
+    for teil in m.walk():
+        if teil.is_multipart() or teil.get_content_disposition() == 'attachment' or teil.get_filename():
+            continue
+        art = teil.get_content_type()
+        if art not in ('text/plain', 'text/html'):
+            continue
+        try:
+            inhalt = teil.get_content()
+        except (LookupError, ValueError, KeyError):
+            try:
+                inhalt = (teil.get_payload(decode=True) or b'').decode('utf-8', 'replace')
+            except (ValueError, TypeError):
+                continue
+        if not isinstance(inhalt, str):
+            continue
+        if art == 'text/plain' and not klar:
+            klar = inhalt
+        elif art == 'text/html' and not seite:
+            seite = inhalt[:400000]
+    links = 0
+    if seite:
+        p = _OhneTags()
+        try:
+            p.feed(seite)
+            p.close()
+        except Exception:                        # kaputtes HTML: was bis dahin gelesen wurde
+            pass
+        links = p.links
+        if not klar.strip():
+            klar = ''.join(p.teile)
+    klar = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', klar.replace('\r\n', '\n').replace('\r', '\n'))
+    klar = re.sub(r'[ \t\xa0]+', ' ', klar)
+    klar = re.sub(r' *\n *', '\n', klar)
+    klar = re.sub(r'\n{3,}', '\n\n', klar).strip()
+    links = max(links, len(re.findall(r'https?://', klar)))
+    return klar[:MAX_TEXT], links, bool(seite) and not any(t.get_content_type() == 'text/plain' for t in m.walk())
+
+
+def echtheit(m) -> str:
+    """Was der eigene Mailserver über den Absender festgestellt hat (Kopfzeile Authentication-Results): ja | nein | '' (keine Angabe)."""
+    zeilen = ' '.join(str(z) for z in (m.get_all('Authentication-Results') or [])).lower()
+    if not zeilen:
+        return ''
+    if re.search(r'\b(dmarc|spf)=(fail|softfail)\b', zeilen) or (re.search(r'\bdkim=fail\b', zeilen) and 'dkim=pass' not in zeilen):
+        return 'nein'
+    return 'ja' if re.search(r'\b(dmarc|dkim|spf)=pass\b', zeilen) else ''
+
+
+def spam_bewerten(m, klar: str, links: int, nur_html: bool, gesperrt: list) -> dict:
+    """Eigene Bewertung in Punkten mit Gründen (kurz, ohne Inhalte). Ersetzt keinen Spamfilter des Mailanbieters, nutzt aber dessen Kopfzeilen."""
+    punkte, gruende = 0, []
+
+    def plus(n: int, grund: str) -> None:
+        nonlocal punkte
+        punkte += n
+        gruende.append(grund)
+    if str(m.get('X-Spam-Flag', '')).strip().lower().startswith('y') or str(m.get('X-Spam-Status', '')).strip().lower().startswith('yes'):
+        plus(6, 'vom Mailanbieter als Spam markiert')
+    elif str(m.get('X-Spam-Level', '')).count('*') >= 5:
+        plus(3, 'vom Mailanbieter als verdächtig bewertet')
+    echt = echtheit(m)
+    if echt == 'nein':
+        plus(3, 'Absender nicht bestätigt')
+    name, adresse = email.utils.parseaddr(str(m.get('From', '')))
+    fremd = re.search(r'[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', name or '')
+    if fremd and fremd.group(0).lower() != adresse.lower():
+        plus(3, 'Absendername nennt eine andere Adresse')
+    antwort = email.utils.parseaddr(str(m.get('Reply-To', '')))[1]
+    if antwort and adresse and antwort.rsplit('@', 1)[-1].lower() != adresse.rsplit('@', 1)[-1].lower():
+        plus(2, 'Antwort soll an eine andere Adresse gehen')
+    if m.get('List-Unsubscribe') or str(m.get('Precedence', '')).strip().lower() in ('bulk', 'junk', 'list'):
+        plus(4, 'Rundschreiben oder Werbung')
+    if links > 15:
+        plus(3, 'sehr viele Links')
+    elif links > 5:
+        plus(1, 'viele Links')
+    unten = (str(m.get('Subject', '')) + ' ' + klar).lower()
+    if any(k in unten for k in KURZLINKS):
+        plus(2, 'verkürzte Links')
+    worte = sum(1 for w in SPAMWORTE if w in unten)
+    if worte:
+        plus(min(4, 2 * worte), 'typische Spam-Begriffe')
+    if nur_html and len(klar) < 40:
+        plus(2, 'kaum Text')
+    if not str(m.get('Subject', '')).strip():
+        plus(1, 'ohne Betreff')
+    if any(g.rsplit('.', 1)[-1].lower() in GESPERRT for g in gesperrt if '.' in g):
+        plus(3, 'gefährlicher Anhang')
+    return {'punkte': punkte, 'gruende': gruende[:6], 'spam': punkte >= SPAM_AB}
+
+
+def empfaenger(m) -> list:
+    """Adressen, an die die Nachricht ging (An, Kopie, Zustelladresse) – damit die Antwort von derselben Adresse hinausgehen kann."""
+    aus = []
+    for kopf in ('Delivered-To', 'X-Original-To', 'To', 'Cc'):
+        for _, adresse in email.utils.getaddresses([str(w) for w in m.get_all(kopf, [])]):
+            adresse = text(adresse, 120).lower()
+            if '@' in adresse and adresse not in aus:
+                aus.append(adresse)
+    return aus[:10]
+
+
+MARKE = re.compile(rb'ph\.([0-9a-f]{16})\.[0-9a-f]{8}@|X-Praxisherz-Marke:[ \t]*([0-9a-f]{16})', re.I)
+DSN_STATUS = re.compile(rb'^Status:[ \t]*([245])\.(\d{1,3})\.(\d{1,3})', re.I | re.M)
+
+
+def bezug(m) -> str:
+    """Marke einer eigenen E-Mail, auf die diese Nachricht antwortet (aus In-Reply-To/References) – '' = keine."""
+    for kopf in ('In-Reply-To', 'References'):
+        t = MARKE.search(str(m.get(kopf, '')).encode('ascii', 'replace'))
+        if t:
+            return (t.group(1) or t.group(2)).decode().lower()
+    return ''
+
+
+def zustellfehler(m, roh: bytes) -> dict | None:
+    """Ist die Nachricht eine Unzustellbarkeitsmeldung zu einer eigenen E-Mail? Dann {marke, code} (code = Status wie „5.1.1“, '' = unbekannt).
+
+    Erkannt wird nur, was sicher ist: Bericht (multipart/report, delivery-status) oder Absender mailer-daemon/postmaster – und die Marke der
+    eigenen E-Mail muss darin stehen. Vorübergehende Verzögerungen (Status 4.x.x, Action delayed) und Zustellbestätigungen zählen nicht."""
+    absender = email.utils.parseaddr(str(m.get('From', '')))[1].lower().partition('@')[0]
+    bericht = m.get_content_type() == 'multipart/report' and str(m.get_param('report-type', '')).lower() == 'delivery-status'
+    if not bericht and absender not in ('mailer-daemon', 'postmaster'):
+        return None
+    t = MARKE.search(roh[:2 * 1024 * 1024])
+    if not t:
+        return None
+    st = DSN_STATUS.findall(roh[:2 * 1024 * 1024])
+    if st and all(k != b'5' for k, _, _ in st):
+        return None                                    # nur verzögert oder zugestellt: kein Fehler
+    code = next(('.'.join(x.decode() for x in e) for e in st if e[0] == b'5'), '')
+    return {'marke': (t.group(1) or t.group(2)).decode().lower(), 'code': code}
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
     Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
@@ -220,14 +401,27 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     if mit_brief and fuer_praxissoftware(m):
         aus['stand'] = 'dienst'
         return aus
+    # Anhänge, die nicht übernommen werden konnten (mehr als MAX_DATEIEN, zu groß): Die Nachricht gilt dann nur als teilweise übernommen
+    # und wird nie gelöscht (Stand „teil“), damit nichts verloren geht.
+    if mit_text:
+        fehler = zustellfehler(m, roh)
+        if fehler:
+            aus.update({'stand': 'ok', 'fehler': fehler})   # Unzustellbar-Meldung zu einer eigenen Antwort: kein Anliegen, keine Anhänge
+            return aus
+    ausgelassen = 0
+    gesperrt: list[str] = []
     for teil in m.walk():
-        if teil.is_multipart() or len(aus['dateien']) >= MAX_DATEIEN:
+        if teil.is_multipart():
             continue
         try:
             inhalt = teil.get_payload(decode=True)
         except (ValueError, TypeError):
             continue
-        if not isinstance(inhalt, bytes) or not inhalt or len(inhalt) > MAX_DATEI:
+        if not isinstance(inhalt, bytes) or not inhalt:
+            continue
+        if len(inhalt) > MAX_DATEI:
+            if teil.get_filename() or teil.get_content_disposition() == 'attachment' or art_von(inhalt):
+                ausgelassen += 1
             continue
         if mit_brief and 'brief' not in aus and inhalt.lstrip()[:1] == b'<':
             brief = brief_lesen(inhalt)
@@ -236,12 +430,29 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
                 continue
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
+            # Für Anliegen: Namen der Anhänge merken, die nicht angenommen werden (alles außer PDF und Bildern) – ohne sie zu speichern.
+            if mit_text and not art and teil.get_filename() and len(gesperrt) < 10:
+                gesperrt.append(text(teil.get_filename(), 80))
+            continue
+        if len(aus['dateien']) >= MAX_DATEIEN:
+            ausgelassen += 1
             continue
         datei = secrets.token_hex(8) + '.' + art
         with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
             f.write(inhalt)
         aus['dateien'].append({'datei': datei, 'name': text(teil.get_filename() or '', 120)})
-    if aus['dateien']:
+    if mit_text:
+        klar, links, nur_html = reiner_text(m)
+        aus.update({'text': klar, 'gesperrt': gesperrt, 'echt': echtheit(m), 'spam': spam_bewerten(m, klar, links, nur_html, gesperrt),
+                    'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200),
+                    'an': empfaenger(m), 'bezug': bezug(m)})
+        if klar and not aus['dateien'] and not ausgelassen:
+            aus['stand'] = 'ok'              # Nachricht ohne Anhang ist für Anliegen vollständig
+            return aus
+    if ausgelassen:
+        aus['stand'] = 'teil'
+        aus['ausgelassen'] = ausgelassen
+    elif aus['dateien']:
         aus['stand'] = 'ok'
     else:
         # KIM: Konnte das Clientmodul nicht entschlüsseln (Karte nicht gesteckt, Konnektor nicht erreichbar), später noch einmal versuchen.
@@ -276,7 +487,7 @@ def pop3(v, a: dict, modus: str) -> dict:
             aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
     return aus
 
 
@@ -315,12 +526,14 @@ def imap(v, a: dict, modus: str) -> dict:
         roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
         if roh is None:
             continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
     return aus
 
 
 def lauf(a: dict) -> dict:
     modus = a.get('modus')
+    if modus == 'senden':
+        return senden(a)
     if modus not in ('test', 'liste', 'abruf') or a.get('protokoll') not in ('imap', 'pop3') or a.get('sicher') not in ('tls', 'starttls', 'ohne'):
         raise Fehler('Auftrag unvollständig.')
     if modus == 'abruf' and not os.path.isdir(str(a.get('ziel') or '')):
@@ -338,6 +551,80 @@ def lauf(a: dict) -> dict:
         except (OSError, poplib.error_proto, imaplib.IMAP4.error):
             pass
     return {'ok': True, **aus}
+
+
+# ---- Senden (KIM) --------------------------------------------------------------------------------------------------
+MAX_SENDEN = 15 * 1024 * 1024    # ganze Nachricht; ältere Clientmodule nehmen nicht mehr an
+ADRESSE = re.compile(r'^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{3,190}$')
+
+
+def senden(a: dict) -> dict:
+    """Eine Nachricht mit einer PDF per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung)."""
+    host, port, sicher, abdruck = str(a.get('host') or ''), int(a.get('port') or 0), a.get('sicher'), str(a.get('abdruck') or '')
+    von, an = str(a.get('von') or ''), str(a.get('an') or '')
+    if not host or not 1 <= port <= 65535 or sicher not in ('tls', 'starttls', 'ohne') or not ADRESSE.match(von) or not ADRESSE.match(an):
+        raise Fehler('Auftrag unvollständig.')
+    pfad = str(a.get('datei') or '')
+    try:
+        with open(pfad, 'rb') as f:
+            pdf = f.read(MAX_SENDEN + 1)
+    except OSError as e:
+        raise Fehler('Das Dokument ließ sich nicht lesen.') from e
+    if not pdf.startswith(b'%PDF-'):
+        raise Fehler('Das Dokument ist keine PDF-Datei.')
+    m = email.message.EmailMessage(policy=email.policy.SMTP)
+    m['From'], m['To'] = von, an
+    m['Subject'] = text(a.get('betreff'), 200) or 'Dokument'
+    m['Date'] = email.utils.formatdate(localtime=True)
+    kennung = email.utils.make_msgid(domain=von.split('@', 1)[1])
+    m['Message-ID'] = kennung
+    dienst = text(a.get('dienst'), 80)
+    if dienst:
+        m['X-KIM-Dienstkennung'] = dienst
+    m.set_content(str(a.get('text') or '')[:20000] or ' ')
+    name = re.sub(r'[^A-Za-z0-9._-]', '_', text(a.get('datei_name'), 80)) or 'Dokument.pdf'
+    m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name if name.lower().endswith('.pdf') else name + '.pdf')
+    roh = m.as_bytes()
+    if len(roh) > MAX_SENDEN:
+        raise Fehler('Das Dokument ist für KIM zu groß (höchstens etwa 10 MB als PDF).')
+    if sicher == 'ohne':
+        nur_praxisnetz(host, port)
+    ctx = kontext(abdruck)
+    try:
+        v = smtplib.SMTP_SSL(host, port, timeout=ZEIT, context=ctx) if sicher == 'tls' else smtplib.SMTP(host, port, timeout=ZEIT)
+        if sicher == 'starttls':
+            v.starttls(context=ctx)
+    except ssl.SSLCertVerificationError as e:
+        raise Zertifikat('') from e
+    except (OSError, smtplib.SMTPException) as e:
+        raise Fehler('Das KIM-Clientmodul ist zum Senden nicht erreichbar (Adresse, SMTP-Port und Verschlüsselung prüfen).') from e
+    try:
+        if sicher != 'ohne':
+            abdruck_pruefen(v.sock, abdruck)
+        try:
+            v.ehlo()
+            v.login(str(a.get('nutzer') or ''), str(a.get('passwort') or ''))
+        except smtplib.SMTPNotSupportedError:
+            pass                                   # Clientmodul ohne Anmeldung am SMTP-Port
+        except smtplib.SMTPAuthenticationError as e:
+            raise Fehler('Die Anmeldung zum Senden wurde abgelehnt (Mailserver des Anbieters für den Versand, Mandant, Client und Arbeitsplatz prüfen).') from e
+        try:
+            abgelehnt = v.sendmail(von, [an], roh)
+        except smtplib.SMTPRecipientsRefused as e:
+            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen; sie muss im Verzeichnis der Telematik stehen).') from e
+        except smtplib.SMTPResponseException as e:
+            grund = (e.smtp_error.decode('utf-8', 'replace') if isinstance(e.smtp_error, bytes) else str(e.smtp_error))[:200]
+            raise Fehler(f'Das KIM-Clientmodul hat die Nachricht abgelehnt ({e.smtp_code}): {grund}') from e
+        if abgelehnt:
+            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen).')
+    except (OSError, smtplib.SMTPServerDisconnected) as e:
+        raise Fehler('Die Verbindung zum KIM-Clientmodul brach beim Senden ab.') from e
+    finally:
+        try:
+            v.quit()
+        except (OSError, smtplib.SMTPException):
+            pass
+    return {'ok': True, 'kennung': kennung}
 
 
 def main() -> int:

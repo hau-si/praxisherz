@@ -1,5 +1,67 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.100
+
+- **Vorlagen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Im Editor steht unter „+ Neue Vorlage“
+  der Knopf „Mit KI erstellen“. Beschreiben, Anbieter wählen, Ergebnis ansehen, nachbessern lassen, als **ausgeschaltete** Vorlage übernehmen. Die KI darf nur
+  Text, Ankreuzfelder, Auswahl, Listen, Trennlinie und Seitenumbruch anlegen (keine Bilder, keine Patientendaten-Felder, keine Bedeutung für Versand oder
+  Einwilligung); unbekannte Platzhalter werden abgelehnt (`KiEntwurf`, Route `POST /signatur/ki-entwurf`, Recht „Vorlagen“). Neue Verbindung `ki` (freiwillig).
+- Inhalt und Rechtliches eines KI-Entwurfs prüft die Praxis. Nicht mit einem echten KI-Dienst, nicht am Pad, nicht auf der VM.
+
+## 0.1.0-beta.99
+
+- **Drucken vor und nach der Unterschrift** (Wünsche des Nutzers 19.12.2026, ein Drucker-Knopf gleich wie in der Kasse; Basis ab 0.22.0-beta.400). Bisher wurden die beiden
+  Haken nur gespeichert, gedruckt hat die Signatur nichts. Jetzt in der rechten Spalte ein Drucker: Ein Klick druckt das gewählte Dokument mit den
+  Angaben des Patienten sofort am Praxisdrucker (Exemplar zum Mitlesen, ohne Vorgang anzulegen). Ohne Klick gilt „danach drucken“ (daneben ab- oder anwählbar): Das
+  unterschriebene PDF kommt dann von selbst aus dem Praxisdrucker, je Vorgang einmal (Pad-Dienst oder die nächste geöffnete Seite). Die Vorwahl dafür steht
+  unter Einstellungen → „Drucken nach der Unterschrift“ (Vorgabe aus); die Merkfunktion je Browser entfällt. Wurde vorher gedruckt, schaltet „Danach“ von selbst aus
+  (kein doppelter Ausdruck); wer das unterschriebene Exemplar zusätzlich möchte, schaltet es wieder ein oder druckt es am Vorgang.
+- **Drucker-Symbol an jedem Vorgang** der linken Liste: offen = Dokument zum Mitlesen, unterschrieben = PDF mit Unterschrift. Wurde schon gedruckt (oder druckt
+  „Danach“ gleich von selbst), fragt der Knopf nach; ein Fehlschlag steht rot am Vorgang.
+- Technik: `src/Druck.php` (`vorher|vorgang|lauf|danachSetzen|vorwahl`), `POST /signatur/druck`, `Seite::entwurf`, `padpdf.py` als Aufruf mit `entwurf`,
+  `vorgaenge.gedruckt_vor|gedruckt_nach` (DB 21; alte Haken werden nicht nachträglich gedruckt), Druckaufträge ohne Patientendaten im Titel.
+- Gedruckt wird am Praxisdrucker aus Praxis → Drucker. Nur mit Tests und in der Vorschau geprüft, **nicht mit echtem Drucker, nicht am Pad, nicht auf der VM**
+  (ob der Pad-Dienst im Hintergrund drucken darf, zeigt erst die VM; sonst druckt die nächste geöffnete Seite der Signatur).
+
+## 0.1.0-beta.98
+
+- **Startseite wie im Fragebogen** (Wahl des Nutzers 19.12.2026: Entwurf A): Die Vorlagen stehen in Abschnitten zum Aufklappen – Favoriten zuerst, dann je Gruppe –
+  mit Symbol und Farbe je Vorlage; rechts eine feste Spalte mit dem gewählten Dokument, Pad, Druck-Haken und dem Knopf „Ans Pad schicken“. Die Filter-Chips
+  entfallen (die Suche findet auch Gruppen), „Zuletzt“ bleibt. Symbol und Farbe wählt man im Editor unter „Weitere Einstellungen“; ohne Wahl gilt ein Symbol je
+  Dokumentart (`vorlagen.symbol|farbe`, DB 20, `Seite::aussehen`). Die Live-Vorschau des Pads in der Vorgangsliste bleibt.
+- **Am Pad blättern vom PC aus** (Wunsch des Nutzers 19.12.2026): Unter der Live-Vorschau stehen „Zurück“ und „Weiter“; die Praxis kann damit für den Patienten
+  blättern (`POST /signatur/pad-taste`, `Seite::padTaste`, `vorgaenge.fern`, `padauftrag.fern_taste`). Unterschreiben und „OK“ bleiben beim Patienten; fehlen
+  Pflichtangaben, springt „Weiter“ wie am Pad zur ersten offenen Angabe. Der Pad-Dienst übernimmt den Wunsch innerhalb etwa einer Sekunde.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, **nicht am echten Pad** und nicht auf der VM. Symbol und Farbe stehen nicht im Export der Vorlagen.
+
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). Auf der Startseite gab es vorher zwei Größen. Nur Vorschau.
+
+## 0.1.0-beta.96
+
+- **Rundes „+“ im Spaltenkopf „Vorgänge“** („Neuer Vorgang“, führt zur Dokumentwahl rechts; Wahl des Nutzers 19.12.2026: Entwurf A, in allen Modulen gleich; Basis ab 0.22.0-beta.379). Nur Tests und Vorschau.
+
+## 0.1.0-beta.95
+
+- **Einwilligung vom Pad kam nicht im Patientenverzeichnis an:** Die Ablage läuft im Dienst `praxisherz-signatur-pad`.
+  Der Hintergrunddienst durfte nicht in den Meldeordner des Patientenverzeichnisses (`/var/spool/praxisherz/patienten`) schreiben; nur die Web-Einheit
+  bekommt ihn von der Basis. Meldungen aus dem Hintergrund gingen dadurch still verloren (Meldung des Nutzers 17.12.2026: Dokumente zeigt trotz
+  zurückgekommenem Einwilligungsbogen „Keine schriftliche Einwilligung“). Ordner in `ReadWritePaths` ergänzt; Test `tests/core/test_dienst_ordner.py`.
+  Bereits verlorene Einwilligungen werden nicht nachgemeldet (bitte im Patientenverzeichnis eintragen oder erneut unterschreiben lassen).
+- Nicht auf der VM geprüft.
+
+## 0.1.0-beta.94
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen (`Start::ausUebergabe` mit Art „gdt“ bzw. Patient, `ausGdt` mit übernommenem Kontext) und weitergeben (Datenordner an `PraxisherzUebergabe`); Rückschrieb ohne Messauftrag an das GDT-Gerät der Signatur. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 0.1.0-beta.93
+
+- **Versand und Einwilligung ins Patientenverzeichnis der Basis** (Wunsch des Nutzers 17.12.2026; Verbindung `patienten`, `core_api = "11"`):
+  Nach der Unterschrift gehen Rechnungswunsch, Dokumentenwunsch, Passwortweg, E-Mail, Handy und die Einwilligung in den Versand per E-Mail an
+  Praxis → Patienten (`src/Zentral.php`); eine Einwilligung am Pad gilt dort als schriftlich. Neue Bedeutungen je Möglichkeit einer
+  Einzelauswahl im Editor: Dokumentenversand und Einwilligung. Neue Mustervorlage **„Versand und Einwilligung (Muster)“** (DB 19, auch in
+  vorhandenen Installationen einmal). Nicht am Pad und nicht auf der VM geprüft; der Text ist ein Entwurf und nicht rechtlich geprüft.
+
 ## 0.1.0-beta.92
 
 - **GDT-Aufruf aus T2med scheiterte mit „Der Start konnte nicht verarbeitet werden“** (Meldung des Nutzers 16.12.2026): Der Starter rief `PraxisherzGdt::istAufruf(…)`, bevor die Modulhilfe der Basis geladen war; PHP sucht die Klasse vor den Argumenten (Fehler „Class not found“). Der Autoloader des Moduls lädt die Modulhilfe jetzt für alle Klassen der Basis (`Praxisherz…` ohne Namensraum). Test `tests/php/gdt.php`. Nicht mit T2med, nicht auf der VM geprüft.

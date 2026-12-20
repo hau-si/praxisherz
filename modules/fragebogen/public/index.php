@@ -225,6 +225,30 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
+    if ($rel === '/kontakt') {
+        // Handynummer und E-Mail des gewählten Patienten aus dem Patientenverzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        $roh = (string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2001);
+        $d = strlen($roh) <= 2000 ? json_decode($roh, true) : null;
+        if (!is_array($d)) $json(['error' => 'Ungültige Anfrage.'], 400);
+        $text = static fn(string $f): string => is_string($d[$f] ?? null) ? $d[$f] : '';
+        $json(['ok' => true] + \PraxisherzFragebogen\Zentral::kontakt($text('nummer'), $text('name'), $text('geburtsdatum')));
+    }
+    if ($rel === '/ki-entwurf') {
+        // Fragebogen oder Score von der KI entwerfen lassen (Assistent der Basis). JSON, Suite-CSRF im Kopf, Recht „vorlagen“.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        if (!$r['vorlagen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if (!class_exists('PraxisherzKiEntwurf')) $json(['error' => 'Dafür ist eine neuere Basis nötig (Einrichtung → Updates).'], 422);
+        $ki = \PraxisherzFragebogen\KiEntwurf::class;
+        if (($_GET['art'] ?? '') === 'score') {
+            \PraxisherzKiEntwurf::route($k, $ki::SCORE, [$ki, 'score'],
+                static fn(array $e): string => $base . '/vorlagen?art=scores&score=' . $ki::scoreSpeichern($e, $wer) . '&ok=ki');
+        }
+        \PraxisherzKiEntwurf::route($k, $ki::BOGEN, [$ki, 'bogen'], static fn(array $e): string => $base . '/vorlagen?id=' . $ki::bogenSpeichern($e, $wer) . '&ok=ki');
+    }
     if ($rel === '/auswahl') {
         // Kacheln beim Einladen: Stern und Reihenfolge je Benutzer, gespeicherte Gruppen für alle. JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
@@ -296,7 +320,8 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
-                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e))) throw new InvalidArgumentException('Nicht an die Kasse gegeben: keine Wahl im Bogen, kein Geburtsdatum oder die Kasse ist nicht erreichbar.');
+                    $zentral = \PraxisherzFragebogen\Zentral::melden($e, Einladungen::antworten($k, $e));
+                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Patientenverzeichnis sind nicht erreichbar.');
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
@@ -435,7 +460,7 @@ try {
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“
@@ -565,6 +590,10 @@ try {
                     $darf($r['admin']);
                     Einladungen::einstellungenSpeichern($_POST);
                     fb_weiter($base . '/einstellungen', 'einst');
+                case 'einw-bogen':
+                    $darf($r['admin']);
+                    \PraxisherzFragebogen\Zentral::bogenSetzen((int)($_POST['bogen'] ?? 0));
+                    fb_weiter($base . '/einstellungen#einwilligung', 'einst');
                 case 'eintragstypen':
                     $darf($r['admin']);
                     Boegen::eintragKuerzelSpeichern($_POST);

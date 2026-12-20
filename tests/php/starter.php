@@ -64,6 +64,10 @@ function test_aufruf_je_modul(): void {
     // GDT: nur der Agent mit GDT-Datei (Kopf X-Praxisherz-Weg) darf; FHIR-Module nie mit diesem Kopf.
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 204, 'GDT-Aufruf der Kasse abgelehnt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 403, 'GDT-Aufruf bei FHIR erlaubt');
+    // Links tel:… der PCs (Kopf X-Praxisherz-Weg: tel): nur für das Telefon-Modul, und nur wenn es installiert ist.
+    check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === 403, 'tel-Link an ein anderes Modul erlaubt');
+    check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === ($env->modules->has('telefon') ? 204 : 403), 'tel-Link: Telefon-Modul');
+    check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer falsch', 'x-praxisherz-weg' => 'tel'])->status === 401, 'tel-Link mit falschem Schlüssel');
     // Die Aktion bleibt im Paket: Der Agent schickt die GDT-Datei an /starter/kasse.
     $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
     check($zip->status === 200 && str_contains($zip->body, '"/starter/kasse"'), 'Paket ohne die GDT-Aktion');
@@ -85,6 +89,9 @@ function test_seite_und_paket(): void {
     check(preg_match('/"server_ips": \[\s*"192\.0\.2\.5"\s*\]/', $zip->body) === 1, 'Paket nennt die IP-Adresse des Servers (falls der PC den Namen nicht kennt)');
     check(!str_contains(json_encode($st->files('linux', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [], ['x', '::1'])['client.json']), 'server_ips'), 'nur gültige IPv4-Adressen');
     check($b->get('/verwaltung/arbeitsplaetze/amiga.zip')->status === 404, 'unbekanntes System');
+    // Adresse beim Laden des Pakets: für die hosts-Datei des PCs (nur gültige IPv4, nie die eigene Schleife)
+    $hier = fn(string $ip) => json_decode($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [], [], $ip)['client.json']['data'], true);
+    check(($hier('192.0.2.7')['hosts_ip'] ?? '') === '192.0.2.7' && !isset($hier('127.0.0.1')['hosts_ip']) && !isset($hier('x')['hosts_ip']) && !isset($hier('')['hosts_ip']), 'hosts_ip im Paket');
     $mitDrucker = $st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org', [['name' => 'vKasse', 'url' => 'http://praxisherz.example.org:631/printers/vKasse', 'papier' => 'A4']]);
     check(($mitDrucker['drucker.txt']['data'] ?? '') === "vKasse|http://praxisherz.example.org:631/printers/vKasse|A4\n" && isset($mitDrucker['install-drucker.ps1']), 'Paket ohne Druckerliste');
     check(!isset($st->files('windows', ['praxisherz-kasse' => '/starter/kasse'], 'https://praxisherz.example.org')['drucker.txt']), 'drucker.txt ohne Drucker');

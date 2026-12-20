@@ -28,6 +28,9 @@ final class VsMailer extends ReceiptMailer {
         $this->mails[] = ['an' => $email, 'pdf' => $pdf, 'nummer' => $nummer, 'hinweis' => $hinweis, 'zip' => $zip];
     }
 }
+// Patientenverzeichnis der Basis: Für die bisherigen Abläufe hat der Patient schriftlich eingewilligt, aber dort keinen Wunsch hinterlegt.
+$schriftlich = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'rechnung' => '', 'email' => '', 'handy' => ''];
+Versand::$verzeichnis = static fn(): array => $schriftlich;
 function werte(array $versand, string $modus = 'mock'): array {
     $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = sys_get_temp_dir() . '/ks-vs-' . bin2hex(random_bytes(6));
@@ -108,14 +111,14 @@ try {
     $st = $app->state($vi, $br);
     $id = $st['invoices'][0]['id'];
     check($st['versand'] === ['email' => true, 'passwort' => 'sms', 'sms' => true, 'live' => false], 'Stand des Rechnungsversands falsch');
-    check($st['invoices'][0]['versand'] == ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => ''], 'Vorgabe ohne gespeicherten Versandweg falsch');
+    check($st['invoices'][0]['versand'] == ['weg' => '', 'duplikat' => false, 'email' => '', 'handy' => '', 'passwort' => '', 'gespeichert' => false, 'quelle' => '', 'schriftlich' => true, 'abgelehnt' => false], 'Vorgabe ohne gespeicherten Versandweg falsch');
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org']), 'Versand ohne Handynummer', 422);
     rejects(fn() => $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'keine-adresse', 'handy' => '0170 1234567']), 'Versand an ungültige Adresse', 422);
     $e = $app->invoiceEmail($vi, ['invoice_id' => $id, 'email' => 'erika@example.org', 'handy' => '0170 1234567', 'merken' => true]);
     check($e['status'] === 'simulated' && !$mailer->mails && !$sms, 'Im Testmodus wurde etwas verschickt');
     $inv = $app->state($vi, $br)['invoices'][0];
     check($inv['mail']['status'] === 'simulated' && $inv['mail']['weg'] === 'sms', 'Versandstand nicht gespeichert');
-    check($inv['versand'] == ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567', 'passwort' => ''], 'Versandweg nicht für den Patienten gemerkt');
+    check($inv['versand'] == ['weg' => 'mail', 'duplikat' => false, 'gespeichert' => true, 'quelle' => '', 'email' => 'erika@example.org', 'handy' => '+491701234567', 'passwort' => '', 'schriftlich' => true, 'abgelehnt' => false], 'Versandweg nicht für den Patienten gemerkt');
     // Kein Klartext in der Datenbank: weder Name noch Adresse noch Nummer.
     $zeile = $app->db->one('SELECT * FROM patient_versand');
     check(!str_contains(json_encode($zeile), 'example.org') && !str_contains(json_encode($zeile), '1701234567') && !str_contains(json_encode($zeile), 'Musterfrau') && strlen($zeile['schluessel']) === 64, 'Kontakt im Klartext gespeichert');
@@ -233,7 +236,7 @@ try {
     $app->db->migrate();
     $app->storeInvoice($rechnung, $pdf);
     $id = $app->db->one('SELECT id FROM invoice_inbox')['id'];
-    check($app->openInbox()[0]['versand'] === ['weg' => 'post', 'duplikat' => true, 'grund' => '', 'gespeichert' => false, 'wunsch' => 'post'], 'Regel „per Post mit Duplikat“ greift nicht');
+    check($app->openInbox()[0]['versand'] === ['weg' => 'post', 'duplikat' => true, 'grund' => '', 'gespeichert' => false, 'ohne_einwilligung' => false, 'abgelehnt' => false, 'wunsch' => 'post'], 'Regel „per Post mit Duplikat“ greift nicht');
     $app->versandMerken($id, ['weg' => 'mail', 'email' => 'erika@example.org']);   // Geburtsdatum als Passwort: keine Handynummer nötig
     $e = $app->versandSenden([$id]);
     check($e['mail'] === 1 && !$sms && count($mailer->mails) === 1, 'Versand mit Geburtsdatum: ' . $e['message']);
@@ -329,6 +332,38 @@ try {
     // Gruppe „Versandt“ der Startseite und Rückfrage beim zweiten Versand stehen in den Skripten.
     $start = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
     check(str_contains($start, "['versandt', 'Versandt']") && str_contains($start, 'versandt(i) ? \'versandt\'') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), 'nochmal: schon'), 'Gruppe „Versandt“ oder Rückfrage beim zweiten Versand fehlt');
+
+    // Patientenverzeichnis der Basis: Wunsch und Kontakt von dort; ohne schriftliche Einwilligung nur nach Bestätigung (gilt dann als mündlich).
+    $app->db->query('DELETE FROM patient_versand');
+    $mailer->mails = [];
+    $zentral = ['einw' => '', 'einw_quelle' => '', 'rechnung' => 'mail', 'email' => 'verzeichnis@example.org', 'handy' => '', 'telefone' => ['0170 7654321'], 'passwort' => 'geb'];
+    $row = $app->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$id]);
+    $erwartet = [explode(' ', (string)$row['patient_name'])[0], explode(' ', (string)$row['patient_name'])[1] ?? '', (string)$row['patient_birthdate']];
+    Versand::$verzeichnis = static function (string $vor, string $nach, string $geb) use (&$zentral, $erwartet): ?array { return [$vor, $nach, $geb] === $erwartet ? $zentral : null; };
+    $w = (new ReflectionProperty(App::class, 'versand'))->getValue($app)->wahl($row);
+    check($w['weg'] === 'mail' && $w['email'] === 'verzeichnis@example.org' && $w['handy'] === '+491707654321', 'Wunsch aus dem Verzeichnis (Name „Vorname Nachname“ geteilt): ' . json_encode($w));
+    check($w['passwort'] === 'birthdate' && $w['quelle'] === 'verzeichnis' && !$w['schriftlich'], 'Passwort und Einwilligung aus dem Verzeichnis: ' . json_encode($w));
+    $pl = $app->openInbox()[0]['versand'];
+    check($pl['weg'] === 'mail' && $pl['ohne_einwilligung'] === true, 'Plan zeigt fehlende Einwilligung: ' . json_encode($pl));
+    $e = $app->versandSenden([$id]);
+    check($e['mail'] === 0 && $e['fehler'] === 1 && str_contains($e['message'], 'keine schriftliche Einwilligung') && !$mailer->mails, 'ohne Einwilligung nicht ohne Bestätigung: ' . $e['message']);
+    // Bestätigt (mündlich): geht raus und wird als mündliche Einwilligung gemeldet
+    require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+    $spool = $v['app']['state_dir'] . '/patienten-spool'; mkdir($spool, 0770, true);
+    PraxisherzPatienten::$meldungen = $spool;
+    $e = $app->versandSenden([$id], true);
+    $meld = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$spool/*.json") ?: []);
+    check($e['mail'] === 1 && count($meld) === 1 && $meld[0]['einwilligung'] === 'ja' && $meld[0]['einw_quelle'] === 'muendlich' && $meld[0]['patient']['nachname'] === $erwartet[1],
+        'mündlich bestätigt, versendet und gemeldet: ' . $e['message'] . ' ' . json_encode($meld));
+    array_map('unlink', glob("$spool/*.json") ?: []);
+    $zentral['einw'] = 'ja'; $zentral['einw_quelle'] = 'signatur';
+    check((new ReflectionProperty(App::class, 'versand'))->getValue($app)->plan($row)['ohne_einwilligung'] === false, 'Einwilligung am Pad: ohne Rückfrage');
+    // Gemerkter Wunsch geht auch ins Verzeichnis
+    $app->versandMerken($id, ['weg' => 'post', 'duplikat' => true]);
+    $meld = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$spool/*.json") ?: []);
+    check(count($meld) === 1 && $meld[0]['rechnung'] === 'postdup', 'Gemerkter Wunsch an das Verzeichnis: ' . json_encode($meld));
+    PraxisherzPatienten::$meldungen = null;
+    Versand::$verzeichnis = static fn(): array => $schriftlich;
 
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');

@@ -16,7 +16,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 - **Erklärungen für Team und Praktikum:** Vorlage „Schweigepflicht und Datenschutz“ (Art „Team und Praktikum“), ausgelöst im Modul Personal; das unterschriebene PDF geht in die Akte im Modul Personal, nie nach T2med.
 - **Vorgang anlegen:** Patient aus T2med – oder ohne Aufruf oben im Telefonbuch des Moduls Telefon suchen (Name, Geburtsdatum, Patientennummer) bzw. von Hand eingeben; mit Patientennummer öffnet ein Klick die Akte, und bei eingeschalteter Ablage „ohne Akte“ landet das PDF trotzdem in T2med. Dokument wählen, an das Pad am Arbeitsplatz senden; die Live-Ansicht zeigt, was der Patient gerade sieht.
-  Dokumente lassen sich vor und nach der Unterschrift drucken.
+  Dokumente lassen sich vor der Unterschrift (Exemplar zum Mitlesen, sofort per Klick) und danach (unterschrieben, auf Wunsch von selbst) am Praxisdrucker drucken.
 - **Vorgänge:** links die Liste mit Reitern, Suche und Filtern; abgeschlossene Vorgänge archivieren, abgebrochene löschen. Rückfragen (z. B. vor dem Löschen) erscheinen direkt am Knopf.
 - **Editor:** Dokumente aus Bausteinen – Text mit Platzhaltern (`{{patient}}`, `{{geburtsdatum}}`, `{{leistungen}}` …), Patientendaten, Ankreuzfeld,
   Einzel- und Mehrfachauswahl, Aufzählung, Bild, Trennlinie, Seitenumbruch; Vorschau wie am Pad. Favoriten, Gruppen, Export und Import von Vorlagen.
@@ -26,6 +26,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche (Pads, Pad-Software, Einwilligungen), rechts immer nur ein Bereich.
 - **Rechnungsversand:** Eine Auswahlfrage kann festlegen, wie der Patient Rechnungen bekommt (Brief, Brief mit Duplikat, E-Mail mit Passwort per SMS oder Geburtsdatum; eine Möglichkeit lässt sich vorbelegen); die Kasse übernimmt die Wahl als Voreinstellung.
 - **Ablage:** PDF und auf Wunsch ein Akteneintrag in T2med; Start aus der Kasse gibt das Dokument an die Kasse zurück, die es ablegt. Nach Freigabe durch T2med auch nach mehr als 4 Stunden (Einstellung für Admins, nutzt die Anmeldung der Basis ohne Aufruf aus der Akte).
+- **Versand und Einwilligung:** Die Vorlage „Versand und Einwilligung (Muster)“ fragt am Pad nach Rechnungen, Dokumenten und der Einwilligung in den Versand per E-Mail; nach der Unterschrift geht alles ins Patientenverzeichnis der Basis (Praxis → Patienten) und gilt dort als schriftlich.
 
 ## Was man braucht
 

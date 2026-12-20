@@ -101,13 +101,25 @@ check(Post::lauf($k) === [1, 0] && count(Dokumente::liste('offen')) === 3, 'nach
 $v = json_decode((string)Speicher::pdo()->query("SELECT vorgabe FROM dokumente WHERE vorgabe != '' ORDER BY id DESC LIMIT 1")->fetchColumn(), true);
 check(is_array($v) && $v['absender'] === 'Neurologische Praxis Beispielstadt' && $v['datum'] === '2026-12-10' && $v['patient'] === ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1950-02-01'], 'eArztbrief: Angaben aus der beiliegenden Datei gemerkt: ' . json_encode($v));
 
+// ---- Zu viele Anhänge: übernommen, was geht, Nachricht nie löschen, Hinweis --------------------------------------------
+$sagen('viele');
+$stellen();
+check(Post::lauf($k) === [10, 0] && count(Dokumente::liste('offen')) === 13, 'die ersten zehn Anhänge sind übernommen');
+check((string)Speicher::pdo()->query("SELECT stand FROM post_gesehen WHERE kennung = 'n5'")->fetchColumn() === 'teil' && Post::unvollstaendig() === [$id => 1], 'Nachricht als „teilweise übernommen“ gemerkt');
+check(str_contains(PostAnsicht::fold(''), '1 Nachricht nicht vollständig übernommen') && str_contains(PostAnsicht::fold(''), 'post-teil'), 'Einstellungen zeigen es mit „Erledigt“');
+check(str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => true], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'nicht vollständig übernommen'), 'Hinweis für Admins');
+check(!str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'nicht vollständig'), 'andere sehen ihn nicht');
+
 // ---- Löschen nur mit Haken, nur Übernommenes ----------------------------------------------------------------------
 Post::speichern(['id' => $id, 'passwort' => '', 'loeschen' => '1'] + $kim, $k);
 check(Post::eins($id)['erst'] === false && Post::eins($id)['loeschen'] === true, 'Ändern ohne Passwort behält es; gleiche Zugangsdaten beginnen nicht neu');
 $stellen();
 check(Post::lauf($k) === [0, 0], 'Abruf mit Löschen');
-check($sagen('zahl') === ['alt1', 'n2', 'n3'], 'gelöscht sind nur die Nachrichten, aus denen Dokumente wurden: ' . implode(' ', $sagen('zahl')));
-check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 3, 'Merker gelöschter Nachrichten sind weg');
+check($sagen('zahl') === ['alt1', 'n2', 'n3', 'n5'], 'gelöscht sind nur die vollständig übernommenen Nachrichten: ' . implode(' ', $sagen('zahl')));
+check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 4, 'Merker gelöschter Nachrichten sind weg');
+Post::unvollstaendigErledigt($id);
+$stellen();
+check(Post::unvollstaendig() === [] && Post::lauf($k) === [0, 0] && in_array('n5', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 13, '„Erledigt“ nimmt den Hinweis weg, gelöscht wird die Nachricht trotzdem nie, nichts kommt doppelt');
 
 // ---- Fehler: Stand, Hinweis, kein Passwort in der Meldung ---------------------------------------------------------
 Post::speichern(['id' => $id, 'passwort' => 'falsch', 'loeschen' => ''] + $kim, $k);
@@ -147,6 +159,6 @@ check(str_contains(wirft(fn() => Post::speichern($mail, $k), 'sechstes Postfach'
 check(!str_contains(PostAnsicht::fold(''), 'hinzufügen</a>'), 'bei fünf Postfächern kein Hinzufügen');
 foreach (Post::alle() as $q) Post::entfernen($q['id']);
 check(Post::alle() === [] && !is_file(Post::marke()), 'ohne Postfach keine Marke (Dienst ruht)');
-check(count(Dokumente::liste('offen')) === 3, 'übernommene Dokumente bleiben');
+check(count(Dokumente::liste('offen')) === 13, 'übernommene Dokumente bleiben');
 
 echo "dokumente: Postfächer ok\n";

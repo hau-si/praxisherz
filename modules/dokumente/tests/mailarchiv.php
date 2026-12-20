@@ -1,0 +1,260 @@
+<?php
+declare(strict_types=1);
+// Modul Dokumente: E-Mail-Archiv mit Ordnern (aufnehmen, Ordner, verschieben, KI-Einordnung mit nachgestellter Schnittstelle, Vorschläge,
+// Rechnungsausgang, Abgleich mit dem Telefon, Antworten, Seite). Nur erfundene Daten.
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzDokumente\{Anliegen, Ansicht, Dokumente, Faxen, Ki, MailAnsicht, Mailarchiv, Mailpdf, Speicher};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
+foreach (['/usr/bin/gs', '/usr/bin/qpdf', '/usr/bin/pdftotext'] as $p) if (!is_executable($p)) { echo "dokumente: E-Mail-Archiv übersprungen ($p fehlt)\n"; exit(0); }
+$dir = sys_get_temp_dir() . '/dokumente-mail-' . bin2hex(random_bytes(4));
+foreach (['daten', 'schluessel', 'verbindungen', 'ax', 'ki', 'ablage', 'nachrichten', 'quelle'] as $d) mkdir("$dir/$d", 0700, true);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['ki' => ['ausgang' => "$dir/ki", 'anbieter' => [['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true]]],
+    'ablage' => ['ausgang' => "$dir/ablage", 'ziele' => [['id' => 'nas1', 'name' => 'Praxis-NAS']]], 'nachrichten' => ['ausgang' => "$dir/nachrichten", 'mail' => true, 'sms' => false]]));
+Speicher::$data = "$dir/daten";
+Faxen::$austausch = "$dir/ax";
+$k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_CSRF' => str_repeat('b', 64)], "$dir/verbindungen", "$dir/schluessel");
+$GLOBALS['dk_test_modul'] = $k;
+$anna = ['login' => 'anna', 'name' => 'Anna Muster'];
+
+// ---- PDF der E-Mail ----
+$pdf = Mailpdf::bauen(['Von' => 'Max Mustermann <max@example.org>', 'Betreff' => 'Größe (Test)'], str_repeat("Eine Zeile mit Umlauten äöü und Klammern (so).\n", 130));
+file_put_contents("$dir/probe.pdf", $pdf);
+exec('/usr/bin/pdftotext ' . escapeshellarg("$dir/probe.pdf") . ' -', $aus);
+check(str_starts_with($pdf, '%PDF-') && str_contains(implode("\n", $aus), 'Betreff: Größe (Test)') && str_contains(implode("\n", $aus), 'Klammern (so)') && PraxisherzDokumente\Verarbeitung::seitenZahl("$dir/probe.pdf") === 3, 'E-Mail als PDF mit drei Seiten');
+
+// ---- Feste Ordner, eigene Ordner ----
+$eingang = Mailarchiv::fest('eingang'); $rechnungen = Mailarchiv::fest('rechnungen'); $werbung = Mailarchiv::fest('werbung');
+check($eingang > 0 && $rechnungen > 0 && $werbung > 0 && count(Mailarchiv::ordner()) === 4 && Mailarchiv::fest('spam') > 0, 'vier feste Ordner');
+$kollegen = Mailarchiv::ordnerAnlegen(' Kollegen ');
+$kardio = Mailarchiv::ordnerAnlegen('Kardiologie', $kollegen);
+check(array_column(Mailarchiv::ordner(), 'name') === ['Eingang', 'Rechnungen', 'Werbung', 'Spam', 'Kollegen', 'Kardiologie'] && Mailarchiv::ordnerEins($kardio)['tiefe'] === 1, 'eigene Ordner mit Unterordner');
+wirft(fn() => Mailarchiv::ordnerAnlegen('kollegen'), 'doppelter Name');
+wirft(fn() => Mailarchiv::ordnerAnlegen('Tiefer', $kardio), 'nur eine Unterebene');
+wirft(fn() => Mailarchiv::ordnerAnlegen('Unter Eingang', $eingang), 'nicht unter dem Eingang');
+wirft(fn() => Mailarchiv::ordnerLoeschen($rechnungen), 'fester Ordner bleibt');
+wirft(fn() => Mailarchiv::ordnerUmbenennen($werbung, 'Reklame'), 'fester Ordner behält den Namen');
+Mailarchiv::ordnerUmbenennen($kollegen, 'Kollegen und Kliniken');
+
+// ---- Aufnehmen: über die Übergabe ans Telefon (wie der Abruf) ----
+$tk = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+file_put_contents("$dir/ax/telefon-schluessel.pem", openssl_pkey_get_details($tk)['key']);
+file_put_contents("$dir/quelle/0123456789abcdef.pdf", Mailpdf::bauen(['Rechnung' => '2026-1187'], 'Betrag 184,20 EUR'));
+$neu = function (array $n, int $zeit) use ($dir): int {
+    $info = null;
+    check(Anliegen::uebergeben($n, "$dir/quelle", $zeit, $info) && is_array($info), 'Übergabe ans Telefon');
+    return Mailarchiv::aufnehmen($info, $zeit);
+};
+$jetzt = time();
+$m1 = $neu(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Atemnot seit gestern', 'text' => "Guten Morgen,\nseit gestern bekomme ich schlecht Luft.", 'antwort_id' => '<a1@example.org>', 'an' => ['praxis@example.org'], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 300);
+$m2 = $neu(['von' => 'rechnung@labor.example.org', 'name' => 'Labor Beispiel GmbH', 'betreff' => 'Rechnung 2026-1187', 'text' => 'Anbei unsere Rechnung.', 'dateien' => [['datei' => '0123456789abcdef.pdf', 'name' => 'Rechnung-1187.pdf']], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 200);
+$m3 = $neu(['von' => 'news@pharma.example.org', 'name' => 'Pharma News', 'betreff' => 'Neue Fortbildung', 'text' => 'Jetzt anmelden und sparen.', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []]], $jetzt - 100);
+check($m1 > 0 && $m2 > 0 && $m3 > 0, 'drei E-Mails im Archiv');
+$d1 = Dokumente::eins($m1);
+check($d1['quelle'] === 'mail' && $d1['status'] === 'offen' && (int)$d1['mail_ordner'] === $eingang && $d1['absender'] === 'Max Mustermann' && $d1['betreff'] === 'Atemnot seit gestern' && (int)$d1['seiten'] === 1
+    && str_contains($d1['text'], 'schlecht Luft') && is_file(Dokumente::pfad($d1)), 'E-Mail ist ein offenes Dokument im Eingang: ' . json_encode([$d1['status'], $d1['mail_ordner'], $d1['seiten']]));
+$mm = Mailarchiv::mail($d1);
+check($mm['von'] === 'max@example.org' && preg_match('/_mail-[0-9a-f]{12}$/', $mm['kennung']) && $mm['telefon'] === 'offen' && $mm['antwort_id'] === '<a1@example.org>', 'Angaben zur E-Mail: ' . json_encode($mm));
+check(count(Mailarchiv::mail(Dokumente::eins($m2))['anhaenge']) === 1 && Mailarchiv::anhangPfad($m2, 1) !== null && Mailarchiv::anhangPfad($m2, 2) === null, 'Anhang liegt beim Archiv');
+check(str_starts_with(Dokumente::titel($d1), 'E-Mail: Atemnot seit gestern'), 'Titel einer E-Mail');
+// Nicht im Posteingang, aber in dessen Suche; Zahlen getrennt
+check(Dokumente::liste('offen') === [] && count(Dokumente::liste('offen', 'Atemnot')) === 1 && Dokumente::zahlen('anna')['offen'] === 0, 'E-Mails stehen nicht im Posteingang, die Suche findet sie');
+$z = Mailarchiv::zahlen();
+check($z['eingang'] === 3 && $z['dringend'] === 0 && ($z['ordner'][$eingang] ?? 0) === 3, 'Zahlen: ' . json_encode($z));
+check(array_column(Mailarchiv::liste((string)$eingang), 'id') === [$m3, $m2, $m1] && array_column(Mailarchiv::liste((string)$eingang, 'labor rechnung'), 'id') === [$m2], 'Liste und Suche');
+// Die Aufbereitung fasst E-Mails nicht an
+check(PraxisherzDokumente\Verarbeitung::lauf() === 0 && Dokumente::eins($m1)['status'] === 'offen', 'keine Aufbereitung für E-Mails');
+
+// ---- KI: einordnen, Vorschlag, dringend ----
+Ki::speichern($k, ['anbieter' => 'a1b2c3d4']);
+check(Ki::an($k), 'KI an');
+$gesendet = [];
+$antworten = [
+    'Atemnot' => ['art' => 'patient', 'tags' => ['Atemnot', 'Termin heute'], 'dringend' => true, 'dringend_grund' => 'Atemnot seit gestern', 'zusammenfassung' => 'Patient berichtet über Atemnot und bittet um Termin.', 'ordner' => '', 'antworten' => ['Bitte kommen Sie heute in die Praxis.', 'kurz']],
+    'Rechnung' => ['art' => 'rechnung', 'tags' => ['Labor', '184,20 €', 'x', 'zu viel'], 'dringend' => false, 'zusammenfassung' => 'Rechnung des Labors.', 'ordner' => 'Rechnungen', 'antworten' => []],
+    'Fortbildung' => ['art' => 'werbung', 'tags' => [], 'dringend' => false, 'zusammenfassung' => 'Werbung für eine Fortbildung.', 'ordner' => '', 'antworten' => ['Wird verworfen, weil Werbung.']]];
+PraxisherzModul::$kiNachbau = function (array $auftrag) use (&$gesendet, $antworten): string {
+    $gesendet[] = $auftrag;
+    foreach ($antworten as $wort => $a) if (str_contains((string)($auftrag['text'] ?? ''), $wort)) return "```json\n" . json_encode($a, JSON_UNESCAPED_UNICODE) . "\n```";
+    return 'Unsinn';
+};
+check(Mailarchiv::sortieren() === 'vorschlag', 'Vorgabe: vorschlagen');
+[$ok, $fehler, $wartet] = Mailarchiv::kiLauf($k);
+check($ok === 3 && $fehler === 0 && !$wartet, "KI-Lauf: $ok/$fehler");
+$hinaus = (string)json_encode($gesendet, JSON_UNESCAPED_UNICODE);
+check(str_contains($hinaus, 'schlecht Luft') && str_contains($hinaus, 'Kollegen und Kliniken') && str_contains($hinaus, '"json":true'), 'Betreff, Text und Ordnernamen gehen an die KI');
+foreach (['max@example.org', 'Max Mustermann', 'rechnung@labor', 'Labor Beispiel GmbH'] as $geheim) check(!str_contains($hinaus, $geheim), "Absender geht nicht an die KI ($geheim)");
+$d1 = Dokumente::eins($m1); $mm = Mailarchiv::mail($d1);
+check((int)$d1['dringend'] === 1 && $d1['dringend_grund'] === 'Atemnot seit gestern' && $d1['zusammenfassung'] !== '' && $mm['art'] === 'patient' && $mm['tags'] === ['Atemnot', 'Termin heute']
+    && $mm['antworten'] === ['Bitte kommen Sie heute in die Praxis.'] && $mm['vorschlag'] === 0 && (int)$d1['mail_ordner'] === $eingang, 'Patientenanliegen: dringend, Tags, bleibt im Eingang: ' . json_encode($mm));
+check(Mailarchiv::mail(Dokumente::eins($m2))['vorschlag'] === $rechnungen && count(Mailarchiv::mail(Dokumente::eins($m2))['tags']) === 3 && Mailarchiv::mail(Dokumente::eins($m3))['vorschlag'] === $werbung
+    && Mailarchiv::mail(Dokumente::eins($m3))['antworten'] === [] && (int)Dokumente::eins($m2)['mail_ordner'] === $eingang, 'Rechnung und Werbung: nur Vorschlag, noch im Eingang');
+check(Mailarchiv::zahlen()['dringend'] === 1 && array_column(Mailarchiv::liste('dringend'), 'id') === [$m1] && Mailarchiv::liste((string)$eingang)[0]['id'] === $m1, 'Dringendes zählt und steht oben');
+check(count(Dokumente::liste('vidieren', '', 'erika')) === 1, 'dringende E-Mail liegt bei den Ärzten unter „Zu vidieren“');
+check(Mailarchiv::kiLauf($k) === [0, 0, false], 'jede E-Mail nur einmal');
+// Vorschläge: einzeln verwerfen, alle übernehmen
+check(count(Mailarchiv::vorschlaege()) === 2, 'zwei Vorschläge');
+Mailarchiv::vorschlagWeg($m3);
+check(Mailarchiv::vorschlaegeAnwenden(0, 'Anna Muster') === 1 && (int)Dokumente::eins($m2)['mail_ordner'] === $rechnungen && (int)Dokumente::eins($m3)['mail_ordner'] === $eingang, 'Vorschlag übernommen bzw. verworfen');
+// Das Telefon erfährt, dass die Rechnung einsortiert ist
+$k2 = Mailarchiv::mail(Dokumente::eins($m2));
+check(is_file("$dir/ax/zurueck/" . $k2['kennung'] . '.json') && $k2['telefon'] === 'zurueck' && !is_file("$dir/ax/zurueck/" . $mm['kennung'] . '.json'), 'Rücknahme im Telefon nur für die einsortierte E-Mail');
+check(json_decode((string)file_get_contents("$dir/ax/zurueck/" . $k2['kennung'] . '.json'), true) === ['kennung' => $k2['kennung']], 'Rücknahme enthält nur die Kennung');
+// Fehlerhafte Antwort der KI: Versuch gezählt, E-Mail bleibt
+Speicher::setzen('mail_sortieren', 'auto');
+$m4 = $neu(['von' => 'kv@example.org', 'name' => 'KV Beispielland', 'betreff' => 'Rundschreiben', 'text' => 'Bitte beachten.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 50);
+check(Mailarchiv::kiLauf($k)[1] === 1 && Dokumente::eins($m4)['ki_stand'] === 'fehler' && (int)Dokumente::eins($m4)['ki_versuche'] === 1, 'unlesbare Antwort zählt als Versuch');
+// Automatisch: Werbung wandert von selbst
+$m5 = $neu(['von' => 'angebote@example.org', 'name' => 'Angebote', 'betreff' => 'Fortbildung im Januar', 'text' => 'Rabatt.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 40);
+Mailarchiv::einordnen($k, $m5);
+check((int)Dokumente::eins($m5)['mail_ordner'] === $werbung && Mailarchiv::mail(Dokumente::eins($m5))['vorschlag'] === 0, 'Einstellung „selbst einsortieren“');
+check(Mailarchiv::auswerten('{"art": "unbekannt", "dringend": "ja", "tags": "x"}') === ['art' => 'sonstiges', 'tags' => ['x'], 'dringend' => false, 'grund' => '', 'zusammenfassung' => '', 'ordner' => '', 'antworten' => []], 'Antwort der KI wird geprüft');
+
+// ---- Verschieben, Erledigt, Papierkorb ----
+check(Mailarchiv::verschieben($m4, (string)$kardio, 'Anna Muster') === 'Kardiologie' && (int)Dokumente::eins($m4)['mail_ordner'] === $kardio, 'in einen Unterordner');
+check(Mailarchiv::verschieben($m4, 'erledigt', 'Anna Muster') === 'Erledigt' && Dokumente::eins($m4)['status'] === 'erledigt' && array_column(Mailarchiv::liste('erledigt'), 'id') === [$m4] && Mailarchiv::liste((string)$kardio) === [], 'erledigt');
+Mailarchiv::verschieben($m4, (string)$kollegen, 'Anna Muster');
+check(Dokumente::eins($m4)['status'] === 'offen' && (int)Dokumente::eins($m4)['mail_ordner'] === $kollegen, 'aus „Erledigt“ in einen Ordner = wieder offen');
+Mailarchiv::verschieben($m5, 'papierkorb', 'Anna Muster');
+check(Dokumente::eins($m5)['status'] === 'papierkorb' && array_column(Mailarchiv::liste('papierkorb'), 'id') === [$m5], 'Papierkorb');
+wirft(fn() => Mailarchiv::verschieben($m4, '99999', 'Anna Muster'), 'unbekannter Ordner');
+wirft(fn() => Mailarchiv::verschieben(99999, 'erledigt', 'Anna Muster'), 'unbekannte E-Mail');
+check(Mailarchiv::ordnerLoeschen($kollegen) === 1 && (int)Dokumente::eins($m4)['mail_ordner'] === $eingang && Mailarchiv::ordnerEins($kardio) === null, 'Ordner löschen: E-Mails zurück in den Eingang, Unterordner weg');
+// Erledigte E-Mails bleiben (Archiv), auch nach der Aufbewahrungsfrist des Posteingangs
+Mailarchiv::verschieben($m4, 'erledigt', 'Anna Muster');
+Speicher::pdo()->exec('UPDATE dokumente SET erledigt = ' . ($jetzt - 400 * 86400) . " WHERE id = $m4");
+Dokumente::aufraeumen();
+check(Dokumente::eins($m4) !== null, 'erledigte E-Mails werden nicht nach 30 Tagen gelöscht');
+
+// ---- Rechnungsausgang ----
+check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht eingestellt'), 'ohne Ziel kein Export');
+wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'fremd', 'Rechnungen', 'vorschlag', 30), 'unbekanntes Ziel');
+wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'nas1', '../etc', 'vorschlag', 30) ?? throw new RuntimeException('x'), 'Unterordner mit ..');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung/Rechnungen', 'vorschlag', 30);
+check(Mailarchiv::exportHindernis($k) === '' && Mailarchiv::exportieren($k, $m2, 'Anna Muster') === 1, 'Export');
+$jobs = glob("$dir/ablage/*.json") ?: [];
+$job = json_decode((string)file_get_contents($jobs[0] ?? ''), true);
+check(count($jobs) === 1 && $job['ziel'] === 'nas1' && $job['ordner'] === 'Buchhaltung/Rechnungen' && preg_match('/^\d{4}-\d{2}-\d{2}_Labor-Beispiel-GmbH_Rechnung-2026-1187\.pdf$/', $job['name'])
+    && str_starts_with((string)file_get_contents(substr($jobs[0], 0, -5) . '.daten'), '%PDF-'), 'Auftrag an die Ablage: ' . json_encode($job, JSON_UNESCAPED_UNICODE));
+check(Mailarchiv::mail(Dokumente::eins($m2))['export'] > 0, 'als exportiert vermerkt');
+// Anhang als eigenes Dokument in den Posteingang
+$dok = Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster');
+check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente::eins($dok)['mail_ordner'] === 0 && count(Dokumente::liste('offen')) === 1, 'Anhang liegt im Posteingang');
+wirft(fn() => Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster'), 'nicht doppelt');
+
+// ---- Stand aus dem Telefon ----
+mkdir("$dir/ax/mail-stand", 0770);
+$kenn = Mailarchiv::mail(Dokumente::eins($m1))['kennung'];
+file_put_contents("$dir/ax/mail-stand/$kenn-aa.json", json_encode(['kennung' => $kenn, 'stand' => 'antwort', 'zeit' => $jetzt, 'name' => 'Carla Beispiel', 'text' => 'Bitte kommen Sie um 10:30 Uhr.']));
+file_put_contents("$dir/ax/mail-stand/$kenn-bb.json", json_encode(['kennung' => $kenn, 'stand' => 'erledigt', 'zeit' => $jetzt + 1, 'name' => '']));
+file_put_contents("$dir/ax/mail-stand/unsinn.json", '{"kennung": "../x", "stand": "erledigt"}');
+check(Mailarchiv::telefonStand() === 2 && glob("$dir/ax/mail-stand/*.json") === [], 'Stand aus dem Telefon übernommen');
+$d1 = Dokumente::eins($m1); $mm = Mailarchiv::mail($d1);
+check($d1['status'] === 'erledigt' && count($mm['verlauf']) === 1 && $mm['verlauf'][0]['text'] === 'Bitte kommen Sie um 10:30 Uhr.' && $mm['telefon'] === 'erledigt' && count(Mailarchiv::liste('alle', '10:30')) === 1, 'Antwort aus dem Telefon steht im Archiv und in der Suche');
+file_put_contents("$dir/ax/mail-stand/$kenn-cc.json", json_encode(['kennung' => $kenn, 'stand' => 'offen', 'zeit' => $jetzt + 2]));
+Mailarchiv::telefonStand();
+check(Dokumente::eins($m1)['status'] === 'offen', 'im Telefon wieder geöffnet');
+
+// ---- Antworten aus Dokumente ----
+wirft(fn() => Mailarchiv::antworten($k, $m3, '', $anna, 'Praxis Dr. Beispiel', false), 'leerer Text');
+Mailarchiv::antworten($k, $m4 = $neu(['von' => 'kollege@example.org', 'name' => 'Dr. Erika Beispiel', 'betreff' => 'Rückfrage', 'text' => 'Können Sie den Befund schicken?', 'antwort_id' => '<b2@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 10),
+    "Guten Tag,\n\nder Befund kommt per Fax.", $anna, 'Praxis Dr. Beispiel', true);
+$auftraege = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/nachrichten/*.json") ?: []);
+check(count($auftraege) === 1 && $auftraege[0]['an'] === ['kollege@example.org'] && $auftraege[0]['betreff'] === 'Re: Rückfrage' && str_contains($auftraege[0]['text'], "Mit freundlichen Grüßen\nPraxis Dr. Beispiel")
+    && ($auftraege[0]['antwort_auf'] ?? '') === '<b2@example.org>', 'Antwort geht über die Basis: ' . json_encode($auftraege, JSON_UNESCAPED_UNICODE));
+check(Dokumente::eins($m4)['status'] === 'erledigt' && Mailarchiv::mail(Dokumente::eins($m4))['verlauf'][0]['wo'] === 'dokumente', 'beantwortet und erledigt');
+
+// ---- Alte Werbung ----
+Mailarchiv::verschieben($m3, (string)$werbung, 'Anna Muster');
+check(Mailarchiv::aufraeumen($jetzt) === 0 && Mailarchiv::aufraeumen($jetzt + 31 * 86400) === 1 && Dokumente::eins($m3)['status'] === 'papierkorb', 'Werbung nach 30 Tagen in den Papierkorb');
+// Endgültig löschen nimmt die Anhänge mit
+Mailarchiv::verschieben($m2, 'papierkorb', 'Anna Muster');
+Dokumente::loeschen($m2);
+check(Dokumente::eins($m2) === null && !is_dir("$dir/daten/mailanhang/$m2"), 'Löschen entfernt die Anhänge');
+
+// ---- Rückgängig: Ort merken und zurücklegen ----
+$m7 = $neu(['von' => 'amt@example.org', 'name' => 'Amt Beispielstadt', 'betreff' => 'Bescheid', 'text' => 'Anbei der Bescheid.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 4);
+$kv = Mailarchiv::ordnerAnlegen('Kassen und KV');
+check(Mailarchiv::ort($m7) === (string)$eingang, 'Ort: Eingang');
+Mailarchiv::verschieben($m7, (string)$kv, 'Anna Muster');
+check(Mailarchiv::ort($m7) === (string)$kv, 'Ort: Ordner');
+Mailarchiv::verschieben($m7, 'erledigt', 'Anna Muster');
+check(Mailarchiv::ort($m7) === 'erledigt', 'Ort: erledigt');
+Mailarchiv::verschieben($m7, (string)$eingang, 'Anna Muster');
+check(Mailarchiv::ort($m7) === (string)$eingang && Dokumente::eins($m7)['status'] === 'offen', 'zurück in den Eingang');
+
+// ---- Regeln nach Absender ----
+wirft(fn() => Mailarchiv::regelAnlegen('', '', $kv), 'leere Regel');
+wirft(fn() => Mailarchiv::regelAnlegen('ab', '', $kv), 'zu kurze Regel');
+wirft(fn() => Mailarchiv::regelAnlegen('amt@example.org', '', $eingang), 'Regel in den Eingang');
+wirft(fn() => Mailarchiv::regelAnlegen('amt@example.org', '', Mailarchiv::fest('spam')), 'Regel in den Spam');
+$r1 = Mailarchiv::regelAnlegen(' KV.Example.org ', '', $kv);
+$r2 = Mailarchiv::regelAnlegen('', 'Mahnung', $rechnungen);
+wirft(fn() => Mailarchiv::regelAnlegen('kv.example.org', '', $kv), 'doppelte Regel');
+check(count(Mailarchiv::regeln()) === 2 && Mailarchiv::regeln()[0]['absender'] === 'kv.example.org' && Mailarchiv::regelFuer('rundbrief@kv.example.org', 'KV', 'Neues') !== null
+    && Mailarchiv::regelFuer('max@example.org', 'Max', 'Frage') === null && Mailarchiv::regelFuer('x@example.org', '', 'Zweite MAHNUNG')['ordner'] === $rechnungen, 'Regeln passen nach Absender oder Betreff');
+$vorKi = count($gesendet);
+$m8 = $neu(['von' => 'rundbrief@kv.example.org', 'name' => 'KV Beispielland', 'betreff' => 'Neues zur Abrechnung', 'text' => 'Bitte lesen.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 3);
+check((int)Dokumente::eins($m8)['mail_ordner'] === $kv && Mailarchiv::mail(Dokumente::eins($m8))['telefon'] === 'zurueck' && count($gesendet) === $vorKi, 'Regel sortiert sofort ein, ohne KI, und nimmt das Anliegen im Telefon zurück');
+Mailarchiv::regelLoeschen($r1);
+check(count(Mailarchiv::regeln()) === 1 && Mailarchiv::regelFuer('rundbrief@kv.example.org', 'KV', 'Neues') === null, 'Regel gelöscht');
+// Ordner der Regel gelöscht: die Regel greift nicht mehr
+$weg = Mailarchiv::ordnerAnlegen('Vorübergehend');
+Mailarchiv::regelAnlegen('voruebergehend@example.org', '', $weg);
+Mailarchiv::ordnerLoeschen($weg);
+check(Mailarchiv::regelFuer('voruebergehend@example.org', '', '') === null, 'Regel ohne Ordner greift nicht');
+
+// ---- Automatischer Export von Rechnungen ----
+array_map('unlink', glob("$dir/ablage/*") ?: []);
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, true);
+$m9 = $neu(['von' => 'buchhaltung@example.org', 'name' => 'Lieferant Beispiel', 'betreff' => 'Zweite Mahnung', 'text' => 'Bitte zahlen Sie.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 2);
+check((int)Dokumente::eins($m9)['mail_ordner'] === $rechnungen && Mailarchiv::mail(Dokumente::eins($m9))['export'] > 0 && count(glob("$dir/ablage/*.json") ?: []) === 1, 'Regel + automatischer Export: Rechnung liegt im Rechnungsausgang');
+Mailarchiv::verschieben($m9, (string)$eingang, 'Anna Muster');
+Mailarchiv::verschieben($m9, (string)$rechnungen, 'Anna Muster');
+check(count(glob("$dir/ablage/*.json") ?: []) === 1, 'jede Rechnung nur einmal von selbst');
+Mailarchiv::rechnungsZielSpeichern($k, '', 'Rechnungen', 'vorschlag', 30, true);
+check(Speicher::wert('mail_rechnung_auto') === '', 'ohne Ziel kein automatischer Export');
+Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Rechnungen', 'vorschlag', 30, false);
+
+// ---- Spam im Archiv ----
+$spamOrdner = Mailarchiv::fest('spam');
+$vorKi = count($gesendet);
+$m10 = $neu(['von' => 'gewinn@example.org', 'name' => 'Gewinnspiel', 'betreff' => 'Sie haben gewonnen', 'text' => 'Klicken Sie hier.', 'spam' => ['punkte' => 9, 'spam' => true, 'gruende' => ['typische Werbewörter']]], $jetzt - 1);
+$ms = Mailarchiv::mail(Dokumente::eins($m10));
+check($m10 > 0 && (int)Dokumente::eins($m10)['mail_ordner'] === $spamOrdner && str_contains($ms['kennung'], '_mails-'), 'Spam liegt im Ordner Spam');
+check(Mailarchiv::kiLauf($k)[0] >= 0 && Dokumente::eins($m10)['ki_stand'] === '' && !str_contains((string)json_encode(array_slice($gesendet, $vorKi)), 'gewonnen'), 'Spam geht nie an die KI');
+check(!in_array($m10, array_column(Mailarchiv::liste((string)$eingang), 'id'), true) && Mailarchiv::liste('alle', 'gewonnen') === [] && array_column(Mailarchiv::liste((string)$spamOrdner), 'id') === [$m10], 'Spam nicht im Eingang und nicht in der Suche');
+Mailarchiv::spamEntscheidung($ms['kennung'], false);
+check((int)Dokumente::eins($m10)['mail_ordner'] === $eingang, '„Kein Spam“ im Telefon holt die E-Mail in den Eingang');
+Mailarchiv::spamEntscheidung($ms['kennung'], true);
+check((int)Dokumente::eins($m10)['mail_ordner'] === $spamOrdner, '„Als Spam“ im Telefon legt sie zurück');
+Mailarchiv::spamEntscheidung('../x', true);
+wirft(fn() => Mailarchiv::ordnerAnlegen('Unter Spam', $spamOrdner), 'kein Unterordner im Spam');
+check(Mailarchiv::aufraeumen($jetzt + 31 * 86400) >= 1 && Dokumente::eins($m10)['status'] === 'papierkorb', 'Spam nach 30 Tagen in den Papierkorb');
+
+// ---- Seite ----
+Ansicht::$r = ['eingang' => true, 'vidieren' => false, 'fax' => false, 'admin' => true];
+Ansicht::$csrf = str_repeat('b', 64);
+Ansicht::$login = 'anna';
+Speicher::setzen('mail_sortieren', 'vorschlag');
+$m6 = $neu(['von' => 'rechnung@sani.example.org', 'name' => 'Sanitätshaus Beispiel', 'betreff' => 'Rechnung 55', 'text' => 'Rechnung anbei.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 5);
+Mailarchiv::einordnen($k, $m6);
+$s = MailAnsicht::seite('', ['id' => (string)$m6], [], $k);
+check(str_contains($s, 'data-dk-ordner') && str_contains($s, 'data-dk-ziel="' . $rechnungen . '"') && str_contains($s, 'data-dk-ziel="papierkorb"') && str_contains($s, 'draggable="true" data-dk-mail="' . $m6 . '"')
+    && str_contains($s, 'Vorschlag der KI') && str_contains($s, 'Alle so einsortieren') && str_contains($s, 'value="mail-vorschlag"') && str_contains($s, 'In den Rechnungsausgang') && str_contains($s, 'value="an-arzt"')
+    && str_contains($s, 'value="wiedervorlage"') && str_contains($s, 'value="aufgabe"') && str_contains($s, 'Sanitätshaus Beispiel'), 'Seite: Ordner, Ziehen, Vorschlag, Rechnungsausgang, Aktionen des Dokuments');
+check(!preg_match('/style="|onclick=|<style/i', $s) && !str_contains($s, 'value="drehen"'), 'keine Inline-Stile, kein Drehen bei E-Mails');
+$s = MailAnsicht::seite('', ['o' => 'erledigt'], [], $k);
+check(str_contains($s, 'Rückfrage') && str_contains($s, 'Antwort der Praxis') && str_contains($s, 'der Befund kommt per Fax'), 'Erledigt zeigt die Antwort');
+$s = MailAnsicht::seite('', ['q' => 'atemnot'], [], $k);
+check(str_contains($s, 'in allen Ordnern') && str_contains($s, 'Atemnot seit gestern') && str_contains($s, '<span class="tag err">Dringend</span>'), 'Suche über alle Ordner, dringend markiert');
+check(str_contains(MailAnsicht::einstFold($k), 'value="mail-regel"') && str_contains(MailAnsicht::einstFold($k), 'value="mail-regel-weg"') && str_contains(MailAnsicht::einstFold($k), 'name="auto"') && str_contains(MailAnsicht::einstFold($k), 'Betreff enthält „mahnung“'), 'Einstellungen: Regeln und automatischer Export');
+check(str_contains(MailAnsicht::einstFold($k), 'value="mail-einst"') && str_contains(MailAnsicht::einstFold($k), 'Praxis-NAS'), 'Einstellungen');
+$h = Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente');
+check(count(array_filter($h, fn($x) => str_contains($x['titel'], 'E-Mail') && $x['link'] === '/dokumente/emails')) === 1, 'Hinweis auf E-Mails im Eingang');
+
+echo "dokumente: E-Mail-Archiv ok\n";

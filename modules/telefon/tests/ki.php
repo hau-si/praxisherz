@@ -88,12 +88,19 @@ $text = Ki::zusammenfassen($k, '20261210_091400_000001');
 check($text === 'Rezept für Ramipril 5 mg, 100 Stück. Nicht dringend.' && count($gesendet) === 1, 'Zusammenfassung');
 $a = $gesendet[0][0];
 $alles = json_encode($a, JSON_UNESCAPED_UNICODE);
-check($a['art'] === 'text' && $a['anbieter'] === '0a0a0a0a' && $a['modell'] === 'gpt-4.1' && $a['anweisung'] === Ki::PROMPT && str_contains($a['text'], 'Ramipril') && str_contains($a['text'], 'Rezept/Überweisung'), 'Anliegen und Anweisung an den gewählten Anbieter');
+check($a['art'] === 'text' && $a['anbieter'] === '0a0a0a0a' && $a['modell'] === 'gpt-4.1' && $a['anweisung'] === Ki::PROMPT . Ki::DRINGEND_ANWEISUNG && str_contains($a['text'], 'Ramipril') && str_contains($a['text'], 'Rezept/Überweisung'), 'Anliegen und Anweisung an den gewählten Anbieter');
 foreach (['Max', 'Mustermann', '1970', '123456'] as $geheim) check(!str_contains($alles, $geheim), "Keine Patientendaten hinaus ($geheim)");
 $v = Vorgaenge::liste($k)[0];
 $kom = end($v['kommentare']);
 check(($kom['art'] ?? '') === 'ki' && $kom['text'] === $text && $kom['name'] === 'KI', 'Ergebnis als Kommentar');
 check(!str_contains((string)@file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/*.kommentare")[0] ?? ''), 'Ramipril'), 'Kommentar verschlüsselt');
+check(Vorgaenge::liste($k)[0]['stand']['dringend'] === false, '„Nicht dringend“ markiert nicht');
+// Von der KI als dringend erkannt: Anliegen wird dringend markiert
+PraxisherzModul::$kiNachbau = fn() => '**DRINGEND:** Blutdruckmittel ist heute aus, Patient hat Kopfschmerzen.';
+Ki::zusammenfassen($k, '20261210_091400_000001');
+check(Vorgaenge::liste($k)[0]['stand']['dringend'] === true, 'Dringend von der KI erkannt und markiert');
+foreach (['DRINGEND: x' => true, "\u{26A0}\u{FE0F} Dringend – Rückruf" => true, 'Nicht dringend.' => false, 'Rezept, dringend erbeten' => false] as $t => $soll) check(Ki::dringend($t) === $soll, "dringend erkennen: $t");
+Vorgaenge::dringend('20261210_091400_000001', false);
 // Fehler des Anbieters: Meldung ohne Inhalte
 PraxisherzModul::$kiNachbau = fn() => throw new RuntimeException('Die KI hat nicht geantwortet (HTTP 401): Incorrect API key provided');
 try { Ki::zusammenfassen($k, '20261210_091400_000001'); check(false, 'Fehler erwartet'); }
@@ -290,5 +297,56 @@ check(Ki::alsHtml($md) === "<strong>Art:</strong> Rezept<br />\n<strong>Medikame
 check(Ki::ohneMarkdown($md) === "Art: Rezept\nMedikament: Bisoprolol <b>\nHinweis\nDringend: nein" && Ki::ohneMarkdown('2 * 3 = 6') === '2 * 3 = 6', 'Akte ohne Sterne');
 $bs = Akte::bausteine(['zeit' => '2026-12-16T10:00:00+01:00', 'daten' => [], 'kommentare' => [['art' => 'ki', 'text' => $md]]]);
 check(!str_contains($bs['ki'] ?? '', '*') && str_contains($bs['ki'] ?? '', 'Art: Rezept'), 'Akteneintrag ohne Sterne: ' . ($bs['ki'] ?? ''));
+
+// ---- Antwortvorschläge: bis zu drei kurze Antworten für „Sonstiges“, nur der Text des Anliegens geht hinaus ----
+$alt = Ki::laden();
+Ki::speichern($k, ['antwort' => 'a1b2c3d4']);
+check(Ki::zustand($k)["antwort"] === true && is_file(Ki::autoMarke()), "Antworten vorschlagen eingeschaltet: " . json_encode([Ki::laden(), Ki::zustand($k)["grund"], is_file(Ki::autoMarke())], JSON_UNESCAPED_UNICODE));
+check(!Ki::fuerAntwort(Vorgaenge::liste($k)[0]), 'Rezept/Überweisung bekommt keine Vorschläge');
+$py2 = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.path.insert(0, sys.argv[1]);'
+    . ' from kienzlefon.crypto import TelepraxisEncryptor;'
+    . ' e = TelepraxisEncryptor(Path(sys.argv[2]), Path(sys.argv[3]), ZoneInfo("Europe/Berlin"));'
+    . ' e.write_payload({"typ": "sonstiges", "id": "+4915112345678", "telefon": "+4915112345678", "vorname": "Erika", "nachname": "Musterfrau", "geburtsdatum": "2. Mai 1980",'
+    . ' "anliegen": "Ist mein Laborbefund schon da?", "_kienzlefon": {"vorgang_id": "20991219_101500_000002",'
+    . ' "erstellt_am": "2099-12-19T10:15:00+01:00", "audio": []}}, "20991219_101500_000002")';
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py2, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus2, $rc2);
+check($rc2 === 0, 'zweites Anliegen angelegt: ' . implode("\n", $aus2));
+$gesendet = [];
+PraxisherzModul::$kiNachbau = function (array $auftrag) use (&$gesendet): string {
+    $gesendet[] = $auftrag;
+    return "```json\n" . json_encode(['antworten' => ['**Ihr Befund liegt vor**, ein Termin ist nicht nötig.', 'Ihr Befund liegt vor. Bitte vereinbaren Sie einen Termin.', 'Der Befund ist noch nicht da, wir melden uns.', 'Vierte Antwort ist zu viel.']], JSON_UNESCAPED_UNICODE) . "\n```";
+};
+[$okA, $fehlerA] = Ki::automatisch($k);
+$mit = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === '20991219_101500_000002'))[0];
+$vor = Ki::antworten($mit);
+check($fehlerA === 0 && count($vor) === 3 && $vor[0] === 'Ihr Befund liegt vor, ein Termin ist nicht nötig.', 'drei Vorschläge vorbereitet, ohne Sterne: ' . json_encode($vor, JSON_UNESCAPED_UNICODE));
+$hinaus = json_encode(array_values(array_filter($gesendet, fn($a) => $a['anweisung'] === Ki::ANTWORT_PROMPT)), JSON_UNESCAPED_UNICODE);
+check(str_contains($hinaus, 'Laborbefund') && str_contains($hinaus, '"json":true'), 'Anliegen geht an die KI');
+foreach (['Erika', 'Musterfrau', '1980', '12345678'] as $geheim) check(!str_contains($hinaus, $geheim), "Vorschläge: keine Patientendaten hinaus ($geheim)");
+$n = count($gesendet);
+Ki::automatisch($k);
+check(count(array_filter(array_slice($gesendet, $n), fn($a) => $a['anweisung'] === Ki::ANTWORT_PROMPT)) === 0, 'Vorschläge nur einmal je Anliegen');
+check(count(array_filter($mit['kommentare'], fn($c) => ($c['art'] ?? '') === 'kisms')) === 1, 'Vorschläge als KI-Kommentar');
+Ansicht::$bereich = 'offen';
+check(Ki::antwortenLesen("1. Wir rufen Sie zurück.\n- Bitte kommen Sie vorbei.\nok") === ['Wir rufen Sie zurück.', 'Bitte kommen Sie vorbei.'], 'Antwort ohne JSON: Zeilen');
+check(Ki::antwortenLesen('{"antworten": []}') === [], 'leere Antwort');
+
+// ---- E-Mail-Anliegen: eigene Anweisung, Betreff geht mit, längere Antworten ----
+$py3 = str_replace(['"typ": "sonstiges"', '"anliegen": "Ist mein Laborbefund schon da?"', '000002', '10:15:00', '101500'],
+    ['"typ": "email", "quelle": "email", "email": "erika@example.org", "betreff": "Bescheinigung Sportverein"', '"anliegen": "Ich brauche eine Bescheinigung für den Sportverein."', '000003', '10:16:00', '101600'], $py2);
+exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus3, $rc3);
+check($rc3 === 0, 'E-Mail-Anliegen angelegt: ' . implode("\n", $aus3));
+$gesendet = [];
+$lang = str_repeat('Gern stellen wir die Bescheinigung aus. ', 12);
+PraxisherzModul::$kiNachbau = function (array $auftrag) use (&$gesendet, $lang): string { $gesendet[] = $auftrag; return (string)json_encode(['antworten' => [trim($lang), 'Bitte kommen Sie dafür kurz vorbei.']]); };
+$mailId = '20991219_101600_000003';
+$mv = array_values(array_filter(Vorgaenge::liste($k), fn($x) => $x['id'] === $mailId))[0] ?? null;
+check($mv !== null && Ki::fuerAntwort($mv), 'E-Mail-Anliegen bekommt Vorschläge');
+$ml = Ki::vorschlagen($k, $mailId);
+check(count($ml) === 2 && mb_strlen($ml[0]) > \PraxisherzTelefon\Antworttexte::MAX_TEXT && mb_strlen($ml[0]) <= Ki::ANTWORT_MAIL_MAX, 'E-Mail: Antworten dürfen länger sein als eine SMS');
+check(count($gesendet) === 1 && $gesendet[0]['anweisung'] === Ki::ANTWORT_PROMPT_MAIL && str_starts_with($gesendet[0]['text'] ?? ($gesendet[0]['eingabe'] ?? ''), 'Betreff: Bescheinigung Sportverein'),
+    'E-Mail: eigene Anweisung und Betreff: ' . json_encode(array_keys($gesendet[0] ?? [])));
+foreach (['Erika', 'Musterfrau', 'erika@example.org', '1980'] as $geheim) check(!str_contains((string)json_encode($gesendet), $geheim), "E-Mail-Vorschläge: keine Personenfelder hinaus ($geheim)");
+check(count(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))) === 1 && mb_strlen(Ki::antwortenLesen((string)json_encode(['antworten' => [str_repeat('a ', 400)]]))[0]) === \PraxisherzTelefon\Antworttexte::MAX_TEXT, 'SMS-Vorschläge bleiben kurz');
 
 echo "Telefon KI und einfacher Ablauf: alles in Ordnung.\n";

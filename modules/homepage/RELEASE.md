@@ -1,5 +1,36 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.48
+
+- **Mitteilungen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, **core_api 12**): Neben dem „+“ steht ein
+  Stern-Knopf. Beschreiben, Anbieter wählen, Ergebnis ansehen, nachbessern lassen; übernommen wird als **ausgeschaltete** freie Mitteilung (Leiste und Kasten),
+  Zeitraum und Ort stellen Sie danach ein (`KiEntwurf`, Route `POST /homepage/ki-entwurf`, Recht „Mitteilungen“). Neue Verbindung `ki` (freiwillig).
+- Nicht mit einem echten KI-Dienst, nicht mit WordPress, nicht auf der VM.
+
+## 0.1.0-beta.47
+
+- **Abweichende Uhr: Meldungen nennen die Uhr der Homepage** (Angabe des Nutzers 19.12.2026: der Praxisserver geht richtig, der Webspace womöglich falsch).
+  Nach einer Ablehnung steht jetzt „Die Uhr der Homepage geht um … vor/nach“, mit beiden Uhrzeiten, dem Hinweis, dass Praxisherz umrechnet und nur der Anbieter
+  des Webspaces sie stellen kann; der Weg zur Uhr des Praxisservers nur noch als „Nur falls …“. Der Hinweis in der Übersicht heißt „Uhr der Homepage weicht ab“,
+  ist leise und ohne Zahl (nichts zu tun) und bleibt unter 160 Zeichen. Rechnung unverändert. Nicht mit echtem WordPress geprüft.
+
+## 0.1.0-beta.46
+
+- **Abgelehnt wegen abweichender Uhrzeit: Meldung sagt, welche Uhr falsch geht** (Meldung des Nutzers 19.12.2026 nach der Installation: „Uhrzeit weicht mehr als
+  5 Minuten ab“). Das Modul liest die Uhrzeit der Homepage aus deren Antwort (Kopfzeile „Date“) und nennt, um wie viel der Praxisserver vor- oder nachgeht,
+  mit beiden Uhrzeiten und dem Weg zum Stellen der Server-Uhr (Einrichtung → Server → Zustand → Uhrzeit, Basis ab 0.22.0-beta.357). `Homepage::uhrText`,
+  `$homepageUhr`.
+- **Uhr der Homepage merken und umrechnen** (Wunsch des Nutzers 19.12.2026): Weicht der Praxisserver mehr als 2 Minuten von der Homepage ab, merkt sich das Modul den
+  Versatz (`Speicher` `uhr_versatz`, `Homepage::versatz|versatzLernen`, `VERSATZ_AB`) aus der Uhrzeit jeder Antwort und unterschreibt künftig mit der Zeit der Homepage;
+  nach einer Ablehnung wegen der Uhrzeit schickt es sofort einmal neu (Mitteilungen und alle anderen Abrufe über `rest`). Die Zeitprüfung im Plugin bleibt (Schutz gegen
+  wieder eingespielte Übertragungen). Geht die Uhr des Praxisservers mehr als 5 Minuten falsch, steht ein Hinweis „Uhr des Praxisservers geht falsch“ in der Übersicht.
+  Plugin unverändert. Nicht auf der VM und nicht mit echtem WordPress geprüft.
+
+## 0.1.0-beta.45
+
+- Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). **„Neue Mitteilung“ ist das runde grüne „+“** im Kopf der Karte „Jetzt auf der Homepage“ (Wahl: Entwurf 4A); die eigene Karte darüber erscheint erst nach dem Klick.
+- **Knopfleiste auf derselben Höhe wie in den anderen Modulen** (Durchsicht aller Module, Auftrag des Nutzers 19.12.2026). Nur Vorschau.
+
 ## 0.1.0-beta.44
 
 - **Offene Stellen und Bewerbungen über die Homepage (Auftrag des Nutzers 13.12.2026):** Stellen mit dem Haken „Auf der Homepage zeigen“ aus dem

@@ -21,10 +21,9 @@ ob_start();
 ?>
 <header class="seitenkopf"><div><p class="eyebrow">Kasse</p><h1>Kassieren</h1></div><?= \PraxisherzKasse\Kopf::knoepfe('start', $base, $igel, $einstellungen, '<span id="day-stats" class="muted small"></span>') ?></header>
 <div class="start-grid">
-<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><h2>Vorgänge</h2><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><?= \PraxisherzKasse\Kopf::symbol('aktualisieren') ?></button></div><div class="vg-reiter" id="tabs" role="tablist"></div>
+<aside class="start-left vg-spalte" aria-label="Vorgänge"><div class="vg-kopf"><h2>Vorgänge</h2><span class="vg-kopf-knoepfe"><button id="free-entry" class="ib haupt" type="button" title="Freie Eingabe (IGeL, GOÄ)" aria-label="Freie Eingabe (IGeL, GOÄ)"><?= \PraxisherzKasse\Kopf::symbol('plus') ?></button><button id="inv-refresh" class="ib" type="button" title="Liste aktualisieren" aria-label="Liste aktualisieren"><?= \PraxisherzKasse\Kopf::symbol('aktualisieren') ?></button></span></div><div class="vg-reiter" id="tabs" role="tablist"></div>
 <input id="inv-search" class="inv-search" type="search" placeholder="Name oder Rechnungsnummer suchen" autocomplete="off" aria-label="Rechnungen nach Namen suchen">
 <div class="vg-chips" id="kinds" role="group" aria-label="Art"></div>
-<button id="free-entry" class="free-entry" type="button">Freie Eingabe (IGeL, GOÄ)</button>
 <div id="versand-leiste" class="versand-leiste" hidden></div>
 <div id="inbox" class="inbox-list vg-liste"></div><p id="inbox-empty" class="leerstand" hidden>Keine Rechnungen in dieser Ansicht.</p>
 <p class="muted small start-hint">Rechnungen aus T2med erscheinen hier, sobald sie auf „vKasse“ gedruckt wurden. „Bezahlt“ und „Zurückgestellt“ zeigen die Vorgänge der letzten 7 Tage; dort lässt sich auch stornieren. „Zurückstellen“ blendet eine Rechnung aus „Offen“ aus, ohne sie zu drucken.</p></aside>

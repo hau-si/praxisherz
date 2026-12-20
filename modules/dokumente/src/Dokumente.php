@@ -7,7 +7,7 @@ namespace PraxisherzDokumente;
  * Erledigen, Papierkorb, Aufräumen. Die Aufbereitung steht in Verarbeitung, die Erfassung durch die KI in Ki, T2med in Akte.
  */
 final class Dokumente {
-    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM'];
+    public const QUELLEN = ['fax' => 'Fax', 'scan' => 'Scan', 'upload' => 'Hochgeladen', 'foto' => 'Foto', 'email' => 'E-Mail', 'kim' => 'KIM', 'mail' => 'E-Mail-Nachricht'];
     /** Arten, die die KI unterscheidet (Wunsch des Nutzers: Facharztbrief, Krankenhausbrief, Anfrage vom Pflegeheim, Pflegedienst, Laborbericht, Werbung); alles andere „Sonstiges“. */
     public const ARTEN = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Laborbericht', 'werbung' => 'Werbung', 'sonstiges' => 'Sonstiges'];
     public const OFFEN = ['neu', 'lesen', 'offen', 'vidiert'];
@@ -74,11 +74,12 @@ final class Dokumente {
         // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
         if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = match ($bereich) {
-            'offen' => ["status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
-            'spaeter' => ["status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
+            // E-Mails des Archivs (mail_ordner > 0) stehen unter „E-Mails“, nicht im Posteingang – außer in der Suche, „Beim Arzt“ und „Zu vidieren“
+            'offen' => ["mail_ordner = 0 AND status IN ('neu','lesen','offen','vidiert') AND (wieder = '' OR wieder <= ?)", [date('Y-m-d')]],
+            'spaeter' => ["mail_ordner = 0 AND status IN ('offen','vidiert') AND wieder > ?", [date('Y-m-d')]],
             'arzt' => ["status = 'arzt'", []],
-            'erledigt' => ["status = 'erledigt'", []],
-            'papierkorb' => ["status = 'papierkorb'", []],
+            'erledigt' => ["mail_ordner = 0 AND status = 'erledigt'", []],
+            'papierkorb' => ["mail_ordner = 0 AND status = 'papierkorb'", []],
             'vidieren' => ["((status = 'arzt' AND (arzt = ? OR arzt = ''" . self::vertretene($login) . ")) OR (dringend = 1 AND vidiert_zeit = 0 AND status IN ('offen','arzt') AND ? = '1'))", [$login, Speicher::wert('dringend_arzt')]],
             default => ["status != 'papierkorb'", []],
         };
@@ -106,7 +107,7 @@ final class Dokumente {
     public static function zahlen(string $login): array {
         $pdo = Speicher::pdo();
         $z = ['offen' => 0, 'spaeter' => 0, 'arzt' => 0, 'erledigt' => 0, 'papierkorb' => 0, 'dringend' => 0];
-        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ?) AS s, COUNT(*) n, SUM(dringend) d FROM dokumente GROUP BY status, s");
+        $s = $pdo->prepare("SELECT status, (status IN ('offen','vidiert') AND wieder > ?) AS s, COUNT(*) n, SUM(dringend) d FROM dokumente WHERE mail_ordner = 0 OR status = 'arzt' GROUP BY status, s");
         $s->execute([date('Y-m-d')]);
         foreach ($s->fetchAll() as $r) {
             $b = (int)$r['s'] ? 'spaeter' : (in_array($r['status'], self::OFFEN, true) ? 'offen' : $r['status']);
@@ -187,6 +188,7 @@ final class Dokumente {
      * „FA Neurologie: Kontrolle Epilepsie“; ohne sie „Krankenhausbrief Klinikum Beispielstadt 08.12.2026“.
      */
     public static function titel(array $d): string {
+        if (($d['quelle'] ?? '') === 'mail') return mb_substr('E-Mail: ' . ($d['betreff'] !== '' ? $d['betreff'] : 'ohne Betreff') . ($d['absender'] !== '' ? ' (' . $d['absender'] . ')' : ''), 0, 120);
         $regeln = Benennung::laden();
         if ($regeln['an'] && ($d['art'] !== '' || $d['betreff'] !== '' || $d['absender'] !== '')) return Benennung::name($d, $regeln);
         $art = self::ARTEN[$d['art']] ?? '';
@@ -374,6 +376,7 @@ final class Dokumente {
 
     private static function entfernen(array $d): void {
         @unlink(self::pfad($d));
+        if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
         foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.{png,json}', GLOB_BRACE) ?: [] as $f) @unlink($f);
         Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
     }
@@ -390,7 +393,7 @@ final class Dokumente {
         foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         $tage = (int)Speicher::wert('aufbewahren');
         if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
+            $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner = 0 AND status = 'erledigt' AND erledigt > 0 AND erledigt < ? AND NOT EXISTS (SELECT 1 FROM aufgaben a WHERE a.dokument = dokumente.id AND a.erledigt = 0)");
             $s->execute([$jetzt - $tage * 86400]);
             foreach ($s->fetchAll() as $d) { self::entfernen($d); $n++; }
         }
@@ -415,27 +418,73 @@ final class Dokumente {
         return $s->fetchAll();
     }
 
-    /** Offene Aufgaben für $login (eigene und die für alle), mit dem Dokument; für die Übersicht und die Hinweise. */
-    public static function aufgabenOffen(string $login): array {
-        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ?) ORDER BY a.faellig = '', a.faellig, a.id");
-        $s->execute([$login]);
+    /**
+     * Offene Aufgaben für $login (eigene, die für alle und die für einen Arbeitsplatz), mit dem Dokument; für die Übersicht und die Hinweise. Aufgaben mit Fälligkeit
+     * in der Zukunft sind noch nicht offen (z. B. „Kontrolle PSA in 6 Monaten“, Wunsch des Nutzers 16.12.2026), sondern erst ab dem Tag.
+     */
+    public static function aufgabenOffen(string $login, ?string $heute = null): array {
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%')
+            AND (a.faellig = '' OR a.faellig <= ?) ORDER BY a.faellig = '', a.faellig, a.id");
+        $s->execute([$login, $heute ?? date('Y-m-d')]);
         return $s->fetchAll();
     }
 
-    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): void {
-        if (!self::eins($id)) throw new \InvalidArgumentException('Dokument nicht gefunden.');
+    /** Geplante Aufgaben für $login: Fälligkeit nach heute, frühere zuerst. */
+    public static function aufgabenGeplant(string $login, ?string $heute = null): array {
+        $s = Speicher::pdo()->prepare("SELECT a.*, d.status AS d_status FROM aufgaben a JOIN dokumente d ON d.id = a.dokument WHERE a.erledigt = 0 AND d.status != 'papierkorb' AND (a.fuer = '' OR a.fuer = ? OR a.fuer LIKE 'p:%')
+            AND a.faellig > ? ORDER BY a.faellig, a.id");
+        $s->execute([$login, $heute ?? date('Y-m-d')]);
+        return $s->fetchAll();
+    }
+
+    /**
+     * Fälligkeit aus dem Text einer Aufgabe: „in 6 Monaten“, „nach 3 Wochen“, „in einem Jahr“, „in einem halben Jahr“, „in 3–6 Monaten“
+     * (der frühere Zeitpunkt), gerechnet ab $ab (Datum des Briefs). '' = keine Zeitangabe im Text.
+     */
+    public static function faelligAus(string $text, string $ab): string {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $ab)) return '';
+        $t = mb_strtolower($text);
+        $zahl = '(\d{1,3}|eine[mnr]?|ein|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|achtzehn|vierundzwanzig)';
+        $worte = ['ein' => 1, 'eine' => 1, 'einem' => 1, 'einen' => 1, 'einer' => 1, 'zwei' => 2, 'drei' => 3, 'vier' => 4, 'fünf' => 5, 'sechs' => 6, 'sieben' => 7, 'acht' => 8,
+            'neun' => 9, 'zehn' => 10, 'elf' => 11, 'zwölf' => 12, 'achtzehn' => 18, 'vierundzwanzig' => 24];
+        $wert = static fn(string $w): int => ctype_digit($w) ? (int)$w : ($worte[$w] ?? 0);
+        if (preg_match('/\b(?:in|nach|binnen|innerhalb von)\s+(?:ca\.\s*|etwa\s+|circa\s+)?(?:einem\s+)?halben\s+jahr/u', $t)) {
+            $menge = 6; $einheit = 'month';
+        } elseif (preg_match('/\b(?:in|nach|binnen|innerhalb von)\s+(?:ca\.\s*|etwa\s+|circa\s+)?' . $zahl . '(?:\s*(?:-|–|bis)\s*' . $zahl . ')?\s+(tag|tagen|woche|wochen|monat|monaten|jahr|jahren)\b/u', $t, $m)) {
+            $menge = $wert($m[1]);
+            $einheit = ['tag' => 'day', 'woc' => 'week', 'mon' => 'month', 'jah' => 'year'][mb_substr($m[3], 0, 3)];
+        } else {
+            return '';
+        }
+        if ($menge < 1 || $menge > 120) return '';
+        $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $ab);
+        return $d ? $d->modify('+' . $menge . ' ' . $einheit)->format('Y-m-d') : '';
+    }
+
+    /** Legt die Aufgabe an; liefert die Fälligkeit (ohne Angabe aus dem Text ab dem Datum des Briefs, sonst ab Eingang). */
+    public static function aufgabeNeu(int $id, string $text, string $fuer, string $faellig, array $wer, array $personen): string {
+        $d = self::eins($id) ?: throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $text = self::zeile($text, self::AUFGABE_MAX);
         if ($text === '') throw new \InvalidArgumentException('Bitte schreiben Sie, was zu tun ist.');
         $name = '';
-        if ($fuer !== '') {
+        if (preg_match('/^p:([0-9]{1,9})$/D', $fuer, $m)) {
+            // Arbeitsplatz aus dem Modul Aufgaben (z. B. Anmeldung): die Aufgabe sehen alle, in „Mein Tag“ zählt sie für diesen Platz
+            $name = AufgabenModul::plaetze()[(int)$m[1]] ?? '';
+            if ($name === '') throw new \InvalidArgumentException('Diesen Arbeitsplatz gibt es im Modul Aufgaben nicht (mehr).');
+        } elseif ($fuer !== '') {
             foreach ($personen as $p) if ($p['login'] === $fuer) $name = $p['name'];
             if ($name === '') throw new \InvalidArgumentException('Diese Person gibt es nicht (mehr).');
         }
         if ($faellig !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $faellig)) throw new \InvalidArgumentException('Fälligkeit bitte als Datum wählen.');
+        if ($faellig === '') {
+            $ab = preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$d['datum']) && $d['datum'] <= date('Y-m-d') ? (string)$d['datum'] : date('Y-m-d', (int)$d['eingang']);
+            $faellig = self::faelligAus($text, $ab);
+        }
         Speicher::pdo()->prepare('INSERT INTO aufgaben (dokument, text, fuer, fuer_name, faellig, erstellt, von) VALUES (?, ?, ?, ?, ?, ?, ?)')
             ->execute([$id, $text, $fuer, $name, $faellig, time(), mb_substr($wer['name'], 0, 80)]);
-        self::vermerken($id, $wer['name'], 'Aufgabe angelegt');
+        self::vermerken($id, $wer['name'], $faellig > date('Y-m-d') ? 'Aufgabe angelegt, offen ab ' . self::datumText($faellig) : 'Aufgabe angelegt');
         Speicher::pdo()->prepare('UPDATE dokumente SET geaendert = ? WHERE id = ?')->execute([time(), $id]);
+        return $faellig;
     }
 
     public static function aufgabeErledigt(int $aufgabe, bool $erledigt, string $wer): int {
@@ -463,6 +512,11 @@ final class Dokumente {
         $z = self::zahlen($login);
         if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => 'Faxe und gescannte Post zum Bearbeiten',
             'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
+        if ($r['eingang']) {
+            $m = Mailarchiv::zahlen();
+            if ($m['eingang'] > 0) $h[] = ['titel' => $m['eingang'] === 1 ? '1 E-Mail im Eingang' : $m['eingang'] . ' E-Mails im Eingang', 'text' => 'Unter Dokumente → E-Mails einsortieren oder bearbeiten',
+                'marke' => $m['dringend'] > 0 ? $m['dringend'] . ' dringend' : '', 'stufe' => $m['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $m['eingang'], 'link' => $base . '/emails'];
+        }
         if ($r['vidieren'] && $z['vidieren'] > 0) $h[] = ['titel' => $z['vidieren'] === 1 ? '1 Dokument zu vidieren' : $z['vidieren'] . ' Dokumente zu vidieren', 'text' => 'Vorgelegt oder von der KI als dringend erkannt',
             'marke' => '', 'stufe' => 'err', 'zahl' => $z['vidieren'], 'link' => $base . '/vidieren', 'ton' => true];
         if ($r['eingang'] || $r['vidieren']) {
@@ -480,6 +534,10 @@ final class Dokumente {
             $gestoert = Post::gestoert();
             if ($gestoert > 0) $h[] = ['titel' => $gestoert === 1 ? 'Ein Postfach wird nicht abgerufen' : $gestoert . ' Postfächer werden nicht abgerufen', 'text' => 'E-Mail oder KIM: Der Abruf scheitert seit mehr als 30 Minuten',
                 'marke' => '', 'stufe' => 'err', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
+            $teil = array_sum(Post::unvollstaendig());
+            if ($teil > 0) $h[] = ['titel' => $teil === 1 ? 'Eine Nachricht nicht vollständig übernommen' : $teil . ' Nachrichten nicht vollständig übernommen',
+                'text' => 'E-Mail oder KIM: zu viele oder zu große Anhänge. Bitte im Postfach von Hand ansehen; die Nachricht wird nicht gelöscht.',
+                'marke' => '', 'stufe' => 'warn', 'zahl' => 0, 'link' => $base . '/einstellungen#post'];
         }
         return $h;
     }

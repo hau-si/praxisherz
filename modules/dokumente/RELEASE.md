@@ -1,5 +1,260 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.55
+
+- **E-Mails: vier Ergänzungen** (Auswahl des Nutzers 20.12.2026 aus der Liste „noch nicht gebaut“):
+  - **Mehrere auf einmal ziehen:** Strg + Klick wählt einzelne Zeilen, Umschalt + Klick eine Reihe; zieht man eine gewählte Zeile auf einen
+    Ordner, kommen alle gewählten mit.
+  - **Rückgängig:** Nach dem Ziehen steht an der Meldung „Verschoben.“ eine Minute lang „Rückgängig“; es legt jede E-Mail dorthin zurück, wo
+    sie lag (Ordner, Erledigt oder Papierkorb). Ein Anliegen, das das Telefon dabei schon zurückgenommen hat, liegt dort weiter im Papierkorb.
+  - **Regeln nach Absender:** Einstellungen → E-Mails → „Regeln nach Absender“ (Absender enthält …, auf Wunsch Wort im Betreff → Ordner;
+    höchstens 30). An einer einsortierten E-Mail legt „E-Mails von … immer nach …“ die Regel mit einem Klick an. Regeln gelten für neu
+    eingehende E-Mails, gehen der KI vor und nie in Eingang oder Spam.
+  - **Rechnungen von selbst exportieren:** Haken unter Einstellungen → E-Mails. Sobald eine E-Mail im Ordner „Rechnungen“ liegt (durch KI,
+    Regel oder von Hand), geht sie einmal in den Rechnungsausgang; ein Fehler steht im Verlauf der E-Mail.
+  - **Spam im Archiv:** Als Spam bewertete E-Mails liegen im neuen festen Ordner „Spam“ (nie an die KI, nicht in der Suche, nicht im Zähler,
+    nach der eingestellten Zahl von Tagen in den Papierkorb). „Kein Spam“ bzw. „Als Spam“ im Telefon verschiebt sie auch hier; wer hier eine
+    E-Mail in den Ordner Spam legt oder herausholt, bringt es dem Spamfilter bei. Datenbank 13.
+- Die Hintergrunddienste des Moduls dürfen jetzt in den Ausgang zum Netzwerkspeicher schreiben (für den automatischen Export): nach dem
+  Update einmal den Installer ausführen.
+- Ziehen, Mehrfachwahl und „Rückgängig“ in der Vorschau im Browser geprüft; sonst nur Tests. Nicht mit echtem Postfach, KI-Dienst,
+  Netzwerkspeicher oder auf der VM.
+
+## 0.1.0-beta.54
+
+- **E-Mails mit Ordnern** (Wünsche des Nutzers 20.12.2026; Wahl: Entwurf A mit der Vorschlagszeile aus B als Einstellung): neue Seite
+  „E-Mails“ neben Posteingang und Ausgang. Links die Ordner (fest: Eingang, Rechnungen, Werbung; eigene mit einer Unterebene; dazu
+  Dringend, Erledigt, Papierkorb), in der Mitte die Liste, rechts die Nachricht. E-Mails zieht man aus der Liste auf einen Ordner;
+  ohne Maus gibt es „Verschieben nach“. Die Suche geht über alle Ordner (Absender, Betreff, Text, Tags, Antworten).
+- **Zentrales Archiv:** Jede E-Mail aus einem Postfach „als Anliegen“ geht wie bisher sofort ans Telefon und zusätzlich als Dokument
+  hierher (der Text als PDF, Anhänge daneben). Damit gelten Aufgabe, Wiedervorlage, „An Arzt“, „In die Akte“ und Vidieren wie bei
+  jedem Dokument. Antworten aus dem Telefon stehen danach im Verlauf der E-Mail; erledigte E-Mails bleiben unbefristet.
+  Spam wird nicht archiviert.
+- **KI:** Der unter „KI“ gewählte Anbieter vergibt Art (Patientenanliegen, Rezept, Termin, Rechnung, Werbung, Kollegen, Kasse/KV/Behörde,
+  Lieferant, Sonstiges) und bis zu drei Tags, erkennt Dringendes (rot, steht oben und liegt zusätzlich unter „Zu vidieren“), fasst
+  zusammen, schlägt einen Ordner und bis zu drei Antworten vor. Hinaus gehen nur Betreff und Text, nie Absender oder Adresse.
+  Einstellungen → E-Mails: Vorschlagen und bestätigen (Vorgabe, „Alle so einsortieren“), selbst einsortieren oder nicht sortieren.
+- **Zusammenspiel mit dem Telefon:** Legt man eine E-Mail in einen Ordner, verschwindet das Anliegen im Telefon, solange es dort noch
+  niemand bearbeitet hat. Anliegen von Patienten bleiben im Eingang und im Telefon.
+- **Rechnungsausgang:** Knopf „In den Rechnungsausgang“ legt die PDF-Anhänge (ohne Anhang die E-Mail selbst) in einen Netzwerkordner
+  (neue Verbindung „ablage“, Ziel und Unterordner unter Einstellungen → E-Mails) und vermerkt „exportiert“.
+- Außerdem: Antworten direkt aus Dokumente (E-Mail-Verbindung der Basis, selber Gesprächsfaden), Anhang als eigenes Dokument in den
+  Posteingang, Werbung nach 30 Tagen in den Papierkorb (einstellbar), Hinweis und Zähler „E-Mails im Eingang“. Datenbank 12.
+- Noch nicht gebaut: mehrere E-Mails auf einmal ziehen, „Rückgängig“ nach dem Verschieben, Regeln nach Absender, automatischer Export
+  von Rechnungen. Nur mit Tests, nachgestellter KI und in der Vorschau geprüft – nicht mit echtem Postfach, KI-Dienst,
+  Netzwerkspeicher oder auf der VM. Nach dem Update einmal den Installer ausführen (neue Verbindung zum Netzwerkspeicher).
+
+## 0.1.0-beta.53
+
+- Filterblasen im Posteingang: **KIM** und **E-Mail** sind zwei eigene Blasen (vorher eine gemeinsame „KIM/E-Mail“; Wunsch des Nutzers
+  20.12.2026). Nur Tests.
+
+## 0.1.0-beta.52
+
+- **Behoben: „Virenprüfung nicht eingerichtet“ trotz eingerichtetem Virenschutz** (Hinweis des Nutzers 20.12.2026): Die Weboberfläche darf `/run/clamav`
+  nicht sehen (open_basedir), die Prüfung auf den Dienst schlug dort immer fehl. Mit `/usr/bin/clamdscan` gilt der Dienst in der Weboberfläche jetzt als
+  vorhanden (`Virenscan::befehl`); antwortet er nicht, meldet die Prüfung wie bisher „fehler“ und der Anhang wird wie ohne Virenschutz behandelt.
+
+## 0.1.0-beta.51
+
+- Hinweis zur Virenprüfung (Einstellungen → E-Mail und KIM): verweist auf die Einrichtung mit einem Klick unter Einrichtung → Sicherheit →
+  Virenschutz (Basis ab beta.416) statt auf einen Befehl am Server.
+- Zur Frage des Nutzers vom 20.12.2026: Anhänge aus E-Mails durchlaufen nach der Virenprüfung dieselbe Aufbereitung wie alle Dokumente
+  (leere Seiten entfernen, Text erkennen, drehen, verkleinern) – sowohl aus gewöhnlichen Postfächern als auch nach „In den Posteingang“
+  aus einem E-Mail-Anliegen; beides legt das Dokument mit dem Stand „neu“ an, den die Verarbeitung abarbeitet. Nichts geändert.
+
+## 0.1.0-beta.50
+
+- **Zustellfehler erkennen** (Wunsch des Nutzers 20.12.2026; braucht Telefon ab beta.153): Ein Postfach „als Anliegen“ erkennt
+  Unzustellbar-Meldungen zu Antworten aus dem Telefon (Bericht des Mailservers oder Absender mailer-daemon/postmaster **und** die Marke der
+  eigenen E-Mail darin) und meldet dem Telefon nur Marke, Statuscode und Zeit (`dokumente_telefon/zustellfehler/<marke>.json`) – statt ein
+  neues Anliegen anzulegen. Verzögerungen (Status 4.x.x) zählen nicht; fremde Meldungen ohne Marke bleiben gewöhnliche Anliegen.
+- Antwortet ein Patient auf eine Antwort der Praxis, geht die Marke als `bezug` mit dem Anliegen ans Telefon.
+- Nur mit nachgestellten Meldungen geprüft (Aufbau nach RFC 3464); echte Mailserver schreiben solche Meldungen unterschiedlich.
+
+## 0.1.0-beta.49
+
+- **Lernender Spamfilter für E-Mail-Anliegen** (Stufe 2, Auftrag des Nutzers 20.12.2026): `src/Spamfilter.php` lernt aus den Entscheidungen
+  im Telefon – „Als Spam einordnen“ und gelöschter Spam zählen als Spam; „Kein Spam“, beantwortete und erledigte Nachrichten als erwünscht.
+  Ab je zehn gelernten Nachrichten ändert er die Bewertung neuer Nachrichten (ähnelt früherem Spam: +4 Punkte; ähnelt erwünschten
+  Nachrichten: −3). Gespeichert werden keine Wörter oder Adressen, nur Prüfwerte (HMAC mit einem Schlüssel im Datenordner) und Zähler;
+  eine geänderte Entscheidung nimmt die frühere zurück.
+- **Virenprüfung der Anhänge** mit ClamAV, wenn es auf dem Server installiert ist (`src/Virenscan.php`; freiwillig, einmal am Server
+  `sudo apt install clamav-daemon`): Jeder Anhang wird geprüft, bevor er in den Posteingang oder ins Telefon kommt. Befallene Anhänge werden
+  gelöscht; im Anliegen steht nur ihr Name, die Nachricht gilt als Spam. Bei normalen Postfächern bleibt die Nachricht im Postfach.
+- Einstellungen → E-Mail und KIM zeigen den Stand: Virenprüfung aktiv oder nicht installiert, abgewiesene Anhänge, gelernte Nachrichten.
+- **Nicht geprüft:** mit echtem ClamAV (nur mit einem nachgestellten Prüfprogramm – ob der Dienst unter der systemd-Härtung des Abrufs
+  erreichbar ist, ist offen), mit echten Nachrichten, auf der VM. Der Filter ist ein einfaches Zählverfahren und ersetzt den Spamfilter des
+  Mailanbieters nicht. Tests `tests/dokumente.php`, `tests/seiten.php`.
+
+## 0.1.0-beta.48
+
+- **E-Mail-Anliegen: Empfängeradresse wird mitgegeben** (Wunsch des Nutzers 20.12.2026: Antwort von derselben Adresse). Der Abruf liest, an
+  welche Adressen eine Nachricht ging (An, Kopie, Zustelladresse), und gibt sie mit dem Anliegen ans Telefon (`an`). Nur Tests.
+
+## 0.1.0-beta.47
+
+- **E-Mails von Patienten als Anliegen ins Telefon** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A): Ein E-Mail-Postfach bekommt in
+  Einstellungen → E-Mail und KIM den Haken **„Nachrichten als Anliegen ins Telefon geben“**. Dann liest der Abruf auch den Text der Nachricht
+  (nur Text – HTML wird zu Text, Verweise sind nie anklickbar), prüft die Angabe des Mailservers zum Absender (SPF/DKIM/DMARC aus
+  `Authentication-Results`) und bewertet Spam nach Punkten (Absender nicht bestätigt, Kurzlinks, viele Verweise, typische Werbewörter, nur HTML,
+  gesperrte Anhänge; ab 5 Punkten Spam). Die Nachricht geht verschlüsselt an das Modul Telefon (`src/Anliegen.php`, Austauschordner
+  `dokumente_telefon/anfragen`) und erscheint **nicht** im Posteingang.
+- **Anhänge mit einem Klick in den Posteingang:** PDF- und Bildanhänge warten im Modul (`<daten>/anliegen/<Kennung>`, höchstens 30 Tage), bis im
+  Telefon am Anliegen „In den Posteingang“ geklickt wird; dann legt der Hintergrunddienst sie als Dokumente an – mit dem Patienten, der im
+  Telefon zugeordnet ist. Ausführbare Dateien, Office-Dateien mit Makros, Archive und Ähnliches werden nie angenommen (nur der Name wird genannt).
+- **Nicht geprüft:** mit einem echten Mailanbieter, auf der VM. Es gibt noch keinen Virenscanner (geplant als zweite Stufe); die Spamerkennung
+  ist eine einfache Punkteliste, kein lernender Filter. Tests `tests/test_postabruf.py`, `tests/dokumente.php`.
+
+## 0.1.0-beta.46
+
+- **Knopfzeile am Dokument aufgeräumt** (Meldung des Nutzers 20.12.2026 „zu viel, zu ungeordnet“; Wahl: Entwurf A): Links stehen mit Text nur noch
+  „In die Akte“, „An Arzt“ und „Erledigt“. Alles Seltenere steht rechts als runde Symbolknöpfe in drei Gruppen: Später und Aufgabe | Als Fax,
+  An Patienten und Absender anrufen | Anhängen und Papierkorb. Der Name steht beim Überfahren und als Überschrift im aufgeklappten Feld. Nur Tests und Vorschau.
+
+## 0.1.0-beta.45
+
+- **Senden per KIM** (Auftrag des Nutzers 19.12.2026): Im Ausgang gibt es neben „Per Fax“ und „Per E-Mail“ den Weg **„Per KIM“**. Empfänger ist
+  ein Eintrag mit KIM-Adresse aus dem Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern, auch ein Bereich) oder eine von Hand
+  eingetragene KIM-Adresse; dazu Betreff und Text (vorbelegt, ohne Patientendaten). Das Dokument geht als PDF mit. Gesendet wird sofort per
+  SMTP an das KIM-Clientmodul, das signiert und verschlüsselt; Praxisherz selbst verschlüsselt nicht. Eine Ablehnung (Empfänger unbekannt,
+  Anmeldung) steht als Fehler am Eintrag und lässt sich nach „Ändern und erneut senden“ wiederholen. Höchstens 10 MB je PDF.
+- **Einrichten:** Einstellungen → E-Mail und KIM → KIM-Postfach, Abschnitt „Senden per KIM“: SMTP-Port des Clientmoduls und Mailserver des
+  Anbieters für den Versand mit Port (beides steht in T2med in den KIM-Einstellungen). Ohne diese Angaben gibt es den Weg nicht.
+- **Nicht gebaut:** eArztbrief (festes Format mit Strukturdatei und Signatur), Zuordnung von Zustellfehlern aus dem Postfach zum gesendeten
+  Eintrag, Suche im Verzeichnisdienst der Telematik.
+- **Nicht geprüft:** echtes Clientmodul. Die Dienstkennung `KIM-Mail;Default;V1.0` und die Schreibweise des SMTP-Benutzernamens
+  (Adresse#Mailserver:Port#Mandant#Client#Arbeitsplatz) stammen aus der Spezifikation. Bitte zuerst an die eigene KIM-Adresse senden.
+  Getestet nur gegen einen nachgebauten SMTP-Server.
+
+## 0.1.0-beta.44
+
+- **Das Telefonbuch steht jetzt im Verzeichnis der Praxis** (Praxis → Patienten → Feste Nummern, Basis ab beta.405; Wunsch des Nutzers
+  19.12.2026): Empfänger beim Faxen, Favoriten-Knöpfe und der Reiter „Telefonbuch“ lesen von dort – auch Bereiche einer Einrichtung
+  („Seniorenheim … · Wohnbereich 1“). Geändert und neu angelegt wird im Verzeichnis; im Reiter „Telefonbuch“ merkt man nur noch Favoriten.
+  Die bisherigen Einträge werden von selbst dorthin übernommen (samt Symbol, Bemerkung und Telefonnummer) und bleiben bis dahin in der Liste.
+- **Faxeingang:** Steht die Faxnummer des Absenders im Verzeichnis, kommen Absender und Benennung von dort – Kurzname der Einrichtung und
+  dahinter der Kurzname des Bereichs, z. B. „APH Kirchberg WB Zwiesel“. Das gilt vor Gelerntem und vor dem Vorschlag der KI; eigene Regeln
+  und die Angaben eines eArztbriefs gehen weiter vor.
+- „Absender anrufen“ nimmt die Telefonnummer des Eintrags bzw. Bereichs aus dem Verzeichnis; „Telefonnummer hinterlegen“ führt dorthin.
+- Mit einer älteren Basis bleibt alles beim eigenen Telefonbuch. Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.43
+
+- **„Absender anrufen“ wählt nicht mehr die Faxnummer** (Wunsch des Nutzers 19.12.2026): Im Telefonbuch (Ausgang → Telefonbuch) gibt es je
+  Eintrag zusätzlich das freiwillige Feld „Telefonnummer zum Anrufen“. An einem empfangenen Fax ruft „Absender anrufen“ nur diese Nummer an.
+  Fehlt sie, steht dort „Telefonnummer hinterlegen“: Der Knopf öffnet den Eintrag des Absenders im Telefonbuch oder einen neuen Eintrag, bei
+  dem Name und Faxnummer schon eingetragen sind. Eine Telefonnummer, die gleich der Faxnummer ist, wird abgelehnt. Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.42
+
+- Das „+“ im Spaltenkopf (Posteingang, Ausgang, Telefonbuch) ist grün gefüllt wie in den anderen Modulen (Wahl des Nutzers 19.12.2026: Entwurf A). Nur Vorschau.
+
+## 0.1.0-beta.41
+
+- Hintergrunddienste (Verarbeiten, Post, KI) dürfen in den Meldeordner des Patientenverzeichnisses schreiben (`ReadWritePaths`), wie die
+  Web-Einheit. Vorsorglich. Nicht auf der VM geprüft.
+
+## 0.1.0-beta.40
+
+- Hochladen in den Fax-Ausgang nimmt freiwillig Faxnummer und Name des Empfängers mit (Köpfe `X-Dokumente-Nummer`, `X-Dokumente-Name`): so legt
+  Praxis → Öffnungszeiten → Vertretung den Fax-Bogen der Vertretungsanfrage gleich adressiert als Entwurf ab (Basis beta.376).
+- Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.39
+
+- **Aufgabe zum Dokument auch für einen Arbeitsplatz** (z. B. Anmeldung, aus dem Modul Aufgaben; Wunsch des Nutzers 17.12.2026). Solche Aufgaben sehen alle.
+- **„Mein Tag“ im Modul Aufgaben** zeigt die Zahl offener Aufgaben zu Dokumenten („für Sie“, „für Anmeldung“, „für alle“) mit Link hierher;
+  erledigt wird weiter hier. Übertragen werden nur Tag, Ziel und Zahl (Austauschordner `dokumente_tasks`), nie Text, Absender oder Patient.
+- Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.38
+
+- **Gleiche Breite auf allen Seiten** (Meldung des Nutzers 17.12.2026: beim Wechsel zwischen Posteingang, Ausgang und „Zu vidieren“ springen Breite und Knöpfe
+  oben): Posteingang und „Zu vidieren“ waren 1900 px breit, Ausgang, Aufgaben und Einstellungen 1400 px. Jetzt alle Seiten gleich breit, mit festem Platz
+  für die Bildlaufleiste (sonst verschob ihr Erscheinen alles um einige Pixel) und gleich hohem Kopf der Liste links.
+- **Ausgang, E-Mail an Patienten** (Meldungen des Nutzers 17.12.2026):
+  - Der Patient steht jetzt wie im Posteingang **oben in der Leiste** über Dokument und rechter Spalte; ohne Patient ist dort gleich die Suche im Telefonbuch
+    offen („Kein Patient“, „Patient eintragen“), vorher war sie klein in der rechten Spalte.
+  - **Umschalter „Per Fax | Per E-Mail“ eindeutig:** gewählter Weg grün mit Haken, der andere ein weißer Knopf; vorher sah der gewählte wie ausgegraut aus,
+    und neben „Fax“ stand ein weißer Balken. Der Umschalter steht über der rechten Spalte.
+  - **Von Hand eingetippte E-Mail-Adresse und Handynummer gehen nicht mehr verloren:** Der Knopf „Fragebogen zur Einwilligung schicken“ war ein eigenes
+    Formular und schickte die Felder nicht mit; jetzt gehört er zum Senden-Formular. Wurde erst die E-Mail eingetippt und danach der Patient eingetragen,
+    löschte das die Eingabe – jetzt nur noch beim Wechsel auf einen anderen Patienten.
+  - **Handynummer aus dem Telefonbuch:** Hat ein Patient im Patientenverzeichnis kein eigenes Handyfeld, nimmt Dokumente die erste Handynummer unter
+    seinen Telefonnummern (aus der eingelesenen T2med-Liste).
+- **Symbole im Fax-Telefonbuch** (Wunsch des Nutzers 17.12.2026): je Eintrag freiwillig Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor oder Person;
+  das Symbol steht in der Liste und auf den Favoriten-Knöpfen beim Senden. DB 8 (`fax_kontakte.symbol`). Die Symbole kommen aus der Basis (ab beta.370;
+  mit älterer Basis bleiben sie leer).
+- Nur Tests und Vorschau (Chromium), nicht auf der VM, nicht mit echtem Versand.
+
+## 0.1.0-beta.37
+
+- **Suche links filtert beim Tippen** (Meldung des Nutzers 17.12.2026: „die Suche ging nicht“): Das Suchfeld suchte erst nach Enter; beim Tippen passierte
+  nichts, anders als in den Listen der anderen Module. Jetzt blendet die Liste beim Tippen im Browser alles aus, was nicht passt (Patient, Geburtsdatum,
+  Patientennummer, Titel, Absender; ä = a), zusammen mit den Chips. Enter sucht wie bisher auf dem Server auch im Text aller Dokumente in Offen, Beim Arzt
+  und Erledigt; passt beim Tippen nichts, steht dieser Hinweis unter der Liste. Gilt auch unter „Zu vidieren“. Ob das die Ursache beim Nutzer war, ist nicht
+  bestätigt. Nur in der Vorschau (Chromium) und mit Tests geprüft.
+
+## 0.1.0-beta.36
+
+- **KIM und E-Mail: unvollständig übernommene Nachrichten werden nie gelöscht** (Frage und Auftrag des Nutzers 17.12.2026 „Lücke schließen“): Hat eine
+  Nachricht mehr als 10 Anhänge (`MAX_DATEIEN`), einen Anhang über 30 MB oder einen Anhang, der sich nicht als Dokument lesen lässt, übernimmt Praxisherz,
+  was geht, merkt die Nachricht als „teil“ (`lib/postabruf.py` Feld `ausgelassen`, `Post::abruf`) und löscht sie nie – auch nicht mit „nach dem Abruf löschen“.
+  Vorher fielen solche Anhänge still weg und die Nachricht wurde gelöscht. Unter Einstellungen → E-Mail und KIM steht je Postfach
+  „n Nachrichten nicht vollständig übernommen“ mit „Erledigt“ (Aktion `post-teil`, nur Admin, `Post::unvollstaendig|unvollstaendigErledigt`; auch ganze
+  Nachrichten über der Größengrenze), dazu ein Hinweis für Admins. Jeder Anhang wird weiterhin ein eigenes Dokument mit den Angaben des eArztbriefs.
+- **Chips der Liste:** „Scan“ zeigte alles außer Faxen (auch KIM, E-Mail, Hochgeladenes). Jetzt Fax, Scan und neu „KIM/E-Mail“ getrennt; mehrere Chips gelten
+  zusammen. „Ohne Patient“ zählt einen aus dem Telefonbuch oder von Hand gewählten Patienten nicht mehr mit (Meldung des Nutzers 17.12.2026: „der Filter links geht nicht“;
+  die Auswahlfelder unter „Filter“ funktionierten in der Vorschau – ob das die Ursache war, ist nicht bestätigt).
+- Tests `tests/test_postabruf.py`, `tests/post.php`, `tests/seiten.php`. Nicht mit echtem KIM-Postfach, nicht auf der VM.
+
+## 0.1.0-beta.35
+
+- **Scaneingang: IP-Adresse statt Servername** (Rückmeldung des Nutzers 17.12.2026: am Scanner half der Pfad über die IP-Adresse): Der Hinweis unter
+  Einstellungen → Eingänge sagt, dass am Scanner die IP-Adresse des Servers und die Anmeldung NTLMv2 einzutragen sind; den Pfad zum Kopieren zeigt die Basis
+  (Basis 0.22.0-beta.368). README angepasst. Nur in Tests geprüft.
+
+## 0.1.0-beta.34
+
+- **Direkter Link zum Scaneingang** (Wunsch des Nutzers 17.12.2026): Unter Einstellungen → Eingänge und beim Ordner „Fax-Ausgang“ führt ein Link direkt zu
+  Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“ (`/verwaltung/drucker#ablage`, der Abschnitt klappt auf). Der frühere Menüweg „Einrichtung → Dienste →
+  Netzwerkordner“ war falsch. README angepasst. Nur in Tests geprüft.
+
+## 0.1.0-beta.33
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient dieses Browser-Tabs (aus T2med oder gewählt in einem anderen Modul) mit einem Klick ins Patientenfeld übernehmen („Patient aus diesem Tab übernehmen“, mit Patientennummer). Nur in Tests, nicht im Browser und nicht auf der VM geprüft.
+
+## 0.1.0-beta.32
+
+- **E-Mail an Patienten mit Einwilligung** (Wünsche des Nutzers 17.12.2026): E-Mail, Handy und Passwortweg kommen beim Wählen des Patienten
+  aus Praxis → Patienten. Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) oder mit dem Wunsch „Dokumente nur in der Praxis“
+  steht ein gelber Hinweis; Senden geht dann nur mit dem Haken „mündlich zugestimmt“ (wird mit Ihrem Namen vermerkt). Daneben **„Fragebogen zur
+  Einwilligung schicken“** mit einem Klick: Das Modul Fragebogen schickt ihn in der nächsten Minute (E-Mail, sonst SMS). Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
+## 0.1.0-beta.31
+
+- **Patientennummer aus dem Patientenverzeichnis der Basis** (Praxis → Patienten, Basis 0.22.0-beta.358): statt des Index im Austauschordner des
+  Telefons liest Dokumente das Verzeichnis selbst (Verbindung `patienten`, `core_api = "11"`, `PraxisherzPatienten::finden`: Patientennummer,
+  sonst Geburtsdatum und Name; zweiter Vorname oder „von“ nur auf einer Seite gehen auch). Nur Tests, nicht auf der VM.
+
+## 0.1.0-beta.30
+
+- **E-Mail an Patienten** (Wunsch des Nutzers 17.12.2026, Wahl: Entwurf A = ein Ausgang, je Eintrag Fax oder E-Mail; Weg nach Eingang vorbelegt): Der Ausgang
+  nimmt neben Faxen jetzt E-Mails an Patienten auf. Eigener Drucker **„vPatient“** und eigener Netzwerkordner **„Patienten-Ausgang“** legen Entwürfe mit dem Weg
+  E-Mail an (Faxdrucker und „Fax-Ausgang“ weiter mit Fax); am Dokument im Posteingang Knopf „An Patienten“; oben im rechten Feld Umschalter Fax | E-Mail an Patienten.
+  Patient aus dem Telefonbuch oder von Hand, dazu E-Mail und Handy. Verschickt wird als **ZIP-Datei (AES-256)** oder **verschlüsseltes PDF** (qpdf, AES-256) über den
+  Nachrichten-Ausgang der Basis (Anhang, Basis beta.355); Passwort **zufällig per SMS** (erst wenn die E-Mail verschickt ist; bis dahin nur verschlüsselt gespeichert,
+  danach gelöscht) oder das **Geburtsdatum** (TTMMJJJJ). Betreff, Text und Dateiname nennen weder Titel noch Inhalt („Dokument TT.MM.JJJJ“). Stand je Eintrag
+  (E-Mail wird verschickt → SMS → gesendet), Fehler mit Grund, „Erneut senden“. `src/Patientenpost.php`, `src/PatientenpostAnsicht.php`, Spalten `faxe.weg|patient|mail|geheim`
+  (DB 7), höchstens 9 Faxdrucker (einer der zehn Drucker ist vPatient). Braucht `php-zip` (Update des Moduls installiert es) und die E-Mail der Basis, für das
+  Passwort per SMS auch die SMS. Kontaktdaten aus der Kasse kommen später über die zentralen Patientenkontakte der Basis. Test `tests/patientenpost.php`,
+  `tests/seiten.php`. **Nicht mit echtem Mail- und SMS-Versand, nicht mit dem Drucker vPatient unter Windows und nicht auf der VM geprüft.**
+
+## 0.1.0-beta.29
+
+- **Aufgaben mit Zeitangabe erst zum Termin offen** (Wunsch des Nutzers 16.12.2026: „Kontrolle PSA in 6 Monaten“ soll nicht von Anfang an offen sein): Ohne eingetragenes Datum liest `Dokumente::faelligAus` die Fälligkeit aus dem Text („in/nach 6 Monaten“, „3 Wochen“, „10 Tagen“, „einem Jahr“, „einem halben Jahr“, „3–6 Monaten“ = der frühere Zeitpunkt), gerechnet ab dem Datum des Briefs (sonst ab Eingang). Aufgaben mit Fälligkeit in der Zukunft zählen nicht als offen (Zähler, Hinweise, Liste) und stehen unter Aufgaben → „Geplant“ (eingeklappt) sowie am Dokument mit „ab <Datum>“; ab dem Tag sind sie offen. Gilt auch für Aufgaben mit von Hand eingetragenem späterem Datum. Test `tests/dokumente.php`. Nicht auf der VM geprüft.
+
 ## 0.1.0-beta.28
 
 - Hinweistext zur KI nennt auch STACKIT und noirdoc (Basis beta.344).

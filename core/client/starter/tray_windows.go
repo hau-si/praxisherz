@@ -224,6 +224,7 @@ func tray(ordner string) error {
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
 	schutzStarten(ordner, inst)
+	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
 	pSetTimer.Call(tz.hwnd, 2, 500, 0) // Sichtschutz: zweimal je Sekunde nachsehen
 	var m2 msg
@@ -248,6 +249,9 @@ func (t *trayZustand) aktualisieren() {
 		return
 	}
 	t.ansicht = AnsichtBauen(s, ok, time.Now())
+	if telAktiv() {
+		t.ansicht.Zeilen = append(t.ansicht.Zeilen, Zeile{"Telefon", "Rechtsklick auf das Symbol: wählen", Grau})
+	}
 	if t.ansicht.Farbe != t.farbe {
 		alt := t.icon
 		t.icon = symbolIcon(t.ansicht.Farbe)
@@ -334,8 +338,15 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 		return 0
 	}
+	if telNachricht(t, nachricht, wparam) {
+		return 0
+	}
 	switch nachricht {
 	case wmTray:
+		// Rechtsklick mit Telefon-Modul: Menü zum Wählen (Zwischenablage, Favoriten); sonst wie der Linksklick das Statusfenster.
+		if lparam == wmRButtonUp && telMenue(t) {
+			return 0
+		}
 		if lparam == wmLButtonUp || lparam == wmRButtonUp {
 			if v, _, _ := pIsWindowVisible.Call(hwnd); v != 0 {
 				pShowWindow.Call(hwnd, swHide)
@@ -356,6 +367,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 	case wmTimer:
 		if wparam == 2 {
 			schutzTakt()
+			t2medTakt()
 			anrufTakt()
 			if t.gdtTakt++; t.gdtTakt%2 == 0 { // GDT-Aufträge von T2med: jede Sekunde nachsehen, Arbeit im Hintergrund
 				go gdtPruefen(t.ordner, neuePlattform(t.ordner).GDTOrdner())
@@ -363,6 +375,7 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			return 0
 		}
 		t.aktualisieren()
+		telTakt(t)
 		return 0
 	case wmLButtonUp:
 		x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))

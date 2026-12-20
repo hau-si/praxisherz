@@ -8,7 +8,7 @@ namespace PraxisherzTelefon;
  * Dazu das Kürzel für Akteneinträge in T2med. Die Datei enthält keine Patientendaten (nur die Vorlagen).
  */
 final class Antworttexte {
-    public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges'];
+    public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail'];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum'];
     public const MAX_TEXT = 320;
@@ -81,23 +81,28 @@ final class Antworttexte {
             $typ === 'ueb_req' => 'ueberweisung',
             $typ === 'termin' => 'termin',
             str_starts_with($typ, 'rueckruf') => 'rueckruf',
+            $typ === 'email' => 'email',
             default => 'sonstiges',
         };
     }
 
     /** Texte für ein Anliegen: erst die der eigenen Art, dann „Alle“; Platzhalter eingesetzt. @return list<array{titel:string,text:string}> */
-    public static function fuer(array $v, array $praxis, ?array $daten = null): array {
+    public static function fuer(array $v, array $praxis, ?array $daten = null, ?array $patient = null): array {
         $art = self::art((string)($v['typ'] ?? ''));
         $texte = ($daten ?? self::laden())['texte'];
+        // E-Mail-Anliegen: zuerst die Texte für E-Mails, dann die für „Sonstiges“
         $eigene = array_filter($texte, fn($t) => $t['art'] === $art);
+        if ($art === 'email') $eigene = [...$eigene, ...array_filter($texte, fn($t) => $t['art'] === 'sonstiges')];
         $alle = array_filter($texte, fn($t) => $t['art'] === 'alle');
-        return array_values(array_map(fn($t) => ['titel' => $t['titel'], 'text' => self::einsetzen($t['text'], $v, $praxis)], [...$eigene, ...$alle]));
+        return array_values(array_map(fn($t) => ['titel' => $t['titel'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient)], [...$eigene, ...$alle]));
     }
 
     /** Platzhalter einsetzen; leere Werte fallen weg (doppelte Leerzeichen und Satzzeichen werden bereinigt). */
-    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null): string {
+    public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
-        $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt'], true) ? trim((string)$d[$k]) : '';
+        // Zugeordneter Patient (gewählt oder sicher erkannt) gilt für den Namen: ohne Whisper steht im Anliegen sonst „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
+        foreach (['vorname', 'nachname'] as $f) if (is_scalar($patient[$f] ?? null) && trim((string)$patient[$f]) !== '') $d[$f] = trim((string)$patient[$f]);
+        $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$k]) : '';
         $name = trim($w('vorname') . ' ' . $w('nachname'));
         $telefon = self::praxisTelefon((string)($praxis['contact'] ?? ''));
         // Bei mehreren Anliegen (anliegen_liste) Medikamente und Fachrichtungen aus allen Anliegen zusammennehmen.

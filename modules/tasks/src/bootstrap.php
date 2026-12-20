@@ -11,6 +11,8 @@ spl_autoload_register(static function (string $class): void {
 // Nur für Tests und die Vorschau: Austauschordner mit dem Modul Personal an anderer Stelle.
 $austausch = (string)getenv('PRAXISHERZ_TASKS_AUSTAUSCH');
 if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $austausch) && !str_contains($austausch, '..')) PraxisherzTasks\Dienstplan::$austausch = $austausch;
+$wurzel = (string)getenv('PRAXISHERZ_TASKS_WURZEL');   // nur Tests und Vorschau: Ordner der Austauschordner mit Telefon, Dokumente und QM
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $wurzel) && !str_contains($wurzel, '..')) PraxisherzTasks\AndereModule::$wurzel = $wurzel;
 
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzTasks\Speicher::$data = $daten;

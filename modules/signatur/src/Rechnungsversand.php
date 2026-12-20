@@ -28,22 +28,32 @@ final class Rechnungsversand {
         $antworten = json_decode((string)($v['antworten'] ?? ''), true);
         if (!is_array($bloecke) || !is_array($antworten)) return null;
         $art = '';
-        $email = ''; $handy = '';
         foreach ($bloecke as $b) {
             if (!is_array($b)) continue;
             $w = $antworten[(string)($b['id'] ?? '')] ?? null;
             if (($b['typ'] ?? '') === 'einzel' && $art === '' && is_array($b['versand'] ?? null) && is_int($w) && isset(self::VERSAND[(string)($b['versand'][$w] ?? '')])) $art = (string)$b['versand'][$w];
-            if (($b['typ'] ?? '') === 'patientendaten') {
-                $werte = (is_array($w) ? $w : []) + (is_array($b['werte'] ?? null) ? $b['werte'] : []);
-                if ($email === '' && is_string($werte['email'] ?? null)) $email = trim($werte['email']);
-                if ($handy === '' && is_string($werte['telefon'] ?? null) && self::mobil($werte['telefon'])) $handy = trim($werte['telefon']);
-            }
         }
         if ($art === '') return null;
-        if ($email === '') $email = trim((string)($v['email'] ?? ''));
-        if ($handy === '' && self::mobil((string)($v['telefon'] ?? ''))) $handy = trim((string)$v['telefon']);
+        ['email' => $email, 'handy' => $handy] = self::kontakt($v);
         return ['weg' => str_starts_with($art, 'email') ? 'mail' : 'post', 'duplikat' => $art === 'postdup', 'email' => $email, 'handy' => $handy]
             + ($art === 'emailsms' ? ['passwort' => 'sms'] : ($art === 'emailgeb' ? ['passwort' => 'birthdate'] : []));
+    }
+
+    /** E-Mail-Adresse und Handynummer: zuerst die am Pad bestätigten oder geänderten Patientendaten, sonst die Angaben des Vorgangs. @return array{email:string, handy:string} */
+    public static function kontakt(array $v): array {
+        $bloecke = json_decode((string)($v['bloecke'] ?? ''), true);
+        $antworten = json_decode((string)($v['antworten'] ?? ''), true);
+        $email = ''; $handy = '';
+        foreach (is_array($bloecke) ? $bloecke : [] as $b) {
+            if (!is_array($b) || ($b['typ'] ?? '') !== 'patientendaten') continue;
+            $w = is_array($antworten) ? ($antworten[(string)($b['id'] ?? '')] ?? null) : null;
+            $werte = (is_array($w) ? $w : []) + (is_array($b['werte'] ?? null) ? $b['werte'] : []);
+            if ($email === '' && is_string($werte['email'] ?? null)) $email = trim($werte['email']);
+            if ($handy === '' && is_string($werte['telefon'] ?? null) && self::mobil($werte['telefon'])) $handy = trim($werte['telefon']);
+        }
+        if ($email === '') $email = trim((string)($v['email'] ?? ''));
+        if ($handy === '' && self::mobil((string)($v['telefon'] ?? ''))) $handy = trim((string)$v['telefon']);
+        return ['email' => $email, 'handy' => $handy];
     }
 
     /** Wahl an die Kasse melden. false: nichts zu melden (keine Wahl, kein Geburtsdatum, Kasse nicht installiert) oder Schreiben misslungen. */

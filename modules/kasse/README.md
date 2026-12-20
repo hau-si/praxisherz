@@ -34,7 +34,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Rechnungsvorlagen:** Für weitere Rechnungsformate aus nicht erkannten Rechnungen eine Vorlage anlegen – auf der Seitenvorschau ein Rechteck um
   jeden Wert ziehen, testen, speichern. Vorlagen lassen sich ändern und löschen.
 - **Bezahlen:** Karte (SumUp), bar, Überweisung mit EPC-QR-Code, „Patient zahlt später“; Beleg per Bondrucker, E-Mail oder Post (Letterxpress, Drucker „vBriefversand“). Auf Wunsch druckt der Bondrucker die Quittung von selbst – einstellbar getrennt für Bar- und Kartenzahlung.
-- **Rechnung vorher drucken:** Das Druck-Symbol an der Rechnung druckt das Original sofort, wenn der Patient es schon vor dem Bezahlen möchte; nach der Zahlung wird es dann nicht noch einmal gedruckt. Was nach der Zahlung von selbst gedruckt wird, welche Zahlungsart vorgewählt ist und ob die Kasse danach von selbst zur nächsten offenen Rechnung geht, steht unter Einstellungen → Zahlung & Druck.
+- **Rechnung vorher oder danach drucken:** Der Drucker an der Rechnung druckt das Original sofort, wenn der Patient es schon vor dem Bezahlen möchte; nach der Zahlung wird es dann nicht noch einmal gedruckt. Ohne Klick druckt die Kasse nach der Zahlung von selbst (wenn so eingestellt); „nicht drucken“ wählt das für diese Rechnung ab. Vor einem zweiten Ausdruck fragt die Kasse nach. Was nach der Zahlung von selbst gedruckt wird, welche Zahlungsart vorgewählt ist und ob die Kasse danach von selbst zur nächsten offenen Rechnung geht, steht unter Einstellungen → Zahlung & Druck.
 - **IGeL und GOÄ:** Leistungskatalog mit Gruppen, Suche nach Ziffer oder Namen im amtlichen GOÄ-Verzeichnis; beim Anlegen genügt der Endpreis,
   der Faktor wird nach § 5 GOÄ errechnet. Laborziffern mit H1–H4 werden automatisch auf den Höchstwert (3541.H usw.) begrenzt.
   Leistungen mit „Unterschrift erforderlich“ führen per Knopf zur Signatur; ohne eingegangene Unterschrift kassiert die Kasse nur nach Rückfrage; wer bestätigt, wird mit Namen an der Zahlung und unter Vorgänge vermerkt.
@@ -47,6 +47,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
 
 - **Zahlung ohne Aufruf aus der Akte:** Nach Freigabe durch T2med trägt die Kasse auch Zahlungen zu nur gedruckten Rechnungen in die Akte ein (Einstellung, nutzt die Anmeldung der Basis; Name und Geburtsdatum müssen in T2med eindeutig passen).
+- **Versandwunsch aus Praxis → Patienten:** Rechnungen gehen nach dem Wunsch des Patienten im Patientenverzeichnis der Basis. Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach einer Warnung; das wird als mündliche Zustimmung mit Ihrem Namen vermerkt.
 
 ## Was man braucht
 

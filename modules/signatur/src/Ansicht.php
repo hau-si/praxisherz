@@ -62,6 +62,7 @@ final class Ansicht {
         if ($links) {
             // Linke Spalte der Startseite (Vorgangsspalte, docs/MODUL-GESTALTUNG.md): alle Aktionen als runde Symbolknöpfe.
             $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
+            $o .= self::druckKnopf($v, $pdf);
             if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '', false, true);
             if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
         } else {
@@ -102,6 +103,7 @@ final class Ansicht {
             $o .= '<div data-einst>';
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
+            if ($darfVorlage || $admin) $o .= self::druckVorwahl($csrfFeld);
             if ($admin) $o .= self::ohneAkte($csrfFeld);
             $o .= '</div>';
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
@@ -119,7 +121,8 @@ final class Ansicht {
         $farbe = ['wartet' => 'gelb', 'am_pad' => 'blau', 'unterschrieben' => 'gruen', 'uebertragen' => 'gruen', 'fehler' => 'rot', 'abgebrochen' => 'grau'];
         $zahl = ['offen' => 0, 'erledigt' => 0, 'archiv' => 0];
         foreach ($offene as $v) $zahl[$gruppe($v)]++;
-        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></div>'
+        $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><span class="vg-kopf-knoepfe"><a class="ib haupt vg-plus" href="' . $h(sg_basis()) . '/#n-form" title="Neuer Vorgang" aria-label="Neuer Vorgang">' . self::sym('plus') . '</a>'
+            . '<a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></span></div>'
             . '<div class="vg-reiter" role="tablist">';
         foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt', 'archiv' => 'Archiv', 'alle' => 'Alle'] as $id => $text) {
             $links .= '<button type="button" class="vg-tab' . ($id === 'offen' ? ' on' : '') . '" role="tab" aria-selected="' . ($id === 'offen' ? 'true' : 'false') . '" data-vg-reiter="' . $id . '">' . $text
@@ -136,7 +139,9 @@ final class Ansicht {
                 . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
-                . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div></div>' : '')
+                . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div>'
+                    . ($darfVorgang ? '<div class="us-pv-tasten" data-pad-tasten="' . (int)$v['id'] . '"><button type="button" class="button mit-icon" data-pad-taste="zurueck" title="Am Pad eine Seite zurück">' . self::sym('zurueck') . ' Zurück</button>'
+                        . '<button type="button" class="button mit-icon" data-pad-taste="weiter" title="Am Pad eine Seite weiter – für den Patienten blättern">Weiter ' . self::sym('weiter') . '</button></div>' : '') . '</div>' : '')
                 . '<div class="vg-fuss"><span class="vg-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang, true) . '</span></div></div>';
         }
         $links .= '</div><p class="vg-leer" id="vg-links-leer"' . ($zahl['offen'] ? ' hidden' : '') . '>' . ($offene ? 'Keine Vorgänge in dieser Ansicht.' : 'Keine Vorgänge in den letzten Tagen. Rechts einen neuen anlegen.') . '</p>'
@@ -161,32 +166,48 @@ final class Ansicht {
             $zuletzt = Seite::zuletzt();
             $festId = Seite::festeVorlageId();
             $vorwahl = $zuletzt[0] ?? (int)($aktive[0]['id'] ?? 0);
-            $opt = '';
+            // Entwurf A (Wahl des Nutzers 19.12.2026, wie im Fragebogen): Abschnitte zum Aufklappen – Favoriten zuerst, dann je Gruppe –,
+            // Symbol und Farbe je Vorlage; rechts die Spalte mit Pad, Druck und dem Knopf. Favoriten stehen nur im Abschnitt Favoriten (app.js verschiebt beim Stern).
             $fassungen = [];
             foreach ($aktive as $v) if ((string)$v['sprache'] !== 'de' && (int)$v['original'] > 0) $fassungen[(int)$v['original']][] = $v;
+            $zeilen = [];
+            $favoriten = false;
             foreach ($aktive as $v) {
                 if ((string)$v['sprache'] !== 'de' && isset(array_flip(array_map('intval', array_column($aktive, 'id')))[(int)$v['original']])) continue;
                 $gr = Seite::gruppenVon($v);
                 $fav = (int)$v['favorit'] === 1;
-                $opt .= '<div class="us-dokzeile" data-name="' . $h(mb_strtolower((string)$v['titel'])) . '" data-gruppen="' . $h(mb_strtolower(implode('|', $gr))) . '"' . ($fav ? ' data-fav="1"' : '') . '>'
-                    . '<label class="us-dok"><input type="radio" name="vorlage_id" value="' . (int)$v['id'] . '" data-art="' . $h($v['art']) . '"' . ((int)$v['id'] === $vorwahl ? ' checked' : '')
+                $favoriten = $favoriten || $fav;
+                $heim = 'g:' . ($gr[0] ?? 'Ohne Gruppe');
+                $zeilen[$fav ? 'fav' : $heim] ??= '';
+                $zeilen[$fav ? 'fav' : $heim] .= '<div class="us-dokzeile" data-name="' . $h(mb_strtolower((string)$v['titel'])) . '" data-gruppen="' . $h(mb_strtolower(implode('|', $gr))) . '" data-heim="' . $h($heim) . '"' . ($fav ? ' data-fav="1"' : '') . '>'
+                    . '<label class="us-dok"><input type="radio" name="vorlage_id" value="' . (int)$v['id'] . '" data-art="' . $h($v['art']) . '" data-titel="' . $h($v['titel']) . '"' . ((int)$v['id'] === $vorwahl ? ' checked' : '')
                     . ((string)$v['leistungen'] !== '' ? ' data-leistungen="' . $h(mb_strtolower(str_replace(', ', '|', (string)$v['leistungen']))) . '"' : '') . ((int)$v['id'] === $festId ? ' data-standard="1"' : '')
-                    . ' data-original="' . ((int)$v['original'] ?: (int)$v['id']) . '"' . ((int)$v['ablauf'] ? ' data-ablauf="1"' : '') . '><span><strong>' . $h($v['titel']) . '</strong>'
+                    . ' data-original="' . ((int)$v['original'] ?: (int)$v['id']) . '"' . ((int)$v['ablauf'] ? ' data-ablauf="1"' : '') . '>' . self::vorlageSymbol(Seite::aussehen($v)) . '<span><strong>' . $h($v['titel']) . '</strong>'
                     . '<span class="muted klein-text">' . $h($gr ? implode(' · ', $gr) : (Seite::ARTEN[$v['art']] ?? $v['art']))
                     . ((string)$v['sprache'] !== 'de' ? ' · ' . $h(Seite::SPRACHEN[$v['sprache']] ?? $v['sprache']) : '') . '</span><span class="us-gueltig" hidden></span></span></label>'
                     . (isset($fassungen[(int)$v['id']]) ? '<select class="us-sprache" data-fuer="' . (int)$v['id'] . '" aria-label="Sprache: ' . $h($v['titel']) . '"><option value="' . (int)$v['id'] . '">Deutsch</option>'
                         . implode('', array_map(fn($f) => '<option value="' . (int)$f['id'] . '">' . $h(Seite::SPRACHEN[$f['sprache']] ?? $f['sprache']) . '</option>', $fassungen[(int)$v['id']])) . '</select>' : '')
                     . '<button type="button" class="us-stern' . ($fav ? ' an' : '') . '" data-favorit="' . (int)$v['id'] . '" aria-pressed="' . ($fav ? 'true' : 'false') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit oben anzeigen') . '" aria-label="Favorit: ' . $h($v['titel']) . '">' . self::sym('stern') . '</button></div>';
             }
+            // Reihenfolge: Favoriten, die festen Gruppen, weitere Gruppen nach Namen, zuletzt „Ohne Gruppe“. Der Abschnitt Favoriten ist immer da (leer versteckt), damit der Stern verschieben kann.
+            $namenAbschnitte = ['fav'];
+            foreach (Seite::alleGruppen($aktive) as $g) $namenAbschnitte[] = 'g:' . $g;
+            foreach (array_keys($zeilen) as $n) if (!in_array($n, $namenAbschnitte, true)) $namenAbschnitte[] = $n;
+            $gewaehlt = '';
+            foreach ($zeilen as $n => $inhalt) if (str_contains($inhalt, ' checked')) $gewaehlt = $n;
+            $opt = '';
+            foreach ($namenAbschnitte as $n) {
+                $inhalt = $zeilen[$n] ?? '';
+                if ($inhalt === '' && $n !== 'fav') continue;
+                $fav = $n === 'fav';
+                $auf = $fav || !$favoriten || $n === $gewaehlt;
+                $opt .= '<details class="us-abschnitt' . ($fav ? ' fav' : '') . '" data-us-abschnitt="' . $h($n) . '"' . ($auf ? ' open' : '') . ($inhalt === '' ? ' hidden' : '') . '><summary>' . self::sym($fav ? 'stern-voll' : 'ordner')
+                    . '<span>' . ($fav ? 'Favoriten' : $h(substr($n, 2))) . '</span><small data-us-zahl>' . substr_count($inhalt, 'class="us-dokzeile"') . '</small></summary><div class="us-abschnitt-liste" data-us-liste>' . $inhalt . '</div></details>';
+            }
             $namen = array_column($aktive, 'titel', 'id');
             $zl = '';
             foreach ($zuletzt as $zid) if (isset($namen[$zid])) $zl .= '<button type="button" class="us-chip" data-waehle="' . $zid . '">' . $h($namen[$zid]) . '</button>';
-            $chips = '<button type="button" class="us-chip an" data-filter="">Alle</button><button type="button" class="us-chip" data-filter="fav">' . self::sym('stern-voll') . ' Favoriten</button>';
-            $benutzt = [];
-            foreach ($aktive as $v) foreach (Seite::gruppenVon($v) as $g) $benutzt[mb_strtolower($g)] ??= $g;
-            foreach (Seite::alleGruppen($aktive) as $g) if (isset($benutzt[mb_strtolower($g)])) $chips .= '<button type="button" class="us-chip" data-filter="g:' . $h(mb_strtolower($g)) . '">' . $h($g) . '</button>';
             $werkzeug = '<div class="us-dokwerkzeug"><input type="search" id="dok-suche" placeholder="Vorlage suchen" aria-label="Vorlage suchen" autocomplete="off">'
-                . '<div class="us-chips" role="group" aria-label="Gruppe">' . $chips . '</div>'
                 . ($zl !== '' ? '<div class="us-chips us-zuletzt"><span class="muted klein-text">Zuletzt:</span>' . $zl . '</div>' : '') . '</div>';
             $padOpt = '';
             $aktivePads = array_values(array_filter($pads, fn($p) => (int)$p['aktiv']));
@@ -203,10 +224,16 @@ final class Ansicht {
             } else {
                 $rechts .= '<form method="post" class="us-form" id="n-form" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="neu"><input type="hidden" name="kontext" id="n-kontext" value=""><input type="hidden" name="leistungen_json" id="n-leistungen" value=""><input type="hidden" name="quelle" id="n-quelle" value=""><input type="hidden" name="quelle_ref" id="n-quelle-ref" value="">'
                     . '<div id="n-wahl" class="us-wahl" hidden><p><strong>Für diese Leistungen sind mehrere Vorlagen hinterlegt.</strong> Welche soll ans Pad?</p><div class="us-wahl-knoepfe"></div></div>'
-                    . $werkzeug . '<div class="us-dokliste" role="radiogroup" aria-label="Dokument">' . $opt . '</div><p class="muted leerstand" id="dok-leer" hidden>Keine passende Vorlage.</p>'
+                    . '<div class="us-ws"><div class="us-ws-links">' . $werkzeug . '<div class="us-dokliste" role="radiogroup" aria-label="Dokument">' . $opt . '</div><p class="muted leerstand" id="dok-leer" hidden>Keine passende Vorlage.</p></div>'
+                    . '<aside class="us-korb"><h3>Ans Pad schicken</h3><p class="us-korb-wahl" id="n-gewaehlt-dok" data-leer="Links ein Dokument wählen"></p>'
                     . $padOpt
                     . '<div id="n-liste" class="us-liste" hidden><strong>Leistungen aus der Kasse</strong><ul id="n-liste-eintraege"></ul><p class="muted" id="n-liste-summe"></p></div>'
-                    . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten (für Platzhalter im Dokument)</summary><div class="us-body">'
+                    // Leistung und Betrag nur noch aus der Kasse (Übergabe); eigene Texte gehören in die Vorlage (Editor).
+                    . '<input type="hidden" id="n-leistung" name="leistung" value=""><input type="hidden" id="n-betrag" name="betrag" value="">'
+                    . self::druckWeg(Druck::vorwahl())
+                    . '<button class="primary mit-icon us-korb-los" type="submit">' . self::sym('senden') . ' Ans Pad schicken</button>'
+                    . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten</summary><div class="us-body">'
+                    . '<p class="muted klein-text">Für Platzhalter im Dokument.</p>'
                     . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="nummer" id="n-nummer" value=""><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
                     . '<label for="n-vorname">Vorname</label><input id="n-vorname" name="vorname" maxlength="80">'
                     . '<label for="n-nachname">Nachname</label><input id="n-nachname" name="nachname" maxlength="80">'
@@ -217,11 +244,7 @@ final class Ansicht {
                     . '<label for="n-adresse">Anschrift</label><input id="n-adresse" name="adresse" maxlength="200">'
                     . '<label class="check" id="n-kontakt-box" hidden><input type="checkbox" name="kontakt_uebernehmen" value="1"> Geänderte Telefonnummer und E-Mail nach der Unterschrift in T2med übernehmen (geschieht mit der Ablage von selbst)</label>'
                     . '</div></details>'
-                    // Leistung und Betrag nur noch aus der Kasse (Übergabe); eigene Texte gehören in die Vorlage (Editor).
-                    . '<input type="hidden" id="n-leistung" name="leistung" value=""><input type="hidden" id="n-betrag" name="betrag" value="">'
-                    . '<label class="check"><input type="checkbox" name="druck_vorher" value="1"> Dokument vor der Unterschrift für den Patienten drucken</label>'
-                    . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"> Unterschriebenes Dokument danach drucken</label>'
-                    . '<button class="primary" type="submit">Vorgang anlegen und ans Pad senden</button></form>';
+                    . '<p class="muted klein-text">Ein Klick legt den Vorgang an und schickt das Dokument ans Pad. Der Patient steht oben in der Karte.</p></aside></div></form>';
             }
             $rechts .= '</section>';
         }
@@ -246,6 +269,27 @@ final class Ansicht {
 
     /** Gemeinsame Symbole der Basis (PraxisherzModul::symbol, core_api 3): gleiche Bedeutung = gleiches Symbol in allen Modulen. */
     private static function sym(string $name): string { sg_modul(); return \PraxisherzModul::symbol($name); }
+
+    /** Symbol einer Vorlage in ihrer Farbe (wie im Fragebogen): Startseite und Editor. */
+    public static function vorlageSymbol(array $aussehen, string $klasse = ''): string {
+        return '<span class="us-sym' . ($aussehen['farbe'] > 0 ? ' pf-' . $aussehen['farbe'] : '') . ($klasse !== '' ? ' ' . $klasse : '') . '" aria-hidden="true">' . self::sym($aussehen['symbol']) . '</span>';
+    }
+
+    /** Symbol und Farbe im Editor wählen: Auswahlknöpfe nach Gruppen; editor.js belegt vor und schickt die Wahl mit. Erste Wahl '' = nach Dokumentart. */
+    private static function symbolWahl(): string {
+        $o = '<fieldset class="us-symwahl" id="ed-symwahl"><legend>Symbol und Farbe auf der Startseite</legend>'
+            . '<div class="us-symraster"><label class="us-symknopf us-symauto" title="Nach Dokumentart"><input type="radio" name="ed-symbol" value="" checked><span>auto</span></label>';
+        foreach (Seite::SYMBOLE as $liste) {
+            foreach ($liste as $name) {
+                $bild = self::sym($name);
+                if (str_ends_with($bild, 'aria-hidden="true"></svg>')) continue;   // ältere Basis kennt das Symbol nicht
+                $o .= '<label class="us-symknopf" title="' . sg_h($name) . '"><input type="radio" name="ed-symbol" value="' . sg_h($name) . '">' . $bild . '</label>';
+            }
+        }
+        $o .= '</div><div class="us-farbraster"><label class="us-farbknopf" title="Vorgabe"><input type="radio" name="ed-farbe" value="0" checked><span class="us-sym"></span></label>';
+        for ($n = 1; $n <= Seite::FARBEN; $n++) $o .= '<label class="us-farbknopf" title="Farbe ' . $n . '"><input type="radio" name="ed-farbe" value="' . $n . '"><span class="us-sym pf-' . $n . '"></span></label>';
+        return $o . '</div></fieldset>';
+    }
 
     /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
     private static function hilfe(string $text): string { sg_modul(); return \PraxisherzModul::hilfe($text); }
@@ -287,6 +331,8 @@ final class Ansicht {
         $daten['vorlage']['gruppen'] = $wahl ? (string)$wahl['gruppen'] : '';
         foreach (['leistungen' => '', 'zweite' => '', 'sprache' => 'de'] as $feld => $vorgabe) $daten['vorlage'][$feld] = $wahl ? (string)$wahl[$feld] : $vorgabe;
         $daten['vorlage']['ablauf'] = $wahl ? (bool)(int)$wahl['ablauf'] : false;
+        $daten['vorlage']['symbol'] = $wahl ? (string)($wahl['symbol'] ?? '') : '';
+        $daten['vorlage']['farbe'] = $wahl ? (int)($wahl['farbe'] ?? 0) : 0;
         $daten['vorlage']['original'] = $wahl ? (int)$wahl['original'] : 0;
         $daten['sprachen'] = Seite::SPRACHEN;
         // Sprachfassungen der deutschen Vorlage (bzw. der Vorlage, zu der diese Fassung gehört)
@@ -312,6 +358,8 @@ final class Ansicht {
             $liste .= '</div>';
         }
         $liste .= '<a class="ed-vorlage neu' . ($neu ? ' an' : '') . '" href="' . $h(sg_basis() . '/editor?vorlage=neu') . '">+ Neue Vorlage</a>';
+        $liste .= '<button type="button" class="ed-vorlage neu" data-ki-entwurf="' . $h(sg_basis() . '/ki-entwurf') . '" data-ki-ziel=".ed-kopf" data-ki-titel="Vorlage" '
+            . 'data-ki-platz="Welches Dokument? z. B. „Einwilligung in eine Reiseimpfberatung als Selbstzahlerleistung mit Hinweis auf die Kosten“">' . self::sym('stern') . ' Mit KI erstellen</button>';
         // Export/Import (JSON-Datei, Bilder eingebettet; Import legt nur neue Vorlagen an).
         $liste .= '<div class="ed-austausch"><a class="button klein" href="' . $h(sg_basis() . '/editor/export') . '" download>Alle exportieren</a>'
             . '<label class="button klein" for="ed-import">Importieren …</label><input type="file" id="ed-import" accept=".json,application/json" hidden></div>'
@@ -338,6 +386,7 @@ final class Ansicht {
             . '<p class="muted klein-text">Kommt eine dieser Leistungen aus der Kasse, wird diese Vorlage gewählt; sonst der Standard-IGeL-Vertrag' . ($fest > 0 ? ' („' . $h((string)(Seite::vorlage($fest)['titel'] ?? '')) . '“)' : '') . '.</p>'
             . '<label class="check"><input type="checkbox" id="ed-ablauf"> Einwilligung mit Ablauf (gilt ' . Seite::einwilligungMonate() . ' Monate, zentral unter Einstellungen)</label>'
             . '<label class="ed-label">Zweite Unterschrift (Bezeichnung, z. B. „Ärztin/Arzt“; leer = keine)<input id="ed-zweite" maxlength="60" placeholder="Ärztin/Arzt"></label>'
+            . self::symbolWahl()
             . '<div id="ed-sprachen"></div>'
             . '</div></details>'
             . '<p class="ed-meldung" id="ed-meldung" role="status" aria-live="polite" hidden></p>'
@@ -363,6 +412,38 @@ final class Ansicht {
         return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden' . self::hilfe('Nur nach Freigabe durch T2med. Ist der Aufruf aus der Akte älter als 4 Stunden, legt die Signatur das unterschriebene Dokument trotzdem ab: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient wird über seine T2med-ID gelesen; nur wenn das Geburtsdatum passt, entsteht ein neuer Kontext.') . '</h2><span class="tag ' . ($an ? 'ok">ein' : 'warn">aus') . '</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="ohne-akte">'
             . '<label class="check"><input type="checkbox" name="ohne_akte" value="1"' . ($an ? ' checked' : '') . '> Auch ohne gültigen Aufruf aus der Akte ablegen</label>'
+            . '<button type="submit" class="primary">Speichern</button></form></div></details>';
+    }
+
+    /**
+     * Drucken (ein Drucker-Knopf, gleich wie in der Kasse): Klick druckt das gewählte Dokument sofort zum Mitlesen; ohne Klick kommt das
+     * unterschriebene PDF danach von selbst, wenn „danach drucken“ an ist (Vorwahl in den Einstellungen). app.js bedient beides.
+     */
+    private static function druckWeg(bool $danach): string {
+        return '<div class="dw" role="group" aria-label="Drucken" data-dw>'
+            . '<button type="button" class="dw-p" data-dw-vor title="Dokument jetzt drucken (zum Mitlesen)" aria-label="Dokument jetzt drucken (zum Mitlesen)">' . self::sym('drucken') . '</button>'
+            . '<span class="dw-txt"><b data-dw-titel>Jetzt drucken</b><span data-dw-text></span></span>'
+            . '<button type="button" class="dw-x" data-dw-nach aria-pressed="' . ($danach ? 'true' : 'false') . '"></button>'
+            . '<input type="checkbox" name="druck_nachher" value="1" hidden' . ($danach ? ' checked' : '') . '></div>';
+    }
+
+    /** Drucker-Knopf an einem Vorgang: offen = Dokument zum Mitlesen, unterschrieben = PDF mit Unterschrift; schon gedruckt ⇒ app.js fragt nach. */
+    private static function druckKnopf(array $v, bool $pdf): string {
+        if (in_array($v['status'], ['abgebrochen'], true)) return '';
+        $zeit = (int)($v[$pdf ? 'gedruckt_nach' : 'gedruckt_vor'] ?? 0);
+        $bald = $pdf && $zeit === 0 && (int)($v['druck_nachher'] ?? 0) === 1;
+        $titel = $zeit > 0 ? 'Gedruckt um ' . date('H:i', $zeit) . ' – noch einmal drucken' : ($zeit < 0 ? 'Druck fehlgeschlagen – erneut drucken' : ($bald ? 'Wird gleich von selbst gedruckt' : ($pdf ? 'Unterschrieben drucken' : 'Zum Mitlesen drucken')));
+        $frage = $zeit > 0 ? 'Schon gedruckt um ' . date('H:i', $zeit) . ' Uhr. Noch einmal drucken?' : ($bald ? 'Wird gleich von selbst gedruckt. Trotzdem jetzt drucken?' : '');
+        return '<button type="button" class="ib' . ($zeit > 0 ? ' an' : ($zeit < 0 ? ' rot' : '')) . '" data-druck="' . (int)$v['id'] . '"' . ($frage !== '' ? ' data-druck-frage="' . sg_h($frage) . '"' : '')
+            . ' title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '">' . self::sym('drucken') . '</button> ';
+    }
+
+    private static function druckVorwahl(string $csrfFeld): string {
+        $an = Druck::vorwahl();
+        return '<details class="fold" id="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
+            . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Praxis → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
+            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
+            . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'
             . '<button type="submit" class="primary">Speichern</button></form></div></details>';
     }
 

@@ -169,9 +169,6 @@ button.ib.rot { color: #993d2b; }
 button.ib.rot:not(:disabled):hover { background: #fbeeea; border-color: #f3c9c3; }
 
 /* Kassenansicht Entwurf A (11.12.2026): Druck-Symbol an der Rechnung, grüne Fertig-Karte mit Liste, Weiter-Hinweis */
-.vorab-druck { display: inline-flex; align-items: center; gap: 8px; }
-.vorab-druck .tag.ok { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #e5f3ed; color: #16503f; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.vorab-druck .tag.ok svg { width: 13px; height: 13px; }
 button.ib.an { background: #e5f3ed; border-color: #12695d; color: #12695d; }
 button.ib[aria-busy="true"] { opacity: .6; }
 .payment-card.fertig { background: #f3faf7; border-color: #a3d0c2; }
@@ -186,3 +183,18 @@ button.ib[aria-busy="true"] { opacity: .6; }
 .fertig-liste .muted { line-height: 1.4; }
 .weiter-hinweis { text-align: center; margin: 8px 0 0; }
 .weiter-hinweis .text-button { min-height: 0; padding: 0 2px; font-size: 13px; }
+
+/* Drucken vor oder nach dem Vorgang (ein Drucker-Knopf; in Kasse und Signatur gleich – docs/MODUL-GESTALTUNG.md): Klick druckt sofort, sonst danach von selbst */
+.dw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 8px 0; padding: 8px 12px; border: 1px solid #cad8d2; border-radius: 12px; background: #ffffff; }
+.dw-p { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border-radius: 999px; border: 2px solid #12695d; background: #ffffff; color: #12695d; cursor: pointer; }
+.dw-p svg { width: 22px; height: 22px; }
+.dw-p:hover { background: #eef4f1; }
+.dw-p.fertig { border-color: #a3d0c2; background: #eef4f1; }
+.dw-p[aria-busy="true"] { opacity: .6; cursor: default; }
+.dw-txt { flex: 1; min-width: 130px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; font-weight: 400; color: #5c6e69; }
+.dw-txt b { font-size: 14px; font-weight: 600; color: #1d2b27; }
+.dw-x { flex: none; margin-left: auto; min-height: 0; font-weight: 400; padding: 4px 0; border: 0; background: none; color: #5c6e69; font-size: 13px; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.dw-x:hover { color: #12695d; }
+.invoice-line .dw { align-self: stretch; width: 100%; }
+.embed.rechnung .invoice-line .ks-frage strong { font-size: 16px; }
+.embed.rechnung .invoice-line .ks-frage { font-size: 14px; align-self: stretch; }

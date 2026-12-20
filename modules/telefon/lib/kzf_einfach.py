@@ -30,19 +30,19 @@ FUNKTIONEN = {'rezept': 'Rezept oder Überweisung', 'termin': 'Terminwunsch', 'p
 TASTEN = {'rezept': '1', 'termin': '2', 'praxis': '3', 'fach': '9'}
 # Name → (Titel im Modul, Vorgabetext). {taste} = Taste der Funktion.
 TEXTE = {
-    'rezept_menue': ('Menü: Rezept oder Überweisung', 'Für ein Rezept oder eine Überweisung drücken Sie die {taste}.'),
-    'termin_menue': ('Menü: Terminwunsch', 'Für einen Terminwunsch drücken Sie die {taste}.'),
-    'praxis_menue': ('Menü: Mit der Praxis sprechen', 'Um persönlich mit uns zu sprechen, drücken Sie die {taste}.'),
-    'fach_menue': ('Menü: Medizinisches Fachpersonal', 'Medizinisches Fachpersonal, Kliniken und Rettungsdienst drücken die {taste}.'),
+    'rezept_menue': ('Menü: Rezept oder Überweisung', 'Rezept oder Überweisung: die {taste}.'),
+    'termin_menue': ('Menü: Terminwunsch', 'Termin: die {taste}.'),
+    'praxis_menue': ('Menü: Mit der Praxis sprechen', 'Persönlich sprechen: die {taste}.'),
+    'fach_menue': ('Menü: Medizinisches Fachpersonal', 'Fachpersonal und Rettungsdienst: die {taste}.'),
     'hinweis': ('Hinweis auf die Aufnahme (vor den Fragen)',
-                'Ihre Angaben werden aufgezeichnet. Wenn Sie das nicht möchten, legen Sie bitte auf. Sprechen Sie bitte jeweils nach der Frage.'),
-    'name': ('Frage: Name', 'Bitte nennen Sie Ihren Vor- und Nachnamen.'),
-    'geburtsdatum': ('Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Bitte nennen Sie Ihr Geburtsdatum.'),
-    'rueckrufnummer': ('Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Ihre Rufnummer wurde nicht übertragen. Bitte nennen Sie eine Rückrufnummer.'),
-    'rezept_frage': ('Frage: Rezept oder Überweisung', 'Bitte sagen Sie uns, welches Rezept oder welche Überweisung Sie benötigen.'),
-    'termin_frage': ('Frage: Terminwunsch', 'Bitte schildern Sie Ihren Terminwunsch und wann es Ihnen passt.'),
+                'Ihre Angaben werden aufgezeichnet, sonst bitte auflegen. Sprechen Sie jeweils nach der Frage.'),
+    'name': ('Frage: Name', 'Ihr Vor- und Nachname?'),
+    'geburtsdatum': ('Frage: Geburtsdatum (nur bei unbekannter Nummer)', 'Ihr Geburtsdatum?'),
+    'rueckrufnummer': ('Frage: Rückrufnummer (nur ohne übertragene Nummer)', 'Bitte nennen Sie eine Rückrufnummer.'),
+    'rezept_frage': ('Frage: Rezept oder Überweisung', 'Welches Rezept oder welche Überweisung brauchen Sie?'),
+    'termin_frage': ('Frage: Terminwunsch', 'Worum geht es, und wann passt es Ihnen?'),
     'praxis_zu': ('Taste „Praxis“ außerhalb der Telefonzeit', 'Leider sind wir gerade telefonisch nicht erreichbar.'),
-    'danke': ('Abschluss', 'Vielen Dank. Ihr Anliegen ist bei uns angekommen. Auf Wiederhören.'),
+    'danke': ('Abschluss', 'Vielen Dank, auf Wiederhören.'),
     'ungueltig': ('Falsche Taste', 'Diese Taste ist nicht belegt.'),
     'zu_notruf': ('Geschlossen: Notfälle', 'In dringenden Fällen erreichen Sie den ärztlichen Bereitschaftsdienst unter 1 1 6, 1 1 7. Bei Lebensgefahr wählen Sie 1 1 2.'),
 }
@@ -224,10 +224,15 @@ def wann(tag: date, bezug: date) -> str:
     return s if (tag - bezug).days < 7 else f'{s}, den {tag.day}. {MONATE[tag.month - 1]},'
 
 
+def plz_sprechen(text: str) -> str:
+    """Postleitzahl Ziffer für Ziffer („8 3 4 1 1 Beispielstadt“), sonst liest die Sprachausgabe „dreiundachtzigtausend…“ (Meldung des Nutzers 16.12.2026)."""
+    return re.sub(r'(?<!\d)(\d{5})(?!\d)', lambda m: ' '.join(m.group(1)), text)
+
+
 def _praxis_text(x: dict, mit_ort: bool) -> str:
     teile = [str(x.get('name') or '').strip()]
     if mit_ort:
-        teile += [str(x.get(k) or '').strip() for k in ('strasse', 'ort')]
+        teile += [str(x.get('strasse') or '').strip(), plz_sprechen(str(x.get('ort') or '').strip())]
     s = ', '.join(t for t in teile if t)
     if str(x.get('telefon') or '').strip():
         s += f', Telefon {nummer_sprechen(x["telefon"])}'
@@ -352,6 +357,20 @@ def _ton(generator, satz: str, ziel: Path, name: str) -> None:
     os.replace(wav, ziel.with_suffix('.wav'))
 
 
+def stimme_kennung(config) -> str:
+    """Sprachausgabe samt Stimme und Tempo (Google: aus google-tts.conf; sonst die Stimme aus kienzlefon.toml). Ändert sie sich, werden alle
+    Ansagen neu erzeugt, auch die aus den Öffnungszeiten (Urlaub, Vertretung) – sonst sprächen sie mit der alten Stimme (Hinweis des Nutzers 19.12.2026)."""
+    engine = str(config.tts.engine)
+    teile = [engine, str(getattr(config.tts, 'voice', ''))]
+    if engine == 'google':
+        try:
+            text = Path(config.tts.google_config).read_text(encoding='utf-8')
+        except OSError:
+            text = ''
+        teile += re.findall(r'^(?:VOICE|RATE|LANG)=(.*)$', text, flags=re.M)
+    return '|'.join(teile)
+
+
 def _pruef(satz: str, engine: str) -> str:
     return hashlib.sha256(f'{engine}\n{satz}'.encode()).hexdigest()[:16]
 
@@ -370,11 +389,12 @@ def erzeugen(config, kzf_daten: Path, paket: dict | None, jetzt: datetime | None
         return 'einfacher Ablauf aus'
     from kienzlefon.prompts import PromptGenerator
     gen = PromptGenerator(config)
-    engine = str(config.tts.engine)
+    engine = stimme_kennung(config)
     ordner = kzf_daten / ORDNER
     ordner.mkdir(mode=0o750, exist_ok=True)
+    alle = os.environ.get('PRAXISHERZ_ALLE_NEU') == '1'   # „Alle neu erzeugen“: nichts wiederverwenden
     try:
-        stand = json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
+        stand = {} if alle else json.loads((ordner / 'stand.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         stand = {}
     neu = 0
@@ -397,7 +417,7 @@ def erzeugen(config, kzf_daten: Path, paket: dict | None, jetzt: datetime | None
             pw = _pruef(x['text'], engine)
             x['datei'] = pw
             dateien.add(pw)
-            if not (zu / f'{pw}.ulaw').is_file():
+            if alle or not (zu / f'{pw}.ulaw').is_file():
                 _ton(gen, x['text'], zu / pw, f'zu-{pw[:8]}')
         for f in zu.iterdir():
             if f.is_file() and f.name.split('.')[0] not in dateien and not f.name.startswith('.'):
@@ -429,23 +449,9 @@ def nummer_bekannt(daten: Path, nummer: str | None) -> bool:
     mod = importlib.util.module_from_spec(spec)
     loader.exec_module(mod)
     try:
-        einst = json.loads((daten / 't2med' / 'einstellungen.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        einst = {}
-    vw = str(einst.get('ortsvorwahl') or '')
-    k = mod.schluessel(nummer, vw if re.fullmatch(r'0[1-9][0-9]{1,5}', vw) else '')
-    db = daten / 't2med' / 'patienten.sqlite'
-    if k is None or not db.is_file():
+        return bool(mod.treffer(nummer, grenze=1, nur_patienten=True))
+    except sqlite3.Error:
         return False
-    con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=0.3)
-    try:
-        sql = 'SELECT 1 FROM patienten p JOIN telefone t ON t.rid = p.rid WHERE t.schluessel = ?'
-        try:
-            return con.execute(sql + " AND COALESCE(p.art, 'patient') = 'patient' LIMIT 1", (k,)).fetchone() is not None
-        except sqlite3.OperationalError:          # ältere Fassung ohne Spalte „art“
-            return con.execute(sql + ' LIMIT 1', (k,)).fetchone() is not None
-    finally:
-        con.close()
 
 
 # ---- Der Ablauf am Telefon -----------------------------------------------------------------------------------------------

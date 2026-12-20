@@ -4,7 +4,8 @@ declare(strict_types=1);
 // T2med ist nachgestellt. Nur erfundene Daten.
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Verzeichnis, Vorgaenge};
+require __DIR__ . '/zentral.php';
+use PraxisherzTelefon\{Akte, Anlage, Ansicht, Antworttexte, Sms, T2med, Vorgaenge};
 
 set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -34,6 +35,10 @@ check($fuer[3]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen 
 check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
 check(Antworttexte::einsetzen('{{anrede}}, x', ['typ' => 'termin', 'daten' => ['vorname' => 'unbekannt']], []) === 'Guten Tag, x', 'ohne Namen');
 check(Antworttexte::art('rueckruf_tel_grund') === 'rueckruf' && Antworttexte::art('ueb_req') === 'ueberweisung' && Antworttexte::art('mehrere_anliegen') === 'sonstiges', 'Arten');
+check(Antworttexte::art('email') === 'email' && isset(Antworttexte::ARTEN['email']), 'Art E-Mail');
+$nurMail = ['kuerzel' => 'TEL', 'texte' => [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S'], ['id' => 'b', 'titel' => 'Mail', 'art' => 'email', 'text' => 'M'], ['id' => 'c', 'titel' => 'Rezept', 'art' => 'rezept', 'text' => 'R']]];
+check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Mail', 'Sonst'], 'E-Mail-Anliegen: Texte für E-Mail zuerst, dann Sonstiges');
+check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Sonst'], 'Sonstiges: keine E-Mail-Texte');
 Antworttexte::speichern(['kuerzel' => 'WEB', 'id' => ['m0000001', 'm0000002', ''], 'titel' => ['Karte', 'Abholen', 'Überweisung da'], 'art' => ['rezept', 'rezept', 'ueberweisung'],
     'text' => ['{{anrede}}, E-Rezept ist auf der Karte.', 'weg', 'Ihre Überweisung zur {{fachrichtung}} liegt bereit.'], 'weg' => ['m0000002']]);
 $d = Antworttexte::laden();
@@ -158,15 +163,20 @@ check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(
 $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
-check(str_contains($html, 'In die Akte schreiben') && str_contains($html, 'passt') && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'SMS senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<details class="how tf-sms" open>'), 'SMS-Knöpfe (aufgeklappt bei Handynummer): ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">'), 'SMS-Karte mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && !str_contains($html, 'In die Akte schreiben'), 'ohne Aufruf: Anleitung');
+check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '1971-03-04'] + $p], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'Erika Musterfrau') && !str_contains($html, 'In die Akte schreiben'), 'anderer Patient: Warnung');
 // Ein Klick für Eintrag und Erledigt (Wunsch des Nutzers 11.12.2026): Vorschau „Erledigt von …“, Haken vorbelegt
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'ich_name' => 'Anna Muster', 'waehlen' => false, 'akte' => ['patient' => $p], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'In die Akte schreiben und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
+check(str_contains($html, 'In die Akte und erledigt') && str_contains($html, 'name="erledigt" value="1" checked') && str_contains($html, 'Erledigt von Anna Muster, '), 'Eintrag und Erledigt in einem');
+check(substr_count($html, 'name="akte" value="1" checked') === 1 && str_contains($html, 'tf-erledigt-akte') && str_contains($html, 'tf-haken-sym'), '„Erledigt“ schreibt auf Wunsch auch in die Akte, Haken mit Symbol');
+$html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p],
+    'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
+check(substr_count($html, 'name="akte" value="1" checked') === 2 && str_contains($html, 'Auch in die Akte (mit dem Text der SMS)'), 'SMS und Erledigt: je ein Haken „Auch in die Akte“');
 // ohne Aufruf aus der Akte: nur eindeutiger Treffer im Telefonbuch, der zum Anliegen passt
 $tb = ['nummer' => '04711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '1960-02-01', 'sicher' => true, 'gruende' => ['name' => true, 'geburt' => true]];
 check(Akte::ohneAkteTreffer($v, [$tb]) === $tb, 'eindeutiger Treffer');
@@ -176,8 +186,8 @@ check(Akte::ohneAkteTreffer($v, [['geburt' => '1960-02-02'] + $tb]) === null && 
 check(Akte::ohneAkteTreffer(['daten' => ['nachname' => 'Mustermann']] + $v, [$tb]) === null, 'Anliegen ohne Geburtsdatum und Treffer nicht über die Nummer: keiner');
 Ansicht::$csrf = 'tok';   // sonst öffnet die Karte keine Akte (setzt im Betrieb public/index.php)
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['ohne' => $tb], 'sms' => ['bereit' => false]], null, null);
-check(str_contains($html, 'aus dem Telefonbuch') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte schreiben und erledigt')
-    && str_contains($html, 'pk-marke pk-akte neutral buch') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen (Karte „Telefonbuch“, kein T2med-Herz)');
+check(str_contains($html, 'geht in die Akte von <strong>') && str_contains($html, 'name="ohne" value="04711"') && str_contains($html, 'In die Akte und erledigt')
+    && !str_contains($html, 'patient-karte') && !str_contains($html, 'pk-herz'), 'Eintrag ohne Aufruf am Anliegen: eine Zeile statt einer zweiten Patientenkarte, kein T2med-Herz');
 // Patient von Hand wählen (Regeln: docs/MODUL-GESTALTUNG.md „Patient wählen“): mehrere Treffer ⇒ „Diesen wählen“ und Suchfeld im Telefonbuch
 $tb2 = ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06', 'sicher' => false, 'gruende' => ['nummer' => true]];
 $c = ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false], 'verzeichnis' => true, 'darf_waehlen_patient' => true];
@@ -189,7 +199,7 @@ check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-ps
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
 check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>') && str_contains($html, 'pk-marke pk-akte neutral buch')
     && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Telefonbuch“, Suche zugeklappt');
-Verzeichnis::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient');
+zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient'));
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Telefonbuch');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
 $roh = (string)file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/$id.stand.json") ? "$dir/daten/kienzlefon/vorgaenge/$id.stand.json" : (glob("$dir/daten/kienzlefon/vorgaenge/*/$id.stand.json")[0] ?? ''));
@@ -299,4 +309,16 @@ $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
     'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
+// Ohne Whisper: Name aus dem zugeordneten Patienten statt „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
+$ohne = ['typ' => 'rezeptbestellung', 'daten' => ['vorname' => Vorgaenge::OHNE_TEXT, 'nachname' => Vorgaenge::OHNE_TEXT]];
+check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis']) === 'Guten Tag, Ihr Rezept liegt bereit.', 'ohne Name keine Platzhalter im Text');
+check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis'], null, ['vorname' => 'Max', 'nachname' => 'Mustermann']) === 'Guten Tag Max Mustermann, Ihr Rezept liegt bereit.', 'Name vom zugeordneten Patienten');
+// Erkannte Arten und Mischsymbol (Wunsch des Nutzers 19.12.2026)
+$basis = ['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']], 'kommentare' => []];
+check(Ansicht::erkannteArten($basis) === ['rezeptbestellung'], 'einfacher Ablauf ohne Weiteres: Rezept');
+$ki = static fn(string $t): array => ['kommentare' => [['art' => 'ki', 'text' => $t]]] + $basis;
+check(Ansicht::erkannteArten($ki('Überweisung zur Kardiologie. Nicht dringend.')) === ['ueb_req'], 'KI: Überweisung');
+check(Ansicht::erkannteArten($ki('**Rezept** für Ramipril und Überweisung zum Orthopäden.')) === ['rezeptbestellung', 'ueb_req'], 'KI: Rezept und Überweisung');
+check(Ansicht::erkannteArten(['typ' => 'termin', 'daten' => ['medikamente' => 'Ramipril 5 mg'], 'kommentare' => []]) === ['termin', 'rezeptbestellung'], 'Art und Feld');
+check(Ansicht::erkannteArten(['typ' => 'sonstiges', 'daten' => [], 'kommentare' => []]) === [], 'unbekannt');
 echo "antworten.php: alles in Ordnung\n";

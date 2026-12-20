@@ -29,4 +29,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/dokumente -/var/spool/praxisherz/ki/dokumente -/var/spool/praxisherz/austausch/dokumente_telefon
+ReadWritePaths=/var/lib/praxisherz/dokumente -/var/spool/praxisherz/ki/dokumente -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/patienten -/var/spool/praxisherz/ablage/dokumente

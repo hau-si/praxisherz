@@ -50,6 +50,10 @@ eigenen Lizenzen.
 Der Ordner modules/telefon/kienzlefon (Kienzlefon von Thomas Kienzle, Wartemusik von Johannes Plachetka) bleibt
 unter der MIT-Lizenz; maßgeblich sind die Dateien LICENSE und THIRD_PARTY_NOTICES.md in diesem Ordner.
 
+Der Praxisherz-Agent für macOS enthält die Bibliothek purego (The Ebitengine Authors, Ordner
+core/client/starter/vendor/github.com/ebitengine/purego). Sie steht unter der Apache-Lizenz 2.0; maßgeblich ist die
+Datei LICENSE in diesem Ordner. Der Hinweis dazu steht im Anhang.
+
 Teile der Module Fax und Telefon wurden aus Kienzlefax von Dr. Thomas Kienzle übernommen, das unter der MIT-Lizenz
 veröffentlicht wurde. Für diese übernommenen Teile bleibt der Hinweis im Anhang erhalten.
 
@@ -80,3 +84,20 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Anhang: Hinweis zur Bibliothek purego (Praxisherz-Agent für macOS)
+
+Copyright 2022 The Ebitengine Authors
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance
+with the License. You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on
+an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the
+specific language governing permissions and limitations under the License.
+
+Der vollständige Lizenztext liegt unverändert bei: core/client/starter/vendor/github.com/ebitengine/purego/LICENSE.
+Die Bibliothek ist unverändert übernommen (Fassung 0.10.2).

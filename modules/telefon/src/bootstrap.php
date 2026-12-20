@@ -19,6 +19,12 @@ spl_autoload_register(static function (string $class): void {
 
 $daten = (string)getenv('PRAXISHERZ_DATEN');
 if (preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $daten) && !str_contains($daten, '..')) PraxisherzTelefon\Anlage::$data = $daten;
+// Nur für Tests und die Vorschau: Austauschordner mit dem Modul Aufgaben an anderer Stelle.
+// Nur für Tests und die Vorschau: Austauschordner mit dem Modul Dokumente an anderer Stelle (wie tf_fax_bereit).
+$dok = (string)getenv('PRAXISHERZ_AUSTAUSCH');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $dok) && !str_contains($dok, '..')) PraxisherzTelefon\Vorgaenge::$austauschDokumente = $dok;
+$tasks = (string)getenv('PRAXISHERZ_TELEFON_TASKS');
+if (PHP_SAPI !== 'fpm-fcgi' && preg_match('#^/[A-Za-z0-9/_.-]{1,200}$#D', $tasks) && !str_contains($tasks, '..')) PraxisherzTelefon\Wiedervorlage::$austausch = $tasks;
 
 /** Webpfad des Moduls (von der Basis in PRAXISHERZ_PFAD übergeben). */
 function tf_basis(): string {

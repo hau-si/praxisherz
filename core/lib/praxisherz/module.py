@@ -29,12 +29,13 @@ import os
 import pwd
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import time
 from pathlib import Path
 
-from . import manifest, release, update
+from . import manifest, patienten, release, update
 
 E = os.environ.get
 STATE = Path(E('PRAXISHERZ_MODULE_STATE', '/var/lib/praxisherz/module'))
@@ -343,6 +344,24 @@ def account(mid: str) -> None:
         shutil.chown(run, user, web_group)
 
 
+def braucht_patienten(m: dict) -> bool:
+    return any(c.get('id') == 'patienten' for c in m.get('connections', []))
+
+
+def patienten_zugang(m: dict) -> None:
+    """Patientenverzeichnis der Basis: Modul mit der Verbindung „patienten“ in die Gruppe ph-patienten (lesen, Meldungen ablegen), sonst
+    heraus; das frühere Telefonbuch des Moduls Telefon einmal übernehmen (vor dessen Haken, der die alte Datei danach löscht)."""
+    if OWNER or DATA != Path('/var/lib/praxisherz'):
+        return                                          # Tests ohne root: nichts am System ändern
+    try:
+        patienten.mitglied(owner(m['module']['id']), braucht_patienten(m))
+        hinweis = patienten.einrichten()
+        if hinweis:
+            log(hinweis)
+    except (OSError, RuntimeError, subprocess.SubprocessError, sqlite3.Error) as e:
+        log(f'Patientenverzeichnis: {type(e).__name__}')
+
+
 def _write(path: Path, text: str, mode: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name('.' + path.name + '.neu')
@@ -416,7 +435,8 @@ def fpm_conf(m: dict) -> str:
                 f'/etc/praxisherz/schluessel/{mid}.key', '/var/lib/praxisherz/drucker/status.json', f'/var/spool/praxisherz/ablage/{mid}/',
                 f'/var/spool/praxisherz/nachrichten/{mid}/', f'/var/spool/praxisherz/ki/{mid}/',
                 f'/var/spool/praxisherz/google/{mid}/', f'/etc/praxisherz/verbindungen/google/{mid}.json', f'/var/spool/praxisherz/arbeitsplatz/{mid}/',
-                '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/']
+                '/etc/praxisherz/ca/ca.crt', '/etc/praxisherz/ca/server.crt', '/tmp/', '/usr/bin/', '/usr/share/fonts/', '/usr/share/fonts-dejavu-core/',
+                *(['/var/lib/praxisherz/patienten/', '/var/spool/praxisherz/patienten/'] if braucht_patienten(m) else [])]
     return '\n'.join([
         f'; Praxisherz, Modul {mid}: eigene php-fpm-Instanz als ph-{mid}. Von der Modulverwaltung geschrieben; Änderungen gehen verloren.',
         '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = notice', 'daemonize = no', '',
@@ -450,6 +470,7 @@ def fpm_unit(m: dict, binary: str) -> str:
         f'ReadWritePaths=/var/lib/praxisherz/{mid} /run/praxisherz/{mid} -/var/spool/praxisherz/ablage/{mid}'
         f' -/var/spool/praxisherz/nachrichten/{mid} -/var/spool/praxisherz/ki/{mid}'
         f' -/var/spool/praxisherz/google/{mid} -/var/spool/praxisherz/arbeitsplatz/{mid}'
+        + (' -/var/spool/praxisherz/patienten' if braucht_patienten(m) else '')
         + ''.join(f' -{x["path"]}' for x in m.get('exchange', [])),
         '', '[Install]', 'WantedBy=multi-user.target', ''])
 
@@ -782,6 +803,7 @@ def install(mid: str, version: str | None = None) -> str:
     packages(m)
     disable_package_services(m)
     account(mid)
+    patienten_zugang(m)
     angehalten = False
     try:
         snap = snapshot(mid, current) if have else None

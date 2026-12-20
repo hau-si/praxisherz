@@ -13,11 +13,11 @@ mkdir($dir, 0700);
 Speicher::$data = $dir;
 register_shutdown_function(function () use ($dir) { Speicher::zuruecksetzen(); foreach (array_merge(glob("$dir/unterschriften/*") ?: [], glob("$dir/*") ?: []) as $f) @unlink($f); @rmdir("$dir/unterschriften"); @rmdir($dir); });
 
-// Erster Start: vier Mustervorlagen (drei für Patienten, eine für Team und Praktikum), Schemaversion gesetzt
+// Erster Start: fünf Mustervorlagen (vier für Patienten – darunter „Versand und Einwilligung“ mit Bausteinen –, eine für Team und Praktikum), Schemaversion gesetzt
 $vl = Seite::vorlagen();
-check(count($vl) === 4 && count(array_unique(array_column($vl, 'art'))) === 4, 'vier Mustervorlagen erwartet');
+check(count($vl) === 5 && count(array_unique(array_column($vl, 'art'))) === 4 && in_array('Versand und Einwilligung (Muster)', array_column($vl, 'titel'), true), 'fünf Mustervorlagen erwartet');
 check((int)Speicher::pdo()->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION, 'Schemaversion');
-check(count(Seite::vorlagen()) === 4, 'Muster dürfen nicht doppelt angelegt werden');
+check(count(Seite::vorlagen()) === 5, 'Muster dürfen nicht doppelt angelegt werden');
 check(Seite::ueberblick()[2]['state'] === 'open', 'Überblick: Mustertexte offen');
 
 // Platzhalter
@@ -324,6 +324,14 @@ check((function () use ($cu, $fhir, $jetztU) { try { Start::ausUebergabe('kasse'
 $cw = Start::uebergeben('fragebogen', 'kontext-9', $jetztU);
 $dw = \PraxisherzUebergabe::lesen('signatur', 'fragebogen', $cw, $jetztU);
 check($dw['kontext'] === 'kontext-9' && $dw['token'] === 'tok-9' && $dw['bis'] === $jetztU + 600, 'Weitergabe an den Fragebogen mit demselben Zugang');
+// Patient aus GDT (Basis beta.360): kommt ohne Zugang; mit Weg FHIR lehnt die Signatur deutlich ab (hier ist sie auf FHIR eingestellt)
+mkdir("$uw/verb", 0700); mkdir("$uw/sono_daten", 0700); mkdir("$uw/signatur_sono", 0770);
+file_put_contents("$uw/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false]]));
+$gdtAuftrag = implode('', array_map(fn($z) => sprintf('%03d', strlen($z[1]) + 9) . $z[0] . $z[1] . "\r\n", [['8000', '6302'], ['9206', '2'], ['3000', '4711'], ['3101', 'Mustermann'], ['3102', 'Max'], ['3103', '01041970']]));
+$gs = \PraxisherzGdt::anlegen(new PraxisherzModul('sono', [], "$uw/verb"), "$uw/sono_daten", ['gdt' => base64_encode($gdtAuftrag)], $jetztU);
+$cg = \PraxisherzUebergabe::schreiben('sono', 'signatur', $gs['kontext'], '', 0, '', $jetztU, "$uw/sono_daten");
+check((function () use ($cg, $fhir, $jetztU) { try { Start::ausUebergabe('sono', $cg, $fhir, 'praxisherz.example.org', $jetztU); return false; } catch (\InvalidArgumentException $e) { return str_contains($e->getMessage(), 'FHIR'); } })(),
+    'Patient aus GDT: Signatur mit Weg FHIR meldet es deutlich');
 check((function () use ($jetztU) { try { Start::uebergeben('fragebogen', 'unbekannt', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'ohne T2med-Zugang keine Weitergabe');
 $a = Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
 check(Start::einloesen($mm[1], 2100) === ['patient' => 'Max Mustermann', 'geburtsdatum' => '1980-04-12', 'kontext' => 'kontext-1', 'telefon' => '0711 1234', 'email' => 'max@example.invalid', 'adresse' => 'Hauptstr. 1, 70173 Stuttgart', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geschlecht' => 'male', 'patient_id' => 'p1', 'nummer' => '4711'], 'Code einlösen (Patientennummer ohne führende Nullen)');
@@ -449,8 +457,67 @@ check(Seite::vorlage($vid)['gruppen'] === 'Administratives, Hautarzt' && (int)Se
 Seite::favorit($vid, true);
 check(Seite::zuletzt()[0] === (int)$vg['vorlage_id'] || Seite::zuletzt() !== [], 'zuletzt gewählte Vorlagen');
 $st = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
-check(str_contains($st, 'id="dok-suche"') && str_contains($st, 'data-filter="g:hautarzt"') && str_contains($st, 'data-favorit="' . $vid . '" aria-pressed="true"') && str_contains($st, 'class="us-chips us-zuletzt"')
-    && strpos($st, 'data-favorit="' . $vid . '"') < strpos($st, 'data-favorit="', strpos($st, 'data-favorit="' . $vid . '"') + 5), 'Startseite: Suche, Gruppen, Favorit oben, Zuletzt');
+check(str_contains($st, 'id="dok-suche"') && str_contains($st, 'data-us-abschnitt="fav" open') && str_contains($st, 'data-heim="g:Administratives"') && str_contains($st, 'class="us-korb"') && str_contains($st, 'class="us-sym"') && !str_contains($st, 'data-filter=') && str_contains($st, 'data-favorit="' . $vid . '" aria-pressed="true"') && str_contains($st, 'class="us-chips us-zuletzt"')
+    && strpos($st, 'data-favorit="' . $vid . '"') < strpos($st, 'data-favorit="', strpos($st, 'data-favorit="' . $vid . '"') + 5), 'Startseite: Suche, Abschnitte, Favorit oben, Zuletzt, rechte Spalte');
+// Symbol und Farbe je Vorlage: ohne Wahl das Symbol der Dokumentart, gewählt gilt die Wahl; Unbekanntes wird abgelehnt
+check(Seite::aussehen(Seite::vorlage($vid)) === ['symbol' => 'schutz', 'farbe' => 0], 'Symbol nach Dokumentart');
+Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'symbol' => 'spritze', 'farbe' => 7, 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]);
+check(Seite::aussehen(Seite::vorlage($vid)) === ['symbol' => 'spritze', 'farbe' => 7] && (int)Seite::vorlage($vid)['version'] === 2, 'Symbol und Farbe gespeichert, Fassung bleibt');
+check(str_contains(Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'class="us-sym pf-7"'), 'Symbol in der Farbe auf der Startseite');
+wirft(fn() => Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'symbol' => 'gibt-es-nicht', 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]), 'unbekanntes Symbol');
+wirft(fn() => Seite::vorlageSpeichern(['id' => $vid, 'art' => 'datenschutz', 'titel' => 'Bausteine', 'aktiv' => 1, 'farbe' => 21, 'bloecke' => json_encode(Seite::bloeckeVon(Seite::vorlage($vid)))]), 'unbekannte Farbe');
+check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null), 'id="ed-symwahl"'), 'Editor: Symbolwahl');
+// Am Pad blättern vom PC aus: nur für Vorgänge am Pad, nur Weiter/Zurück
+wirft(fn() => Seite::padTaste((int)$vg['id'], 'ok'), 'OK vom PC aus gibt es nicht');
+$pdoT = \PraxisherzSignatur\Speicher::pdo();
+$amPad = (int)$pdoT->query("SELECT id FROM vorgaenge ORDER BY id DESC LIMIT 1")->fetchColumn();
+$altStatus = (string)$pdoT->query("SELECT status FROM vorgaenge WHERE id=$amPad")->fetchColumn();
+$pdoT->exec("UPDATE vorgaenge SET status='wartet' WHERE id=$amPad");
+wirft(fn() => Seite::padTaste($amPad, 'weiter'), 'nicht am Pad');
+$pdoT->exec("UPDATE vorgaenge SET status='am_pad' WHERE id=$amPad");
+Seite::padTaste($amPad, 'weiter');
+check($pdoT->query("SELECT fern FROM vorgaenge WHERE id=$amPad")->fetchColumn() === 'Weiter', 'Weiter für den Pad-Dienst vorgemerkt');
+check(str_contains(Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'data-pad-taste="weiter"'), 'Knöpfe unter der Vorschau');
+$pdoT->prepare("UPDATE vorgaenge SET status=?, fern='' WHERE id=$amPad")->execute([$altStatus]);
+// Drucken vor und nach der Unterschrift: vorher sofort (ohne Vorgang), danach einmal von selbst, zweiter Druck nur auf Wunsch
+$auftraege = [];
+file_put_contents("$dir/drucker.json", json_encode(['warteschlangen' => [['name' => 'Praxisdrucker', 'description' => 'Test', 'state' => 'idle']]]));
+$lp = function (array $args, string $daten) use (&$auftraege) { $auftraege[] = ['args' => $args, 'daten' => $daten]; return ['code' => 0, 'output' => 'request id is Praxisdrucker-' . count($auftraege) . ' (1 file(s))', 'stderr' => '']; };
+$kd = new PraxisherzModul('signatur', ['PRAXISHERZ_DRUCKER' => rawurlencode(json_encode(['buero' => 'Praxisdrucker']))], "$dir/verb", "$dir/schl", "$dir/drucker.json", $lp);
+$ohne = new PraxisherzModul('signatur', ['X' => '1'], "$dir/verb", "$dir/schl", "$dir/drucker.json", $lp);
+$dvid = (int)$pdoT->query("SELECT id FROM vorlagen WHERE aktiv=1 ORDER BY id LIMIT 1")->fetchColumn();
+$vorZahl = (int)$pdoT->query('SELECT COUNT(*) FROM vorgaenge')->fetchColumn();
+\PraxisherzSignatur\Druck::vorher($kd, ['vorlage_id' => (string)$dvid, 'patient' => 'Max Mustermann', 'geburtsdatum' => '01.02.1970']);
+check(count($auftraege) === 1 && str_starts_with($auftraege[0]['daten'], '%PDF-') && in_array('Praxisdrucker', $auftraege[0]['args'], true), 'Vorher: Dokument sofort am Praxisdrucker');
+check(!str_contains(implode(' ', $auftraege[0]['args']), 'Mustermann'), 'Druckauftrag ohne Patientennamen im Titel');
+check((int)$pdoT->query('SELECT COUNT(*) FROM vorgaenge')->fetchColumn() === $vorZahl, 'Vorher drucken legt keinen Vorgang an');
+try { \PraxisherzSignatur\Druck::vorher($ohne, ['vorlage_id' => (string)$dvid, 'patient' => 'Max Mustermann']); check(false, 'ohne Praxisdrucker'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'kein Praxisdrucker'), 'Meldung ohne Praxisdrucker'); }
+\PraxisherzSignatur\Druck::$pdfNachbau = fn(array $d): string => "%PDF-1.4 Entwurf " . $d['titel'];
+$dv = Seite::vorgangAnlegen(['vorlage_id' => (string)$dvid, 'patient' => 'Max Mustermann', 'druck_vorher' => '1', 'druck_nachher' => '1', 'pad_id' => (string)($pdoT->query('SELECT id FROM pads WHERE aktiv=1 LIMIT 1')->fetchColumn() ?: 0)], 'test');
+$zv = Seite::vorgang($dv);
+check((int)$zv['druck_nachher'] === 1 && (int)$zv['druck_vorher'] === 0, 'Danach als Haken am Vorgang, Vorher ist kein Haken mehr');
+check(\PraxisherzSignatur\Druck::vorgang($kd, $dv) === 'vor' && count($auftraege) === 2, 'Offener Vorgang: Dokument zum Mitlesen');
+wirft(fn() => \PraxisherzSignatur\Druck::vorgang($kd, $dv), 'zweiter Druck ohne Bestätigung');
+\PraxisherzSignatur\Druck::vorgang($kd, $dv, true);
+check(count($auftraege) === 3, 'zweiter Druck mit Bestätigung');
+check((int)Seite::vorgang($dv)['druck_nachher'] === 0, 'Vorher gedruckt: danach nicht von selbst noch einmal');
+\PraxisherzSignatur\Druck::danachSetzen($dv, true);
+check(\PraxisherzSignatur\Druck::lauf($kd) === [] && \PraxisherzSignatur\Druck::offen() === 0, 'vor der Unterschrift druckt der Lauf nichts');
+$pdoT->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=? WHERE id=?")->execute([time(), $dv]);
+check(\PraxisherzSignatur\Druck::lauf($kd) === [] && count($auftraege) === 3, 'ohne PDF wartet der Lauf');
+@mkdir("$dir/unterschriften", 0700);
+file_put_contents("$dir/unterschriften/$dv.pdf", '%PDF-1.4 unterschrieben');
+\PraxisherzSignatur\Druck::merken($kd);
+check(count(\PraxisherzSignatur\Druck::lauf($ohne)) === 1 && count($auftraege) === 4 && $auftraege[3]['daten'] === '%PDF-1.4 unterschrieben', 'Danach: unterschriebenes PDF von selbst, im Hintergrund mit gemerktem Drucker');
+check(\PraxisherzSignatur\Druck::lauf($kd) === [] && count($auftraege) === 4, 'Danach nur einmal');
+$seiteD = Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null);
+check(str_contains($seiteD, 'data-dw-vor') && str_contains($seiteD, 'data-dw-nach') && !str_contains($seiteD, 'name="druck_vorher"'), 'Drucker-Knopf in der rechten Spalte');
+check(str_contains($seiteD, 'data-druck="' . $dv . '"') && str_contains($seiteD, 'Noch einmal drucken?'), 'Drucker am Vorgang fragt vor dem zweiten Druck');
+Seite::einstellungSetzen('druck_nachher', '1');
+check(str_contains(Ansicht::seite('/', 'tok', Seite::vorgaenge(), Seite::vorlagen(), true, true, null, null), 'data-dw-nach aria-pressed="true"'), 'Vorwahl Danach aus den Einstellungen');
+Seite::einstellungSetzen('druck_nachher', '');
+\PraxisherzSignatur\Druck::$pdfNachbau = null;
+@unlink("$dir/unterschriften/$dv.pdf"); @unlink("$dir/drucker.json"); @rmdir("$dir/druck");
 Ansicht::$editorVorlage = (string)$vid;
 $ed2 = Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null);
 check(str_contains($ed2, 'id="ed-vsuche"') && str_contains($ed2, 'class="ed-vgkopf">Administratives') && str_contains($ed2, 'id="ed-gruppen"') && str_contains($ed2, '<option value="Hautarzt">'), 'Editor: Suche, Gruppen');
@@ -674,6 +741,24 @@ Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsda
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $rvD = glob("$dir/austausch/versand/*.json") ?: [];
 check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
+// Patientenverzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
+$ewB = Bausteine::pruefen(\PraxisherzSignatur\Zentral::musterBloecke());
+$ewIds = array_column($ewB, 'id');
+check(in_array('einw', $ewIds, true) && $ewB[array_search('einw', $ewIds, true)]['einwilligung'] === ['ja', 'nein'] && $ewB[array_search('dokversand', $ewIds, true)]['dokversand'] === ['mail', 'nein'], 'Muster: Bedeutungen bleiben beim Prüfen');
+$ewV = ['id' => 77, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'email' => '', 'telefon' => '', 'bloecke' => json_encode($ewB),
+    'antworten' => json_encode(['kontakt' => ['email' => 'max@example.org', 'telefon' => '0170 1234567'], 'rgversand' => 1, 'dokversand' => 0, 'einw' => 0])];
+check(\PraxisherzSignatur\Zentral::wahl($ewV) === ['rechnung' => 'mail', 'passwort' => 'geb', 'dokumente' => 'mail', 'einwilligung' => 'ja', 'email' => 'max@example.org', 'handy' => '0170 1234567'],
+    'Wahl am Pad: ' . json_encode(\PraxisherzSignatur\Zentral::wahl($ewV)));
+$ewSpool = "$dir/patienten-spool"; mkdir($ewSpool, 0770);
+\PraxisherzPatienten::$meldungen = "$dir/nicht-da";
+check(!\PraxisherzSignatur\Zentral::melden($ewV), 'ohne Verbindung nichts gemeldet');
+\PraxisherzPatienten::$meldungen = $ewSpool;
+check(\PraxisherzSignatur\Zentral::melden($ewV) && !\PraxisherzSignatur\Zentral::melden(['geburtsdatum' => ''] + $ewV), 'gemeldet, ohne Geburtsdatum nicht');
+$ewM = json_decode((string)file_get_contents((glob("$ewSpool/*.json") ?: [''])[0]), true);
+check(($ewM['patient'] ?? null) === ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'] && $ewM['einwilligung'] === 'ja' && $ewM['anlegen'] === true, 'Meldung an die Basis: ' . json_encode($ewM));
+array_map('unlink', glob("$ewSpool/*.json") ?: []);
+\PraxisherzPatienten::$meldungen = null;
+
 // Akteneintrag: direkt nach dem PDF als Freitext mit Kürzel; über die Kasse im Auftrag
 $mitAkte = $neuerSignierter('kontext-1');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET akte='Einwilligung: ja', kuerzel='EINW' WHERE id=?")->execute([$mitAkte]);
@@ -827,4 +912,20 @@ foreach (array_merge(glob("$dir/austausch/*/*") ?: [], glob("$dir/austausch/*/.*
 foreach (glob("$dir/austausch/*") ?: [] as $d) rmdir($d);
 rmdir("$dir/austausch");
 
+// KI-Entwurf einer Vorlage: geprüft, ausgeschaltet gespeichert, nur erlaubte Bausteine
+$kiJ = ['titel' => 'Reiseimpfberatung', 'art' => 'igel', 'bloecke' => [['typ' => 'text', 'text' => "# Reiseimpfberatung\n\nPatient: {{patient}}, Kosten: {{betrag}} €"],
+    ['typ' => 'ankreuz', 'text' => 'Ich wurde über die Kosten informiert.', 'pflicht' => true], ['typ' => 'bild', 'datei' => 'x'], ['typ' => 'patientendaten', 'felder' => ['email']],
+    ['typ' => 'einzel', 'frage' => 'Einverstanden?', 'optionen' => ['Ja', 'Nein'], 'einwilligung' => ['ja', 'nein']]]];
+$kiP = \PraxisherzSignatur\KiEntwurf::pruefen($kiJ);
+check(count($kiP['entwurf']['bloecke']) === 3 && !isset($kiP['entwurf']['bloecke'][2]['einwilligung']) && $kiP['vorschau'][1][1] === 'Ankreuzfeld · Pflicht', 'KI-Entwurf: nur erlaubte Bausteine, ohne Einwilligungs-Bedeutung');
+$kiId = \PraxisherzSignatur\KiEntwurf::speichern($kiP['entwurf']);
+$kiV = Seite::vorlage($kiId);
+check($kiV && !(int)$kiV['aktiv'] && $kiV['art'] === 'igel' && $kiV['titel'] === 'Reiseimpfberatung', 'KI-Entwurf als ausgeschaltete Vorlage');
+wirft(fn() => \PraxisherzSignatur\KiEntwurf::pruefen(['titel' => 'X', 'bloecke' => [['typ' => 'text', 'text' => 'Hallo {{geheim}}']]]), 'KI-Entwurf mit unbekanntem Platzhalter');
+wirft(fn() => \PraxisherzSignatur\KiEntwurf::pruefen(['titel' => '', 'bloecke' => [['typ' => 'text', 'text' => 'Hallo']]]), 'KI-Entwurf ohne Titel');
+check(mb_strlen(\PraxisherzSignatur\KiEntwurf::ANWEISUNG) < 8000, 'Anweisung passt in einen Auftrag');
+Ansicht::$editorVorlage = 'neu';
+check(str_contains(Ansicht::seite('/editor', 'tok', [], Seite::vorlagen(), true, true, null, null), 'data-ki-entwurf="'), 'Editor: Knopf „Mit KI erstellen“');
+Ansicht::$editorVorlage = '';
+Seite::vorlageLoeschen($kiId);
 echo "Signatur-Tests grün.\n";

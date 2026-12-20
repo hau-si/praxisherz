@@ -9,6 +9,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-anfrage](../../docs/screenshots/telefon-anfrage.png)
 
+![telefon-email](../../docs/screenshots/telefon-email.png)
+
 ![telefon-statistik](../../docs/screenshots/telefon-statistik.png)
 
 ![telefon-anlage](../../docs/screenshots/telefon-anlage.png)
@@ -23,8 +25,6 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ![telefon-tasten](../../docs/screenshots/telefon-tasten.png)
 
-![telefon-telefonbuch](../../docs/screenshots/telefon-telefonbuch.png)
-
 ## Was es kann
 
 - **Anlage:** Leitungen der Anbieter, Telefone der Praxis (automatische Einrichtung für Snom-Telefone über die MAC-Adresse), Warteschlange, Rufgruppen,
@@ -34,9 +34,14 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Snom-Telefone:** Tasten für alle oder je Telefon (Lampe einer Nebenstelle, Kurzwahl, Warteschlange an/ab, Bitte nicht stören, Rufumleitung,
   Heranholen, Parkplätze), Firmware je Modell
   zentral bereitstellen. Warteschlange an/ab geht auch im Browser: Schalter auf der Startseite für das Telefon des Arbeitsplatzes (nimmt es auch neu in die Warteschlange auf).
-- **Telefonbuch:** feste Nummern (Apotheken, Labor, Pflegedienste …) mit Gruppen, dazu die Patienten. Die Patienten kommen mit Patientennummer, Namen, Geburtsdatum, Telefonnummern und E-Mail-Adresse aus einer CSV-Liste der Patientensuche von T2med
-  (Telefonbuch → Liste aus T2med einlesen; Datei auswählen oder auf die Fläche ziehen, auch sehr lange Listen mit 80 000 Patienten, mit Fortschrittsbalken): erst Vorschau, dann einlesen; bei eigenen Änderungen wählen Sie für alle „übernehmen“, „verwerfen“ oder „zusammenführen“.
-  Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche; gespeichert werden nur Name, Geburtsdatum, Patientennummer und Telefonnummern.
+- **E-Mails von Patienten als Anliegen:** Ruft das Modul Dokumente ein E-Mail-Postfach mit dem Haken „als Anliegen“ ab, stehen die Nachrichten hier bei den
+  Anliegen (Blasen „Anrufe“, „E-Mails“, „Online-Anfragen“ blenden je Herkunft ein und aus). Verdächtiges liegt im Reiter „Spam“. Der Patient wird über die
+  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Einstellungen → Antworttexte – von der Adresse, an die
+  geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
+  einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten.
+- **Telefonbuch:** steht in der Basis unter **Praxis → Patienten** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
+  Patientensuche von T2med, Ortsvorwahl). Das Telefon liest es: Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche oben; klingelt das
+  Telefon am Arbeitsplatz, bietet der PC die Akte an.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Einfacher Ablauf (Vorgabe):** 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis), 3 = Praxis (Warteschlange, nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. Steht die Nummer im Telefonbuch, fragt das Telefon nur den Namen, sonst Name und Geburtsdatum; danach das Anliegen als Aufnahme. Ist die Praxis zu, sagt es Vertretung bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten an und wann die Praxis wieder öffnet. Tasten und Texte im Sprachablauf grafisch einstellbar; umschaltbar auf das ausführliche Menü.
 - **Google-Stimme:** Unter Einstellungen → Sprachmenü und Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
@@ -51,6 +56,9 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
+- **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne
+  Sprechzeiten werden übersprungen); über den Pfeil Tag, Ziel (alle, Arbeitsplatz aus Aufgaben, Person) und Notiz. Bis dahin Reiter „Später“; im Modul
+  Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Reiter „Rücksprache“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
@@ -90,9 +98,24 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **per Klick wählen und zurückrufen (eigenes Telefon klingelt zuerst)** (`waehlen`)
 - **Telefone in den Rufgruppen Normal und ROT an- und abmelden** (`rufgruppen`)
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
-- **Patienten im T2med-Telefonverzeichnis suchen und Akte in T2med öffnen** (`patienten`; auch die Patientenwahl der anderen Module fragt damit das Telefonbuch ab)
-- **Telefonbuch bearbeiten und Liste aus T2med einlesen** (`telefonbuch`)
+- **Patienten im Telefonbuch suchen und Akte in T2med öffnen** (`patienten`)
+
+Das Telefonbuch selbst (Patienten, feste Nummern, Liste aus T2med einlesen, Ortsvorwahl) steht seit 0.1.0-beta.128 zentral unter **Praxis → Patienten** (Recht der Basis „Patienten“); das Telefon liest es nur.
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
+
+## Telefonnummer am PC anklicken
+
+Mit dem Praxisherz-Agent nimmt der PC Telefon-Links (`tel:`) an, zum Beispiel „Anrufen“ in T2med: Das Telefon, das dem PC zugeordnet
+ist (Anrufe → „Telefon am Arbeitsplatz“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
+Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
+(Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone → Gerät ab.
+
+**Am Windows-PC ohne Link wählen:** Rechtsklick auf das Herz-Symbol neben der Uhr zeigt die Nummer aus der Zwischenablage und die
+Favoriten (Einstellungen → Wählen am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und
+Strg + Alt + W drücken. Ein eigener Eintrag im Rechtsklick-Menü anderer Programme ist unter Windows nicht möglich.
+
+**Antwort per E-Mail kam nicht an:** Kommt eine Antwort auf ein E-Mail-Anliegen als unzustellbar zurück, steht das rot am Anliegen und
+als Hinweis; ein erledigtes Anliegen liegt dann wieder unter „Neu“. Antworten erscheinen beim Patienten im selben Gesprächsverlauf.
 
 ## Hot Desking
 

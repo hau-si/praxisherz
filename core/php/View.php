@@ -11,12 +11,20 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Patienten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
             'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
         ],
+    ];
+
+    /** Suchziele des Patientenverzeichnisses (für Admins in SUCHE_BASIS, sonst mit dem Recht „patienten“). */
+    public const SUCHE_PATIENTEN = [
+        ['Patienten', '/verwaltung/patienten', 'Praxis', 'telefonbuch patientenverzeichnis adressbuch kontakte handy e-mail versand einwilligung'],
+        ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Patienten', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
+        ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Patienten', 'csv import telefonbuch t2med patientensuche'],
+        ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen', 'Praxis → Patienten', 'vorwahl anruferkennung telefonbuch'],
     ];
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
@@ -26,7 +34,12 @@ final class View {
         ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Öffnungszeiten', 'urlaub schließung fortbildung liste'],
         ['Regelmäßige Zeiten', '/verwaltung/zeiten?ansicht=woche', 'Öffnungszeiten', 'sprechzeiten telefonzeiten wochentage'],
         ['Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'Öffnungszeiten', 'feiertag bundesland brückentag'],
-        ['Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'Öffnungszeiten', 'vertretung urlaub'],
+        ['Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'Öffnungszeiten', 'vertretung urlaub hzv fax e-mail'],
+        ['Vertretung anfragen', '/verwaltung/zeiten?ansicht=vertretung', 'Öffnungszeiten', 'vertretungsanfrage urlaub vertreten anfrage fax bogen'],
+        ['Praxiskalender (Jahresplaner)', '/verwaltung/zeiten', 'Öffnungszeiten', 'kalender praxiskalender jahr vertreten vertretung jahresplaner nächste schließungen wie werden wir vertreten'],
+        ['Wir vertreten eine andere Praxis (eintragen)', '/verwaltung/zeiten?wir=1', 'Öffnungszeiten', 'vertreten vertretung andere praxis kollegen urlaub eintragen'],
+        ['Praxiskalender: Monat (wer fehlt wann)', '/verwaltung/zeiten?zeit=monat', 'Öffnungszeiten', 'monat monatsansicht zeitstrahl team urlaub wer fehlt lehrpraxis abwesend übersicht'],
+        ['Praxiskalender: Woche (Sprechzeiten)', '/verwaltung/zeiten?zeit=woche', 'Öffnungszeiten', 'woche wochenansicht wochenraster sprechzeiten uhrzeit zeitraster termine'],
         ['Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'Öffnungszeiten', 'notdienst bereitschaft'],
         ['Schließung eintragen (Urlaub, Fortbildung)', '/verwaltung/zeiten?neu=1', 'Öffnungszeiten', 'urlaub geschlossen sonderöffnung stundenweise'],
         ['Praxisaushang', '/verwaltung/zeiten?ansicht=aushang', 'Öffnungszeiten', 'aushang pdf drucken urlaub schild'],
@@ -45,13 +58,17 @@ final class View {
         ['Servername', '/verwaltung/server', 'Server', 'name adresse dns router'],
         ['Server-Zustand (Prozessor, Speicher, Festplatte)', '/verwaltung/server?bereich=zustand', 'Server', 'auslastung platte ram'],
         ['Neu starten (Dienste, Server)', '/verwaltung/server?bereich=neustart', 'Server', 'neustart reboot'],
+        ['Uhrzeit des Servers stellen', '/verwaltung/server?bereich=zustand#server-uhr', 'Server', 'uhr zeit zeitserver ntp authenticator code falsch'],
+        ['Zwei-Faktor für Admins verlangen', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'authenticator otp pflicht zwei faktor 2fa'],
         ['T2med: FHIR-Verbindung, Schlüssel', '/verwaltung/t2med', 'T2med', 'api key schlüssel fhir'],
-        ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte'],
+        ['T2med: GDT, Akte öffnen', '/verwaltung/t2med?reiter=gdt', 'T2med', 'gdt akte gerätedatei geräteverwaltung import export json download'],
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
-        ['T2med: Drittanbieter-Anbindung, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
+        ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
         ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
+        ['Weitere Absenderadressen, welche Adresse verschickt was', '/verwaltung/verbindungen?v=mail#mail-weitere', 'Verbindungen', 'absender absenderadresse mehrere emailadressen zweite adresse systemmails standard fragebogen von welcher adresse'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
+        ['Guthaben-Warnung (seven.io, Letterxpress)', '/verwaltung/verbindungen?v=grenzen#guthaben', 'Verbindungen', 'guthaben schwelle aufladen warnung limit letterxpress seven sms briefe'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
         ['Übersetzung (DeepL)', '/verwaltung/verbindungen?v=uebersetzung', 'Verbindungen', 'deepl sprache'],
         ['Auftragsverarbeitung (AVV)', '/verwaltung/verbindungen', 'Verbindungen', 'avv auftragsverarbeitung vertrag dsgvo datenschutz art 28'],
@@ -66,6 +83,7 @@ final class View {
         ['Lizenz und Abo', '/verwaltung/lizenz', 'Updates', 'lizenz lizenzschlüssel schlüssel abo abonnement preis kosten arztstellen pause kündigen bezahlen rechnung test'],
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
+        ['Virenschutz einrichten', '/verwaltung/sicherheit?bereich=viren', 'Sicherheit', 'viren virus virenscanner clamav trojaner schadprogramm anhänge e-mail prüfen plugin'],
         ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze netzwerk ports port 631 freigeben zugriff'],
         ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit automatisch abmeldung dauer untätig inaktiv timeout gemerkte geräte'],
         ['Benutzer wechseln: Personen auf der Anmeldeseite', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'wechseln kacheln wer arbeitet jetzt anmeldeseite namen merken personen'],
@@ -74,6 +92,7 @@ final class View {
         ['Sichtschutz: Abmelden und Herunterfahren je PC', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'abmelden herunterfahren ausschalten pc windows benutzer abmelden schaltfläche knopf sichtschutz sperrbildschirm feierabend'],
         ['Sichtschutz: Ausstempeln und Pause beginnen', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'ausstempeln pause stempeln sichtschutz sperrbildschirm karte zeiterfassung gehen feierabend mittagspause'],
         ['Rechner sperren beim Abnehmen der Karte (Verzögerung)', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'sperren pc sperre windows verzögerung minuten sekunden bildschirmsperre'],
+        ['T2med-Anmeldung mit der Karte (automatisch anmelden)', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'Sicherheit', 't2med anmelden anmeldung automatisch karte mitarbeiterkarte anmeldefenster fenstertitel passwort eintippen'],
         ['Passwort zusätzlich zur Karte', '/verwaltung/sicherheit?bereich=karte', 'Sicherheit', 'karte passwort zweiter faktor'],
         ['Einrichtungsassistent', '/verwaltung/assistent', 'Einrichtung', 'assistent erste schritte einrichten wizard anfang'],
         ['Diagnose-Paket', '/verwaltung/sicherheit?bereich=diagnose', 'Sicherheit', 'diagnose fehler hilfe support stoerung protokoll'],
@@ -83,6 +102,7 @@ final class View {
 
     /** Suche der Seitenleiste: Einstellungen des eigenen Kontos (für alle Konten). Sprungziele #k-… sind die Ausklappzeilen von „Mein Konto“. */
     private const SUCHE_KONTO = [
+        ['Einführungstour starten', '/?tour=1', 'Start', 'tour einführung einfuehrung rundgang hilfe erklärung anleitung erste schritte neu hier wo ist was'],
         ['Ton bei Neuem (ein/aus)', '/konto#hinweise', 'Mein Konto', 'ton töne klang signal geräusch laut leise stumm piepen benachrichtigung hinweis hinweise fax anruf'],
         ['Passwort ändern', '/konto#k-passwort', 'Mein Konto', 'kennwort passwort neu'],
         ['E-Mail-Adresse', '/konto#k-email', 'Mein Konto', 'mail email adresse bestätigen passwort vergessen'],
@@ -92,6 +112,7 @@ final class View {
         ['Gemerkte Geräte', '/konto#k-geraete', 'Mein Konto', 'gerät angemeldet bleiben abmelden überall'],
         ['Mein Arbeitsplatz (dieser PC)', '/konto#arbeitsplatz', 'Mein Konto', 'arbeitsplatz pc rechner akte öffnen telefon'],
         ['Name und Bild', '/konto', 'Mein Konto', 'anzeigename avatar profil name ändern'],
+        ['T2med-Anmeldung mit Karte', '/konto#k-t2med', 'Mein Konto', 't2med anmelden anmeldung karte mitarbeiterkarte automatisch passwort benutzername hinterlegen login'],
         ['Meine Farbe', '/konto#k-farbe', 'Mein Konto', 'farbe avatar farbig seitenleiste angemeldet wer ist angemeldet'],
     ];
 
@@ -109,11 +130,10 @@ final class View {
         'signatur' => ['seiten' => [['Vorgänge', 'vorgaenge', 'unterschrift dokument archiv'], ['Editor (Vorlagen)', 'editor', 'vorlage baustein platzhalter'], ['Einstellungen', 'einstellungen', 'pad signotec einwilligung'], ['Pads (Unterschriftenpads)', 'einstellungen#pads', 'pad signotec delta adresse suchen hinzufügen'], ['Pad-Software hochladen', 'einstellungen#pad', 'signotec bibliothek zip'],
             ['Gültigkeit von Einwilligungen', 'einstellungen#einwilligungen', 'einwilligung monate ablauf gültig']],
             'vorgaenge' => ['Vorgänge der Signatur', 'vorgaenge?suche=%s']],
-        'telefon' => ['seiten' => [['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt'], ['SMS an Patienten', 'sms', 'sms nachricht schreiben rezept versandt kurznachricht handy text zeichen zeichenzahl länge anzahl'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
-            ['Telefonbuch', 'telefonbuch', 'telefonnummern feste nummern apotheke labor kontakte adressbuch'], ['Liste aus T2med einlesen', 'telefonbuch?art=patient&einlesen=1', 'import csv patienten telefonverzeichnis einlesen export'],
+        'telefon' => ['seiten' => [['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt'], ['Wählen am PC', 'einstellungen?b=pc', 'favoriten zwischenablage rechtsklick markierte nummer wählen tastenkürzel strg alt w agent symbol kurzwahl pc'], ['E-Mail-Signatur', 'antworttexte', 'signatur email e-mail gruß unterschrift absender antwort mail'], ['SMS an Patienten', 'sms', 'sms nachricht schreiben rezept versandt kurznachricht handy text zeichen zeichenzahl länge anzahl'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
             ['Rufgruppen', 'rufgruppen', 'warteschlange'], ['Klingeln gleichzeitig oder nacheinander', 'rufgruppen#klingeln', 'klingeln nacheinander gleichzeitig reihenfolge rufreihenfolge sekunden rufstufe weiterleiten der reihe nach'], ['Meine Rufgruppen folgen mir', 'rufgruppen#folgen', 'rufgruppe folgen arbeitsplatz platzwechsel hot desking normal rot klingeln'], ['Sprachablauf', 'sprachmenue', 'sprachmenü ansage wartemusik begrüßung tasten zeiten'], ['Statistik', 'statistik', 'auswertung'], ['Einstellungen', 'einstellungen', 'einstellungen leitung nebenstelle telefon sip rufnummern netz'],
                 ['Rufnummern', 'einstellungen?b=rufnummern', 'nummer durchwahl faxnummer zweck'], ['Leitungen (Anbieter)', 'einstellungen?b=leitungen', 'sip anbieter provider zugangsdaten registrierung'], ['Kanäle und Warteschlange', 'einstellungen?b=kanaele', 'gleichzeitig gespräche warten'],
-                ['Netz', 'einstellungen?b=netz', 'ports rtp nat adresse'], ['Telefone (Nebenstellen)', 'einstellungen?b=telefone', 'nebenstelle apparat passwort mac'], ['Warteschlange: beim Abmelden am PC abmelden', 'einstellungen?b=kanaele', 'warteschlange abmelden anmelden pc feierabend ausstempeln klingelt automatisch kanäle'], ['Tasten und Kurzwahlen (Snom)', 'einstellungen?b=tasten', 'taste tasten kurzwahl kurzwahlen blf lampe besetztlampe snom funktionstaste warteschlange anmelden abmelden nicht stören ruhe dnd rufumleitung umleiten heranholen pickup parken parkplatz'], ['Firmware der Telefone', 'einstellungen?b=einrichtung', 'firmware snom update aktualisieren telefon software'], ['Einrichtung der Telefone', 'einstellungen?b=einrichtung', 'provisionierung automatisch'],
+                ['Netz', 'einstellungen?b=netz', 'ports rtp nat adresse'], ['Telefone (Nebenstellen)', 'einstellungen?b=telefone', 'nebenstelle apparat passwort mac'], ['Wählen vom PC: Telefon wählt direkt (Telefon-Link aus T2med)', 'einstellungen?b=telefone', 'tel link anrufen t2med klick wählen direkt tapi cti selbst annehmen lautsprecher headset'], ['Warteschlange: beim Abmelden am PC abmelden', 'einstellungen?b=kanaele', 'warteschlange abmelden anmelden pc feierabend ausstempeln klingelt automatisch kanäle'], ['Tasten und Kurzwahlen (Snom)', 'einstellungen?b=telefone&t=alle', 'taste tasten kurzwahl kurzwahlen blf lampe besetztlampe snom funktionstaste warteschlange anmelden abmelden nicht stören ruhe dnd rufumleitung umleiten heranholen pickup parken parkplatz'], ['Firmware der Telefone', 'einstellungen?b=telefone&t=firmware', 'firmware snom update aktualisieren telefon software'], ['Einrichtung der Telefone', 'einstellungen?b=telefone&t=einrichtung', 'provisionierung automatisch'],
                 ['Sprachmenü und Stimme', 'einstellungen?b=sprachmenue', 'stimme sprachausgabe piper google kokoro ansagen erzeugen'], ['Aufnahme und Texterkennung', 'einstellungen?b=aufnahme', 'whisper aufnahme mitschnitt tonaufnahme transkript'],
                 ['Patienten aus T2med (Telefonverzeichnis)', 'einstellungen?b=verzeichnis', 'anrufername verzeichnis laden akte anrufer am pc öffnen fenster arbeitsplatz klingeln anruf patient auswahl agent'], ['KI-Zusammenfassung', 'einstellungen?b=ki', 'ki künstliche intelligenz openai chatgpt ionos zusammenfassung transkription llm ki-server ollama prompt modell datenschutz automatisch responses'],
                 ['Einfacher Telefonablauf', 'sprachmenue?b=e-menue', 'ivr telefonmenü tasten rezept überweisung termin fachpersonal einfach ablauf'],
@@ -128,7 +148,7 @@ final class View {
             ['Scores', 'scores', 'score rechner risiko punkte skala berechnen index bmi verlauf mappe'], ['Scores anlegen (Editor, Import)', 'vorlagen?art=scores', 'score editor formel importieren exportieren datei forum eigene scores einschalten ausschalten'],
             ['Einstellungen: neue Kontaktdaten', 'einstellungen#kontaktdaten', 'telefonnummer e-mail email handynummer kontaktdaten ersetzen automatisch zusätzlich rückfrage übernehmen patientendaten'],
             ['Einstellungen: Scores', 'einstellungen#scores', 'score verlauf aufbewahrung angaben kürzel akteneintrag']]],
-        'dokumente' => ['seiten' => [['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
+        'dokumente' => ['seiten' => [['E-Mails (Ordner und Archiv)', 'emails', 'email e-mail mail mails archiv ordner einsortieren rechnungen werbung dringend suchen postfach'], ['E-Mails: Sortieren durch die KI, Rechnungsausgang', 'einstellungen#emails', 'email e-mail ordner ki sortieren vorschlag rechnungsausgang rechnung export netzwerkordner werbung löschen'], ['E-Mails als Anliegen ins Telefon', 'einstellungen#post', 'email e-mail mail postfach patienten anliegen spam abrufen imap pop3'], ['Zu vidieren', 'vidieren', 'dokumente posteingang arzt ärztin ansehen vorgelegt dringend vidieren'], ['Aufgaben zu Dokumenten', 'aufgaben', 'dokumente posteingang aufgabe erledigen fällig'],
             ['Fax senden (Ausgang)', 'ausgang', 'fax faxen senden ausgang entwurf sendebericht sendeprotokoll fehlerbericht gesendet erneut'], ['Fax-Telefonbuch', 'ausgang?bereich=buch', 'fax telefonbuch kontakt faxnummer favorit empfänger'],
             ['Vertretung beim Vidieren', 'einstellungen#ablauf', 'dokumente vertretung vertreten abwesend urlaub krank arzt ärztin vidieren vorgelegt'], ['Wiedervorlage (Später)', '?bereich=spaeter', 'dokumente wiedervorlage später zurücklegen erinnern nachfragen termin'],
             ['Dokument fotografieren', 'foto', 'dokumente foto fotografieren handy kamera bild aufnehmen papier scannen abfotografieren'],
@@ -185,23 +205,24 @@ final class View {
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
-        } elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
-            $seiten[] = ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'];
+            foreach (array_slice(self::SUCHE_PATIENTEN, 1) as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
-            $seiten[] = ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
+            $b = (array)$nav['basis'];
+            $seiten[] = in_array('zeiten', $b, true) ? ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'] : ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
+            if (in_array('patienten', $b, true)) foreach (self::SUCHE_PATIENTEN as $e) $seiten[] = $e;
         }
         return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 
     /** Abschnitte, die auf langen Seiten eingeklappt erscheinen, weil man sie selten braucht. */
-    public const COLLAPSED = ['Drucker suchen', 'Drucker von Hand eintragen', 'Wer nutzt was', 'Danach', 'Zeitplan', 'Benachrichtigung bei Fehlern', 'Aufbewahrung',
+    public const COLLAPSED = ['Drucker suchen', 'Drucker von Hand eintragen', 'Wer nutzt was', 'Danach', 'Zeitplan', 'Benachrichtigung bei Fehlern', 'Aufbewahrung', 'Platzbedarf', 'Umfang',
         'Protokoll', 'Kanal', 'Meine Farbe', 'E-Mail-Adresse', 'Passwort ändern', 'Handynummer', 'Authenticator-App', 'Passkeys', 'Gemerkte Geräte', 'Zurück auf eine frühere Version', 'Dienst hinzufügen', 'Neue Gruppe'];
 
     /** Symbole der Menüeinträge (Linienzeichnungen 24×24); Schlüssel: Pfad ohne Anhang, sonst das Standardsymbol. */
     /**
      * Frühere Namen der Basis → gemeinsame Symbole (core/php/Symbole.php). Neue Stellen nennen das Symbol direkt beim Namen, z. B. icon('loeschen').
      */
-    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
+    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
 
     /** Symbole, die nur die Basis braucht (Menüpunkte, Module, Rollen, Serverwerte). Alles Allgemeine steht in Symbole::ALLE. */
     private const ICONS = [
@@ -279,6 +300,8 @@ final class View {
         'Netzwerkspeicher' => '<rect x="3" y="14" width="18" height="6" rx="1"/><path d="M5 14l3-9h8l3 9M7 17h.01"/>',
         'Vorhandene Sicherungen' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         'Aufbewahrung' => '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11h14V8M10 12h4"/>',
+        'Platzbedarf' => '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+        'Umfang' => '<path d="M4 6h16M4 12h16M4 18h10"/><path d="m16 18 2 2 4-4"/>',
         'Wer nutzt was' => '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 10h18M9 4v16"/>',
         'Drucker' => '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
         'Druckaufträge' => '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="1"/><path d="M7 14h10v7H7z"/>',
@@ -362,8 +385,9 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=92"><script src="/assets/core.js?v=43" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
-            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '') . ($extra['body'] ?? '') . '>';
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=112"><script src="/assets/core.js?v=54" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
+            . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
             return $head . '<div class="solo">' . $brand . '<main><h1>' . self::h($title) . '</h1>' . self::cards($body) . '</main></div></body></html>';
         }
@@ -417,12 +441,13 @@ final class View {
                 $menu .= '</details>';
             }
         }
-        elseif (in_array('zeiten', (array)($nav['basis'] ?? []), true)) {
-            // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten).
-            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten', 'Öffnungszeiten') . '</details>';
-        } elseif (isset($nav['basis'])) {
-            // Alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
-            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>' . $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube') . '</details>';
+        elseif (isset($nav['basis'])) {
+            // Ohne Basis-Admin: nur die Seiten der Basis, für die ein Recht besteht (z. B. MFA: Öffnungszeiten, Patienten);
+            // alle Angemeldeten sehen wenigstens die Urlaube (nur lesen; Wunsch des Nutzers).
+            $b = (array)$nav['basis'];
+            $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
+                . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
+                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Patienten') : '') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';
@@ -435,7 +460,8 @@ final class View {
         $wechsel = '<a class="button secondary mit-icon wechsel" href="/wechseln?weiter=' . self::h(rawurlencode($path)) . '" title="Abmelden, damit sich die nächste Person an diesem PC anmelden kann">'
             . '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l4 4-4 4M20 7H8M8 21l-4-4 4-4M4 17h12"/></svg>Benutzer wechseln</a>';
         $foot = '<div class="side-foot">' . $restart . $wechsel . '</div>';
-        $eyebrow ??= $group;
+        // Jede Seite im Rahmen hat die kleine Zeile über dem Titel (sonst springt der Titel beim Wechsel); ohne Gruppe steht dort der Produktname.
+        $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
         $werkzeuge = (string)($extra['werkzeuge'] ?? '');
         $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';

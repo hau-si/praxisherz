@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Dokumente, Faxen, Foto, Ki, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Anliegen, Dokumente, Faxen, Foto, Ki, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -11,6 +11,7 @@ try {
         Speicher::ordner('dateien');
         Speicher::ordner('scan');
         Speicher::ordner('faxablage');
+        Speicher::ordner('patientenablage');
         Speicher::ordner('ausgang');
         Faxen::druckerDatei();
         Ki::markeSetzen();
@@ -28,6 +29,23 @@ try {
         $faxNeu = Faxen::ordnerHolen();
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
+        // Telefonbuch: eigene Einträge einmal ans Verzeichnis der Praxis melden (feste Nummern der Basis)
+        // E-Mail-Anliegen: Anhänge, die im Telefon „In den Posteingang“ bekamen, übernehmen; liegen gebliebene nach 30 Tagen löschen
+        $ausAnliegen = Anliegen::uebernahmen();
+        if ($ausAnliegen) echo "Aus E-Mail-Anliegen übernommen: $ausAnliegen.\n";
+        Anliegen::aufraeumen();
+        // E-Mail-Archiv: Stand aus dem Telefon (beantwortet, erledigt, gelöscht) übernehmen, alte Werbung in den Papierkorb
+        $mailStand = Mailarchiv::telefonStand();
+        $mailWeg = Mailarchiv::aufraeumen();
+        if ($mailStand || $mailWeg) echo "E-Mail-Archiv: $mailStand aus dem Telefon, $mailWeg alte Werbung.\n";
+        // Spamfilter: Entscheidungen aus dem Telefon lernen („Als Spam“, „Kein Spam“, beantwortet, erledigt)
+        $gelernt = \PraxisherzDokumente\Spamfilter::rueckmeldungen();
+        if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
+        $buch = Faxen::buchUmziehen();
+        if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
+        // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS
+        $mailFertig = Patientenpost::abgleichen(dk_modul());
+        if ($mailFertig) echo "E-Mails an Patienten: $mailFertig fertig.\n";
         if (Verarbeitung::$neueFaxe > 0 && Faxen::mailAdressen()) Faxen::eingangMelden(dk_modul(), Verarbeitung::$neueFaxe);
         if ($regel) echo "Regeln: $regel Dokumente vorgelegt oder abgelaufen.\n";
         if ($neu || $fertig || $weg) echo "Dokumente: $neu neu, $fertig aufbereitet, $weg aufgeräumt.\n";
@@ -37,6 +55,8 @@ try {
     if ($haken === 'ki') {
         // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
         [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
+        // E-Mail-Archiv: neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner), nur wenn die KI nicht gerade beschäftigt ist
+        if (!$wartet) { [$mok, $mfehler] = Mailarchiv::kiLauf(dk_modul()); if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n"; }
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
         exit(0);
     }

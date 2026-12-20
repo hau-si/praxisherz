@@ -78,13 +78,58 @@ $pc = $zt->praxisSpeichern(['name' => 'Bereitschaftspraxis am Klinikum', 'ort' =
 $zt->dienstSpeichern(['wann' => 'mi', 'von' => '13:00', 'bis' => '19:00', 'praxis' => $pc]);
 $zt->dienstSpeichern(['wann' => 'fr', 'von' => '14:00', 'bis' => '19:00', 'praxis' => $pa]);
 $zt->dienstSpeichern(['wann' => 'feiertag', 'von' => '08:00', 'bis' => '20:00', 'praxis' => $pc]);
+$pd = $zt->praxisSpeichern(['name' => 'Hausarztpraxis Erika Muster', 'ort' => '12345 Musterstadt', 'telefon' => '01234 55555', 'fax' => '01234 55556', 'hzv' => '1']);
+$zt->vertretenEintragen('2027-01-04', '2027-01-08', [$pa]);
+$zt->vertretenEintragen('2027-01-07', '2027-01-15', [$pd]);
+$zt->vertretenEintragen('2027-03-01', '2027-03-05', [$pb]);
+$zt->praxisSpeichern(['id' => $pa, 'name' => 'Praxis Dr. med. Erika Beispiel', 'strasse' => 'Musterstraße 1', 'ort' => '12345 Musterstadt', 'telefon' => '01234 56789', 'email' => 'praxis@example.org', 'stil' => 'persoenlich', 'anrede' => 'Liebe Erika']);
+$zt->praxisSpeichern(['id' => $pb, 'name' => 'Hausarztpraxis Max Mustermann', 'strasse' => 'Beispielweg 7', 'ort' => '12345 Musterstadt', 'telefon' => '01234 98765', 'email' => 'info@example.org']);
+$zt->ereignisSpeichern(['art' => 'urlaub', 'titel' => 'Sommerurlaub', 'von' => '2027-08-02', 'bis' => '2027-08-20', 'homepage' => '1', 'telefon' => '1', 'vnotiz' => 'Labor bitte nur Notfälle']);
+$zt->anfrageMerken($zid, $pd, 'fax');
 $admin->web = null;
+$r = $admin->get('/verwaltung/zeiten?ansicht=vertretung'); echo str_pad('vertretung', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-vertretung', $r->body, $out, $css);
+// Ebenen des Praxiskalenders aus dem Modul Personal (erfunden): Urlaube des Teams und Lehrpraxis
+$ebenenOrdner = sys_get_temp_dir() . '/ph-bild-kalender-' . bin2hex(random_bytes(4));
+mkdir($ebenenOrdner, 0700);
+file_put_contents($ebenenOrdner . '/kalender.json', json_encode(['format' => 1, 'von' => '2026-10-01', 'bis' => '2028-12-01', 'personen' => [['name' => 'Ben Beispiel', 'login' => 'ben'], ['name' => 'Carla Beispiel', 'login' => 'carla'], ['name' => 'Dora Muster', 'login' => 'dora'], ['name' => 'Dr. Erika Beispiel', 'login' => 'erika']], 'team' => [
+    ['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-02-08', 'bis' => '2027-02-19'],
+    ['name' => 'Ben Beispiel', 'login' => 'ben', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-02-15', 'bis' => '2027-02-26'],
+    ['name' => 'Dora Muster', 'login' => 'dora', 'art' => 'abwesend', 'halb' => '', 'von' => '2027-02-10', 'bis' => '2027-02-11'],
+    ['name' => 'Carla Beispiel', 'login' => 'carla', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-05-18', 'bis' => '2027-05-28'],
+    ['name' => 'Ben Beispiel', 'login' => 'ben', 'art' => 'urlaub', 'halb' => 'vm', 'von' => '2027-04-09', 'bis' => '2027-04-09'],
+    ['name' => 'Dora Muster', 'login' => 'dora', 'art' => 'urlaub', 'halb' => '', 'von' => '2027-06-21', 'bis' => '2027-07-02'],
+], 'dienste' => (function () {
+    $o = [];
+    $plan = ['Dr. Erika Beispiel' => ['erika', 'arzt', [[465, 1095, ''], [465, 1095, ''], [465, 750, ''], [465, 1095, ''], [465, 750, '']]],
+        'Ben Beispiel' => ['ben', 'mfa', [[450, 780, 'Empfang'], [720, 1110, 'Empfang'], [450, 780, 'Labor'], [450, 780, 'Empfang'], [450, 780, 'Empfang']]],
+        'Dora Muster' => ['dora', 'mfa', [[720, 1110, 'Labor'], [450, 780, 'Labor'], null, null, [450, 780, 'Labor']]],
+        'Eva Muster' => ['eva', 'mfa', [[450, 780, 'Labor'], [450, 1110, 'Empfang'], [450, 780, 'Empfang'], [720, 1110, 'Labor'], null]]];
+    foreach ($plan as $name => [$login, $art, $tage]) foreach ($tage as $i => $t) if ($t) $o[] = ['name' => $name, 'login' => $login, 'art' => $art, 'tag' => sprintf('2027-02-%02d', 8 + $i), 'von' => $t[0], 'bis' => $t[1], 'platz' => $t[2]];
+    return $o;
+})(), 'mindest' => [['art' => 'mfa', 'name' => 'MFA', 'zahl' => 2]], 'lehr' => [
+    ['name' => 'Mia Beispiel', 'art' => 'Famulatur', 'von' => '2027-03-01', 'bis' => '2027-03-26'],
+    ['name' => 'Jonas Muster', 'art' => 'Blockpraktikum', 'von' => '2027-02-08', 'bis' => '2027-02-19'],
+]], JSON_UNESCAPED_UNICODE));
+Praxisherz\Core\Kalenderebenen::$ordner = $ebenenOrdner;
+$r = $admin->get('/verwaltung/zeiten?ab=2026-12&von=2027-02-08&bis=2027-02-12'); echo str_pad('planer', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-planer', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?zeit=monat&ab=2027-02'); echo str_pad('kal-monat', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-monat', $r->body, $out, $css);
+$r = $admin->get('/verwaltung/zeiten?zeit=woche&woche=2027-02-08'); echo str_pad('kal-woche', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten-woche', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?e=' . $zid); echo str_pad('zeiten', 14) . $r->status . "\n"; if ($r->status === 200) seite('zeiten', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=dienst'); echo str_pad('bereitschaft', 14) . $r->status . "\n"; if ($r->status === 200) seite('bereitschaftsdienst', $r->body, $out, $css);
 $r = $admin->get('/verwaltung/zeiten?ansicht=feiertage&jahr=2027'); echo str_pad('feiertage', 14) . $r->status . "\n"; if ($r->status === 200) seite('feiertage', $r->body, $out, $css);
 foreach (['aushang' => '/verwaltung/zeiten?ansicht=aushang', 'karten' => '/verwaltung/sicherheit?bereich=karte'] as $name => $url) {
     $r = $admin->get($url); echo str_pad($name, 14) . $r->status . "\n"; if ($r->status === 200) seite($name, $r->body, $out, $css);
 }
+// Praxis → Patienten: erfundenes Verzeichnis (Telefonbuch, Kontakte, Versandwünsche)
+Praxisherz\Core\Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
+$pid = Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'tel' => ['030 1234580', '0170 1234567'],
+    'tel_art' => ['', 'Mobil'], 'email' => 'max.mustermann@example.org', 'rechnung' => 'mail', 'dokumente' => 'mail', 'passwort' => 'sms'], 'patient', 'Clara Beispiel');
+Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'muendlich', 'Clara Beispiel');
+foreach ([['4712', 'Erika', 'Musterfrau', '12.05.1985', '030 1234590'], ['4713', 'Erik', 'Musterfrau', '30.09.1983', '030 1234590'], ['4714', 'Jonas', 'Beispiel', '03.02.1992', '0171 7654321']] as [$nr, $v, $n, $g, $t]) {
+    Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $v, 'nachname' => $n, 'geburt' => $g, 'tel' => [$t]], 'patient', 'Clara Beispiel');
+}
+Praxisherz\Core\Verzeichnis::speichern(0, ['name' => 'Apotheke am Markt', 'gruppe' => 'Apotheke', 'tel' => ['030 1234591']], 'fest', 'Clara Beispiel');
+$r = $admin->get('/verwaltung/patienten?art=patient&id=' . $pid); echo str_pad('patienten', 14) . $r->status . "\n"; if ($r->status === 200) seite('patienten', $r->body, $out, $css);
 $anon = new Browser($env);
 seite('anmelden', $anon->get('/anmelden')->body, $out, $css);
 echo "Seiten in $out\n";

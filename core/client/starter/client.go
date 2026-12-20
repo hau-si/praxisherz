@@ -40,6 +40,8 @@ type Config struct {
 	GDT map[string]string `json:"gdt,omitempty"`
 	// Arbeitsplatz: Kennung dieses PCs in Praxisherz (keine Zugangsdaten); damit kommt das Ergebnis an diesen PC zurück.
 	Arbeitsplatz string `json:"arbeitsplatz,omitempty"`
+	// Tel: Pfad des Telefon-Moduls auf dem Server für Links tel:… (leer = kein Telefon-Modul; dann nimmt der Agent solche Links nicht an).
+	Tel string `json:"tel,omitempty"`
 }
 
 var (
@@ -88,6 +90,9 @@ func loadConfig(file string) (*Config, error) {
 	}
 	if c.Arbeitsplatz != "" && !platzRe.MatchString(c.Arbeitsplatz) {
 		c.Arbeitsplatz = ""
+	}
+	if c.Tel != "" && (!pathRe.MatchString(c.Tel) || strings.Contains(c.Tel, "..")) {
+		c.Tel = ""
 	}
 	c.CertSHA256 = strings.ToLower(c.CertSHA256)
 	c.ServerIPs = nurIPv4(c.ServerIPs)

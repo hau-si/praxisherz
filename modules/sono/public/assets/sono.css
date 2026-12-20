@@ -10,8 +10,6 @@
 .so-gitter.mit-oben .so-mitte { grid-column: 2; grid-row: 2; }
 .so-gitter.mit-oben .so-rechts { grid-column: 3; grid-row: 2; }
 .so-zurueck { display: none; margin: 0 0 10px; }
-.so-neu { margin: 0 0 10px; }
-.so-neu .button { width: 100%; justify-content: center; }
 .vg-liste a.vg-zeile { display: block; text-decoration: none; color: inherit; }
 .vg-liste a.vg-zeile[hidden] { display: none; }
 .so-suchform { margin: 0; }
@@ -38,7 +36,7 @@
 
 /* Bausteine zum Anklicken */
 .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 0; }
-.chip, button.chip, a.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #dce5e2; background: #ffffff; font-size: 13px; font-weight: 600; color: #315f53; cursor: pointer; text-decoration: none; margin: 0; width: auto; }
+.chip, button.chip, a.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; border: 1px solid #eef4f1; background: #eef4f1; font-size: 13px; font-weight: 600; color: #315f53; cursor: pointer; text-decoration: none; margin: 0; width: auto; }
 .chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
 .chip:has(input:checked), .chip.an, button.chip.an:disabled { background: #12695d; border-color: #12695d; color: #ffffff; opacity: 1; }
 .chip.auff:has(input:checked) { background: #fff0ca; border-color: #ecd28a; color: #6b4d00; }
@@ -77,7 +75,7 @@
 .so-wl div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid #eef4f1; }
 .so-wl dt { color: #5c6e69; }
 .so-wl dd { margin: 0; font-weight: 700; white-space: nowrap; }
-.so-spalte .vg-zeile-kopf .tag { white-space: nowrap; flex: none; }
+#so-spalte .vg-zeile-kopf .tag { white-space: nowrap; flex: none; }
 .so-beu { margin-top: 8px !important; }
 .so-mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
 .so-mini img { width: 100%; height: auto; display: block; border-radius: 4px; }

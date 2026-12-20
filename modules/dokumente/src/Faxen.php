@@ -13,14 +13,15 @@ namespace PraxisherzDokumente;
 final class Faxen {
     public static string $austausch = '/var/spool/praxisherz/austausch/dokumente_telefon';
     public const VORSATZ = 'vFax';                 // Faxdrucker heißen vFax, vFax2, vFaxLabor … (module.toml [printer_list])
-    public const MAX_DRUCKER = 10;
+    public const MAX_DRUCKER = 9;                  // zusammen mit dem festen Drucker vPatient höchstens 10 (Basis)
     public const MAX_EMPFAENGER = 5;
     public const MAX_ANHAENGE = 10;
     public const ENTWURF_TAGE = 14;                // nie gesendete Entwürfe verschwinden danach
     public const VERLOREN_NACH = 900;              // Auftrag ist weder in der Warteschlange noch als Bericht da
     /** Vorwahlen hinter der 0, die nie angewählt werden (teure Sonderrufnummern, Auskunft). Gleiche Liste: FAX_GESPERRT in telefon/lib/anlage.py. */
     public const GESPERRT = ['900', '137', '138', '118', '19'];
-    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang'];
+    public const QUELLEN = ['drucker' => 'Gedruckt', 'upload' => 'Hochgeladen', 'ordner' => 'Aus dem Ordner „Fax-Ausgang“', 'dokument' => 'Aus dem Posteingang',
+        'patientordner' => 'Aus dem Ordner „Patienten-Ausgang“'];
     /** Ergebnis des Fax-Dienstes in Alltagssprache. */
     public const GRUND = ['OK' => 'gesendet', 'BUSY' => 'besetzt', 'BELEGT' => 'Leitung der Praxis belegt', 'NOANSWER' => 'niemand hat abgenommen', 'CONGESTION' => 'Netz überlastet oder Nummer nicht erreichbar',
         'CHANUNAVAIL' => 'Leitung nicht verfügbar', 'FAX' => 'Übertragung abgebrochen (Gegenstelle oder Leitung)', 'OTHER' => 'unbekannter Fehler', 'GESPERRT' => 'Nummer gesperrt',
@@ -61,9 +62,7 @@ final class Faxen {
             if ($name === '' && $num === '') continue;
             if ($num === '' && preg_match('#^[0-9 +/().-]{6,30}$#D', $name)) { $num = $name; $name = ''; }
             if ($num === '') {   // nur ein Name: im Telefonbuch nachsehen
-                $s = Speicher::pdo()->prepare('SELECT nummer FROM fax_kontakte WHERE name = ? COLLATE NOCASE');
-                $s->execute([$name]);
-                $num = (string)($s->fetchColumn() ?: '');
+                foreach (self::kontakte() as $c) if (mb_strtolower((string)$c['name']) === mb_strtolower($name)) { $num = self::anzeige((string)$c['nummer']); break; }
             }
             $n = self::nummer($num);
             $nr = $i + 1;
@@ -77,6 +76,39 @@ final class Faxen {
     }
 
     // ---- Telefonbuch ---------------------------------------------------------------------------------------------
+    /** Tests: Ersatz für das zentrale Verzeichnis – liefert die Wege (wie Verzeichnis::festWege) oder null = es gibt keins. */
+    public static ?\Closure $wege = null;
+
+    /**
+     * Wege der festen Einträge aus dem zentralen Verzeichnis der Basis (Praxis → Patienten → Feste Nummern; Wunsch des Nutzers 19.12.2026:
+     * das Fax-Telefonbuch gehört dorthin). null = kein Verzeichnis (ältere Basis, Verbindung fehlt): dann gilt das eigene Telefonbuch weiter.
+     */
+    public static function zentralWege(string $suche = ''): ?array {
+        try {
+            if (self::$wege) return (self::$wege)($suche);
+            $k = class_exists('PraxisherzPatienten') ? \PraxisherzPatienten::verzeichnis() : null;
+            return $k && method_exists($k, 'festWege') ? $k::festWege($suche) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /** @return array<string,true> Faxnummern, die hier als Favorit gemerkt sind */
+    public static function favoriten(): array {
+        return array_fill_keys(Speicher::pdo()->query('SELECT nummer FROM fax_favoriten')->fetchAll(\PDO::FETCH_COLUMN), true);
+    }
+
+    public static function favoritSetzen(string $nummer, bool $an): void {
+        $n = self::nummer($nummer);
+        if ($n === '') return;
+        Speicher::pdo()->prepare($an ? 'INSERT OR IGNORE INTO fax_favoriten (nummer) VALUES (?)' : 'DELETE FROM fax_favoriten WHERE nummer = ?')->execute([$n]);
+        Speicher::pdo()->prepare('UPDATE fax_kontakte SET favorit = ? WHERE nummer = ?')->execute([$an ? 1 : 0, $n]);
+    }
+
+    /**
+     * Telefonbuch: Empfänger mit Faxnummer. Mit zentralem Verzeichnis kommen sie von dort (id negativ = Kennung des Wegs, zentral = true, dazu
+     * rid, bid, telefon, kim, email, benennung); eigene Einträge, die dort (noch) nicht stehen, bleiben bis zur Übernahme zusätzlich in der Liste.
+     */
     public static function kontakte(string $suche = ''): array {
         $wo = '1'; $w = [];
         foreach (array_slice(preg_split('/\s+/u', trim($suche), -1, PREG_SPLIT_NO_EMPTY) ?: [], 0, 5) as $wort) {
@@ -86,14 +118,72 @@ final class Faxen {
         }
         $s = Speicher::pdo()->prepare("SELECT * FROM fax_kontakte WHERE $wo ORDER BY favorit DESC, name COLLATE NOCASE LIMIT 2000");
         $s->execute($w);
-        return $s->fetchAll();
+        $eigene = $s->fetchAll();
+        $zentral = self::zentralWege($suche);
+        if ($zentral === null) return $eigene;
+        $fav = self::favoriten();
+        $o = [];
+        foreach ($zentral as $z) {
+            $n = self::nummer((string)($z['fax'] ?? ''));
+            if ($n === '' || isset($o[$n])) continue;
+            $sym = (string)($z['symbol'] ?? '');
+            $o[$n] = ['id' => -(int)$z['bid'], 'zentral' => true, 'rid' => (int)$z['rid'], 'bid' => (int)$z['bid'], 'pos' => (int)($z['pos'] ?? 0),
+                'name' => trim((string)$z['name'] . ((string)($z['bereich'] ?? '') !== '' ? ' · ' . $z['bereich'] : '')), 'nummer' => $n, 'notiz' => (string)($z['notiz'] ?? ''),
+                'favorit' => isset($fav[$n]) ? 1 : 0, 'symbol' => isset(self::SYMBOLE[$sym]) ? $sym : '', 'telefon' => self::nummer((string)($z['telefon'] ?? '')),
+                'kim' => (string)($z['kim'] ?? ''), 'email' => (string)($z['email'] ?? ''), 'benennung' => (string)($z['benennung'] ?? ''), 'einrichtung' => (string)$z['name']];
+        }
+        foreach ($eigene as $e) if (!isset($o[$e['nummer']])) $o[$e['nummer']] = $e + ['zentral' => false];
+        $o = array_values($o);
+        usort($o, fn($a, $b) => [-(int)$a['favorit'], mb_strtolower((string)$a['name'])] <=> [-(int)$b['favorit'], mb_strtolower((string)$b['name'])]);
+        return $o;
     }
 
     public static function kontakt(int $id): ?array {
+        if ($id < 0) {
+            foreach (self::kontakte() as $c) if ((int)$c['id'] === $id) return $c;
+            return null;
+        }
         $s = Speicher::pdo()->prepare('SELECT * FROM fax_kontakte WHERE id = ?');
         $s->execute([$id]);
-        return $s->fetch() ?: null;
+        $c = $s->fetch();
+        return $c ? $c + ['zentral' => false] : null;
     }
+
+    /** Eintrag zu einer Faxnummer (z. B. Absender eines empfangenen Faxes): zuerst aus dem zentralen Verzeichnis, sonst der eigene; null = unbekannt. */
+    public static function zurFaxnummer(string $nummer): ?array {
+        $n = self::nummer($nummer);
+        if ($n === '') return null;
+        foreach (self::kontakte() as $c) if ($c['nummer'] === $n) return $c;
+        return null;
+    }
+
+    /**
+     * Eigene Einträge ans zentrale Verzeichnis melden (einmal je Eintrag; die Basis legt nur an, was sie über die Fax- oder Telefonnummer
+     * noch nicht kennt). Aufgerufen aus den Haken install/update/verarbeiten. Liefert die Zahl der gemeldeten Einträge.
+     */
+    public static function buchUmziehen(int $max = 200): int {
+        // Nicht erst warten, bis das Verzeichnis lesbar ist: die Meldung stößt auch die Umstellung einer älteren Datei in der Basis an.
+        if (!class_exists('PraxisherzPatienten')) return 0;
+        if (!self::$wege) { \PraxisherzPatienten::verzeichnis(); if (!method_exists('Praxisherz\\Core\\Verzeichnis', 'festWege')) return 0; }   // ältere Basis: kennt feste Einträge aus Modulen nicht
+        elseif (self::zentralWege() === null) return 0;
+        $n = 0;
+        foreach (Speicher::pdo()->query('SELECT * FROM fax_kontakte WHERE gemeldet = 0 ORDER BY id LIMIT ' . max(1, min(1000, $max)))->fetchAll() as $c) {
+            try {
+                $ok = \PraxisherzPatienten::melden(['fest' => ['name' => (string)$c['name'], 'symbol' => (string)$c['symbol'], 'notiz' => (string)$c['notiz'],
+                    'fax' => self::anzeige((string)$c['nummer']), 'telefon' => self::anzeige((string)($c['telefon'] ?? ''))]]);
+            } catch (\Throwable) {
+                $ok = false;
+            }
+            if (!$ok) break;                      // Ordner fehlt oder voll: beim nächsten Lauf weiter
+            Speicher::pdo()->prepare('UPDATE fax_kontakte SET gemeldet = 1 WHERE id = ?')->execute([(int)$c['id']]);
+            $n++;
+        }
+        return $n;
+    }
+
+    /** Kleine Symbole für Empfänger im Telefonbuch (Namen aus der Symboltabelle der Basis); '' = keins. */
+    public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',
+        'pflegedienst' => 'Pflegedienst', 'sanitaetshaus' => 'Sanitätshaus', 'physiotherapie' => 'Physiotherapie', 'person' => 'Person'];
 
     public static function kontaktSpeichern(int $id, array $p): int {
         $name = self::zeile($p['name'] ?? '', 80);
@@ -104,18 +194,35 @@ final class Faxen {
         $s = $pdo->prepare('SELECT id FROM fax_kontakte WHERE nummer = ? AND id != ?');
         $s->execute([$n, $id]);
         if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Telefonbuch.');
-        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1];
+        $symbol = (string)($p['symbol'] ?? '');
+        // Telefonnummer zum Anrufen (Wunsch des Nutzers 19.12.2026): „Absender anrufen“ wählt nie die Faxnummer, nur diese.
+        $roh = self::zeile($p['telefon'] ?? '', 40);
+        $tel = $roh === '' ? '' : self::nummer($roh);
+        if ($roh !== '' && $tel === '') throw new \InvalidArgumentException('Die Telefonnummer ist ungültig.');
+        if ($tel !== '' && $tel === $n) throw new \InvalidArgumentException('Telefonnummer und Faxnummer sind gleich. Bitte die Nummer eintragen, unter der jemand abnimmt.');
+        $werte = [$name, $n, self::zeile($p['notiz'] ?? '', 200), empty($p['favorit']) ? 0 : 1, isset(self::SYMBOLE[$symbol]) ? $symbol : '', $tel];
         if ($id > 0) {
             if (!self::kontakt($id)) throw new \InvalidArgumentException('Eintrag nicht gefunden.');
-            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ? WHERE id = ?')->execute([...$werte, $id]);
+            $pdo->prepare('UPDATE fax_kontakte SET name = ?, nummer = ?, notiz = ?, favorit = ?, symbol = ?, telefon = ? WHERE id = ?')->execute([...$werte, $id]);
+            self::favoritSetzen(self::anzeige($n), !empty($p['favorit']));      // Favoriten gelten je Faxnummer (auch für Einträge aus dem Verzeichnis)
             return $id;
         }
-        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit) VALUES (?, ?, ?, ?)')->execute($werte);
-        return (int)$pdo->lastInsertId();
+        $pdo->prepare('INSERT INTO fax_kontakte (name, nummer, notiz, favorit, symbol, telefon) VALUES (?, ?, ?, ?, ?, ?)')->execute($werte);
+        $neu = (int)$pdo->lastInsertId();
+        self::favoritSetzen(self::anzeige($n), !empty($p['favorit']));
+        return $neu;
     }
 
-    public static function kontaktFavorit(int $id, bool $an): void { Speicher::pdo()->prepare('UPDATE fax_kontakte SET favorit = ? WHERE id = ?')->execute([$an ? 1 : 0, $id]); }
-    public static function kontaktLoeschen(int $id): void { Speicher::pdo()->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$id]); }
+    public static function kontaktFavorit(int $id, bool $an): void {
+        $c = self::kontakt($id);
+        if ($c) self::favoritSetzen(self::anzeige((string)$c['nummer']), $an);
+    }
+    public static function kontaktLoeschen(int $id): void {
+        $c = $id > 0 ? self::kontakt($id) : null;
+        if (!$c) return;
+        Speicher::pdo()->prepare('DELETE FROM fax_favoriten WHERE nummer = ?')->execute([(string)$c['nummer']]);
+        Speicher::pdo()->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$id]);
+    }
 
     /** Die zuletzt angefaxten Empfänger (jede Nummer einmal). */
     public static function zuletzt(int $max = 6): array {
@@ -148,7 +255,8 @@ final class Faxen {
     public static function versuche(array $f): array { $v = json_decode((string)$f['versuche'], true); return is_array($v) ? array_values(array_filter($v, 'is_array')) : []; }
 
     /** Neuer Entwurf aus einer PDF. $empf: vorbelegter Empfänger (Faxdrucker mit fester Nummer), $sofort: der Dienst sendet ihn von selbst. */
-    public static function entwurf(string $pdf, string $quelle, string $titel, string $wer = '', array $empf = [], bool $sofort = false, string $herkunft = ''): int {
+    public static function entwurf(string $pdf, string $quelle, string $titel, string $wer = '', array $empf = [], bool $sofort = false, string $herkunft = '', string $weg = 'fax', array $patient = []): int {
+        if (!in_array($weg, ['fax', 'mail'], true)) throw new \InvalidArgumentException('Unbekannter Weg.');
         if (!isset(self::QUELLEN[$quelle])) throw new \InvalidArgumentException('Unbekannte Quelle.');
         if (!str_starts_with($pdf, '%PDF-') || strlen($pdf) > Dokumente::MAX_PDF) throw new \InvalidArgumentException('Keine PDF-Datei oder zu groß (höchstens 30 MB).');
         $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.pdf';
@@ -161,10 +269,13 @@ final class Faxen {
         $titel = self::zeile(preg_replace('/\.(pdf|ps|png|jpe?g)$/i', '', $titel), 100);
         $n = self::nummer((string)($empf['nummer'] ?? ''));
         $pdo = Speicher::pdo();
-        $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, name, nummer, sofort, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        if ($weg === 'mail') $n = '';
+        $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, name, nummer, sofort, geaendert, weg) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute(['entwurf', $name, $titel !== '' ? $titel : 'Dokument', $seiten, strlen($pdf), $quelle, self::zeile($herkunft, 60), time(), mb_substr($wer, 0, 80),
-                $n !== '' ? self::zeile($empf['name'] ?? '', 80) : '', $n, $sofort && $n !== '' ? 1 : 0, time()]);
-        return (int)$pdo->lastInsertId();
+                $n !== '' ? self::zeile($empf['name'] ?? '', 80) : '', $n, $sofort && $n !== '' ? 1 : 0, time(), $weg]);
+        $id = (int)$pdo->lastInsertId();
+        if ($weg === 'mail' && $patient) Patientenpost::patientSetzen($id, $patient, $wer);
+        return $id;
     }
 
     /** Bereich: offen (Entwürfe, unterwegs, Fehler), gesendet (gesendet und abgebrochen). */
@@ -184,7 +295,7 @@ final class Faxen {
     public static function zahlen(): array {
         $z = ['entwurf' => 0, 'wartet' => 0, 'fehler' => 0, 'gesendet' => 0, 'abgebrochen' => 0];
         foreach (Speicher::pdo()->query('SELECT status, COUNT(*) n FROM faxe GROUP BY status') as $r) if (isset($z[$r['status']])) $z[$r['status']] = (int)$r['n'];
-        return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => (int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_kontakte')->fetchColumn()];
+        return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => self::zentralWege() !== null ? count(self::kontakte()) : (int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_kontakte')->fetchColumn()];
     }
 
     public static function stand(): string {
@@ -256,6 +367,7 @@ final class Faxen {
     public static function senden(int $id, array $empfaenger, array $anhaenge, array $wer, bool $merken = false): int {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
         if ($f['status'] !== 'entwurf') throw new \InvalidArgumentException('Dieses Fax ist schon unterwegs oder gesendet.');
+        if ($f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieser Entwurf geht per E-Mail an den Patienten.');
         if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
         $empf = self::empfaenger($empfaenger);
         $dazu = [];
@@ -296,7 +408,7 @@ final class Faxen {
     /** Ein fertiges Fax (gesendet, fehlgeschlagen, abgebrochen) noch einmal an denselben Empfänger senden. */
     public static function erneut(int $id, array $wer): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if (!in_array($f['status'], ['fehler', 'abgebrochen', 'gesendet'], true)) throw new \InvalidArgumentException('Dieses Fax lässt sich gerade nicht erneut senden.');
+        if (!in_array($f['status'], ['fehler', 'abgebrochen', 'gesendet'], true) || $f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieses Fax lässt sich gerade nicht erneut senden.');
         if (($grund = self::gesperrt((string)$f['nummer'])) !== '') throw new \InvalidArgumentException($grund);
         self::losschicken($f, $wer, 'Erneut gesendet');
     }
@@ -304,7 +416,7 @@ final class Faxen {
     /** Fehlgeschlagenes oder abgebrochenes Fax wieder zum Entwurf machen (anderer Empfänger, andere Nummer). */
     public static function alsEntwurf(int $id, string $wer): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if (!in_array($f['status'], ['fehler', 'abgebrochen'], true) || !is_file(self::pfad($f))) throw new \InvalidArgumentException('Dieses Fax lässt sich nicht mehr ändern.');
+        if (!in_array($f['status'], ['fehler', 'abgebrochen'], true) || !is_file(self::pfad($f)) || $f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieses Fax lässt sich nicht mehr ändern.');
         self::setzen($id, ['status' => 'entwurf', 'job' => '', 'stand' => '', 'verlauf' => self::vermerken($f, $wer, 'Zurück zu den Entwürfen')]);
     }
 
@@ -327,7 +439,7 @@ final class Faxen {
 
     public static function loeschen(int $id): void {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
-        if ($f['status'] === 'wartet') throw new \InvalidArgumentException('Das Fax ist unterwegs. Bitte erst abbrechen.');
+        if ($f['status'] === 'wartet') throw new \InvalidArgumentException($f['weg'] === 'mail' ? 'Die E-Mail wird gerade verschickt. Bitte kurz warten.' : 'Das Fax ist unterwegs. Bitte erst abbrechen.');
         self::entfernen($f);
     }
 
@@ -363,7 +475,7 @@ final class Faxen {
     public static function abgleichen(?int $jetzt = null): int {
         $jetzt ??= time();
         $fertig = 0;
-        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE status = 'wartet'")->fetchAll() as $f) {
+        foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE status = 'wartet' AND weg = 'fax'")->fetchAll() as $f) {
             $job = (string)$f['job'];
             if (!preg_match('/^JOB-[0-9]{8}-[0-9]{6}-[a-z0-9]{6}$/D', $job)) { self::setzen((int)$f['id'], ['status' => 'fehler', 'grund' => 'VERLOREN', 'fertig' => $jetzt]); continue; }
             $bericht = null;
@@ -402,22 +514,24 @@ final class Faxen {
     }
 
     // ---- Dienst (jede Minute) ------------------------------------------------------------------------------------
-    /** Dateien aus dem Ordner „Fax-Ausgang“ (Windows-Freigabe) als Entwürfe übernehmen. */
+    /** Dateien aus den Ordnern „Fax-Ausgang“ (Weg Fax) und „Patienten-Ausgang“ (Weg E-Mail an Patienten) als Entwürfe übernehmen. */
     public static function ordnerHolen(): int {
         $n = 0;
-        foreach (glob(Speicher::ordner('faxablage') . '/*') ?: [] as $d) {
-            $name = basename($d);
-            clearstatcache(true, $d);
-            if (!is_file($d) || is_link($d) || str_starts_with($name, '.') || time() - (int)@filemtime($d) < 3) continue;
-            try {
-                $roh = @file_get_contents($d, false, null, 0, Dokumente::MAX_PDF + 1);
-                if ($roh === false) continue;
-                self::entwurf(Verarbeitung::alsPdf($roh), 'ordner', mb_check_encoding($name, 'UTF-8') ? $name : 'Dokument');
-                $n++;
-            } catch (\Throwable $e) {
-                error_log('dokumente: Fax-Ausgang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
+        foreach (['faxablage' => ['ordner', 'fax'], 'patientenablage' => ['patientordner', 'mail']] as $ordner => [$quelle, $weg]) {
+            foreach (glob(Speicher::ordner($ordner) . '/*') ?: [] as $d) {
+                $name = basename($d);
+                clearstatcache(true, $d);
+                if (!is_file($d) || is_link($d) || str_starts_with($name, '.') || time() - (int)@filemtime($d) < 3) continue;
+                try {
+                    $roh = @file_get_contents($d, false, null, 0, Dokumente::MAX_PDF + 1);
+                    if ($roh === false) continue;
+                    self::entwurf(Verarbeitung::alsPdf($roh), $quelle, mb_check_encoding($name, 'UTF-8') ? $name : 'Dokument', '', [], false, '', $weg);
+                    $n++;
+                } catch (\Throwable $e) {
+                    error_log('dokumente: Ausgang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
+                }
+                @unlink($d);
             }
-            @unlink($d);
         }
         return $n;
     }
@@ -501,6 +615,7 @@ final class Faxen {
 
     /** Druckauftrag eines Faxdruckers als Entwurf ablegen (lib/druckauftrag.php). */
     public static function druckAblegen(string $drucker, string $pdf, string $titel): int {
+        if ($drucker === Patientenpost::DRUCKER) return self::entwurf($pdf, 'drucker', $titel, '', [], false, $drucker, 'mail');
         foreach (self::drucker() as $d) {
             if ($d['name'] !== $drucker) continue;
             return self::entwurf($pdf, 'drucker', $titel, '', $d['nummer'] !== '' ? ['name' => $d['bezeichnung'] !== '' ? $d['bezeichnung'] : self::anzeige($d['nummer']), 'nummer' => $d['nummer']] : [], $d['sofort'], $d['name']);

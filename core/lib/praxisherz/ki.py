@@ -31,6 +31,7 @@ import urllib.request
 from pathlib import Path
 
 from . import grenzen as grenzen_mod
+from . import ki_rechner, ki_zeiten
 
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
@@ -112,8 +113,20 @@ def leer() -> dict:
 
 def normal(ki: dict | None) -> dict:
     ki = ki if isinstance(ki, dict) else {}
-    return {'anbieter': [a for a in ki.get('anbieter', []) if isinstance(a, dict) and ID.match(str(a.get('id', '')))],
-            'vorrang': [m for m in ki.get('vorrang', []) if isinstance(m, str) and MID.match(m)]}
+    anbieter = [a for a in ki.get('anbieter', []) if isinstance(a, dict) and ID.match(str(a.get('id', '')))]
+    hosts = set(ki_rechner.gruppen(anbieter))
+    rechner = ki.get('rechner') if isinstance(ki.get('rechner'), dict) else {}
+    return {'anbieter': anbieter, 'vorrang': [m for m in ki.get('vorrang', []) if isinstance(m, str) and MID.match(m)],
+            'rechner': {h: {'aus': v.get('aus') is True} for h, v in rechner.items() if h in hosts and isinstance(v, dict)}}
+
+
+def rechner_setzen(ki: dict | None, host: object, aus: object) -> dict:
+    """Einstellung je KI-Rechner (Adresse der eigenen Server): nach Praxisende automatisch ausschalten."""
+    ki = normal(ki)
+    if not isinstance(host, str) or host not in ki_rechner.gruppen(ki['anbieter']):
+        raise Fehler('Diesen KI-Rechner gibt es nicht.')
+    ki['rechner'][host] = {'aus': aus is True}
+    return ki
 
 
 def _modell(wert: object, was: str, pflicht: bool) -> str:
@@ -160,6 +173,21 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
     neu = {'id': aid or secrets.token_hex(4), 'name': name, 'art': art, 'url': url,
            'modell': _modell(d.get('modell'), 'Modell für Texte', True), 'modell_ton': _modell(d.get('modell_ton'), 'Modell für Aufnahmen', False),
            'schluessel': (alt or {}).get('schluessel', ''), 'bestaetigt': (alt or {}).get('bestaetigt'), 'plaetze': plaetze(alt)}
+    # Eigener Server nur zu den Praxiszeiten (Wunsch des Nutzers 17.12.2026): zeiten 'praxis', vorlauf = Minuten vor Praxisbeginn, wol = MAC zum Wecken.
+    if art == 'lokal' and str(d.get('zeiten') or '') == 'praxis':
+        try:
+            v = int(str(d.get('vorlauf') if d.get('vorlauf') not in (None, '') else ki_zeiten.VORLAUF))
+        except ValueError:
+            v = -1
+        if not 0 <= v <= ki_zeiten.VORLAUF_MAX:
+            raise Fehler(f'Minuten vor Praxisbeginn: eine Zahl von 0 bis {ki_zeiten.VORLAUF_MAX}.')
+        try:
+            mac = ki_zeiten.mac_normal(d.get('wol'))
+        except ValueError as e:
+            raise Fehler(str(e)) from None
+        neu.update({'zeiten': 'praxis', 'vorlauf': v, 'wol': mac})
+    if art == 'lokal' and d.get('denken') is True:
+        neu['denken'] = True        # Denkmodus an (gründlicher, etwa zehnmal langsamer), z. B. als zweiter Eintrag nur für Dokumente
     if d.get('plaetze') not in (None, ''):
         try:
             n = int(d['plaetze'])
@@ -235,12 +263,18 @@ def fuer_ansicht(ki: dict | None) -> dict:
     """Für die Seite der Basis: alles außer dem Schlüssel."""
     ki = normal(ki)
     return {'anbieter': [{**{k: a.get(k) for k in ('id', 'name', 'art', 'url', 'modell', 'modell_ton', 'bestaetigt')}, 'ziel': basis(a), 'extern': extern(a),
-                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang']}
+                          'zeiten': a.get('zeiten') or '', 'vorlauf': ki_zeiten.vorlauf(a), 'wol': a.get('wol') or '', 'denken': a.get('denken') is True,
+                          'schluessel_gesetzt': bool(a.get('schluessel')), 'plaetze': plaetze(a)} for a in ki['anbieter']], 'vorrang': ki['vorrang'],
+            'rechner': ki['rechner']}
 
 
-def fuer_dienst(ki: dict | None, module: list) -> dict:
+def fuer_dienst(ki: dict | None, module: list, zeiten: dict | None = None) -> dict:
+    """Für den KI-Dienst; mit den Öffnungszeiten, wenn ein Anbieter nur zu Praxiszeiten läuft (ki_zeiten)."""
     ki = normal(ki)
-    return {'anbieter': ki['anbieter'], 'vorrang': ki['vorrang'], 'module': sorted(module)}
+    out = {'anbieter': ki['anbieter'], 'vorrang': ki['vorrang'], 'module': sorted(module), 'rechner': ki['rechner']}
+    if any(a.get('zeiten') == 'praxis' for a in ki['anbieter']) and isinstance(zeiten, dict):
+        out['zeiten'] = {k: zeiten.get(k) for k in ('woche', 'ereignisse', 'feiertage') if k in zeiten}
+    return out
 
 
 # ---- Anfragen an den Anbieter -----------------------------------------------------------------------------------
@@ -367,7 +401,14 @@ def fragen(a: dict, job: dict, ton: bytes | None = None, http=None, zeit: dict |
         if job.get('json'):
             body['response_format'] = {'type': 'json_object'}
             body['temperature'] = 0
+        if a.get('art') == 'lokal' and a.get('denken') is not True:
+            # Eigener Server ohne „Denkmodus“: Gemma 4 unter Ollama dachte sonst vor jeder Antwort nach – 747 statt 28 Wörter, 18 statt 0,8 s
+            # (Messung des Nutzers 19.12.2026). Zusammenfassen und Erfassen brauchen das nicht, das Gespräch am Telefon verträgt es nicht.
+            body['reasoning_effort'] = 'none'
         code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
+        if code == 400 and 'reasoning_effort' in body:     # Server kennt die Angabe nicht: noch einmal ohne
+            del body['reasoning_effort']
+            code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
         if code == 400 and job.get('json'):     # manche Server kennen die Vorgabe „JSON“ nicht: noch einmal ohne
             del body['response_format']
             code, roh = _rufen(http, basis(a) + '/chat/completions', kopf, json.dumps(body, ensure_ascii=False).encode(), frist['text'])
@@ -554,7 +595,7 @@ def monat_zaehlen(grenze: int, now: float | None = None) -> bool:
     return True
 
 
-def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0) -> None:
+def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None) -> None:
     """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
     eilig = name.startswith(EIL)
     try:
@@ -579,6 +620,8 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
     elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
         grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
+    elif not ki_zeiten.wach(a, zeiten, now or time.time()):
+        grund = ki_zeiten.schlaf_text(a, zeiten, now or time.time())     # enthält „beschäftigt“: die Module versuchen es später erneut
     elif alter > (EIL_ALTER if eilig else MAX_ALTER):
         grund = 'Der KI-Dienst war zu lange beschäftigt; bitte später erneut versuchen.'
     elif not _zaehlen(mid, eilig):
@@ -599,6 +642,7 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         dauer = time.time() - start
         with _SPERRE:
             stand_merken(a['id'], False, str(e))
+        WECKER.melden(a['id'], False)
         _ergebnis(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
         _weg(ordner, name)
         log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
@@ -606,6 +650,7 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
     dauer = time.time() - start
     with _SPERRE:
         stand_merken(a['id'], True)
+    WECKER.melden(a['id'], True)
     _ergebnis(ordner, name, 'fertig', text=text, dauer=dauer)
     _weg(ordner, name)
     log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
@@ -624,7 +669,7 @@ def abarbeiten(hoechstens: int = 1, http=None) -> int:
         if n >= hoechstens:
             break
         n += 1
-        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg))
+        _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg), cfg.get('zeiten'))
     return n
 
 
@@ -680,7 +725,7 @@ class Verteiler:
                     continue
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
-            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg)), daemon=True)
+            t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg), cfg.get('zeiten')), daemon=True)
             self.laufend[k] = (aid, t)
             t.start()
             n += 1
@@ -694,14 +739,38 @@ class Verteiler:
         self.laufend = {k: v for k, v in self.laufend.items() if v[1].is_alive()}
 
 
+WECKER = ki_zeiten.Wecker()
+
+
+def rechner_schritt(v: 'Verteiler', steuerung: 'ki_rechner.Steuerung', cfg: dict, now: float) -> dict:
+    """Wartende und laufende Aufträge je Anbieter zählen, dann KI-Rechner ggf. ausschalten und den Stand schreiben."""
+    wartend: dict = {}
+    for mid, ordner, name, _ in wartend_liste(cfg):
+        aid = v._wer(ordner, mid, name)
+        wartend[aid] = wartend.get(aid, 0) + 1
+    laufend = {a for a, t in v.laufend.values() if t.is_alive()}
+    return steuerung.schritt(cfg, wartend, laufend, now, log)
+
+
 def dienst() -> None:
     """Dauerlauf: mehrmals in der Sekunde nachsehen (eilige Aufträge aus Gesprächen sollen nicht warten)."""
-    zuletzt = 0.0
+    zuletzt = geweckt = 0.0
     v = Verteiler()
+    steuerung = ki_rechner.Steuerung(STATE, SPOOL / '_rechner')
     while True:
         try:
             v.schritt()
             time.sleep(TAKT)
+            if time.time() - geweckt > 30:        # KI-Server, die nur zu Praxiszeiten laufen, rechtzeitig wecken
+                geweckt = time.time()
+                cfg = _konfig()
+                if cfg is not None:
+                    WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), geweckt, log)
+                    rechner_schritt(v, steuerung, cfg, geweckt)
+            if (SPOOL / '_rechner' / 'befehl.json').exists():      # Knopf „Einschalten“/„Herunterfahren“ auf der Seite der Basis
+                cfg = _konfig()
+                if cfg is not None:
+                    steuerung.befehl(cfg, time.time(), log)
             if time.time() - zuletzt > 600:
                 zuletzt = time.time()
                 cfg = _konfig()
@@ -710,3 +779,6 @@ def dienst() -> None:
         except OSError as e:       # z. B. Ordner eines gerade entfernten Moduls
             log(f'Fehler im Lauf: {e.strerror or e}')
             time.sleep(5)
+
+
+wartend_liste = wartend

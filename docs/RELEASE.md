@@ -1,5 +1,756 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.422
+
+- **Strg + Klick öffnet nicht mehr die Tastaturhilfe:** Zwei schnelle Klicks mit gedrückter Strg-Taste (z. B. mehrere E-Mails wählen) zählten
+  als „zweimal Strg“. Ein Mausklick dazwischen hebt das jetzt auf. Im Browser (Chromium) geprüft.
+- Sonst Versionsstand: Ergänzungen am E-Mail-Archiv in Dokumente (beta.55) und Telefon (beta.161), siehe deren Release-Notizen.
+
+## 0.22.0-beta.421
+
+- **Sicherung → Umfang: Netzwerkordner mit sichern** (Wunsch des Nutzers 20.12.2026: „alles klar auswählbar, damit nur eine
+  Sicherung genügt“). Der Abschnitt zeigt jetzt übersichtlich, was in die Sicherung kommt: Basis und Module auf dem Server
+  („immer dabei“), wählbare Teile der Module und neu die **Netzwerkordner** aus Einrichtung → Verbindungen (z. B. der Ordner mit
+  exportierten Sonobildern, Befunden, Dokumenten). Mit Haken hängt die Sicherung den Ordner für ihre Dauer **nur lesend** ein
+  (SMB über `mount -t cifs`, SFTP über `sshfs`) und nimmt ihn mit. Regeln: Ein Ordner kommt nie in eine Sicherung auf demselben
+  Gerät (kein Gewinn), sondern in die erste Sicherung auf einem anderen Gerät und/oder in den Onlinespeicher; die Seite zeigt je
+  Ordner, wohin er geht. Ablagen von restic im Ordner (die Sicherung selbst) bleiben immer draußen. Ist ein Ordner nicht
+  erreichbar, läuft die Sicherung weiter und nennt ihn als Hinweis. Der Platzbedarf zeigt die Netzwerkordner als eigene Zeilen.
+- **Zurückholen:** Knopf je gesichertem Netzwerkordner; die letzte Sicherung kommt in einen neuen Unterordner
+  `aus-sicherung-JJJJ-MM-TT-hhmm` dieses Ordners, vorhandene Dateien bleiben unverändert. Die Komplett-Wiederherstellung nach
+  Totalausfall lässt die Netzwerkordner aus (sie passen nicht auf den Server) – danach hier zurückholen.
+- Für SFTP-Speicher installiert das Speichern einmalig `sshfs` aus den Paketquellen; neue Installationen haben es schon.
+- Technik: `sicherung.py` (`Quellen`, `netzordner`, `netzordner_setzen`, `netzordner_zurueck`, `_restic_ordner`), Einstellung
+  `netzordner`, Aktionen `umfang` (Feld `netzordner`) und `netz-zurueck`, Status `netzordner`, `Backup::netzordner`,
+  `Web::umfangTeil`. Mit echtem Netzwerkspeicher noch nicht erprobt (Tests mit nachgebautem `mount`).
+
+## 0.22.0-beta.420
+
+- **Sicherung → Umfang** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt, der zeigt, welche Module gesichert werden, und wählbare Teile ein- oder
+  ausschaltet. Module nennen in `module.toml` unter `[backup]` jetzt auch `exclude` (nie sichern: neu ladbar oder erzeugbar) und `[[backup.optional]]`
+  (`id`, `label`, `paths`, `default`); abgewählte Teile zählen zu den Ausnahmen. Einstellung `umfang` der Sicherung (Aktion `umfang`,
+  `sicherung.umfang_an`), Stand `umfang` für die Seite. **core_api 13** (Telefon nutzt es). Tests `test_sicherung…test_umfang_ausnahmen_und_waehlbare_teile`.
+
+## 0.22.0-beta.419
+
+- Suche der Seitenleiste kennt „E-Mails (Ordner und Archiv)“ und die Einstellungen dazu. Sonst nur Versionsstand: E-Mail-Archiv mit Ordnern in
+  Dokumente (beta.54) und die Gegenseite im Telefon (beta.158), siehe deren Release-Notizen.
+
+## 0.22.0-beta.418
+
+- Nur Versionsstand: Antwortvorschläge und Antworttexte für E-Mails im Telefon (beta.157), siehe dessen Release-Notizen. Die Basis selbst ist unverändert.
+
+## 0.22.0-beta.417
+
+- Nur Versionsstand: Filterblasen in Telefon (beta.155) und Dokumente (beta.53), siehe deren Release-Notizen. Die Basis selbst ist unverändert.
+
+## 0.22.0-beta.416
+
+- **Virenschutz aus der Weboberfläche (Wunsch des Nutzers 20.12.2026):** Einrichtung → Sicherheit → neuer Reiter „Virenschutz“. Ein Knopf
+  richtet ClamAV ein (Pakete `clamav-daemon` und `clamav-freshclam` aus den Paketquellen von Ubuntu, Virensignaturen laden, Dienste
+  einschalten), ein zweiter entfernt es wieder. Die Seite zeigt den Stand (wird eingerichtet, eingerichtet, antwortet nicht, Fehler mit
+  Grund) und das Alter der Signaturen. ClamAV ist frei und kostet nichts; es braucht etwa 1,5 GB Arbeitsspeicher und Internetzugang für
+  die Signaturen. Genutzt wird es vom Modul Dokumente für Anhänge von E-Mails.
+- Technik: `core/lib/praxisherz/virenschutz.py` (Auftrag über `verbindungen.py`, Aktion `virenschutz`; ausgeführt in einer
+  vorübergehenden systemd-Einheit `praxisherz-virenschutz` über `systemd-run` – deshalb ist **kein** `install.sh` nötig), Stand in
+  `/var/lib/praxisherz/verbindungen/virenschutz.json` und in der Statusansicht (`virenschutz`).
+- **Nur mit nachgestellten Systembefehlen geprüft**, nie mit echtem `apt-get`/ClamAV und nicht auf der VM. Offen bleibt, ob der Abruf der
+  Postfächer in Dokumente den Prüfdienst unter seiner Härtung erreicht (die Seite Dokumente → Einstellungen → E-Mail und KIM zeigt es).
+
+## 0.22.0-beta.415
+
+- **Wählen am Windows-PC über das Symbol des Agenten (Agent 2.18.0; Wunsch des Nutzers 20.12.2026):** Mit Telefon-Modul zeigt ein
+  Rechtsklick auf das Herz-Symbol neben der Uhr ein Menü: „Aus der Zwischenablage wählen: <Nummer>“ und die Favoriten des Telefon-Moduls
+  (Telefon ab beta.153, Einstellungen → Wählen am PC). **Strg + Alt + W** wählt die in einem beliebigen Programm markierte Nummer (der Agent
+  schickt dem Programm dazu Strg + C; die Markierung liegt danach in der Zwischenablage; abschaltbar im Telefon-Modul). Einen eigenen
+  Eintrag im Rechtsklick-Menü fremder Programme lässt Windows nicht zu. Gewählt wird am Telefon des Arbeitsplatzes; Rückmeldung als
+  Sprechblase am Symbol. Text wird nur gewählt, wenn er allein eine Rufnummer ist (`nummerAusText`: Ziffern, übliche Trennzeichen, mindestens
+  fünf Ziffern). Nummern stehen nie im Protokoll. Linksklick öffnet weiter das Statusfenster.
+- **E-Mails der Module im selben Gesprächsfaden und mit Marke:** `PraxisherzModul::mailSenden(…, $anhang, $von, $kopf)` nimmt `antwort_auf`
+  (Message-ID der Nachricht, auf die geantwortet wird → `In-Reply-To`, `References`) und `marke` (16 Hex-Zeichen → Message-ID
+  `<ph.<marke>.<zufall>@<Domain des Absenders>>` und Kopf `X-Praxisherz-Marke`), damit ein Zustellfehler der richtigen Nachricht zugeordnet
+  werden kann (Auftragsfelder `antwort_auf`, `marke` in `nachrichten.py`; `core_api` unverändert).
+- **Nicht unter Windows ausgeführt** (nur für Windows gebaut; die Logik – Nummer aus Text, Favoriten abrufen, Wählen – ist getestet), nicht
+  mit echtem Telefon, nicht mit echtem Mailserver (ob Gmail die eigene Message-ID übernimmt, ist offen – der Kopf `X-Praxisherz-Marke`
+  ist der zweite Weg).
+
+## 0.22.0-beta.414
+
+- **Telefon-Links unter Linux und macOS von selbst der Standard (Agent 2.17.1; Wunsch des Nutzers 20.12.2026):** Unter Linux trägt der Agent
+  Praxisherz als Vorgabe für `tel:`-Links aller Benutzer ein (`/etc/xdg/mimeapps.list`), solange dort kein anderes Programm dafür steht; die
+  Deinstallation nimmt die Zeile wieder heraus. Am Mac macht das Symbol die Hilfs-App einmal je Benutzer zum Programm für `tel:`-Links
+  (wer danach in FaceTime → Einstellungen etwas anderes wählt, behält das).
+- Unter Linux ausprobiert (Vorgabe gesetzt, Klick auf einen `tel:`-Link startet das Starterprogramm mit der Nummer). **Am Mac nur auf
+  Syntax geprüft, nie ausgeführt**; das Wählen selbst weiter nicht mit echtem Telefon.
+
+## 0.22.0-beta.413
+
+- Hinweis unter „Neu in Praxisherz“ auf den lernenden Spamfilter und die Virenprüfung der E-Mail-Anliegen (Dokumente beta.49, Telefon
+  beta.152); Beschreibung des Austauschs in `docs/MODUL-SCHNITTSTELLE.md`. Am Code der Basis ändert sich nichts.
+
+## 0.22.0-beta.412
+
+- **Telefon-Links am PC (Agent 2.17.0; Wunsch des Nutzers 20.12.2026):** Mit installiertem Telefon-Modul meldet sich der Agent am PC für Links
+  `tel:` an (Windows: als wählbares Programm „Praxisherz“ – Windows lässt sich den Standard nicht von einem Programm setzen, man wählt es beim
+  ersten Klick einmal aus; Linux: Eintrag des Starters; macOS: Hilfs-App, Standard unter FaceTime → Einstellungen). Beim Klick schickt das
+  Starterprogramm die Nummer mit der Kennung des PCs an das Telefon-Modul (`X-Praxisherz-Weg: tel`); die Basis lässt diesen Weg nur für das
+  Telefon-Modul zu. Die Nummer steht in keinem Protokoll. Die Deinstallation entfernt die Anmeldung wieder.
+- Nur Tests (Go, PHP) und Übersetzen für Windows/macOS; **nicht unter Windows oder am Mac ausgeführt**, nicht mit T2med, nicht auf der VM.
+
+## 0.22.0-beta.411
+
+- **Mehrere Absenderadressen für E-Mails** (Wunsch des Nutzers 20.12.2026): Unter Einrichtung → Verbindungen → E-Mail gibt es neben der ersten
+  E-Mail-Verbindung bis zu fünf **weitere Absenderadressen**, jede mit eigenem SMTP-Zugang (anlegen, ändern, Anmeldung prüfen, entfernen).
+  Sobald eine weitere Adresse eingerichtet ist, erscheint **„Welche Adresse verschickt was“**: eine Adresse für die Systemmails der Basis
+  (Anmeldecodes, Passwort-Links, Warnungen) und je Modul mit Versand (z. B. Fragebogen) eine Adresse als Standard. Wird eine Adresse entfernt,
+  geht ihr Versand wieder über die erste Verbindung. Module können je Nachricht eine Adresse wünschen (`PraxisherzModul::mailKonten()`,
+  `mailSenden(…, $anhang, $von)`); sie sehen nur Kennung und Adresse, nie Zugangsdaten. Weitere Adressen gehen nur über SMTP, nicht über die
+  Gmail-Anmeldung. Technik: `verbindungen.py` (`mail_weitere`, `mail_wahl`, Aktionen `mail-konto|mail-konto-entfernen|mail-wahl`),
+  `nachrichten.py` (Auftragsfeld `von`).
+- **Durchsicht Praxisdaten, Arbeitsplätze, Server, Benutzer und Gruppen** (Auftrag des Nutzers 20.12.2026 „auch die 9 Punkte“):
+  Praxisdaten: Konto und Steuer in zwei Spalten, Erklärung hinter „?“. Arbeitsplätze: nur noch ein grüner Hauptknopf (ZIP-Pakete zweitrangig),
+  lange Erklärung hinter „?“, „Schlüssel jetzt erneuern“ fragt nach. Server: „noch offen“ nur auf dem passenden Reiter, „Dienste neu starten“
+  und „Server neu starten“ fragen nach, Erklärung zum Servernamen hinter „?“. Benutzer anlegen/bearbeiten: Reiter Benutzer | Gruppen bleiben,
+  Formular in zwei Spalten; Rechte je Modul als Aufklappbereich mit Zähler („3 von 8“, offen, wo etwas einzeln geändert ist), der Modulname
+  steht nicht mehr vor jedem Recht, „Speichern“ oben und unten.
+- Nur Tests, nicht mit echtem Mailserver und nicht auf der VM geprüft.
+
+## 0.22.0-beta.410
+
+- **Patientenverzeichnis: Meldungen der Module mit `telefon`** (für Telefon 0.1.0-beta.148): Eine Meldung darf eine weitere Telefonnummer des
+  Patienten nennen. Sie kommt zu seinen Nummern dazu (Vermerk im Verlauf), ersetzt nie eine vorhandene und wird nicht doppelt eingetragen.
+  Hinweis: Liest man einen in T2med geänderten Patienten neu ein, gelten wieder die Nummern aus der Liste. Nur Tests.
+
+## 0.22.0-beta.409
+
+- **Patient über die E-Mail-Adresse finden** (für die E-Mail-Anliegen im Telefon, Auftrag des Nutzers 19./20.12.2026): `Verzeichnis::nachEmail()`
+  liefert die Patienten mit dieser Adresse aus dem Patientenverzeichnis (nur lesen, nur ganze Adresse, höchstens 20). Die Suche der Seitenleiste
+  kennt „E-Mail-Signatur“ und „E-Mails als Anliegen“. Vorschau und Bild `telefon-email` mit einer erfundenen E-Mail. Nur Tests und Vorschau.
+## 0.22.0-beta.408
+
+- **Einheitliche Bedienung über die Tastatur nach den Kürzeln von T2med** (Wünsche des Nutzers 20.12.2026) für die Basis und alle Module im Rahmen:
+  `Strg+F` = Suche der Seite, `Strg+Leertaste` = Menü durchsuchen (wie `Strg+K`), `Strg+S` = Speichern (nur Knöpfe, auf denen „Speichern“ steht),
+  `Strg+D` = Drucken (Drucker-Knopf), zweimal `Strg` oder `F1` = Übersicht der Kürzel (auch „Tastatur (F1)“ unten in der Seitenleiste), `Esc` = Feld verlassen
+  oder schließen. Wo T2med `Strg+N`, `Strg+1…0` und `Strg+Bild↑/↓` benutzt, gilt hier **Alt** (der Browser gibt diese Strg-Tasten nicht her):
+  `Alt+N` = Neu („+“), `Alt+1…0` = Knopf der Knopfleiste oben – die Ziffern erscheinen an den Knöpfen, solange Alt gedrückt ist –, `Alt+Bild↓/↑` =
+  nächster/voriger Eintrag der Liste links.
+- Zusätzlich einzelne Tasten, solange man nicht tippt: `/` Suche, `J`/`K` Liste, `N` Neu, `?` Übersicht – in der Übersicht je Browser abschaltbar, nie auf
+  Seiten mit Scanner-Eingabe. Eigene Tasten eines Moduls gehen vor (Dokumente: E, L, Pfeile). Gewählte Listenzeilen haben einen sichtbaren Fokusrahmen.
+  Regel in `docs/MODUL-GESTALTUNG.md`.
+- Die Kürzel von T2med stammen aus dessen Online-Hilfe, soweit sie über die Suche lesbar war (die Seite selbst war aus der Sitzung nicht abrufbar); nicht
+  übernommen sind Kürzel für Funktionen, die es hier nicht gibt (Karteikarte, Medikationsplan, Versichertenkarte). In der Kasse wirken die Tasten in der Liste
+  links, nicht im eingebetteten Bezahlfeld. Im Browser getestet (`tests/browser/test_tasten.py`, Chromium) und in der Vorschau ausprobiert; nicht in
+  Firefox, nicht am Mac, nicht auf der VM.
+
+## 0.22.0-beta.407
+
+- Neuigkeit, README und Arbeitsregeln zur aufgeräumten Knopfzeile in Dokumente (Dokumente 0.1.0-beta.46). Kein geänderter Code der Basis.
+
+## 0.22.0-beta.406
+
+- **Behoben: Es entstand keine Vorabversion mehr.** In der mitgelieferten Fremdbibliothek des Agents (Kartenleser am Mac) lag eine Datei
+  `.gitignore`; der Release-Bau lehnt Dateien mit führendem Punkt ab, die Prüfung bei GitHub schlug deshalb seit Basis beta.398 fehl. Die Datei
+  ist entfernt (für den Bau wird sie nicht gebraucht). Der Test dazu läuft nur mit eingechecktem Stand und fiel am Arbeitsrechner nicht auf.
+
+## 0.22.0-beta.405
+
+- **Feste Nummern mit Bereichen, Fax, E-Mail und KIM** (Wünsche des Nutzers 19.12.2026; Wahl: Entwurf C – jeder Bereich ein eigener kleiner
+  Eintrag): Unter Praxis → Patienten → Feste Nummern hat ein Eintrag jetzt Name, **Kurzname** (für die Benennung von Dokumenten, z. B.
+  „APH Kirchberg“), Gruppe, **Symbol** und die Felder Telefon, Fax, E-Mail und KIM-Adresse. Mit dem „+“ am Eintrag kommen **Bereiche** dazu
+  (Wohnbereich, Station, Stockwerk), jeder mit eigenem Namen, Kurznamen (z. B. „WB Zwiesel“), Nummern, Adressen, Bemerkung und Symbol; für
+  Stockwerke gibt es die Zeichen UG, EG, 1 bis 9. Die Bereiche stehen in der Liste eingerückt unter der Einrichtung. Neue Symbole:
+  Pflegedienst, Sanitätshaus, Physiotherapie.
+- Vorhandene feste Nummern werden von selbst umgestellt: die erste Telefon- und die erste Faxnummer gehören zur Einrichtung, weitere werden
+  Bereiche mit der bisherigen Bezeichnung als Namen. Der Anrufername im Telefon findet weiter alle Nummern.
+- **Das Fax-Telefonbuch des Moduls Dokumente zieht hierher um** (Dokumente ab beta.44): Module melden feste Einträge über den Meldeweg des
+  Verzeichnisses (`fest`), die Basis legt nur an, was sie über die Fax- oder Telefonnummer noch nicht kennt.
+- Nach einem Update stellt die Basis die Datei des Verzeichnisses beim nächsten Seitenaufruf von selbst um (vorher erst beim Öffnen von
+  Praxis → Patienten; Module sahen bis dahin kein Verzeichnis).
+- Die KIM-Adresse wird nur gespeichert; ein Versand per KIM ist noch nicht gebaut. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.404
+
+- **„Akte öffnen“ beim Anruf unter Linux und macOS (Agent 2.16.0; Wunsch des Nutzers 19.12.2026):** Klingelt das Telefon des Arbeitsplatzes und
+  kennt Praxisherz die Nummer (ein bis drei Patienten), zeigen jetzt auch `symbol-linux.py` und `symbol-macos.js` rechts unten das Fenster „Anruf“ mit
+  „Akte öffnen“ je Patient. Es nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet. Der Klick geht über den neuen Aufruf
+  `--anruf-wahl <Kennung> <Nr>` an den Dienst, der wie unter Windows den GDT-Satz für T2med schreibt.
+- **Geprüft:** unter Linux in einem nachgestellten Bildschirm (Fenster erscheint, Klick legt die Auswahl für den Dienst ab, Fenster schließt).
+  **Nicht geprüft:** mit echtem Anruf, mit T2med, unter Wayland, am Mac (nur Syntax).
+- **Nicht gebaut:** die Anmeldung in T2med mit der Karte unter Linux und macOS (Entscheidung des Nutzers steht aus, siehe `docs/KARTENANMELDUNG.md`).
+
+## 0.22.0-beta.403
+
+- **„Mit KI erstellen“ für Module** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B): gemeinsamer Assistent in drei Schritten – beschreiben, prüfen (mit
+  „Ändern lassen“), übernehmen. `Praxisherz.kiAssistent` in `core.js` (Knopf `[data-ki-entwurf]`), Klasse `PraxisherzKiEntwurf` in der Modulhilfe
+  (**core_api 12**; `anfrage`, `route`, `json`). Hinaus geht nur die Beschreibung; externe Anbieter nur mit Haken bei jeder Anfrage; gespeichert wird erst
+  beim Übernehmen, und die Module speichern ausgeschaltet. Den Anbieter wählt man im Assistenten aus den KI-Verbindungen der Basis (zuletzt gewählter je Browser gemerkt).
+  Genutzt von Fragebogen 0.1.0-beta.81 (Bögen und Scores), Signatur 0.1.0-beta.100 und Homepage 0.1.0-beta.48. Beschreibung in `docs/MODUL-SCHNITTSTELLE.md`.
+- Nur mit Tests und im Browser mit nachgestellten Antworten geprüft, **nicht mit einem echten KI-Dienst** und nicht auf der VM.
+
+## 0.22.0-beta.402
+
+- **Aufbewahrung der Sicherungen erklärt, mit Zeitstrahl** (Wunsch des Nutzers 20.12.2026): Unter Verwaltung → Sicherung → Aufbewahrung je Feld (Tägliche,
+  Wöchentliche, Monatliche, Jährliche) ein Fragezeichen mit Erklärung, ein Einleitungssatz und ein Zeitstrahl (SVG, heute rechts, logarithmisch zurück
+  bis mindestens drei Jahre) mit einem farbigen Punkt je behaltener Sicherung; darunter „Zurückholen lässt sich: … – höchstens N Sicherungen bleiben.“
+  `core.js` zeichnet beim Ändern neu. Behoben: Das Formular zeigte immer die Vorgaben (7/4/12/3) statt der gespeicherten Zahlen; `sicherung.set_status`
+  schreibt jetzt `aufbewahren` in den Status (Speichern aktualisiert ihn), `Backup::status()['aufbewahren']`.
+- **Platzbedarf der Sicherung** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt „Platzbedarf“: je Teil (Basis, Module) die Datenmenge der letzten
+  Sicherung vor Kompression als Balken, größter zuerst (`sicherung.teile_groesse`, Status `platz.teile`); darunter „Alle vorhandenen Sicherungen“ je Ziel
+  (NAS, Onlinespeicher): Anzahl, belegter Platz (`restic stats --mode raw-data`) und „einzeln zusammen“ (`--mode restore-size`), mit Erklärung.
+  Gemessen nach jeder Sicherung; vorher steht „Steht nach der nächsten Sicherung hier.“
+
+## 0.22.0-beta.401
+
+- **Sichtschutz und Symbol für Linux und macOS (Agent 2.15.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt – Aussehen wie unter Windows):**
+  Das Fenster zeichnet je System ein kleines Skript des Symbol-Programms (`--tray`); Inhalt und alles, was den Server braucht, kommen vom Agent-Programm
+  über neue Aufrufe (`schutz_skript.go`: `--schutz`, `--schutz-anmelden` mit Anmeldename und Passwort über die Standardeingabe, `--schutz-stempel`,
+  `--schutz-knopf`). Das Passwort liegt nie in einer Datei.
+- **Linux:** `symbol-linux.py` (GTK 3 für Python) zeigt das Symbol in der Leiste (AppIndicator, sonst das ältere Statussymbol; Menü wie am Mac:
+  Zustand, „Praxisherz öffnen“, „Drucker prüfen“, „Alte Drucker entfernen“, „Protokoll“) und den Sichtschutz über allen Bildschirmen (schwarz mit
+  Uhrzeit oder Praxisfarbe; „Ohne Karte anmelden“, „Pause beginnen“, „Ausstempeln“, „Abmelden“, „Herunterfahren“ je nach Einstellung). Start bei jeder
+  Anmeldung über `/etc/xdg/autostart/praxisherz-symbol.desktop`; nach einer Aktualisierung des Agents startet das Symbol-Programm sich neu. Auf dem
+  GDT-Weg sieht das Symbol jetzt auch unter Linux nach Aufträgen von T2med.
+- **macOS:** `symbol-macos.js` um den Sichtschutz erweitert (Fenster über allen Bildschirmen, dieselben Schaltflächen).
+- Kartenseite: „der PC bleibt angemeldet“ statt „Windows bleibt angemeldet“.
+- **Geprüft:** Sichtschutz unter Linux in einem nachgestellten Bildschirm (Xvfb): beide Aussehen, Anmeldefeld, Verschwinden nach dem Wegnehmen.
+  **Nicht geprüft:** das Symbol in einer echten Leiste (GNOME braucht dafür die Erweiterung für AppIndicator, bei Ubuntu vorhanden), Wayland (dort kann ein
+  Programm sich nicht selbst nach vorn zwingen), Stempeln/Anmelden/Abmelden gegen einen echten Server, und **alles am Mac** (nur Syntax geprüft).
+  Wie unter Windows ist der Sichtschutz ein Schutz vor Blicken, kein Ersatz für die Bildschirmsperre.
+
+## 0.22.0-beta.400
+
+- **Gestaltungsregel „Drucken vor und nach einem Vorgang“** (Wunsch des Nutzers 19.12.2026; Kasse 2.3.4-beta.146, Signatur 0.1.0-beta.99): ein Drucker-Knopf `.dw` –
+  Klick druckt sofort, sonst danach von selbst nach der Vorwahl in den Einstellungen, daneben „nicht drucken“; vorher gedruckt heißt danach nicht noch einmal, vor jedem
+  zweiten Druck eine Rückfrage. Beschrieben in
+  `docs/MODUL-GESTALTUNG.md`, Eintrag unter „Neu in Praxisherz“. Die Basis selbst ist sonst unverändert.
+
+## 0.22.0-beta.399
+
+- **Mitarbeiterkarte am Mac (Agent 2.14.0; Entscheidung des Nutzers 19.12.2026: Bibliothek purego einbinden):** `karte_darwin.go` spricht den
+  Kartenleser über die Bibliothek von macOS an (PCSC.framework), geladen über purego 0.10.2 (The Ebitengine Authors, Apache-Lizenz 2.0), weil der
+  Agent ohne C gebaut wird. Aufbau wie der Windows-Leser; je Aufruf wird ein Leser abgefragt (der Satz von macOS ist dicht gepackt). Damit sind
+  An- und Abmelden mit der Karte und „Rechner sperren“ (`pmset displaysleepnow`) auch am Mac vorgesehen.
+- purego liegt unverändert in `core/client/starter/vendor` (1,2 MB, `go.mod`/`go.sum`; gebaut wird damit ohne Netz, auch vom Installer auf dem
+  Server). Hinweis und Urhebervermerk stehen im Anhang der `LICENSE` (alle fünf Kopien).
+- **Nur gebaut, nicht ausgeführt:** Es gab keinen Mac. Ungeprüft sind der Kartenleser selbst, ob der Dienst (root, LaunchDaemon) den Kartendienst
+  von macOS nutzen darf, und ob die übrigen Funktionen des Mac-Agents mit purego unverändert laufen (purego greift beim Start in die Laufzeit ein).
+
+## 0.22.0-beta.398
+
+- **Warnung bei niedrigem Guthaben** (Wunsch des Nutzers 19.12.2026): Unter Einrichtung → Verbindungen → Monatsgrenzen gibt es je Anbieter eine
+  Schwelle in Euro (seven.io, Letterxpress; 0 = nie warnen). Praxisherz fragt das Guthaben einmal am Tag ab (morgens). Liegt es unter der
+  Schwelle, steht es rot auf der Startseite, in der Kachel und bei der Verbindung, und es geht eine E-Mail an die Adresse für Warnungen –
+  einmal, bis wieder aufgeladen ist. Ist der Anbieter nicht erreichbar, bleibt der letzte Wert stehen.
+  Auf einem vorhandenen Server einmal `sudo bash installer/install.sh` ausführen (neuer Zeitgeber `praxisherz-guthaben.timer`); ohne ihn wird
+  nur gewarnt, wenn jemand das Guthaben von Hand abfragt. Nur mit nachgestellten Anbietern getestet, nicht mit echtem seven.io oder
+  Letterxpress, nicht auf der VM.
+
+## 0.22.0-beta.397
+
+- **Praxisherz-Agent für Linux (Agent 2.13.0; Wunsch des Nutzers 19.12.2026):** Bisher richtete das Linux-Paket nur den Starter für einen Benutzer ein.
+  Jetzt läuft der Agent wie unter Windows und macOS als Hintergrunddienst (`praxisherz-agent.service`, root; Programm `/opt/praxisherz-agent`,
+  Daten `/var/lib/praxisherz-agent`): eigener Zugang je PC, Selbstaktualisierung, Aufruf `praxisherz://` für alle Benutzer
+  (`/usr/share/applications`), Zertifizierungsstelle im Speicher des Systems und als Richtlinie für Chrome, Chromium und Firefox, virtuelle Drucker
+  über CUPS, „Akte öffnen“ über GDT (`/var/lib/praxisherz-agent/GDT`). `install-linux.sh` ist dafür neu geschrieben (braucht `sudo` und systemd,
+  entfernt die frühere Einrichtung je Benutzer), neu `deinstallieren-linux.sh`.
+- **Mitarbeiterkarte unter Linux:** `karte_linux.go` spricht den Kartendienst `pcscd` über dessen Socket (Protokoll 4:4 von pcsc-lite, ohne
+  C-Bibliothek). Damit gehen An- und Abmelden mit der Karte und „Rechner sperren“ (`loginctl lock-sessions`) auch an Linux-PCs. Den Sichtschutz,
+  das Symbol in der Taskleiste, das Fenster „Akte öffnen“ beim Anruf und die Anmeldung in T2med gibt es dort nicht.
+- Der Drucker-Teil für CUPS steht jetzt gemeinsam für macOS und Linux in `cups_system.go` (macOS: nur verschoben).
+- **Geprüft:** Kartenleser gegen einen echten `pcscd` 2.0 mit nachgestelltem Leser und nachgestellter Karte (Leser auflisten, verbinden, Befehle senden);
+  Einrichten und Entfernen im Probelauf mit nachgestelltem `sudo`/`systemctl`. **Nicht geprüft:** echter Leser und echte Karte, ein Linux-PC mit systemd
+  und Bildschirm, pcsc-lite 2.3 (Ubuntu 26.04), die Richtlinie `CACertificates` in Chrome, macOS. **macOS hat weiter keinen Kartenleser.**
+
+## 0.22.0-beta.396
+
+- **Servername auch im Linux-Paket (Wunsch des Nutzers 19.12.2026):** `install-linux.sh` prüft wie die Pakete für Windows und Mac, ob der PC den
+  Servernamen kennt (`getent hosts`). Wenn nicht, trägt es ihn mit einer Adresse, unter der der Server auf Port 443 antwortet, in `/etc/hosts` ein
+  (Marke „# Praxisherz“, braucht einmal das Passwort für `sudo`); ein eigener Eintrag mit toter Adresse wird ersetzt. Antwortet keine Adresse,
+  gibt es einen Hinweis, die übrige Einrichtung läuft weiter. Das Mac-Paket ersetzt jetzt ebenfalls einen eigenen Eintrag mit toter Adresse. In einem Probelauf mit nachgestelltem Server geprüft, **nicht an einem Praxis-PC**.
+
+## 0.22.0-beta.395
+
+- **Einführung nach der Neuinstallation (Wunsch des Nutzers 19.12.2026; Wahl: Entwurf C mit der Tour aus A):** Die Startseite beginnt mit der Liste
+  „Ihr Start mit Praxisherz“ (`Web::ersteSchritte`, ersetzt die Karten „Neu hier?“ und „Erste Schritte“). Admins sehen dort die nötigen
+  Einrichtungen (`startPunkteAdmin`: Praxisname, Module, erster Praxis-PC, T2med – nur mit Modulen, die aus T2med starten –, Datensicherung; Konten
+  als „empfohlen“), jede offene Zeile mit „Wozu?“ (Wozu, Sie brauchen, So geht es) und „Einrichten“; darunter für alle die eigenen Schritte
+  (Name, E-Mail-Adresse, Arbeitsplatz). Erledigt wird nach dem tatsächlichen Zustand, „Ausblenden“ bleibt je Person.
+- **Einführungstour:** Beim ersten Öffnen der Startseite bietet eine Sprechblase die Tour an (`tourSchritte`, `tourDaten`, `core.js`): Anwendungen,
+  Praxis, Einrichtung (nur Admins), Suche, Mein Konto, Benutzer wechseln, „Ihr Start“ – der jeweilige Teil ist markiert. Tasten ←/→/Esc.
+  Jedes Ende merkt `tour.gesehen.<uid>` (`POST /tour/gesehen`); erneut über „Kurze Tour“ in der Liste, die Suche („Tour“) oder `/?tour=1`.
+  Am Handy entfallen die Schritte der Seitenleiste.
+- **Servername am PC (Meldung des Nutzers 19.12.2026: ohne bekannten Namen scheiterte die Einrichtung des Agents):** Das Paket enthält jetzt die
+  Adresse, über die es geladen wurde (`hosts_ip` in `client.json`). `install-windows.ps1` (`ServernameSichern`) und `install-macos.command` prüfen
+  vor der Anmeldung des Agents, ob der PC den Servernamen kennt; wenn nicht, tragen sie ihn mit einer Adresse, unter der der Server auf Port 443
+  antwortet, in die hosts-Datei ein (Zeile mit der Marke „# Praxisherz“; ein eigener Eintrag mit toter Adresse wird ersetzt). Antwortet keine
+  Adresse, bricht die Einrichtung mit einer klaren Meldung ab. Das Entfernen nimmt die Zeile wieder heraus. Seite Arbeitsplätze und Assistent
+  erklären den Weg (am neuen PC über die IP-Adresse öffnen, Paket dort laden). Linux-Paket unverändert.
+- Tests `tests/php/startseite.php`, `module.php`, `starter.php`, `routen_rollen.php`, `tests/core/test_windows_skripte.py`; Liste und Tour in Chromium
+  (PC und 390 px) angesehen. **Nicht unter Windows oder auf einem Mac ausgeführt, nicht auf der VM.**
+
+## 0.22.0-beta.394
+
+- **Behoben: SMTP-Server ließ sich auf der Seite nicht speichern.** Im Formular unter Einrichtung → Verbindungen → E-Mail-Versand fehlte seit dem
+  23.11.2026 ein Zeichen; „Speichern“ hing an keinem Formular, und ein Stück Code stand als Text auf der Seite. Gmail war nicht betroffen.
+- **Durchsicht Verbindungen, Dienste, Updates, Sicherheit** (Auftrag des Nutzers 19.12.2026 „alle neun bauen“):
+  - Verbindungen: Einleitung hinter „?“, SMTP, Netzwerkspeicher und KI-Anbieter in zwei Spalten, lange Erklärungen hinter „?“; „Ziel hinzufügen
+    oder ändern“ beim Netzwerkspeicher ist zugeklappt, sobald es ein Ziel gibt.
+  - Dienste: Erklärung hinter „?“ über der Liste.
+  - Updates: Rückfrage vor „Zurück auf diese Version“.
+  - Sicherheit: Firewall nennt den Modulnamen bei den Ports nur noch einmal und wiederholt „Zustand: aus“ nicht; Zugang, Karten und Passwörter
+    mit Erklärungen hinter „?“, Karten und Passwörter in zwei Spalten; der Kasten „Auf dieser Seite noch offen“ steht nur noch auf dem Reiter,
+    zu dem der Punkt gehört.
+  - Nur Tests und Vorschau, nicht auf der VM; nicht mit echtem Mailserver.
+
+## 0.22.0-beta.393
+
+- **Eingaben bleiben nach einer Fehlermeldung stehen** (Meldung des Nutzers 19.12.2026: viele Masken der Einstellungen waren nach einer Fehlermeldung
+  leer, z. B. unter Einrichtung → Verbindungen). Gemeinsame Lösung für die Basis und alle Module im Rahmen: `core.js` (`eingabenBehalten`) merkt beim
+  Absenden die Eingaben des Formulars im Tab und trägt sie nach dem Laden wieder ein, wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
+  Passwörter, Schlüssel, Codes, versteckte Felder und Dateien werden nie gemerkt und müssen neu eingegeben werden; die Anmeldeseiten sind ausgenommen.
+  Felder, die beim Ändern von selbst absenden, lösen dabei nichts aus. Im echten Browser geprüft (`tests/browser/test_eingaben.py`, Chromium), nicht jede
+  Maske einzeln und nicht auf der VM.
+
+## 0.22.0-beta.392
+
+- **Durchsicht Drucker, Sicherung, Module, T2med** (Auftrag des Nutzers 19.12.2026 „alle neun bauen“):
+  - Drucker: „Drucker hinzufügen“ über das runde „+“ (Suchen und Eintragen von Hand stehen nicht mehr dauernd aufgeklappt; nach einer Suche
+    öffnet sich der Bereich von selbst), Zuordnung in zwei Spalten, Rückfrage vor „Abbrechen“ und „Alle Aufträge … abbrechen“.
+  - Sicherung: „Jetzt sichern“ ist Hauptknopf der Zustandskarte (stand in der Reiterzeile), das Schlüsselblatt steht nur noch an einer Stelle
+    (Bereich „Schlüsselblatt“, aufgeklappt, solange es nicht gedruckt ist), Rückfrage vor „Wiederherstellen“.
+  - Module: kein einzelner Strich mehr bei Modulen ohne Dienste, Erklärung hinter „?“. „Modul entfernen“ bleibt beim Eintippen des Namens.
+  - T2med: Reiter heißt „Drittanbieter“, FHIR-Verbindung in zwei Spalten mit den langen Erklärungen hinter „?“, „Zugang je Modul“ zeigt das
+    Datum der Freigabe erst mit gesetztem Haken „Ohne Aufruf“, „Was geht womit?“ und „GDT-Gerät in T2med anlegen“ sind zugeklappt.
+  - Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.391
+
+- **Praxiskalender: Dienste in der Woche** (Wahl des Nutzers 19.12.2026: Balken je Person mit Warnung im Tageskopf): Mit dem Modul Personal
+  (ab beta.62) zeigt die Wochenansicht unter Praxis → Öffnungszeiten die veröffentlichten Dienste aus dem Dienstplan – je Person ein Balken in
+  ihrer Farbe, beim Überfahren mit Zeit und Arbeitsplatz. Sind während der Sprechzeit weniger Personen im Dienst, als die Mindestbesetzung
+  verlangt (Personal → Einstellungen → Urlaub), steht das rot im Kopf des Tages, z. B. „15:00–18:00 nur 1 MFA“. Über den Chip „Dienste“
+  ausblendbar. Entwürfe des Dienstplans erscheinen nicht. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.390
+
+- **Praxiskalender, dritte Stufe: Monat und Woche** (Wahl des Nutzers 19.12.2026: Monat als Zeitstrahl, Woche als Zeitraster): Über dem Kalender
+  unter Praxis → Öffnungszeiten steht ein Umschalter Jahr | Monat | Woche. Der **Monat** zeigt je Zeile, was gilt: Praxis geschlossen, wir
+  vertreten, darunter jede Person des Teams (mit dem Modul Personal ab beta.61) und die Lehrpraxis – so sieht man, wer wann fehlt. Die **Woche**
+  zeigt die Tage nebeneinander mit Uhrzeiten; die Sprechzeiten sind hell, im Kopf jedes Tages stehen Schließung, Vertretung und wer fehlt. In
+  beiden Ansichten lassen sich Tage oben anklicken oder überstreichen, um etwas einzutragen. In das Wochenraster kommen später die
+  Patiententermine. Noch nicht: Tagesansicht, Dienste aus dem Dienstplan. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.389
+
+- **Praxiskalender, zweite Stufe: Ebenen „Team“ und „Lehrpraxis“** (Auftrag des Nutzers 19.12.2026): Mit dem Modul Personal (ab beta.60) zeigt der
+  Jahreskalender unter Praxis → Öffnungszeiten an jedem Werktag einen Strich je abwesender Person in ihrer Farbe und einen Punkt für die Lehrpraxis;
+  der Tag nennt beim Überfahren die Namen. Über die Chips „Team“ und „Lehrpraxis“ lassen sich die Ebenen aus- und einblenden (je Browser gemerkt).
+  Beim Eintragen eines Zeitraums steht dabei, wer in dieser Zeit fehlt. Zu sehen ist nur, was im Urlaubsplan ohnehin alle sehen: Name mit
+  „Urlaub“ oder „abwesend“ – nie krank oder ein Grund. Neue Klasse `Kalenderebenen` (liest die Datei des Moduls geprüft, speichert nichts).
+  Nach dem Update einmal `sudo bash installer/install.sh`. Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.388
+
+- **KI-Rechner ein- und ausschalten aus Praxisherz** (Wunsch des Nutzers 19.12.2026, Wahl: Entwurf B = eigene Karte je Rechner): Unter Einrichtung →
+  Verbindungen → KI-Anbieter steht je KI-Rechner (alle eigenen Server mit derselben Adresse, z. B. Ollama und Whisper) eine Karte mit Zustand
+  (läuft/aus, Prüfung der Ports), wartenden Aufträgen, „Heute an“/„Aus ab“, den Knöpfen **Einschalten** (Wake-on-LAN an die MAC der Anbieter) und
+  **Herunterfahren** sowie dem Haken **„Nach Praxisende automatisch herunterfahren, sobald nichts mehr wartet“** (frühestens 5 Minuten nach Ende der
+  Praxiszeit, nur ohne wartende oder laufende Aufträge, einmal am Tag). Herunterfahren per SSH mit einem eigenen Schlüssel des KI-Dienstes
+  (`/var/lib/praxisherz/ki/ssh`, eigene known_hosts) als Benutzer `ph-aus`, auf dem KI-Rechner mit `command="sudo /usr/bin/systemctl poweroff",restrict`
+  eingetragen – der Schlüssel kann nur herunterfahren. Die vier Befehle zum Einrichten zeigt die Karte mit dem öffentlichen Schlüssel.
+  Neu: `core/lib/praxisherz/ki_rechner.py` (Steuerung im KI-Dienst, Stand `/var/lib/praxisherz/ki/rechner.json` ohne Inhalte), Einstellung `ki.rechner`
+  (`ki.rechner_setzen`), Aktionen `ki-rechner` und `ki-rechner-befehl` (Befehl als Datei `/var/spool/praxisherz/ki/_rechner/befehl.json`, Ordner gehört
+  ph-ki), `Connections::kiRechner|kiRechnerBefehl|kiRechnerStand`, `KiSeite::rechnerKarten`. Tests `tests/core/test_ki_rechner.py`,
+  `test_ablage.Ki.test_ki_rechner_einstellen_und_befehl`, `tests/php/verbindungen.php`. **Nicht mit echtem Rechner, SSH oder Wake-on-LAN geprüft.**
+
+## 0.22.0-beta.387
+
+- **Praxiskalender, erste Stufe** (Wünsche und Wahl des Nutzers 19.12.2026: Karten links, Jahreskalender rechts): Die Seite Öffnungszeiten hat im
+  Kopf nur noch Kalender · Zeiten · Einstellungen (Aushang steht jetzt unter den Einstellungen) und ein „+“, das „Praxis geschlossen“ oder
+  „Wir vertreten“ zur Wahl stellt. Links stehen die nächsten Schließungen als Karten mit einem Balken, wie viele Praxistage vertreten sind,
+  den zugesagten Tagen je Praxis und offenen Anfragen; von dort geht es mit „Vertretung anfragen“ bzw. „Offene Tage anfragen“ direkt zur
+  Anfrage dieses Urlaubs. Darunter die Liste „Wir vertreten“. Der weitere Ausbau (Ebenen Team und Lehrpraxis, Monats- und Wochenraster,
+  Tagesansicht, Patiententermine mit T2med, Buchung über Homepage und Telefon) steht in `docs/PLAN-KALENDER.md`. Nur Tests und Vorschau.
+
+## 0.22.0-beta.386
+
+- **Praxisdaten: ein Formular in zwei Spalten** (Wahl des Nutzers 19.12.2026: Entwurf 5A): Name und Anschrift stehen links in einer Karte mit einem
+  „Speichern“ (Aktion `stamm`; der Name geht nur bei Änderung an den Root-Dienst), das Logo rechts; die Erklärtexte stehen hinter dem „?“, die Felder
+  sind nicht mehr über die ganze Seite breit. Nur Tests und Vorschau.
+
+## 0.22.0-beta.385
+
+- **Eigener KI-Server ohne „Denkmodus“** (Messung des Nutzers 19.12.2026 an seinem KI-Rechner, RTX 3060 mit Ollama und Gemma 4 12B QAT: über
+  `/v1/chat/completions` 747 Wörter in 18 s, mit `reasoning_effort: none` 28 Wörter in 0,8 s): Bei Anbietern der Art „Eigener oder anderer Server“
+  schickt der KI-Dienst `reasoning_effort: "none"`. Lehnt ein Server die Angabe ab (HTTP 400), fragt er einmal ohne (wie bei der JSON-Vorgabe).
+  Externe Anbieter bekommen die Angabe nicht. Neuer Haken je Anbieter **„Denkmodus“** (Vorgabe aus, Feld `denken`): gründlicher, etwa zehnmal
+  langsamer, gedacht als zweiter Eintrag nur für Dokumente, nie fürs Telefon. Tests `test_ablage.Ki`, `tests/php/verbindungen.php`.
+  Nicht gegen andere Server als Ollama geprüft (vLLM, LM Studio, llama.cpp).
+
+## 0.22.0-beta.384
+
+- **Durchsicht der Basis-Seiten auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026 „alle sieben bauen“), erster Teil:** Rückfrage mit ✓/✕ jetzt auch bei
+  „Eintrag löschen“ (Schließung, Bereitschaftsdienst), „Praxis löschen“ (Vertretungspraxis), „Benutzer löschen“ und „Gruppe löschen“/„Auf Vorgabe
+  zurücksetzen“ – vorher wurde dort sofort gelöscht. Startseite, „Mein Konto“ und der Einrichtungs-Überblick haben die kleine Zeile über dem Titel
+  („Praxisherz“), der Titel springt nicht mehr. „Neu“ als rundes grünes „+“: Patient/feste Nummer anlegen, Benutzer anlegen, Gruppe hinzufügen;
+  „Benutzer und Gruppen“ hat oben die Reiter Benutzer | Gruppen. Die Seite „Gruppen“ zeigt je Gruppe eine zugeklappte Zeile (vorher alle Rechte aller
+  Gruppen untereinander). Erklärtexte von Aushang und Feiertagen stehen hinter dem „?“. Offen bis zur Wahl des Nutzers: Kopf der Öffnungszeiten
+  (sieben Knöpfe) und Praxisdaten. Nur Tests und Vorschau; Drucker, Sicherung, Module und T2med nicht durchgesehen.
+
+## 0.22.0-beta.383
+
+- Durchsicht aller Module auf Einheitlichkeit (Auftrag des Nutzers 19.12.2026), kleine Punkte: Knöpfe mit Symbol (`button.mit-icon`) haben jetzt denselben
+  Abstand wie `.button.mit-icon`; QM beta.26 und Homepage beta.45 (Knopfleiste auf gleicher Höhe), Aufgaben beta.43 („Neue Aufgabe“ als rundes „+“),
+  Sono beta.44 (Marken, Suchfeld). Dazu nach Wahl des Nutzers: Filter-Chips in allen Modulen gefüllt und rund (auch Signatur beta.97, Telefon beta.134),
+  „Neu“ als rundes „+“ in Homepage und QM, Terminzettel beta.47 neu aufgebaut (Einrichtung in Schritten, Schalter je Baustein, Schriftgrößen mit Namen).
+  Nur Tests und Vorschau.
+
+## 0.22.0-beta.382
+
+- **Gerätedateien für T2med im Reiter „GDT“** (Wunsch des Nutzers 19.12.2026): Einrichtung → T2med → GDT zeigt oben „Gerätedateien für T2med“ mit allen Modulen,
+  die auf GDT stehen (Gerät, GDT-ID, Auftrags-/Ergebnisdatei, Download je Gerät) und „Alle Gerätedateien (ZIP)“ (`Web::t2medGdtDownloads`). Ohne Modul mit GDT ein
+  Hinweis auf „Zugang je Modul“. Die Links unter „Zugang je Modul“ bleiben. Import in T2med nicht geprüft.
+
+## 0.22.0-beta.381
+
+- Telefon beta.133: Anliegen neu aufgebaut (links lesen, rechts antworten), SMS nur mit Handynummer, Handynummer ins Patientenverzeichnis, Symbol je Art,
+  Startseite breiter. In der Basis: Vorschau-Daten des Telefons mit nachgestelltem SMS-Ausgang, Eintrag unter „Neu in Praxisherz“, Hinweise für neue
+  Sitzungen. Nur Tests und Vorschau.
+
+## 0.22.0-beta.380
+
+- Fragebogen beta.80 belegt Handynummer und E-Mail beim Schicken aus dem Patientenverzeichnis vor (Wunsch des Nutzers 19.12.2026); in der Basis nur
+  der Eintrag unter „Neu in Praxisherz“ und die Hinweise für neue Sitzungen. Nur Tests und Vorschau.
+
+## 0.22.0-beta.379
+
+- **Durchsicht der Gestaltung (Wünsche des Nutzers 19.12.2026):** `html { scrollbar-gutter: stable; }` – der Platz für den Rollbalken bleibt auf jeder Seite
+  frei, damit Breite und Knopfleiste beim Wechsel zwischen kurzen und langen Seiten nicht springen (bisher nur in Dokumente). Neues Bauteil
+  `span.vg-kopf-knoepfe` im Kopf der Vorgangsspalte: „Neu“ ist in allen Modulen ein rundes grünes „+“ (`.ib.haupt`) vor dem Drehpfeil.
+  Regeln in `docs/MODUL-GESTALTUNG.md` ergänzt (Patient nur in der Karte oben, Raster, „+“, Knopfzeile am Vorgang).
+  Module dazu: Fragebogen beta.79, Telefon beta.132, Sono beta.43, Kasse beta.144, Signatur beta.96, Dokumente beta.42. Nur Tests und Vorschau.
+
+## 0.22.0-beta.378
+
+- Test `tests/core/test_dienst_ordner.py`: Hintergrunddienste von Modulen, die ins Patientenverzeichnis melden, brauchen
+  `-/var/spool/praxisherz/patienten` in `ReadWritePaths` (Fragebogen beta.78, Signatur beta.95, Kasse beta.143, Dokumente beta.41 –
+  Einwilligungen aus Fragebogen und Pad gingen still verloren, Meldung des Nutzers 17.12.2026). Nur Tests, nicht auf der VM.
+
+## 0.22.0-beta.377
+
+- **Vertretungsanfrage mit Antwortseite** (Wunsch des Nutzers 17.12.2026: Rückmeldung automatisch in den Urlaub): Ist das Modul Fragebogen
+  (ab beta.77) installiert, gibt die Basis E-Mail-Anfragen als Auftrag über das Paket `zeiten` (`anfragen`, `Vertretungsanfrage::auftrag|fuerPaket`)
+  an den Fragebogen; der verschickt das Anschreiben im Ton der Praxis mit Link zu einer Antwortseite im Briefkasten (ohne Geburtsdatum, je Urlaub
+  ganz / an einzelnen Tagen / leider nicht, Notiz, Name). Stand und Antwort holt die Basis beim Öffnen der Öffnungszeiten und der Startseite
+  (`Vertretungsanfrage::einsammeln`) und trägt sie in den Urlaub ein; die Matrix zeigt „E-Mail mit Antwortseite verschickt“ und „neu“,
+  die Startseite „Neue Antwort auf Ihre Vertretungsanfrage“. Ohne Fragebogen bleibt es bei der E-Mail der Basis. Format in
+  `docs/MODUL-SCHNITTSTELLE.md` „Vertretungsanfrage“; `ZEITEN_FELDER` um `anfragen` ergänzt.
+- Nur Tests (Fragebogen mit echtem Briefkasten über `php -S`), nicht auf der VM, kein echter E-Mail-Versand.
+
+## 0.22.0-beta.376
+
+- **Reiter „Vertretung“: Vertretung für unsere Urlaube anfragen** (Übersicht als Matrix Urlaube × Praxen, Entwurf C, Wahl des Nutzers 17.12.2026):
+  Zeilen = kommende Urlaube mit „Notiz für die Vertretung“, Spalten = Vertretungspraxen mit E-Mail oder Fax (und solche, die schon vorkommen),
+  Zelle ankreuzen = anfragen; danach zeigt sie „offen seit …“, die Zusage als Zeitraum oder „nein“; „Abgedeckt“ = Praxistage mit Vertretung.
+  Knopf zählt „Senden: 3 Anfragen an 2 Praxen (1 E-Mail, 1 Fax)“ (core.js). Je Praxis eine Anfrage mit allen ihren offenen Urlauben:
+  per E-Mail im Ton der Praxis (`core/php/Vertretungsanfrage.php`, `brief`: kollegial, persönlich mit „ihr“, förmlich; HZV-Satz bei HZV-Praxen;
+  Absender, Antwort-Fax und Frist werden gemerkt, `zeiten.anfrage`), sonst Fax-Bogen zum Ankreuzen (`pdf`, Route `/verwaltung/zeiten/vertretung.pdf?p=`:
+  je Urlaub „ganz“, „leider nicht“, einzelne Praxistage; Notiz; **kein Stempel, keine Unterschrift – nur „Ausgefüllt von (Name)“**, Wunsch des
+  Nutzers). „In den Fax-Ausgang“ legt den Bogen mit Nummer und Name als Entwurf in Dokumente (Dokumente beta.40). Antworten trägt die Praxis
+  von Hand ein (`?ansicht=vertretung&a=&p=`, Aktion `vertretung-antwort`, ganz | teilweise mit Tagen | nicht möglich) – eine Erkennung des
+  Fax-Bogens gibt es bewusst nicht (Wunsch des Nutzers). „So klingt die Anfrage“ zeigt das Anschreiben je Praxis. Aktion `vertretung-senden`.
+- Personal beta.58: Tage „Wir vertreten“ blau „V“ im Urlaubs- und Dienstplan.
+- Nur Tests und Vorschau, nicht auf der VM, kein echter E-Mail- oder Faxversand; die Online-Antwortseite (automatische Übernahme) folgt.
+
+## 0.22.0-beta.375
+
+- **Jahresplaner im Kalender der Öffnungszeiten** (Entwurf C, Wahl des Nutzers 17.12.2026): zwölf Monate (‹ › je sechs Monate), Tage mit der Maus
+  überstreichen (core.js, `data-zt-jahr`) oder einen Tag anklicken, rechts „Praxis geschlossen | Wir vertreten“ (`ZeitenSeite::jahr|auswahl|vertretenKarte`).
+  Rot = unsere Schließungen, gelb = Feiertage, blau umrandet = wir vertreten. „Praxis geschlossen“ legt den Eintrag an und öffnet ihn
+  (Aktion `schliessen`), „Wir vertreten“ für eine oder mehrere Praxen, auch eine neue per Name (Aktion `vertreten`, `Zeiten::vertretenEintragen`
+  vereinigt Zeiträume je Praxis); Zeiträume einzeln entfernen (`vertreten-weg`), Notiz (`vertreten-notiz`). „Als Nächstes“ zeigt
+  „Vertretung für 2 Praxen: noch 9 Tage – … (4), … (5)“. Der Monatskalender ist ersetzt.
+- **Startseite:** Karte „Praxiskalender“ (`Web::kalenderKarte`) mit dieser Zeile und der nächsten eigenen Schließung, nur für die kommenden 60 Tage.
+- **Vertretungspraxen:** Haken „HZV-Vertretung“ (dauerhaft, Marke „HZV“) und Ton der Anfrage (`Zeiten::STILE` kollegial|persönlich mit Anrede|förmlich).
+- Nur Tests und Vorschau (Chromium), nicht auf der VM; Ziehen mit der Maus nicht auf Touch-Geräten (dort Tag antippen und Datum im Formular ändern).
+
+## 0.22.0-beta.374
+
+- **Vertretungspraxen mit E-Mail und Fax** (Praxis → Öffnungszeiten → Einstellungen → Vertretungspraxen; für die geplante Vertretungsanfrage,
+  Wunsch des Nutzers 17.12.2026). Beides geht nicht an die Homepage.
+- **Datenteil „Wir vertreten“ und Vertretungsanfrage** (noch ohne Oberfläche – die Entwürfe liegen beim Nutzer zur Wahl): `Zeiten::vertretungen|
+  vertretungSpeichern|vertretungLoeschen|vertretenAm|vertretenLage` (Einstellung `zeiten.vertreten`: je Praxis mehrere Zeiträume und eine Notiz;
+  „noch x Tage“ = Werktage Mo–Fr ohne unsere Feiertage), Paket `zeiten` mit `vertreten` [{von, bis, praxis}] (auch im root-Dienst zugelassen);
+  am Urlaub `vnotiz` (Notiz für die Vertretung) und `anfragen` je Praxis (offen|ganz|teil|nein, Tage, Notiz, Weg mail|fax|hand) –
+  `anfrageMerken`, `antwortEintragen` (ersetzt die Vertretung dieser Praxis im Urlaub; zusammenhängende Praxistage werden ein Zeitraum,
+  auch über Wochenende und Feiertage), `praxistageIn`, `abgedeckt`. Das Formular des Urlaubs behält Anfragen und Notiz beim Speichern.
+- Nur Tests (`tests/php/zeiten.php`, `tests/core/test_zeiten.py`), nicht auf der VM.
+
+## 0.22.0-beta.373
+
+- Schnittstelle „Aus anderen Modulen in ‚Mein Tag‘“ beschrieben (`docs/MODUL-SCHNITTSTELLE.md`): Telefon, Dokumente und QM legen nur Zahlen je Tag
+  und Ziel ab, Aufgaben zeigt sie (Wunsch des Nutzers 17.12.2026: Aufgaben nicht doppelt führen). Neuigkeiten-Eintrag, Gesamttestlauf um
+  `modules/telefon/tests/wiedervorlage.php` ergänzt. Telefon beta.131, Dokumente beta.39, QM beta.25, Aufgaben beta.42.
+- Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.22.0-beta.372
+
+- Test mit dem Spaltenkopf der Patientenliste aus T2med, wie ihn der Nutzer am 17.12.2026 gezeigt hat (Tabulatoren, Spalte „E-Mail“, daneben
+  „Bevorzugter Benachrichtigungsweg“; Zeile erfunden): E-Mail und Telefonnummern werden gelesen – auch mit dem Stand davor. Warum beim Nutzer keine
+  Adressen ankamen, ist offen (altes Telefonbuch, Konfliktwahl „verwerfen“ oder leere Zellen); die Vorschau zeigt jetzt die Zahl der Adressen.
+- Nur dieser Test (`tests/php/patienten.php`), kein vollständiger Testlauf (nur ein Test geändert).
+
+## 0.22.0-beta.371
+
+- Agent 2.12.4.
+- **T2med-Anmeldung beim Kartenwechsel** (Protokoll des Nutzers 17.12.2026: T2med kommt nach vorn und zeigt die Anmeldemaske, getippt wird aber nichts;
+  „danach keine Anmeldemaske erkannt (Farben: )“, danach „der Dienst hat nichts abgegeben“; erneutes Auflegen derselben Karte meldet an): Nach
+  Strg+Umschalt+Q zeigt T2med die Maske offenbar als eigenes, neues Fenster; das Symbol prüfte weiter das alte (leere Farben) und brach ab, der zweite
+  Versuch kam in die 10-Sekunden-Sperre des Dienstes. Jetzt übernimmt das Symbol ein neues Fenster desselben T2med-Prozesses mit Anmeldemaske und tippt
+  mit denselben Zugangsdaten weiter (`t2medNeuesFenster`), wartet bis zu 6 s auf die Maske und bricht beim Warten nicht mehr ab, nur weil das neue Fenster
+  vorn ist. Ursache aus dem Protokoll geschlossen, nicht unter Windows/T2med geprüft.
+- **Patientenverzeichnis: erneut einlesen mit Regeln** (Wünsche des Nutzers 17.12.2026): Unter Praxis → Patienten → Einstellungen steht, wie erneutes
+  Einlesen geht (Patientennummer als Schlüssel; neu = ergänzen, unverändert = bleibt, in T2med geändert = übernehmen, hier bearbeitet und in T2med anders =
+  Konflikt; Handy, Wünsche, Einwilligungen und Verlauf ändert das Einlesen nie). Admins stellen die Regeln ein: Vorauswahl bei Konflikten (jedes Mal fragen,
+  T2med, meine Fassung, zusammenführen), bei fehlenden Patienten (behalten, entfernen) und für E-Mail-Adressen, die in Praxisherz eingetragen wurden
+  (behalten oder durch T2med ersetzen). **Eine leere Adresse in T2med löscht nie mehr eine in Praxisherz eingetragene** (vorher überschrieb das
+  Einlesen z. B. eine Adresse aus dem Fragebogen mit „leer“). Bleibt eine Adresse nach der Regel, zählt das nicht als Konflikt.
+- **E-Mail-Adressen aus der Liste** (Meldung des Nutzers 17.12.2026: beim letzten Einlesen kamen keine E-Mails an): Erkannt wurde nur eine Spalte
+  „E-Mail“, „Email“ oder „E-Mail-Adresse“ mit genau einer Adresse. Jetzt zählt jede Spalte mit „mail“ im Namen, und aus der Zelle wird die erste gültige
+  Adresse genommen („Name <adresse>“, „mailto:…“, mehrere). Die Vorschau nennt die Spalte und die Zahl der Adressen – oder sagt, dass die Datei keine
+  E-Mail-Spalte hat (dann in der Patientensuche von T2med die Spalte einblenden). Wie die Spalte in der Ausgabe von T2med heißt, ist nicht bekannt.
+- **Alle Patienten löschen** nur für Admins und erst, wenn „Alle Patienten löschen“ eingetippt ist (geprüft auch auf dem Server).
+- Nur Tests (`tests/php/patienten.php`), nicht mit einer echten Liste aus T2med, nicht auf der VM.
+
+## 0.22.0-beta.370
+
+- **Neue Symbole „Einrichtungen“:** `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor` (`core/php/Symbole.php`, `symbole.svg`,
+  `docs/MODUL-GESTALTUNG.md`), z. B. für die Empfänger im Fax-Telefonbuch des Moduls Dokumente (Wunsch des Nutzers 17.12.2026).
+- Nur Tests und Vorschau.
+
+## 0.22.0-beta.369
+
+- Agent 2.12.3.
+- **T2med-Anmeldung mit Karte: genaue Ursache, wenn das Symbol keine Zugangsdaten bekommt** (Meldung des Nutzers 17.12.2026: T2med kommt nach vorn, dann
+  „Zugangsdaten vom Agent-Dienst nicht erhalten“; Praxisherz und Sichtschutz wechseln beim Kartenwechsel zuverlässig). Das Symbol nennt jetzt den Grund
+  (Pipe nicht gefunden, belegt, Zugriff verweigert, Windows-Fehlernummer oder „der Dienst hat nichts abgegeben“) und versucht es bei fehlender oder belegter
+  Pipe bis zu zweimal nach `WaitNamedPipeW` erneut (`t2medHolen`); der Dienst schreibt auch dann eine Zeile, wenn eine Abfrage kommt, aber keine Zugangsdaten
+  bereitliegen. Nie Benutzernamen oder Passwörter im Protokoll. Ursache beim Nutzer noch nicht bekannt. `docs/KARTENANMELDUNG.md` (Fehlersuche).
+- Nur `go vet` für Windows, nicht unter Windows, mit T2med oder auf der VM geprüft.
+
+## 0.22.0-beta.368
+
+- **Scanner an den Ordnern zum Ablegen** (Rückmeldung des Nutzers 17.12.2026: Multifunktionsgerät meldete erst „Server-Zeitlimit“, nach Öffnen der Firewall
+  und Eintrag der IP-Adresse „STATUS_NOT_SUPPORTED“):
+  - Samba nimmt jetzt ab SMB 2 an (`server min protocol = SMB2` in `installer/vorlagen/smb.conf`); viele Scanner können kein SMB 3. Windows-PCs verhandeln weiter
+    SMB 3 mit Verschlüsselung, SMB 1 bleibt aus. Gilt nach dem Update (install.sh schreibt die Datei neu).
+  - Praxis → Drucker → „Ordner zum Ablegen“: Eingeschaltete Freigaben zeigen den Pfad mit der IP-Adresse des Servers zum Kopieren (`Web::freigabePfade`,
+    Adressen aus dem Zertifikat und die Adresse, über die der Browser den Server erreicht), danach mit dem Servernamen, und den Hinweis „IP-Adresse, NTLMv2“.
+- Tests `tests/php/drucker.php` (`test_freigabe_pfad_mit_ip`), `tests/core/test_installer.py`. Nicht mit echtem Scanner oder auf der VM geprüft.
+
+## 0.22.0-beta.367
+
+- **Kartenwechsel meldet zuverlässiger um** (Meldung des Nutzers 17.12.2026: „beim Kartenwechsel wird nicht immer in Praxisherz umgemeldet“). Zwei Ursachen behoben:
+  - Eine Sitzung ohne Karte (mit Passwort angemeldet, bevor die Karte lag) folgte dem Leser nicht. Jetzt gleicht der Server sie in Browsern am Leser bei jeder
+    Anfrage ab (`Karten::sitzungAbgleichen`, `Web::kartenAbgleich|kartenBrowser`): eigene Karte liegt ⇒ Sitzung wird nachträglich gebunden; nach der
+    Anmeldung hat eine andere Person ihre Karte aufgelegt ⇒ Sitzung endet und die Anmeldeseite meldet die neue Person an. Ausnahme: Konten ohne eigene Karte
+    (z. B. Stempel-Terminal) und eine vor der Anmeldung schon liegende fremde Karte. Browser am Leser fragen dafür immer nach (`data-karte`).
+  - Liegt der Browser hinter T2med, bremst er die Abfrage alle 3 s auf bis zu eine Minute. Jetzt fragt `core.js` sofort, sobald der Browser wieder sichtbar
+    wird oder den Fokus bekommt (auch auf der Anmeldeseite).
+- Test `tests/php/karten.php` (`test_sitzung_ohne_karte_folgt_dem_leser`). Nicht unter Windows, mit echter Karte oder auf der VM geprüft.
+
+## 0.22.0-beta.366
+
+- **PCs der Kartenanmeldung mit einem Speichern-Knopf** (Wunsch des Nutzers 17.12.2026: unübersichtlich, Speichern nur einzeln je Zeile und
+  nur mit Blättern erreichbar): Die Tabelle unter Einrichtung → Sicherheit → Anmeldung mit Mitarbeiterkarte ist ein Formular für alle PCs
+  (Aktion `platz-regeln`, Felder `<feld>_<platz>`, Kennzeichen `pc_<platz>`; fehlender Haken = aus). „Alle PCs speichern“ steht unter der Tabelle
+  und bleibt beim Blättern unten am Bildschirm sichtbar (`.karten-speichern`, sticky). Spalten schmaler: „Verbunden“ und „Gilt“ stehen jetzt klein
+  unter dem Namen des PCs (`KartenSeite::gilt`), damit die Tabelle ohne seitliches Blättern ins Fenster passt. Die Aktion `platz-regel` für einen
+  PC bleibt.
+- Test `tests/php/karten.php`. Nur in Chromium mit erfundenen PCs angesehen, nicht auf der VM.
+
+## 0.22.0-beta.365
+
+- **Mehr Befundzeilen auch für den Fragebogen** (Wunsch des Nutzers 17.12.2026): In der GDT-Gerätedatei steht „Anzahl der Zeilen“
+  (`anzahlDerZeilen`) für die Geräte Fragebogen und Fragebogen-Scores jetzt ebenfalls auf 99 (`T2medZugang::ZEILEN`), die übrigen bleiben bei 5.
+  Gilt erst nach erneutem Import der Gerätedatei in T2med (oder Änderung des Felds dort von Hand). Nicht mit T2med geprüft.
+- Test `tests/php/verbindungen.php`.
+
+## 0.22.0-beta.364
+
+- **Mehr Befundzeilen für Sono in der GDT-Gerätedatei** (Meldung des Nutzers 17.12.2026: Sono-Befund nach 5 Zeilen abgeschnitten): „Anzahl der
+  Zeilen“ (`anzahlDerZeilen`) steht für das Gerät Sono jetzt auf 99 (`T2medZugang::ZEILEN`), die anderen Geräte bleiben bei 5. Gilt erst nach erneutem
+  Import der Gerätedatei in T2med (oder Änderung des Felds dort von Hand). Höchstwert in T2med nicht bekannt; Import nicht mit T2med geprüft.
+- Test `tests/php/verbindungen.php`.
+
+## 0.22.0-beta.363
+
+- Agent 2.12.2.
+- **T2med beim Auflegen nach vorn holen** (Wunsch des Nutzers 17.12.2026, je PC, Vorgabe aus): Unter Einrichtung → Sicherheit → Anmeldung mit
+  Mitarbeiterkarte steht in der Tabelle der PCs in der Spalte T2med zusätzlich „nach vorn holen“ (`karte.platz.<id>` `t2med_vorn`,
+  `Karten::platzSpeichern(…, $vorn)`, Feld `vorn` der T2med-Freigabe). Das Symbol sucht dann nach jedem Auflegen höchstens 15 s ein sichtbares
+  Fenster mit dem eingestellten Titel (und Programm), holt es aus der Taskleiste und nach vorn (`T2medTipper.VornFaellig|VornErledigt`,
+  `t2medFensterSuchen`, `fensterNachVorn`); danach laufen Anmeldung bzw. Benutzerwechsel wie bisher. Protokoll „T2med nach vorn geholt“ bzw.
+  „Kein T2med-Fenster … gefunden“.
+- Tests `tests/php/karten.php`, `core/client/starter/t2med_test.go` (`TestT2medVornHolen`). Nicht unter Windows und nicht mit T2med geprüft.
+
+## 0.22.0-beta.362
+
+- Agent 2.12.1.
+- **Sichtschutz blieb beim Kartenwechsel manchmal liegen** (Meldung des Nutzers 17.12.2026): Windows setzt eine frisch aufgelegte Karte oft kurz
+  zurück. Antwortete sie gerade dann nicht, lehnte der Server mit „Bitte neu auflegen“ ab, und der Agent fragte nicht noch einmal, bis die Karte
+  abgenommen wurde. Jetzt gilt eine Karte mit gestörtem Lesen nicht als behandelt: bis zu vier Versuche im Abstand von einer Sekunde
+  (`Kartenwaechter.gestoert`, `kartenVersuche`, `kartenNeuVersuch`), danach alle fünf Sekunden. Eine fremde Karte wird weiter nur einmal gefragt.
+- **Schneller Kartenwechsel:** Alle DESFire-Karten melden dieselbe ATR; wurde in weniger als einer Sekunde gewechselt, arbeitete die zweite Person
+  unter der ersten weiter. Der Agent liest jetzt den Ereigniszähler des Lesers (obere 16 Bit von `dwEventState`, `Leserstand.Zaehler`); zwei
+  Ereignisse seit dem Auflegen ⇒ abgenommen und neu prüfen.
+- **Nach dem Sichtschutz kommt das vorher vordere Fenster wieder nach vorn** (z. B. T2med); vorher stand oft ein beliebiges Fenster vorn, und die
+  Anmeldung in T2med sah ihre Maske nicht.
+- **T2med-Anmeldung mit Protokoll:** Das Symbol schreibt je Auflegen, was es sieht und warum es nicht tippt (Programm passt nicht, Farben an den
+  Messpunkten, wenn keine Maske erkannt wird, unbekannt wer angemeldet ist, Zugangsdaten nicht erhalten, Abbruch, „eingetippt“) in
+  `anstoss/symbol.log`; der Dienst übernimmt die Zeilen mit „Symbol:“ ins Protokoll `starter.log` (`symbolMelden`, `symbolMeldungen`). Der Dienst
+  nennt, warum er die Pipe-Abfrage abgelehnt hat (andere Sitzung, anderes Programm). Nie Fenstertitel, Benutzernamen oder Passwörter.
+  Scheitert das Abholen der Zugangsdaten, versucht das Symbol es nach drei Sekunden erneut (vorher galt das Fenster sofort als erledigt).
+- **Tippen:** Zeichen, die es auf der Tastatur gibt, gehen als echte Tastendrücke (`VkKeyScanExW` mit dem Tastaturlayout von T2med, ohne tote
+  Tasten und ohne AltGr), alle anderen und bei eingeschalteter Feststelltaste wie bisher als Unicode-Zeichen – manche Java-Programme nehmen
+  Unicode-Eingaben nicht zuverlässig an.
+- Tests `core/client/starter/karte_test.go` (`TestKarteGestoertNeuerVersuch`, `TestKarteSchnellerWechsel`), `t2med_test.go`. **Nicht unter Windows,
+  nicht mit echtem Leser, echter Karte oder T2med geprüft;** ob Windows den Ereigniszähler des Omnikey-Lesers liefert, ist nicht geprüft (ohne ihn
+  bleibt es wie bisher).
+
+## 0.22.0-beta.361
+
+- **Rückschrieb zuerst über die Anmeldung ohne Aufruf, GDT als Grundstufe** (Wunsch des Nutzers 17.12.2026: „priorisiert soll OAuth Device Flow sein,
+  wenn aktiviert, aber als Basisstufe GDT … aber nur wenn aktiviert“): Unter Einrichtung → T2med → Zugang je Modul lässt sich „Ohne Aufruf“ (mit
+  Datum der Freigabe durch T2med) jetzt auch bei Modulen mit Weg GDT einschalten. Nur dann – und nur mit gültiger Anmeldung ohne Aufruf – legt
+  `PraxisherzGdt::senden` (damit auch `ablegen` und `zurueck` aller Module) das Ergebnis zuerst über den Device Flow ab (Kontext nach Patientennummer
+  und Geburtsdatum, PDF als Anhang, Text als Freitext „b“); geht das nicht, wie bisher als GDT-Datei. Steht das PDF schon in der Akte, löst ein Fehler
+  beim Text keinen zweiten Weg aus. Die Basis gibt solchen Modulen dafür die Verbindung zu T2med und das Zugangstoken (`verbindungen.zugang_von`,
+  `distribute`). Ohne „Ohne Aufruf“ ändert sich nichts.
+- Tests `tests/php/gdt.php` (`test_vorrang_device_flow`), `tests/core/test_t2med_zugang.py`. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 0.22.0-beta.360
+
+- **Patient aus GDT zwischen den Modulen weitergeben** (Wunsch des Nutzers 17.12.2026: „wenn er per GDT kam, kann GDT ohne Messauftrag aus anderem
+  Modul zurückgeschrieben werden“): Bisher lehnte die Übergabe im selben Tab GDT-Patienten ab. Jetzt gehen Patient, Arbeitsplatz und Frist des
+  Auftrags verschlüsselt an das andere Modul (`PraxisherzUebergabe::schreiben(…, $daten)`, `lesen()` mit `art`), das daraus einen eigenen Kontext macht
+  (`PraxisherzGdt::uebernehmen`, `patientPruefen`) und sein Ergebnis **ohne Messauftrag** an sein GDT-Gerät in T2med zurückschreibt (in den
+  Gerätedateien ist „Annahme ohne Messauftrag“ an). Ein Modul mit Weg FHIR meldet stattdessen, den Patienten dort aus T2med zu öffnen. Eine
+  FHIR-Übergabe trägt zusätzlich den Patienten (Nummer, Name, Geburtsdatum): ein Modul mit Weg GDT übernimmt ihn so ohne FHIR.
+- Tests `tests/php/gdt.php` (`test_uebergabe_gdt`), `uebergabe.php`. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 0.22.0-beta.359
+
+- **Fragebogen zur Einwilligung mit einem Klick** (Wünsche des Nutzers 17.12.2026: Einwilligung über einen Fragebogen, in dem der Patient den
+  Versand von Rechnungen und Dokumenten wählt und unterschreibt; zuerst per E-Mail, sonst per SMS): Praxis → Patienten zeigt beim Patienten den
+  Knopf „Fragebogen zur Einwilligung schicken“ (mit Modul Fragebogen und E-Mail-Adresse oder Handynummer). Die Basis merkt die Anforderung
+  (`Verzeichnis::anfordern|anfragen`, Fassung 5 mit `anfrage`, `anfrage_stand`), das Modul Fragebogen schickt den Bogen in der nächsten Minute
+  und meldet zurück; Gründe, warum es nicht ging, stehen beim Patienten. Module fordern über die Meldung `anfordern` an (Dokumente).
+- **Einwilligung:** Ohne Rückfrage verschicken Kasse und Dokumente per E-Mail nur nach schriftlicher Einwilligung aus Fragebogen oder Signatur;
+  sonst warnen sie, und wer trotzdem sendet, vermerkt damit eine mündliche Zustimmung (mit Name und Zeit). Nach dem Update stellt
+  `install.sh` die Datei des Verzeichnisses jedes Mal auf die Fassung der Basis um (`patienten.einrichten`).
+- Tests `tests/php/patienten.php`, Fragebogen, Signatur, Kasse, Dokumente. Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
+## 0.22.0-beta.358
+
+- **Patientenverzeichnis in der Basis: Praxis → Patienten** (Wunsch des Nutzers 17.12.2026 „ja zentralisieren“, Wahl: Entwurf A = Liste links,
+  Eintrag rechts). Das Telefonbuch des Moduls Telefon (Patienten aus der CSV-Liste der T2med-Patientensuche, feste Nummern, Ortsvorwahl) zieht
+  in die Basis um; dazu je Patient Handy und E-Mail, die Wünsche für Rechnungen (Post, Post + Duplikat, E-Mail) und Dokumente (nur in der Praxis,
+  per E-Mail), der Weg des Passworts (SMS, Geburtsdatum) und die **Einwilligung in den Versand per E-Mail**: schriftlich nur aus Fragebogen oder
+  Signatur (dann ohne Rückfrage), sonst mündlich mit Person und Zeit festgehalten (vor jedem Versand eine Warnung). Die Patientennummer aus T2med
+  steht im Feld und lässt sich nur nach einer Warnung ändern. Verlauf je Eintrag ohne Inhalte. Liste aus T2med einlesen wie bisher im Telefon
+  (in Teilen, mit Fortschritt, Vergleich, eine Wahl für alle). `core/php/Verzeichnis.php`, `core/php/PatientenSeite.php`, Route
+  `/verwaltung/patienten…`, neues Recht der Basis „Patienten“ (`core:patienten`, MFA hat es; Datenbank 8 gibt es einmal allen Gruppen und
+  Personen, die im Telefon das Telefonbuch durchsuchen oder bearbeiten durften).
+- **Datei und Zugang:** `/var/lib/praxisherz/patienten/patienten.sqlite` (ph-core, Gruppe ph-patienten, 0640). Module mit der neuen Verbindung
+  `patienten` (**core_api 11**) kommen in die Gruppe, lesen nur (`PraxisherzPatienten::verzeichnis|finden`) und melden Änderungen als Datei in
+  `/var/spool/praxisherz/patienten` (`PraxisherzPatienten::melden`); der Dienst `praxisherz-patienten.path|service` (ph-core) übernimmt sie und
+  erkennt das Modul am Besitzer der Datei. Format in `docs/MODUL-SCHNITTSTELLE.md` („Patientenverzeichnis“).
+- **Übernahme:** `install.sh` (über `praxisherz-verbindungen patienten`) kopiert das Telefonbuch des Moduls Telefon einmal stimmig in die Basis
+  (samt Ortsvorwahl) und stellt es gleich um; das Telefon löscht seine alte Datei erst, wenn die Basis mindestens so viele Einträge hat.
+- **Patientenwahl aller Module** fragt jetzt die Basis (`GET /patienten/wahl`), nicht mehr das Telefon; die Suche der Seitenleiste kennt
+  „Patienten“, „Feste Nummern“, „Liste einlesen“, „Ortsvorwahl“. Die Sicherung nimmt das Verzeichnis mit (`stand/patienten`).
+- **Nach dem Update einmal `sudo bash installer/install.sh`** (Gruppe, Ordner, Dienst, Übernahme). Tests `tests/php/patienten.php` (auch mit
+  80 000 erfundenen Patienten), `tests/core/test_patienten.py`, Bild `patienten.png`. **Nicht auf der VM und nicht mit echter Liste aus T2med geprüft.**
+## 0.22.0-beta.357
+
+- **Authenticator-App für Admins keine Pflicht mehr, sondern dringend empfohlen** (Wunsch des Nutzers 17.12.2026): Ersteinrichtung und Anmeldung von
+  Admin-Konten gehen ohne App. Nach jeder Anmeldung eines Admins ohne App kommt zuerst die Seite „Authenticator-App einrichten“ mit rotem Kasten
+  „Dringend empfohlen“ und „Später einrichten“ (`/konto/otp?empfohlen=1&weiter=…`); rot markiert außerdem unter Mein Konto, in der Benutzerliste
+  („ohne App – dringend empfohlen“) und im Einrichtungs-Überblick (Punkt „Admin mit Authenticator-App“ rot). Ist die App eingerichtet, verlangt die
+  Anmeldung wie bisher den Code. Neue Einstellung unter Einrichtung → Sicherheit → Zugang „Authenticator-App für Admin-Konten verlangen“
+  (`sicherheit.otp_pflicht`, Vorgabe aus) = alte Pflicht; Einschalten beendet offene Sitzungen anderer Admins ohne App. `Users::stufe|otpPflicht|otpFehlt|codeNoetig`.
+  Admin-Konten werden weiter nur an der Konsole zurückgesetzt.
+- **Uhrzeit stellen, wenn der Code der App nicht passt** (Wunsch des Nutzers 17.12.2026, sonst droht Aussperren): Nach einem falschen Code zeigt die Code-Seite
+  „Code wird nicht angenommen? Uhrzeit des Servers prüfen“ mit der Server-Zeit, „Mit dem Zeitserver abgleichen“ (`POST /uhrzeit/abgleichen`; Zeitsynchronisation
+  aus/an, `systemd-timesyncd` neu, bis 20 s warten, höchstens einmal je Minute) und „Uhrzeit von Hand“ (`POST /uhrzeit/stellen`, vorbelegt mit der Uhrzeit des PCs,
+  2025–2099, höchstens alle 5 Minuten, Protokoll `uhrzeit-von-hand` mit alter und neuer Zeit) – für Admins nach richtigem Passwort (Stufe „otp“) und für
+  angemeldete Basis-Admins unter Einrichtung → Server → Zustand. Alte App-Codes werden dadurch nicht wieder gültig (`totp_last_step`). Notweg an der Konsole:
+  `sudo praxisherz-admin uhrzeit` (Zeitserver) bzw. `sudo praxisherz-admin uhrzeit "JJJJ-MM-TT HH:MM"` (auch `praxisherz-servername uhrzeit`).
+  `Server::uhrAbgleichen|uhrSetzen|uhr`, `servername.zeit_abgleichen|uhr_setzen`. Die automatische Korrektur aus einem Code mit anderer Uhrzeit bleibt.
+  Nicht auf der VM und nicht mit echtem Zeitserver geprüft.
+
+## 0.22.0-beta.356
+
+- **T2med bei Kartenwechsel auf die richtige Person wechseln** (Wunsch des Nutzers 17.12.2026): Der Agent merkt sich, wen er selbst in T2med angemeldet hat
+  (nach dem Tippen erscheint das Hauptfenster; Maske, Neustart von T2med oder Anmeldung von Hand = unbekannt). Legt eine andere Person ihre Karte auf, während
+  das Hauptfenster vorn ist, wechselt er mit Strg+Umschalt+Q (Cursor steht danach im Benutzernamen – Angabe des Nutzers) und meldet sie an; dieselbe Person
+  bleibt angemeldet. Die Einstellung „Auch wechseln …“ gilt jetzt nur noch, wenn unbekannt ist, wer angemeldet ist. Der Name im Hauptfenster wird nicht gelesen.
+- **Agent 2.12.0** (`t2medKennung`, `T2medTipper.Sehen|Getippt|Merken`; `t2med.json` mit Prüfwert des Benutzernamens). Test `TestT2medWerIstAngemeldet`.
+  **Nicht unter Windows, nicht mit T2med, nicht mit echter Karte und nicht auf der VM geprüft.**
+
+## 0.22.0-beta.355
+
+- **E-Mails der Module mit Anhang** (für „E-Mail an Patienten“ im Modul Dokumente, Wunsch des Nutzers 17.12.2026): `PraxisherzModul::mailSenden($an, $betreff, $text, $anhang)`
+  nimmt eine Datei mit (PDF oder ZIP, höchstens `ANHANG_MAX` = 8 MB; Name, Art und Anfang der Datei werden geprüft). Die Modulhilfe legt sie als `<auftrag>.anhang`
+  neben den Auftrag, `nachrichten.py` prüft sie noch einmal (kein Verweis, Größe, `%PDF-`/`PK`) und hängt sie an die E-Mail (`verbindungen.send_mail(…, anhang)`);
+  liegengebliebene Anhänge ohne Auftrag löscht der Dienst nach einem Tag. **core_api 10** (Module mit 1–9 laufen weiter; die Liste der Fassungen ist jetzt nach Zahlen sortiert). Tests `test_ablage.Nachrichten.test_anhang`,
+  `tests/php/verbindungen.php`. Nicht mit echtem Mailversand und nicht auf der VM geprüft.
+
+## 0.22.0-beta.354
+
+- **Anmeldung in T2med mit der Karte freigeschaltet** (nach Bildern und Angaben des Nutzers 17.12.2026): Anmeldemaske und Hauptfenster heißen beide
+  „T2med“ – der Agent erkennt die Maske zusätzlich am Aussehen (acht Messpunkte neben Bild und Feldern müssen blau sein, im Hauptfenster liegen sie auf Weiß/Hellgrau;
+  `t2medMaske`, gelesen in echten Bildpunkten). Der Titel muss genau passen (Vorgabe „T2med“; ein Browser-Reiter „T2med – …“ zählt nicht). Tippfolge in der Sperrmaske:
+  Tab, Tab, Leertaste („Benutzer wechseln“; Enter löst dort nichts aus), warten bis die Maske mit Benutzername und Passwort da ist, Strg+A, Benutzername, Tab, Passwort,
+  Tab, Leertaste („Anmelden“) – so geht ein Passwort nie an das Konto der gerade gezeigten Person. Neue Einstellung „Auch wechseln, wenn in T2med schon jemand
+  angemeldet ist“ (Vorgabe aus): dann im Hauptfenster Strg+Umschalt+Q, einmal je Auflegen. In die Maske wird getippt, bis sie verschwindet; scheitert die Anmeldung,
+  kein zweiter Versuch. Allgemeiner Schalter und Schalter je PC bleiben mit Vorgabe aus.
+- **Agent 2.11.0.** **Nicht unter Windows, nicht mit T2med, nicht mit echter Karte und nicht auf der VM geprüft** – insbesondere nicht, ob T2med die
+  Tastatureingaben annimmt, ob die Messpunkte bei jeder Fenstergröße passen und wo der Cursor nach Strg+Umschalt+Q steht.
+
+
+## 0.22.0-beta.353
+
+- **Anmeldung in T2med mit der Mitarbeiterkarte – erster Teil, noch ohne Tippen** (Wunsch des Nutzers 17.12.2026, „wie empfohlen bauen / optional einschaltbar“):
+  Jede Person hinterlegt unter Mein Konto → „T2med-Anmeldung mit Karte“ selbst Benutzername und Passwort für T2med (`core/php/T2medKarte.php`). Gespeichert
+  doppelt verschlüsselt: innen mit einem Schlüssel aus dem eigenen Praxisherz-Passwort (Argon2id), außen mit dem Schlüssel der Basis – kein Admin und keine kopierte
+  Datenbank kann es lesen. Die Anmeldung mit Passwort legt eine Tageskopie bis Mitternacht an (nicht mit Passkey); Passwort ändern verschlüsselt neu, Zurücksetzen
+  durch einen Admin löscht. Einrichtung → Sicherheit → Karten: Schalter „Anmeldung in T2med mit der Karte erlauben“ (Vorgabe aus), Fenstertitel und Programmdatei
+  des Anmeldefensters, Schalter je PC (Vorgabe aus). Bei einer am Server geprüften Karte (DESFire) bekäme der Agent die Daten über seine Verbindung mit Zertifikat
+  (`t2med` in der Antwort auf `/agent/karte`); im Protokoll steht nur „T2med-Anmeldung freigegeben“. **Noch gesperrt** (`T2medKarte::$agentBereit`, Agent
+  `t2medTippenFrei`): Das Anmeldefenster von T2med heißt nur „T2med“ und ist eine Sperrmaske mit vorgewähltem Benutzer (Bild des Nutzers) – Erkennung und
+  Tippfolge werden erst nach Rückmeldung des Nutzers festgelegt. Neue Route `POST /konto/t2med`. Tests `tests/php/karten.php` (`test_t2med_anmeldung`).
+- **Agent 2.10.6:** `t2med.go` (Daten nur im Arbeitsspeicher, solange die Karte liegt, höchstens 3 Abgaben je Auflegen; `t2med.json` ohne Geheimnisse;
+  Erkennung über Titel und Programm; je Fenster nur einmal), `t2med_windows.go` (lokale Pipe nur lesbar für Personen am PC, Gegenstelle muss dieses Programm in der
+  Sitzung am Bildschirm sein; Tippen mit SendInput, Abbruch sobald ein anderes Fenster vorn ist). Tests `t2med_test.go`. **Nicht unter Windows, nicht mit echter
+  Karte, nicht mit T2med, nicht auf der VM geprüft.**
+
+
+## 0.22.0-beta.352
+
+- **Eigener KI-Server nur zu den Praxiszeiten** (Wunsch des Nutzers 17.12.2026: „KI-Rechner nur während Praxisöffnungszeiten, dann Abarbeitung halbe Stunde vor
+  Praxisöffnung“, „einstellbar wie lange vor Praxisbeginn“): Beim Anbieter der Art „Eigener oder anderer Server“ unter Einrichtung → Verbindungen → KI-Anbieter
+  „Wann läuft der eigene Server?“ = Immer | Nur zu den Praxiszeiten, dazu „Arbeit beginnt so viele Minuten vor Praxisbeginn“ (0–240, Vorgabe 30) und freiwillig
+  eine MAC-Adresse zum Wecken. Neues `core/lib/praxisherz/ki_zeiten.py`: Wachfenster je Tag = erster Beginn der Sprechzeiten minus Vorlauf bis letztes Ende
+  (Mittagspause eingeschlossen; Sonderöffnung, Feiertage und ganztägige Schließungen aus Praxis → Öffnungszeiten). Außerhalb antwortet der KI-Dienst sofort mit
+  einer Meldung mit „beschäftigt“ und der nächsten Startzeit – Telefon und Dokumente versuchen es dann später erneut, ohne Fehlversuch (wie bisher bei voller KI);
+  eilige Aufträge (Gespräch am Telefon) scheitern dann gleich, das Telefon nimmt das Tastenmenü. Mit MAC schickt der Dienst zu Beginn des Fensters ein
+  Wake-on-LAN-Paket (Broadcast, Port 9) und, solange der Server im Fenster nicht antwortet, alle 10 Minuten erneut. Ohne gespeicherte Öffnungszeiten gilt der
+  Server immer als wach. `ki.json` bekommt die Öffnungszeiten (`fuer_dienst(…, zeiten)`), Module erfahren MAC und Zeiten nicht. Ausschalten nach Praxisende
+  macht der Rechner selbst. Tests `tests/core/test_ki_zeiten.py`, `test_ablage.Ki.test_nur_praxiszeiten`, `tests/php/verbindungen.php`.
+  **Nicht mit echtem Rechner geprüft** (Wake-on-LAN aus der VM: Netzwerkbrücke nötig, Broadcast muss die VM verlassen dürfen).
+
 ## 0.22.0-beta.351
 
 - **Fertige VM: Anmeldebildschirm aufgeräumt** (Meldung des Nutzers 17.12.2026 mit Bild aus Synology VMM: Zeilen umgebrochen, `[ OK ]`-Meldungen unter dem

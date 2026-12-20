@@ -1,5 +1,692 @@
 [
   {
+    "version": "0.22.0-beta.422",
+    "punkte": [
+      {
+        "titel": "E-Mails: mehrere ziehen, Regeln, Rechnungen von selbst",
+        "text": "Mit Strg + Klick wählen Sie mehrere E-Mails und ziehen sie zusammen in einen Ordner; „Rückgängig“ nimmt es zurück. Regeln sortieren E-Mails bestimmter Absender gleich ein, Rechnungen gehen auf Wunsch von selbst in den Rechnungsausgang, und Spam liegt in einem eigenen Ordner.",
+        "link": "/dokumente/emails",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.419",
+    "punkte": [
+      {
+        "titel": "E-Mails mit Ordnern in Dokumente",
+        "text": "Unter Dokumente → E-Mails liegen alle E-Mails der Praxis in Ordnern: einfach aus der Liste auf einen Ordner ziehen. Die KI erkennt Rechnungen, Werbung und Dringendes und schlägt Ordner und Antworten vor. Rechnungen gehen mit einem Klick in den Rechnungsausgang.",
+        "link": "/dokumente/emails",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.418",
+    "punkte": [
+      {
+        "titel": "E-Mail-Anliegen: Vorschläge der KI passend zur Nachricht",
+        "text": "Die KI schlägt für E-Mails jetzt ganze Antworttexte vor, die auf Betreff und Inhalt eingehen. Unter Antworttexte können Sie eigene Texte der Art „E-Mail“ anlegen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.417",
+    "punkte": [
+      {
+        "titel": "Anliegen filtern: Rezepte, Überweisungen, Sonstiges, E-Mail",
+        "text": "Über der Liste der Anliegen stehen vier Blasen zum An- und Abwählen. Im Posteingang von Dokumente sind KIM und E-Mail jetzt getrennte Blasen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.416",
+    "punkte": [
+      {
+        "titel": "Virenschutz mit einem Klick einrichten",
+        "text": "Unter Einrichtung → Sicherheit → Virenschutz richtet ein Knopf den Virenschutz für E-Mail-Anhänge ein – ohne Befehl am Server. Er ist kostenlos, braucht aber etwa 1,5 GB Arbeitsspeicher.",
+        "link": "/verwaltung/sicherheit?bereich=viren",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.415",
+    "punkte": [
+      {
+        "titel": "Am Windows-PC wählen: Rechtsklick auf das Herz neben der Uhr",
+        "text": "Ein Rechtsklick auf das Praxisherz-Symbol unten rechts zeigt die Nummer aus der Zwischenablage und Ihre Favoriten – ein Klick, und Ihr Telefon wählt. Noch schneller: Nummer in einem beliebigen Programm markieren und Strg + Alt + W drücken. Die Favoriten trägt ein Admin im Telefon unter Einstellungen → Wählen am PC ein.",
+        "link": "/telefon/einstellungen?b=pc",
+        "modul": "telefon"
+      },
+      {
+        "titel": "E-Mail kam nicht an? Das steht jetzt am Anliegen",
+        "text": "Kommt Ihre Antwort auf ein E-Mail-Anliegen als unzustellbar zurück, sehen Sie das rot am Anliegen und als Hinweis. Ihre Antworten erscheinen beim Patienten außerdem im selben Gesprächsverlauf wie seine Nachricht.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.414",
+    "punkte": [
+      {
+        "titel": "Telefonnummer anklicken auch an Linux-PCs und am Mac",
+        "text": "An Linux-PCs und am Mac ist Praxisherz jetzt von selbst das Programm für Telefon-Links: Ein Klick auf eine Nummer lässt das Telefon des Arbeitsplatzes wählen. Am Mac ist das noch nicht erprobt.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.413",
+    "punkte": [
+      {
+        "titel": "Spamfilter lernt mit, Anhänge auf Viren geprüft",
+        "text": "Bei E-Mails von Patienten lernt Praxisherz jetzt aus Ihren Entscheidungen im Telefon, was Spam ist und was nicht. Ist auf dem Server der Virenscanner ClamAV installiert, wird jeder Anhang geprüft, bevor er ankommt. Den Stand sehen Sie unter Dokumente → Einstellungen → E-Mail und KIM.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.412",
+    "punkte": [
+      {
+        "titel": "Telefonnummer anklicken – das Telefon wählt",
+        "text": "Klicken Sie am PC auf eine Telefonnummer (zum Beispiel „Anrufen“ in T2med), wählt das Telefon Ihres Arbeitsplatzes sofort, ohne vorher zu klingeln. Dazu braucht der PC den Praxisherz-Agent und ein zugeordnetes Telefon; beim ersten Klick wählen Sie in Windows einmal „Praxisherz“ aus.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.411",
+    "punkte": [
+      {
+        "titel": "Mehrere Absenderadressen für E-Mails",
+        "text": "Sie können jetzt weitere E-Mail-Adressen als Absender einrichten und festlegen, welche Adresse was verschickt – zum Beispiel eine eigene für Fragebögen und eine für die Systemmails. Antworten auf E-Mails von Patienten gehen von der Adresse hinaus, an die geschrieben wurde.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.410",
+    "punkte": [
+      {
+        "titel": "Telefon: Rückrufnummer ohne eigenes Feld",
+        "text": "Im Anliegen steht die Rückrufnummer nur noch am Knopf „Zurückrufen“. Fehlt die Nummer beim zugeordneten Patienten, können Sie sie mit einem Klick an der Patientenkarte bei ihm speichern.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.409",
+    "punkte": [
+      {
+        "titel": "E-Mails von Patienten als Anliegen",
+        "text": "E-Mails an die Praxis können jetzt im Telefon bei den Anliegen stehen – neben Anrufen und Online-Anfragen. Sie antworten dort per E-Mail mit Ihrer Signatur, Spam liegt in einem eigenen Reiter, und Anhänge gehen mit einem Klick in den Posteingang von Dokumente. Einschalten: Dokumente → Einstellungen → E-Mail und KIM, am Postfach den Haken „als Anliegen“ setzen.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.408",
+    "punkte": [
+      {
+        "titel": "Bedienung über die Tastatur",
+        "text": "Überall gelten dieselben Tasten, angelehnt an T2med: Strg + F springt in die Suche, Strg + S speichert, Strg + D druckt. Alt + N legt Neues an, Alt und eine Ziffer öffnet den Knopf oben rechts (die Ziffern erscheinen, solange Sie Alt halten). Zweimal Strg oder F1 zeigt die Übersicht.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.407",
+    "punkte": [
+      {
+        "titel": "Dokumente: weniger Knöpfe am Dokument",
+        "text": "Am Dokument stehen mit Text nur noch „In die Akte“, „An Arzt“ und „Erledigt“. Später, Aufgabe, Fax, An Patienten, Anrufen, Anhängen und Papierkorb finden Sie rechts als runde Symbole; der Name erscheint, wenn Sie mit der Maus darauf zeigen.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.405",
+    "punkte": [
+      {
+        "titel": "Feste Nummern mit Bereichen, Fax, E-Mail und KIM",
+        "text": "Unter Patienten → Feste Nummern können Sie zu einer Einrichtung jetzt Bereiche anlegen, zum Beispiel die Wohnbereiche eines Pflegeheims – jeder mit eigener Telefon- und Faxnummer, E-Mail- und KIM-Adresse. Dazu kommen ein Kurzname für die Benennung von Dokumenten und ein Symbol. Das Fax-Telefonbuch aus dem Modul Dokumente zieht von selbst hierher um.",
+        "link": "/verwaltung/patienten?art=fest",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.404",
+    "punkte": [
+      {
+        "titel": "Akte des Anrufers auch an Linux-PCs und am Mac",
+        "text": "Klingelt das Telefon an Ihrem Arbeitsplatz und kennt Praxisherz die Nummer, erscheint jetzt auch an Linux-PCs und am Mac rechts unten das kleine Fenster mit „Akte öffnen“. Am Mac ist das noch nicht erprobt.",
+        "link": "/telefon/einstellungen?b=verzeichnis",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.403",
+    "punkte": [
+      {
+        "titel": "Vorlagen mit KI erstellen",
+        "text": "Fragebögen, Scores, Vorlagen der Signatur und Mitteilungen für die Homepage können Sie von der KI entwerfen lassen: Knopf „Mit KI“, kurz beschreiben, Anbieter wählen, Ergebnis ansehen und nachbessern lassen. Übernommen wird immer ausgeschaltet – bitte prüfen, bevor Sie einschalten. An die KI geht nur Ihre Beschreibung.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Telefon: Antworten von der KI vorbereitet",
+        "text": "Zu Anliegen der Art „Sonstiges“ kann die KI bis zu drei kurze Antworten vorbereiten. Sie stehen über dem SMS-Feld; antippen übernimmt den Text, geschickt wird erst von Ihnen. Einschalten: Telefon → Einstellungen → KI, „Antworten vorschlagen mit“.",
+        "link": "",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.401",
+    "punkte": [
+      {
+        "titel": "Sichtschutz und Symbol auch unter Linux und am Mac",
+        "text": "Wird die Mitarbeiterkarte abgenommen, deckt der Praxisherz-Agent jetzt auch an Linux-PCs und am Mac den Bildschirm mit der ruhigen Seite ab. Linux-PCs bekommen außerdem das Symbol in der Leiste mit dem Zustand des Agents. Am Linux-PC bitte das Paket unter Einrichtung → Arbeitsplätze neu laden und ausführen. Am Mac ist das noch nicht erprobt.",
+        "link": "/verwaltung/sicherheit?bereich=karten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.400",
+    "punkte": [
+      {
+        "titel": "Drucken vor oder nach Zahlung und Unterschrift",
+        "text": "In Kasse und Signatur sieht das Drucken jetzt gleich aus: Ein Klick auf den Drucker druckt sofort – die Rechnung vor dem Bezahlen oder das Dokument zum Mitlesen. Ohne Klick druckt Praxisherz danach von selbst, wenn Sie das in den Einstellungen des Moduls vorgewählt haben; „nicht drucken“ wählt es für den einzelnen Vorgang ab. Vor einem zweiten Ausdruck fragt Praxisherz nach.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.399",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte am Mac",
+        "text": "Der Praxisherz-Agent für den Mac kann jetzt einen Kartenleser ansprechen; damit ist das An- und Abmelden mit der Mitarbeiterkarte auch am Mac vorgesehen. Das ist noch nicht an einem Mac erprobt – bitte zuerst an einem Gerät ausprobieren.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.398",
+    "punkte": [
+      {
+        "titel": "Warnung bei niedrigem Guthaben",
+        "text": "Für seven.io (SMS) und Letterxpress (Briefe) können Sie einen Betrag festlegen. Praxisherz prüft das Guthaben einmal am Tag und warnt auf der Startseite und per E-Mail, wenn es darunter liegt.",
+        "link": "/verwaltung/verbindungen?v=grenzen#guthaben",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.397",
+    "punkte": [
+      {
+        "titel": "Linux-PCs: Agent als Dienst und Mitarbeiterkarte",
+        "text": "Das Paket für Linux richtet jetzt wie unter Windows einen Hintergrunddienst ein: Er hält Zertifikat, Drucker und den Aufruf aus T2med aktuell. Mit Kartenleser und dem Kartendienst pcscd funktioniert dort auch das An- und Abmelden mit der Mitarbeiterkarte. Bitte das Paket unter Einrichtung → Arbeitsplätze neu laden und am Linux-PC ausführen.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.395",
+    "punkte": [
+      {
+        "titel": "Einführungstour und „Ihr Start“",
+        "text": "Die Startseite zeigt neuen Personen eine kurze Tour durch Praxisherz. Darunter steht die Liste „Ihr Start“: Sie nennt, was noch einzurichten ist, und erklärt unter „Wozu?“ jeden Punkt. Die Tour starten Sie jederzeit neu, indem Sie in der Suche „Tour“ eintippen.",
+        "link": "/?tour=1",
+        "modul": ""
+      },
+      {
+        "titel": "Neuer PC: Servername wird von selbst eingetragen",
+        "text": "Kennt ein neuer PC den Namen des Servers noch nicht, trägt das Einrichtungspaket ihn jetzt selbst ein. Öffnen Sie Praxisherz an dem PC dafür über die IP-Adresse des Servers und laden Sie das Paket dort.",
+        "link": "/hilfe/arbeitsplatz?einrichten=1",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.394",
+    "punkte": [
+      {
+        "titel": "E-Mail-Versand über eigenen Mailserver speichern",
+        "text": "Der Zugang zu einem eigenen Mailserver (SMTP) ließ sich auf der Seite nicht speichern. Das ist behoben. Die Seiten Verbindungen, Dienste, Updates und Sicherheit sind außerdem übersichtlicher: Formulare in zwei Spalten, Erklärungen hinter dem „?“.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.393",
+    "punkte": [
+      {
+        "titel": "Eingaben bleiben nach einer Fehlermeldung",
+        "text": "Meldet eine Seite nach dem Speichern einen Fehler, stehen Ihre Eingaben wieder im Formular. Nur Passwörter und Schlüssel geben Sie neu ein.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.392",
+    "punkte": [
+      {
+        "titel": "Drucker, Sicherung, Module und T2med aufgeräumt",
+        "text": "Einen Drucker fügen Sie jetzt über das runde „+“ hinzu. „Jetzt sichern“ steht direkt beim Zustand der Sicherung, und vor dem Wiederherstellen oder dem Abbrechen von Druckaufträgen fragt Praxisherz nach. Lange Erklärungen stehen hinter dem „?“.",
+        "link": "/verwaltung/drucker",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.391",
+    "punkte": [
+      {
+        "titel": "Dienste im Praxiskalender",
+        "text": "Die Wochenansicht unter Öffnungszeiten zeigt jetzt die veröffentlichten Dienste aus dem Dienstplan als Balken je Person. Ist während der Sprechzeit zu wenig Personal eingeteilt, steht das rot über dem Tag.",
+        "link": "/verwaltung/zeiten?zeit=woche",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.390",
+    "punkte": [
+      {
+        "titel": "Praxiskalender: Monat und Woche",
+        "text": "Unter Öffnungszeiten können Sie den Kalender jetzt auf Monat oder Woche umschalten. Der Monat zeigt je Person eine Zeile – Sie sehen sofort, wer wann fehlt. Die Woche zeigt die Tage mit Uhrzeiten und Sprechzeiten.",
+        "link": "/verwaltung/zeiten?zeit=monat",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.389",
+    "punkte": [
+      {
+        "titel": "Urlaube des Teams im Praxiskalender",
+        "text": "Unter Öffnungszeiten sehen Sie im Jahreskalender jetzt auch, wer aus dem Team Urlaub hat, und die Lehrpraxis. Mit den Chips „Team“ und „Lehrpraxis“ blenden Sie das aus und ein.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.387",
+    "punkte": [
+      {
+        "titel": "Praxiskalender übersichtlicher",
+        "text": "Unter Öffnungszeiten sehen Sie links die nächsten Schließungen mit einem Balken, wie viele Tage schon vertreten sind, und fragen von dort die Vertretung an. Das „+“ oben fragt, ob die Praxis geschlossen ist oder ob Sie eine andere Praxis vertreten.",
+        "link": "/verwaltung/zeiten",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.386",
+    "punkte": [
+      {
+        "titel": "Praxisdaten in einem Formular",
+        "text": "Name und Anschrift der Praxis stehen jetzt zusammen und werden mit einem Klick gespeichert; das Logo steht daneben.",
+        "link": "/verwaltung/praxis",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.384",
+    "punkte": [
+      {
+        "titel": "Löschen fragt jetzt überall nach",
+        "text": "Auch bei Schließungen, Bereitschaftsdiensten, Vertretungspraxen, Benutzern und Gruppen erscheint vor dem Löschen die Rückfrage mit ✓ und ✕. Neu anlegen geht überall über das runde grüne „+“.",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.383",
+    "punkte": [
+      {
+        "titel": "Terminzettel: einfacher einzurichten",
+        "text": "Oben sehen Sie in drei Schritten, was zur Einrichtung noch fehlt. Ist alles eingerichtet, klappt der Bereich zu. Kalender-QR, Absage und Urlaube schalten Sie direkt am Baustein ein und aus; die Schriftgröße heißt jetzt Klein, Mittel, Groß, Sehr groß.",
+        "link": "/terminzettel/",
+        "modul": "terminzettel"
+      },
+      {
+        "titel": "Kleinigkeiten angeglichen",
+        "text": "Die Knopfleiste sitzt in QM und Homepage auf derselben Höhe wie überall. In Aufgaben ist „Neue Aufgabe“ jetzt das runde grüne „+“ oben rechts. QM beginnt mit „Meine Lesemappe“.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.381",
+    "punkte": [
+      {
+        "titel": "Telefon: Anliegen auf einen Blick",
+        "text": "Links lesen Sie Zusammenfassung und Verlauf, rechts antworten Sie: SMS mit einem Klick, Zurückrufen, in die Akte schreiben oder erledigen. Der Patient steht nur noch oben, jede Art hat ein eigenes Symbol. Warteschlange und Telefone finden Sie unter „Anrufe“.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.380",
+    "punkte": [
+      {
+        "titel": "Fragebogen: Handynummer und E-Mail stehen schon da",
+        "text": "Wählen Sie beim Schicken oben einen Patienten, trägt Praxisherz Handynummer und E-Mail aus dem Patientenverzeichnis ein. Sie können beides vor dem Senden ändern.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.379",
+    "punkte": [
+      {
+        "titel": "Überall gleich bedienen",
+        "text": "Der Patient steht in jedem Modul nur noch oben in der Patientenkarte – im Fragebogen hängen Handynummer und E-Mail direkt daran, die Scores haben links ihre Liste wie die anderen Module. Neues legen Sie überall mit dem runden grünen „+“ im Kopf der linken Spalte an.",
+        "link": "",
+        "modul": ""
+      },
+      {
+        "titel": "Telefon: aufgeräumtes Anliegen",
+        "text": "„Zurückrufen“, „Erledigt“ und „Wieder vorlegen“ stehen in einer Zeile; Übernehmen, Dringend und Löschen finden Sie rund oben rechts neben dem Namen.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.377",
+    "punkte": [
+      {
+        "titel": "Antworten auf Vertretungsanfragen kommen von selbst",
+        "text": "Mit dem Modul Fragebogen enthält die E-Mail an die Vertretungspraxis einen Link: Dort klickt die Praxis je Urlaub „ganz“, „an einzelnen Tagen“ oder „leider nicht“ an. Die Antwort steht danach von selbst in Ihrem Urlaub, und die Startseite zeigt sie als neu.",
+        "link": "/verwaltung/zeiten?ansicht=vertretung",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.376",
+    "punkte": [
+      {
+        "titel": "Vertretung für Urlaube anfragen",
+        "text": "Unter Praxis → Öffnungszeiten → Vertretung kreuzen Sie an, welche Praxis Sie für welchen Urlaub fragen möchten. Praxen mit E-Mail bekommen eine freundliche E-Mail im eingestellten Ton, Praxen nur mit Fax einen Bogen zum Ankreuzen, der gleich im Fax-Ausgang liegt. Antworten tragen Sie mit einem Klick ein – sie stehen dann im Urlaub.",
+        "link": "/verwaltung/zeiten?ansicht=vertretung",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.375",
+    "punkte": [
+      {
+        "titel": "Jahresplaner und „Wir vertreten“",
+        "text": "Unter Praxis → Öffnungszeiten sehen Sie jetzt zwölf Monate auf einmal. Tage mit der Maus überstreichen und wählen: Praxis geschlossen oder wir vertreten eine andere Praxis. Auf der Startseite steht, wie viele Tage Vertretung noch anstehen.",
+        "link": "/verwaltung/zeiten",
+        "modul": ""
+      },
+      {
+        "titel": "Vertretungspraxen mit HZV, E-Mail und Fax",
+        "text": "Bei den Vertretungspraxen können Sie E-Mail, Fax, den Ton für Anfragen und „HZV-Vertretung“ eintragen.",
+        "link": "/verwaltung/zeiten?ansicht=praxen",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.373",
+    "punkte": [
+      {
+        "titel": "Anliegen wieder vorlegen",
+        "text": "Im Telefon legt „Morgen wieder vorlegen“ ein Anliegen mit einem Klick auf den nächsten Praxistag – geschlossene Tage und Wochenenden werden übersprungen. Über den Pfeil daneben wählen Sie den Tag und ob es für alle, einen Arbeitsplatz wie die Anmeldung oder eine Person ist.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Aus anderen Modulen in „Mein Tag“",
+        "text": "Unter Aufgaben → Start sehen Sie, wie viele Wiedervorlagen im Telefon, Aufgaben zu Dokumenten und Dokumente zum Lesen im QM heute für Sie oder Ihren Arbeitsplatz anstehen – mit einem Klick dorthin. Erledigt wird dort.",
+        "link": "/tasks/",
+        "modul": "tasks"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.371",
+    "punkte": [
+      {
+        "titel": "Patientenliste erneut einlesen",
+        "text": "Unter Praxis → Patienten → Einstellungen steht jetzt, was beim erneuten Einlesen der Liste aus T2med passiert. Admins legen fest, was bei Konflikten vorgewählt ist und ob in Praxisherz eingetragene E-Mail-Adressen bleiben. Die Vorschau zeigt, aus welcher Spalte E-Mail-Adressen kommen.",
+        "link": "/verwaltung/patienten?ansicht=einstellungen#regeln",
+        "modul": ""
+      },
+      {
+        "titel": "Alle Patienten löschen nur mit Bestätigung",
+        "text": "Zum Löschen aller Patienten muss ein Admin „Alle Patienten löschen“ eintippen.",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.370",
+    "punkte": [
+      {
+        "titel": "Symbole im Fax-Telefonbuch",
+        "text": "Jeder Eintrag im Fax-Telefonbuch kann ein kleines Symbol bekommen: Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor oder Person. Es steht in der Liste und auf den Favoriten-Knöpfen beim Senden.",
+        "link": "/dokumente/ausgang?bereich=buch",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "E-Mail an Patienten übersichtlicher",
+        "text": "Im Ausgang steht der Patient jetzt wie im Posteingang oben in der Leiste. Der gewählte Weg (Fax oder E-Mail) ist grün mit Haken markiert, und von Hand eingetippte E-Mail-Adressen und Handynummern bleiben erhalten.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.368",
+    "punkte": [
+      {
+        "titel": "Scanner speichern in den Scaneingang",
+        "text": "Praxisherz nimmt jetzt auch Scanner an, die nur SMB 2 können. Unter Praxis → Drucker → Ordner zum Ablegen steht der Pfad mit der IP-Adresse des Servers zum Kopieren – am Scanner diesen Pfad und die Anmeldung NTLMv2 eintragen.",
+        "link": "/verwaltung/drucker#ablage",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.367",
+    "punkte": [
+      {
+        "titel": "Kartenwechsel meldet zuverlässiger um",
+        "text": "Wer sich mit Passwort angemeldet hat, wird jetzt auch abgemeldet, wenn danach eine andere Person ihre Karte auflegt. Liegt der Browser hinter T2med, prüft er beim Zurückholen sofort, wer angemeldet sein soll.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.366",
+    "punkte": [
+      {
+        "titel": "PCs der Kartenanmeldung auf einmal speichern",
+        "text": "Die Tabelle der PCs unter Sicherheit → Anmeldung mit Mitarbeiterkarte hat jetzt einen Knopf „Alle PCs speichern“, der beim Blättern unten sichtbar bleibt. Die Tabelle passt ohne seitliches Blättern ins Fenster.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-leser",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.365",
+    "punkte": [
+      {
+        "titel": "Fragebogen-Ergebnisse per GDT vollständig",
+        "text": "Auch die GDT-Gerätedateien für Fragebogen und Scores lassen jetzt bis zu 99 Befundzeilen zu (bisher 5). Bitte die Gerätedateien unter Einrichtung → T2med → Zugang je Modul neu herunterladen und in T2med neu importieren.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.364",
+    "punkte": [
+      {
+        "titel": "Sono-Befunde per GDT vollständig",
+        "text": "Die GDT-Gerätedatei für Sono lässt jetzt bis zu 99 Befundzeilen zu (bisher 5). Bitte die Gerätedatei unter Einrichtung → T2med → Zugang je Modul neu herunterladen und in T2med neu importieren.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.363",
+    "punkte": [
+      {
+        "titel": "T2med beim Auflegen der Karte nach vorn holen",
+        "text": "Je PC einstellbar unter Einrichtung → Sicherheit → Anmeldung mit Mitarbeiterkarte (Spalte T2med, „nach vorn holen“): Beim Auflegen einer Karte holt der Arbeitsplatz T2med selbst nach vorn, auch aus der Taskleiste, damit Anmeldung oder Benutzerwechsel sofort beginnen.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-leser",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.362",
+    "punkte": [
+      {
+        "titel": "Mitarbeiterkarte: Sichtschutz und T2med-Anmeldung",
+        "text": "Wird eine Karte beim Auflegen nicht sauber gelesen, prüft der Arbeitsplatz sie jetzt gleich noch einmal, statt den Sichtschutz liegen zu lassen. Nach dem Sichtschutz kommt das Fenster wieder nach vorn, das vorher vorn war. Warum die Anmeldung in T2med nicht getippt hat, steht jetzt im Protokoll des Agents (Symbol in der Taskleiste → Protokoll).",
+        "link": "",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.361",
+    "punkte": [
+      {
+        "titel": "GDT-Module: zuerst ohne Aufruf in die Akte",
+        "text": "Für Module mit Weg GDT können Sie unter Einrichtung → T2med → Zugang je Modul zusätzlich „Ohne Aufruf“ einschalten (erst mit dem Datum der Freigabe durch T2med). Dann gehen Ergebnisse zuerst über die Anmeldung ohne Aufruf in die Akte; klappt das nicht, wie bisher als GDT-Datei. Ohne diesen Haken bleibt alles wie bisher.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.360",
+    "punkte": [
+      {
+        "titel": "Patient aus T2med (auch über GDT) in jedem Modul",
+        "text": "Haben Sie einen Patienten über das GDT-Gerät in einem Modul geöffnet, übernehmen die anderen Module im selben Browser-Tab ihn jetzt auch: Kasse, Signatur, Sono, Fragebogen und Telefon schreiben ihr Ergebnis dann als Ergebnis ohne Messauftrag an ihr Gerät in T2med zurück. In Dokumente übernehmen Sie den Patienten dieses Tabs mit einem Klick.",
+        "link": "",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.359",
+    "punkte": [
+      {
+        "titel": "Einwilligung in den E-Mail-Versand per Fragebogen",
+        "text": "Unter Praxis → Patienten und beim E-Mail-Versand in Dokumente schicken Sie dem Patienten mit einem Klick den Fragebogen „Versand und Einwilligung“ – per E-Mail, sonst per SMS. Dort wählt er, wie er Rechnungen und Dokumente bekommt, und unterschreibt. Ohne diese Einwilligung warnen Kasse und Dokumente vor dem Versand per E-Mail; senden Sie trotzdem, wird das als mündliche Zustimmung mit Ihrem Namen vermerkt.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.358",
+    "punkte": [
+      {
+        "titel": "Patienten an einer Stelle: Praxis → Patienten",
+        "text": "Das Telefonbuch steht jetzt unter Praxis → Patienten und gilt für alle Module: Patienten aus der Liste von T2med, feste Nummern wie Apotheke und Labor, Handy und E-Mail. Dazu halten Sie fest, wie ein Patient Rechnungen und Dokumente bekommen möchte und ob er dem Versand per E-Mail zugestimmt hat. Die Liste aus T2med lesen Sie jetzt dort ein.",
+        "link": "/verwaltung/patienten",
+        "modul": ""
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.357",
+    "punkte": [
+      {
+        "titel": "Authenticator-App für Admins: dringend empfohlen statt Pflicht",
+        "text": "Admin-Konten kommen jetzt auch ohne Authenticator-App hinein, etwa bei der Ersteinrichtung. Solange die App fehlt, ist das Konto rot markiert und nach jeder Anmeldung erscheint die Empfehlung, sie einzurichten. Wer die App weiter verlangen will, schaltet das unter Einrichtung → Sicherheit → Zugang ein.",
+        "link": "/konto#k-otp",
+        "modul": "admin"
+      },
+      {
+        "titel": "Code der App passt nicht? Uhrzeit des Servers stellen",
+        "text": "Wird der Code aus der Authenticator-App bei der Anmeldung nicht angenommen, bietet die Code-Seite an, die Uhr des Servers mit dem Zeitserver abzugleichen oder von Hand zu stellen. Kommen Sie gar nicht mehr hinein, hilft an der Server-Konsole: sudo praxisherz-admin uhrzeit",
+        "link": "/verwaltung/server?bereich=zustand#server-uhr",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.356",
+    "punkte": [
+      {
+        "titel": "T2med wechselt beim Kartenwechsel die Person",
+        "text": "Legt eine andere Person ihre Mitarbeiterkarte auf, während T2med angemeldet ist, meldet der Praxisherz-Agent T2med auf diese Person um. Liegt die Karte derselben Person, bleibt alles, wie es ist.",
+        "link": "/verwaltung/sicherheit?bereich=karte#karten-t2med",
+        "modul": "admin"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.355",
+    "punkte": [
+      {
+        "titel": "Dokumente verschlüsselt per E-Mail an Patienten",
+        "text": "Im Modul Dokumente können Sie unter „Ausgang“ ein Dokument per E-Mail an einen Patienten schicken: als ZIP-Datei oder PDF mit Passwort. Das Passwort geht danach per SMS an sein Handy oder ist sein Geburtsdatum (TTMMJJJJ). Drucken Sie dazu auf den Drucker „vPatient“, legen Sie die Datei in den Netzwerkordner „Patienten-Ausgang“ oder nehmen Sie ein Dokument aus dem Posteingang mit „An Patienten“.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.354",
+    "punkte": [
+      {
+        "titel": "Mit der Mitarbeiterkarte auch in T2med anmelden",
+        "text": "Auf Wunsch meldet die Karte Sie auch in T2med an: Hinterlegen Sie unter Mein Konto Ihren T2med-Benutzernamen und Ihr T2med-Passwort. Es wird mit Ihrem Praxisherz-Passwort verschlüsselt, niemand sonst kann es lesen. Nach der ersten Anmeldung mit Passwort am Tag füllt der Praxisherz-Agent die Anmeldemaske von T2med aus, sobald Ihre Karte liegt. Ein Admin muss es unter Einrichtung → Sicherheit → Karten erlauben und je PC einschalten.",
+        "link": "/konto#k-t2med",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.344",
     "punkte": [
       {

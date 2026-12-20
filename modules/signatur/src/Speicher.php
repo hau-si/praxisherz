@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 18;
+    public const VERSION = 21;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -236,6 +236,23 @@ final class Speicher {
             $spalten = array_column($pdo->query('PRAGMA table_info(starts)')->fetchAll(), 'name');
             if (!in_array('nummer', $spalten, true)) $pdo->exec("ALTER TABLE starts ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
         }
+        if ($v < 19) self::einwilligungsMuster($pdo);   // Muster „Versand und Einwilligung“ (Basis beta.359), neu und vorhanden je einmal
+        if ($v < 20) {
+            // Symbol und Farbe je Vorlage (Startseite wie im Fragebogen, Wahl des Nutzers 19.12.2026: Entwurf A); leer = Vorgabe nach Dokumentart.
+            $spalten = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
+            if (!in_array('symbol', $spalten, true)) $pdo->exec("ALTER TABLE vorlagen ADD COLUMN symbol TEXT NOT NULL DEFAULT ''");
+            if (!in_array('farbe', $spalten, true)) $pdo->exec('ALTER TABLE vorlagen ADD COLUMN farbe INTEGER NOT NULL DEFAULT 0');
+            // Blättern vom PC aus: die Praxis drückt „Weiter“/„Zurück“ für den Patienten; der Pad-Dienst liest die Spalte und leert sie.
+            if (!in_array('fern', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN fern TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 21) {
+            // Drucken vor und nach der Unterschrift (Wunsch des Nutzers 19.12.2026): Zeit des Drucks; gedruckt_nach −1 = fehlgeschlagen.
+            $spalten = array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name');
+            if (!in_array('gedruckt_vor', $spalten, true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN gedruckt_vor INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('gedruckt_nach', $spalten, true)) $pdo->exec('ALTER TABLE vorgaenge ADD COLUMN gedruckt_nach INTEGER NOT NULL DEFAULT 0');
+            // Bisher wurde nie gedruckt: alte Haken nicht nachträglich ausführen.
+            $pdo->exec('UPDATE vorgaenge SET druck_nachher = 0, druck_vorher = 0');
+        }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();
     }
@@ -243,5 +260,14 @@ final class Speicher {
     private static function musterAnlegen(\PDO $pdo): void {
         $st = $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert) VALUES (?, ?, ?, 1, 1, ?)');
         foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
+    }
+
+    /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Patientenverzeichnis). */
+    public static function einwilligungsMuster(\PDO $pdo): void {
+        $spalten = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
+        if (!in_array('bloecke', $spalten, true)) return;
+        $bl = Bausteine::pruefen(Zentral::musterBloecke());
+        $pdo->prepare('INSERT INTO vorlagen (art, titel, text, aktiv, muster, geaendert, bloecke) VALUES (?, ?, ?, 1, 1, ?, ?)')
+            ->execute(['datenschutz', 'Versand und Einwilligung (Muster)', Bausteine::alsText($bl), time(), json_encode($bl, JSON_UNESCAPED_UNICODE)]);
     }
 }

@@ -183,8 +183,8 @@ final class App {
      * Start aus T2med über das GDT-Gerät (Zugang „GDT“ unter Einrichtung → T2med): Patient aus der GDT-Datei, Kontext „gdt-…“. Ohne FHIR-Token;
      * die Zahlung geht als GDT-Ergebnis an den Auftrag zurück (document()). Rückgabe wie launch().
      */
-    public function launchGdt(\PraxisherzModul $k, array $input): array {
-        $g = \PraxisherzGdt::anlegen($k, $this->config->get('app', 'state_dir'), $input);
+    public function launchGdt(\PraxisherzModul $k, array $input, ?array $g = null): array {
+        $g ??= \PraxisherzGdt::anlegen($k, $this->config->get('app', 'state_dir'), $input);
         $p = $g['patient'];
         $patient = ['id' => 'gdt-' . $p['nummer'], 'name' => $p['name'], 'birthdate' => $p['geburtsdatum'], 'address' => [], 'nummer' => $p['nummer'],
             'given' => $p['vorname'], 'family' => $p['nachname'], 'gender' => $p['geschlecht'], 'phone' => $p['telefon'] ?: null, 'email' => $p['email'] ?: null];
@@ -430,6 +430,18 @@ final class App {
         if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - $frist || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
             throw $abgelaufen();
         }
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT, Basis beta.360).
+        $gdt = ($d['art'] ?? '') === 'gdt';
+        if (!$gdt && is_array($d['patient'] ?? null) && class_exists('PraxisherzGdt')) {
+            try { $gdt = \PraxisherzGdt::weg(Suite::modul()) === 'gdt'; } catch (\RuntimeException) { $gdt = false; }
+        }
+        if ($gdt) {
+            if ((int)($d['bis'] ?? 0) <= $jetzt || !class_exists('PraxisherzGdt')) throw $abgelaufen();
+            $k = Suite::modul();
+            try { return $this->launchGdt($k, [], \PraxisherzGdt::uebernehmen($k, $this->config->get('app', 'state_dir'), $d, $jetzt)); }
+            catch (\InvalidArgumentException $e) { throw new Problem($e->getMessage(), 409); }
+        }
+        if ($d['kontext'] === '' || $d['token'] === '') throw $abgelaufen();
         $basis = $this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '');
         $result = $this->launch(['context_id' => $d['kontext'], 'oauth_token' => $d['token'], 'fhir_base_url' => (string)$basis], 'uebergabe');
         $bis = (int)($d['bis'] ?? 0);
@@ -446,7 +458,8 @@ final class App {
         }
         try {
             return \PraxisherzUebergabe::schreiben('kasse', $ziel, (string)$visit['context_id'], $this->decrypt((string)$visit['oauth_cipher']), (int)$visit['expires_at'],
-                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt);
+                (string)($this->config->get('fhir', 'launch_urls', [])[0] ?? $this->config->get('fhir', 'base_url', '')), $jetzt, $this->config->get('app', 'state_dir'),
+                ['nummer' => (string)($visit['patient_nummer'] ?? ''), 'name' => (string)$visit['patient_name'], 'geburtsdatum' => (string)$visit['patient_birthdate']]);
         } catch (\InvalidArgumentException | \RuntimeException $e) {
             throw new Problem($e->getMessage(), 409);
         }
@@ -530,10 +543,10 @@ final class App {
     }
     public function versandWahl(string $id): array { return $this->versand->wahlZurRechnung($id); }
     public function versandMerken(string $id, array $eingabe): array {
-        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, $eingabe);
+        return !empty($eingabe['vergessen']) ? $this->versand->vergessen($id) : $this->versand->merken($id, ['wer' => self::wer()] + $eingabe);
     }
     /** Sammelversand markierter Rechnungen nach dem Versandweg je Patient bzw. der Regel der Einstellungen. */
-    public function versandSenden(array $ids): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids); }
+    public function versandSenden(array $ids, bool $muendlich = false): array { $this->versand->uebernehmen(); return $this->versand->sammel($ids, $muendlich, self::wer()); }
     /** Offene T2med-Rechnung des Patienten an der Kasse verschlüsselt per E-Mail schicken; auf Wunsch den Weg für den Patienten merken. */
     public function invoiceEmail(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
@@ -541,9 +554,13 @@ final class App {
         $handy = trim((string)($input['handy'] ?? ''));
         if (strlen($handy) > 40) throw new Problem('Ungültige Handynummer.', 422);
         $bisher = $this->versand->wahlZurRechnung($rechnungId);
+        // Ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach der Warnung an der Kasse; das gilt dann als mündliche Einwilligung.
+        if (!$bisher['schriftlich'] && empty($input['muendlich'])) throw new Problem('Der Patient hat nicht schriftlich in den Versand per E-Mail eingewilligt. Bitte bestätigen, dass er mündlich zugestimmt hat.', 409);
         $wunsch = $bisher['weg'] === 'mail' ? $bisher['passwort'] : '';   // vom Patienten gewählter Weg des Passworts geht der Einstellung vor
-        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat']]);
-        return $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
+        if (!empty($input['merken'])) $this->versand->merken($rechnungId, ['weg' => 'mail', 'email' => $email, 'handy' => $handy, 'duplikat' => $bisher['duplikat'], 'wer' => self::wer()]);
+        $ergebnis = $this->rechnungMail->send($rechnungId, $email, $handy, $wunsch, !empty($input['nochmal']));
+        if (!$bisher['schriftlich'] && ($ergebnis['status'] ?? '') !== 'unknown') $this->versand->muendlich($this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$rechnungId]) ?? [], self::wer());
+        return $ergebnis;
     }
     /** Was ansteht, für Seitenleiste und Startseite der Basis: offene Rechnungen im Eingang (ohne zurückgestellte und überwiesene). Nur Zahlen. */
     public function hinweise(string $base): array {
@@ -1457,7 +1474,8 @@ final class App {
     public function invoiceLater(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
         $this->db->query('UPDATE invoice_inbox SET transfer_at = COALESCE(transfer_at, ?) WHERE id = ?', [time(), $rechnungId]);
-        if (!$this->printSettings()['t2med_spaeter']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
+        $wunsch = self::druckWunsch($input);
+        if ($wunsch === 'nein' || ($wunsch === '' && !$this->printSettings()['t2med_spaeter']) || !$this->printSettings()['office']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
         return $this->rechnungAusdrucken($rechnungId, false);
     }
     /** Druck-Symbol an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
@@ -1620,6 +1638,8 @@ final class App {
         if ($status === 'simulated') $text = 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.';
         return ['status' => $status, 'message' => $text];
     }
+    /** Wer gerade arbeitet, für Vermerke im Patientenverzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
+    private static function wer(): string { try { return self::bestaetigtVon(); } catch (\Throwable) { return ''; } }
     /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
     public static function bestaetigtVon(): string {
         $k = Suite::modul(); $login = $k->benutzer(); $name = trim($k->name());
@@ -2353,12 +2373,20 @@ final class App {
         if (empty($payment['invoice_json'])) return null;   // ohne lokale Rechnung nur der SumUp-Beleg
         return $settings[$settings['app_target']] ? $settings['app_target'] : null;
     }
+    /** Schalter „Danach drucken“ der Kassenansicht: '' = nach Einstellung, sonst ja | nein. */
+    private static function druckWunsch(array $input): string {
+        $w = $input['druck_danach'] ?? '';
+        return is_string($w) && in_array($w, ['ja', 'nein'], true) ? $w : '';
+    }
     /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
         // Nur die Einstellung der Praxis (Einstellungen → Zahlung & Druck); die Kasse fragt bei der Zahlung nicht mehr.
         $druck = $this->printSettings();
         $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
+        // T2med-Rechnung: Der Schalter „Danach“ an der Rechnung geht vor (ja | nein). Schon vorher gedruckt ⇒ autoPrint druckt nie erneut.
+        $wunsch = !empty($payment['inbox_id']) ? self::druckWunsch($input) : '';
+        if ($wunsch !== '') $wanted = $wunsch === 'ja';
         $this->db->query('UPDATE payments SET auto_print=? WHERE id=?', [$wanted && $this->printTarget($payment) ? 1 : 0, $paymentId]);
     }
     /** Druckt die Rechnung höchstens einmal von selbst (oder erneut mit $again); Fehler werden gespeichert, nicht geworfen. */

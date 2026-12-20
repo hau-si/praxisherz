@@ -1,0 +1,127 @@
+{
+ "format": "praxisherz-fragebogen",
+ "version": 1,
+ "aktiv": true,
+ "titel": "Versand und Einwilligung",
+ "kurz": "Rechnungen und Dokumente per E-Mail oder Brief, Einwilligung in den E-Mail-Versand mit Unterschrift, etwa 2 Minuten",
+ "daten": {
+  "einleitung": "Wir möchten Ihnen Rechnungen und Dokumente auf dem Weg schicken, der für Sie am bequemsten ist. Dokumente wie Befunde können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie aus und unterschreiben Sie am Ende.",
+  "bausteine": [
+   {
+    "id": "rgversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Ihre Rechnungen erhalten?",
+    "hilfe": "Die Rechnung wird elektronisch per verschlüsselter Zip-Datei verschickt und das darin enthaltene PDF kann dann einfach elektronisch an die Versicherung weitergeleitet werden",
+    "pflicht": true,
+    "akte": true,
+    "optionen": [
+     {
+      "text": "Elektronisch per Email und separates Passwort per SMS zum entschlüsseln (empfohlen)",
+      "punkte": 0
+     },
+     {
+      "text": "Elektronisch per Email, Passwort= Geburtsdatum im Format TTMMJJJJ",
+      "punkte": 0
+     },
+     {
+      "text": "Brief",
+      "punkte": 0
+     },
+     {
+      "text": "Brief mit Duplikat der Rechnung",
+      "punkte": 0
+     }
+    ],
+    "versand": [
+     "emailsms",
+     "emailgeb",
+     "post",
+     "postdup"
+    ],
+    "vorwahl": 0,
+    "kurz": "Rechnungsversand"
+   },
+   {
+    "id": "dokversand",
+    "typ": "auswahl",
+    "frage": "Wie möchten Sie Dokumente wie Befunde, Arztbriefe und Atteste von uns bekommen?",
+    "hilfe": "Per E-Mail kommt das Dokument als verschlüsselte Datei; das Passwort bekommen Sie wie bei den Rechnungen.",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Dokumentenversand",
+    "optionen": [
+     {
+      "text": "Per E-Mail (verschlüsselt)",
+      "punkte": 0
+     },
+     {
+      "text": "Nur in der Praxis (abholen oder beim nächsten Termin)",
+      "punkte": 0
+     }
+    ],
+    "dokversand": [
+     "mail",
+     "nein"
+    ],
+    "vorwahl": 0
+   },
+   {
+    "id": "ewmail",
+    "typ": "email",
+    "frage": "Ihre E-Mail-Adresse",
+    "hilfe": "Nötig, wenn Sie oben E-Mail gewählt haben.",
+    "kurz": "E-Mail",
+    "akte": true
+   },
+   {
+    "id": "ewhandy",
+    "typ": "telefon",
+    "frage": "Ihre Handynummer für das Passwort per SMS",
+    "hilfe": "z. B. 0160123456789 – nötig, wenn das Passwort per SMS kommen soll.",
+    "kurz": "Handy Passwort",
+    "akte": true
+   },
+   {
+    "id": "einwinfo",
+    "typ": "info",
+    "frage": "Einwilligung in den Versand per E-Mail",
+    "text": "Ich willige ein, dass mir die Praxis Rechnungen und – wenn ich es oben gewählt habe – medizinische Dokumente (z. B. Befunde, Arztbriefe, Atteste) per E-Mail schickt. Die Dateien sind verschlüsselt (ZIP-Datei oder PDF mit Passwort); das Passwort kommt getrennt per SMS oder ist mein Geburtsdatum (TTMMJJJJ), je nach meiner Wahl.\n\nMir ist bekannt, dass E-Mails über Server anderer Anbieter laufen und dass dabei erkennbar sein kann, dass ich Patientin oder Patient dieser Praxis bin. Den Inhalt der Dateien kann ohne Passwort niemand lesen.\n\nDiese Einwilligung ist freiwillig. Ich kann sie jederzeit ohne Angabe von Gründen für die Zukunft widerrufen, z. B. am Empfang, telefonisch oder per E-Mail. Dann bekomme ich Rechnungen per Brief und Dokumente in der Praxis."
+   },
+   {
+    "id": "einw",
+    "typ": "auswahl",
+    "frage": "Willigen Sie in den Versand per E-Mail ein?",
+    "pflicht": true,
+    "akte": true,
+    "kurz": "Einwilligung E-Mail",
+    "optionen": [
+     {
+      "text": "Ja, ich willige ein",
+      "punkte": 0
+     },
+     {
+      "text": "Nein, bitte nichts per E-Mail",
+      "punkte": 0
+     }
+    ],
+    "einwilligung": [
+     "ja",
+     "nein"
+    ]
+   },
+   {
+    "id": "unterschrift",
+    "typ": "unterschrift",
+    "frage": "Bitte bestätigen Sie Ihre Angaben mit Ihrer Unterschrift",
+    "pflicht": true,
+    "akte": false
+   }
+  ],
+  "wertung": {
+   "aktiv": false,
+   "stufen": []
+  },
+  "kuerzel": "EINW",
+  "akte": true
+ }
+}

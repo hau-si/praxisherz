@@ -112,6 +112,74 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   })();
 
+  // Eingaben behalten (Wunsch des Nutzers 19.12.2026): Lehnt der Server ein Formular mit einer Fehlermeldung ab, baut er die Seite neu
+  // auf und die getippten Werte wären weg. Vor dem Absenden merkt sich der Tab die Eingaben (nie Passwörter, Schlüssel, Codes, versteckte
+  // Felder oder Dateien), nach dem Laden trägt er sie wieder ein – nur wenn die Seite eine Fehlermeldung und keine Erfolgsmeldung zeigt.
+  (function eingabenBehalten() {
+    const KEY = 'praxisherz.eingaben';
+    const GEHEIM = /pass|pw|schluessel|schlüssel|secret|geheim|key|token|code|pin|otp|csrf/i;
+    const felder = (form) => Array.prototype.filter.call(form.elements, (el) => {
+      if (!el.name || el.disabled || el.readOnly || el.hasAttribute('data-nicht-merken')) return false;
+      if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return !GEHEIM.test(el.name);
+      if (el.tagName !== 'INPUT') return false;
+      const t = (el.type || 'text').toLowerCase();
+      if (['password', 'hidden', 'file', 'submit', 'button', 'image', 'reset'].indexOf(t) !== -1) return false;
+      return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
+    });
+    const kennung = (form) => {
+      const a = form.querySelector('input[type=hidden][name=aktion]');
+      const id = form.querySelector('input[type=hidden][name=id]');
+      return (form.getAttribute('action') || '') + '|' + (a ? a.value : '') + '|' + (id ? id.value : '');
+    };
+    document.addEventListener('submit', (e) => {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-nicht-merken')) return;
+      if (/^\/(anmelden|einrichten|passwort)/.test(location.pathname)) return;
+      try {
+        const zahl = {};
+        const werte = felder(form).map((el) => {
+          const n = zahl[el.name] = (zahl[el.name] || 0) + 1;
+          if (el.type === 'checkbox' || el.type === 'radio') return [el.name, n, 'c', el.checked, el.value];
+          if (el.tagName === 'SELECT' && el.multiple) return [el.name, n, 'm', Array.prototype.filter.call(el.options, (o) => o.selected).map((o) => o.value)];
+          return [el.name, n, 'v', String(el.value).slice(0, 20000)];
+        });
+        if (!werte.length || JSON.stringify(werte).length > 200000) { sessionStorage.removeItem(KEY); return; }
+        sessionStorage.setItem(KEY, JSON.stringify({ k: kennung(form), at: Date.now(), werte: werte }));
+      } catch (err) { /* ohne sessionStorage bleibt es beim alten Verhalten */ }
+    }, true);
+    const start = () => {
+      let alt = null;
+      try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
+      if (!alt || Date.now() - alt.at > 60000 || !Array.isArray(alt.werte)) return;
+      if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
+      const form = Array.prototype.find.call(document.forms, (f) => kennung(f) === alt.k);
+      if (!form) return;
+      const zahl = {};
+      const da = {};
+      felder(form).forEach((el) => { const n = zahl[el.name] = (zahl[el.name] || 0) + 1; da[el.name + '#' + n] = el; });
+      // Felder, die beim Ändern von selbst absenden, dürfen das hier nicht tun (sonst: Fehler → eintragen → absenden → Fehler …).
+      form.submit = function () {};
+      form.requestSubmit = function () {};
+      const halt = (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); };
+      form.addEventListener('submit', halt, true);
+      alt.werte.forEach((w) => {
+        const el = da[w[0] + '#' + w[1]];
+        if (!el) return;
+        let neu = false;
+        if (w[2] === 'c') { if ((el.type === 'checkbox' || el.type === 'radio') && el.value === w[4] && el.checked !== !!w[3]) { el.checked = !!w[3]; neu = true; } }
+        else if (w[2] === 'm') { if (el.tagName === 'SELECT') Array.prototype.forEach.call(el.options, (o) => { const an = w[3].indexOf(o.value) !== -1; if (o.selected !== an) { o.selected = an; neu = true; } }); }
+        else if (el.type !== 'checkbox' && el.type !== 'radio' && el.value !== w[3]) { el.value = w[3]; neu = el.value === w[3]; }
+        if (neu) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+      });
+      form.removeEventListener('submit', halt, true);
+      delete form.submit;
+      delete form.requestSubmit;
+      const zu = form.closest('details');
+      if (zu) zu.open = true;
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  })();
+
   // Arbeitsplatz-Starter (T2med → Modul): Der Starter öffnet https://<server>/#launch=<einmaliger Code>[&m=<Modul>].
   // Ohne Anmeldung den Code bis nach der Anmeldung im Tab merken, danach an das Modul weitergeben
   // (data-starter-map: Modul → Pfad).
@@ -938,11 +1006,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     };
     setInterval(fragen, 2000);
     fragen();
+    sofortBeiRueckkehr(fragen);
     return;
   }
   if (document.body.getAttribute('data-karte') !== '1' || window.top !== window) return;
   var weg = false;
-  setInterval(function () {
+  var pruefen = function () {
     if (weg) return;
     fetch('/sitzung/stand', { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) {
@@ -951,7 +1020,17 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         location.href = '/anmelden?wechsel=1&weiter=' + encodeURIComponent(location.pathname + location.search);
       })
       .catch(function () { /* Netz kurz weg: weiter fragen */ });
-  }, 3000);
+  };
+  setInterval(pruefen, 3000);
+  sofortBeiRueckkehr(pruefen);
+
+  // Liegt der Browser hinter T2med oder ist er verkleinert, bremst er die Abfragen (bis zu einer Minute). Sobald er wieder
+  // sichtbar wird oder den Fokus bekommt, gleich nachfragen – so steht nach einem Kartenwechsel nie die vorige Person da.
+  function sofortBeiRueckkehr(f) {
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') f(); });
+    window.addEventListener('focus', f);
+    window.addEventListener('pageshow', function (e) { if (e.persisted) f(); });
+  }
 })();
 
 // Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): Die Leiste unten zeigt Start, die ersten drei Anwendungen in der Reihenfolge der
@@ -1213,6 +1292,109 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (ok) setTimeout(function () { m.remove(); }, 6000);
     return m;
   };
+  // „Mit KI erstellen“ (Assistent in drei Schritten: beschreiben, prüfen, übernehmen; Wahl des Nutzers 19.12.2026: Entwurf B).
+  // Knopf: <button data-ki-entwurf="<Route des Moduls>" data-ki-csrf="…" data-ki-titel="Fragebogen" data-ki-platz="Beispiel …">.
+  // Die Route beantwortet JSON-Anfragen {aktion: anbieter|start|stand|uebernehmen} (PraxisherzKiEntwurf der Modulhilfe).
+  // Gespeichert wird erst bei „übernehmen“; alle Texte der KI nur als textContent.
+  window.Praxisherz.kiAssistent = function (knopf) {
+    var url = knopf.getAttribute('data-ki-entwurf'), was = knopf.getAttribute('data-ki-titel') || 'Entwurf';
+    var meta = document.querySelector('meta[name="praxisherz-csrf"]');
+    var csrf = knopf.getAttribute('data-ki-csrf') || (meta ? meta.getAttribute('content') : '') || '';
+    var alt = document.querySelector('section.ki-as'); if (alt) alt.remove();
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+    var box = el('section', 'card ki-as'); box.setAttribute('aria-label', was + ' mit KI erstellen');
+    var schritte = el('ol', 'ki-as-schritte'), namen = ['Beschreiben', 'Prüfen', 'Übernehmen'];
+    namen.forEach(function (n, i) { schritte.appendChild(el('li', '', (i + 1) + ' ' + n)); });
+    var zu = el('button', 'ib ki-as-zu'); zu.type = 'button'; zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen'); zu.appendChild(window.Praxisherz.symbol ? window.Praxisherz.symbol('schliessen') : document.createTextNode('×'));
+    var kopf = el('div', 'ki-as-kopf'); kopf.appendChild(el('h2', '', was + ' mit KI erstellen')); kopf.appendChild(zu);
+    var inhalt = el('div', 'ki-as-inhalt'), stand = el('p', 'ki-as-stand muted'); stand.setAttribute('role', 'status'); stand.setAttribute('aria-live', 'polite');
+    box.appendChild(kopf); box.appendChild(schritte); box.appendChild(inhalt); box.appendChild(stand);
+    var ziel = knopf.getAttribute('data-ki-ziel') ? document.querySelector(knopf.getAttribute('data-ki-ziel')) : (knopf.closest('.start-tools, .fb-werkzeuge, header, p, div') || knopf);
+    ziel.insertAdjacentElement('afterend', box);
+    var z = { beschreibung: '', anbieter: '', externOk: false, entwurf: null, liste: [], uhr: 0, zu: false };
+    zu.addEventListener('click', function () { z.zu = true; clearTimeout(z.uhr); box.remove(); knopf.focus(); });
+    function schritt(n) { Array.prototype.forEach.call(schritte.children, function (li, i) { li.className = i === n ? 'an' : (i < n ? 'fertig' : ''); }); }
+    function melden(text, fehler) { stand.textContent = text || ''; stand.className = 'ki-as-stand ' + (fehler ? 'error' : 'muted'); }
+    function frage(daten) {
+      return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf, 'X-Praxisherz-Hintergrund': '1' }, body: JSON.stringify(daten) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || j.error) throw new Error(j.error || 'Nicht möglich (HTTP ' + r.status + ').'); return j; }); });
+    }
+    function warten(job, seit) {
+      if (z.zu) return;
+      frage({ aktion: 'stand', job: job }).then(function (j) {
+        if (j.wartet) {
+          if (Date.now() - seit > 180000) { melden('Die KI antwortet nicht. Bitte später noch einmal versuchen.', true); beschreiben(); return; }
+          melden('Die KI arbeitet … (' + Math.round((Date.now() - seit) / 1000) + ' s)');
+          z.uhr = setTimeout(function () { warten(job, seit); }, 1500);
+          return;
+        }
+        z.entwurf = j.entwurf; pruefen(j);
+      }).catch(function (e) { melden(e.message, true); if (z.entwurf) pruefenKnoepfe(true); else beschreiben(); });
+    }
+    function starten(extra) {
+      var daten = { aktion: 'start', beschreibung: z.beschreibung, anbieter: z.anbieter, extern_ok: z.externOk };
+      if (extra) { daten.vorher = z.entwurf; daten.wunsch = extra; }
+      inhalt.setAttribute('aria-busy', 'true'); Array.prototype.forEach.call(inhalt.querySelectorAll('button, textarea, select, input'), function (e) { e.disabled = true; });
+      melden('Die KI arbeitet …');
+      frage(daten).then(function (j) { warten(j.job, Date.now()); }).catch(function (e) { melden(e.message, true); if (extra) pruefenKnoepfe(true); else beschreiben(); });
+    }
+    function pruefenKnoepfe(an) { inhalt.removeAttribute('aria-busy'); Array.prototype.forEach.call(inhalt.querySelectorAll('button, textarea, select, input'), function (e) { e.disabled = !an; }); }
+    function beschreiben() {
+      schritt(0); inhalt.textContent = ''; inhalt.removeAttribute('aria-busy');
+      var text = el('textarea', 'ki-as-text'); text.rows = 4; text.maxLength = 2000; text.value = z.beschreibung; text.placeholder = knopf.getAttribute('data-ki-platz') || 'Was soll erstellt werden?'; text.setAttribute('aria-label', 'Beschreibung');
+      var wahl = el('select'); wahl.setAttribute('aria-label', 'KI-Anbieter');
+      z.liste.forEach(function (a) { var o = el('option', '', a.name + (a.extern ? ' (extern)' : ' (im Praxisnetz)')); o.value = a.id; wahl.appendChild(o); });
+      try { var gemerkt = localStorage.getItem('ph-ki-anbieter'); if (!z.anbieter && gemerkt) z.anbieter = gemerkt; } catch (e) { /* ohne Speicher */ }
+      if (z.anbieter && wahl.querySelector('option[value="' + z.anbieter.replace(/[^a-f0-9]/g, '') + '"]')) wahl.value = z.anbieter;
+      var extern = el('label', 'check ki-as-extern'), haken = el('input'); haken.type = 'checkbox'; haken.checked = z.externOk;
+      extern.appendChild(haken); extern.appendChild(document.createTextNode(' Die Beschreibung darf an diesen externen Anbieter gehen. Sie enthält keine Patientendaten.'));
+      var los = el('button', 'primary', 'Entwurf erstellen'); los.type = 'button';
+      var zeile = el('div', 'ki-as-zeile'); zeile.appendChild(wahl); zeile.appendChild(los);
+      function externZeigen() { var a = z.liste.filter(function (x) { return x.id === wahl.value; })[0]; extern.hidden = !(a && a.extern); }
+      wahl.addEventListener('change', externZeigen); externZeigen();
+      inhalt.appendChild(text); inhalt.appendChild(zeile); inhalt.appendChild(extern);
+      inhalt.appendChild(el('p', 'muted ki-as-hinweis', 'An die KI geht nur Ihre Beschreibung – bitte keine Namen oder andere Patientendaten eintragen. Der Entwurf wird erst gespeichert, wenn Sie ihn übernehmen, und bleibt ausgeschaltet, bis Sie ihn geprüft haben.'));
+      los.addEventListener('click', function () {
+        z.beschreibung = text.value.trim(); z.anbieter = wahl.value; z.externOk = !extern.hidden && haken.checked; z.entwurf = null;
+        if (z.beschreibung.length < 5) { melden('Bitte kurz beschreiben, was erstellt werden soll.', true); text.focus(); return; }
+        if (!extern.hidden && !haken.checked) { melden('Bitte bestätigen, dass die Beschreibung an den externen Anbieter gehen darf.', true); return; }
+        try { localStorage.setItem('ph-ki-anbieter', z.anbieter); } catch (e) { /* ohne Speicher */ }
+        starten('');
+      });
+      text.focus();
+    }
+    function pruefen(j) {
+      schritt(1); inhalt.textContent = ''; inhalt.removeAttribute('aria-busy'); melden('Noch nichts gespeichert.');
+      inhalt.appendChild(el('h3', 'ki-as-titel', j.titel || was));
+      var liste = el('ul', 'ki-as-vorschau');
+      (j.vorschau || []).forEach(function (v) { var li = el('li'); li.appendChild(el('strong', '', v[0])); if (v[1]) li.appendChild(el('small', '', ' · ' + v[1])); liste.appendChild(li); });
+      inhalt.appendChild(liste);
+      var wunsch = el('input'); wunsch.type = 'text'; wunsch.maxLength = 500; wunsch.placeholder = 'Nachbessern, z. B. „kürzer“ oder „Frage nach Allergien ergänzen“'; wunsch.setAttribute('aria-label', 'Änderungswunsch');
+      var aendern = el('button', 'secondary', 'Ändern lassen'), nehmen = el('button', 'primary', 'Als Entwurf übernehmen'), neuB = el('button', 'secondary small', 'Neu beschreiben');
+      aendern.type = nehmen.type = neuB.type = 'button';
+      var zeile = el('div', 'ki-as-zeile'); zeile.appendChild(wunsch); zeile.appendChild(aendern); zeile.appendChild(nehmen);
+      inhalt.appendChild(zeile); inhalt.appendChild(neuB);
+      aendern.addEventListener('click', function () { if (wunsch.value.trim() === '') { melden('Bitte eintragen, was geändert werden soll.', true); wunsch.focus(); return; } starten(wunsch.value.trim()); });
+      wunsch.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); aendern.click(); } });
+      neuB.addEventListener('click', function () { melden(''); beschreiben(); });
+      nehmen.addEventListener('click', function () {
+        schritt(2); pruefenKnoepfe(false); melden('Wird gespeichert …');
+        frage({ aktion: 'uebernehmen', entwurf: z.entwurf }).then(function (a) { location.href = a.url; }).catch(function (e) { schritt(1); pruefenKnoepfe(true); melden(e.message, true); });
+      });
+    }
+    melden('KI-Anbieter werden geladen …');
+    frage({ aktion: 'anbieter' }).then(function (j) {
+      z.liste = j.anbieter || [];
+      if (!z.liste.length) { schritt(0); melden('Es ist noch kein KI-Anbieter eingerichtet. Das geht unter Einrichtung → Verbindungen → KI.', true); return; }
+      melden(''); beschreiben();
+    }).catch(function (e) { melden(e.message, true); });
+    if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
+    return box;
+  };
+  document.addEventListener('click', function (ev) {
+    var k = ev.target.closest ? ev.target.closest('[data-ki-entwurf]') : null;
+    if (k) { ev.preventDefault(); window.Praxisherz.kiAssistent(k); }
+  });
   // Patient dieses Tabs für alle Module (Kasse, Signatur, Sono, Fragebogen): Wer einen Patienten aus T2med öffnet, merkt ihn hier
   // (ohne Token: nur Modul, Pfad, Verweis, CSRF-Marke des Moduls und Anzeige). Ein anderes Modul holt ihn sich beim nächsten Öffnen mit
   // dem T2med-Zugang über eine einmalige Übergabe des Servers. Neuer Aufruf aus T2med = neuer Patient; „Entfernen“ = vergessen.
@@ -1284,15 +1466,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   /*
    * Patient im Telefonbuch suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
    * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
-   * GET <telefon>/patienten/wahl?q= (Recht „patienten“ im Modul Telefon). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
+   * GET /patienten/wahl?q= der Basis (Recht „core:patienten“). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
    * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
-   * Gibt null zurück, wenn es das Modul Telefon nicht gibt.
    */
   window.Praxisherz.telefonbuchSuche = function (feld, o) {
     o = o || {};
-    var pfad = o.pfad;
-    if (!pfad) { var tel = document.querySelector('.menu-app[data-modul="telefon"]'); pfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/+$/, '') : ''; }
-    if (!feld || !/^\/[a-z0-9_-]{1,31}$/.test(pfad)) return null;
+    // Seit Basis 0.22.0-beta.358 fragt die Suche immer das Patientenverzeichnis der Basis (Praxis → Patienten, Recht „core:patienten“); o.pfad gilt nicht mehr.
+    if (!feld) return null;
     var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
     var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
     var liste = o.liste;
@@ -1327,13 +1507,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var q = feld.value.trim();
       if (q.length < 2) { liste.hidden = true; return; }
       var meine = ++nr;
-      fetch(pfad + '/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+      fetch('/patienten/wahl?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
         .then(function (a) {
           if (meine !== nr) return;
-          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Telefonbuch nicht möglich (HTTP ' + a.status + ').'), true); return; }
+          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Patientenverzeichnis nicht möglich (HTTP ' + a.status + ').'), true); return; }
           treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
-          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch).', true);
+          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten).', true);
           else if (!treffer.length) zeige([], o.nichts || 'Nicht im Telefonbuch gefunden.', true);
           else zeige(treffer, treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter', false);
         })
@@ -1361,9 +1541,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (d.getFullYear() !== +m[3] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[1] || d > new Date()) return '';
       return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
     };
-    var tel = document.querySelector('.menu-app[data-modul="telefon"]');
-    var telPfad = tel ? String(tel.getAttribute('data-app') || '').replace(/\/$/, '') : '';
-    if (!/^\/[a-z0-9-]{1,31}$/.test(telPfad)) telPfad = '';
+    // Suche nur mit Recht auf das Patientenverzeichnis der Basis (body[data-verzeichnis], gesetzt von View::page).
+    var telPfad = document.body.hasAttribute('data-verzeichnis');
     var info = function (p) { return [p.geburtsdatum ? 'geb. ' + datum(p.geburtsdatum) : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '); };
     function gewaehlt(p) {
       ziel.replaceChildren();
@@ -1383,7 +1562,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Telefonbuch suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
       if (telPfad) { text.appendChild(sym('suche')); text.appendChild(feld); }
-      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Modul Telefon gibt es kein Telefonbuch: Patient von Hand eingeben oder in T2med aufrufen.';
+      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Patientenverzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
       text.appendChild(hinweis); karte.appendChild(text);
       var knoepfe = el('div', 'pk-knoepfe'), hand = el('button', 'pk-knopf secondary mit-icon');
       hand.type = 'button'; hand.appendChild(sym('bearbeiten')); hand.appendChild(document.createTextNode(' Von Hand')); hand.setAttribute('aria-expanded', 'false');
@@ -1408,8 +1587,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       hand.addEventListener('click', function () { form.hidden = !form.hidden; hand.setAttribute('aria-expanded', form.hidden ? 'false' : 'true'); if (!form.hidden) { liste.hidden = true; f.nachname.focus(); } });
       ziel.appendChild(karte); ziel.appendChild(liste); ziel.appendChild(form);
       if (!telPfad) return;
-      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, pfad: telPfad, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
-        leer: 'Das Telefonbuch ist noch leer (Telefon → Telefonbuch). Bitte von Hand eingeben.',
+      var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
+        leer: 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten). Bitte von Hand eingeben.',
         waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
@@ -1515,6 +1694,96 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   form.addEventListener('input', spaeter)
   form.addEventListener('change', spaeter)
   form.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-zt-plus]')) spaeter() })
+})();
+
+// Vertretung anfragen (Matrix): Knopf zeigt „3 Anfragen an 2 Praxen (1 E-Mail, 1 Fax)“; „In den Fax-Ausgang“ legt den Bogen als Entwurf
+// mit Faxnummer in den Ausgang des Moduls Dokumente (gleiche Sitzung, CSRF der Basis gilt dort) und öffnet ihn.
+(() => {
+  const knopf = document.querySelector('[data-zt-senden]')
+  if (knopf) {
+    const form = knopf.closest('form'), text = knopf.querySelector('span')
+    const zaehlen = () => {
+      const an = Array.from(form.querySelectorAll('input[name="w[]"]:checked'))
+      const praxen = {}
+      an.forEach(x => { praxen[x.dataset.ztPraxis] = x.dataset.ztWeg })
+      const wege = Object.values(praxen), mail = wege.filter(w => w === 'mail').length, fax = wege.length - mail
+      text.textContent = an.length ? 'Senden: ' + an.length + (an.length === 1 ? ' Anfrage' : ' Anfragen') + ' an ' + wege.length + (wege.length === 1 ? ' Praxis' : ' Praxen')
+        + ' (' + [mail ? mail + ' E-Mail' + (mail > 1 ? 's' : '') : '', fax ? fax + ' Fax' : ''].filter(Boolean).join(', ') + ')' : 'Gewählte anfragen'
+    }
+    form.addEventListener('change', zaehlen)
+    zaehlen()
+  }
+  document.addEventListener('click', e => {
+    const k = e.target.closest ? e.target.closest('[data-zt-fax]') : null
+    if (!k) return
+    k.disabled = true
+    fetch(k.dataset.ztFax, { credentials: 'same-origin' })
+      .then(r => { if (!r.ok) throw new Error('Bogen nicht abrufbar (HTTP ' + r.status + ')'); return r.blob() })
+      .then(pdf => fetch('/dokumente/ausgang/hochladen', { method: 'POST', credentials: 'same-origin', body: pdf, headers: { 'Content-Type': 'application/octet-stream',
+        'X-Praxisherz-Csrf': k.dataset.csrf, 'X-Dokumente-Datei': encodeURIComponent('Vertretungsanfrage.pdf'), 'X-Dokumente-Nummer': encodeURIComponent(k.dataset.nummer),
+        'X-Dokumente-Name': encodeURIComponent(k.dataset.name) } }))
+      .then(r => r.json().then(d => { if (!r.ok || !d.ok) throw new Error(d.error || 'Ablegen fehlgeschlagen (HTTP ' + r.status + ')'); location.href = '/dokumente/ausgang?id=' + d.id }))
+      .catch(f => { k.disabled = false; if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(f.message, false, k) })
+  })
+})();
+
+// Praxiskalender: Ebenen „Team“ und „Lehrpraxis“ ein- und ausblenden (Wahl je Browser gemerkt).
+(() => {
+  const leiste = document.querySelector('[data-zt-ebenen]')
+  const jahr = document.querySelector('[data-zt-jahr]')
+  if (!leiste || !jahr) return
+  const karte = jahr.closest('section') || jahr
+  let aus = []
+  try { aus = JSON.parse(localStorage.getItem('ph-kal-ebenen') || '[]') } catch (e) { aus = [] }
+  if (!Array.isArray(aus)) aus = []
+  const zeigen = () => leiste.querySelectorAll('[data-ebene]').forEach(k => {
+    const weg = aus.includes(k.dataset.ebene)
+    k.classList.toggle('on', !weg)
+    k.setAttribute('aria-pressed', weg ? 'false' : 'true')
+    karte.classList.toggle('ohne-' + k.dataset.ebene, weg)
+  })
+  leiste.addEventListener('click', ev => {
+    const k = ev.target.closest('[data-ebene]')
+    if (!k) return
+    const e = k.dataset.ebene
+    aus = aus.includes(e) ? aus.filter(x => x !== e) : aus.concat(e)
+    try { localStorage.setItem('ph-kal-ebenen', JSON.stringify(aus)) } catch (err) { /* ohne Speicher gilt die Wahl bis zum Neuladen */ }
+    zeigen()
+  })
+  zeigen()
+})();
+
+// Jahresplaner der Öffnungszeiten: Tage mit der Maus überstreichen = Zeitraum wählen (danach rechts „Praxis geschlossen | Wir vertreten“).
+// Ohne Ziehen bleibt es ein Klick auf den Tag (Link). Am Handy: Tag antippen, Zeitraum dann im Formular ändern.
+(() => {
+  const jahr = document.querySelector('[data-zt-jahr]')
+  if (!jahr) return
+  let start = null, ende = null, gezogen = false
+  const tagVon = el => { const t = el && el.closest ? el.closest('a.t[data-d]') : null; return t && jahr.contains(t) ? t.dataset.d : null }
+  const zeigen = () => {
+    const [a, b] = start < ende ? [start, ende] : [ende, start]
+    jahr.querySelectorAll('a.t[data-d]').forEach(t => t.classList.toggle('zieh', start !== null && t.dataset.d >= a && t.dataset.d <= b))
+  }
+  jahr.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    const d = tagVon(e.target)
+    if (!d) return
+    start = ende = d; gezogen = false
+    e.preventDefault()
+  })
+  document.addEventListener('pointermove', e => {
+    if (start === null) return
+    const d = tagVon(document.elementFromPoint(e.clientX, e.clientY))
+    if (d && d !== ende) { ende = d; gezogen = true; zeigen() }
+  })
+  document.addEventListener('pointerup', () => {
+    if (start === null) return
+    const [a, b] = start < ende ? [start, ende] : [ende, start]
+    start = null
+    if (!gezogen) { zeigen(); return }
+    location.href = jahr.dataset.ztJahr + '&von=' + a + '&bis=' + b
+  })
+  jahr.addEventListener('click', e => { if (gezogen) { e.preventDefault(); gezogen = false } })
 })();
 
 // Ladezustand nach dem Klick (Paket 2): Der Absendeknopf eines POST-Formulars zeigt „arbeitet“ und nimmt keinen zweiten Klick an,
@@ -1707,4 +1976,349 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       });
     });
   });
+})();
+
+// Praxis → Patienten: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
+// Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
+// Dazu: Patientennummer aus T2med nur nach dem Haken unter der Warnung bearbeitbar.
+(function () {
+  var nrFeld = document.querySelector('input[data-vz-nr]');
+  var nrHaken = document.querySelector('input[name="nummer_aendern"]');
+  if (nrFeld && nrHaken) nrHaken.addEventListener('change', function () { nrFeld.readOnly = !nrHaken.checked; if (nrHaken.checked) nrFeld.focus(); });
+  var ablage = document.querySelector('[data-vz-ablage]');
+  if (!ablage) return;
+  var q = function (s) { return document.querySelector(s); };
+  var wahl = ablage.querySelector('[data-vz-datei]'), lauf = q('[data-vz-lauf]'), balken = q('[data-vz-balken]'), status = q('[data-vz-status]'), fehler = q('[data-vz-fehler]');
+  var zahl = function (n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  var aktiv = false;
+  var zeigen = function (anteil, text) { balken.value = Math.round(anteil * 100); status.textContent = text; };
+  var senden = function (url, koerper) {
+    return fetch(url, { method: 'POST', credentials: 'same-origin', body: koerper,
+      headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': ablage.getAttribute('data-csrf'), 'X-Praxisherz-Hintergrund': '1' } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var j = null;
+          try { j = JSON.parse(t); } catch (e) { j = null; }
+          if (r.ok && j && j.ok) return j;
+          throw new Error((j && j.fehler) || ('Das Einlesen hat nicht geklappt (HTTP ' + r.status + '). Bitte noch einmal versuchen.'));
+        });
+      }, function () { throw new Error('Keine Verbindung zum Server. Bitte noch einmal versuchen.'); });
+  };
+  var abbruch = function (text) { aktiv = false; lauf.hidden = true; ablage.hidden = false; wahl.value = ''; fehler.textContent = text; fehler.hidden = false; };
+  // Hochladen = erste Hälfte des Balkens, Lesen = bis 95 %, Vergleich = Rest.
+  var lesen = function () {
+    return senden(ablage.getAttribute('data-ziel') + '/lesen', '').then(function (j) {
+      if (j.phase === 'bereit') { zeigen(1, 'Fertig – der Vergleich wird angezeigt …'); location.href = ablage.getAttribute('data-weiter'); return null; }
+      if (j.phase === 'vergleich') zeigen(0.95, zahl(j.patienten) + ' Patienten gelesen. Vergleich mit dem Verzeichnis …');
+      else zeigen(0.5 + 0.45 * j.anteil, 'Liste wird gelesen … ' + zahl(j.patienten) + ' Patienten');
+      return lesen();
+    });
+  };
+  var hochladen = function (datei, von) {
+    var teil = Number(ablage.getAttribute('data-teil'));
+    return senden(ablage.getAttribute('data-ziel') + '?von=' + von + '&gesamt=' + datei.size, datei.slice(von, von + teil)).then(function (j) {
+      zeigen(0.5 * j.da / datei.size, 'Wird hochgeladen … ' + Math.round(100 * j.da / datei.size) + ' %');
+      return j.phase === 'lesen' ? lesen() : hochladen(datei, j.da);
+    });
+  };
+  var start = function (datei) {
+    if (aktiv || !datei) return;
+    fehler.hidden = true;
+    var max = Number(ablage.getAttribute('data-max'));
+    if (/\.xlsx?$/i.test(datei.name)) { abbruch('Das ist eine Excel-Datei. Bitte in T2med als CSV ausgeben oder in Excel als „CSV UTF-8“ speichern.'); return; }
+    if (datei.size < 1) { abbruch('Die Datei ist leer.'); return; }
+    if (datei.size > max) { abbruch('Die Datei ist zu groß (höchstens ' + Math.floor(max / 1e6) + ' MB). Bitte die Suche in T2med in zwei Teilen ausgeben.'); return; }
+    aktiv = true; ablage.hidden = true; lauf.hidden = false;
+    zeigen(0, 'Wird hochgeladen … 0 %');
+    hochladen(datei, 0).catch(function (e) { abbruch(e.message); });
+  };
+  ablage.querySelector('[data-vz-wahl]').addEventListener('click', function () { wahl.click(); });
+  wahl.addEventListener('change', function () { start(wahl.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (n) { ablage.addEventListener(n, function (e) { e.preventDefault(); ablage.classList.add('drueber'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { ablage.addEventListener(n, function () { ablage.classList.remove('drueber'); }); });
+  ablage.addEventListener('drop', function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) start(e.dataTransfer.files[0]); });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+})();
+
+// Uhrzeit von Hand (Code-Seite, Einrichtung → Server): Feld mit der Uhrzeit dieses PCs vorbelegen – meist richtiger als die Server-Uhr.
+(function () {
+  document.querySelectorAll('input[data-browserzeit]').forEach(function (feld) {
+    var d = new Date();
+    var z = function (n) { return (n < 10 ? '0' : '') + n; };
+    feld.value = d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()) + 'T' + z(d.getHours()) + ':' + z(d.getMinutes());
+  });
+})();
+
+// Einführungstour (Wahl des Nutzers 19.12.2026: Entwurf A): Sprechblasen auf der echten Oberfläche. Schritte kommen von der Startseite
+// (#ph-tour, JSON: ziel = CSS-Auswahl oder '', titel, text). Schritte, deren Ziel fehlt oder unsichtbar ist (Handy, fehlende Rechte),
+// entfallen. Von selbst startet sie nur mit data-auto (noch nie gesehen oder ?tour=1); jedes Ende merkt „gesehen“.
+(function () {
+  var daten = document.getElementById('ph-tour');
+  if (!daten) return;
+  var alle;
+  try { alle = JSON.parse(daten.textContent); } catch (e) { return; }
+  if (!Array.isArray(alle) || !alle.length) return;
+  var form = document.getElementById('ph-tour-form');
+  var decke = null, rahmen = null, blase = null, schritte = [], nr = 0;
+  var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text) e.textContent = text; return e; };
+  var ziel = function (s) { var z = s.ziel ? document.querySelector(s.ziel) : null; return z && z.getClientRects().length ? z : null; };
+  var merken = function () {
+    if (form) fetch(form.action, { method: 'POST', credentials: 'same-origin', body: new URLSearchParams(new FormData(form)) }).catch(function () {});
+  };
+  var legen = function () {
+    if (!blase) return;
+    var z = ziel(schritte[nr]);
+    var bw = blase.offsetWidth, bh = blase.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var klemme = function (wert, min, max) { return Math.max(min, Math.min(wert, Math.max(min, max))); };
+    if (!z) {
+      rahmen.hidden = true; decke.classList.add('dunkel');
+      blase.style.left = Math.round((vw - bw) / 2) + 'px'; blase.style.top = Math.round(Math.max(16, (vh - bh) / 2)) + 'px';
+      return;
+    }
+    var r = z.getBoundingClientRect();
+    rahmen.hidden = false; decke.classList.remove('dunkel');
+    rahmen.style.left = (r.left - 6) + 'px'; rahmen.style.top = (r.top - 6) + 'px'; rahmen.style.width = (r.width + 12) + 'px'; rahmen.style.height = (r.height + 12) + 'px';
+    var links, oben;
+    if (r.right + 24 + bw <= vw) { links = r.right + 24; oben = klemme(r.top, 16, vh - bh - 16); }
+    else if (r.left - 24 - bw >= 0) { links = r.left - 24 - bw; oben = klemme(r.top, 16, vh - bh - 16); }
+    else {
+      // Weder rechts noch links Platz (Handy): darunter, sonst darüber; passt beides nicht (Ziel höher als der Bildschirm), unten am Rand.
+      links = klemme(r.left, 16, vw - bw - 16);
+      oben = r.bottom + 18 + bh <= vh ? r.bottom + 18 : (r.top - 18 - bh >= 16 ? r.top - 18 - bh : Math.max(16, vh - bh - 84));
+    }
+    blase.style.left = Math.round(links) + 'px'; blase.style.top = Math.round(oben) + 'px';
+  };
+  var ende = function () {
+    [decke, rahmen, blase].forEach(function (e) { if (e) e.remove(); });
+    decke = rahmen = blase = null;
+    document.removeEventListener('keydown', taste, true);
+    window.removeEventListener('resize', legen); window.removeEventListener('scroll', legen, true);
+    merken();
+  };
+  var zeigen = function (n) {
+    nr = n;
+    var s = schritte[nr], z = ziel(s);
+    if (z && z.scrollIntoView) z.scrollIntoView({ block: z.getBoundingClientRect().height > window.innerHeight * 0.6 ? 'start' : 'center' });
+    blase.textContent = '';
+    blase.appendChild(el('span', 'tag', nr === 0 ? 'Einführung' : 'Schritt ' + nr + ' von ' + (schritte.length - 1)));
+    var h = el('h2', '', s.titel); h.id = 'tour-titel'; blase.appendChild(h);
+    blase.appendChild(el('p', '', s.text));
+    var fuss = el('div', 'tour-fuss'), punkte = el('div', 'tour-punkte');
+    schritte.forEach(function (_, i) { if (i > 0) punkte.appendChild(el('i', i <= nr ? 'an' : '')); });
+    fuss.appendChild(punkte);
+    if (nr > 0) { var zurueck = el('button', 'secondary', 'Zurück'); zurueck.type = 'button'; zurueck.addEventListener('click', function () { zeigen(nr - 1); }); fuss.appendChild(zurueck); }
+    var letzter = nr === schritte.length - 1;
+    var weiter = el('button', 'primary', nr === 0 ? 'Tour starten' : letzter ? 'Fertig' : 'Weiter'); weiter.type = 'button';
+    weiter.addEventListener('click', function () { if (letzter) ende(); else zeigen(nr + 1); });
+    fuss.appendChild(weiter); blase.appendChild(fuss);
+    if (!letzter) { var aus = el('button', 'link', nr === 0 ? 'Jetzt nicht – später über die Suche („Tour“) starten' : 'Tour beenden'); aus.type = 'button'; aus.addEventListener('click', ende); blase.appendChild(aus); }
+    legen();
+    weiter.focus();
+  };
+  var taste = function (e) {
+    if (!blase) return;
+    if (e.key === 'Escape') { e.preventDefault(); ende(); }
+    else if (e.key === 'ArrowRight' && nr < schritte.length - 1) { e.preventDefault(); zeigen(nr + 1); }
+    else if (e.key === 'ArrowLeft' && nr > 0) { e.preventDefault(); zeigen(nr - 1); }
+  };
+  var start = function () {
+    if (blase) return;
+    schritte = alle.filter(function (s) { return !s.ziel || ziel(s); });
+    if (schritte.length < 2) return;
+    decke = el('div', 'tour-decke'); rahmen = el('div', 'tour-rahmen'); blase = el('div', 'tour-blase');
+    blase.setAttribute('role', 'dialog'); blase.setAttribute('aria-modal', 'true'); blase.setAttribute('aria-labelledby', 'tour-titel');
+    document.body.appendChild(decke); document.body.appendChild(rahmen); document.body.appendChild(blase);
+    document.addEventListener('keydown', taste, true);
+    window.addEventListener('resize', legen); window.addEventListener('scroll', legen, true);
+    zeigen(0);
+  };
+  document.querySelectorAll('[data-tour-start]').forEach(function (k) { k.hidden = false; k.addEventListener('click', start); });
+  if (daten.getAttribute('data-auto') === '1') start();
+})();
+
+// Sicherung → Aufbewahrung: Zeitstrahl und Satz beim Ändern der Zahlen neu zeichnen (gleiche Rechnung wie Web::aufbewahrungStrahl).
+(function () {
+  'use strict';
+  var form = document.querySelector('form[data-aufbewahrung]');
+  if (!form) return;
+  var NS = 'http://www.w3.org/2000/svg';
+  function wert(n) { var f = form.querySelector('[data-aufb="' + n + '"]'); var v = parseInt(f && f.value, 10); return isNaN(v) || v < 0 ? 0 : Math.min(v, 1000); }
+  function el(name, attrs, text) { var e = document.createElementNS(NS, name); for (var a in attrs) e.setAttribute(a, attrs[a]); if (text) e.textContent = text; return e; }
+  function zeichnen() {
+    var k = { daily: wert('daily'), weekly: wert('weekly'), monthly: wert('monthly'), yearly: wert('yearly') };
+    var max = Math.max(365 * 3, 365 * k.yearly, 30 * k.monthly, 7 * k.weekly, k.daily) + 1;
+    var x = function (t) { return (980 - 960 * Math.log(1 + t) / Math.log(1 + max)).toFixed(1); };
+    var svg = form.querySelector('.aufb-svg');
+    if (!svg) return;
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    svg.appendChild(el('line', { x1: 20, y1: 30, x2: 980, y2: 30, 'class': 'aufb-linie' }));
+    [['yearly', 365, 'jahr', 18], ['monthly', 30, 'monat', 24], ['weekly', 7, 'woche', 36], ['daily', 1, 'tag', 42]].forEach(function (a) {
+      for (var i = 0; i < Math.min(k[a[0]], 60); i++) svg.appendChild(el('circle', { cx: x(i * a[1]), cy: a[3], r: 5, 'class': 'aufb-' + a[2] }));
+    });
+    [[0, 'heute'], [7, '1 Woche'], [30, '1 Monat'], [365, '1 Jahr'], [1095, '3 Jahre'], [3650, '10 Jahre']].forEach(function (m) {
+      if (m[0] > max) return;
+      svg.appendChild(el('line', { x1: x(m[0]), y1: 50, x2: x(m[0]), y2: 56, 'class': 'aufb-strich' }));
+      svg.appendChild(el('text', { x: x(m[0]), y: 70, 'text-anchor': m[0] === 0 ? 'end' : 'middle' }, m[1]));
+    });
+    var namen = { daily: ['Tag', 'Tage'], weekly: ['Woche', 'Wochen'], monthly: ['Monat', 'Monate'], yearly: ['Jahr', 'Jahre'] };
+    var teile = [];
+    Object.keys(namen).forEach(function (n) { if (k[n] > 0) teile.push(k[n] + ' ' + (k[n] === 1 ? namen[n][0] : namen[n][1])); });
+    var p = form.querySelector('[data-aufb-text]');
+    if (p) p.textContent = teile.length ? 'Zurückholen lässt sich: ' + teile.join(', ') + ' – höchstens ' + (k.daily + k.weekly + k.monthly + k.yearly) + ' Sicherungen bleiben.' : 'Keine Sicherung bliebe erhalten.';
+  }
+  form.addEventListener('input', zeichnen);
+})();
+
+// Einheitliche Bedienung über die Tastatur (Wunsch des Nutzers 20.12.2026: wie die Tastenkürzel von T2med) – für die Basis und alle Module im Rahmen.
+// T2med:  Strg+F Suchfeld · Strg+Leertaste Vorgangssuche · Strg+S Speichern · Strg+D Direktdruck · Strg+N Neu · Strg+1…0 Funktionsknöpfe ·
+//         Strg+Bild↑/↓ voriger/nächster Patient · zweimal Strg = Übersicht der Kürzel · F1 Hilfe.
+// Hier gleich, wo der Browser die Taste freigibt; Strg+N, Strg+Ziffer und Strg+Bild gehören dem Browser (neues Fenster, Reiter) – dort gilt Alt:
+//   Strg+F  Suche der Seite          Strg+Leertaste  Menü durchsuchen (wie Strg+K)      Strg+S  Speichern (Hauptknopf des Formulars)
+//   Strg+D  Drucken (Drucker-Knopf)   Alt+N  Neu („+“)      Alt+1…0  Knopf der Knopfleiste oben (Ziffern erscheinen, solange Alt gedrückt ist)
+//   Alt+Bild↓/↑  nächster/voriger Eintrag der Liste links      zweimal Strg, F1 oder ?  Übersicht      Esc  Feld verlassen, schließen
+// Zusätzlich ohne Strg (abschaltbar je Browser, localStorage ph-tasten = aus): /  Suche, J / K  Liste, N  Neu – nie während einer Eingabe.
+// Seiten mit Scanner-Eingabe ([data-scan-warte]) haben keine Einzeltasten. Module mit eigenen Tasten gehen vor (Abhörer am Fenster, defaultPrevented).
+(function () {
+  if (!document.body) return;
+  var AUS = 'ph-tasten', hilfe = null, strgZeit = 0, strgAllein = false, scanner = !!document.querySelector('[data-scan-warte]');
+  var an = function () { try { return !scanner && localStorage.getItem(AUS) !== 'aus'; } catch (e) { return !scanner; } };
+  var sichtbar = function (e) { return !!e && !e.hidden && !e.disabled && e.getClientRects().length > 0; };
+  var alle = function (auswahl, wurzel) { return Array.prototype.filter.call((wurzel || document).querySelectorAll(auswahl), sichtbar); };
+  var erstes = function (auswahl, wurzel) { return alle(auswahl, wurzel)[0] || null; };
+  var tippt = function (t) { return !!t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable); };
+  var TASTEN = [['Strg + F', 'Suche der Seite'], ['Strg + Leertaste', 'Menü durchsuchen (auch Strg + K)'], ['Strg + S', 'Speichern'], ['Strg + D', 'Drucken'],
+    ['Alt + N', 'Neu anlegen („+“)'], ['Alt + 1 … 0', 'Knopf der Leiste oben rechts (1 = Start)'], ['Alt + Bild↓  Bild↑', 'Nächster / voriger Eintrag der Liste'],
+    ['Esc', 'Feld verlassen, Rückfrage oder Fenster schließen'], ['Strg  Strg', 'Diese Übersicht (auch F1 oder ?)']];
+  var EINZELN = [['/', 'Suche der Seite'], ['J  K', 'Nächster / voriger Eintrag der Liste'], ['N', 'Neu anlegen']];
+  function suche() {
+    var f = erstes('input[type="search"], input[placeholder*="suchen"], input[placeholder*="Suchen"]', document.querySelector('main') || document.body);
+    if (!f) return false;
+    f.focus(); if (f.select) f.select();
+    return true;
+  }
+  function menueSuche() { var f = document.getElementById('menu-suche'); if (!sichtbar(f)) return false; f.focus(); f.select(); return true; }
+  function weiter(schritt) {
+    var z = alle('.vg-liste .vg-zeile, [data-tasten-liste] > *'); if (!z.length) return false;
+    var i = -1;
+    z.forEach(function (e, n) { if (i < 0 && (e === document.activeElement || e.contains(document.activeElement))) i = n; });
+    if (i < 0) z.forEach(function (e, n) { if (i < 0 && e.classList.contains('aktiv')) i = n; });
+    var ziel = z[i < 0 ? 0 : Math.max(0, Math.min(z.length - 1, i + schritt))];
+    if (!ziel || (i >= 0 && ziel === z[i])) return true;
+    if (ziel.tagName === 'A' && ziel.href) { location.assign(ziel.href); return true; }
+    var kopf = ziel.querySelector('button.vg-zeile-kopf') || erstes('a[href], button, [tabindex="0"]', ziel) || ziel;
+    if (kopf === ziel && !ziel.hasAttribute('tabindex')) ziel.setAttribute('tabindex', '-1');
+    kopf.focus();
+    if (kopf.classList.contains('vg-zeile-kopf')) kopf.click();
+    if (ziel.scrollIntoView) ziel.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  function klick(auswahl, wurzel) { var k = erstes(auswahl, wurzel); if (!k) return false; k.focus(); k.click(); return true; }
+  function neu() { return klick('.vg-kopf .ib.haupt, .vg-kopf-knoepfe .ib.haupt, .kartenkopf .ib.haupt, .seitenkopf .ib.haupt, a.ib.haupt[data-neu], [data-tasten-neu]'); }
+  function drucken() { return klick('[data-tasten-druck], button.dw-p'); }
+  function speichern(t) {
+    // Nur Knöpfe, auf denen „Speichern“ steht (oder data-tasten-speichern): zuerst im Formular, in dem gerade getippt wird, sonst der erste der Seite.
+    // So schickt Strg+S nie etwas ab, das mehr tut als speichern (ans Pad schicken, senden, löschen).
+    var passt = function (k) { return k.hasAttribute('data-tasten-speichern') || /speichern/i.test(k.textContent || ''); };
+    var form = t && t.closest ? t.closest('form') : null, main = document.querySelector('main') || document.body;
+    var k = (form ? alle('button', form).filter(passt)[0] : null) || alle('button', main).filter(passt)[0];
+    if (!k || k.hasAttribute('data-loeschen') || k.hasAttribute('data-frage')) return false;
+    k.focus(); k.click();
+    return true;
+  }
+  function knoepfe() { return alle('.seitenkopf .start-tools a[href], .seitenkopf .start-tools button').slice(0, 10); }
+  function zahlen(zeigen) {
+    Array.prototype.forEach.call(document.querySelectorAll('.tasten-zahl'), function (e) { e.remove(); });
+    if (!zeigen) return;
+    knoepfe().forEach(function (k, i) { var z = document.createElement('kbd'); z.className = 'tasten-zahl'; z.textContent = String((i + 1) % 10); k.appendChild(z); });
+  }
+  function hilfeZu() { if (hilfe) { hilfe.remove(); hilfe = null; } }
+  function hilfeAuf() {
+    hilfeZu();
+    var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text !== undefined) e.textContent = text; return e; };
+    var zeilen = function (liste, daten) {
+      daten.forEach(function (t) {
+        var dt = el('dt');
+        t[0].split(/ \+ |  | … /).forEach(function (x, i) { if (i) dt.appendChild(document.createTextNode(' ')); dt.appendChild(el('kbd', '', x)); });
+        liste.appendChild(dt); liste.appendChild(el('dd', '', t[1]));
+      });
+    };
+    hilfe = el('div', 'tasten-hilfe'); hilfe.setAttribute('role', 'dialog'); hilfe.setAttribute('aria-modal', 'true'); hilfe.setAttribute('aria-label', 'Bedienung über die Tastatur');
+    var karte = el('section', 'card tasten-karte'), kopf = el('div', 'tasten-kopf'), zu = el('button', 'ib'); zu.type = 'button'; zu.title = 'Schließen'; zu.setAttribute('aria-label', 'Schließen');
+    zu.appendChild(window.Praxisherz && window.Praxisherz.symbol ? window.Praxisherz.symbol('schliessen') : document.createTextNode('×'));
+    kopf.appendChild(el('h2', '', 'Bedienung über die Tastatur')); kopf.appendChild(zu); karte.appendChild(kopf);
+    karte.appendChild(el('p', 'muted', 'Wie in T2med. Wo dort Strg + N, Strg + Ziffer oder Strg + Bild steht, gilt hier Alt – diese Tasten behält der Browser für sich.'));
+    var liste = el('dl', 'tasten-liste'); zeilen(liste, TASTEN); karte.appendChild(liste);
+    Array.prototype.forEach.call(document.querySelectorAll('[data-tasten-hinweis]'), function (e) { karte.appendChild(el('p', 'muted', e.getAttribute('data-tasten-hinweis'))); });
+    if (document.querySelector('.dk-raster')) karte.appendChild(el('p', 'muted', 'In Dokumente zusätzlich: E = erledigt, L = Lesemodus, im Lesemodus ← → blättern und Enter = gesehen.'));
+    if (!scanner) {
+      var schalter = el('label', 'check'), haken = el('input'); haken.type = 'checkbox'; haken.checked = an();
+      schalter.appendChild(haken); schalter.appendChild(document.createTextNode(' Zusätzlich einzelne Tasten benutzen, solange ich nicht tippe:'));
+      haken.addEventListener('change', function () { try { if (haken.checked) localStorage.removeItem(AUS); else localStorage.setItem(AUS, 'aus'); } catch (e) { /* ohne Speicher */ } });
+      karte.appendChild(schalter);
+      var klein = el('dl', 'tasten-liste'); zeilen(klein, EINZELN); karte.appendChild(klein);
+    }
+    hilfe.appendChild(karte); document.body.appendChild(hilfe);
+    zu.addEventListener('click', hilfeZu);
+    hilfe.addEventListener('click', function (e) { if (e.target === hilfe) hilfeZu(); });
+    zu.focus();
+  }
+  window.Praxisherz = window.Praxisherz || {};
+  window.Praxisherz.tastenHilfe = hilfeAuf;
+  window.addEventListener('keydown', function (e) {
+    var t = e.target, taste = e.key, klein = String(taste || '').toLowerCase();
+    if (taste !== 'Control') strgAllein = false;
+    if (taste === 'Alt' && !e.repeat) { zahlen(true); return; }
+    if (taste === 'Control') { if (!e.repeat) strgAllein = true; return; }
+    if (e.defaultPrevented || e.metaKey) return;
+    var frage = !!document.querySelector('.loeschen-frage, dialog[open]');
+    if (e.ctrlKey && !e.altKey && !e.shiftKey) {
+      if (hilfe || frage) return;
+      if (klein === 'f') { if (suche()) e.preventDefault(); return; }
+      if (taste === ' ') { if (menueSuche()) e.preventDefault(); return; }
+      if (klein === 's') { if (speichern(t)) e.preventDefault(); return; }
+      if (klein === 'd') { if (drucken()) e.preventDefault(); return; }
+      return;
+    }
+    if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+      if (hilfe || frage) return;
+      var ziffer = /^Digit([0-9])$/.exec(e.code || '');
+      if (ziffer) { var k = knoepfe()[(parseInt(ziffer[1], 10) + 9) % 10]; if (k) { e.preventDefault(); zahlen(false); k.focus(); k.click(); } return; }
+      if (e.code === 'KeyN') { if (neu()) e.preventDefault(); return; }
+      if (taste === 'PageDown' || taste === 'PageUp') { if (!document.querySelector('.dk-raster') && weiter(taste === 'PageDown' ? 1 : -1)) e.preventDefault(); return; }
+      return;
+    }
+    if (e.ctrlKey || e.altKey) return;
+    if (taste === 'Escape') {
+      if (hilfe) { e.preventDefault(); hilfeZu(); return; }
+      if (tippt(t) && !t.closest('.loeschen-frage, dialog, .menu-suche')) t.blur();
+      return;
+    }
+    if (taste === 'F1') { e.preventDefault(); if (hilfe) hilfeZu(); else hilfeAuf(); return; }
+    if (tippt(t) || frage) return;
+    if (taste === '?') { e.preventDefault(); if (hilfe) hilfeZu(); else hilfeAuf(); return; }
+    if (hilfe || !an() || e.shiftKey) return;
+    if (klein === '/') { if (suche()) e.preventDefault(); return; }
+    if ((klein === 'j' || klein === 'k') && !document.querySelector('.dk-raster')) { if (weiter(klein === 'j' ? 1 : -1)) e.preventDefault(); return; }
+    if (klein === 'n') { if (neu()) e.preventDefault(); }
+  });
+  window.addEventListener('keyup', function (e) {
+    if (e.key === 'Alt') { zahlen(false); return; }
+    if (e.key !== 'Control') return;
+    // Zweimal kurz hintereinander nur Strg (wie in T2med): Übersicht der Kürzel.
+    if (!strgAllein) { strgZeit = 0; return; }
+    var jetzt = Date.now();
+    if (strgZeit && jetzt - strgZeit < 450) { strgZeit = 0; if (hilfe) hilfeZu(); else hilfeAuf(); } else strgZeit = jetzt;
+  });
+  window.addEventListener('blur', function () { zahlen(false); strgZeit = 0; });
+  // Strg + Klick (z. B. mehrere Zeilen wählen) ist kein „nur Strg“: sonst öffnen zwei schnelle Strg-Klicks die Übersicht.
+  window.addEventListener('mousedown', function () { strgAllein = false; strgZeit = 0; }, true);
+  // Einstieg ohne Vorwissen: kleiner Knopf „Tastatur“ unten in der Seitenleiste.
+  var fuss = document.querySelector('.side-foot');
+  if (fuss) {
+    var k = document.createElement('button');
+    k.type = 'button'; k.className = 'link tasten-knopf'; k.textContent = 'Tastatur (F1)'; k.title = 'Bedienung über die Tastatur zeigen';
+    k.addEventListener('click', hilfeAuf);
+    fuss.appendChild(k);
+  }
 })();

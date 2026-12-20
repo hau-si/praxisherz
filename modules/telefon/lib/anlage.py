@@ -28,6 +28,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import tomllib
 import sys
 import time
 from pathlib import Path
@@ -43,6 +44,8 @@ LOG_KEEP_DAYS = 7
 
 PROVIDER_PORT = 5070
 PHONE_PORT = 5060
+PHONE_PORT_VPN = 5062   # zweiter Port für Telefone hinter Routern, die SIP auf 5060 abfangen (SIP-ALG, z. B. UniFi im VPN)
+PHONE_PORTS = (PHONE_PORT, PHONE_PORT_VPN)
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
@@ -71,6 +74,8 @@ NUMMER = re.compile(r'^\+?[0-9]{3,20}$')
 NEBENSTELLE = re.compile(r'^[1-8][0-9]{2,3}$')
 MAC = re.compile(r'^[0-9a-f]{12}$')
 PROV_SCHLUESSEL = re.compile(r'^[0-9a-f]{32}$')
+TELEFON_ADMIN = re.compile(r'^([A-Za-z0-9]{16,64}):([0-9]{6,12})$')   # Webmenü-Passwort:Admin-PIN eines Telefons (vergibt die Seite)
+ZEITSERVER_VORGABE = 'de.pool.ntp.org'
 PROV_PORT = 8780   # Einrichtung der Telefone (lib/prov-dienst), nur aus den Praxisnetzen (Firewall)
 HOST = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,5})?$')
 SIP_USER = re.compile(r'^[A-Za-z0-9_.+@-]{1,80}$')
@@ -306,9 +311,22 @@ def check(cfg: dict) -> dict:
         modell = str(raw.get('modell') or '').strip().upper()
         if modell and not MODELL.match(modell):
             raise Fehler(f'Nebenstelle {num}: Modell ungültig (z. B. D735).')
+        try:
+            port = int(raw.get('port') or PHONE_PORT)
+        except (TypeError, ValueError):
+            port = 0
+        if port not in PHONE_PORTS:
+            raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT} oder {PHONE_PORT_VPN}.')
+        webmenue = str(raw.get('webmenue') or '').strip().lower()
+        if webmenue and not re.fullmatch(r'[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?', webmenue):
+            raise Fehler(f'Nebenstelle {num}: Adresse fürs Webmenü ungültig (z. B. 192.0.2.7:8080).')
+        admin = str(raw.get('admin') or '')
+        if admin and not TELEFON_ADMIN.match(admin):
+            raise Fehler(f'Nebenstelle {num}: Admin-Zugang des Telefons ungültig.')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
-                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell,
-                                    'tasten': raw.get('tasten')})
+                                    'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
+                                    'webmenue': webmenue,
+                                    'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
     # Tasten der Telefone (Snom): gemeinsame Liste für alle, je Telefon auf Wunsch eine eigene (None = die gemeinsame gilt).
@@ -322,7 +340,8 @@ def check(cfg: dict) -> dict:
         raise Fehler('Einrichtung der Telefone: Schlüssel ungültig.')
     if pv.get('aktiv') is True and not schluessel:
         raise Fehler('Einrichtung der Telefone: Schlüssel fehlt.')
-    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel}
+    zeitserver = _pattern(pv.get('zeitserver'), HOST, 'Zeitserver der Telefone', ZEITSERVER_VORGABE) or ZEITSERVER_VORGABE
+    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver, 'firmware_direkt': pv.get('firmware_direkt') is True}
 
     kz = cfg.get('kienzlefon') or {}
     tts = str(kz.get('tts') or 'piper')
@@ -376,6 +395,13 @@ def check(cfg: dict) -> dict:
     if not netz['erlaubt']:
         netz['erlaubt'] = netz['lokal']
     out['netz'] = netz
+    kt = cfg.get('klingelton') if isinstance(cfg.get('klingelton'), dict) else {}
+    out['klingelton'] = {}
+    for gruppe in ('normal', 'rot'):
+        wert = str(kt.get(gruppe) or 'standard')
+        if wert not in KLINGELTOENE:
+            raise Fehler(f'Klingelton für {"ROT" if gruppe == "rot" else "Normal"}: ungültig.')
+        out['klingelton'][gruppe] = wert
     out['praxis'] = _name(cfg.get('praxis'), 'Praxisname', 60)   # leer: bisherigen Namen behalten (Aufruf aus einem Haken)
     return out
 
@@ -479,6 +505,8 @@ def render_pjsip(c: dict) -> tuple[str, str]:
     phone = '; Erzeugt vom Modul telefon (Telefone wie Kienzlefax telefonie-queue.sh).\n'
     if c['nebenstellen'] or c['kienzlefon']['aktiv']:
         phone += f'\n[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT}\n' + ''.join(f'local_net={n}\n' for n in lokal)
+        if any(x.get('port') == PHONE_PORT_VPN for x in c['nebenstellen']):
+            phone += f'\n[transport-kfx-phone-vpn]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT_VPN}\n' + ''.join(f'local_net={n}\n' for n in lokal)
     carries = fax_line(c)
     for line in c['leitungen']:
         out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
@@ -490,7 +518,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                                                   + 'contact_deny=0.0.0.0/0.0.0.0\n' + ''.join(f'contact_permit={a}\n' for a in allowed))
         phone += (f'\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
                 f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
-                f'\n[{n}]\ntype=endpoint\ntransport=transport-kfx-phone\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
+                f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
                 f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
     return out, phone
@@ -764,7 +792,12 @@ def render_extensions(c: dict) -> tuple[str, str]:
             ' same => n(aus),NoOp(${DB_DELETE(kfxdnd/${KFX_N})})\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=NOT_INUSE)\n'
             f' same => n,UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{RUHE_CODE}X.,1,Goto({RUHE_CODE},1)\n\n')
     # Klingelnden Anruf eines anderen Telefons heranholen (alle Telefone sind in einer Gruppe)
-    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n\n'
+    out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n'
+    # Gezielt heranholen: Lampen-Taste einer Nebenstelle wählt beim Klingeln HOLEN_CODE + Nummer (Snom „blf …|*8“)
+    for muster in ('XXX', 'XXXX'):
+        nr = f'${{EXTEN:{len(HOLEN_CODE)}}}'
+        out += f'exten => _{HOLEN_CODE}{muster},1,NoOp(Anruf von {nr} heranholen)\n same => n,PickupChan(PJSIP/{nr})\n same => n,Hangup()\n'
+    out += '\n'
     # Parken: Weiterleiten an PARK_EXT parkt, die Nummer des Parkplatzes holt den Anruf zurück; nur wenn die Nummern frei sind.
     if not {x['nummer'] for x in c['nebenstellen']} & {PARK_EXT, *PARK_PLAETZE}:
         out += f'exten => {PARK_EXT},1,NoOp(Anruf parken)\n same => n,Park(default,s)\n same => n,Hangup()\n'
@@ -884,6 +917,44 @@ def klingeln_dialplan(c: dict) -> str:
                   ' same => n(fertig),Return()\n')
 
 
+# Klingelton je Rufgruppe (Snom: Alert-Info „info=praxis-normal|praxis-rot“ → alert_group/alert_external_ring_sound); „standard“ = nichts ändern.
+KLINGELTOENE = ('standard', *(f'Ringer{i}' for i in range(1, 11)), 'silent')
+KLINGELTON_GOSUB = 'b(ph-klingelton^s^1)'
+KLINGELTON_KONTEXT = ('\n; Klingelton je Rufgruppe: setzt Alert-Info am Telefon-Kanal (vor dem Klingeln), wenn der Anruf aus Normal oder ROT kommt.\n'
+                      '[ph-klingelton]\nexten => s,1,GotoIf($["${PH_RUF}"=""]?ende)\n'
+                      ' same => n,Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})\n same => n(ende),Return()\n')
+
+
+def klingelton_anwenden(files: dict[str, str], c: dict, sonder: str = '', rot_dial: str = '') -> dict[str, str]:
+    """Anrufe aus der Warteschlange (Normal) und aus ROT (Sonderqueue, rotes Telefon) markieren, damit das Telefon den gewählten Klingelton spielt.
+    sonder: Name der Sonderqueue von Kienzlefon; rot_dial: Anfang des Dial() zum roten Telefon (beides leer ohne Sprachmenü)."""
+    kt = c.get('klingelton') or {}
+    an = {g: kt.get(g, 'standard') != 'standard' for g in ('normal', 'rot')}
+    if not any(an.values()):
+        return files
+    direkt = not c['kienzlefon']['aktiv']   # ohne Sprachmenü klingeln die Telefone direkt als PJSIP/<n> aus der Queue
+
+    def queue(m: re.Match) -> str:
+        gruppe = 'rot' if sonder and m['q'] == sonder else 'normal'
+        zeile = m[0]
+        if direkt and an[gruppe]:
+            zeile = re.sub(r'^( same => n,Queue\([^,)]+)(?:,([^,)]*))?', lambda z: f'{z[1]},{z[2] or ""}{KLINGELTON_GOSUB}', zeile, count=1)
+        return f' same => n,Set(__PH_RUF={gruppe if an[gruppe] else ""})\n{zeile}'
+
+    out = {}
+    for name, text in files.items():
+        if name.startswith('extensions'):
+            text = re.sub(r'^ same => n,Queue\((?P<q>[^,)\n]+)[^\n]*$', queue, text, flags=re.M)
+            # Mitgliedskontext von Kienzlefon: der eigentliche Rufversuch zum Telefon
+            text = text.replace(KLINGELN_DIAL_ALT, KLINGELN_DIAL_ALT[:-1] + ',' + KLINGELTON_GOSUB + ')')
+            if rot_dial and an['rot']:
+                text = text.replace(f' same => n,{rot_dial})', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB})')
+                text = text.replace(f' same => n,{rot_dial},U(', f' same => n,Set(__PH_RUF=rot)\n same => n,{rot_dial},{KLINGELTON_GOSUB}U(')
+        out[name] = text
+    out['extensions-kfx-telefonie.conf'] = out.get('extensions-kfx-telefonie.conf', '') + KLINGELTON_KONTEXT
+    return out
+
+
 def klingeln_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
     """Nach Kienzlefon: den Rufversuch seines Mitgliedskontexts über ph-klingeln führen (nur bei „nacheinander“)."""
     if not klingeln_aktiv(c):
@@ -929,7 +1000,7 @@ MODULES = (
     'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_outbound_publish', 'res_pjsip_exten_state',
     'res_pjsip_dialog_info_body_generator', 'res_pjsip_pidf_body_generator', 'res_pjsip_xpidf_body_generator',
     'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
-    'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration',
+    'res_pjsip_endpoint_identifier_ip', 'res_pjsip_endpoint_identifier_user', 'res_pjsip_registrar', 'res_pjsip_outbound_registration', 'res_pjsip_notify',
     'res_pjsip_nat', 'res_pjsip_caller_id', 'res_pjsip_sdp_rtp', 'res_pjsip_dtmf_info', 'res_pjsip_rfc3326', 'res_pjsip_dlg_options',
     'res_pjsip_header_funcs', 'res_pjsip_path', 'res_pjsip_acl', 'res_pjsip_empty_info', 'res_pjsip_refer', 'res_pjsip_diversion',
     'res_pjsip_logger', 'chan_pjsip',
@@ -975,6 +1046,8 @@ def base_files() -> dict[str, str]:
         'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen (anlage.py pflege).\n'
                         '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'),
         'cdr.conf': '[general]\nenable=no\n',
+        # Knopf „Neu einrichten“: Snom holt die Einstellungsdatei neu und startet neu (SIP NOTIFY check-sync).
+        'pjsip_notify.conf': '[snom-neu]\nEvent=>check-sync\\;reboot=true\n',
         'cel.conf': '[general]\nenable=no\n',
         'http.conf': '[general]\nenabled=no\n',
         'rtp.conf': f'[general]\nrtpstart={RTP_START}\nrtpend={RTP_END}\nicesupport=no\n',
@@ -1086,12 +1159,17 @@ OHNE_ORTSVORWAHL = '0199'
 
 
 def ortsvorwahl() -> str:
-    """Ortsvorwahl der Praxis (Telefon → Einstellungen → Telefonbuch, Datei t2med/einstellungen.json) oder ''."""
+    """Ortsvorwahl der Praxis (Praxis → Patienten → Einstellungen, steht im Verzeichnis der Basis) oder ''."""
+    import importlib.machinery
+    import importlib.util
+    pfad = Path(__file__).resolve().parent / 'anrufername.agi'
+    loader = importlib.machinery.SourceFileLoader('anrufername', str(pfad))
+    mod = importlib.util.module_from_spec(importlib.util.spec_from_loader('anrufername', loader))
+    loader.exec_module(mod)
     try:
-        wert = str(json.loads((DATA / 't2med' / 'einstellungen.json').read_text(encoding='utf-8')).get('ortsvorwahl', ''))
-    except (OSError, ValueError, AttributeError):
+        return mod.ortsvorwahl()
+    except Exception:          # nie die Anlage aufhalten: dann ohne Ortsvorwahl
         return ''
-    return wert if re.fullmatch(r'0[1-9][0-9]{1,5}', wert) else ''
 
 
 def national(nummer: str) -> str:
@@ -1102,6 +1180,26 @@ def national(nummer: str) -> str:
     if re.fullmatch(r'49[1-9][0-9]{4,15}', n):
         return '0' + n[2:]
     return n if re.fullmatch(r'0[1-9][0-9]{4,15}', n) else ''
+
+
+# Kürzere Begrüßung für den einfachen Ablauf (Wunsch des Nutzers 19.12.2026): nur die unveränderte Vorgabe wird ersetzt, eigene Texte bleiben.
+ANSAGEN_KURZ = {
+    'greeting_open': ('Guten Tag, Sie sind verbunden mit der Praxis {praxisname}. Die Praxis ist momentan geöffnet.', 'Praxis {praxisname}, guten Tag.'),
+    'greeting_closed': ('Guten Tag, Sie sind verbunden mit der Praxis {praxisname}. Die Praxis ist momentan geschlossen.',
+                        'Praxis {praxisname}, guten Tag. Wir haben gerade geschlossen.'),
+    'emergency': ('Bei lebensbedrohlichen Notfällen wählen Sie bitte sofort die eins eins zwei.', 'Im Notfall wählen Sie eins eins zwei.'),
+}
+
+
+def ansagen_kuerzen(text: str) -> str:
+    try:
+        ansagen = tomllib.loads(text).get('ansagen', {})
+    except (ValueError, AttributeError):
+        return text
+    for name, (alt, neu) in ANSAGEN_KURZ.items():
+        if ansagen.get(name) == alt:
+            text = toml_set(text, 'ansagen', name, neu)
+    return text
 
 
 def kienzlefon_toml(c: dict) -> str:
@@ -1165,6 +1263,8 @@ def kienzlefon_toml(c: dict) -> str:
     # Ohne „audio_beilegen“ behält Kienzlefon die Tonaufnahmen im Spool (spool/ready/<id>/audio); die Seite „Vorgänge“ spielt sie ab,
     # die Pflege löscht sie nach TON_TAGE Tagen. Mit true/false würde der Worker sie sofort löschen bzw. in ein Paket für die App legen.
     text = toml_entfernen(text, 'telepraxis', 'audio_beilegen')
+    if (c['kienzlefon'].get('einfach') or {}).get('an') is not False:
+        text = ansagen_kuerzen(text)
     if 'CHANGE_ME_RED_PHONE_SECRET' in text:
         text = toml_set(text, 'asterisk', 'rotes_telefon_passwort', secrets.token_hex(16))
     return text
@@ -1256,6 +1356,21 @@ def kienzlefon_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
     return out
 
 
+SONDER_DATEI = 'queues-kienzlefon.conf'
+
+
+def rot_anklopfen(files: dict[str, str]) -> dict[str, str]:
+    """Vorrang-Warteschlange (Taste 9, Rufgruppe ROT): klingelt auch an Telefonen, die gerade im Gespräch sind (Anklopfen; Wunsch des
+    Nutzers 19.12.2026). Nur diese Warteschlange – „Normal“ (praxis) klopft weiter nicht an. Die Datei erzeugt Kienzlefon mit ringinuse=no."""
+    text = files.get(SONDER_DATEI)
+    if text is None:
+        return files
+    neu, n = re.subn(r'(?ms)^(\[[^\]\n]+\]\n(?:(?!^\[).)*?^weight=\d+\n(?:(?!^\[).)*?^)ringinuse=no$', r'\1ringinuse=yes', text, count=1)
+    if n != 1:
+        raise Fehler('Vorrang-Warteschlange: Die Vorlage von Kienzlefon hat sich geändert (ringinuse). Bitte den Fehler melden.')
+    return {**files, SONDER_DATEI: neu}
+
+
 def pfade_ersetzen(files: dict[str, str]) -> dict[str, str]:
     """Feste Pfade von Kienzlefax/Kienzlefon (Einbindungen, Programmaufrufe) durch die Ordner des Moduls ersetzen."""
     replace = {'/var/lib/asterisk/moh/kienzlefon-wartemusik': str(MOH),
@@ -1294,6 +1409,7 @@ def grundgeruest() -> list[str]:
     geaendert = []
     for d in (ETC, AST / 'lib', AST / 'lib' / 'keys', AST / 'spool' / 'fax-empfang', AST / 'run', AST / 'log', AST / 'cache'):
         d.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (DATA / 'prov-stand').mkdir(mode=0o770, parents=True, exist_ok=True)   # letzter Abruf je Telefon (lib/prov-dienst schreibt)
     for name, text in base_files().items():
         # features.conf und musiconhold.conf ergänzt Kienzlefon um Einbindungen; die schreibt nur „anwenden“ neu.
         if (name not in ('features.conf', 'musiconhold.conf') or not (ETC / name).exists()) and write(ETC / name, text):
@@ -1401,6 +1517,11 @@ def _tasten(raw, wo: str, namen: dict) -> list:
     return out
 
 
+def phone_transport(x: dict) -> str:
+    """Transport eines Telefons: Port 5062 für Telefone, deren Router SIP auf 5060 abfängt (Antworten der Anlage gehen dann auch von 5062)."""
+    return 'transport-kfx-phone-vpn' if x.get('port') == PHONE_PORT_VPN else 'transport-kfx-phone'
+
+
 def transports(text: str) -> str:
     """Abschnitte der Transporte: ändern sie sich, muss Asterisk neu starten (PJSIP lädt Transporte nicht neu)."""
     return '\n'.join(re.findall(r'^\[transport-[^\]]+\][^\[]*', text, flags=re.M))
@@ -1412,12 +1533,14 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_active idx="1" perm="R">on</user_active>
     <user_realname idx="1" perm="R">{name}</user_realname>
     <user_name idx="1" perm="R">{nummer}</user_name>
-    <user_host idx="1" perm="R">{{{{HOST}}}}</user_host>
+    <user_host idx="1" perm="R">{{{{HOST}}}}{port}</user_host>
     <user_pname idx="1" perm="R">{nummer}</user_pname>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
+    <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
-    <tone_scheme perm="">GER</tone_scheme>{update}
+    <tone_scheme perm="">GER</tone_scheme>
+    <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
@@ -1428,12 +1551,32 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
-def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str:
+def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
+    port = f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else ''
+    zeit = f'\n    <ntp_server perm="R">{escape(zeitserver)}</ntp_server>' if zeitserver else ''
+    adm = TELEFON_ADMIN.match(x.get('admin') or '')
+    # Eigener Admin-Zugang je Telefon: Webmenü (Benutzer admin) und Admin-PIN am Gerät; ersetzt die Abfrage beim ersten Start.
+    admin = (f'\n    <http_user perm="R">admin</http_user>\n    <http_pass perm="R">{adm.group(1)}</http_pass>'
+             f'\n    <admin_mode_password perm="R">{adm.group(2)}</admin_mode_password>') if adm else ''
+    # Klingelton je Rufgruppe: Normal über „alert_group“, ROT über „alert_external“ (Text im Alert-Info der Anlage, siehe klingelton_anwenden)
+    klingel = ''
+    for gruppe, art in (('normal', 'group'), ('rot', 'external')):
+        ton = (klingelton or {}).get(gruppe, 'standard')
+        if ton != 'standard':
+            klingel += (f'\n    <alert_{art}_ring_text perm="R">praxis-{gruppe}</alert_{art}_ring_text>'
+                        f'\n    <alert_{art}_ring_sound perm="R">{ton}</alert_{art}_ring_sound>')
+    # Wählen vom PC: Das Telefon nimmt den Anruf der Anlage mit dem Vermerk „selbst annehmen“ sofort an (Anrufe::DIREKT im PHP-Teil:
+    # Alert-Info info=alert-autoanswer bzw. Call-Info answer-after=0). Namen der Einstellungen nach der Beschreibung des Herstellers,
+    # nicht an einem Gerät geprüft.
+    an = x.get('direkt', True) is not False
+    direkt = (f'\n    <intercom_enabled perm="">{"on" if an else "off"}</intercom_enabled>'
+              f'\n    <answer_after_policy perm="">{"idle" if an else "off"}</answer_after_policy>')
     zeilen = ''
     for i, t in enumerate(tasten or []):
+        telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
         if t['art'] == 'leer' or (t['art'] == 'warteschlange' and not x.get('warteschlange')):
             continue
         if t['art'] in ('warteschlange', 'ruhe', 'umleitung'):
@@ -1442,16 +1585,51 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '') -> str
             t = {**t, 'art': 'kurzwahl', 'ziel': HOLEN_CODE}
         elif t['art'] == 'parken':
             t = {**t, 'art': 'blf'}
-        wert = f'blf sip:{t["ziel"]}@{{{{HOST}}}}' if t['art'] == 'blf' else f'speed {t["ziel"]}'
+        # Schreibweise wie bei MikoPBX/3CX: <sip:…;user=phone>|Vorwahl fürs Heranholen
+        wert = (f'blf <sip:{t["ziel"]}@{{{{HOST}}}}{port};user=phone>' + (f'|{HOLEN_CODE}' if telefon else '')) if t['art'] == 'blf' else f'speed {t["ziel"]}'
         zeilen += f'\n    <fkey idx="{i}" context="active" label={quoteattr(t["name"])} perm="">{escape(wert)}</fkey>'
     block = f'\n  <functionKeys e="2">{zeilen}\n  </functionKeys>' if zeilen else ''
     firmware = update = ''
     modell = x.get('modell') or ''
     if modell and schluessel and (firmware_ordner() / f'{modell}.bin').is_file():
-        firmware = (f'\n  <firmware-settings e="2">\n    <firmware perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin</firmware>'
-                    '\n  </firmware-settings>')
-        update = '\n    <update_policy perm="">auto_update</update_policy>'
-    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware, update=update)
+        # Über einen Link von snom.com geladen: das Telefon holt sie dort per https (neuere Snom-Firmware lehnt Updates über http teils ab);
+        # sonst (hochgeladen) vom Einrichtungsdienst.
+        try:
+            meta = json.loads((firmware_ordner() / f'{modell}.json').read_text(encoding='utf-8'))
+            quelle, name = str(meta.get('url') or ''), str(meta.get('name') or '')
+        except (OSError, ValueError, AttributeError):
+            quelle = name = ''
+        # Snom erkennt ein Update am Dateinamen in der Adresse (snomD785-10.1.241.12-SIP-r.bin) und lädt dieselbe Adresse kein zweites Mal.
+        # Mit der festen Adresse „…/D785.bin“ startete das Telefon nur neu (Meldung des Nutzers 20.12.2026). Deshalb der Originalname.
+        name = next((n for n in (name, quelle.rsplit('/', 1)[-1]) if re.fullmatch(r'snom[A-Za-z0-9]{2,12}-[0-9][0-9.]{2,30}-SIP-r\.bin', n)), '')
+        lokal = f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}' + (f'/{name}' if name else '.bin')
+        # Vorgabe: zentral vom Praxisherz-Server (Wunsch des Nutzers 20.12.2026); „direkt bei Snom“ nur auf Wunsch und nur für geladene Links
+        adresse = quelle if firmware_direkt and re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else lokal
+        firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
+        # Wie 3CX: zusätzlich eine eigene Firmware-Datei je Modell, auf die firmware_status zeigt – manche Snom-Firmware beachtet den Block
+        # in der Einstellungsdatei nicht (Hinweis des Nutzers 20.12.2026: Telefon richtet sich neu ein, aktualisiert aber nicht).
+        update = ('\n    <update_policy perm="">auto_update</update_policy>'
+                  f'\n    <firmware_status perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.xml</firmware_status>')
+    return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
+                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt)
+
+
+def modell_erkannt(mac: str) -> str:
+    """Modell, das das Telefon beim letzten Abruf seiner Einstellungen genannt hat (lib/prov-dienst, <Daten>/prov-stand/<mac>.json); sonst ''."""
+    try:
+        m = str(json.loads((DATA / 'prov-stand' / f'{mac}.json').read_text(encoding='utf-8')).get('modell') or '')
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return m if MODELL.match(m) else ''
+
+
+def firmware_datei(text: str) -> str:
+    """Eigene Firmware-Datei eines Modells (Ziel von firmware_status) aus dem Firmware-Block einer Einstellungsdatei."""
+    m = re.search(r'<firmware-settings e="2">.*?</firmware-settings>', text, flags=re.S)
+    if not m:
+        return ''
+    # Form aus der Snom-Anleitung „Firmware Update XML Settings“: <firmware-settings> als oberstes Element.
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + m.group(0).replace(' e="2"', '').replace('\n  ', '\n') + '\n'
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
@@ -1462,7 +1640,13 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'])
+                if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
+                    x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
+                text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'],
+                                  pv['firmware_direkt'])
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
+                if x['modell'] and firmware_datei(text):
+                    wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = firmware_datei(text)
     written = []
     if root.is_dir():
         for folder in root.iterdir():
@@ -1488,7 +1672,13 @@ def anwenden(cfg: dict) -> dict:
     else:
         files[CONTROL_CONF] = '; Rufgruppen sind ausgeschaltet.\n'
         CONTROL_AMI.unlink(missing_ok=True)
-    files = pfade_ersetzen(klingeln_anwenden(files, c))
+    files = rot_anklopfen(klingeln_anwenden(files, c))
+    sonder = rot_dial = ''
+    if c['kienzlefon']['aktiv']:
+        from kienzlefon.config import load_config
+        kc = load_config(KZF_CONFIG)
+        sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
+    files = pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial))
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1539,6 +1729,45 @@ def parse_registrations(text: str) -> dict[str, str]:
     return out
 
 
+KONTAKT_UA = re.compile(r'snom([A-Z]?[0-9]{3,4}[A-Za-z]{0,3})[/ -](?:SIP )?([0-9]{1,3}(?:\.[0-9]{1,4}){1,4})')
+
+
+def kontakt_details() -> dict[str, dict]:
+    """Je angemeldetem Telefon, was es bei der Anmeldung selbst nennt: Kennung (Modell, Firmware) und seine eigene Adresse (Via) – die kann hinter
+    einem VPN-Router eine andere sein als die, von der die Anmeldung kommt. Eine Minute zwischengespeichert (ein Aufruf der Anlage je Telefon)."""
+    cache = DATA / 'telefon-details.json'
+    try:
+        if time.time() - cache.stat().st_mtime < 60:
+            return json.loads(cache.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        pass
+    out: dict[str, dict] = {}
+    if running():
+        _, con = rx('pjsip show contacts')
+        for m in re.finditer(r'Contact:\s+(([0-9]{2,8})/sips?:[A-Za-z0-9@.:;=_\[\]-]{3,200})\s', con):
+            if not NEBENSTELLE.match(m.group(2)) or m.group(2) in out:
+                continue
+            _, text = rx(f'pjsip show contact {m.group(1)}')
+            ua = re.search(r'^\s*user_agent\s*:\s*(.{0,120})$', text, flags=re.M)
+            via = re.search(r'^\s*via_addr\s*:\s*([0-9a-fA-F.:]{3,45})\s*$', text, flags=re.M)
+            k = KONTAKT_UA.search(ua.group(1) if ua else '')
+            out[m.group(2)] = {'modell': k.group(1).upper() if k else '', 'firmware': k.group(2) if k else '', 'eigene': via.group(1) if via else ''}
+        try:
+            write(cache, json.dumps(out) + '\n', 0o600)
+        except OSError:
+            pass
+    return out
+
+
+def parse_contact_addresses(text: str) -> dict[str, str]:
+    """Adresse (IP:Port), unter der ein Telefon angemeldet ist, aus „pjsip show contacts“ (für die Telefonliste)."""
+    out = {}
+    for m in re.finditer(r'Contact:\s+([0-9]{2,8})/sips?:[^@\s]*@\[?([0-9a-fA-F.:]+?)\]?(?::([0-9]{1,5}))?[;>\s]', text):
+        if NEBENSTELLE.match(m.group(1)):
+            out[m.group(1)] = m.group(2) + (':' + m.group(3) if m.group(3) else '')
+    return out
+
+
 def parse_contacts(text: str) -> dict[str, str]:
     out = {}
     for line in text.splitlines():
@@ -1571,6 +1800,29 @@ def kanaele() -> list[dict]:
     return liste
 
 
+def telefone_neu(job: dict) -> dict:
+    """Telefone neu einrichten lassen (Knopf, nur Admins): angemeldete Telefone ohne laufendes Gespräch bekommen „check-sync“,
+    holen die Einstellungsdatei neu und starten neu. job: {'nummern': ['201', …]} (die Seite kennt die Telefone der Praxis)."""
+    if not running():
+        raise Fehler('Die Telefonanlage läuft nicht.')
+    ziele = job.get('nummern')
+    if not isinstance(ziele, list) or not 1 <= len(ziele) <= 100 or not all(isinstance(n, str) and NEBENSTELLE.match(n) for n in ziele):
+        raise Fehler('Telefon unbekannt.')
+    belegt = {k['kanal'].split('/', 1)[1].rsplit('-', 1)[0] for k in kanaele() if k['kanal'].startswith('PJSIP/')}
+    _, kontakte = rx('pjsip show contacts')
+    angemeldet = set(re.findall(r'Contact:\s+([0-9]{2,8})/sip:\S+\s+\S+\s+(?:Avail|NonQual)', kontakte))
+    ergebnis = {'ok': True, 'neu': [], 'gespraech': [], 'abgemeldet': []}
+    for n in ziele:
+        if n in belegt:
+            ergebnis['gespraech'].append(n)
+        elif n not in angemeldet:
+            ergebnis['abgemeldet'].append(n)
+        else:
+            code, _ = rx(f'pjsip send notify snom-neu endpoint {n}')
+            (ergebnis['neu'] if code == 0 else ergebnis['abgemeldet']).append(n)
+    return ergebnis
+
+
 def kanaele_beenden() -> dict:
     """Alle offenen Kanäle auflegen (Knopf „Offene Gespräche beenden“, nur Admins): räumt Kanäle auf, deren Ende nicht ankam."""
     if not running():
@@ -1592,7 +1844,7 @@ def status() -> dict:
     _, queue = rx('queue show praxis')
     m = re.search(r'(\d+) active call', chans)
     q = re.search(r'has (\d+) calls?', queue)
-    return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con),
+    return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
             'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0}
 
 
@@ -1683,6 +1935,14 @@ def pflege(now: float | None = None) -> int:
                 pass
     if running():
         rx('logger rotate')
+    # Einmal am Tag nach neuer Firmware der Telefone suchen lassen (nur Hinweis; Dienst praxisherz-telefon-ansagen, der darf ins Netz)
+    try:
+        cfg = json.loads((DATA / 'anlage.json').read_text(encoding='utf-8'))
+        if (cfg.get('provisionierung') or {}).get('aktiv') is True and not (KZF_DATA / 'auftrag.json').exists():
+            KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+            write(KZF_DATA / 'auftrag.json', json.dumps({'aktion': 'firmware-pruefen'}) + '\n', 0o600)
+    except (OSError, ValueError, AttributeError):
+        pass
     return removed
 
 
@@ -1989,6 +2249,13 @@ def main(argv: list[str]) -> int:
             job = json.loads(raw) if raw.strip() else {}
             r = wartemusik_einrichten(job) if action == 'wartemusik' else wartemusik_entfernen() if action == 'wartemusik-entfernen' else wartemusik_stand()
             print(json.dumps(r, ensure_ascii=False))
+            return 0
+        if action == 'telefone-details':
+            print(json.dumps({'ok': True, 'telefone': kontakt_details()}, ensure_ascii=False))
+            return 0
+        if action == 'telefone-neu':
+            raw = sys.stdin.read(10_000)
+            print(json.dumps(telefone_neu(json.loads(raw) if raw.strip() else {}), ensure_ascii=False))
             return 0
         if action in ('kanaele', 'kanaele-beenden'):
             print(json.dumps({'kanaele': kanaele()} if action == 'kanaele' else kanaele_beenden(), ensure_ascii=False))

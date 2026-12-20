@@ -101,15 +101,16 @@ final class Ansicht {
 
     // ---- linke Spalte -------------------------------------------------------------------------------------------------------
     public static function spalte(string $bereich, array $liste, int $aktiv, array $zaehler, array $dienst, array $geraete): string {
-        $o = '<aside class="vg-spalte" id="so-spalte"><div class="vg-kopf"><h2>Untersuchungen</h2><a class="ib" href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></div>';
-        if (!empty(self::$r['auftrag'])) $o .= '<p class="so-neu"><a class="button primary mit-icon" href="' . sono_h(self::u('/', ['neu' => 1])) . '">' . self::ico('plus') . 'Neue Untersuchung</a></p>';
+        $o = '<aside class="vg-spalte" id="so-spalte"><div class="vg-kopf"><h2>Untersuchungen</h2><span class="vg-kopf-knoepfe">'
+            . (!empty(self::$r['auftrag']) ? '<a class="ib haupt" id="so-plus" href="' . sono_h(self::u('/', ['neu' => 1])) . '" title="Neue Untersuchung" aria-label="Neue Untersuchung">' . self::ico('plus') . '</a>' : '')
+            . '<a class="ib" href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::ico('aktualisieren') . '</a></span></div>';
         $o .= '<div class="vg-reiter">';
         foreach (['offen' => ['Offen', $zaehler['offen']], 'fertig' => ['Fertig', null], 'alle' => ['Alle', null]] as $b => [$t, $n]) {
             $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . sono_h(self::u('/', ['bereich' => $b])) . '">' . $t . ($n ? '<span class="n">' . (int)$n . '</span>' : '') . '</a>';
         }
         // Tippen filtert die Liste; Enter sucht auf dem Server in allen Untersuchungen (die Liste zeigt ohne Suche nur die letzten Tage).
         $o .= '</div><form method="get" action="' . sono_h(self::u('/')) . '" class="so-suchform" role="search"><input type="hidden" name="bereich" value="alle"><input type="search" name="q" id="so-suche" value="' . sono_h(self::$suche)
-            . '" placeholder="Name oder Nummer (Enter: alle)" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
+            . '" placeholder="Name oder Nummer suchen" title="Mit der Eingabetaste in allen Untersuchungen suchen" aria-label="Untersuchungen durchsuchen" maxlength="60"></form>'
             . (self::$suche === '' ? '<p class="so-tage">' . ($bereich === 'offen' ? 'Alle offenen' : 'Letzte ' . Studien::LISTE_TAGE . ' Tage') . ' · <a href="' . sono_h(self::u('/vorgaenge')) . '">Alle in „Vorgänge“</a></p>'
                 : '<p class="so-tage">Suche in allen Untersuchungen · <a href="' . sono_h(self::u('/', ['bereich' => $bereich])) . '">Suche aufheben</a></p>') . '<div class="vg-liste" id="so-liste">';
         foreach ($liste as $s) {

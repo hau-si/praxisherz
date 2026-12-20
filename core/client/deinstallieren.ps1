@@ -36,6 +36,13 @@ if (Test-Path $cfgDatei) {
         }
     } catch { Say 'Hinweis' 'Einstellungen nicht lesbar, virtuelle Drucker werden nicht gesucht.' }
 }
+# Eigener Eintrag des Servernamens in der hosts-Datei (Marke „# Praxisherz“, vom Einrichten): wieder entfernen.
+try {
+    $hosts = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
+    $zeilen = @([IO.File]::ReadAllLines($hosts, [Text.Encoding]::Default))
+    $bleibt = @($zeilen | Where-Object { $_ -notmatch '^\s*\d+\.\d+\.\d+\.\d+\s+\S+\s+# Praxisherz\s*$' })
+    if ($bleibt.Count -ne $zeilen.Count) { [IO.File]::WriteAllLines($hosts, [string[]]$bleibt, [Text.Encoding]::Default); Say 'entfernt' 'Servername aus der hosts-Datei von Windows' }
+} catch { Say 'Hinweis' 'Die hosts-Datei von Windows ließ sich nicht ändern.' }
 $druckerWeg = $false
 if ($drucker.Count) {
     Write-Host 'Diese virtuellen Drucker von Praxisherz sind eingerichtet:'
@@ -84,6 +91,10 @@ if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name
     Say 'entfernt' 'Symbol in der Taskleiste (Autostart)'
 }
 
+# Links tel: (Telefon des Arbeitsplatzes wählt): Anmeldung als wählbares Programm wieder entfernen.
+Remove-Item -Recurse -Force 'HKLM:\Software\Classes\Praxisherz.tel' -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force 'HKLM:\Software\Praxisherz' -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKLM:\Software\RegisteredApplications' -Name 'Praxisherz' -ErrorAction SilentlyContinue
 # Aufrufe aus T2med (praxisherz:// und frühere praxisherz-…://), nur wenn sie auf unser Programm zeigen.
 Get-ChildItem 'HKLM:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^praxisherz(-[a-z0-9-]+)?$' } | ForEach-Object {
     $befehl = try { (Get-ItemProperty ($_.PSPath + '\shell\open\command') -ErrorAction Stop).'(default)' } catch { '' }

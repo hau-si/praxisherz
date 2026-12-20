@@ -4,6 +4,8 @@
   praxisherz-servername anwenden              Anfrage des Webinterfaces verarbeiten (praxisherz-servername.path)
   praxisherz-servername setzen [--neue-ca] NAME [NAME …]
                                            von Hand an der Konsole (z. B. praxisherz-servername setzen praxisherz.praxis.internal 192.0.2.10)
+  praxisherz-servername uhrzeit ["JJJJ-MM-TT HH:MM"]
+                                           Uhr mit dem Zeitserver abgleichen bzw. von Hand stellen
 """
 import sys
 from pathlib import Path
@@ -15,6 +17,11 @@ if __name__ == '__main__':
     try:
         if sys.argv[1:] == ['anwenden']:
             s.handle()
+        elif sys.argv[1:] == ['uhrzeit']:
+            print(s.zeit_abgleichen())
+        elif len(sys.argv) == 3 and sys.argv[1] == 'uhrzeit':
+            import time as _t
+            print(s.uhr_setzen(int(_t.mktime(_t.strptime(sys.argv[2], '%Y-%m-%d %H:%M')))))
         elif len(sys.argv) >= 3 and sys.argv[1] == 'setzen':
             args = sys.argv[2:]
             print(s.apply([a for a in args if a != '--neue-ca'], None, '--neue-ca' in args))

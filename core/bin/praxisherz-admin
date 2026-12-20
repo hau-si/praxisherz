@@ -7,22 +7,35 @@ declare(strict_types=1);
 //   sudo praxisherz-admin zuruecksetzen NAME        Passwort, Authenticator-App, Codes und Passkeys löschen, neuer Link
 //   sudo praxisherz-admin entsperren                Anmeldesperren nach Fehlversuchen aufheben
 //   sudo praxisherz-admin benutzer                  Konten auflisten
+//   sudo praxisherz-admin uhrzeit ["JJJJ-MM-TT HH:MM"]  Uhr mit dem Zeitserver abgleichen bzw. von Hand stellen (Code der App passt nicht)
 require dirname(__DIR__) . '/php/bootstrap.php';
 
 use Praxisherz\Core\{AuditLog, Config, Database, Modules, Problem, Secrets, Throttle, Users};
 
-const USAGE = "Aufruf: sudo praxisherz-admin einrichtungslink | zuruecksetzen NAME | entsperren | benutzer\n";
+const USAGE = "Aufruf: sudo praxisherz-admin einrichtungslink | zuruecksetzen NAME | entsperren | benutzer | uhrzeit [\"JJJJ-MM-TT HH:MM\"]\n";
 
 function fail(string $message, int $code = 1): never { fwrite(STDERR, $message . "\n"); exit($code); }
 
 if (PHP_SAPI !== 'cli') fail('Nur an der Konsole.');
 $args = array_slice($argv, 1);
-if (!$args || !in_array($args[0], ['einrichtungslink', 'zuruecksetzen', 'entsperren', 'benutzer'], true) || ($args[0] === 'zuruecksetzen') !== (count($args) === 2) || count($args) > 2) {
+if (!$args || !in_array($args[0], ['einrichtungslink', 'zuruecksetzen', 'entsperren', 'benutzer', 'uhrzeit'], true) || ($args[0] === 'zuruecksetzen' && count($args) !== 2)
+    || (!in_array($args[0], ['zuruecksetzen', 'uhrzeit'], true) && count($args) !== 1) || count($args) > 2) {
     fwrite(STDERR, USAGE);
     exit(2);
 }
 $test = getenv('PRAXISHERZ_ADMIN_TEST') === '1';
 if (!$test && posix_geteuid() !== 0) fail('Bitte mit sudo ausführen.');
+
+// Uhrzeit: als root über den Dienst für Servernamen und Uhr (Notweg, wenn der Code der App wegen falscher Uhr nicht passt).
+if ($args[0] === 'uhrzeit') {
+    if (isset($args[1]) && !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/D', $args[1])) fail('Bitte so angeben: sudo praxisherz-admin uhrzeit "2026-12-17 14:30"');
+    $befehl = array_merge([getenv('PRAXISHERZ_SERVERNAME_PROGRAMM') ?: dirname(__DIR__) . '/bin/praxisherz-servername', 'uhrzeit'], isset($args[1]) ? [$args[1]] : []);
+    $p = proc_open($befehl, [1 => STDOUT, 2 => STDERR], $pipes);
+    if (!is_resource($p)) fail('Uhrzeit konnte nicht gestellt werden.');
+    $rc = proc_close($p);
+    if ($rc === 0) echo 'Server-Zeit jetzt: ' . date('d.m.Y H:i:s') . "\n";
+    exit($rc === 0 ? 0 : 1);
+}
 
 try {
     $config = Config::load(getenv('PRAXISHERZ_CORE_CONFIG') ?: Config::FILE);

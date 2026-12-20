@@ -17,6 +17,21 @@ final class KartenSeite {
         return $out;
     }
 
+    /** Auswahlfeld einer Zeile der PC-Tabelle (gehört zum gemeinsamen Formular „pc-regeln“). */
+    private function wahl(string $name, array $werte, string $gewaehlt, string $titel): string {
+        $o = '<select name="' . $name . '" form="pc-regeln" aria-label="' . $titel . '">';
+        foreach ($werte as $wert => $text) $o .= '<option value="' . V::h((string)$wert) . '"' . ($gewaehlt === (string)$wert ? ' selected' : '') . '>' . V::h($text) . '</option>';
+        return $o . '</select>';
+    }
+
+    /** Kurz, was an einem PC tatsächlich gilt (mit allgemeinen Einstellungen verrechnet). */
+    public static function gilt(bool $schutz, string $aus, bool $knoepfe, bool $sp, int $nach): string {
+        $t = [];
+        if ($schutz) $t[] = 'Sichtschutz ' . ($aus === 'c' ? 'Farbe' : 'schwarz') . ($knoepfe ? ' + Knöpfe' : '');
+        $t[] = $sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht';
+        return implode(' · ', $t);
+    }
+
     public function body(): string {
         $csrf = V::csrf($this->csrf);
         $plaetze = $this->ap->liste();
@@ -31,20 +46,20 @@ final class KartenSeite {
         $o = '<p>Jede Person bekommt eine Karte. Karte auf den Leser am PC legen: angemeldet. Karte abnehmen: abgemeldet, auf Wunsch wird der Rechner gesperrt. '
             . V::hilfe('Gebraucht werden: der Praxisherz-Agent auf dem PC (Windows), ein USB-Kartenleser für kontaktlose Karten (PC/SC, z. B. ACS ACR1252U) und Karten vom Typ MIFARE DESFire EV2 oder EV3. '
                 . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
-            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern')
+            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern') . '<div class="form-zwei"><div>'
             . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $this->k->an())
             . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $this->k->sperren())
             . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
                 . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
             . '<input type="number" name="verzoegerung" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . $this->k->verzoegerung() . '" required></label>'
-            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (Windows bleibt angemeldet)', $this->k->sichtschutz())
+            . '<label>Passwort zusätzlich zur Karte ' . V::hilfe('Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
+                . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.') . '<select name="passwort">' . $art . '</select></label></div><div>'
+            . V::checkbox('schutz', '1', 'Sichtschutz: Bildschirm abdecken, sobald die Karte abgenommen wird (der PC bleibt angemeldet)', $this->k->sichtschutz())
             . '<label>Aussehen des Sichtschutzes ' . V::hilfe('Der Sichtschutz verdeckt alle Bildschirme des PCs und verschwindet, sobald eine Karte anerkannt ist – oder nach Anmeldename und Passwort (beliebige Taste drücken). '
                 . 'Er schützt vor Blicken und schnellem Zugriff, ersetzt aber nicht die Windows-Sperre: Mit Strg+Alt+Entf kommt man an ihm vorbei. Deshalb am besten zusätzlich „Rechner sperren“ nach einigen Minuten einstellen.')
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
             . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $this->k->stempel())
-            . '<label>Passwort zusätzlich zur Karte<select name="passwort">' . $art . '</select></label>'
-            . '<p class="muted">Konten mit Admin-Rechten brauchen immer mindestens einmal am Tag die volle Anmeldung (Passwort und Code oder Passkey). '
-            . 'Einstellungen und andere heikle Aktionen fragen nach einer Kartenanmeldung zusätzlich nach dem Passwort.</p><button>Speichern</button></form>';
+            . '</div></div><button>Speichern</button></form>';
         if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
 
         // Angelernte Karten
@@ -80,6 +95,25 @@ final class KartenSeite {
                 . '<p class="muted">Nur neue Karten nehmen. Nach „Anlernen“ haben Sie drei Minuten Zeit, die Karte aufzulegen.</p><button>Anlernen</button></form></details>';
         }
 
+        // Anmeldung in T2med mit der Karte (freiwillig, Vorgabe aus)
+        $t2 = $this->k->t2med();
+        $o .= '<h3 id="karten-t2med">Anmeldung in T2med mit der Karte</h3><p>Liegt die Karte, tippt der Agent Benutzername und Passwort in das Anmeldefenster von T2med. '
+            . V::hilfe('Jede Person hinterlegt ihre T2med-Zugangsdaten selbst unter Mein Konto; sie sind mit ihrem Praxisherz-Passwort verschlüsselt, auch Admins sehen sie nicht. '
+                . 'Freigegeben werden sie nur, wenn sich die Person am selben Tag mit Passwort angemeldet hat, die Karte am Server geprüft wurde und es an diesem PC eingeschaltet ist (Tabelle unten). '
+                . 'Der Agent tippt nur, wenn die blaue Anmeldemaske von T2med vorn ist (erkannt an Titel und Aussehen), und bricht ab, sobald ein anderes Fenster nach vorn kommt. '
+                . 'Er wählt immer zuerst „Benutzer wechseln“ und gibt dann Benutzername und Passwort ein – so geht ein Passwort nie an das Konto der Person, die die Maske gerade zeigt. '
+                . 'Scheitert die Anmeldung, versucht er es nicht erneut. T2med hat diesen Weg nicht freigegeben; fragen Sie im Zweifel dort nach.') . '</p>'
+            . '<form method="post" action="/verwaltung/karten">' . $this->hidden('t2med')
+            . V::checkbox('t2med', '1', 'Anmeldung in T2med mit der Karte erlauben', $t2->an())
+            . '<label>Titel des T2med-Fensters ' . V::hilfe('Steht oben links in der Titelzeile von T2med (Vorgabe „T2med“). Muss genau passen; ein Browser-Reiter „T2med – …“ zählt nicht.')
+            . '<input name="titel" value="' . V::h($t2->titel()) . '" maxlength="' . T2medKarte::TITEL_MAX . '"></label>'
+            . '<label>Programmdatei (freiwillig, z. B. javaw.exe) ' . V::hilfe('Engt die Erkennung weiter ein: Das Fenster muss zu einem Programm mit genau diesem Dateinamen gehören. Leer = nur der Titel zählt.')
+            . '<input name="programm" value="' . V::h($t2->programm()) . '" maxlength="60"></label>'
+            . '<p class="muted">Ist in T2med schon jemand angemeldet, den der Agent selbst angemeldet hat, und legt eine andere Person ihre Karte auf, wechselt er mit Strg+Umschalt+Q auf sie. Liegt die Karte derselben Person, tut er nichts. Ob dabei geöffnete Patienten erhalten bleiben, entscheidet T2med.</p>'
+            . V::checkbox('wechseln', '1', 'Auch wechseln, wenn der Agent nicht weiß, wer in T2med angemeldet ist (von Hand angemeldet oder PC neu gestartet)', $t2->wechseln())
+            . '<p class="muted">Vorsicht mit dieser Wahl: Dann meldet er beim Auflegen auch dieselbe Person neu an.</p>'
+            . '<button>Speichern</button></form>';
+
         // Browser an den Lesern
         $zahl = $this->k->browserZahl();
         $o .= '<h3 id="karten-leser">PCs mit Kartenleser</h3><p>An jedem PC mit Leser einmal hier anmelden und diesen Browser mit dem PC verbinden. Erst dann meldet die Karte dort an. '
@@ -88,33 +122,34 @@ final class KartenSeite {
         foreach ($plaetze as $p) if ($p['id'] === $hier) $hierName = (string)$p['name'];
         $o .= $hier !== null ? '<p><span class="tag ok">Dieser Browser ist verbunden mit „' . V::h($hierName) . '“</span></p>' : '<p><span class="tag warn">Dieser Browser ist mit keinem Leser verbunden</span></p>';
         $o .= '<form method="post" action="/verwaltung/karten" class="row">' . $this->hidden('browser-verbinden') . '<label>Dieser PC ist<select name="platz" required>' . $platzWahl . '</select></label><button>Diesen Browser verbinden</button></form>';
-        // Je PC: verbundene Browser, Sperren und Verzögerung (leer = wie oben eingestellt)
+        // Je PC eine Zeile, alle Zeilen in einem Formular mit einem Speichern-Knopf (Wunsch des Nutzers 17.12.2026: vorher je Zeile eigener Knopf ganz rechts)
         $zeilen = '';
+        $f = 'pc-regeln';
         foreach ($plaetze as $p) {
             $n = $zahl[$p['id']] ?? 0;
+            $id = V::h((string)$p['id']);
+            $name = V::h((string)$p['name']);
             $regel = $this->k->platzRegel((string)$p['id']);
             [$sp, $nach] = $this->k->sperrRegel((string)$p['id']);
-            $wahl = '';
-            foreach (['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht sperren'] as $wert => $text) $wahl .= '<option value="' . $wert . '"' . ($regel['sperren'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
             [$schutz, $aus, $knoepfe] = $this->k->schutzRegel((string)$p['id']);
-            $schutzWahl = '';
-            foreach (['' => 'Wie oben', 'ja' => 'Sichtschutz', 'nein' => 'Kein Sichtschutz'] as $wert => $text) $schutzWahl .= '<option value="' . $wert . '"' . ($regel['schutz'] === $wert ? ' selected' : '') . '>' . $text . '</option>';
-            $ausWahl = '';
-            foreach (['' => 'Wie oben'] + Karten::AUSSEHEN as $wert => $text) $ausWahl .= '<option value="' . $wert . '"' . ($regel['aussehen'] === (string)$wert ? ' selected' : '') . '>' . V::h($text) . '</option>';
-            $f = 'pr-' . V::h((string)$p['id']);
-            $zeilen .= '<tr><td>' . V::h($p['name']) . '<form method="post" action="/verwaltung/karten" id="' . $f . '">' . $this->hidden('platz-regel', ['platz' => (string)$p['id']]) . '</form></td>'
-                . '<td>' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>') . '</td>'
-                . '<td><select name="schutz" form="' . $f . '" aria-label="Sichtschutz an ' . V::h($p['name']) . '">' . $schutzWahl . '</select></td>'
-                . '<td><select name="aussehen" form="' . $f . '" aria-label="Aussehen des Sichtschutzes an ' . V::h($p['name']) . '">' . $ausWahl . '</select></td>'
-                . '<td><label class="check"><input type="checkbox" name="knoepfe" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . V::h($p['name']) . '"> zeigen</label></td>'
-                . '<td><select name="sperren" form="' . $f . '" aria-label="Sperren an ' . V::h($p['name']) . '">' . $wahl . '</select></td>'
-                . '<td><input type="number" name="verzoegerung" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Verzögerung in Sekunden an ' . V::h($p['name']) . '"></td>'
-                . '<td class="muted">' . ($schutz ? 'Sichtschutz (' . ($aus === 'c' ? 'Praxisfarbe' : 'schwarz') . ($knoepfe ? ', mit Abmelden und Herunterfahren' : '') . '), ' : '') . ($sp ? ($nach > 0 ? 'sperrt nach ' . $nach . ' s' : 'sperrt sofort') : 'sperrt nicht') . '</td>'
-                . '<td><span class="row"><button class="small secondary" form="' . $f . '">Speichern</button>'
+            $zeilen .= '<tr><td><strong>' . $name . '</strong><input type="hidden" name="pc_' . $id . '" value="1" form="' . $f . '">'
+                . '<span class="karten-pc-fuss">' . ($n > 0 ? $n . ' Browser' : '<span class="muted">kein Browser</span>')
                 . ($n > 0 ? '<form method="post" action="/verwaltung/karten">' . $this->hidden('browser-trennen', ['platz' => (string)$p['id']])
-                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span></td></tr>';
+                    . '<button class="ib rot" title="Verbindung trennen" aria-label="Verbindung trennen an ' . $name . '" data-loeschen="Alle Browser dieses PCs trennen?">' . V::icon('st:papierkorb') . '</button></form>' : '') . '</span>'
+                . '<span class="karten-gilt" title="Gilt jetzt an diesem PC">' . V::h(self::gilt($schutz, $aus, $knoepfe, $sp, $nach)) . '</span></td>'
+                . '<td>' . $this->wahl('schutz_' . $id, ['' => 'Wie oben', 'ja' => 'An', 'nein' => 'Aus'], $regel['schutz'], 'Sichtschutz an ' . $name) . '</td>'
+                . '<td>' . $this->wahl('aussehen_' . $id, ['' => 'Wie oben'] + Karten::AUSSEHEN, (string)$regel['aussehen'], 'Aussehen des Sichtschutzes an ' . $name) . '</td>'
+                . '<td><label class="check"><input type="checkbox" name="knoepfe_' . $id . '" value="1" form="' . $f . '"' . ($regel['knoepfe'] ? ' checked' : '') . ' aria-label="Schaltflächen Abmelden und Herunterfahren auf dem Sichtschutz an ' . $name . '"> zeigen</label></td>'
+                . '<td><label class="check"><input type="checkbox" name="t2med_' . $id . '" value="1" form="' . $f . '"' . ($regel['t2med'] ? ' checked' : '') . ' aria-label="Anmeldung in T2med an ' . $name . '"> an</label>'
+                . '<label class="check"><input type="checkbox" name="t2med_vorn_' . $id . '" value="1" form="' . $f . '"' . ($regel['t2med_vorn'] ? ' checked' : '') . ' aria-label="T2med beim Auflegen nach vorn holen an ' . $name . '"> nach vorn</label></td>'
+                . '<td>' . $this->wahl('sperren_' . $id, ['' => 'Wie oben', 'ja' => 'Sperren', 'nein' => 'Nicht'], $regel['sperren'], 'Rechner sperren an ' . $name) . '</td>'
+                . '<td><input type="number" name="verzoegerung_' . $id . '" form="' . $f . '" min="0" max="' . Karten::VERZOEGERUNG_MAX . '" value="' . ($regel['verzoegerung'] ?? '') . '" placeholder="wie oben" aria-label="Sperren nach Sekunden an ' . $name . '"></td></tr>';
         }
-        $o .= '<div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC</th><th>Verbunden</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Herunterfahren ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th><th>Rechner</th><th>Nach … Sekunden</th><th>Gilt</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>';
+        $o .= '<div class="karten-pcs-block"><div class="tabelle-rahmen"><table class="karten-pcs"><thead><tr><th>PC (gilt jetzt)</th><th>Sichtschutz</th><th>Aussehen</th><th>Abmelden, Aus ' . V::hilfe('Zeigt auf dem Sichtschutz dieses PCs unten rechts zwei kleine Schaltflächen: „Abmelden“ meldet das Windows-Konto ab, „Herunterfahren“ schaltet den PC aus. Beides fragt vorher nach. Achtung: Nicht gespeicherte Arbeit in offenen Programmen geht dabei verloren, und jede Person am PC kann die Schaltflächen bedienen. Nur mit Sichtschutz.') . '</th>'
+            . '<th>T2med ' . V::hilfe('Anmeldung in T2med mit der Karte an diesem PC. Wirkt nur, wenn sie oben erlaubt ist. „Nach vorn“: Beim Auflegen einer Karte holt der Agent das T2med-Fenster selbst nach vorn (auch aus der Taskleiste), damit die Anmeldung oder der Benutzerwechsel sofort beginnt. Dann springt T2med auch nach vorn, wenn gerade in einem anderen Programm gearbeitet wird.') . '</th>'
+            . '<th>Rechner</th><th>Sperren nach s</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<form method="post" action="/verwaltung/karten" id="' . $f . '" class="karten-speichern">' . $this->hidden('platz-regeln')
+            . '<span class="muted">„Wie oben“ = allgemeine Einstellung oben. Gilt ab dem nächsten Auflegen einer Karte.</span><button class="primary">Alle PCs speichern</button></form></div>';
         return $o;
     }
 }

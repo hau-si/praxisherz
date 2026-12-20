@@ -1,5 +1,66 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.81
+
+- **Fragebögen und Scores mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Unter Vorlagen steht bei
+  Fragebögen und bei Scores der Knopf „Mit KI“. Sie beschreiben, was gebraucht wird, wählen den KI-Anbieter, sehen das Ergebnis, lassen nachbessern und
+  übernehmen es als **ausgeschalteten** Entwurf in den Editor. An die KI geht nur Ihre Beschreibung. Die Antwort läuft durch dieselbe Prüfung wie ein Import
+  (`KiEntwurf::bogen|score`, Route `POST /fragebogen/ki-entwurf[?art=score]`, Recht „Vorlagen“); Fragebögen ohne Unterschrift, Bedingungen und Rechenfelder,
+  Scores ohne Verfasser und mit dem Hinweis „ohne Gewähr“. Neue Verbindung `ki` (freiwillig).
+- **Von der KI entworfene Scores sind nicht geprüft:** Punktwerte, Formeln und Grenzen vor dem Einschalten mit der Originalarbeit vergleichen.
+  Nicht mit einem echten KI-Dienst geprüft (ob ein Modell gültige Formeln liefert, zeigt erst die Praxis), nicht auf der VM.
+
+## 0.1.0-beta.80
+
+- **Handynummer und E-Mail aus dem Patientenverzeichnis vorbelegt** (Wunsch des Nutzers 19.12.2026): Ist oben ein Patient gewählt (Telefonbuch, von Hand oder aus T2med), fragt die Seite `POST /fragebogen/kontakt` (JSON, CSRF-Marke im Kopf, Recht „einladen“) und trägt Handynummer und E-Mail in die leeren Felder unter der Patientenkarte ein (`Zentral::kontakt`: über die Patientennummer, sonst Name und Geburtsdatum bei genau einem Treffer; ohne eigenes Handyfeld die erste Handynummer unter den Telefonnummern, Festnetz nie). Was Sie selbst eingetragen haben, bleibt; beim Entfernen des Patienten werden beide Felder geleert. Nur Tests und Vorschau (dort mit nachgestellter Antwort), nicht auf der VM.
+
+## 0.1.0-beta.79
+
+- **Patient nur noch oben (Durchsicht der Gestaltung, Wahl des Nutzers 19.12.2026: Entwurf B):** Auf „Schicken“ gab es den Patienten zweimal – oben die Patientenkarte, rechts noch einmal Name, Geburtsdatum und Geschlecht. Der zweite Kasten ist weg. Handynummer und E-Mail (dazu Geburtsdatum und Geschlecht nur, solange sie fehlen) hängen jetzt unten an der Patientenkarte (`Ansicht::kontaktFelder`, Felder mit `form="fb-einladen"`); ohne Patienten meldet „Schicken“: „Bitte oben einen Patienten wählen.“ Bei der Anmeldung zur Lehrpraxis erscheint dort nur die E-Mail.
+- **Scores im selben Raster wie die anderen Module:** links die Spalte „Scores“ (Suche, Fachgebiete, Liste), rechts oben die Patientenkarte, darunter Score, „Angaben für alle Scores“, Mappe und Verlauf. Der Kasten „Patient“ ist eine Zeile „Für Formeln rechnen als“ unter der Karte.
+- Rundes „+“ im Spaltenkopf „Fragebögen“ (führt zu „Neuen Fragebogen schicken“; Basis ab 0.22.0-beta.379).
+- Nur Tests und Vorschau, nicht auf der VM.
+
+## 0.1.0-beta.78
+
+- **Einwilligung kam nicht im Patientenverzeichnis an:** Antworten holt meist der Dienst `praxisherz-fragebogen-abgleich`.
+  Der Hintergrunddienst durfte nicht in den Meldeordner des Patientenverzeichnisses (`/var/spool/praxisherz/patienten`) schreiben; nur die Web-Einheit
+  bekommt ihn von der Basis. Meldungen aus dem Hintergrund gingen dadurch still verloren (Meldung des Nutzers 17.12.2026: Dokumente zeigt trotz
+  zurückgekommenem Einwilligungsbogen „Keine schriftliche Einwilligung“). Ordner in `ReadWritePaths` ergänzt; Test `tests/core/test_dienst_ordner.py`.
+  Neu: `Zentral::meldenMerken` merkt eine gescheiterte Meldung an der Einladung (Spalte `zentral_offen`, DB 14), `Zentral::nachholen` meldet sie im
+  Abgleich nach; DB 14 markiert ausgefüllte Bögen der letzten 60 Tage einmal zum Nachmelden (ohne Wahl im Bogen passiert nichts).
+- Nach dem Update auf der VM einmal `sudo bash installer/install.sh` (neue Dienstdatei). Nicht auf der VM geprüft.
+
+## 0.1.0-beta.77
+
+- **Vertretungsanfrage der Basis** (Basis beta.377): `src/Vertretung.php` übernimmt Aufträge aus dem Paket `zeiten` (Feld `anfragen`), legt je
+  Auftrag eine Einladung ohne Geburtsdatum an (`Einladungen::anlegenVertretung`, Spalte `vertretung`, DB 13; nie in den Listen und Zählern),
+  schickt das Anschreiben mit Link per E-Mail und meldet Versand und Antwort an die Basis (Verbindung `arbeitsplatz`). Antwortseite: je Urlaub
+  „Ja, den ganzen Zeitraum“, „An einzelnen Tagen“ (mit den Praxistagen) oder „Leider nicht möglich“, Notiz, Name – kein Stempel.
+  Neue Verbindungen `zeiten` und `arbeitsplatz` in `module.toml`.
+- **Behoben:** Dem Hintergrunddienst `praxisherz-fragebogen-abgleich` fehlte der Nachrichten-Ausgang in `ReadWritePaths`; E-Mails und SMS aus dem
+  Abgleich (z. B. angeforderte Einwilligungsbögen) konnten deshalb nicht abgelegt werden. Nicht auf der VM bestätigt.
+- Nur Tests (echter Briefkasten über `php -S`), nicht auf der VM, kein echter E-Mail-Versand.
+
+## 0.1.0-beta.76
+
+- **Patient zwischen den Modulen (Basis 0.22.0-beta.360):** Patient aus GDT von einem anderen Modul übernehmen und weitergeben (wie Signatur); FHIR-Übergaben tragen den Patienten mit. Nicht mit T2med, nicht unter Windows und nicht auf der VM geprüft.
+
+## 0.1.0-beta.75
+
+- **Versand und Einwilligung ins Patientenverzeichnis der Basis** (Wunsch des Nutzers 17.12.2026; Verbindung `patienten`, `core_api = "11"`):
+  Was der Patient zu Rechnungen, Dokumenten, Passwort, E-Mail und Handy wählt, geht nach dem Ausfüllen (richtiges Geburtsdatum bzw. nach der
+  Freigabe) als Meldung an Praxis → Patienten (`src/Zentral.php`). Neue Bedeutungen je Antwort einer Auswahlfrage im Editor: **Dokumentenversand**
+  (per E-Mail | nur in der Praxis) und **Einwilligung in den Versand per E-Mail** (ja | nein; gilt nur mit Unterschrift im Bogen als schriftlich).
+- **Neues Muster „Versand und Einwilligung“** (eingeschaltet, Kategorie Aufnahme und Verwaltung): Rechnungen, Dokumente, E-Mail, Handy,
+  Einwilligungstext (Entwurf, nicht rechtlich geprüft), Ja/Nein, Unterschrift. Die Muster **„Rechnungsversand (Privatpatienten)“** und
+  **„Aufnahmebogen Privatpatienten“** fragen jetzt auch nach Dokumenten und der Einwilligung (Privatbogen auch Englisch und Ukrainisch).
+  Vorhandene Installationen bekommen das neue Muster einmal; geänderte Muster kommen über „Muster neu hinzufügen“.
+- **Angeforderte Fragebögen verschicken:** Der Abgleich (jede Minute) schickt die unter Praxis → Patienten oder in Dokumente angeforderten
+  Fragebögen zur Einwilligung – per E-Mail, ohne E-Mail-Adresse per SMS – und meldet das Ergebnis zurück. Text der E-Mail/SMS: Dokumente kann die
+  Praxis nur mit Einwilligung elektronisch schicken. Welcher Bogen: Einstellungen → „Versand und Einwilligung“ (Vorgabe: das Muster).
+- Nicht auf der VM, nicht mit echtem Versand (E-Mail, SMS) geprüft; der Text der Einwilligung ist ein Entwurf und nicht rechtlich geprüft.
+
 ## 0.1.0-beta.74
 
 - **Datenschutz und Impressum im Briefkasten (Auftrag des Nutzers 16.12.2026):** Einstellungen → Briefkasten → „Datenschutz und Impressum“

@@ -64,6 +64,16 @@ final class Bausteine {
                         }
                         if (array_filter($vs)) $neu['versand'] = $vs;
                     }
+                    // Dokumentenversand und Einwilligung in den Versand per E-Mail (nur Einzelauswahl): gehen ins Patientenverzeichnis der Basis.
+                    foreach (['dokversand' => Zentral::DOKVERSAND, 'einwilligung' => Zentral::EINWILLIGUNG] as $feld => $erlaubt) {
+                        if ($typ !== 'einzel' || !is_array($b[$feld] ?? null)) continue;
+                        $vs = [];
+                        foreach (array_values($b['optionen']) as $oi => $o) {
+                            if (Seite::zeile($o, "$wo (Möglichkeit)", 120, false) === '') continue;
+                            $vs[] = isset($erlaubt[(string)($b[$feld][$oi] ?? '')]) ? (string)$b[$feld][$oi] : '';
+                        }
+                        if (array_filter($vs)) $neu[$feld] = $vs;
+                    }
                     // Vorbelegte Möglichkeit (nur Einzelauswahl): am Pad schon gewählt, der Patient kann sie ändern. Zählt die nicht leeren Zeilen.
                     if ($typ === 'einzel' && is_numeric($b['vorwahl'] ?? null) && (int)$b['vorwahl'] >= 0 && (int)$b['vorwahl'] < count($opt)
                         && count($opt) === count(array_values($b['optionen']))) $neu['vorwahl'] = (int)$b['vorwahl'];

@@ -103,13 +103,13 @@ class Ablaeufe(unittest.TestCase):
 
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')
-        self.assertIn('Neu4', [t.replace(' ', '') for t in self.reiter(pg)])
+        self.assertIn('Neu5', [t.replace(' ', '') for t in self.reiter(pg)])
         name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]
         pg.locator('.tf-detail form:has(input[name=aktion][value=vorgang-erledigt]) button').click()
         pg.wait_for_load_state('networkidle')
         self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
         stand = [t.replace(' ', '') for t in self.reiter(pg)]
-        self.assertIn('Neu3', stand)
+        self.assertIn('Neu4', stand)
         self.assertIn('Erledigt1', stand)
         pg.goto(f'http://127.0.0.1:{self.ports["module"]}/telefon/?bereich=erledigt', wait_until='networkidle')
         self.assertIn(name, pg.locator('.vg-liste').inner_text())
@@ -119,8 +119,18 @@ class Ablaeufe(unittest.TestCase):
         pg = self.seite('module', '/fragebogen/', 1440)
         pg.locator('.fb-kachel input[type=checkbox]').first.check()
         self.assertEqual(pg.locator('[data-fb-anzahl]').inner_text(), '1')
-        pg.fill('aside.fb-korb input[name=name]', 'Max Mustermann')
-        pg.fill('aside.fb-korb input[name=geburtsdatum]', '1980-02-03')
+        # Der Patient steht nur oben in der Patientenkarte: ohne ihn wird nichts geschickt
+        self.assertEqual(pg.locator('aside.fb-korb input[name=name]').count(), 0)
+        self.assertFalse(pg.locator('.fb-pk-kontakt').is_visible())
+        pg.locator('.fb-aktionen button[value=qr]').click()
+        pg.locator('.notice, .error').filter(has_text='Bitte oben einen Patienten wählen').first.wait_for()
+        pg.locator('#fb-patient .ph-wahl .pk-knopf').click()
+        pg.fill('#fb-patient .ph-hand input[name=nachname]', 'Mustermann')
+        pg.fill('#fb-patient .ph-hand input[name=vorname]', 'Max')
+        pg.fill('#fb-patient .ph-hand input[name=geburtsdatum]', '03.02.1980')
+        pg.locator('#fb-patient .ph-hand button[type=submit]').click()
+        pg.locator('.fb-pk-kontakt').wait_for()
+        pg.fill('.fb-pk-kontakt input[name=email]', 'max@example.org')
         pg.locator('.fb-aktionen button[value=qr]').click()
         pg.wait_for_load_state('networkidle')
         self.assertIn('Einladung angelegt', ' '.join(pg.locator('.notice').all_inner_texts()))
