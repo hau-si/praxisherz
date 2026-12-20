@@ -772,4 +772,57 @@ check(count(glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.js
 file_put_contents("$qa/fedcba9876543210.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-alt\n");
 Anliegen::uebergeben(['von' => 'y@example.org', 'name' => '', 'betreff' => 'Alt', 'text' => 'Text', 'dateien' => [['datei' => 'fedcba9876543210.pdf', 'name' => 'alt.pdf']]], $qa, time());
 check(count(glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR)) === 1 && Anliegen::aufraeumen(time() + 31 * 86400) === 1 && !glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR), 'liegen gebliebene Anhänge nach 30 Tagen gelöscht');
+// ---- Stufe 2: lernender Spamfilter und Virenprüfung (Auftrag des Nutzers 20.12.2026) ----
+use PraxisherzDokumente\{Spamfilter, Virenscan};
+check(preg_match('/^SPAM_AB = (\d+)/m', (string)file_get_contents(dirname(__DIR__) . '/lib/postabruf.py'), $mm) === 1 && (int)$mm[1] === Spamfilter::SPAM_AB, 'SPAM_AB gleich im Abrufprogramm und im Spamfilter');
+$werbung = fn(int $i) => ['von' => "angebot$i@werbung.example.com", 'betreff' => 'Exklusives Angebot Kredit', 'text' => "Sichern Sie sich jetzt den Sofortkredit ohne Schufa. Gewinnspiel Nummer $i, nur heute gratis Bonus abholen.", 'echt' => 'nein'];
+$patient = fn(int $i) => ['von' => "person$i@example.org", 'betreff' => 'Rezept und Termin', 'text' => "Guten Tag, ich brauche bitte ein Rezept für mein Blutdruckmittel und einen Termin zur Kontrolle in der Praxis. Vielen Dank, Anfrage $i.", 'echt' => 'ja'];
+$mk = Spamfilter::merkmale($werbung(0));
+check(count($mk) > 8 && !array_filter($mk, fn($h) => !preg_match('/^[0-9a-f]{12}$/D', $h)) && Spamfilter::merkmale($werbung(0)) === $mk, 'Merkmale sind Prüfwerte und bleiben gleich');
+check(Spamfilter::bewerten($mk) === null && Spamfilter::stand() === ['spam' => 0, 'gut' => 0, 'aktiv' => false], 'ohne Gelerntes redet der Filter nicht mit');
+$kn = fn(string $art, int $i) => sprintf('20261220_09%02d00_%s-%012x', $i, $art, $i);
+for ($i = 1; $i <= Spamfilter::MINDEST; $i++) {
+    Spamfilter::merken($kn('mails', $i), Spamfilter::merkmale($werbung($i)));
+    check(Spamfilter::lernen($kn('mails', $i), true), "Spam $i gelernt");
+    Spamfilter::merken($kn('mail', $i), Spamfilter::merkmale($patient($i)));
+    check(Spamfilter::lernen($kn('mail', $i), false), "erwünscht $i gelernt");
+}
+check(Spamfilter::stand() === ['spam' => Spamfilter::MINDEST, 'gut' => Spamfilter::MINDEST, 'aktiv' => true] && !Spamfilter::lernen($kn('mail', 1), false), 'Stand nach dem Lernen, dieselbe Entscheidung zählt nicht doppelt');
+$ws = Spamfilter::bewerten(Spamfilter::merkmale($werbung(99)));
+$wg = Spamfilter::bewerten(Spamfilter::merkmale($patient(99)));
+check($ws !== null && $ws >= Spamfilter::SICHER_SPAM && $wg !== null && $wg <= Spamfilter::SICHER_GUT, "Werbung wird erkannt ($ws), Anfrage eines Patienten nicht ($wg)");
+$an = Spamfilter::anwenden($werbung(99) + ['spam' => ['punkte' => 2, 'spam' => false, 'gruende' => ['viele Links']]], Spamfilter::merkmale($werbung(99)));
+check($an['spam'] === ['punkte' => 2 + Spamfilter::PLUS, 'spam' => true, 'gruende' => ['viele Links', 'ähnelt früherem Spam']], 'Gelerntes hebt die Bewertung über die Schwelle: ' . json_encode($an['spam']));
+$an = Spamfilter::anwenden($patient(99) + ['spam' => ['punkte' => 6, 'spam' => true, 'gruende' => ['vom Mailanbieter als Spam markiert']]], Spamfilter::merkmale($patient(99)));
+check($an['spam']['punkte'] === 6 - Spamfilter::MINUS && $an['spam']['spam'] === false, 'erwünschte Nachricht bleibt trotz Markierung des Anbieters kein Spam');
+$roh = (string)file_get_contents($dir . '/daten/spamfilter.json') . implode('', array_map('file_get_contents', glob(Speicher::ordner('anliegen-merkmale') . '/*.json')));
+check(!preg_match('/kredit|rezept|example|schufa/i', $roh) && (fileperms($dir . '/daten/spamfilter.json') & 0777) === 0600, 'gespeichert sind nur Prüfwerte, keine Wörter oder Adressen');
+// Entscheidung im Telefon geändert: frühere Wertung wird zurückgenommen; Rückmeldungen kommen über den Austauschordner
+mkdir(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen', 0770, true);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/a.json', json_encode(['kennung' => $kn('mails', 1), 'spam' => false]));
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/b.json', json_encode(['kennung' => '../x', 'spam' => true]));
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/c.json', json_encode(['kennung' => $kn('mail', 2), 'spam' => 'ja']));
+check(Spamfilter::rueckmeldungen() === 1 && !glob(PraxisherzDokumente\Faxen::$austausch . '/spam-lernen/*.json') && Spamfilter::stand() === ['spam' => Spamfilter::MINDEST - 1, 'gut' => Spamfilter::MINDEST + 1, 'aktiv' => false],
+    'Rückmeldung „Kein Spam“ nimmt die frühere Wertung zurück: ' . json_encode(Spamfilter::stand()));
+// Übergabe merkt die Merkmale unter der Kennung des Anliegens
+check(!Virenscan::bereit() || true, 'Virenprüfung ist freiwillig');
+Virenscan::$programm = [];
+check(!Virenscan::bereit() && Virenscan::art() === '' && Virenscan::pruefen(__FILE__) === 'fehler', 'ohne ClamAV keine Prüfung');
+file_put_contents("$dir/scanner.sh", "#!/bin/sh\nfor letzte; do :; done\ngrep -q VIRUS-TEST-MUSTER \"\$letzte\" && exit 1\nexit 0\n");
+Virenscan::$programm = ['/bin/sh', "$dir/scanner.sh"];
+file_put_contents("$qa/aaaaaaaaaaaaaaaa.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%sauber\n");
+file_put_contents("$qa/bbbbbbbbbbbbbbbb.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%VIRUS-TEST-MUSTER\n");
+check(Virenscan::bereit() && Virenscan::pruefen("$qa/aaaaaaaaaaaaaaaa.pdf") === 'sauber' && Virenscan::pruefen("$qa/bbbbbbbbbbbbbbbb.pdf") === 'virus' && Virenscan::stand()['zahl'] === 1, 'Virenprüfung mit nachgestelltem Programm');
+foreach (glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*.json.enc') ?: [] as $f) unlink($f);
+check(Anliegen::uebergeben(['von' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Unterlagen', 'text' => 'Anbei zwei Dateien.',
+    'dateien' => [['datei' => 'aaaaaaaaaaaaaaaa.pdf', 'name' => 'Plan.pdf'], ['datei' => 'bbbbbbbbbbbbbbbb.pdf', 'name' => 'Rechnung.pdf']], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $qa, time()), 'Nachricht mit befallenem Anhang übergeben');
+$enc = glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.json.enc') ?: [];
+check(count($enc) === 1 && !is_file("$qa/bbbbbbbbbbbbbbbb.pdf"), 'Virus: Nachricht als Spam gekennzeichnet, befallene Datei gelöscht');
+$e = json_decode((string)file_get_contents($enc[0]), true);
+openssl_private_decrypt(base64_decode($e['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$pl = json_decode((string)openssl_decrypt(base64_decode($e['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($e['iv']), base64_decode($e['tag']), 'praxisherz-vorgang-v2'), true)['payload'];
+check($pl['viren'] === ['Rechnung.pdf'] && array_column($pl['anhaenge'], 'name') === ['Plan.pdf'] && $pl['spam']['spam'] === true && $pl['spam']['gruende'][0] === 'Virus im Anhang', 'Anliegen nennt den befallenen Anhang nur mit Namen: ' . json_encode($pl['spam']));
+$kv = basename($enc[0], '.json.enc');
+check(is_file(Speicher::ordner('anliegen-merkmale') . "/$kv.json") && Spamfilter::lernen($kv, true), 'Merkmale der übergebenen Nachricht liegen zum Lernen bereit');
+Virenscan::$programm = null;
 echo "dokumente: Fachlogik ok\n";

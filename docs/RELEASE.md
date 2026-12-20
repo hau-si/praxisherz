@@ -1,5 +1,10 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.412
+
+- Hinweis unter „Neu in Praxisherz“ auf den lernenden Spamfilter und die Virenprüfung der E-Mail-Anliegen (Dokumente beta.49, Telefon
+  beta.151); Beschreibung des Austauschs in `docs/MODUL-SCHNITTSTELLE.md`. Am Code der Basis ändert sich nichts.
+
 ## 0.22.0-beta.411
 
 - **Mehrere Absenderadressen für E-Mails** (Wunsch des Nutzers 20.12.2026): Unter Einrichtung → Verbindungen → E-Mail gibt es neben der ersten

@@ -871,13 +871,15 @@ class Ansicht {
         $o .= '<article class="tf-mail-text"><h3>' . self::sym('mail') . ' ' . ($betreff !== '' ? $h($betreff) : '<span class="muted">(ohne Betreff)</span>') . '</h3><div class="tf-mail-inhalt">' . nl2br($h(self::wert($d['anliegen'] ?? ''))) . '</div></article>';
         $anhaenge = array_values(array_filter((array)($d['anhaenge'] ?? []), 'is_array'));
         $gesperrt = array_values(array_filter((array)($d['gesperrt'] ?? []), 'is_string'));
-        if ($anhaenge || $gesperrt) {
+        $viren = array_values(array_filter((array)($d['viren'] ?? []), 'is_string'));
+        if ($anhaenge || $gesperrt || $viren) {
             $o .= '<section class="tf-mail-anh" aria-label="Anhänge"><h3>' . self::sym('dokument') . ' Anhänge</h3><ul>';
             foreach ($anhaenge as $a) {
                 $seiten = (int)($a['seiten'] ?? 0);
                 $o .= '<li>' . $h((string)($a['name'] ?? 'Anhang')) . ' <small class="muted">' . ($seiten > 0 ? $seiten . ($seiten === 1 ? ' Seite' : ' Seiten') . ' · ' : '') . $h((string)max(1, (int)round(((int)($a['groesse'] ?? 0)) / 1024))) . ' KB</small></li>';
             }
             foreach ($gesperrt as $g) $o .= '<li class="tf-mail-gesperrt">' . $h($g) . ' <small>nicht angenommen (Dateiart gesperrt)</small></li>';
+            foreach ($viren as $g) $o .= '<li class="tf-mail-gesperrt">' . $h($g) . ' <small>Virus gefunden – der Anhang wurde gelöscht</small></li>';
             $o .= '</ul>';
             $ueb = is_array($st['mail']['uebernommen'] ?? null) ? $st['mail']['uebernommen'] : null;
             if ($ueb !== null) {

@@ -331,3 +331,7 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-symwahl-reihe span svg { width: 16px; height: 16px; }
 .dk-symwahl-reihe input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
 .dk-symwahl-reihe input:focus-visible + span { outline: 3px solid #1f6f5c; outline-offset: 2px; }
+
+/* E-Mail und KIM: Stand von Virenprüfung und Spamfilter */
+.dk-post-schutz { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
+.dk-post-schutz p { margin: 4px 0; font-size: 14px; }

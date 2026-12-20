@@ -42,6 +42,25 @@ final class Anliegen {
     public static function uebergeben(array $n, string $quelle, int $zeit): bool {
         $pub = self::schluessel();
         if (!$pub) return false;
+        // Stufe 2: Anhänge auf Viren prüfen (nur mit ClamAV auf dem Server) – Befallenes wird gelöscht und nur mit Namen genannt
+        $viren = [];
+        if (Virenscan::bereit()) {
+            $bleibt = [];
+            foreach (array_slice((array)($n['dateien'] ?? []), 0, 10) as $d) {
+                $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $quelle . '/' . $d['datei'] : '';
+                if ($datei !== '' && is_file($datei) && !is_link($datei) && Virenscan::pruefen($datei) === 'virus') {
+                    @unlink($datei);
+                    $viren[] = self::zeile($d['name'] ?? '', 80) ?: 'Anhang';
+                    continue;
+                }
+                $bleibt[] = $d;
+            }
+            $n['dateien'] = $bleibt;
+        }
+        // Gelerntes aus früheren Entscheidungen im Telefon geht in die Bewertung ein; ein Virus macht die Nachricht immer zu Spam.
+        $merkmale = Spamfilter::merkmale($n);
+        $n = Spamfilter::anwenden($n, $merkmale);
+        if ($viren) $n['spam'] = ['punkte' => (int)$n['spam']['punkte'] + 6, 'spam' => true, 'gruende' => array_slice(['Virus im Anhang', ...$n['spam']['gruende']], 0, 6)];
         $kennung = date('Ymd_His', $zeit) . ((($n['spam']['spam'] ?? false) === true) ? '_mails-' : '_mail-') . bin2hex(random_bytes(6));
         $anhaenge = [];
         $ziel = self::ordner($kennung);
@@ -74,6 +93,7 @@ final class Anliegen {
         $p = ['quelle' => 'email', 'email' => filter_var($von, FILTER_VALIDATE_EMAIL) ? $von : '', 'vorname' => $vor, 'nachname' => $nach, 'betreff' => self::zeile($n['betreff'] ?? '', 150),
             'anliegen' => $text !== '' ? $text : '(Nachricht ohne Text)', 'anhaenge' => $anhaenge,
             'gesperrt' => array_values(array_map(fn($g) => self::zeile($g, 80), array_slice(array_filter((array)($n['gesperrt'] ?? []), 'is_string'), 0, 10))),
+            'viren' => array_slice($viren, 0, 10),
             'echt' => in_array($n['echt'] ?? '', ['ja', 'nein'], true) ? $n['echt'] : '',
             'spam' => ['punkte' => max(0, min(99, (int)($spam['punkte'] ?? 0))), 'spam' => ($spam['spam'] ?? false) === true,
                 'gruende' => array_values(array_map(fn($g) => self::zeile($g, 60), array_slice(array_filter((array)($spam['gruende'] ?? []), 'is_string'), 0, 6)))],
@@ -91,7 +111,9 @@ final class Anliegen {
         $tmp = $ordner . '/.' . $kennung . '.' . bin2hex(random_bytes(4));
         if (@file_put_contents($tmp, $inhalt) !== strlen($inhalt)) { @unlink($tmp); return self::verwerfen($kennung); }
         @chmod($tmp, 0660);
-        return @rename($tmp, "$ordner/$kennung.json.enc") ?: self::verwerfen($kennung);
+        if (!@rename($tmp, "$ordner/$kennung.json.enc")) return self::verwerfen($kennung);
+        Spamfilter::merken($kennung, $merkmale);     // nur Prüfwerte – damit aus der Entscheidung im Telefon gelernt werden kann
+        return true;
     }
 
     private static function verwerfen(string $kennung): bool {

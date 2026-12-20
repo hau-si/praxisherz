@@ -233,6 +233,9 @@ $mId = '20261220_080500_mail-0a1b2c3d4e5f';
 $sId = '20261220_080600_mails-0a1b2c3d4e60';
 $mailRein($mId, ['email' => 'erika@example.org', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'betreff' => 'Bitte um Rückruf', 'anliegen' => "Guten Tag,\nich brauche einen Termin.\nhttps://example.org/x",
     'anhaenge' => [['nr' => 1, 'name' => 'befund.pdf', 'groesse' => 20480, 'seiten' => 2]], 'gesperrt' => ['rechnung.exe'], 'echt' => 'nein', 'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => []], 'mail_kennung' => $mId, 'an' => ['rezept@example.org']]);
+$vId = '20261220_080700_mails-0a1b2c3d4e61';
+$mailRein($vId, ['email' => 'x@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Rechnung', 'anliegen' => 'Anbei', 'anhaenge' => [], 'gesperrt' => [], 'viren' => ['Rechnung.pdf'], 'echt' => '',
+    'spam' => ['punkte' => 6, 'spam' => true, 'gruende' => ['Virus im Anhang']], 'mail_kennung' => $vId]);
 $mailRein($sId, ['email' => 'gewinn@example.org', 'vorname' => '', 'nachname' => '', 'betreff' => 'Sie haben gewonnen', 'anliegen' => 'Jetzt klicken', 'anhaenge' => [], 'gesperrt' => [], 'echt' => '',
     'spam' => ['punkte' => 8, 'spam' => true, 'gruende' => ['Kurzlink', 'typische Werbewörter']], 'mail_kennung' => $sId]);
 $vorMail = Vorgaenge::anzahl();
@@ -240,6 +243,10 @@ $lm = Vorgaenge::liste($ks);
 $em = array_values(array_filter($lm, fn($v) => $v['id'] === $mId));
 check(count($em) === 1 && Vorgaenge::typText($em[0]) === 'E-Mail' && Vorgaenge::herkunft($mId) === 'email' && Vorgaenge::herkunft('20261130_071200_web-0a1b2c3d') === 'homepage'
     && Vorgaenge::herkunft('20261126_091400_000001') === 'anruf' && !array_filter($lm, fn($v) => $v['id'] === $sId), 'E-Mail als Anliegen unter „Neu“, Spam nicht: ' . json_encode(array_column($lm, 'id')));
+$ls = Vorgaenge::liste($ks, 'spam');
+$lv = array_values(array_filter($ls, fn($v) => $v['id'] === $vId));
+check(count($lv) === 1 && str_contains(Ansicht::start($lv, 'spam', Vorgaenge::anzahl(), $lv[0], ['csrf' => $ks->csrf(), 'sms' => [], 'ich' => 'admin', 'waehlen' => false], null, null), 'Rechnung.pdf <small>Virus gefunden – der Anhang wurde gelöscht</small>'), 'befallener Anhang steht mit Namen am Anliegen');
+Vorgaenge::loeschen($vId); Vorgaenge::loeschen($vId);
 $ls = Vorgaenge::liste($ks, 'spam');
 check(count($ls) === 1 && $ls[0]['id'] === $sId && Vorgaenge::anzahl()['spam'] === 1 && Vorgaenge::anzahl()['neu'] === $vorMail['neu'], 'Spam liegt im eigenen Bereich und zählt nicht unter „Neu“');
 $html = Ansicht::start($lm, 'neu', Vorgaenge::anzahl(), $em[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'praxis' => 'Praxis Beispiel'], 'ich' => 'admin', 'waehlen' => false], null, null);
@@ -256,6 +263,14 @@ Vorgaenge::spamSetzen($mId, true);
 check(array_column(Vorgaenge::liste($ks, 'spam'), 'id') === [$mId], 'von Hand als Spam eingeordnet');
 Vorgaenge::spamSetzen($mId, false);
 wirft(fn() => Vorgaenge::spamSetzen('20261126_091400_000001', true), 'Anruf als Spam');
+// Stufe 2: jede Entscheidung geht als Rückmeldung an den lernenden Spamfilter in Dokumente (nur Kennung und ja/nein)
+$lern = fn(string $id) => json_decode((string)@file_get_contents("$dir/austausch-dok/spam-lernen/$id.json"), true);
+check($lern($sId) === ['kennung' => $sId, 'spam' => false] && $lern($mId) === ['kennung' => $mId, 'spam' => false] && !is_file("$dir/austausch-dok/spam-lernen/20261126_091400_000001.json")
+    && decoct(fileperms("$dir/austausch-dok/spam-lernen/$sId.json") & 0777) === '660', 'Rückmeldung an den Spamfilter: ' . json_encode($lern($mId)));
+Vorgaenge::spamSetzen($sId, true);
+check($lern($sId)['spam'] === true, 'geänderte Entscheidung überschreibt die Rückmeldung');
+Vorgaenge::spamSetzen($sId, false);
+array_map('unlink', glob("$dir/austausch-dok/spam-lernen/*.json"));
 // Antwort per E-Mail: geht an die Absenderadresse, mit Signatur; steht danach im Verlauf
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true,
     'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'Rezept@example.org'], ['id' => '0a1b2c3e', 'absender' => 'bogen@example.org']], 'standard' => '0a1b2c3e']]));
@@ -277,6 +292,7 @@ $html = Ansicht::start([$nach], 'neu', Vorgaenge::anzahl(), $nach, ['csrf' => $k
 check(str_contains($html, '<select name="von"') && str_contains($html, '<option value="0a1b2c3d" selected>Rezept@example.org</option>'), 'Auswahl der Absenderadresse an der Antwort');
 $nach = Vorgaenge::eins($km, $mId);
 check(count((array)($nach['stand']['mail']['antworten'] ?? [])) === 1 && count(array_filter($nach['kommentare'], fn($x) => ($x['art'] ?? '') === 'mail' && str_contains((string)$x['text'], 'wir rufen Sie heute zurück'))) === 1, 'Antwort im Stand und im Verlauf');
+check($lern($mId) === ['kennung' => $mId, 'spam' => false], 'beantwortete E-Mail zählt als erwünscht');
 wirft(fn() => Vorgaenge::mailSenden($km, '20261126_091400_000001', 'Text', ''), 'E-Mail-Antwort auf einen Anruf');
 wirft(fn() => Vorgaenge::mailSenden($km, $mId, '', ''), 'leere E-Mail');
 // Anhänge in den Posteingang von Dokumente: Wunschdatei mit dem zugeordneten Patienten, nur einmal
@@ -286,8 +302,15 @@ check($n === 1 && ($wunsch['kennung'] ?? '') === $mId && ($wunsch['patient']['nu
     && is_array(Vorgaenge::eins($km, $mId)['stand']['mail']['uebernommen'] ?? null), 'Wunsch „Anhänge in den Posteingang“ geschrieben: ' . json_encode($wunsch));
 wirft(fn() => Vorgaenge::anhaengeUebernehmen($km, $mId, null), 'Anhänge zweimal');
 wirft(fn() => Vorgaenge::anhaengeUebernehmen($km, $sId, null), 'Nachricht ohne Anhänge');
-Vorgaenge::loeschen($mId); Vorgaenge::loeschen($mId);
-Vorgaenge::loeschen($sId); Vorgaenge::loeschen($sId);
+array_map('unlink', glob("$dir/austausch-dok/spam-lernen/*.json"));
+Vorgaenge::loeschen($mId);
+check($lern($mId) === null, 'gelöschte erwünschte E-Mail lehrt den Filter nichts');
+Vorgaenge::loeschen($mId);
+Vorgaenge::spamSetzen($sId, true);
+array_map('unlink', glob("$dir/austausch-dok/spam-lernen/*.json"));
+Vorgaenge::loeschen($sId);
+check($lern($sId) === ['kennung' => $sId, 'spam' => true], 'Spam in den Papierkorb = Spam gelernt');
+Vorgaenge::loeschen($sId);
 $sms = ['bereit' => true, 'praxis' => 'Praxis Beispiel', 'stand' => ['20261126_091400_000001' => ['stand' => 'gesendet', 'meldung' => '', 'zeit' => time()]]];
 $v = Vorgaenge::liste($k);
 $html = $alle($v, 'neu', $k->csrf(), $sms);

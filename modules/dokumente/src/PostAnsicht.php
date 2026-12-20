@@ -93,6 +93,22 @@ final class PostAnsicht {
     }
 
     /** $wahl: '' (Liste), „neu-email“, „neu-kim“ oder die Kennung eines Postfachs. */
+    /** Schutz der abgerufenen Nachrichten: Virenprüfung (ClamAV, wenn installiert) und der lernende Spamfilter der E-Mail-Anliegen. */
+    private static function schutz(): string {
+        $art = Virenscan::art();
+        $v = Virenscan::stand();
+        $s = Spamfilter::stand();
+        $viren = $art === '' ? '<span class="tag">nicht installiert</span> Gefährliche Dateiarten werden trotzdem nie angenommen.'
+            : '<span class="tag ok">aktiv</span> ' . ($art === 'dienst' ? 'ClamAV prüft jeden Anhang.' : 'ClamAV prüft jeden Anhang (ohne den Dienst dauert das je Datei bis zu einer halben Minute).')
+                . ($v['zahl'] > 0 ? ' Bisher ' . $v['zahl'] . ($v['zahl'] === 1 ? ' Anhang' : ' Anhänge') . ' abgewiesen, zuletzt ' . dk_h(date('d.m.Y', $v['zeit'])) . '.' : '');
+        $spam = ($s['aktiv'] ? '<span class="tag ok">lernt mit</span> ' : '<span class="tag">lernt noch</span> ')
+            . 'Bisher ' . $s['spam'] . ' Spam und ' . $s['gut'] . ' erwünschte Nachrichten gelernt' . ($s['aktiv'] ? '.' : ' – er wirkt ab je ' . Spamfilter::MINDEST . '.');
+        return '<div class="dk-post-schutz"><p><strong>Virenprüfung:</strong> ' . $viren
+            . Ansicht::hilfe('Einmal am Server einrichten: sudo apt install clamav-daemon. Danach prüft Praxisherz jeden Anhang von selbst, bevor er in den Posteingang oder ins Telefon kommt. Befallene Anhänge werden gelöscht; die Nachricht bleibt im Postfach.') . '</p>'
+            . '<p><strong>Spamfilter der E-Mail-Anliegen:</strong> ' . $spam
+            . Ansicht::hilfe('Der Filter lernt aus Ihren Entscheidungen im Telefon: „Als Spam einordnen“ und gelöschter Spam zählen als Spam; „Kein Spam“, beantwortete und erledigte Nachrichten als erwünscht. Gespeichert werden keine Texte, nur Prüfwerte.') . '</p></div>';
+    }
+
     public static function fold(string $wahl): string {
         $alle = Post::alle();
         $an = count(array_filter($alle, fn($p) => $p['an']));
@@ -108,6 +124,7 @@ final class PostAnsicht {
             . ($liste !== '' ? '<ul class="dk-post-liste">' . $liste . '</ul>' : '<p class="leerstand">Noch kein Postfach eingerichtet.</p>')
             . ($form !== '' ? $form : (count($alle) < Post::MAX ? '<p class="dk-zeile"><a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/einstellungen', ['post' => 'neu-email'])) . '#post">' . Ansicht::ico('plus') . 'E-Mail-Postfach hinzufügen</a> '
                 . '<a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/einstellungen', ['post' => 'neu-kim'])) . '#post">' . Ansicht::ico('plus') . 'KIM hinzufügen</a></p>' : ''))
+            . self::schutz()
             . '<details class="dk-auf"><summary>Was Sie dafür brauchen</summary><div class="dk-post-hilfe">'
             . '<h4>E-Mail und eFax</h4><p>Am besten ein Postfach nur für diesen Zweck (z. B. eingang@…). Server, Port und Zugangsdaten nennt Ihr E-Mail-Anbieter. '
             . 'Für eFax stellen Sie im Kundenportal des Faxanbieters die Weiterleitung eingehender Faxe als PDF an dieses Postfach ein. '

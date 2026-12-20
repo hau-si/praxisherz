@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.412",
+    "punkte": [
+      {
+        "titel": "Spamfilter lernt mit, Anhänge auf Viren geprüft",
+        "text": "Bei E-Mails von Patienten lernt Praxisherz jetzt aus Ihren Entscheidungen im Telefon, was Spam ist und was nicht. Ist auf dem Server der Virenscanner ClamAV installiert, wird jeder Anhang geprüft, bevor er ankommt. Den Stand sehen Sie unter Dokumente → Einstellungen → E-Mail und KIM.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.411",
     "punkte": [
       {

@@ -306,6 +306,8 @@ final class Post {
                     foreach ((array)($n['dateien'] ?? []) as $d) {
                         $datei = is_array($d) && preg_match('/^[0-9a-f]{16}\.(pdf|jpg|png)$/D', (string)($d['datei'] ?? '')) ? $ziel . '/' . $d['datei'] : '';
                         if ($datei === '' || !is_file($datei) || is_link($datei)) { $fehlt++; continue; }
+                        // Virenprüfung (nur mit ClamAV auf dem Server): Befallenes kommt nie in den Posteingang; die Nachricht bleibt im Postfach
+                        if (Virenscan::bereit() && Virenscan::pruefen($datei) === 'virus') { @unlink($datei); $fehlt++; continue; }
                         try {
                             $dok = Dokumente::anlegen($p['art'], Verarbeitung::alsPdf((string)file_get_contents($datei, false, null, 0, Dokumente::MAX_PDF + 1)), $von !== '' ? $von : 'unbekanntem Absender', $zeit);
                             if ($dok > 0) {

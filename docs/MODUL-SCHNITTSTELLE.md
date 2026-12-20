@@ -540,6 +540,10 @@ Im selben Austauschordner `dokumente_telefon`:
 - `uebernehmen/<Kennung>.json` (Telefon → Dokumente): `{kennung, nr: [] (leer = alle), wer, patient: {nachname, vorname, geburtsdatum JJJJ-MM-TT,
   nummer} | null}`. Dokumente legt die wartenden Anhänge dieser Nachricht als Dokumente an (Hintergrunddienst, jede Minute) und löscht die Datei.
 
+- `spam-lernen/<Kennung>.json` (Telefon → Dokumente, seit Dokumente beta.49/Telefon beta.151): `{kennung, spam: true|false}` = Entscheidung
+  der Praxis zu dieser Nachricht für den lernenden Spamfilter. Dokumente liest und löscht die Datei im Hintergrund. Das Anliegen trägt
+  zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
+
 Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente nie; nach 30 Tagen ohne Übernahme werden sie gelöscht.
 
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
