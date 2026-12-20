@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.154
+
+- **Installierte Firmware in der Übersicht** (Wunsch des Nutzers 20.12.2026): Die Geräte-Liste hat eine Spalte „Firmware“. Modell und Firmware kommen
+  jetzt auch aus der laufenden Anmeldung des Telefons (`pjsip show contact` → `user_agent`, `anlage.kontakt_details`, eine Minute zwischengespeichert),
+  nicht nur aus dem letzten Abruf der Einstellungen; gilt auch für das „automatische“ Modell.
+- **Telefone hinter einem VPN-Router**: Unter „Zustand“ steht die eigene Adresse des Telefons (aus dem Via der Anmeldung), wenn sie von der gesehenen
+  abweicht. Neues Feld „Adresse fürs Webmenü“ beim Telefon (`nebenstellen[].webmenue`, z. B. Weiterleitung am Router `192.0.2.7:8080`); „Zugang und
+  Webmenü“ bietet Knöpfe für die eingetragene bzw. gesehene Adresse und für die eigene Adresse (von einem PC im Netz des Telefons).
+- **Ein Feld für Suchen und Wählen** (Hinweis des Nutzers 20.12.2026: auf „Anrufe“ standen Suchfeld und „Nummer wählen“ nebeneinander): Das Suchfeld
+  oben wählt jetzt auch – bei einer eingetippten Nummer steht als erste Zeile „<Nummer> wählen“, Enter wählt. Das eigene Wählfeld auf „Anrufe“ gibt es
+  nur noch ohne Suchfeld (kein Recht auf das Telefonbuch).
+  Tests `test_anlage…test_kontakt_details`, `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.153
 
 - **Zustellfehler am Anliegen** (Wunsch des Nutzers 20.12.2026; braucht Dokumente ab beta.50 und Basis ab beta.415): Jede Antwort per E-Mail

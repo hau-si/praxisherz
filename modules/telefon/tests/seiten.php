@@ -107,9 +107,11 @@ check(!str_contains((string)file_get_contents($datei[0]), '<firmware '), 'ohne M
 @mkdir("$dir/daten/prov-stand");
 file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.7', 'modell' => 'D735', 'firmware' => '10.1.184.14']));
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1']);
-check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, 'D735, Firmware 10.1.184.14') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.bin</firmware>'), 'erkanntes Modell gilt für die Firmware');
+check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>Firmware</dt><dd>10.1.184.14</dd>') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.bin</firmware>'), 'erkanntes Modell gilt für die Firmware');
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'webmenue' => 'http://192.0.2.7:8080/']);
+check(str_contains($o, 'name="webmenue" value="192.0.2.7:8080"'), 'Adresse fürs Webmenü gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
-check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && str_contains($o, '10.1.184.14') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
+check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && str_contains($o, '<th>Firmware</th>') && str_contains($o, '<td>10.1.184.14</td>') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin');
 check(str_contains($o, 'Jetzt installieren') && str_contains($o, 'value="modell:D735"'), 'Firmware-Reiter zählt Telefone mit erkanntem Modell');
 // Firmware über Link (nur snom.com) und Hinweis auf neue Firmware

@@ -508,3 +508,4 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Wählen am PC: Favoriten (Name + Rufnummer je Zeile) */
 .tf-fav { display: grid; gap: 6px; max-width: 620px; margin-bottom: 12px; }
 .tf-fav-zeile { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
+.tf-treffer-wahl { display: flex; align-items: center; gap: 10px; }

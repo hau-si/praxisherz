@@ -1166,6 +1166,30 @@ class OffeneKanaele(unittest.TestCase):
         with self.assertRaises(mod.Fehler):
             mod.kanaele_beenden()
 
+    def test_kontakt_details(self):
+        """Was das angemeldete Telefon selbst nennt: Modell und Firmware aus der Kennung, eigene Adresse aus dem Via (VPN: andere als die gesehene)."""
+        t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, t, True)
+        ersatz = t / 'asterisk'
+        ersatz.write_text('#!/bin/sh\ncase "$4" in\n'
+                          '  "core show version") echo "Asterisk 22.5.0" ;;\n'
+                          '  "pjsip show contacts") echo "  Contact:  201/sip:201@192.0.2.7:5062;line=abc            0a1b2c3d4e Avail        12.345" ;;\n'
+                          '  "pjsip show contact 201/sip:201@192.0.2.7:5062;line=abc")'
+                          ' echo " user_agent           : snomD735/10.1.184.14"; echo " via_addr             : 198.51.100.50" ;;\n'
+                          'esac\n')
+        ersatz.chmod(0o755)
+        mod = load(t)
+        mod.ASTERISK = str(ersatz)
+        self.assertEqual(mod.kontakt_details(), {'201': {'modell': 'D735', 'firmware': '10.1.184.14', 'eigene': '198.51.100.50'}})
+        ersatz.write_text('#!/bin/sh\nexit 1\n')
+        self.assertEqual(mod.kontakt_details()['201']['modell'], 'D735')   # eine Minute zwischengespeichert
+        cfg = beispiel()
+        cfg['nebenstellen'][0]['webmenue'] = '192.0.2.7:8080'
+        self.assertEqual(mod.check(cfg)['nebenstellen'][0]['webmenue'], '192.0.2.7:8080')
+        cfg['nebenstellen'][0]['webmenue'] = 'http://x/'
+        with self.assertRaises(mod.Fehler):
+            mod.check(cfg)
+
     def test_telefone_neu_einrichten(self):
         """Knopf „Neu einrichten“: nur angemeldete Telefone ohne Gespräch bekommen check-sync."""
         t = Path(tempfile.mkdtemp())

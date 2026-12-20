@@ -580,6 +580,8 @@ try {
                     $adr = (string)(Anlage::status()['adressen'][$nr] ?? '');
                     $ip = $adr !== '' ? (string)preg_replace('/:[0-9]+$/', '', $adr) : (string)(Anlage::provStand()[(string)($n['mac'] ?? '')]['ip'] ?? '');
                     $zugang['ip'] = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? $ip : '';
+                    $zugang['eigene'] = (string)(Anlage::provStand()['#' . $nr]['eigene'] ?? '');
+                    $zugang['webmenue'] = preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', (string)($n['webmenue'] ?? '')) ? (string)$n['webmenue'] : '';
                 }
             } else {
                 $r = Anlage::speichern($neu, $k);

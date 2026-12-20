@@ -114,8 +114,20 @@ document.addEventListener('click', (e) => {
       aktiv = (i + z.length) % z.length;
       z.forEach((x, j) => x.classList.toggle('aktiv', j === aktiv));
     };
+    // Eingetippte Nummer direkt wählen (ein Feld für Suchen und Wählen): erste Zeile der Liste, Enter wählt sie.
+    const alsNummer = (q) => { const n = q.replace(/[\s\/().-]/g, ''); return box.dataset.waehlen && /^\+?[0-9*#]{2,20}$/.test(n) ? n : ''; };
+    const wahlZeile = (n) => {
+      const z = document.createElement('div'); z.className = 'tf-treffer-zeile tf-treffer-wahl'; z.setAttribute('role', 'option');
+      const k = document.createElement('button'); k.type = 'button'; k.className = 'link tf-tel-waehlen'; k.dataset.nummer = n; k.textContent = ' ' + n + ' wählen';
+      if (window.Praxisherz && window.Praxisherz.symbol) k.insertBefore(window.Praxisherz.symbol('telefon'), k.firstChild);
+      const m = document.createElement('span'); m.className = 'muted'; m.textContent = 'Enter · Ihr Telefon klingelt zuerst';
+      z.appendChild(k); z.appendChild(m);
+      return z;
+    };
     const zeigen = (d) => {
       liste.innerHTML = ''; aktiv = -1;
+      const n = alsNummer(feld.value.trim());
+      if (n) { liste.appendChild(wahlZeile(n)); if (!d.verzeichnis || !d.treffer.length) { liste.hidden = false; return; } }
       if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Praxis → Patienten).</p>'; liste.hidden = false; return; }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
@@ -156,8 +168,11 @@ document.addEventListener('click', (e) => {
       else if (e.key === 'Enter') {
         e.preventDefault();
         const z = liste.querySelectorAll('.tf-treffer-zeile')[aktiv < 0 ? 0 : aktiv];
+        const w = z && z.classList.contains('tf-treffer-wahl') && z.querySelector('.tf-tel-waehlen');
         const a = z && z.querySelector('.tf-akte');
-        if (a) akte(a.dataset.akte);
+        if (w) { waehlen(w.dataset.nummer); liste.hidden = true; feld.value = ''; }
+        else if (a) akte(a.dataset.akte);
+        else { const n = alsNummer(feld.value.trim()); if (n) { waehlen(n); liste.hidden = true; feld.value = ''; } }
       } else if (e.key === 'Escape') { liste.hidden = true; }
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
