@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.407
+
+- Neuigkeit, README und Arbeitsregeln zur aufgeräumten Knopfzeile in Dokumente (Dokumente 0.1.0-beta.46). Kein geänderter Code der Basis.
+
 ## 0.22.0-beta.406
 
 - **Behoben: Es entstand keine Vorabversion mehr.** In der mitgelieferten Fremdbibliothek des Agents (Kartenleser am Mac) lag eine Datei

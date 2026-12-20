@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.407",
+    "punkte": [
+      {
+        "titel": "Dokumente: weniger Knöpfe am Dokument",
+        "text": "Am Dokument stehen mit Text nur noch „In die Akte“, „An Arzt“ und „Erledigt“. Später, Aufgabe, Fax, An Patienten, Anrufen, Anhängen und Papierkorb finden Sie rechts als runde Symbole; der Name erscheint, wenn Sie mit der Maus darauf zeigen.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.405",
     "punkte": [
       {

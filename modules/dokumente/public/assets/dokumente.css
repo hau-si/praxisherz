@@ -290,7 +290,13 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-aktfeld { position: absolute; left: 0; top: 100%; z-index: 20; width: min(420px, 100%); margin-top: -4px; padding: 14px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 .dk-aktfeld form { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .dk-aktfeld .dk-klein { margin: 0 0 8px; }
-.dk-aktende { margin-left: auto; }
+.dk-aktende { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dk-akttrenn { width: 1px; height: 24px; background: #dce5e2; margin: 0 4px; }
+.dk-akt > summary.ib { list-style: none; user-select: none; }
+.dk-akt > summary.ib::-webkit-details-marker { display: none; }
+.dk-akt[open] > summary.ib { outline: 2px solid #12695d; outline-offset: 1px; }
+.dk-akt.rechts > .dk-aktfeld { left: auto; right: 0; }
+.dk-akttitel { margin: 0 0 8px; font-weight: 600; font-size: 14px; }
 .dk-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dk-fold > summary::-webkit-details-marker { display: none; }
 .dk-fold > summary h3 { margin: 0; }

@@ -38,9 +38,13 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.406 (Agent 2.16.0), Dokumente (`dokumente`) 0.1.0-beta.45, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.146, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.147, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.407 (Agent 2.16.0), Dokumente (`dokumente`) 0.1.0-beta.46, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.146, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.147, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.43, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Knopfzeile am Dokument (Dokumente beta.46, Basis beta.407; Meldung des Nutzers 20.12.2026 „zu viel, zu ungeordnet“, Wahl: Entwurf A)
+
+- `Ansicht::aktionen`: links mit Text nur „In die Akte“, „An Arzt“, „Erledigt“ (und die Zustandsknöpfe Zurückholen/Wieder öffnen/Wiederherstellen); rechts `span.dk-aktende` mit runden `.ib` in drei Gruppen `$merken` (Später, Aufgabe) | `$weiter` (Fax, Patient, Anrufen) | `$rest` (Anhängen, Papierkorb), getrennt durch `i.dk-akttrenn`; Aufklappfelder rechts über `$rund` (`details.dk-akt.rechts`, Titel als `p.dk-akttitel`). **Neue Aktion am Dokument ⇒ als runder Knopf in eine der drei Gruppen, nicht als weiterer Textknopf.** Nur Tests und Vorschau.
 
 ### Agent für Linux mit Mitarbeiterkarte (Basis beta.397, Agent 2.13.0; Wunsch des Nutzers 19.12.2026, keine Entwürfe gezeigt)
 

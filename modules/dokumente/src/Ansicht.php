@@ -401,7 +401,12 @@ final class Ansicht {
         $aktiv = in_array($status, ['offen', 'vidiert'], true);
         $auf = static fn(string $symbol, string $titel, string $innen, string $klasse = 'secondary'): string =>
             '<details class="dk-akt"><summary class="dk-aktknopf ' . $klasse . '">' . self::ico($symbol) . $titel . '</summary><div class="dk-aktfeld">' . $innen . '</div></details>';
+        // Knopfzeile (Wahl des Nutzers 20.12.2026: Entwurf A): links das Tägliche mit Text, rechts das Seltenere als runde Symbolknöpfe in drei Gruppen
+        // (merken | weitergeben | anhängen und Papierkorb).
+        $rund = static fn(string $symbol, string $titel, string $innen): string =>
+            '<details class="dk-akt rechts"><summary class="ib" title="' . dk_h($titel) . '" aria-label="' . dk_h($titel) . '">' . self::ico($symbol) . '</summary><div class="dk-aktfeld"><p class="dk-akttitel">' . dk_h($titel) . '</p>' . $innen . '</div></details>';
         $o = '';
+        $merken = $weiter = $rest = '';
         if ($aktiv) {
             if ((int)$d['abgelegt']) $o .= '<span class="tag ok" title="In der Akte seit ' . dk_h(self::zeit((int)$d['abgelegt'])) . '">In der Akte</span>';
             elseif (Akte::an()) {
@@ -418,7 +423,7 @@ final class Ansicht {
             $o .= $auf('arzt', 'An Arzt', '<p class="dk-klein">Ärztin oder Arzt zur Ansicht schicken</p>' . self::form('an-arzt', $id, '<label class="dk-feld"><span>An</span><select name="arzt">' . $aerzte . '</select></label>'
                 . '<label class="dk-feld"><span>Frage oder Hinweis (freiwillig)</span><input name="frage" maxlength="300" placeholder="z. B. Termin vorziehen?"></label><button class="button secondary">Vorlegen</button>'));
             $o .= self::form('erledigen', $id, '<button class="button secondary mit-icon" title="Taste E">' . self::ico('haken') . 'Erledigt' . (Akte::an() && !(int)$d['abgelegt'] ? ' ohne Akte' : '') . '</button>', 'inline');
-            if (($d['wieder'] ?? '') === '') $o .= $auf('kalender', 'Später', self::form('wiedervorlage', $id, '<label class="dk-feld"><span>Wieder zeigen am</span><input type="date" name="wieder" required min="' . date('Y-m-d', time() + 86400) . '"></label>'
+            if (($d['wieder'] ?? '') === '') $merken .= $rund('kalender', 'Später wieder zeigen', self::form('wiedervorlage', $id, '<label class="dk-feld"><span>Wieder zeigen am</span><input type="date" name="wieder" required min="' . date('Y-m-d', time() + 86400) . '"></label>'
                 . '<label class="dk-feld"><span>Warum (freiwillig)</span><input name="wieder_notiz" maxlength="200" placeholder="z. B. Befund nachfragen"></label><p class="dk-klein">Bis dahin steht das Dokument unter „Später“, am Tag selbst wieder oben im Posteingang.</p><button class="button secondary">Zurücklegen</button>'));
         }
         if ($status === 'arzt') $o .= self::form('zurueckholen', $id, '<button class="button secondary mit-icon">' . self::ico('zurueck') . 'Vorlage zurückholen</button>', 'inline');
@@ -432,16 +437,16 @@ final class Ansicht {
             }
             foreach ($personen as $p) $fuer .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
             if ($plaetze) $fuer .= '</optgroup>';
-            $o .= $auf('checkliste', 'Aufgabe', self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
+            $merken .= $rund('checkliste', 'Aufgabe anlegen', self::form('aufgabe', $id, '<label class="dk-feld"><span>Was ist zu tun?</span><input name="text" maxlength="' . Dokumente::AUFGABE_MAX . '" required placeholder="z. B. Patient anrufen, Termin vereinbaren"></label>'
                 . '<div class="dk-zwei"><label class="dk-feld"><span>Für</span><select name="fuer">' . $fuer . '</select></label><label class="dk-feld"><span>Fällig</span><input type="date" name="faellig"></label></div><button class="button secondary">Anlegen</button>'));
         }
-        if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger.">' . self::ico('fax') . 'Als Fax</button>', 'inline');
-        if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $o .= self::form('fax-entwurf', $id, '<input type="hidden" name="weg" value="mail"><button class="button secondary mit-icon" title="Legt eine Kopie als Entwurf in den Ausgang, Weg E-Mail an den Patienten (verschlüsselt, Passwort per SMS oder Geburtsdatum).">' . self::ico('mail') . 'An Patienten</button>', 'inline');
+        if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $weiter .= self::form('fax-entwurf', $id, '<button class="ib" title="Als Fax: legt eine Kopie als Entwurf in den Fax-Ausgang; dort wählen Sie den Empfänger." aria-label="Als Fax">' . self::ico('fax') . '</button>', 'inline');
+        if (self::$r['fax'] && !in_array($status, ['neu', 'papierkorb'], true)) $weiter .= self::form('fax-entwurf', $id, '<input type="hidden" name="weg" value="mail"><button class="ib" aria-label="An Patienten" title="An Patienten: legt eine Kopie als Entwurf in den Ausgang, Weg E-Mail an den Patienten (verschlüsselt, Passwort per SMS oder Geburtsdatum).">' . self::ico('mail') . '</button>', 'inline');
         if ($aktiv && !(int)$d['dok_ok']) {
             $andere = '';
             foreach (Dokumente::liste('offen', '', '', 60) as $x) if ((int)$x['id'] !== $id && in_array($x['status'], ['lesen', 'offen', 'vidiert'], true) && !(int)$x['dok_ok'])
                 $andere .= '<option value="' . (int)$x['id'] . '">' . dk_h(mb_substr(trim(Dokumente::patientName($x) . ' · ' . Dokumente::titel($x), ' ·'), 0, 70) . ' (' . self::kurz((int)$x['eingang']) . ', ' . (int)$x['seiten'] . ' S.)') . '</option>';
-            if ($andere !== '') $o .= $auf('plus', 'Anhängen', self::form('anhaengen', $id, '<label class="dk-feld"><span>Dieses Dokument kommt hinten dran</span><select name="anderes" required><option value="">Bitte wählen</option>' . $andere . '</select></label>'
+            if ($andere !== '') $rest .= $rund('plus', 'Anderes Dokument anhängen', self::form('anhaengen', $id, '<label class="dk-feld"><span>Dieses Dokument kommt hinten dran</span><select name="anderes" required><option value="">Bitte wählen</option>' . $andere . '</select></label>'
                 . '<p class="dk-klein">Für Sendungen, die in mehreren Teilen ankamen. Das angehängte Dokument wandert in den Papierkorb.</p><button class="button secondary" data-frage="Zusammenfügen?">Zusammenfügen</button>'));
         }
         // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Telefonbuch beim Absender steht;
@@ -451,7 +456,7 @@ final class Ansicht {
             $kontakt = Faxen::zurFaxnummer($faxnr);
             $tel = (string)($kontakt['telefon'] ?? '');
             if ($tel !== '' && isset($k->menue()['apps']['/telefon/'])) {
-                $o .= '<a class="button secondary mit-icon" href="/telefon/?waehlen=' . rawurlencode(Faxen::anzeige($tel)) . '" title="Öffnet das Telefon mit der Telefonnummer von ' . dk_h((string)$kontakt['name']) . ' (' . dk_h(Faxen::anzeige($tel)) . ')">' . self::ico('anruf') . 'Absender anrufen</a>';
+                $weiter .= '<a class="ib" aria-label="Absender anrufen" href="/telefon/?waehlen=' . rawurlencode(Faxen::anzeige($tel)) . '" title="Absender anrufen: öffnet das Telefon mit der Telefonnummer von ' . dk_h((string)$kontakt['name']) . ' (' . dk_h(Faxen::anzeige($tel)) . ')">' . self::ico('anruf') . '</a>';
             } elseif ($tel === '' && $k->recht('fax')) {
                 $zentral = Faxen::zentralWege() !== null;
                 $ziel = $kontakt ? ['bereich' => 'buch', 'k' => (int)$kontakt['id']] : ['bereich' => 'buch', 'neu' => 1, 'nummer' => $faxnr, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80)];
@@ -459,14 +464,16 @@ final class Ansicht {
                 // Mit zentralem Verzeichnis wird die Telefonnummer dort eingetragen (beim Eintrag bzw. Bereich, sonst ein neuer Eintrag mit Name und Faxnummer).
                 if ($zentral && $kontakt && !empty($kontakt['zentral'])) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'id' => (int)$kontakt['rid']] + ((int)$kontakt['pos'] > 0 ? ['b' => (int)$kontakt['bid']] : []));
                 elseif ($zentral && !$kontakt) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'neu' => 1, 'name' => $ziel['name'], 'fax' => Faxen::anzeige(Faxen::nummer($faxnr))]);
-                $o .= '<a class="button secondary mit-icon" href="' . dk_h($adresse) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Telefonbuch eine Telefonnummer eintragen.">'
-                    . self::ico('anruf') . 'Telefonnummer hinterlegen</a>';
+                $weiter .= '<a class="ib grau" aria-label="Telefonnummer hinterlegen" href="' . dk_h($adresse) . '" title="Telefonnummer hinterlegen. Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Telefonbuch eine Telefonnummer eintragen.">'
+                    . self::ico('anruf') . '</a>';
             }
         }
         if ($status === 'erledigt') $o .= self::form('oeffnen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wieder öffnen</button>', 'inline');
         if ($status === 'papierkorb') $o .= self::form('wiederherstellen', $id, '<button class="button secondary mit-icon">' . self::ico('rueckgaengig') . 'Wiederherstellen</button>', 'inline')
             . self::form('loeschen', $id, '<button class="button secondary" data-loeschen="Endgültig löschen?">Endgültig löschen</button>', 'inline');
-        elseif ($status !== 'neu') $o .= '<span class="dk-aktende">' . self::form('papierkorb', $id, '<button class="ib rot" title="In den Papierkorb" aria-label="In den Papierkorb" data-loeschen="In den Papierkorb legen?">' . self::ico('loeschen') . '</button>', 'inline') . '</span>';
+        elseif ($status !== 'neu') $rest .= self::form('papierkorb', $id, '<button class="ib rot" title="In den Papierkorb" aria-label="In den Papierkorb" data-loeschen="In den Papierkorb legen?">' . self::ico('loeschen') . '</button>', 'inline');
+        $gruppen = array_values(array_filter([$merken, $weiter, $rest], static fn(string $g): bool => $g !== ''));
+        if ($gruppen) $o .= '<span class="dk-aktende">' . implode('<i class="dk-akttrenn"></i>', $gruppen) . '</span>';
         return $o === '' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $o . '</div>';
     }
 
