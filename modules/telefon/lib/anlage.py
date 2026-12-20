@@ -19,6 +19,7 @@ Aufrufe (als ph-telefon):
 """
 from __future__ import annotations
 
+import contextlib
 import datetime
 import glob
 import ipaddress
@@ -2112,6 +2113,20 @@ def steuerung_grund(config, journal, prozess: str | None) -> str:
     return ''
 
 
+class _OhneSperre:
+    """Journal des Steuerungsdienstes, dessen Sperre der Aufrufer schon hält (flock lässt sich im selben Prozess nicht zweimal nehmen)."""
+
+    def __init__(self, journal):
+        self._journal = journal
+
+    def __getattr__(self, name):
+        return getattr(self._journal, name)
+
+    @contextlib.contextmanager
+    def locked(self):
+        yield
+
+
 def rufgruppen_schalten(job: dict) -> dict:
     """Ein Telefon jetzt an- oder abmelden. Mit „merken“ folgt der Standard dem Klick (bleibt nach einem Neustart der Anlage), sonst gilt es bis dahin."""
     config, _ = _steuerung()
@@ -2130,11 +2145,14 @@ def rufgruppen_schalten(job: dict) -> dict:
         # Meldung des Nutzers 20.12.2026: Jeder Klick scheiterte mit „Rufgruppenstand geändert oder noch nicht bestätigt“. Der Klick ist eindeutig
         # (dieses Telefon an oder aus), deshalb zählt der aktuelle Stand des Dienstes, nicht der beim Laden der Seite; hängt der Dienst wirklich,
         # sagt die Meldung woran.
-        grund = steuerung_grund(config, journal, plant.process_key())
-        if grund:
-            raise Fehler(grund)
-        state = journal.load()
-        Controller(journal, plant).set_local_member(config, f"r1:{state['epoch']}:{state['revision']}", route, nummer, an)
+        # Weiter gemeldet nach beta.166 (20.12.2026): Zwischen dem Lesen des Stands und dem Schalten erhöht der Dienst den Stand oft selbst
+        # (er gleicht laufend mit der Anlage ab). Deshalb Stand lesen und schalten unter derselben Sperre wie der Dienst.
+        with journal.locked():
+            grund = steuerung_grund(config, journal, plant.process_key())
+            if grund:
+                raise Fehler(grund)
+            state = journal.load()
+            Controller(_OhneSperre(journal), plant).set_local_member(config, f"r1:{state['epoch']}:{state['revision']}", route, nummer, an)
     except (SourceError, ValueError, OSError) as e:
         raise Fehler(str(e)[:300] or 'Die Anlage hat nicht geantwortet.') from None
     finally:
