@@ -42,7 +42,7 @@ $a = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
 check(str_starts_with($a['leitungen'][0]['passwort'], 'v1:'), 'Passwort verschlüsselt gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => $csrf, 'lokal' => '192.0.2.0/24']);
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstellen-anlegen', 'praxisherz-csrf' => $csrf, 'anzahl' => '2']);
-check(str_contains($o, 'Telefone angelegt') && str_contains($o, 'value="202"'), 'Telefone angelegt');
+check(str_contains($o, 'Telefone angelegt') && str_contains($o, 'tel=202') && str_contains($o, 'Für alle Telefone'), 'Telefone angelegt');
 $o = aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'nebenstelle-speichern', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'warteschlange' => '1']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'value="Empfang"'), 'Mitarbeiter benennt Telefon');
 $o = aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'nebenstelle-loeschen', 'praxisherz-csrf' => $csrf, 'nummer' => '201']);
@@ -68,21 +68,21 @@ check(str_contains($o, '<option value="5062" selected>') && str_contains((string
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstelle-mac', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060']);
 check(str_contains((string)file_get_contents($datei[0]), '{{HOST}}</user_host>'), 'Port zurück auf 5060');
 // Klingelton je Rufgruppe: in der Einstellungsdatei der Telefone
-$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'silent', 'klingelton_rot' => 'Ringer3', 'zeitserver' => '']);
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefone-alle', 'praxisherz-csrf' => $csrf, 'klingelton_normal' => 'silent', 'klingelton_rot' => 'Ringer3', 'zeitserver' => '']);
 $x = (string)file_get_contents($datei[0]);
 check(str_contains($o, '<option value="silent" selected>') && str_contains($x, '<alert_group_ring_sound perm="R">silent</alert_group_ring_sound>') && str_contains($x, '<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>'), 'Klingelton je Rufgruppe gespeichert');
-$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'prov-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'klingelton_normal' => 'kaputt', 'klingelton_rot' => 'standard']);
+$o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefone-alle', 'praxisherz-csrf' => $csrf, 'klingelton_normal' => 'kaputt', 'klingelton_rot' => 'standard']);
 check(!str_contains((string)file_get_contents($datei[0]), 'alert_'), 'Klingelton zurück auf Standard, Unsinn wird Standard');
 // Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);
-check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Tasten für alle Telefone') && str_contains($o, '3 für alle') && str_contains($o, 'value="030 1234567"'), 'Tasten für alle gespeichert');
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Tasten für alle Telefone') && str_contains($o, 'value="030 1234567"'), 'Tasten für alle gespeichert');
 $xml = (string)file_get_contents($datei[0]);
 check(str_contains($xml, 'perm="">blf &lt;sip:202@{{HOST}};user=phone&gt;|*8</fkey>') && str_contains($xml, 'label="Labor" perm="">speed 0301234567</fkey>') && !str_contains($xml, 'idx="1" context'), 'Tasten in der Einstellungsdatei');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf'], 'ziel' => ['799'], 'name' => ['']]);
 check(str_contains($o, 'vorhandene Nebenstelle') && str_contains((string)file_get_contents($datei[0]), 'blf &lt;sip:202@'), 'Lampe nur für vorhandene Nebenstellen; alter Stand bleibt');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'd735', 'eigene' => '1', 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['Notruf']]);
-check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="modell" value="D735"') && str_contains($o, 'name="eigene" value="1" checked') && str_contains($o, '1 eigene'), 'Eigene Tasten und Modell je Telefon');
+check(str_contains($o, 'Gespeichert.') && str_contains($o, '<option value="D735" selected>') && str_contains($o, 'name="eigene" value="1" checked') && str_contains($o, '← Alle Telefone') && str_contains($o, '<h4>Zustand</h4>'), 'Eigene Tasten und Modell je Telefon');
 $xml = (string)file_get_contents($datei[0]);
 check(str_contains($xml, 'label="Notruf" perm="">speed 112</fkey>') && !str_contains($xml, 'blf &lt;sip:') && !str_contains($xml, 'firmware'), 'Eigene Tasten gehen vor; ohne Datei keine Firmware');
 mkdir("$dir/daten/firmware");
@@ -90,6 +90,18 @@ file_put_contents("$dir/daten/firmware/D735.bin", str_repeat('F', 2048));
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten&tel=201', '', 'admin', ['aktion' => 'nebenstelle-tasten', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'modell' => 'D735']);
 $xml = (string)file_get_contents($datei[0]);
 check(preg_match('#<firmware perm="">http://\{\{HOST\}\}:8780/[0-9a-f]{32}/firmware/D735\.bin</firmware>#', $xml) === 1 && str_contains($xml, 'blf &lt;sip:202@'), 'Firmware-Adresse in der Einstellungsdatei; ohne Haken wieder die gemeinsamen Tasten');
+// Seite eines Telefons (Variante 1, 20.12.2026): Gerät in einem Formular; Modell „automatisch“ nimmt das erkannte Modell für die Firmware
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5062', 'warteschlange' => '1']);
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Telefon 201 Empfang') && str_contains($o, '<option value="5062" selected>') && str_contains($o, 'automatisch (wird beim ersten Abruf erkannt)'), 'Gerät gespeichert');
+check(!str_contains((string)file_get_contents($datei[0]), '<firmware '), 'ohne Modell keine Firmware');
+@mkdir("$dir/daten/prov-stand");
+file_put_contents("$dir/daten/prov-stand/000413a1b2c3.json", json_encode(['zeit' => time(), 'ip' => '192.0.2.7', 'modell' => 'D735', 'firmware' => '10.1.184.14']));
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1']);
+check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, 'D735, Firmware 10.1.184.14') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.bin</firmware>'), 'erkanntes Modell gilt für die Firmware');
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
+check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && str_contains($o, '10.1.184.14') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin');
+check(str_contains($o, 'Jetzt installieren') && str_contains($o, 'value="modell:D735"'), 'Firmware-Reiter zählt Telefone mit erkanntem Modell');
 // Firmware über Link (nur snom.com) und Hinweis auf neue Firmware
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-link', 'praxisherz-csrf' => $csrf, 'url' => 'https://example.org/snomD735-10.1.1.1-SIP-r.bin']);
 check(str_contains($o, 'https-Link von snom.com') && !is_file($dir . '/daten/kienzlefon/auftrag.json'), 'Firmware-Link nur von snom.com');
@@ -111,7 +123,7 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'firmware-
 check(str_contains($o, 'Firmware gelöscht') && !is_file("$dir/daten/firmware/D735.bin") && !str_contains((string)file_get_contents($datei[0]), 'firmware'), 'Firmware gelöscht, Adresse aus der Einstellungsdatei');
 // Weitere Tastenarten: Bitte nicht stören, Rufumleitung, Heranholen, Parkplatz
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['ruhe', 'umleitung', 'holen', 'parken'], 'ziel' => ['', '202', '', '702'], 'name' => ['', '', '', '']]);
-check(str_contains($o, 'Gespeichert.') && str_contains($o, '4 für alle') && str_contains($o, 'Bitte nicht stören an/aus') && str_contains($o, 'value="702"'), 'Weitere Tastenarten gespeichert');
+check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Bitte nicht stören an/aus') && str_contains($o, 'value="702"'), 'Weitere Tastenarten gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['umleitung'], 'ziel' => [''], 'name' => ['']]);
 check(str_contains($o, 'Für die Rufumleitung bitte das Ziel angeben'), 'Rufumleitung ohne Ziel abgelehnt');
 aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf]);

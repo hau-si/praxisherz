@@ -391,6 +391,8 @@ try {
                 'nebenstellen-anlegen' => Anlage::nebenstellenAnlegen($cfg, (int)($_POST['anzahl'] ?? 0), $k),
                 'nebenstelle-speichern' => Anlage::nebenstelleSpeichern($cfg, $_POST),
                 'nebenstelle-mac' => Anlage::nebenstelleMac($cfg, $_POST),
+                'nebenstelle-geraet' => Anlage::nebenstelleGeraet($cfg, $_POST),
+                'telefone-alle' => Anlage::telefoneAlle($cfg, $_POST),
                 'prov-speichern' => Anlage::provisionierungSpeichern($cfg, $_POST),
                 'tasten-speichern' => Anlage::tastenSpeichern($cfg, $_POST),
                 'nebenstelle-tasten' => Anlage::nebenstelleTasten($cfg, $_POST),
@@ -524,6 +526,8 @@ try {
                 Anlage::auftrag('firmware-pruefen');
                 $meldung = 'Praxisherz sucht nach neuer Firmware. Ergebnis nach dem Neuladen der Seite.';
             } elseif ($aktion === 'telefon-neu') {
+                // vorher die Einstellungsdateien neu schreiben: inzwischen erkanntes Modell oder über einen Link geladene Firmware kommen sonst nicht an
+                try { Anlage::anwenden($k, $cfg); } catch (RuntimeException) {}
                 $meldung = Anlage::telefoneNeu($cfg, (string)($_POST['nummer'] ?? ''));
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');

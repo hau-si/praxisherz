@@ -129,7 +129,7 @@ final class Anlage {
         $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
         $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
         // „modell:D735“: alle Telefone dieses Modells (Knopf an der Firmware)
-        if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => (string)($n['modell'] ?? '') === $mm[1] && ($n['mac'] ?? '') !== '')));
+        if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => self::modellVon($n, self::provStand()) === $mm[1] && ($n['mac'] ?? '') !== '')));
         if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
         $d = self::python('telefone-neu', ['nummern' => $ziele]);
         if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
@@ -583,6 +583,28 @@ final class Anlage {
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');
     }
 
+    /** Gängige Snom-Modelle für die Auswahl beim Telefon (weitere kommen aus der bereitgestellten Firmware). */
+    public const MODELLE = ['D120', 'D140', 'D150', 'D315', 'D335', 'D385', 'D713', 'D717', 'D735', 'D785', 'D812', 'D815', 'D862', 'D865'];
+
+    /** Modell eines Telefons: das gewählte, sonst das beim Abruf der Einstellungen erkannte (provStand). */
+    public static function modellVon(array $n, array $provStand): string {
+        $m = (string)($n['modell'] ?? '');
+        if ($m === '') $m = (string)($provStand[(string)($n['mac'] ?? '')]['modell'] ?? '');
+        return preg_match('/^[A-Z][A-Z0-9]{1,9}$/D', $m) ? $m : '';
+    }
+
+    /** Seite eines Telefons, Abschnitt „Gerät“ (nur Admins): Name, Modell, MAC-Adresse, Port und Warteschlange in einem. */
+    public static function nebenstelleGeraet(array $cfg, array $p): array {
+        $cfg = self::nebenstelleMac(self::nebenstelleSpeichern($cfg, $p), $p);
+        foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+        return $cfg;
+    }
+
+    /** Für alle Telefone: Klingeltöne je Rufgruppe und Zeitserver (die automatische Einrichtung selbst bleibt, wie sie ist). */
+    public static function telefoneAlle(array $cfg, array $p): array {
+        return self::provisionierungSpeichern($cfg, ['aktiv' => ($cfg['provisionierung']['aktiv'] ?? false) ? '1' : ''] + $p);
+    }
+
     /** MAC-Adresse eines Telefons eintragen (nur Admins: wer sie kennt, bekommt die Zugangsdaten des Telefons). Leer = keine automatische Einrichtung. */
     public static function nebenstelleMac(array $cfg, array $p): array {
         $nr = (string)($p['nummer'] ?? '');
@@ -651,7 +673,7 @@ final class Anlage {
         $nr = (string)($p['nummer'] ?? '');
         foreach ($cfg['nebenstellen'] as $i => $n) {
             if ($n['nummer'] !== $nr) continue;
-            $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            if (isset($p['modell'])) $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)$p['modell']));
             $cfg['nebenstellen'][$i]['tasten'] = empty($p['eigene']) ? null : self::tastenAusFormular($p);
             return $cfg;
         }

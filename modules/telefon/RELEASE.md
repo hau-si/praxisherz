@@ -1,5 +1,23 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.147
+
+- **Einstellungen → Telefone neu gegliedert** (Wahl des Nutzers 20.12.2026: Variante 1 mit Telefon-Seite nach Entwurf B): Eine Karte „Telefone“ mit vier
+  Reitern statt der drei Karten Telefone / Einrichtung / Tasten (`?b=telefone&t=alle|firmware|einrichtung`; die alten Adressen `b=tasten` und
+  `b=einrichtung` führen dorthin). **Geräte:** schlanke Liste (Modell, Firmware, angemeldet, Warteschlange, Tasten), ein Klick öffnet die Seite des
+  Telefons (`&tel=201`) mit Gerät (Name, Modell, MAC, Port, Warteschlange in einem Formular, Aktion `nebenstelle-geraet`), Zustand, Aktionen und Tasten.
+  **Für alle Telefone:** Tasten für alle, Klingeltöne, Zeitserver (Aktion `telefone-alle`). **Firmware** und **Einrichtung** (an/aus, Adresse) getrennt.
+  Ohne Admin bleibt die Liste mit Name und Warteschlange.
+- **Modell wird erkannt** (das Feld stand unter „Tasten“ und war Pflicht für die Firmware – vermutlich der Grund für das ausgebliebene Update): Modell ist
+  eine Auswahl, Vorgabe „automatisch“ = das Modell, das das Telefon beim Abruf nennt (`anlage.modell_erkannt`, `Anlage::modellVon`); gilt für die
+  Firmware-Adresse, die Zählung und „Jetzt installieren“.
+- **Behoben:** Nach dem Laden einer Firmware über einen Link bekamen die Telefone die Firmware-Adresse erst beim nächsten Speichern irgendeiner
+  Einstellung. Jetzt schreibt der Auftrag die Einstellungsdateien neu (`lib/haken.php anwenden`), und „Neu einrichten“/„Jetzt installieren“ tun es
+  vor dem Anstoßen ebenfalls.
+- **Behoben:** Der Einrichtungsdienst konnte seinen Merkordner (Modell, Firmware, letzter Abruf) nicht beschreiben, wenn es ihn bei seinem Start noch
+  nicht gab; jetzt `StateDirectory=praxisherz/telefon/prov-stand`.
+  Tests `tests/seiten.php`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.146
 
 - **SMS mit dem Namen des zugeordneten Patienten** (Hinweis des Nutzers 20.12.2026): Ohne Whisper stand in der SMS „Guten Tag (Aufnahme anhören) (Aufnahme anhören)“,

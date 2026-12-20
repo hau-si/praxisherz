@@ -19,6 +19,11 @@ try {
         echo "Telefon bereit.\n";
         exit(0);
     }
+    if ($haken === 'anwenden') {
+        // Einstellungsdateien der Telefone und Asterisk-Dateien neu erzeugen (lib/ansagen-auftrag nach dem Laden einer Firmware über einen Link)
+        if (Anlage::eingerichtet()) Anlage::anwenden(tf_modul());
+        exit(0);
+    }
     if ($haken === 'ki') {
         // Dienst praxisherz-telefon-ki (jede Minute): neue Anliegen automatisch an die KI. Nur Zahlen ins Protokoll, nie Inhalte.
         [$ok, $fehler] = PraxisherzTelefon\Ki::automatisch(tf_modul());

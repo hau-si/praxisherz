@@ -123,7 +123,12 @@ def firmware_laden(url: str, modell: str = '') -> str:
     tmp = FIRMWARE / f'.{modell}.json.neu'
     tmp.write_text(json.dumps(info) + '\n', encoding='utf-8')
     os.replace(tmp, FIRMWARE / f'{modell}.json')
-    return f'Firmware {m.group(2)} für {modell} geladen ({n / 1048576:.1f} MB).'
+    # Einstellungsdateien der Telefone neu schreiben, damit sie die Firmware-Adresse bekommen (sonst erst beim nächsten Speichern)
+    try:
+        subprocess.run(['/usr/bin/php', str(HERE / 'haken.php'), 'anwenden'], capture_output=True, text=True, timeout=300, env={**os.environ, 'PRAXISHERZ_DATEN': str(DATA)})
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return f'Firmware {m.group(2)} für {modell} geladen ({n / 1048576:.1f} MB). Mit „Jetzt installieren“ holen die Telefone sie sofort.'
 
 
 def _vorhanden(url: str) -> bool:

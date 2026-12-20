@@ -1595,6 +1595,15 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
                                update=update, port=port, zeit=zeit, admin=admin, klingel=klingel)
 
 
+def modell_erkannt(mac: str) -> str:
+    """Modell, das das Telefon beim letzten Abruf seiner Einstellungen genannt hat (lib/prov-dienst, <Daten>/prov-stand/<mac>.json); sonst ''."""
+    try:
+        m = str(json.loads((DATA / 'prov-stand' / f'{mac}.json').read_text(encoding='utf-8')).get('modell') or '')
+    except (OSError, ValueError, AttributeError):
+        return ''
+    return m if MODELL.match(m) else ''
+
+
 def provisionierung_schreiben(c: dict) -> list[str]:
     """Einstellungsdateien je Telefon mit eingetragener MAC-Adresse nach <Daten>/prov/<Schlüssel>/<mac>.xml; alles andere dort verschwindet."""
     root = DATA / 'prov'
@@ -1603,6 +1612,7 @@ def provisionierung_schreiben(c: dict) -> list[str]:
     if pv['aktiv']:
         for x in c['nebenstellen']:
             if x['mac']:
+                x = x if x['modell'] else {**x, 'modell': modell_erkannt(x['mac'])}   # ohne Auswahl: das erkannte Modell (für die Firmware)
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'],
                                                                                  pv['zeitserver'], c['klingelton'])
     written = []
