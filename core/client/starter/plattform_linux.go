@@ -42,7 +42,7 @@ func desktopEintrag(programm string) string {
 		exec = strings.ReplaceAll(exec, z, `\`+z)
 	}
 	exec = strings.ReplaceAll(exec, "%", "%%")
-	return "[Desktop Entry]\nType=Application\nName=Praxisherz-Starter\nExec=\"" + exec + "\" --url %u\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/" + Schema + ";\n"
+	return "[Desktop Entry]\nType=Application\nName=Praxisherz-Starter\nExec=\"" + exec + "\" --url %u\nTerminal=false\nNoDisplay=true\nMimeType=x-scheme-handler/" + Schema + ";" + map[bool]string{true: "x-scheme-handler/tel;"}[telLinks] + "\n"
 }
 
 // schreibeWennAnders: Datei nur ersetzen, wenn sich der Inhalt ändert; liefert, ob geschrieben wurde.

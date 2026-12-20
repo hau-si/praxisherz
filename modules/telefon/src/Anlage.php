@@ -596,7 +596,10 @@ final class Anlage {
     /** Seite eines Telefons, Abschnitt „Gerät“ (nur Admins): Name, Modell, MAC-Adresse, Port und Warteschlange in einem. */
     public static function nebenstelleGeraet(array $cfg, array $p): array {
         $cfg = self::nebenstelleMac(self::nebenstelleSpeichern($cfg, $p), $p);
-        foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+        foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) {
+            $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
+            $cfg['nebenstellen'][$i]['direkt'] = !empty($p['direkt']);   // beim Wählen vom PC selbst annehmen (Anrufe::DIREKT)
+        }
         return $cfg;
     }
 

@@ -345,12 +345,52 @@ final class Anrufe {
     public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer): string {
         $eigen = self::meinTelefon($k, $cfg);
         if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst oben „Mein Telefon“ wählen.');
+        return self::waehlenVon($cfg, $eigen, $nummer);
+    }
+
+    /**
+     * Vermerk „selbst annehmen“ für das eigene Telefon beim Wählen vom PC (Wunsch des Nutzers 20.12.2026: wie bei einer TAPI-Lösung
+     * wählt das Telefon direkt, ohne vorher zu klingeln). Zwei übliche Schreibweisen, damit möglichst viele Telefone ihn verstehen
+     * (Snom: Alert-Info mit info=alert-autoanswer; andere: Call-Info mit answer-after=0). Je Vermerk eine eigene Zeile „Variable“ (Ami::aktion);
+     * mit Asterisk 20 geprüft: beide Kopfzeilen stehen so im Anruf an das Telefon. Kein Komma in die Werte setzen.
+     */
+    public const DIREKT = ['PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>;info=alert-autoanswer;delay=0', 'PJSIP_HEADER(add,Call-Info)=<sip:127.0.0.1>;answer-after=0'];
+
+    /** Nimmt dieses Telefon beim Wählen vom PC selbst an (Einstellung je Telefon, Vorgabe an)? */
+    public static function direkt(array $cfg, string $nebenstelle): bool {
+        foreach ($cfg['nebenstellen'] ?? [] as $n) if ((string)$n['nummer'] === $nebenstelle) return ($n['direkt'] ?? true) !== false;
+        return false;
+    }
+
+    /** Vom Telefon $eigen aus wählen: Die Anlage ruft es an (mit „selbst annehmen“ geht es sofort an) und verbindet dann mit der Nummer. */
+    public static function waehlenVon(array $cfg, string $eigen, string $nummer): string {
+        if (!in_array($eigen, array_map('strval', array_column($cfg['nebenstellen'] ?? [], 'nummer')), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
         $nr = self::nummerNormal($nummer);
         if ($nr === null) throw new \InvalidArgumentException('Bitte eine Telefonnummer eingeben (nur Ziffern, + am Anfang erlaubt).');
+        $direkt = self::direkt($cfg, $eigen);
         $ami = null;
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
-            'CallerID' => 'Wählen <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true']);
+            'CallerID' => 'Wählen <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
         if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Die Telefonanlage hat das Wählen abgelehnt.');
-        return 'Ihr Telefon ' . $eigen . ' klingelt gleich. Nach dem Abheben wird ' . $nr . ' gewählt.';
+        return $direkt ? 'Ihr Telefon ' . $eigen . ' wählt ' . $nr . '. Klingelt es stattdessen, bitte abheben.'
+            : 'Ihr Telefon ' . $eigen . ' klingelt gleich. Nach dem Abheben wird ' . $nr . ' gewählt.';
+    }
+
+    /**
+     * Link tel:… von einem PC (Agent, Starter-Schlüssel von der Basis geprüft): Das Telefon, das fest zu diesem Arbeitsplatz gehört,
+     * wählt sofort. Ohne Telefon am Arbeitsplatz wird nichts gewählt; die Antwort nennt dann die Seite des Telefons mit der Nummer im
+     * Wählfeld (dort gilt „Mein Telefon“ der angemeldeten Person). @return array{ok?:bool,url?:string}
+     */
+    public static function telLink(array $cfg, array $eingabe, string $host): array {
+        $nr = self::nummerNormal(is_string($eingabe['nummer'] ?? null) ? $eingabe['nummer'] : '');
+        if ($nr === null) throw new \InvalidArgumentException('Keine gültige Telefonnummer.');
+        $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $eingabe['arbeitsplatz']) ? '@' . $eingabe['arbeitsplatz'] : '';
+        $eigen = $platz !== '' ? (string)(self::plaetze()[$platz] ?? '') : '';
+        if ($eigen === '' || !in_array($eigen, array_map('strval', array_column($cfg['nebenstellen'] ?? [], 'nummer')), true)) {
+            if (!preg_match('/^[A-Za-z0-9.-]{1,253}(?::\d{1,5})?$/D', $host)) throw new \RuntimeException('Diesem PC ist kein Telefon zugeordnet.');
+            return ['url' => 'https://' . $host . tf_basis() . '/?waehlen=' . rawurlencode($nr)];
+        }
+        self::waehlenVon($cfg, $eigen, $nr);
+        return ['ok' => true];
     }
 }

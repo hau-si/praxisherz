@@ -81,6 +81,27 @@ func (w *windowsPlattform) Schemata(programm string) error {
 	if err := reg("add", k+`\shell\open\command`, "/ve", "/d", befehl, "/f"); err != nil {
 		return err
 	}
+	// Links tel:… (z. B. „Anrufen“ in T2med): Windows lässt kein Programm sich selbst zum Standard machen; es wird als wählbares
+	// Programm angemeldet (RegisteredApplications + Capabilities), die Person wählt es beim ersten Klick einmal aus.
+	telKlasse, telFaehig := `HKLM\Software\Classes\Praxisherz.tel`, `HKLM\Software\Praxisherz\Capabilities`
+	if telLinks {
+		for _, z := range [][]string{
+			{telKlasse, "/ve", "/d", "URL:Praxisherz Telefon"}, {telKlasse, "/v", "URL Protocol", "/d", ""},
+			{telKlasse + `\shell\open\command`, "/ve", "/d", befehl},
+			{telFaehig, "/v", "ApplicationName", "/d", "Praxisherz"},
+			{telFaehig, "/v", "ApplicationDescription", "/d", "Wählt Telefonnummern mit dem Telefon dieses Arbeitsplatzes."},
+			{telFaehig + `\URLAssociations`, "/v", "tel", "/d", "Praxisherz.tel"},
+			{`HKLM\Software\RegisteredApplications`, "/v", "Praxisherz", "/d", `Software\Praxisherz\Capabilities`},
+		} {
+			if err := reg(append(append([]string{"add"}, z...), "/f")...); err != nil {
+				return err
+			}
+		}
+	} else {
+		_ = reg("delete", telKlasse, "/f")
+		_ = reg("delete", `HKLM\Software\Praxisherz`, "/f")
+		_ = reg("delete", `HKLM\Software\RegisteredApplications`, "/v", "Praxisherz", "/f")
+	}
 	out, _ := versteckt(exec.Command("reg.exe", "query", `HKLM\Software\Classes`, "/f", "praxisherz-", "/k")).CombinedOutput()
 	for _, zeile := range strings.Split(string(out), "\n") {
 		if z := strings.TrimSpace(zeile); altesSchemaRe.MatchString(z) {

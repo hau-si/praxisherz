@@ -1,12 +1,24 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.151
+## 0.1.0-beta.152
 
 - **Rückmeldungen an den Spamfilter** (Stufe 2, Auftrag des Nutzers 20.12.2026; braucht Dokumente ab beta.49): Entscheidungen zu
   E-Mail-Anliegen gehen als Rückmeldung an den lernenden Spamfilter in Dokumente (`Vorgaenge::spamMelden`, nur Kennung und ja/nein, nie
   Inhalte): „Als Spam einordnen“ und Spam in den Papierkorb = Spam; „Kein Spam“, beantwortet und erledigt = erwünscht.
 - Befallene Anhänge (Virenprüfung in Dokumente) stehen am Anliegen mit Namen und „Virus gefunden – der Anhang wurde gelöscht“.
 - Nur Tests, nicht mit echten Nachrichten oder auf der VM.
+
+## 0.1.0-beta.151
+
+- **Telefon-Link vom PC wählt sofort** (Wunsch des Nutzers 20.12.2026): Klickt man an einem PC mit Praxisherz-Agent auf eine Telefonnummer
+  (Link `tel:`, z. B. „Anrufen“ in T2med), wählt das Telefon, das diesem PC zugeordnet ist (Anrufe → „Telefon am Arbeitsplatz“). Hat der PC
+  kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Braucht Basis 0.22.0-beta.412 und Agent 2.17.0.
+- **Das Telefon wählt direkt:** Beim Wählen vom PC (auch „Zurückrufen“ und das Wählfeld) ruft die Anlage das eigene Telefon mit dem Vermerk
+  „selbst annehmen“ an; es geht über Lautsprecher oder Headset an und wählt, ohne vorher zu klingeln. Je Telefon abschaltbar
+  (Einstellungen → Telefone → Gerät: „Wählt direkt, wenn am PC gewählt wird“). Snom-Telefone bekommen die Einstellung dafür mit der
+  automatischen Einrichtung (`intercom_enabled`, `answer_after_policy`).
+- **Geprüft:** mit Asterisk 20, dass beide Vermerke (Alert-Info `info=alert-autoanswer`, Call-Info `answer-after=0`) im Anruf an das Telefon
+  stehen. **Nicht geprüft:** echtes Snom-Telefon (nimmt es sofort an? stimmen die Namen der Einstellungen?), Windows, T2med, VM.
 
 ## 0.1.0-beta.150
 

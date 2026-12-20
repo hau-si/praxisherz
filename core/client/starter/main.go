@@ -129,6 +129,18 @@ func main() {
 		os.Exit(2)
 	}
 	cfg, err := loadConfig(filepath.Join(dir, "client.json"))
+	if err == nil && istTelLink(arg) {
+		// Link tel:… (z. B. „Anrufen“ in T2med): Das Telefon dieses Arbeitsplatzes wählt sofort. Die Nummer kommt nie ins Protokoll.
+		var link string
+		if link, err = telWaehlen(cfg, arg, nil); err == nil && link != "" {
+			err = browserOeffnen(cfg, link)
+		}
+		if err != nil {
+			logError(dir, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
 		var link string
 		link, err = run(cfg, arg, nil)

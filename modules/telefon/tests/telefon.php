@@ -375,8 +375,25 @@ check(Anrufe::meinTelefon($amPlatz('admin', 'p2'), $cfgA) === '203' && Anrufe::m
 check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
-check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 klingelt'), 'Wählen');
+check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 wählt'), 'Wählen');
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
+// Wählen vom PC (Wunsch des Nutzers 20.12.2026): Das Telefon nimmt selbst an (Vermerk im Anruf der Anlage), je Telefon abschaltbar
+check(($gesendet[0][1]['Variable'] ?? null) === Anrufe::DIREKT && count(Anrufe::DIREKT) === 2, 'Wählen: Vermerk „selbst annehmen“');
+$cfgOhne = ['nebenstellen' => array_map(fn($n) => (string)$n['nummer'] === '203' ? ['direkt' => false] + $n : $n, $neb)];
+$gesendet = [];
+check(str_contains(Anrufe::waehlen($k, $cfgOhne, '0301234567'), 'klingelt gleich') && !isset($gesendet[0][1]['Variable']), 'Wählen ohne „selbst annehmen“: Telefon klingelt zuerst');
+// Link tel:… vom PC (Agent): Telefon des Arbeitsplatzes wählt; ohne Telefon am Platz nur der Link zur Seite, nie ein fremdes Telefon
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
+$gesendet = [];
+check(Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '+49 30 1234567', 'arbeitsplatz' => 'p1'], 'praxisherz.example.org') === ['ok' => true]
+    && $gesendet[0][1]['Channel'] === 'PJSIP/' . $andere && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Variable'] === Anrufe::DIREKT, 'tel-Link: Telefon des Arbeitsplatzes wählt direkt');
+$gesendet = [];
+$tl = Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '0301234567', 'arbeitsplatz' => 'p2'], 'praxisherz.example.org');
+check(!$gesendet && str_starts_with($tl['url'] ?? '', 'https://praxisherz.example.org/') && str_ends_with($tl['url'], '/?waehlen=0301234567'), 'tel-Link ohne Telefon am Platz: Seite mit der Nummer, nichts gewählt');
+check(!$gesendet && isset(Anrufe::telLink($cfgA, ['nummer' => '0301234567', 'arbeitsplatz' => '../x'], 'praxisherz.example.org')['url']), 'tel-Link: ungültige Kennung des PCs wählt nicht');
+wirft(fn() => Anrufe::telLink($cfgA, ['nummer' => '*21*030#', 'arbeitsplatz' => 'p1'], 'praxisherz.example.org'), 'tel-Link: ungültige Nummer');
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
+$gesendet = [[null, []]];
 wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567;Hangup'), 'Ungültige Nummer');
 // Warteschlange an/ab: Zustand aus QueueStatus, Umschalten für das eigene Telefon (wie die Taste am Telefon)
 $mit = Anrufe::auswerten($neb, $kan, $ger, [['event' => 'QueueMember', 'queue' => 'praxis', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => '0'],

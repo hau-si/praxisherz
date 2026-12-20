@@ -702,7 +702,9 @@ final class EinstAnsicht extends Ansicht {
                     . self::auswahl('modell', 'Modell', $modelle, (string)($n['modell'] ?? ''))
                     . self::feld('mac', 'MAC-Adresse', self::macAnzeige((string)($n['mac'] ?? '')), 'Steht auf dem Aufkleber und im Webmenü des Telefons. Damit holt sich das Telefon seine Einstellungen selbst. Leer = nicht automatisch einrichten.', 'text', ' maxlength="17" placeholder="00:04:13:…"')
                     . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)'], (string)(int)($n['port'] ?? 5060))
-                    . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange']);
+                    . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange'])
+                    . self::haken('direkt', 'Wählt direkt, wenn am PC gewählt wird', ($n['direkt'] ?? true) !== false,
+                        'Mit Haken geht das Telefon beim Wählen vom PC (Knopf „Zurückrufen“, Telefon-Link in T2med) sofort über Lautsprecher oder Headset an und wählt. Ohne Haken klingelt es zuerst, und Sie heben ab. Snom-Telefone bekommen die Einstellung dafür mit der automatischen Einrichtung.');
                 $eigene = is_array($n['tasten'] ?? null);
                 $tasten = '<input type="hidden" name="nummer" value="' . $h($nr) . '">'
                     . self::haken('eigene', 'Eigene Tasten für dieses Telefon (sonst gelten die Tasten für alle Telefone)', $eigene)

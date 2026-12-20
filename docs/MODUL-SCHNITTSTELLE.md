@@ -540,7 +540,7 @@ Im selben Austauschordner `dokumente_telefon`:
 - `uebernehmen/<Kennung>.json` (Telefon → Dokumente): `{kennung, nr: [] (leer = alle), wer, patient: {nachname, vorname, geburtsdatum JJJJ-MM-TT,
   nummer} | null}`. Dokumente legt die wartenden Anhänge dieser Nachricht als Dokumente an (Hintergrunddienst, jede Minute) und löscht die Datei.
 
-- `spam-lernen/<Kennung>.json` (Telefon → Dokumente, seit Dokumente beta.49/Telefon beta.151): `{kennung, spam: true|false}` = Entscheidung
+- `spam-lernen/<Kennung>.json` (Telefon → Dokumente, seit Dokumente beta.49/Telefon beta.152): `{kennung, spam: true|false}` = Entscheidung
   der Praxis zu dieser Nachricht für den lernenden Spamfilter. Dokumente liest und löscht die Datei im Hintergrund. Das Anliegen trägt
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
 
@@ -873,6 +873,12 @@ von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Ke
 **Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\<Kürzel>T2MD.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
 die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
 `X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+
+**Links `tel:` (Basis ab 0.22.0-beta.412, Agent ab 2.17.0):** Mit installiertem Telefon-Modul nennt der Sollzustand `tel` = `/starter/telefon`;
+der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{action: "waehlen", nummer, arbeitsplatz}` mit dem Kopf
+`X-Praxisherz-Weg: tel` dorthin. Die Basis lässt diesen Weg nur für das Telefon-Modul zu (unabhängig vom Zugang zu T2med – es ist kein Aufruf
+mit Patientenkontext). Antwort `{ok: true}` (das Telefon des Arbeitsplatzes wählt) oder `{url}` (PC ohne Telefon: Seite mit der Nummer im
+Wählfeld). Die Nummer steht in keinem Protokoll.
 
 **PHP (`\PraxisherzGdt`):**
 

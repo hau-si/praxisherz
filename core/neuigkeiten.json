@@ -1,12 +1,23 @@
 [
   {
-    "version": "0.22.0-beta.412",
+    "version": "0.22.0-beta.413",
     "punkte": [
       {
         "titel": "Spamfilter lernt mit, Anhänge auf Viren geprüft",
         "text": "Bei E-Mails von Patienten lernt Praxisherz jetzt aus Ihren Entscheidungen im Telefon, was Spam ist und was nicht. Ist auf dem Server der Virenscanner ClamAV installiert, wird jeder Anhang geprüft, bevor er ankommt. Den Stand sehen Sie unter Dokumente → Einstellungen → E-Mail und KIM.",
         "link": "/dokumente/einstellungen#post",
         "modul": "dokumente"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.412",
+    "punkte": [
+      {
+        "titel": "Telefonnummer anklicken – das Telefon wählt",
+        "text": "Klicken Sie am PC auf eine Telefonnummer (zum Beispiel „Anrufen“ in T2med), wählt das Telefon Ihres Arbeitsplatzes sofort, ohne vorher zu klingeln. Dazu braucht der PC den Praxisherz-Agent und ein zugeordnetes Telefon; beim ersten Klick wählen Sie in Windows einmal „Praxisherz“ aus.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
       }
     ]
   },
