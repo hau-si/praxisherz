@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.46
+
+- **Knopfzeile am Dokument aufgeräumt** (Meldung des Nutzers 20.12.2026 „zu viel, zu ungeordnet“; Wahl: Entwurf A): Links stehen mit Text nur noch
+  „In die Akte“, „An Arzt“ und „Erledigt“. Alles Seltenere steht rechts als runde Symbolknöpfe in drei Gruppen: Später und Aufgabe | Als Fax,
+  An Patienten und Absender anrufen | Anhängen und Papierkorb. Der Name steht beim Überfahren und als Überschrift im aufgeklappten Feld. Nur Tests und Vorschau.
+
 ## 0.1.0-beta.45
 
 - **Senden per KIM** (Auftrag des Nutzers 19.12.2026): Im Ausgang gibt es neben „Per Fax“ und „Per E-Mail“ den Weg **„Per KIM“**. Empfänger ist

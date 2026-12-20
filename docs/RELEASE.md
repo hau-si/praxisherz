@@ -1,6 +1,6 @@
 # Basis – Release-Notizen
 
-## 0.22.0-beta.407
+## 0.22.0-beta.408
 
 - **Einheitliche Bedienung über die Tastatur nach den Kürzeln von T2med** (Wünsche des Nutzers 20.12.2026) für die Basis und alle Module im Rahmen:
   `Strg+F` = Suche der Seite, `Strg+Leertaste` = Menü durchsuchen (wie `Strg+K`), `Strg+S` = Speichern (nur Knöpfe, auf denen „Speichern“ steht),
@@ -15,6 +15,10 @@
   übernommen sind Kürzel für Funktionen, die es hier nicht gibt (Karteikarte, Medikationsplan, Versichertenkarte). In der Kasse wirken die Tasten in der Liste
   links, nicht im eingebetteten Bezahlfeld. Im Browser getestet (`tests/browser/test_tasten.py`, Chromium) und in der Vorschau ausprobiert; nicht in
   Firefox, nicht am Mac, nicht auf der VM.
+
+## 0.22.0-beta.407
+
+- Neuigkeit, README und Arbeitsregeln zur aufgeräumten Knopfzeile in Dokumente (Dokumente 0.1.0-beta.46). Kein geänderter Code der Basis.
 
 ## 0.22.0-beta.406
 
