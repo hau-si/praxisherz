@@ -155,6 +155,7 @@ check(!str_contains($o, 'Zugang für Telefon'), 'Zugang nur nach frischer Bestä
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'zugang-zeigen', 'praxisherz-csrf' => $csrf, 'nummer' => '201'], time());
 check(str_contains($o, 'Zugang für Telefon 201') && preg_match('#<dt>Passwort</dt><dd><code>[A-Za-z0-9]{24}</code>#', $o) === 1, 'Zugang mit Bestätigung');
 check(preg_match('#Benutzer <code>admin</code>, Passwort <code>([A-Za-z0-9]{20})</code>#', $o, $am) === 1 && preg_match('#Admin-PIN am Telefon</dt><dd><code>[0-9]{8}</code>#', $o) === 1 && str_contains($o, 'Port 5060, UDP'), 'Admin-Zugang des Telefons im Zugang');
+check(!str_contains($o, 'http://admin:') && str_contains($o, 'data-copy="' . ($am[1] ?? 'x') . '">Webmenü-Passwort kopieren'), 'Webmenü-Link ohne Passwort, Passwort zum Kopieren');
 $gespeichert = (string)file_get_contents($dir . '/daten/anlage.json');
 check(!str_contains($gespeichert, $am[1] ?? 'x') && str_contains($gespeichert, '"admin": "v1:'), 'Admin-Zugang verschlüsselt gespeichert');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => 'falsch']), '#CODE=403'), 'CSRF');

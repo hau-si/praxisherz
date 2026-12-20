@@ -90,9 +90,14 @@ final class EinstAnsicht extends Ansicht {
         $o = '';
         foreach ([[(string)($zugang['webmenue'] ?? ''), 'eingetragene Adresse'], [(string)($zugang['ip'] ?? ''), 'Adresse der Anmeldung'], [(string)($zugang['eigene'] ?? ''), 'eigene Adresse des Telefons – nur von einem PC im selben Netz wie das Telefon']] as $i => [$adr, $was]) {
             if ($adr === '' || ($i === 1 && ($zugang['webmenue'] ?? '') !== '') || ($i === 2 && $adr === ($zugang['ip'] ?? ''))) continue;
-            $o .= '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . tf_h('http://admin:' . rawurlencode($pw) . '@' . $adr . '/') . '">Webmenü öffnen (angemeldet): ' . tf_h($adr) . '</a> <span class="muted">' . tf_h($was) . '</span></p>';
+            // Ohne Passwort in der Adresse: Browser lassen es weg und schicken erst einen abgelehnten Versuch; Snom sperrt nach wenigen
+            // Fehlversuchen auch das richtige Passwort eine Weile (Meldung des Nutzers 20.12.2026).
+            $o .= '<p><a class="button secondary" target="_blank" rel="noopener noreferrer" href="' . tf_h('http://' . $adr . '/') . '">Webmenü öffnen: ' . tf_h($adr) . '</a> <span class="muted">' . tf_h($was) . '</span></p>';
         }
-        return $o !== '' ? $o . '<p class="muted">Fragt der Browser trotzdem: Benutzer <code>admin</code> und das Passwort oben.</p>' : '<p class="muted">Adresse des Telefons unbekannt (nicht angemeldet).</p>';
+        return $o !== '' ? '<p><button type="button" class="small secondary" data-copy="' . tf_h($pw) . '">Webmenü-Passwort kopieren</button></p>' . $o
+            . '<p class="muted">Im Anmeldefenster Benutzer <code>admin</code> und das kopierte Passwort. Nach drei falschen Versuchen sperrt das Telefon die Anmeldung für einige Minuten, '
+            . 'auch mit dem richtigen Passwort. Merkt sich der Browser ein altes Passwort, ein privates Fenster nehmen.</p>'
+            : '<p class="muted">Adresse des Telefons unbekannt (nicht angemeldet).</p>';
     }
 
     private static function verborgen(string $csrf, string $stand): string {

@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.167
+
+- **Webmenü der Telefone: Link ohne Passwort, Knopf zum Kopieren.** Meldung des Nutzers (20.12.2026): Anmeldung am Webmenü scheitert
+  bei einigen Telefonen. Prüfung vom Server aus zeigte, dass die Telefone das Passwort aus der Einrichtung kennen, aber nach
+  Fehlversuchen eine Weile jede Anmeldung ablehnen. Der Link „Webmenü öffnen (angemeldet)“ hatte das Passwort in der Adresse
+  (`http://admin:…@…`); Browser lassen es weg und erzeugen so bei jedem Klick einen abgelehnten Versuch. Jetzt: Link nur mit der
+  Adresse, Knopf „Webmenü-Passwort kopieren“, Hinweis auf die Sperre und auf private Fenster.
+
 ## 0.1.0-beta.166
 
 - **Rufgruppen: Die Wahl wird gemerkt** (Wunsch des Nutzers 20.12.2026: Nach einem Neustart waren wieder alle Telefone in der
