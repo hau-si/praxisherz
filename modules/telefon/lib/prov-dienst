@@ -2,7 +2,7 @@
 """Einrichtung der Telefone (Provisionierung): liefert Snom-Telefonen ihre Einstellungsdatei.
 
 Aufruf des Telefons:  GET /<Schlüssel>/<MAC>.xml   (MAC ohne Trennzeichen, 12 Zeichen 0-9 a-f, Groß- oder Kleinschreibung)
-Firmware je Modell:   GET /<Schlüssel>/firmware/<MODELL>.bin   (Datei <Datenordner>/firmware/<MODELL>.bin, von einem Admin hochgeladen;
+Firmware je Modell:   GET /<Schlüssel>/firmware/<MODELL>/snom<MODELL>-<Version>-SIP-r.bin oder (alt) /<Schlüssel>/firmware/<MODELL>.bin   (Datei <Datenordner>/firmware/<MODELL>.bin, von einem Admin hochgeladen;
                       nur mit dem gültigen Schlüssel, also nur solange die Einrichtung eingeschaltet ist)
 Die Dateien erzeugt lib/anlage.py nach <Datenordner>/prov/<Schlüssel>/<mac>.xml; hier wird nur gelesen und ausgeliefert.
 Der Platzhalter {{HOST}} in der Datei wird durch den Namen ersetzt, unter dem das Telefon diesen Dienst erreicht hat (Server der Anmeldung).
@@ -20,7 +20,8 @@ from pathlib import Path
 DATEN = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 PORT = int(os.environ.get('PRAXISHERZ_PROV_PORT', '8780'))
 PFAD = re.compile(r'^/([0-9a-f]{32})/([0-9a-fA-F]{12})\.xml$')
-FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.bin$')
+# …/D785.bin (alt) oder …/D785/snomD785-10.1.241.12-SIP-r.bin (Originalname: daran erkennt das Telefon das Update)
+FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})(?:/snom[A-Za-z0-9]{2,12}-[0-9][0-9.]{2,30}-SIP-r)?\.bin$')
 FIRMWARE_XML = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.xml$')   # Firmware-Datei je Modell (Ziel von firmware_status)
 HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute

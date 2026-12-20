@@ -1595,11 +1595,16 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
         # Über einen Link von snom.com geladen: das Telefon holt sie dort per https (neuere Snom-Firmware lehnt Updates über http teils ab);
         # sonst (hochgeladen) vom Einrichtungsdienst.
         try:
-            quelle = str(json.loads((firmware_ordner() / f'{modell}.json').read_text(encoding='utf-8')).get('url') or '')
+            meta = json.loads((firmware_ordner() / f'{modell}.json').read_text(encoding='utf-8'))
+            quelle, name = str(meta.get('url') or ''), str(meta.get('name') or '')
         except (OSError, ValueError, AttributeError):
-            quelle = ''
+            quelle = name = ''
+        # Snom erkennt ein Update am Dateinamen in der Adresse (snomD785-10.1.241.12-SIP-r.bin) und lädt dieselbe Adresse kein zweites Mal.
+        # Mit der festen Adresse „…/D785.bin“ startete das Telefon nur neu (Meldung des Nutzers 20.12.2026). Deshalb der Originalname.
+        name = next((n for n in (name, quelle.rsplit('/', 1)[-1]) if re.fullmatch(r'snom[A-Za-z0-9]{2,12}-[0-9][0-9.]{2,30}-SIP-r\.bin', n)), '')
+        lokal = f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}' + (f'/{name}' if name else '.bin')
         # Vorgabe: zentral vom Praxisherz-Server (Wunsch des Nutzers 20.12.2026); „direkt bei Snom“ nur auf Wunsch und nur für geladene Links
-        adresse = quelle if firmware_direkt and re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin'
+        adresse = quelle if firmware_direkt and re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else lokal
         firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
         # Wie 3CX: zusätzlich eine eigene Firmware-Datei je Modell, auf die firmware_status zeigt – manche Snom-Firmware beachtet den Block
         # in der Einstellungsdatei nicht (Hinweis des Nutzers 20.12.2026: Telefon richtet sich neu ein, aktualisiert aber nicht).
@@ -1621,7 +1626,10 @@ def modell_erkannt(mac: str) -> str:
 def firmware_datei(text: str) -> str:
     """Eigene Firmware-Datei eines Modells (Ziel von firmware_status) aus dem Firmware-Block einer Einstellungsdatei."""
     m = re.search(r'<firmware-settings e="2">.*?</firmware-settings>', text, flags=re.S)
-    return f'<?xml version="1.0" encoding="utf-8"?>\n<settings>\n  {m.group(0)}\n</settings>\n' if m else ''
+    if not m:
+        return ''
+    # Form aus der Snom-Anleitung „Firmware Update XML Settings“: <firmware-settings> als oberstes Element.
+    return '<?xml version="1.0" encoding="utf-8"?>\n' + m.group(0).replace(' e="2"', '').replace('\n  ', '\n') + '\n'
 
 
 def provisionierung_schreiben(c: dict) -> list[str]:
