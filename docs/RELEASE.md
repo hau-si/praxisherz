@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.407
+
+- **Patient über die E-Mail-Adresse finden** (für die E-Mail-Anliegen im Telefon, Auftrag des Nutzers 19./20.12.2026): `Verzeichnis::nachEmail()`
+  liefert die Patienten mit dieser Adresse aus dem Patientenverzeichnis (nur lesen, nur ganze Adresse, höchstens 20). Die Suche der Seitenleiste
+  kennt „E-Mail-Signatur“ und „E-Mails als Anliegen“. Vorschau und Bild `telefon-email` mit einer erfundenen E-Mail. Nur Tests und Vorschau.
+
 ## 0.22.0-beta.406
 
 - **Behoben: Es entstand keine Vorabversion mehr.** In der mitgelieferten Fremdbibliothek des Agents (Kartenleser am Mac) lag eine Datei

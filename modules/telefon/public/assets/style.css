@@ -479,3 +479,22 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zustand dt { color: var(--muted); }
 .tf-zustand dd { margin: 0; overflow-wrap: anywhere; }
 .tf-geraete td a { text-decoration: none; }
+
+/* E-Mail-Anliegen: Blasen nach Herkunft, Nachricht, Anhänge, Antwort per E-Mail */
+.tf-quellen .vg-chip { display: inline-flex; align-items: center; gap: 4px; }
+.tf-quellen .vg-chip svg { width: 14px; height: 14px; }
+.tf-quellen .vg-chip .n { font-weight: 700; }
+.tf-quellen .vg-chip:not(.on) { opacity: .6; text-decoration: line-through; }
+.tf-mail-text { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+.tf-mail-text h3, .tf-mail-anh h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
+.tf-mail-text h3 svg, .tf-mail-anh h3 svg { width: 16px; height: 16px; flex: none; }
+.tf-mail-inhalt { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; max-height: 520px; overflow-y: auto; }
+.tf-mail-anh { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+.tf-mail-anh ul { margin: 0 0 8px; padding-left: 20px; }
+.tf-mail-anh p { margin: 0; }
+.tf-mail-gesperrt { color: #c0392b; }
+.tf-mail-ueb { max-width: none; margin: 0; gap: 4px; }
+.tf-weg.tf-mail { background: #f3faf7; border-color: #bfe0d2; }
+.tf-mail-an { margin: 0; font-size: 13px; color: #5c6e69; overflow-wrap: anywhere; }
+.tf-mail textarea { min-height: 240px; }
+.tf-mail-sig { font-size: 13px; color: #5c6e69; border-left: 2px solid #dce5e2; padding-left: 8px; }

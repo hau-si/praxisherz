@@ -439,5 +439,50 @@ class Abruf(unittest.TestCase):
         self.assertIn('keine PDF-Datei', self.rufen(a)['fehler'])
 
 
+    def test_anliegen_text_und_spam(self) -> None:
+        """Für Anliegen: reiner Text (HTML ohne Skripte), gesperrte Anhänge nur mit Namen, Echtheit des Absenders und Bewertung als Spam."""
+        def mail(betreff: str, klar: str = '', seite: str = '', kopf: dict | None = None, von: str = 'Max Mustermann <max@example.org>', anhang: list | None = None) -> bytes:
+            m = EmailMessage()
+            m['From'], m['To'], m['Subject'], m['Date'] = von, 'praxis@example.org', betreff, 'Mon, 14 Dec 2026 08:12:00 +0100'
+            m['Message-ID'] = '<a1@example.org>'
+            for k, v in (kopf or {}).items():
+                m[k] = v
+            if klar or not seite:
+                m.set_content(klar or ' ')
+            if seite:
+                (m.add_alternative if klar else m.set_content)(seite, subtype='html')
+            for name, daten, art in anhang or []:
+                m.add_attachment(daten, maintype=art.split('/')[0], subtype=art.split('/')[1], filename=name)
+            return m.as_bytes()
+        box = Postfach({
+            'm1': mail('Rezept', 'Guten Morgen,\r\n\r\nich bräuchte bitte wieder mein Blutdruckmittel.\r\n\r\n\r\n\r\nDanke', kopf={'Authentication-Results': 'mx.example.org; spf=pass; dkim=pass; dmarc=pass'}),
+            'm2': mail('Hallo', seite='<html><head><style>p{color:red}</style></head><body><script>alert(1)</script><p>Bitte um <b>Rückruf</b></p><p>Danke</p></body></html>'),
+            'm3': mail('Sie haben gewonnen', 'Lotterie Gewinn! ' + ' '.join(f'https://bit.ly/x{i}' for i in range(8)),
+                       kopf={'Authentication-Results': 'mx.example.org; spf=fail; dmarc=fail', 'Reply-To': 'geld@example.net'}, von='"service@bank.example" <x9@example.com>'),
+            'm4': mail('Unterlagen', 'Anbei.', anhang=[('befund.pdf', PDF, 'application/pdf'), ('makro.docm', b'PK-kein-pdf', 'application/octet-stream'), ('start.exe', b'MZ' + b'x' * 50, 'application/octet-stream')]),
+            'm5': mail('Praxis-Newsletter', 'Neuigkeiten für Sie.', kopf={'List-Unsubscribe': '<mailto:ab@example.org>', 'X-Spam-Flag': 'YES'})})
+        port = self.starten(Pop3, box)
+        a = self.rufen(self.auftrag(port, mit_text=True))
+        n = {x['kennung']: x for x in a['nachrichten']}
+        self.assertEqual(n['m1']['text'], 'Guten Morgen,\n\nich bräuchte bitte wieder mein Blutdruckmittel.\n\nDanke')
+        self.assertEqual((n['m1']['stand'], n['m1']['echt'], n['m1']['spam']['spam'], n['m1']['name'], n['m1']['von'], n['m1']['antwort_id']), ('ok', 'ja', False, 'Max Mustermann', 'max@example.org', '<a1@example.org>'))
+        self.assertEqual(n['m2']['text'], 'Bitte um Rückruf\n\nDanke')
+        self.assertNotIn('alert', n['m2']['text'])
+        self.assertTrue(n['m3']['spam']['spam'])
+        self.assertEqual(n['m3']['echt'], 'nein')
+        for grund in ('Absender nicht bestätigt', 'Absendername nennt eine andere Adresse', 'Antwort soll an eine andere Adresse gehen', 'typische Spam-Begriffe', 'verkürzte Links'):
+            self.assertIn(grund, n['m3']['spam']['gruende'])
+        self.assertEqual([d['name'] for d in n['m4']['dateien']], ['befund.pdf'])
+        self.assertEqual(n['m4']['gesperrt'], ['makro.docm', 'start.exe'])
+        self.assertIn('gefährlicher Anhang', n['m4']['spam']['gruende'])
+        self.assertFalse(n['m4']['spam']['spam'])
+        self.assertTrue(n['m5']['spam']['spam'])
+        self.assertIn('vom Mailanbieter als Spam markiert', n['m5']['spam']['gruende'])
+        # Ohne den Schalter bleibt alles wie bisher: kein Text, Nachricht ohne Anhang gilt als leer
+        b = {x['kennung']: x for x in self.rufen(self.auftrag(port))['nachrichten']}
+        self.assertNotIn('text', b['m1'])
+        self.assertEqual(b['m1']['stand'], 'leer')
+
+
 if __name__ == '__main__':
     unittest.main()

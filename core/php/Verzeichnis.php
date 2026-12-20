@@ -417,6 +417,16 @@ final class Verzeichnis {
         return self::mitTelefonen($st->fetchAll());
     }
 
+    /** Patienten mit dieser E-Mail-Adresse (für E-Mail-Anliegen: nur ein Vorschlag – eine Absenderadresse lässt sich fälschen). */
+    public static function nachEmail(string $mail, int $max = 5): array {
+        $db = self::db();
+        $mail = self::email($mail);
+        if (!$db || $mail === '') return [];
+        $st = $db->prepare("SELECT * FROM patienten WHERE art = 'patient' AND email = ? ORDER BY nachname, vorname LIMIT " . max(1, min(20, $max)));
+        $st->execute([$mail]);
+        return self::mitTelefonen($st->fetchAll());
+    }
+
     /** Geburtsdatum aus der Spracherkennung („12.05.1985“, „12. Mai 1985“, „1985-05-12“) als JJJJ-MM-TT, sonst ''. */
     public static function datum(string $text): string {
         $t = mb_strtolower(trim($text));

@@ -2,7 +2,7 @@
 declare(strict_types=1);
 // Haken des Moduls dokumente (laufen als ph-dokumente, nie als root): install, update, remove, busy, health, verarbeiten, ki, post.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Dokumente, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Anliegen, Dokumente, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 $haken = (string)($argv[1] ?? '');
 try {
@@ -30,6 +30,10 @@ try {
         $faxLos = Faxen::sofortSenden();
         $faxFertig = Faxen::abgleichen();
         // Telefonbuch: eigene Einträge einmal ans Verzeichnis der Praxis melden (feste Nummern der Basis)
+        // E-Mail-Anliegen: Anhänge, die im Telefon „In den Posteingang“ bekamen, übernehmen; liegen gebliebene nach 30 Tagen löschen
+        $ausAnliegen = Anliegen::uebernahmen();
+        if ($ausAnliegen) echo "Aus E-Mail-Anliegen übernommen: $ausAnliegen.\n";
+        Anliegen::aufraeumen();
         $buch = Faxen::buchUmziehen();
         if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS

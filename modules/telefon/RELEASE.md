@@ -1,5 +1,23 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.148
+
+- **E-Mails von Patienten als Anliegen** (Auftrag des Nutzers 19./20.12.2026, Wahl: Entwurf A; braucht Dokumente ab beta.46 und ein
+  E-Mail-Postfach mit dem Haken „als Anliegen“): E-Mails stehen bei den Anliegen neben Anrufen und Online-Anfragen – Betreff und Text (nur Text,
+  Verweise nicht anklickbar), Absender, Anhänge. Ist die Absenderadresse nicht bestätigt, steht ein Hinweis darüber.
+- **Blasen nach Herkunft:** „Anrufe“, „E-Mails“, „Online-Anfragen“ mit Anzahl über der Liste; ein Klick blendet die Herkunft aus oder ein
+  (gemerkt im Browser, mindestens eine bleibt an).
+- **Spam:** Verdächtige E-Mails liegen im eigenen Reiter „Spam“ (nur sichtbar mit Inhalt), zählen nicht unter „Neu“, lösen keinen Ton aus und
+  bekommen kein Antwortfeld. „Kein Spam“ holt eine Nachricht nach „Neu“, „Als Spam einordnen“ legt sie dorthin.
+- **Patient:** Die E-Mail-Adresse aus dem Patientenverzeichnis zählt als Merkmal für die Zuordnung (Vorschlag; eine Absenderadresse lässt sich
+  fälschen – sicher zugeordnet ist erst mit einem zweiten Merkmal oder von Hand).
+- **Antwort per E-Mail statt SMS:** Bei E-Mail-Anliegen steht rechts „Antwort per E-Mail“ mit großem Textfeld (bis 6000 Zeichen), den
+  Antworttexten und den Vorschlägen der KI; die Antwort geht an die Absenderadresse („Re: Betreff“) über die E-Mail-Verbindung der Basis und
+  steht danach im Verlauf. Darunter hängt die **Signatur**, einstellbar unter Einstellungen → Antworttexte → „Signatur für E-Mails“.
+- **Anhänge in den Posteingang:** Knopf am Anliegen; Dokumente legt PDF und Bilder innerhalb einer Minute ab, mit dem hier zugeordneten Patienten.
+- KI-Zusammenfassung und Antwortvorschläge gelten auch für E-Mails (wie bisher nur der Text des Anliegens, nie Name oder Adresse).
+- **Nicht geprüft:** mit echtem Postfach und echtem Mailversand, mit einem KI-Dienst, auf der VM. Tests `tests/telefon.php`.
+
 ## 0.1.0-beta.147
 
 - **Einstellungen → Telefone neu gegliedert** (Wahl des Nutzers 20.12.2026: Variante 1 mit Telefon-Seite nach Entwurf B): Eine Karte „Telefone“ mit vier

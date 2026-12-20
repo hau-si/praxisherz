@@ -18,6 +18,8 @@ import email.policy
 import email.message
 import email.utils
 import hashlib
+import html
+import html.parser
 import hmac
 import imaplib
 import ipaddress
@@ -202,7 +204,139 @@ def fuer_praxissoftware(m) -> bool:
     return False
 
 
-def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None) -> dict:
+# ---- Text einer Nachricht (für Anliegen der Patienten) und Bewertung als Spam -----------------------------------
+MAX_TEXT = 20000
+GESPERRT = ('exe', 'scr', 'bat', 'cmd', 'com', 'js', 'vbs', 'jar', 'msi', 'ps1', 'lnk', 'iso', 'img', 'htm', 'html', 'svg', 'docm', 'xlsm', 'pptm')
+KURZLINKS = ('bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'ow.ly', 'is.gd', 'cutt.ly', 'rb.gy')
+SPAMWORTE = ('gewinn', 'lotterie', 'lottery', 'bitcoin', 'krypto', 'crypto', 'casino', 'viagra', 'cialis', 'erbschaft', 'inheritance', 'kredit ohne', 'schnell geld',
+             'passwort bestätigen', 'konto gesperrt', 'konto wurde gesperrt', 'verify your account', 'suchmaschinenoptimierung', 'seo-', 'backlink', 'geschenkkarte',
+             'gift card', 'millionen', 'investition', 'rolex')
+SPAM_AB = 5                      # ab so vielen Punkten gilt eine Nachricht als verdächtig
+
+
+class _OhneTags(html.parser.HTMLParser):
+    """HTML zu reinem Text: Skripte und Stile fallen weg, Absätze werden Zeilenumbrüche. Nichts wird nachgeladen."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.teile: list[str] = []
+        self.aus = 0
+        self.links = 0
+
+    def handle_starttag(self, tag, attrs) -> None:
+        if tag in ('script', 'style', 'head', 'title'):
+            self.aus += 1
+        elif tag in ('br', 'p', 'div', 'tr', 'li', 'h1', 'h2', 'h3'):
+            self.teile.append('\n')
+        if tag == 'a':
+            self.links += 1
+
+    def handle_endtag(self, tag) -> None:
+        if tag in ('script', 'style', 'head', 'title') and self.aus:
+            self.aus -= 1
+        elif tag in ('p', 'div', 'tr', 'li'):
+            self.teile.append('\n')
+
+    def handle_data(self, data) -> None:
+        if not self.aus:
+            self.teile.append(data)
+
+
+def reiner_text(m) -> tuple[str, int, bool]:
+    """(Text, Zahl der Links, nur HTML). Bevorzugt den Textteil; aus HTML wird Text ohne Formatierung."""
+    klar, seite = '', ''
+    for teil in m.walk():
+        if teil.is_multipart() or teil.get_content_disposition() == 'attachment' or teil.get_filename():
+            continue
+        art = teil.get_content_type()
+        if art not in ('text/plain', 'text/html'):
+            continue
+        try:
+            inhalt = teil.get_content()
+        except (LookupError, ValueError, KeyError):
+            try:
+                inhalt = (teil.get_payload(decode=True) or b'').decode('utf-8', 'replace')
+            except (ValueError, TypeError):
+                continue
+        if not isinstance(inhalt, str):
+            continue
+        if art == 'text/plain' and not klar:
+            klar = inhalt
+        elif art == 'text/html' and not seite:
+            seite = inhalt[:400000]
+    links = 0
+    if seite:
+        p = _OhneTags()
+        try:
+            p.feed(seite)
+            p.close()
+        except Exception:                        # kaputtes HTML: was bis dahin gelesen wurde
+            pass
+        links = p.links
+        if not klar.strip():
+            klar = ''.join(p.teile)
+    klar = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', '', klar.replace('\r\n', '\n').replace('\r', '\n'))
+    klar = re.sub(r'[ \t\xa0]+', ' ', klar)
+    klar = re.sub(r' *\n *', '\n', klar)
+    klar = re.sub(r'\n{3,}', '\n\n', klar).strip()
+    links = max(links, len(re.findall(r'https?://', klar)))
+    return klar[:MAX_TEXT], links, bool(seite) and not any(t.get_content_type() == 'text/plain' for t in m.walk())
+
+
+def echtheit(m) -> str:
+    """Was der eigene Mailserver über den Absender festgestellt hat (Kopfzeile Authentication-Results): ja | nein | '' (keine Angabe)."""
+    zeilen = ' '.join(str(z) for z in (m.get_all('Authentication-Results') or [])).lower()
+    if not zeilen:
+        return ''
+    if re.search(r'\b(dmarc|spf)=(fail|softfail)\b', zeilen) or (re.search(r'\bdkim=fail\b', zeilen) and 'dkim=pass' not in zeilen):
+        return 'nein'
+    return 'ja' if re.search(r'\b(dmarc|dkim|spf)=pass\b', zeilen) else ''
+
+
+def spam_bewerten(m, klar: str, links: int, nur_html: bool, gesperrt: list) -> dict:
+    """Eigene Bewertung in Punkten mit Gründen (kurz, ohne Inhalte). Ersetzt keinen Spamfilter des Mailanbieters, nutzt aber dessen Kopfzeilen."""
+    punkte, gruende = 0, []
+
+    def plus(n: int, grund: str) -> None:
+        nonlocal punkte
+        punkte += n
+        gruende.append(grund)
+    if str(m.get('X-Spam-Flag', '')).strip().lower().startswith('y') or str(m.get('X-Spam-Status', '')).strip().lower().startswith('yes'):
+        plus(6, 'vom Mailanbieter als Spam markiert')
+    elif str(m.get('X-Spam-Level', '')).count('*') >= 5:
+        plus(3, 'vom Mailanbieter als verdächtig bewertet')
+    echt = echtheit(m)
+    if echt == 'nein':
+        plus(3, 'Absender nicht bestätigt')
+    name, adresse = email.utils.parseaddr(str(m.get('From', '')))
+    fremd = re.search(r'[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', name or '')
+    if fremd and fremd.group(0).lower() != adresse.lower():
+        plus(3, 'Absendername nennt eine andere Adresse')
+    antwort = email.utils.parseaddr(str(m.get('Reply-To', '')))[1]
+    if antwort and adresse and antwort.rsplit('@', 1)[-1].lower() != adresse.rsplit('@', 1)[-1].lower():
+        plus(2, 'Antwort soll an eine andere Adresse gehen')
+    if m.get('List-Unsubscribe') or str(m.get('Precedence', '')).strip().lower() in ('bulk', 'junk', 'list'):
+        plus(4, 'Rundschreiben oder Werbung')
+    if links > 15:
+        plus(3, 'sehr viele Links')
+    elif links > 5:
+        plus(1, 'viele Links')
+    unten = (str(m.get('Subject', '')) + ' ' + klar).lower()
+    if any(k in unten for k in KURZLINKS):
+        plus(2, 'verkürzte Links')
+    worte = sum(1 for w in SPAMWORTE if w in unten)
+    if worte:
+        plus(min(4, 2 * worte), 'typische Spam-Begriffe')
+    if nur_html and len(klar) < 40:
+        plus(2, 'kaum Text')
+    if not str(m.get('Subject', '')).strip():
+        plus(1, 'ohne Betreff')
+    if any(g.rsplit('.', 1)[-1].lower() in GESPERRT for g in gesperrt if '.' in g):
+        plus(3, 'gefährlicher Anhang')
+    return {'punkte': punkte, 'gruende': gruende[:6], 'spam': punkte >= SPAM_AB}
+
+
+def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False, nur_dienste: list | None = None, mit_text: bool = False) -> dict:
     """Eine Nachricht: Absender, Betreff, Zeit, KIM-Dienstkennung und die Anhänge (als Dateien in „ziel“).
 
     Stand „dienst“ = gehört der Praxissoftware (Rückmeldungen, Labordaten, DMP …): nicht übernehmen, nie löschen."""
@@ -227,6 +361,7 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
     # Anhänge, die nicht übernommen werden konnten (mehr als MAX_DATEIEN, zu groß): Die Nachricht gilt dann nur als teilweise übernommen
     # und wird nie gelöscht (Stand „teil“), damit nichts verloren geht.
     ausgelassen = 0
+    gesperrt: list[str] = []
     for teil in m.walk():
         if teil.is_multipart():
             continue
@@ -247,6 +382,9 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
                 continue
         art = art_von(inhalt)
         if not art or (art != 'pdf' and len(inhalt) < BILD_MIN):
+            # Für Anliegen: Namen der Anhänge merken, die nicht angenommen werden (alles außer PDF und Bildern) – ohne sie zu speichern.
+            if mit_text and not art and teil.get_filename() and len(gesperrt) < 10:
+                gesperrt.append(text(teil.get_filename(), 80))
             continue
         if len(aus['dateien']) >= MAX_DATEIEN:
             ausgelassen += 1
@@ -255,6 +393,13 @@ def auswerten(roh: bytes, ziel: str, ohne_dienste: list, mit_brief: bool = False
         with open(os.open(os.path.join(ziel, datei), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as f:
             f.write(inhalt)
         aus['dateien'].append({'datei': datei, 'name': text(teil.get_filename() or '', 120)})
+    if mit_text:
+        klar, links, nur_html = reiner_text(m)
+        aus.update({'text': klar, 'gesperrt': gesperrt, 'echt': echtheit(m), 'spam': spam_bewerten(m, klar, links, nur_html, gesperrt),
+                    'name': text(email.utils.parseaddr(str(m.get('From', '')))[0], 80), 'antwort_id': text(m.get('Message-ID', ''), 200)})
+        if klar and not aus['dateien'] and not ausgelassen:
+            aus['stand'] = 'ok'              # Nachricht ohne Anhang ist für Anliegen vollständig
+            return aus
     if ausgelassen:
         aus['stand'] = 'teil'
         aus['ausgelassen'] = ausgelassen
@@ -293,7 +438,7 @@ def pop3(v, a: dict, modus: str) -> dict:
             aus['nachrichten'].append({'kennung': uid, 'stand': 'gross', 'von': '', 'betreff': '', 'zeit': 0, 'dienst': '', 'dateien': []})
             continue
         roh = b'\r\n'.join(v.retr(nr)[1])
-        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
+        aus['nachrichten'].append({'kennung': uid, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
     return aus
 
 
@@ -332,7 +477,7 @@ def imap(v, a: dict, modus: str) -> dict:
         roh = next((t[1] for t in daten if isinstance(t, tuple) and len(t) > 1), None) if typ == 'OK' else None
         if roh is None:
             continue
-        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [])})
+        aus['nachrichten'].append({'kennung': k, **auswerten(roh, a['ziel'], a.get('ohne_dienste') or [], bool(a.get('kim')), a.get('nur_dienste') or [], bool(a.get('mit_text')))})
     return aus
 
 

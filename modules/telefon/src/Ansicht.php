@@ -391,6 +391,8 @@ class Ansicht {
         };
         foreach ($daten['texte'] as $t) $o .= $zeile($t, false);
         $o .= $zeile(['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''], true);
+        $o .= '<h3>Signatur für E-Mails</h3><label>Text unter jeder E-Mail-Antwort<textarea name="signatur" rows="5" maxlength="' . Vorgaenge::SIGNATUR_MAX . '" placeholder="' . $h(Vorgaenge::signatur((string)($daten['praxis'] ?? ''))) . '">'
+            . $h(Vorgaenge::signaturEigen()) . '</textarea></label><small class="muted">Steht unter jeder Antwort auf eine E-Mail von Patienten, z. B. Gruß, Praxisname, Anschrift, Telefon und Sprechzeiten. Leer = „Mit freundlichen Grüßen“ und der Praxisname.</small>';
         $o .= '<h3>Akteneintrag in T2med</h3><label>Kürzel für Akteneinträge<input name="kuerzel" maxlength="8" value="' . $h($daten['kuerzel']) . '" pattern="[A-Za-z0-9]{1,8}" required></label>'
             . '<small class="muted">Mit diesem Kürzel steht der Eintrag in der T2med-Akte (z. B. TEL).</small>'
             . (!empty($daten['admin']) ? '<label>Patient aus T2med merken<select name="patient_merken">'
@@ -518,6 +520,7 @@ class Ansicht {
         $d = $v['daten'];
         $w = static fn(mixed $x): string => in_array($t = self::wert($x), ['unbekannt', Vorgaenge::OHNE_TEXT], true) ? '' : $t;
         $name = trim($w($d['vorname'] ?? '') . ' ' . $w($d['nachname'] ?? ''));
+        if ($name === '' && ($d['quelle'] ?? '') === 'email') return self::wert($d['email'] ?? '') ?: 'E-Mail ohne Absender';
         return $name !== '' ? $name : (Vorgaenge::systemfehler($v) ? 'Meldung der Telefonanlage' : 'Name nicht verstanden');
     }
 
@@ -553,7 +556,7 @@ class Ansicht {
         foreach (Vorgaenge::BEREICHE as $k => $titel) {
             if ($nur && $k !== 'ruecksprache') continue;
             $n = (int)($anzahl[$k] ?? 0);
-            if ($k === 'spaeter' && $n === 0 && $bereich !== 'spaeter') continue;
+            if (in_array($k, ['spaeter', 'spam'], true) && $n === 0 && $bereich !== $k) continue;
             // Papierkorb nur als Symbol, damit die Reiter in die Spalte passen.
             $o .= '<a class="vg-tab' . ($bereich === $k ? ' on' : '') . '" href="' . $b . '/?bereich=' . $k . '"' . ($bereich === $k ? ' aria-current="page"' : '')
                 . ($k === 'papierkorb' ? ' title="Papierkorb" aria-label="Papierkorb">' . self::sym('loeschen') . '' : '>' . $h($titel))
@@ -563,27 +566,36 @@ class Ansicht {
         $arten = [];
         foreach ($liste as $v) {
             $t = isset(Vorgaenge::TYPEN[$v['typ']]) ? Vorgaenge::typText($v) : '';
-            if ($t !== '' && $v['typ'] !== 'kienzlefon_error') $arten[$t] = true;
+            if ($t !== '' && !in_array($v['typ'], ['kienzlefon_error', 'email'], true)) $arten[$t] = true;   // E-Mails haben ihre eigene Blase (Herkunft)
         }
         if (count($arten) > 1) {
             $o .= '<div class="vg-chips" role="group" aria-label="Art"><button type="button" class="vg-chip on" data-art="">Alle</button>';
             foreach (array_keys($arten) as $t) $o .= '<button type="button" class="vg-chip" data-art="' . $h($t) . '">' . $h($t) . '</button>';
             $o .= '</div>';
         }
+        // Herkunft (Wunsch des Nutzers 20.12.2026): Anrufe, E-Mails und Online-Anfragen als Blasen zum An- und Abwählen (app.js merkt die Wahl im Browser)
+        $quellen = [];
+        foreach ($liste as $v) $quellen[Vorgaenge::herkunft((string)$v['id'])] = ($quellen[Vorgaenge::herkunft((string)$v['id'])] ?? 0) + 1;
+        if (count($quellen) > 1) {
+            $o .= '<div class="vg-chips tf-quellen" role="group" aria-label="Herkunft">';
+            foreach (Vorgaenge::HERKUNFT as $q => $titel) if (isset($quellen[$q])) $o .= '<button type="button" class="vg-chip on" data-quelle="' . $q . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
+                . self::sym(['anruf' => 'anruf', 'email' => 'mail', 'homepage' => 'link'][$q]) . ' ' . $h($titel) . ' <span class="n">' . $quellen[$q] . '</span></button>';
+            $o .= '</div>';
+        }
         $o .= '<div class="vg-liste" id="tf-liste">';
-        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Keine Anliegen zur Rücksprache.', 'spaeter' => 'Nichts auf Wiedervorlage.',
+        if (!$liste) $o .= '<p class="vg-leer">' . (['neu' => 'Keine neuen Anliegen.', 'bearbeitung' => 'Niemand bearbeitet gerade ein Anliegen.', 'ruecksprache' => 'Keine Anliegen zur Rücksprache.', 'spaeter' => 'Nichts auf Wiedervorlage.', 'spam' => 'Kein Spam.',
             'erledigt' => 'Keine erledigten Anliegen.', 'papierkorb' => 'Der Papierkorb ist leer.'][$bereich] ?? 'Keine Anliegen.') . '</p>';
         foreach ($liste as $v) {
             [$farbe, $marke, $text] = self::zeilenArt($v, (string)($c['ich'] ?? ''));
             $typ = Vorgaenge::typText($v);
             $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
             $nummer = self::wert($v['daten']['telefon'] ?? '') ?: self::wert($v['daten']['id'] ?? '');
-            $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ);
+            $suche = mb_strtolower($name . ' ' . $nummer . ' ' . preg_replace('/\D/', '', $nummer) . ' ' . $typ . ' ' . self::wert($v['daten']['email'] ?? '') . ' ' . self::wert($v['daten']['betreff'] ?? ''));
             $aktiv = $auswahl !== null && $auswahl['id'] === $v['id'];
             // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
             $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['ki', 'kitext', 'kisms'], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
             $wer = implode(', ', array_slice($leute, 0, 2)) . (count($leute) > 2 ? ' …' : '');
-            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-suche="' . $h($suche) . '"'
+            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-quelle="' . Vorgaenge::herkunft((string)$v['id']) . '" data-suche="' . $h($suche) . '"'
                 . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf">' . self::artSymbol($v) . '<span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']))
                 . ($wer !== '' ? ' · <span class="tf-zeile-wer" title="hat schon kommentiert">' . $h($wer) . '</span>' : '') . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
         }
@@ -621,7 +633,7 @@ class Ansicht {
 
     /** Symbol und Farbe je Art des Anliegens (Liste links und Kopf des Anliegens): Rezept, Überweisung, Termin, Rückruf, Sonstiges. */
     public const ART_SYMBOL = ['rezeptbestellung' => ['tablette', 'rz'], 'ueb_req' => ['arztpraxis', 'ue'], 'termin' => ['kalender', 'tm'], 'rueckruf_details' => ['anruf', 'rr'],
-        'rueckruf_tel_grund' => ['anruf', 'rr'], 'sonstiges' => ['notiz', 'an'], 'mehrere_anliegen' => ['liste', 'an'], 'kienzlefon_error' => ['warnung', 'rr']];
+        'rueckruf_tel_grund' => ['anruf', 'rr'], 'sonstiges' => ['notiz', 'an'], 'email' => ['mail', 'an'], 'mehrere_anliegen' => ['liste', 'an'], 'kienzlefon_error' => ['warnung', 'rr']];
     protected static function artSymbol(array $v): string {
         $arten = self::erkannteArten($v);
         if (count($arten) > 1) {
@@ -730,6 +742,7 @@ class Ansicht {
         $typ = Vorgaenge::typText($v);
         $anrufer = self::wert($d['id'] ?? '');
         $fehlerfall = isset($v['fehler']) || Vorgaenge::systemfehler($v);
+        $istMail = !isset($v['fehler']) && ($d['quelle'] ?? '') === 'email';
         // Patient oben über dem Anliegen (Patientenkarte der Basis, wie in den anderen Modulen) – der Name steht dann nur dort.
         $karte = array_key_exists('patienten', $c) && $c['patienten'] !== null && !Vorgaenge::systemfehler($v) ? self::patientKasten($v, (array)$c['patienten'], (bool)($c['verzeichnis'] ?? false), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null,
             (bool)($c['darf_waehlen_patient'] ?? false), $formular) : '';
@@ -738,7 +751,8 @@ class Ansicht {
         $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
         $kopf = '<div class="tf-anl-kopf">' . self::artSymbol($v) . '<div><div class="tf-marken">' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
             . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? self::tag('err', 'Fehler') : '') . '</div><h2 class="tf-name">' . $h($typ) . '</h2>'
-            . '<div class="muted">' . ($hatKarte ? '' : '<strong class="tf-anrufer">' . $h($name) . '</strong> · ') . $h(self::uhr((string)$v['zeit'])) . ($anrufer !== '' && $anrufer !== 'unbekannt' ? ' · Anruf von ' . $h($anrufer) : '') . '</div></div></div>';
+            . '<div class="muted">' . ($hatKarte ? '' : '<strong class="tf-anrufer">' . $h($name) . '</strong> · ') . $h(self::uhr((string)$v['zeit'])) . ($anrufer !== '' && $anrufer !== 'unbekannt' ? ' · Anruf von ' . $h($anrufer) : '')
+            . ($istMail && self::wert($d['email'] ?? '') !== '' ? ' · von ' . $h(self::wert($d['email'])) : '') . '</div></div></div>';
         // Knöpfe (Entwurf B vom 19.12.2026): Übernehmen, Dringend und Löschen rund oben rechts im Kopf ($kr); die Wege zum Patienten und der
         // Abschluss stehen rechts neben dem Anliegen ($wege): SMS, Zurückrufen, In die Akte, Erledigt, Wieder vorlegen, Rücksprache.
         $kr = '';
@@ -800,7 +814,8 @@ class Ansicht {
         $akteGeht = !$nur && !$fehlerfall && (is_array($ak['ohne'] ?? null)
             || (is_array($ak['patient'] ?? null) && Akte::passtZu($v, $ak['patient'], is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null)));
         $zugeordnet = is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : (is_array($c['zugeordnet'] ?? null) ? $c['zugeordnet'] : null);
-        if (!$nur && !$fehlerfall) $wege .= self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht, $zugeordnet);
+        // E-Mail-Anliegen werden per E-Mail beantwortet, nie per SMS (Wunsch des Nutzers 20.12.2026)
+        if (!$nur && !$fehlerfall) $wege .= $istMail ? self::mailTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $offen, $zugeordnet) : self::smsTeil($v, $bereich, $csrf, (array)($c['sms'] ?? []), $akteGeht, $zugeordnet);
         if (($c['waehlen'] ?? false) && $rueckruf !== null && !$nur) $wege .= $formular('anrufen', '<button class="' . (str_contains($wege, 'tf-weg tf-sms') ? 'secondary' : 'primary') . ' mit-icon" type="submit">'
             . self::symbol('/anrufe') . 'Zurückrufen <small>' . $h($rueckruf) . '</small></button>', 'tf-weg-knopf', ['nummer' => $rueckruf]);
         if (($c['akte'] ?? null) !== null && !$nur && !$fehlerfall) $wege .= self::akteTeil($v, (array)$c['akte'], $formular, (bool)($c['akte_neu'] ?? false), $offen, (string)($c['ich_name'] ?? ''), is_array($c['gewaehlt'] ?? null) ? $c['gewaehlt'] : null);
@@ -809,6 +824,9 @@ class Ansicht {
                 ? $formular('vorgang-erledigt', self::haken('akte', 'Auch in die Akte', true, '', 'dokument') . '<button class="secondary mit-icon" type="submit">' . self::symbol('haken') . 'Erledigt</button>', 'tf-erledigt-akte')
                 : $textKnopf('vorgang-erledigt', 'haken', 'Erledigt', 'secondary');
             $wege .= '<div class="tf-weg-zeile">' . $erledigtKnopf . (is_array($c['wv'] ?? null) ? self::wvKnopf((array)$c['wv'], $formular) : '') . '</div>';
+            if ($istMail) $wege .= '<div class="tf-weg-zeile">' . (Vorgaenge::istSpam((string)$v['id'], $st)
+                ? $textKnopf('vorgang-spam', 'haken', 'Kein Spam', 'secondary', ['an' => '0'])
+                : $textKnopf('vorgang-spam', 'warnung', 'Als Spam einordnen', 'secondary', ['an' => '1'])) . '</div>';
         } elseif (!$nur) {
             $wege .= '<div class="tf-weg-zeile">' . $textKnopf('vorgang-offen', 'oeffnen', ($v['ort'] ?? '') === 'papierkorb' ? 'Wiederherstellen' : 'Wieder öffnen', 'secondary') . '</div>';
         }
@@ -828,6 +846,82 @@ class Ansicht {
             $wege .= $rs . '</details>';
         }
         return $o . '<div class="tf-zw' . ($wege !== '' ? '' : ' tf-zw-eins') . '"><div class="tf-zw-links">' . $links . '</div>' . ($wege !== '' ? '<aside class="tf-zw-wege" aria-label="Antworten und abschließen">' . $wege . '</aside>' : '') . '</div></section>';
+    }
+
+    /**
+     * Inhalt einer E-Mail als Anliegen (Auftrag des Nutzers 19./20.12.2026): Hinweise (Spam, Absender nicht bestätigt), Betreff, Text – nur als
+     * Text, Verweise sind nie anklickbar – und die Anhänge mit dem Knopf „In den Posteingang“ (ein Klick, mit dem hier zugeordneten Patienten).
+     */
+    protected static function mailInhalt(array $v, bool $nur, \Closure $formular): string {
+        $h = 'tf_h';
+        $d = $v['daten'];
+        $st = $v['stand'];
+        $o = '';
+        $spam = is_array($d['spam'] ?? null) ? $d['spam'] : [];
+        if (Vorgaenge::istSpam((string)$v['id'], $st)) {
+            $gruende = array_slice(array_filter(array_map(fn($g) => is_string($g) ? trim($g) : '', (array)($spam['gruende'] ?? []))), 0, 6);
+            $o .= '<p class="tf-pruefen-hinweis">' . self::tag('err', 'Spam-Verdacht') . ' ' . ($gruende ? $h(implode(' · ', $gruende)) : 'Von Hand als Spam eingeordnet.')
+                . ' Bitte keine Verweise aus der Nachricht öffnen und nicht antworten.</p>';
+        } elseif (($d['echt'] ?? '') === 'nein') {
+            $o .= '<p class="tf-pruefen-hinweis">' . self::tag('warn', 'Absender nicht bestätigt') . ' Der Mailserver konnte die Absenderadresse nicht bestätigen. Vor einer Antwort mit Gesundheitsangaben bitte anrufen.</p>';
+        }
+        $betreff = self::wert($d['betreff'] ?? '');
+        $o .= '<article class="tf-mail-text"><h3>' . self::sym('mail') . ' ' . ($betreff !== '' ? $h($betreff) : '<span class="muted">(ohne Betreff)</span>') . '</h3><div class="tf-mail-inhalt">' . nl2br($h(self::wert($d['anliegen'] ?? ''))) . '</div></article>';
+        $anhaenge = array_values(array_filter((array)($d['anhaenge'] ?? []), 'is_array'));
+        $gesperrt = array_values(array_filter((array)($d['gesperrt'] ?? []), 'is_string'));
+        if ($anhaenge || $gesperrt) {
+            $o .= '<section class="tf-mail-anh" aria-label="Anhänge"><h3>' . self::sym('dokument') . ' Anhänge</h3><ul>';
+            foreach ($anhaenge as $a) {
+                $seiten = (int)($a['seiten'] ?? 0);
+                $o .= '<li>' . $h((string)($a['name'] ?? 'Anhang')) . ' <small class="muted">' . ($seiten > 0 ? $seiten . ($seiten === 1 ? ' Seite' : ' Seiten') . ' · ' : '') . $h((string)max(1, (int)round(((int)($a['groesse'] ?? 0)) / 1024))) . ' KB</small></li>';
+            }
+            foreach ($gesperrt as $g) $o .= '<li class="tf-mail-gesperrt">' . $h($g) . ' <small>nicht angenommen (Dateiart gesperrt)</small></li>';
+            $o .= '</ul>';
+            $ueb = is_array($st['mail']['uebernommen'] ?? null) ? $st['mail']['uebernommen'] : null;
+            if ($ueb !== null) {
+                $o .= '<p>' . self::tag('ok', 'im Posteingang') . ' <span class="muted">' . $h((string)($ueb['name'] ?? '')) . ', ' . $h(self::uhr((int)($ueb['zeit'] ?? 0))) . ' · erscheint in Dokumente innerhalb einer Minute</span></p>';
+            } elseif ($anhaenge && !$nur && ($v['ort'] ?? 'offen') === 'offen' && tf_fax_bereit()) {
+                $o .= $formular('vorgang-anhaenge', '<button class="secondary mit-icon" type="submit">' . self::sym('eingang') . 'In den Posteingang</button>'
+                    . '<small class="muted">Legt die Anhänge in Dokumente ab – mit dem Patienten, der diesem Anliegen oben zugeordnet ist.</small>', 'tf-form tf-mail-ueb');
+            }
+            $o .= '</section>';
+        }
+        return $o;
+    }
+
+    /**
+     * Antwort auf ein E-Mail-Anliegen: geht als E-Mail an die Absenderadresse, nie als SMS. Größeres Feld als für die SMS, die Signatur
+     * (Einstellungen → Antworttexte) hängt die Praxis an. Vorschläge der KI wie bei der SMS: antippen übernimmt, geschickt wird von Hand.
+     */
+    protected static function mailTeil(array $v, string $bereich, string $csrf, array $sms, bool $offen, ?array $patient = null): string {
+        $h = 'tf_h';
+        $d = $v['daten'];
+        $st = $v['stand'];
+        $an = self::wert($d['email'] ?? '');
+        $o = '';
+        foreach ((array)($st['mail']['antworten'] ?? []) as $x) if (is_array($x)) $o .= '<p class="tf-sms-stand">' . self::tag('ok', 'E-Mail geschickt') . ' <span class="muted">' . $h((string)($x['name'] ?? '')) . ', ' . $h(self::uhr((int)($x['zeit'] ?? 0))) . '</span></p>';
+        if ($an === '') return $o;
+        if (!($sms['mail_bereit'] ?? false)) return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><p class="muted">Zum Antworten fehlt die E-Mail-Verbindung. Ein Admin richtet sie unter Einrichtung → Verbindungen ein.</p></section>';
+        if (Vorgaenge::istSpam((string)$v['id'], $st)) return $o;   // auf Spam wird nicht geantwortet
+        $b = $h(tf_basis());
+        $praxis = (string)($sms['praxis'] ?? '');
+        $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => $praxis]), $sms['antworttexte'] ?? null, $patient);
+        $chips = '';
+        foreach ($texte as $t) $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t['text']) . '" title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        $kiChips = '';
+        foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t) . '" title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
+        $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
+        return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
+            . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-mail"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
+            . '<p class="tf-mail-an">an <strong>' . $h($an) . '</strong></p>'
+            . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
+            . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
+            . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
+            . '<div class="tf-mail-sig" title="Signatur: Einstellungen → Antworttexte">' . nl2br($h(Vorgaenge::signatur($praxis))) . '</div>'
+            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
+            . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</button>'
+            . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht, mit „Re:“ vor dem Betreff. Darunter steht die Signatur; Sie ändern sie unter Einstellungen → Antworttexte. Der Text steht danach im Verlauf.') . '</small></form></section>';
     }
 
     /** Für inhaltB: das Geburtsdatum steht schon in der Patientenkarte über dem Anliegen. */
@@ -862,6 +956,8 @@ class Ansicht {
             else $text = self::wert($d[$feld] ?? '');
             $kacheln .= self::kachel($label, $text, Welle::lesen($pfad), $b . '/vorgaenge/ton/' . $h((string)$v['id']) . '/' . $h($datei), (string)$v['id'] . '-' . $nr++);
         }
+        $mail = ($d['quelle'] ?? '') === 'email' ? self::mailInhalt($v, $nur, $formular) : '';
+        if ($mail !== '') $belegt['anliegen'] = true;
         foreach (Vorgaenge::FELDER as $f => $label) {
             if (isset($belegt[$f]) || in_array($f, ['vorname', 'nachname'], true)) continue;   // der Name steht im Kopf
             if ($f === 'geburtsdatum' && self::$ohneGeburt) continue;
@@ -887,7 +983,7 @@ class Ansicht {
             if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
             if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
         }
-        $links = $kacheln !== '' ? '<div class="tf-kacheln">' . $kacheln . '</div>' : '';
+        $links = $mail . ($kacheln !== '' ? '<div class="tf-kacheln">' . $kacheln . '</div>' : '');
         if ($felder !== '') $links .= '<dl class="tf-dl">' . $felder . '</dl>';
         if ($links === '') $links = '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
         // KI: Knöpfe nur, solange es kein Ergebnis gibt bzw. zum erneuten Umwandeln

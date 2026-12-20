@@ -329,7 +329,7 @@ try {
         try {
             $aktion = (string)($_POST['aktion'] ?? '');
             $vorgaengeAktionen = ['vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen',
-                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-wv', 'vorgang-wv-weg'];
+                'vorgang-ruecksprache', 'vorgang-zurueck', 'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-spam'];
             $vorgang = in_array($aktion, $vorgaengeAktionen, true);
             // Beim Erledigen (auch nach einer SMS) gleich in die Akte schreiben (Wunsch des Nutzers 19.12.2026): nur mit passendem Patienten aus T2med
             // oder eindeutigem Patienten ohne Aufruf aus der Akte; Text wie im Feld „In die Akte“ (Vorgabe), dazu die SMS. Liefert den Zusatz zur Meldung.
@@ -377,7 +377,7 @@ try {
             $neu = match ($aktion) {
                 'sprachmenue-texte', 'wartemusik', 'ki-speichern', 'live-speichern', 'ws-abmelden', 'rufgruppe-schalten', 'rufgruppen-speichern', 'rufgruppen-folgen', 'anrufen', 'mein-telefon', 'warteschlange', 'antworttexte-speichern' => null,
                 'vorgang-erledigt', 'vorgang-offen', 'vorgang-loeschen', 'vorgang-sms', 'vorgang-uebernehmen', 'vorgang-freigeben', 'vorgang-dringend', 'vorgang-kommentar', 'vorgang-anliegen', 'vorgang-ruecksprache', 'vorgang-zurueck',
-                'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-wv', 'vorgang-wv-weg' => null,
+                'vorgang-akte', 'akte-vergessen', 'vorgang-ki', 'vorgang-ki-text', 'vorgang-ki-antwort', 'vorgang-patient', 'vorgang-wv', 'vorgang-wv-weg', 'vorgang-mail', 'vorgang-anhaenge', 'vorgang-spam' => null,
                 'einfach-speichern' => Einfach::speichern($cfg, $_POST),
                 'whisper-einrichten' => Anlage::whisperWahl($cfg, $_POST),
                 'leitung-speichern' => Anlage::leitungSpeichern($cfg, $_POST, $k),
@@ -405,6 +405,7 @@ try {
             };
             if ($aktion === 'antworttexte-speichern') {
                 Antworttexte::speichern($_POST);
+                if (isset($_POST['signatur'])) Vorgaenge::signaturSpeichern((string)$_POST['signatur']);
                 if ($admin) {
                     Akte::ohneAkteSetzen(($_POST['ohne_akte'] ?? '') === '1');
                     if (isset($_POST['patient_merken'])) Akte::merkenSetzen((string)$_POST['patient_merken']);
@@ -471,9 +472,21 @@ try {
                     })(),
                     'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht beim Anliegen.'; })(),
                     'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
-                    'vorgang-ki-antwort' => (function () use ($k, $id) { $n = count(Ki::vorschlagen($k, $id)); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem SMS-Feld.'; })(),
+                    'vorgang-ki-antwort' => (function () use ($k, $id) { $n = count(Ki::vorschlagen($k, $id)); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
+                    // E-Mail-Anliegen: Antwort als E-Mail (nie SMS), Anhänge in den Posteingang von Dokumente, Spam einordnen
+                    'vorgang-mail' => (function () use ($k, $id) { Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? ''))); return 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
+                    'vorgang-anhaenge' => (function () use ($k, $id) {
+                        $v = Vorgaenge::eins($k, $id) ?? throw new InvalidArgumentException('Anliegen nicht gefunden.');
+                        // Patient wie am Anliegen zugeordnet: von Hand gewählt, sonst der sichere Treffer im Patientenverzeichnis – auf dem Server neu ermittelt
+                        $p = Vorgaenge::gewaehlt($k, $v);
+                        if ($p === null) { $zp = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen($v['daten'], 8))['p']; $p = $zp !== null && ($zp['sicher'] ?? false) ? $zp : null; }
+                        $n = Vorgaenge::anhaengeUebernehmen($k, $id, $p);
+                        return $n . ($n === 1 ? ' Anhang geht' : ' Anhänge gehen') . ' in den Posteingang von Dokumente' . ($p !== null ? ' (Patient: ' . trim((string)($p['vorname'] ?? '') . ' ' . (string)($p['nachname'] ?? '')) . ')' : ' (ohne Patient)') . '.';
+                    })(),
+                    'vorgang-spam' => (function () use ($id) { $an = ($_POST['an'] ?? '') === '1'; Vorgaenge::spamSetzen($id, $an); return $an ? 'Als Spam eingeordnet. Die Nachricht liegt jetzt unter „Spam“.' : 'Kein Spam: Die Nachricht steht jetzt unter „Neu“.'; })(),
                     default => (function () use ($k, $id) { Vorgaenge::anliegenAbhaken($k, $id, (int)($_POST['nr'] ?? -1), ($_POST['an'] ?? '') === '1'); return 'Gespeichert.'; })(),
                 };
+                if ($aktion === 'vorgang-mail' && !empty($_POST['erledigt'])) { Vorgaenge::erledigen($k, $id); $meldung .= ' Anliegen als erledigt markiert.'; }
                 if ($aktion === 'vorgang-sms' && !empty($_POST['erledigt'])) {
                     Vorgaenge::erledigen($k, $id);
                     $meldung .= ' Anliegen als erledigt markiert.';
@@ -604,7 +617,7 @@ try {
         $inhalt = Ansicht::sms(['patient' => $akte['patient'] ?? null, 'buch' => $buch, 'wahl' => $akte === null && $darfPatienten, 'nr' => preg_match('/^[0-9]{1,12}$/D', $nr) ? $nr : '', 'bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => $k->praxis(), 'texte' => Antworttexte::laden()['texte'], 'gesendet' => $gesendet,
             'text' => $fehler !== null ? (string)($_POST['text'] ?? '') : '', 'an' => $fehler !== null ? (string)($_POST['an_frei'] ?? '') : '', 'csrf' => $k->csrf()], $meldung, $fehler);
     } elseif ($rel === '/antworttexte') {
-        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'patient_merken' => Akte::merken(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
+        $inhalt = Ansicht::antworttexte(Antworttexte::laden() + ['praxis' => trim((string)($k->praxis()['name'] ?? '')), 'admin' => $admin, 'ohne_akte' => Akte::ohneAkteAn(), 'patient_merken' => Akte::merken(), 'ohne_zugang' => method_exists($k, 't2medZugang') && $k->t2medZugang(0) !== null], $k->csrf(), $meldung, $fehler);
     } elseif ($rel === '/statistik') {
         $zeitraum = isset(Statistik::ZEITRAUM[(string)($_GET['zeitraum'] ?? '')]) ? (string)$_GET['zeitraum'] : 'woche';
         $inhalt = StatistikAnsicht::statistik(Statistik::auswerten($zeitraum), $zeitraum);
@@ -628,7 +641,7 @@ try {
             $gid = (string)($_GET['id'] ?? '');
             if ($gid !== '' && !isset($_GET['bereich']) && ($ort = Vorgaenge::ort($gid)) !== null) {
                 $gst = Vorgaenge::stand($gid, $ort);
-                $bereich = $ort !== 'offen' ? $ort : (Wiedervorlage::spaeter($gst) ? 'spaeter' : $gst['status']);
+                $bereich = $ort !== 'offen' ? $ort : (Vorgaenge::istSpam($gid, $gst) ? 'spam' : (Wiedervorlage::spaeter($gst) ? 'spaeter' : $gst['status']));
             }
         }
         if ($nurRs) $bereich = 'ruecksprache';
@@ -683,7 +696,7 @@ try {
             'ich_name' => $k->name() ?: $k->benutzer(), 'gewaehlt' => $gewaehlt,
             // sicher zugeordneter Patient aus dem Telefonbuch (für den Namen in der SMS, wenn das Anliegen keinen lesbaren Namen hat)
             'zugeordnet' => $patienten ? (($zp = Verzeichnis::zuordnen((array)$patienten)['p']) !== null && ($zp['sicher'] ?? false) ? $zp : null) : null, 'namen' => $darfPatienten || $darfVorgaenge ? Vorgaenge::patientNamen($k, $liste, $darfPatienten) : [], 'darf_waehlen_patient' => $darfVorgaenge && $darfPatienten,
-            'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
+            'sms' => ['bereit' => $k->nachrichtenBereit()['sms'], 'mail_bereit' => $k->nachrichtenBereit()['mail'], 'praxis' => trim((string)($k->praxis()['name'] ?? '')), 'praxis_daten' => $k->praxis(), 'antworttexte' => Antworttexte::laden(), 'stand' => $stand]]
             + ($darfPatienten ? ['patienten' => $patienten ?? []] : []), $meldung, $fehler);
     } elseif ($rel === '/sprachmenue') {
         try {

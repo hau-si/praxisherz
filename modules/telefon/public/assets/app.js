@@ -220,6 +220,12 @@ document.addEventListener('click', (e) => {
   const feld = document.getElementById('tf-filter');
   const leer = document.getElementById('tf-filter-leer');
   let art = '';
+  // Herkunft (Anrufe, E-Mails, Online-Anfragen): abgewählte Blasen blenden diese Anliegen aus; gemerkt im Browser.
+  let aus = [];
+  try { aus = JSON.parse(localStorage.getItem('tf-quellen-aus') || '[]'); } catch (e) { aus = []; }
+  if (!Array.isArray(aus)) aus = [];
+  const blasen = document.querySelectorAll('.tf-spalte .vg-chip[data-quelle]');
+  const blasenZeigen = () => blasen.forEach((c) => { const an = !aus.includes(c.dataset.quelle); c.classList.toggle('on', an); c.setAttribute('aria-pressed', an ? 'true' : 'false'); });
   const filtern = () => {
     const q = (feld ? feld.value : '').trim().toLowerCase();
     const ziffern = q.replace(/\D/g, '');
@@ -227,18 +233,28 @@ document.addEventListener('click', (e) => {
     liste.querySelectorAll('.vg-zeile').forEach((z) => {
       alle++;
       const text = z.dataset.suche || '';
-      const passt = (!art || z.dataset.art === art) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
+      const passt = (!blasen.length || !aus.includes(z.dataset.quelle || '')) && (!art || z.dataset.art === art) && (!q || text.includes(q) || (ziffern.length >= 3 && text.includes(ziffern)));
       z.hidden = !passt;
       if (passt) n++;
     });
     if (leer) leer.hidden = !alle || n > 0;
   };
   if (feld) feld.addEventListener('input', filtern);
-  document.querySelectorAll('.tf-spalte .vg-chip').forEach((c) => c.addEventListener('click', () => {
+  document.querySelectorAll('.tf-spalte .vg-chip[data-art]').forEach((c) => c.addEventListener('click', () => {
     art = c.dataset.art || '';
-    document.querySelectorAll('.tf-spalte .vg-chip').forEach((x) => x.classList.toggle('on', x === c));
+    document.querySelectorAll('.tf-spalte .vg-chip[data-art]').forEach((x) => x.classList.toggle('on', x === c));
     filtern();
   }));
+  blasen.forEach((c) => c.addEventListener('click', () => {
+    const q = c.dataset.quelle;
+    aus = aus.includes(q) ? aus.filter((x) => x !== q) : [...aus, q];
+    // nie alles ausblenden: die letzte Blase bleibt an
+    if ([...blasen].every((x) => aus.includes(x.dataset.quelle))) aus = aus.filter((x) => x !== q);
+    try { localStorage.setItem('tf-quellen-aus', JSON.stringify(aus)); } catch (e) { /* ohne Speicher gilt die Wahl nur für diese Seite */ }
+    blasenZeigen();
+    filtern();
+  }));
+  blasenZeigen();
   filtern();
   const stand = document.getElementById('tf-leiste-stand');
   if (stand && window.fetch) setInterval(() => {
@@ -284,8 +300,9 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
 
 // Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
 (() => {
-  document.querySelectorAll('.tf-sms').forEach((box) => {
+  document.querySelectorAll('.tf-sms, .tf-mail').forEach((box) => {
     const feld = box.querySelector('textarea[name="text"]');
+    if (!feld) return;
     box.querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => {
       feld.value = k.dataset.smsText;
       box.querySelectorAll('[data-sms-text]').forEach((x) => x.classList.toggle('on', x === k));

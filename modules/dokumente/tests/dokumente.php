@@ -734,4 +734,42 @@ check(str_contains(Dokumente::titel($d), 'APH Kirchberg WB Zwiesel'), 'Titel des
 PraxisherzDokumente\Faxen::$wege = fn(string $q) => null;
 check(PraxisherzDokumente\Faxen::zurFaxnummer('+49305550100') === null, 'ohne Verzeichnis und ohne eigenen Eintrag: unbekannt');
 PraxisherzDokumente\Faxen::$wege = null;
+
+// ---- E-Mail-Anliegen: Nachricht verschlüsselt ans Telefon, Anhänge warten hier und kommen mit dem Patienten aus dem Telefon in den Posteingang ----
+use PraxisherzDokumente\Anliegen;
+check(!Anliegen::moeglich(), 'ohne Schlüssel des Telefons keine Übergabe');
+$tk = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/telefon-schluessel.pem', openssl_pkey_get_details($tk)['key']);
+check(Anliegen::moeglich(), 'mit Schlüssel des Telefons bereit');
+$qa = "$dir/abruf-test"; mkdir($qa);
+file_put_contents("$qa/0123456789abcdef.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-test\n");
+$zeitA = time() - 600;
+check(Anliegen::uebergeben(['von' => 'Max@Example.org', 'name' => 'Max Mustermann', 'betreff' => 'Rezept', 'text' => "Guten Morgen,\n\nich bräuchte mein Blutdruckmittel.", 'antwort_id' => '<a1@example.org>',
+    'dateien' => [['datei' => '0123456789abcdef.pdf', 'name' => 'Medikamentenplan.pdf'], ['datei' => '../boese.pdf', 'name' => 'x']], 'gesperrt' => ['start.exe'], 'echt' => 'ja',
+    'spam' => ['punkte' => 1, 'spam' => false, 'gruende' => ['ohne Betreff']]], $qa, $zeitA), 'Nachricht übergeben');
+$enc = glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mail-*.json.enc') ?: [];
+check(count($enc) === 1 && !is_file("$qa/0123456789abcdef.pdf"), 'eine verschlüsselte Datei für das Telefon, Abruf-Datei aufgeräumt');
+$e = json_decode((string)file_get_contents($enc[0]), true);
+openssl_private_decrypt(base64_decode($e['ek']), $sk, $tk, OPENSSL_PKCS1_OAEP_PADDING);
+$klar = json_decode((string)openssl_decrypt(base64_decode($e['ct']), 'aes-256-gcm', $sk, OPENSSL_RAW_DATA, base64_decode($e['iv']), base64_decode($e['tag']), 'praxisherz-vorgang-v2'), true);
+$pl = $klar['payload'];
+$kennungA = basename($enc[0], '.json.enc');
+check($klar['typ'] === 'email' && $pl['quelle'] === 'email' && $pl['email'] === 'max@example.org' && $pl['vorname'] === 'Max' && $pl['nachname'] === 'Mustermann' && $pl['betreff'] === 'Rezept'
+    && str_contains($pl['anliegen'], 'Blutdruckmittel') && count($pl['anhaenge']) === 1 && $pl['anhaenge'][0]['name'] === 'Medikamentenplan.pdf' && $pl['gesperrt'] === ['start.exe']
+    && $pl['echt'] === 'ja' && $pl['spam']['spam'] === false && $pl['mail_kennung'] === $kennungA && !str_contains((string)file_get_contents($enc[0]), 'Mustermann'), 'Inhalt des Anliegens: ' . json_encode($pl));
+$vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn();
+check(Anliegen::uebernahmen() === 0, 'ohne Wunsch des Telefons kommt nichts in den Posteingang');
+@mkdir(PraxisherzDokumente\Faxen::$austausch . '/uebernehmen', 0770);
+file_put_contents(PraxisherzDokumente\Faxen::$austausch . '/uebernehmen/' . $kennungA . '.json', json_encode(['kennung' => $kennungA, 'nr' => [], 'wer' => 'Anna Muster',
+    'patient' => ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-01-01', 'nummer' => '4711']]));
+check(Anliegen::uebernahmen() === 1 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM dokumente')->fetchColumn() === $vorher + 1, 'Anhang in den Posteingang übernommen');
+$neuD = Dokumente::eins((int)Speicher::pdo()->query('SELECT MAX(id) FROM dokumente')->fetchColumn());
+check($neuD['quelle'] === 'email' && $neuD['p_nachname'] === 'Mustermann' && $neuD['p_nummer'] === '4711' && $neuD['p_stand'] === 'telefonbuch' && abs((int)$neuD['eingang'] - $zeitA) < 5, 'mit dem Patienten aus dem Telefon: ' . json_encode([$neuD['p_nachname'], $neuD['p_nummer'], $neuD['p_stand']]));
+check(!is_dir(Speicher::ordner('anliegen') . '/' . $kennungA) && Anliegen::uebernahmen() === 0, 'wartende Anhänge sind weg, nichts doppelt');
+// Spam-Nachricht ohne Anhang; liegen gebliebene Anhänge verschwinden nach 30 Tagen
+check(Anliegen::uebergeben(['von' => 'x@example.com', 'name' => 'service@bank.example', 'betreff' => '', 'text' => '', 'dateien' => [], 'spam' => ['punkte' => 9, 'spam' => true, 'gruende' => ['typische Spam-Begriffe']]], $qa, time()), 'Spam wird übergeben, nicht verworfen');
+check(count(glob(PraxisherzDokumente\Faxen::$austausch . '/anfragen/*_mails-*.json.enc') ?: []) === 1, 'Spam trägt die Kennung „mails“');
+file_put_contents("$qa/fedcba9876543210.pdf", file_get_contents(Dokumente::pfad(Dokumente::eins($idFax))) . "\n%anliegen-alt\n");
+Anliegen::uebergeben(['von' => 'y@example.org', 'name' => '', 'betreff' => 'Alt', 'text' => 'Text', 'dateien' => [['datei' => 'fedcba9876543210.pdf', 'name' => 'alt.pdf']]], $qa, time());
+check(count(glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR)) === 1 && Anliegen::aufraeumen(time() + 31 * 86400) === 1 && !glob(Speicher::ordner('anliegen') . '/*', GLOB_ONLYDIR), 'liegen gebliebene Anhänge nach 30 Tagen gelöscht');
 echo "dokumente: Fachlogik ok\n";

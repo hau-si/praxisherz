@@ -98,6 +98,7 @@ wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'M
 wirft(fn() => Verzeichnis::speichern($max, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'email' => 'kein@'], 'patient'), 'falsche E-Mail', 'E-Mail');
 $neu = Verzeichnis::speichern(0, ['vorname' => 'Nora', 'nachname' => 'Neu', 'geburt' => '02.02.2001', 'nummer' => '', 'email' => 'nora@example.org', 'tel' => ['0172 1234571']], 'patient');
 check(Verzeichnis::eintrag($neu)['email'] === 'nora@example.org', 'E-Mail von Hand eingetragen');
+check(array_column(Verzeichnis::nachEmail(' Nora@Example.org '), 'nachname') === ['Neu'] && Verzeichnis::nachEmail('niemand@example.org') === [] && Verzeichnis::nachEmail('kein@') === [], 'Patient über die E-Mail-Adresse gefunden (für E-Mail-Anliegen)');
 wirft(fn() => Verzeichnis::speichern(0, ['vorname' => 'Doppelt', 'nachname' => 'Nummer', 'nummer' => '4712'], 'patient'), 'Patientennummer doppelt', 'gibt es schon');
 // T2med unverändert: keine Rückfrage, eigene Nummer bleibt
 Verzeichnis::importAblegen($erste);

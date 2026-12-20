@@ -105,6 +105,9 @@ final class Verzeichnis {
     /** Alle Einträge zu einer Nummer (gemeinsame Festnetznummern ergeben mehrere Treffer). */
     public static function alleNachNummer(string $nummer, int $max = 10): array { return self::lesen(fn($k) => $k::alleNachNummer($nummer, $max), []); }
 
+    /** Patienten mit dieser E-Mail-Adresse (ältere Basis ohne die Funktion: keine). */
+    public static function nachEmail(string $mail, int $max = 5): array { return self::lesen(fn($k) => method_exists($k, 'nachEmail') ? $k::nachEmail($mail, $max) : [], []); }
+
     /** Ein Eintrag mit seinen Nummern oder null. */
     public static function eintrag(int $rid): ?array { return self::lesen(fn($k) => $k::eintrag($rid), null); }
 
@@ -125,7 +128,7 @@ final class Verzeichnis {
      * mit Geburtsdatum genauer. Nur das lokale Verzeichnis, keine Abfrage an T2med. Je Treffer `gruende` (nummer, name, geburt)
      * und `sicher` (zwei Merkmale passen). Beste zuerst; reine Namenstreffer nur, wenn nichts Besseres da ist.
      */
-    public static function passende(array $nummern, string $vorname, string $nachname, string $geburt, int $max = 8): array {
+    public static function passende(array $nummern, string $vorname, string $nachname, string $geburt, int $max = 8, string $email = ''): array {
         if (!self::basis()) return [];
         $treffer = [];
         $merken = static function (array $p, string $grund) use (&$treffer): void {
@@ -133,6 +136,8 @@ final class Verzeichnis {
             $treffer[$p['rid']]['gruende'][$grund] = true;
         };
         foreach (array_unique(array_filter(array_map('trim', $nummern))) as $n) foreach (self::alleNachNummer($n) as $p) if ($p['art'] === 'patient') $merken($p, 'nummer');
+        // E-Mail-Anliegen: Absenderadresse steht beim Patienten im Verzeichnis (zählt wie die Rufnummer)
+        if ($email !== '') foreach (self::nachEmail($email) as $p) $merken($p, 'email');
         $geb = self::datum($geburt);
         $vorname = trim($vorname);
         $nachname = trim($nachname);
@@ -142,7 +147,7 @@ final class Verzeichnis {
         foreach ($treffer as &$p) {
             if ($geb !== '' && $p['geburt'] === $geb) $p['gruende']['geburt'] = true;
             $g = $p['gruende'];
-            $p['punkte'] = (isset($g['nummer']) ? 2 : 0) + (isset($g['name']) ? 2 : 0) + (isset($g['geburt']) ? 3 : 0);
+            $p['punkte'] = (isset($g['nummer']) ? 2 : 0) + (isset($g['email']) ? 2 : 0) + (isset($g['name']) ? 2 : 0) + (isset($g['geburt']) ? 3 : 0);
             $p['sicher'] = count($g) >= 2;
             $p['gruende'] = array_keys($g);
         }
@@ -170,7 +175,8 @@ final class Verzeichnis {
     /** Treffer zu einem Anliegen (Rückruf- und Anrufernummer, Name, Geburtsdatum). */
     public static function zumAnliegen(array $d, int $max = self::VORSCHLAEGE + 1): array {
         $w = static fn(string $f): string => is_scalar($d[$f] ?? null) && !in_array(trim((string)$d[$f]), ['unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$f]) : '';
-        return self::passende([$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max);
+        $mail = ($d['quelle'] ?? '') === 'email' ? $w('email') : '';
+        return self::passende($mail !== '' ? [] : [$w('telefon'), $w('id')], $w('vorname'), $w('nachname'), $w('geburtsdatum'), $max, $mail);
     }
 
     /**
