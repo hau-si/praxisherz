@@ -546,6 +546,9 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
    "einwilligung": "ja", "einw_quelle": "muendlich", "wer": "Carla Muster", "anlegen": false}
   ```
 
+  `telefon` (Basis ab 0.22.0-beta.408, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
+  Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
+
   Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: true` (jedes Modul, z. B. Dokumente
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
   `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359). `rechnung` post|postdup|mail,

@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.408
+
+- **Patientenverzeichnis: Meldungen der Module mit `telefon`** (für Telefon 0.1.0-beta.148): Eine Meldung darf eine weitere Telefonnummer des
+  Patienten nennen. Sie kommt zu seinen Nummern dazu (Vermerk im Verlauf), ersetzt nie eine vorhandene und wird nicht doppelt eingetragen.
+  Hinweis: Liest man einen in T2med geänderten Patienten neu ein, gelten wieder die Nummern aus der Liste. Nur Tests.
+
 ## 0.22.0-beta.407
 
 - Neuigkeit, README und Arbeitsregeln zur aufgeräumten Knopfzeile in Dokumente (Dokumente 0.1.0-beta.46). Kein geänderter Code der Basis.

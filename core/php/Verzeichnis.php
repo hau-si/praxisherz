@@ -963,6 +963,15 @@ final class Verzeichnis {
         if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
         $handy = self::handy(self::text($m['handy'] ?? '', 40));
         if ($handy !== '' && $handy !== $e['handy']) { $felder['handy'] = $handy; $h['handy'] = [$modul, $jetzt]; $was[] = 'Handy'; }
+        // weitere Telefonnummer des Patienten (z. B. die Rückrufnummer aus einem Anliegen): kommt nur dazu, ersetzt nie eine vorhandene
+        $tel = self::text($m['telefon'] ?? '', 40);
+        $telSchluessel = preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $tel) ? (string)(self::schluessel($tel, self::einstellungen()['ortsvorwahl']) ?? '') : '';
+        if ($telSchluessel !== '') {
+            $st = $db->prepare('SELECT 1 FROM telefone WHERE rid = ? AND schluessel = ?');
+            $st->execute([$rid, $telSchluessel]);
+            if ($st->fetchColumn() !== false) $telSchluessel = '';
+            else $was[] = 'Telefonnummer';
+        }
         $wunsch = false;
         foreach (['rechnung' => self::RECHNUNG, 'dokumente' => self::DOKUMENTE, 'passwort' => self::PASSWORT] as $f => $erlaubt) {
             $w = is_string($m[$f] ?? null) ? $m[$f] : '';
@@ -992,11 +1001,12 @@ final class Verzeichnis {
             $felder['anfrage_stand'] = $antwort === 'fehler' ? (string)$m['anfrage_grund'] : '';
             if ($antwort === 'fehler') $was[] = 'Fragebogen zur Einwilligung nicht geschickt: ' . self::ANFRAGE_GRUND[(string)$m['anfrage_grund']];
         }
-        if (!$felder) return $neu ? 'neu' : 'gleich';
+        if (!$felder && $telSchluessel === '') return $neu ? 'neu' : 'gleich';
         $felder['herkunft'] = (string)json_encode($h);
         $felder['geaendert'] = $jetzt;
         $db->beginTransaction();
         $db->prepare('UPDATE patienten SET ' . implode(', ', array_map(fn($f) => "$f = ?", array_keys($felder))) . ' WHERE rid = ?')->execute([...array_values($felder), $rid]);
+        if ($telSchluessel !== '') $db->prepare("INSERT INTO telefone (rid, original, schluessel, art) VALUES (?, ?, ?, '')")->execute([$rid, $tel, $telSchluessel]);
         self::vermerk($db, $rid, self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul, implode(', ', $was), $jetzt);
         $db->commit();
         return $neu ? 'neu' : 'ok';

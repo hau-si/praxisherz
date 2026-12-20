@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.148
+
+- **Rückrufnummer ohne eigene Kachel** (Wunsch des Nutzers 20.12.2026): Im Anliegen steht die Rückrufnummer nicht mehr als eigenes Feld. Sie steht
+  am Knopf „Zurückrufen“; weicht sie von der Nummer des Anrufers ab, zusätzlich klein im Kopf („Rückruf an …“). Hat der Anrufer die Nummer
+  aufgesprochen, bleibt die Aufnahme zum Nachhören.
+- **Nummer beim Patienten speichern:** Ist ein Patient gewählt oder eindeutig zugeordnet und steht die Nummer noch nicht bei ihm, bietet die
+  Patientenkarte „… beim Patienten speichern“ an (Recht Patienten). Die Nummer geht als Meldung ans Patientenverzeichnis der Basis (ab
+  0.22.0-beta.408) und kommt dort als weitere Telefonnummer dazu. Steht sie schon dort, erscheint nichts. Nur Tests, nicht auf der VM.
+
 ## 0.1.0-beta.147
 
 - **Einstellungen → Telefone neu gegliedert** (Wahl des Nutzers 20.12.2026: Variante 1 mit Telefon-Seite nach Entwurf B): Eine Karte „Telefone“ mit vier

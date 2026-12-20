@@ -203,6 +203,53 @@ final class Verzeichnis {
         });
     }
 
+    /**
+     * Rückrufnummer eines Anliegens (sonst die Nummer des Anrufers), die beim zugeordneten Patienten noch nicht steht – nur dann bietet das
+     * Anliegen „beim Patienten speichern“ an (Wunsch des Nutzers 20.12.2026; die Nummer hat keine eigene Kachel mehr). '' = nichts anzubieten:
+     * kein Patient mit Patientennummer, keine brauchbare Nummer, schon beim Patienten (Telefonnummer oder Handy) oder für dieses Anliegen gemeldet.
+     */
+    public static function nummerFehlt(array $v, ?array $p): string {
+        $nummer = ltrim((string)($p['nummer'] ?? ''), '0');
+        if ($p === null || $nummer === '' || !class_exists('PraxisherzPatienten') || !preg_match('/^[A-Za-z0-9_-]{1,80}$/D', (string)($v['id'] ?? ''))) return '';
+        $d = (array)($v['daten'] ?? []);
+        $roh = '';
+        foreach (['telefon', 'id'] as $f) {
+            $w = is_scalar($d[$f] ?? null) ? trim((string)$d[$f]) : '';
+            if (preg_match('/^\+?[0-9][0-9 \/()-]{4,30}$/D', $w) && self::schluessel($w, self::einstellungen()['ortsvorwahl']) !== null) { $roh = $w; break; }
+        }
+        if ($roh === '') return '';
+        foreach (self::alleNachNummer($roh, 50) as $x) if (ltrim((string)($x['nummer'] ?? ''), '0') === $nummer) return '';
+        try { $z = \PraxisherzPatienten::finden($nummer); } catch (\Throwable) { return ''; }
+        $handy = Vorgaenge::handynummer($roh);
+        if ($z === null || ($handy !== '' && Vorgaenge::handynummer((string)($z['handy'] ?? '')) === $handy)) return '';
+        $datei = Anlage::$data . '/kontakt-gemeldet.json';
+        $liste = is_file($datei) ? json_decode((string)file_get_contents($datei), true) : [];
+        return is_array($liste) && ($liste[$v['id'] . ':t'] ?? '') === substr(hash('sha256', $nummer . '|t|' . $roh), 0, 16) ? '' : $roh;
+    }
+
+    /** Die Nummer aus nummerFehlt() ans Patientenverzeichnis der Basis melden (kommt dort als weitere Telefonnummer dazu). true = gemeldet. */
+    public static function nummerMelden(array $v, ?array $p, string $wer): bool {
+        $roh = self::nummerFehlt($v, $p);
+        if ($roh === '') return false;
+        $nummer = ltrim((string)$p['nummer'], '0');
+        $z = \PraxisherzPatienten::finden($nummer);
+        if ($z === null) return false;
+        $geb = (string)($z['geburt'] ?? '');
+        $m = ['patient' => ['nummer' => $nummer, 'vorname' => (string)($z['vorname'] ?? ''), 'nachname' => (string)($z['nachname'] ?? ''),
+            'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb) ? $geb : ''], 'telefon' => $roh, 'wer' => mb_substr($wer, 0, 80)];
+        // eine Handynummer zusätzlich als Handy (für SMS), aber nur, wenn dort noch keine steht
+        if (($handy = Vorgaenge::handynummer($roh)) !== '' && (string)($z['handy'] ?? '') === '') $m['handy'] = $handy;
+        $datei = Anlage::$data . '/kontakt-gemeldet.json';
+        return (bool)Anlage::gesperrt('kontakt', function () use ($datei, $m, $v, $nummer, $roh): bool {
+            if (!\PraxisherzPatienten::melden($m)) return false;
+            $liste = is_file($datei) ? json_decode((string)file_get_contents($datei), true) : [];
+            if (!is_array($liste)) $liste = [];
+            $liste[$v['id'] . ':t'] = substr(hash('sha256', $nummer . '|t|' . $roh), 0, 16);
+            Anlage::atomar($datei, (string)json_encode(array_slice($liste, -300, null, true)));
+            return true;
+        });
+    }
+
     public static function name(array $p): string {
         return trim($p['nachname'] . ($p['vorname'] !== '' ? ', ' . $p['vorname'] : ''), ', ') ?: 'Patient';
     }

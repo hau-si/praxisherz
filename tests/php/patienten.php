@@ -245,6 +245,9 @@ wirft(fn() => Verzeichnis::einwilligungSetzen($t2, 'vielleicht', 'hand', 'Carla'
 // ---- Meldungen der Module (Besitzer der Datei = Modul) --------------------------------------------------------------------------
 $m = fn(array $x) => ['format' => 1, 'patient' => ['nummer' => '', 'vorname' => 'Lena', 'nachname' => 'Beispiel', 'geburtsdatum' => '1966-05-04']] + $x;
 check(Verzeichnis::melden($m(['einwilligung' => 'geschickt']), 'fragebogen') === 'gleich' && Verzeichnis::eintrag($t2)['einw_quelle'] === 'muendlich', '„geschickt“ lässt eine mündliche Zustimmung stehen');
+// weitere Telefonnummer (z. B. Rückrufnummer aus einem Anliegen): kommt dazu, nie doppelt, Unsinn bleibt ohne Wirkung
+check(Verzeichnis::melden($m(['telefon' => '030 7654321', 'wer' => 'Carla']), 'telefon') === 'ok' && in_array($t2, array_column(Verzeichnis::alleNachNummer('0307654321'), 'rid')), 'Meldung mit Telefonnummer: beim Patienten gespeichert');
+check(Verzeichnis::melden($m(['telefon' => '+49 30 7654321']), 'telefon') === 'gleich' && Verzeichnis::melden($m(['telefon' => 'abc']), 'telefon') === 'gleich', 'gleiche Nummer nicht doppelt, ungültige ohne Wirkung');
 check(Verzeichnis::melden($m(['einwilligung' => 'ja', 'email' => 'Lena.Beispiel@Example.org', 'rechnung' => 'postdup', 'wer' => 'Patient']), 'fragebogen') === 'ok', 'Einwilligung aus dem Fragebogen');
 $e = Verzeichnis::eintrag($t2);
 check(Verzeichnis::ohneRueckfrage($e) && $e['email'] === 'lena.beispiel@example.org' && $e['rechnung'] === 'postdup' && Verzeichnis::herkunft($e)['email'][0] === 'fragebogen', 'schriftlich: ohne Rückfrage, E-Mail und Wunsch übernommen: ' . json_encode($e));

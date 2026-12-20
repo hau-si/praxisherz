@@ -389,6 +389,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-detail > .tf-patient.mit-karte { background: none; border: 0; border-radius: 0; padding: 0; margin: 0 0 12px; }
 .tf-patient.mit-karte .patient-karte { margin-bottom: 0; }
 .tf-patient.mit-karte .tf-panders { margin: 4px 2px 0; font-size: 13px; }
+.tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 .tf-knoepfe-rund { flex-wrap: nowrap; flex: none; }
 .tf-knoepfe-haupt { justify-content: flex-start; align-items: center; margin: 10px 0 12px; }

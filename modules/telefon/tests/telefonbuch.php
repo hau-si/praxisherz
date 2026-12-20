@@ -55,4 +55,15 @@ check(($hJ['handy'] ?? '') === '+491701234567' && ($hJ['patient']['nummer'] ?? '
 check(Verzeichnis::handyUebernehmen($hV, $hP) === false && count(glob("$hDir/spool/*.json") ?: []) === 1 && !str_contains((string)file_get_contents("$dir/daten/kontakt-gemeldet.json"), '1701234567'), 'je Anliegen nur einmal, Merkliste ohne Nummer');
 zentral("$hDir/patienten", fn($v) => $v::speichern($hRid, ['nummer' => '4811', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'handy' => '0170 1234567'], 'patient', 'Test'));
 check(Verzeichnis::handyUebernehmen(['id' => '20261219_090000_000002'] + $hV, $hP) === false, 'gleiche Nummer im Verzeichnis: nichts zu melden');
+// Rückrufnummer beim Patienten speichern (Wunsch des Nutzers 20.12.2026): nur anbieten, wenn sie dort noch nicht steht
+$nV = ['id' => '20261220_081500_000003', 'daten' => ['telefon' => '030 7654321', 'id' => '+4930123456']];
+check(Verzeichnis::nummerFehlt($nV, null) === '' && Verzeichnis::nummerFehlt($nV, ['nummer' => '']) === '' && Verzeichnis::nummerFehlt(['daten' => ['telefon' => 'unbekannt', 'id' => 'unbekannt']] + $nV, $hP) === '', 'ohne Patient oder ohne Nummer kein Angebot');
+check(Verzeichnis::nummerFehlt($nV, $hP) === '030 7654321' && Verzeichnis::nummerFehlt(['daten' => ['telefon' => '0170 1234567']] + $nV, $hP) === '', 'Angebot nur für eine Nummer, die beim Patienten fehlt (Handy steht schon dort)');
+$vorher = glob("$hDir/spool/*.json") ?: [];
+check(Verzeichnis::nummerMelden($nV, $hP, 'Carla Muster') === true && count($nM = array_values(array_diff(glob("$hDir/spool/*.json") ?: [], $vorher))) === 1, 'Nummer gemeldet');
+$nJ = json_decode((string)file_get_contents($nM[0]), true);
+check(($nJ['telefon'] ?? '') === '030 7654321' && !isset($nJ['handy']) && ($nJ['wer'] ?? '') === 'Carla Muster' && ($nJ['patient']['nummer'] ?? '') === '4811', 'Meldung: Telefonnummer zum Patienten, kein Handy bei Festnetz');
+check(Verzeichnis::nummerFehlt($nV, $hP) === '' && Verzeichnis::nummerMelden($nV, $hP, 'Carla Muster') === false && !str_contains((string)file_get_contents("$dir/daten/kontakt-gemeldet.json"), '7654321'), 'nach der Meldung kein Angebot mehr, Merkliste ohne Nummer');
+zentral("$hDir/patienten", fn($v) => $v::melden(['format' => 1, 'telefon' => '030 7654321'] + $nJ, 'telefon'));
+check(Verzeichnis::nummerFehlt(['id' => '20261220_090000_000004'] + $nV, $hP) === '', 'Nummer steht beim Patienten: kein Angebot bei einem neuen Anliegen');
 echo "telefonbuch.php: alles in Ordnung\n";

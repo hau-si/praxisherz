@@ -736,9 +736,11 @@ class Ansicht {
         $hatKarte = str_contains($karte, 'tf-patient mit-karte');
         // Kopf des Anliegens (Wunsch des Nutzers 19.12.2026): Symbol und Art als Überschrift; der Name des Anrufers nur, solange oben kein Patient steht.
         $name = self::anzeigename($v, (string)($c['namen'][(string)$v['id']] ?? ''));
+        $rueckNr = self::wert($d['telefon'] ?? '');   // keine eigene Kachel: eine andere Rückrufnummer steht klein im Kopf
         $kopf = '<div class="tf-anl-kopf">' . self::artSymbol($v) . '<div><div class="tf-marken">' . ($st['dringend'] ? self::tag('err', 'dringend') . ' ' : '')
             . ($v['typ'] === 'kienzlefon_error' || isset($v['fehler']) ? self::tag('err', 'Fehler') : '') . '</div><h2 class="tf-name">' . $h($typ) . '</h2>'
-            . '<div class="muted">' . ($hatKarte ? '' : '<strong class="tf-anrufer">' . $h($name) . '</strong> · ') . $h(self::uhr((string)$v['zeit'])) . ($anrufer !== '' && $anrufer !== 'unbekannt' ? ' · Anruf von ' . $h($anrufer) : '') . '</div></div></div>';
+            . '<div class="muted">' . ($hatKarte ? '' : '<strong class="tf-anrufer">' . $h($name) . '</strong> · ') . $h(self::uhr((string)$v['zeit'])) . ($anrufer !== '' && $anrufer !== 'unbekannt' ? ' · Anruf von ' . $h($anrufer) : '')
+            . ($rueckNr !== '' && $rueckNr !== 'unbekannt' && Anrufe::nummerNormal($rueckNr) !== Anrufe::nummerNormal($anrufer) ? ' · Rückruf an ' . $h($rueckNr) : '') . '</div></div></div>';
         // Knöpfe (Entwurf B vom 19.12.2026): Übernehmen, Dringend und Löschen rund oben rechts im Kopf ($kr); die Wege zum Patienten und der
         // Abschluss stehen rechts neben dem Anliegen ($wege): SMS, Zurückrufen, In die Akte, Erledigt, Wieder vorlegen, Rücksprache.
         $kr = '';
@@ -865,6 +867,7 @@ class Ansicht {
         foreach (Vorgaenge::FELDER as $f => $label) {
             if (isset($belegt[$f]) || in_array($f, ['vorname', 'nachname'], true)) continue;   // der Name steht im Kopf
             if ($f === 'geburtsdatum' && self::$ohneGeburt) continue;
+            if ($f === 'telefon') continue;   // keine eigene Kachel (Wunsch des Nutzers 20.12.2026): die Nummer steht am Knopf „Zurückrufen“ bzw. im Kopf
             $w = self::wert($d[$f] ?? '');
             if ($w === '' || $w === 'unbekannt') continue;
             $kacheln .= self::kachel($label, $w, null, '', '');
@@ -1006,6 +1009,12 @@ class Ansicht {
                 . '</span><small class="muted">' . $h($info) . '</small></span><span class="tf-kand-knoepfe">' . $knopf
                 . ($nr !== '' ? '<button type="button" class="small secondary tf-akte" data-akte="' . $h($nr) . '">Akte in T2med öffnen</button>' : '') . '</span></li>';
         };
+        // Rückrufnummer, die beim zugeordneten Patienten noch fehlt: nur dann anbieten, sie dort zu speichern
+        $merken = static function (array $p) use ($v, $darf, $formular, $h): string {
+            $nr = $darf ? Verzeichnis::nummerFehlt($v, $p) : '';
+            return $nr === '' ? '' : $formular('vorgang-nummer', '<button type="submit" class="small secondary mit-icon" title="Trägt die Nummer aus diesem Anliegen im Patientenverzeichnis bei diesem Patienten ein.">'
+                . self::sym('plus') . ' ' . $h($nr) . ' beim Patienten speichern</button>', 'tf-inline tf-nr-merken');
+        };
         $waehlenKnopf = static fn(string $nummer): string => $darf ? $formular('vorgang-patient', '<button type="submit" class="small primary">Diesen wählen</button>', 'tf-inline', ['nummer' => ltrim($nummer, '0')]) : '';
         $suche = '';
         if ($darf) {
@@ -1025,12 +1034,12 @@ class Ansicht {
             $st = (array)($v['stand']['patient'] ?? []);
             $info = 'gewählt von ' . (string)($st['name'] ?? '') . (isset($st['zeit']) ? ', ' . self::uhr((int)$st['zeit']) : '');
             $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($gewaehlt, $info, $darf ? $formular('vorgang-patient', \PraxisherzModul::patientWeg('Wahl aufheben', '', 'submit'), 'tf-inline', ['nummer' => '']) : '');
-            return $o . ($suche !== '' ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : '') . '</section>';
+            return $o . $merken($gewaehlt) . ($suche !== '' ? '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>' : '') . '</section>';
         }
         $z = Verzeichnis::zuordnen($treffer);
         if ($z['p'] !== null) {
             // eindeutig (ein sicherer Treffer oder überhaupt nur einer über Nummer oder Name): gilt von selbst (Wunsch des Nutzers 16.12.2026)
-            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], 'automatisch zugeordnet, passt: ' . self::gruende($z['p']['gruende']));
+            $o = '<section class="tf-patient mit-karte" data-meldung-hier>' . $karte($z['p'], 'automatisch zugeordnet, passt: ' . self::gruende($z['p']['gruende'])) . $merken($z['p']);
             if ($suche !== '') $o .= '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>' . $suche . '</details>';
             return $o . '</section>';
         }
