@@ -2,7 +2,7 @@
 
 ## 0.22.0-beta.418
 
-- Nur Versionsstand: Antwortvorschläge und Antworttexte für E-Mails im Telefon (beta.156), siehe dessen Release-Notizen. Die Basis selbst ist unverändert.
+- Nur Versionsstand: Antwortvorschläge und Antworttexte für E-Mails im Telefon (beta.157), siehe dessen Release-Notizen. Die Basis selbst ist unverändert.
 
 ## 0.22.0-beta.417
 

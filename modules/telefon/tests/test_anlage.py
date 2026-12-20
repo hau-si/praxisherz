@@ -957,6 +957,10 @@ class EinrichtungTelefone(unittest.TestCase):
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
             a.provisionierung_schreiben(a.check(cfg))
             self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
+            # wie 3CX: eigene Firmware-Datei je Modell, auf die firmware_status zeigt
+            self.assertIn(f'<firmware_status perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.xml</firmware_status>', datei.read_text(encoding='utf-8'))
+            fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
+            self.assertTrue(fw.startswith('<?xml') and f'<firmware perm="">{url}</firmware>' in fw and 'phone-settings' not in fw, fw)
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': 'https://example.org/snomD735-1.bin'}))
             a.provisionierung_schreiben(a.check(cfg))
             self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))
@@ -1022,6 +1026,10 @@ class ProvDienst(unittest.TestCase):
                 self.assertEqual((r2.status, r2.getheader('Content-Type'), len(r2.read())), (200, 'application/octet-stream', 400000))
                 self.assertEqual(hole(f'/{"00" * 16}/firmware/D735.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/D999.bin')[0], 404)
+                # Firmware-Datei je Modell (Ziel von firmware_status), mit eingesetztem Servernamen
+                (Path(d) / 'prov' / schluessel / 'fw-D735.xml').write_text('<f>http://{{HOST}}:8780/x.bin</f>', encoding='utf-8')
+                self.assertEqual(hole(f'/{schluessel}/firmware/D735.xml'), (200, '<f>http://praxis.example.org:8780/x.bin</f>'))
+                self.assertEqual(hole(f'/{schluessel}/firmware/D785.xml')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/../prov/x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/000413a1b2c3.xml', 'böse host')[0], 400)
                 dienst.fehler.clear()

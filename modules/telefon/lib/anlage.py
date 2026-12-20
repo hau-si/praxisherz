@@ -1600,7 +1600,10 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
             quelle = ''
         adresse = quelle if re.fullmatch(r'https://([a-z0-9-]+\.)*snom\.com/[A-Za-z0-9._/%+-]{1,300}\.bin', quelle) else f'http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.bin'
         firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
-        update = '\n    <update_policy perm="">auto_update</update_policy>'
+        # Wie 3CX: zusätzlich eine eigene Firmware-Datei je Modell, auf die firmware_status zeigt – manche Snom-Firmware beachtet den Block
+        # in der Einstellungsdatei nicht (Hinweis des Nutzers 20.12.2026: Telefon richtet sich neu ein, aktualisiert aber nicht).
+        update = ('\n    <update_policy perm="">auto_update</update_policy>'
+                  f'\n    <firmware_status perm="">http://{{{{HOST}}}}:{PROV_PORT}/{schluessel}/firmware/{modell}.xml</firmware_status>')
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
                                update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt)
 
@@ -1614,6 +1617,12 @@ def modell_erkannt(mac: str) -> str:
     return m if MODELL.match(m) else ''
 
 
+def firmware_datei(text: str) -> str:
+    """Eigene Firmware-Datei eines Modells (Ziel von firmware_status) aus dem Firmware-Block einer Einstellungsdatei."""
+    m = re.search(r'<firmware-settings e="2">.*?</firmware-settings>', text, flags=re.S)
+    return f'<?xml version="1.0" encoding="utf-8"?>\n<settings>\n  {m.group(0)}\n</settings>\n' if m else ''
+
+
 def provisionierung_schreiben(c: dict) -> list[str]:
     """Einstellungsdateien je Telefon mit eingetragener MAC-Adresse nach <Daten>/prov/<Schlüssel>/<mac>.xml; alles andere dort verschwindet."""
     root = DATA / 'prov'
@@ -1624,8 +1633,10 @@ def provisionierung_schreiben(c: dict) -> list[str]:
             if x['mac']:
                 if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
                     x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
-                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'],
-                                                                                 pv['zeitserver'], c['klingelton'])
+                text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'])
+                wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
+                if x['modell'] and firmware_datei(text):
+                    wanted[root / pv['schluessel'] / f'fw-{x["modell"]}.xml'] = firmware_datei(text)
     written = []
     if root.is_dir():
         for folder in root.iterdir():

@@ -1,6 +1,6 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.156
+## 0.1.0-beta.157
 
 - **Antwortvorschläge der KI gehen auf die E-Mail ein** (Meldung des Nutzers 20.12.2026): Für E-Mail-Anliegen gilt eine eigene Anweisung
   (Antwort als E-Mail-Text in zwei bis fünf Sätzen statt einer SMS mit 160 Zeichen), der Betreff geht mit, und ein Vorschlag darf bis
@@ -9,6 +9,13 @@
 - **Antworttexte für E-Mails:** Unter Einstellungen → Antworttexte gibt es die Art „E-Mail“. An einem E-Mail-Anliegen stehen diese Texte
   zuerst, danach die für „Sonstiges“ und „Alle Anliegen“.
 - Nur mit Tests und nachgestellter KI geprüft, nicht mit einem echten KI-Dienst.
+
+## 0.1.0-beta.156
+
+- **Firmware-Update wie bei 3CX** (Hinweis des Nutzers 20.12.2026: Telefon startet neu und richtet sich ein, aktualisiert aber die Firmware nicht):
+  Zusätzlich zum Firmware-Block in der Einstellungsdatei setzt Praxisherz `firmware_status` auf eine eigene Firmware-Datei je Modell
+  (`/<Schlüssel>/firmware/<MODELL>.xml`, vom Einrichtungsdienst aus `prov/<Schlüssel>/fw-<MODELL>.xml`), die nur die Firmware-Adresse enthält.
+  Tests in `test_anlage.py`. Nicht mit echtem Telefon geprüft.
 
 ## 0.1.0-beta.155
 
