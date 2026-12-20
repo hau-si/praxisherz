@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -197,7 +197,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung' => 'admin',
-            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
+            'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -305,6 +305,14 @@ try {
                     $fax = Faxen::entwurf((string)file_get_contents(Dokumente::pfad($d)), 'dokument', Dokumente::titel($d), $wer['name'], [], false, '', $mail ? 'mail' : 'fax', $patient);
                     Dokumente::vermerken($id, $wer['name'], $mail ? 'Als E-Mail an den Patienten in den Ausgang gelegt' : 'Als Fax-Entwurf in den Ausgang gelegt');
                     dk_weiter($base . '/ausgang?id=' . $fax, $mail ? 'pp-entwurf' : 'fax-entwurf');
+                case 'kim-senden':
+                    Kim::setzen($id, $_POST, $wer['name']);
+                    if (($_POST['nur'] ?? '') === 'speichern') dk_weiter($base . '/ausgang?id=' . $id, 'gespeichert');
+                    Kim::senden($id, $k, $wer, (string)($k->praxis()['name'] ?? ''));
+                    dk_weiter($base . '/ausgang?bereich=gesendet&id=' . $id, 'kim-gesendet');
+                case 'kim-nochmal':
+                    Kim::nochmal($id, $wer['name']);
+                    dk_weiter($base . '/ausgang?id=' . $id, '');
                 case 'pp-weg':
                     Patientenpost::wegSetzen($id, $text('weg'), $wer['name']);
                     dk_weiter($base . '/ausgang?id=' . $id, '');

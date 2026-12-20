@@ -8,11 +8,14 @@ macht das Modul. Auf dem Server gelöscht wird nur, was der Auftrag in „weg“
 Auftrag: {modus: test|liste|abruf, protokoll: imap|pop3, host, port, sicher: tls|starttls|ohne, abdruck, nutzer, passwort,
           ordner, kennt: [kennung …], weg: [kennung …], ziel, max, ohne_dienste: [Anfang der KIM-Dienstkennung …],
           nur_dienste: [Anfang der KIM-Dienstkennung …] (leer = alle; Nachrichten ohne Dienstkennung gelten immer)}
+Senden (KIM über das Clientmodul, das signiert und verschlüsselt): {modus: senden, host, port (SMTP des Clientmoduls), sicher, abdruck,
+          nutzer, passwort, von, an, betreff, text, datei (Pfad der PDF), datei_name, dienst (X-KIM-Dienstkennung)} → {ok, kennung}
 Ergebnis: {ok, fehler, zertifikat, alle: [kennung …], nachrichten: [{kennung, stand, von, betreff, zeit, dienst, dateien: [{datei, name}]}],
            geloescht: [kennung …]}
 """
 import email
 import email.policy
+import email.message
 import email.utils
 import hashlib
 import hmac
@@ -23,6 +26,7 @@ import os
 import poplib
 import re
 import secrets
+import smtplib
 import socket
 import ssl
 import sys
@@ -334,6 +338,8 @@ def imap(v, a: dict, modus: str) -> dict:
 
 def lauf(a: dict) -> dict:
     modus = a.get('modus')
+    if modus == 'senden':
+        return senden(a)
     if modus not in ('test', 'liste', 'abruf') or a.get('protokoll') not in ('imap', 'pop3') or a.get('sicher') not in ('tls', 'starttls', 'ohne'):
         raise Fehler('Auftrag unvollständig.')
     if modus == 'abruf' and not os.path.isdir(str(a.get('ziel') or '')):
@@ -351,6 +357,80 @@ def lauf(a: dict) -> dict:
         except (OSError, poplib.error_proto, imaplib.IMAP4.error):
             pass
     return {'ok': True, **aus}
+
+
+# ---- Senden (KIM) --------------------------------------------------------------------------------------------------
+MAX_SENDEN = 15 * 1024 * 1024    # ganze Nachricht; ältere Clientmodule nehmen nicht mehr an
+ADRESSE = re.compile(r'^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9.-]{3,190}$')
+
+
+def senden(a: dict) -> dict:
+    """Eine Nachricht mit einer PDF per SMTP an das KIM-Clientmodul geben. Liefert die Message-ID (zum Zuordnen einer Rückmeldung)."""
+    host, port, sicher, abdruck = str(a.get('host') or ''), int(a.get('port') or 0), a.get('sicher'), str(a.get('abdruck') or '')
+    von, an = str(a.get('von') or ''), str(a.get('an') or '')
+    if not host or not 1 <= port <= 65535 or sicher not in ('tls', 'starttls', 'ohne') or not ADRESSE.match(von) or not ADRESSE.match(an):
+        raise Fehler('Auftrag unvollständig.')
+    pfad = str(a.get('datei') or '')
+    try:
+        with open(pfad, 'rb') as f:
+            pdf = f.read(MAX_SENDEN + 1)
+    except OSError as e:
+        raise Fehler('Das Dokument ließ sich nicht lesen.') from e
+    if not pdf.startswith(b'%PDF-'):
+        raise Fehler('Das Dokument ist keine PDF-Datei.')
+    m = email.message.EmailMessage(policy=email.policy.SMTP)
+    m['From'], m['To'] = von, an
+    m['Subject'] = text(a.get('betreff'), 200) or 'Dokument'
+    m['Date'] = email.utils.formatdate(localtime=True)
+    kennung = email.utils.make_msgid(domain=von.split('@', 1)[1])
+    m['Message-ID'] = kennung
+    dienst = text(a.get('dienst'), 80)
+    if dienst:
+        m['X-KIM-Dienstkennung'] = dienst
+    m.set_content(str(a.get('text') or '')[:20000] or ' ')
+    name = re.sub(r'[^A-Za-z0-9._-]', '_', text(a.get('datei_name'), 80)) or 'Dokument.pdf'
+    m.add_attachment(pdf, maintype='application', subtype='pdf', filename=name if name.lower().endswith('.pdf') else name + '.pdf')
+    roh = m.as_bytes()
+    if len(roh) > MAX_SENDEN:
+        raise Fehler('Das Dokument ist für KIM zu groß (höchstens etwa 10 MB als PDF).')
+    if sicher == 'ohne':
+        nur_praxisnetz(host, port)
+    ctx = kontext(abdruck)
+    try:
+        v = smtplib.SMTP_SSL(host, port, timeout=ZEIT, context=ctx) if sicher == 'tls' else smtplib.SMTP(host, port, timeout=ZEIT)
+        if sicher == 'starttls':
+            v.starttls(context=ctx)
+    except ssl.SSLCertVerificationError as e:
+        raise Zertifikat('') from e
+    except (OSError, smtplib.SMTPException) as e:
+        raise Fehler('Das KIM-Clientmodul ist zum Senden nicht erreichbar (Adresse, SMTP-Port und Verschlüsselung prüfen).') from e
+    try:
+        if sicher != 'ohne':
+            abdruck_pruefen(v.sock, abdruck)
+        try:
+            v.ehlo()
+            v.login(str(a.get('nutzer') or ''), str(a.get('passwort') or ''))
+        except smtplib.SMTPNotSupportedError:
+            pass                                   # Clientmodul ohne Anmeldung am SMTP-Port
+        except smtplib.SMTPAuthenticationError as e:
+            raise Fehler('Die Anmeldung zum Senden wurde abgelehnt (Mailserver des Anbieters für den Versand, Mandant, Client und Arbeitsplatz prüfen).') from e
+        try:
+            abgelehnt = v.sendmail(von, [an], roh)
+        except smtplib.SMTPRecipientsRefused as e:
+            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen; sie muss im Verzeichnis der Telematik stehen).') from e
+        except smtplib.SMTPResponseException as e:
+            grund = (e.smtp_error.decode('utf-8', 'replace') if isinstance(e.smtp_error, bytes) else str(e.smtp_error))[:200]
+            raise Fehler(f'Das KIM-Clientmodul hat die Nachricht abgelehnt ({e.smtp_code}): {grund}') from e
+        if abgelehnt:
+            raise Fehler('Der Empfänger wurde abgelehnt (KIM-Adresse prüfen).')
+    except (OSError, smtplib.SMTPServerDisconnected) as e:
+        raise Fehler('Die Verbindung zum KIM-Clientmodul brach beim Senden ab.') from e
+    finally:
+        try:
+            v.quit()
+        except (OSError, smtplib.SMTPException):
+            pass
+    return {'ok': True, 'kennung': kennung}
 
 
 def main() -> int:

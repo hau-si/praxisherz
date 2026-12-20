@@ -71,13 +71,16 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
    lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
    Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument;
    eine Nachricht mit mehr als 10 Anhängen oder einem zu großen Anhang wird nie gelöscht und steht dort als „nicht vollständig übernommen“.
+   Senden per KIM (freiwillig): beim KIM-Postfach den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
+   Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Patienten → Feste Nummern. Noch nicht
+   an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.
 5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.
 6. Praxis → Benutzer und Gruppen: Ärztinnen und Ärzten das Recht „Dokumente vidieren“ geben.
 
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
-- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten.
+- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
 - **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 

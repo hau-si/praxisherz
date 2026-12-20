@@ -125,6 +125,7 @@ final class Patientenpost {
 
     /** Weg eines Entwurfs umschalten (fax | mail). */
     public static function wegSetzen(int $id, string $weg, string $wer): void {
+        if ($weg === 'kim') { Kim::wegSetzen($id, $wer); return; }
         if (!in_array($weg, ['fax', 'mail'], true)) throw new \InvalidArgumentException('Unbekannter Weg.');
         $f = self::entwurf($id);
         if ($f['weg'] === $weg) return;

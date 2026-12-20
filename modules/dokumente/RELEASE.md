@@ -1,5 +1,20 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.45
+
+- **Senden per KIM** (Auftrag des Nutzers 19.12.2026): Im Ausgang gibt es neben „Per Fax“ und „Per E-Mail“ den Weg **„Per KIM“**. Empfänger ist
+  ein Eintrag mit KIM-Adresse aus dem Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern, auch ein Bereich) oder eine von Hand
+  eingetragene KIM-Adresse; dazu Betreff und Text (vorbelegt, ohne Patientendaten). Das Dokument geht als PDF mit. Gesendet wird sofort per
+  SMTP an das KIM-Clientmodul, das signiert und verschlüsselt; Praxisherz selbst verschlüsselt nicht. Eine Ablehnung (Empfänger unbekannt,
+  Anmeldung) steht als Fehler am Eintrag und lässt sich nach „Ändern und erneut senden“ wiederholen. Höchstens 10 MB je PDF.
+- **Einrichten:** Einstellungen → E-Mail und KIM → KIM-Postfach, Abschnitt „Senden per KIM“: SMTP-Port des Clientmoduls und Mailserver des
+  Anbieters für den Versand mit Port (beides steht in T2med in den KIM-Einstellungen). Ohne diese Angaben gibt es den Weg nicht.
+- **Nicht gebaut:** eArztbrief (festes Format mit Strukturdatei und Signatur), Zuordnung von Zustellfehlern aus dem Postfach zum gesendeten
+  Eintrag, Suche im Verzeichnisdienst der Telematik.
+- **Nicht geprüft:** echtes Clientmodul. Die Dienstkennung `KIM-Mail;Default;V1.0` und die Schreibweise des SMTP-Benutzernamens
+  (Adresse#Mailserver:Port#Mandant#Client#Arbeitsplatz) stammen aus der Spezifikation. Bitte zuerst an die eigene KIM-Adresse senden.
+  Getestet nur gegen einen nachgebauten SMTP-Server.
+
 ## 0.1.0-beta.44
 
 - **Das Telefonbuch steht jetzt im Verzeichnis der Praxis** (Praxis → Patienten → Feste Nummern, Basis ab beta.405; Wunsch des Nutzers

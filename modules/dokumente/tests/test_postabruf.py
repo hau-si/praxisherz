@@ -1,4 +1,7 @@
 """Abrufprogramm der Postfächer (lib/postabruf.py) gegen nachgebaute POP3- und IMAP-Server auf 127.0.0.1. Nur erfundene Nachrichten."""
+import base64
+import email
+import email.policy
 import hashlib
 import json
 import os
@@ -158,6 +161,53 @@ class Imap(socketserver.StreamRequestHandler):
                 return
             else:
                 self.sende(t + b' BAD')
+
+
+class Smtp(socketserver.StreamRequestHandler):
+    """Nachgebautes KIM-Clientmodul zum Senden: nimmt eine Nachricht an und merkt sie in server.box (dict)."""
+
+    def sende(self, text: str) -> None:
+        self.wfile.write(text.encode('latin-1') + b'\r\n')
+
+    def handle(self) -> None:
+        box = self.server.box
+        self.sende('220 clientmodul bereit')
+        daten = False
+        roh = b''
+        while True:
+            zeile = self.rfile.readline()
+            if not zeile:
+                return
+            if daten:
+                if zeile in (b'.\r\n', b'.\n'):
+                    daten = False
+                    box['nachricht'] = roh
+                    self.sende('250 angenommen')
+                else:
+                    roh += zeile
+                continue
+            befehl = zeile.decode('latin-1').strip()
+            oben = befehl.upper()
+            if oben.startswith('EHLO'):
+                self.wfile.write(b'250-clientmodul\r\n250 AUTH PLAIN LOGIN\r\n')
+            elif oben.startswith('AUTH PLAIN'):
+                teile = base64.b64decode(befehl.split(' ', 2)[2]).split(b'\x00')
+                box['nutzer'] = teile[1].decode()
+                self.sende('535 abgelehnt' if box.get('ablehnen') == 'anmeldung' else '235 ok')
+            elif oben.startswith('MAIL FROM'):
+                box['von'] = befehl
+                self.sende('250 ok')
+            elif oben.startswith('RCPT TO'):
+                box['an'] = befehl
+                self.sende('550 unbekannt' if box.get('ablehnen') == 'empfaenger' else '250 ok')
+            elif oben == 'DATA':
+                daten = True
+                self.sende('354 weiter')
+            elif oben == 'QUIT':
+                self.sende('221 bis bald')
+                return
+            else:
+                self.sende('250 ok')
 
 
 class Server(socketserver.ThreadingTCPServer):
@@ -351,6 +401,42 @@ class Abruf(unittest.TestCase):
         self.assertFalse(c['ok'])
         self.assertEqual(c['zertifikat'], abdruck)
         self.assertEqual(box.gesehen_nutzer, '')
+
+
+    def test_kim_senden(self) -> None:
+        """Senden per KIM: eine PDF geht per SMTP an das Clientmodul, mit Dienstkennung und dem Aufrufkontext im Benutzernamen."""
+        pdf = os.path.join(self.ordner, 'brief.pdf')
+        with open(pdf, 'wb') as f:
+            f.write(PDF)
+        box: dict = {}
+        port = self.starten(Smtp, box)
+        nutzer = 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1'
+        a = {'modus': 'senden', 'host': '127.0.0.1', 'port': port, 'sicher': 'ohne', 'abdruck': '', 'nutzer': nutzer, 'passwort': 'geheim-nur-im-test',
+             'von': 'praxis@beispiel.kim.telematik', 'an': 'heim@anbieter.kim.telematik', 'betreff': 'Dokument von Praxis Beispiel', 'text': 'Guten Tag,\n\nanbei ein Dokument.',
+             'datei': pdf, 'datei_name': 'Dokument.pdf', 'dienst': 'KIM-Mail;Default;V1.0'}
+        r = self.rufen(a)
+        self.assertTrue(r['ok'], r)
+        self.assertRegex(r['kennung'], r'^<[^@>]+@beispiel\.kim\.telematik>$')
+        self.assertEqual(box['nutzer'], nutzer)
+        self.assertIn('praxis@beispiel.kim.telematik', box['von'])
+        self.assertIn('heim@anbieter.kim.telematik', box['an'])
+        m = email.message_from_bytes(box['nachricht'], policy=email.policy.default)
+        self.assertEqual(m['X-KIM-Dienstkennung'], 'KIM-Mail;Default;V1.0')
+        self.assertEqual(m['Subject'], 'Dokument von Praxis Beispiel')
+        anhang = [t for t in m.iter_attachments()]
+        self.assertEqual([(t.get_content_type(), t.get_filename()) for t in anhang], [('application/pdf', 'Dokument.pdf')])
+        self.assertEqual(anhang[0].get_content(), PDF)
+        self.assertIn('anbei ein Dokument', m.get_body(('plain',)).get_content())
+        # Ablehnungen kommen als verständliche Meldung zurück
+        box['ablehnen'] = 'empfaenger'
+        self.assertIn('Empfänger wurde abgelehnt', self.rufen(a)['fehler'])
+        box['ablehnen'] = 'anmeldung'
+        self.assertIn('Anmeldung zum Senden', self.rufen(a)['fehler'])
+        box['ablehnen'] = ''
+        self.assertIn('unvollständig', self.rufen({**a, 'an': 'keine adresse'})['fehler'])
+        with open(pdf, 'wb') as f:
+            f.write(b'kein pdf')
+        self.assertIn('keine PDF-Datei', self.rufen(a)['fehler'])
 
 
 if __name__ == '__main__':

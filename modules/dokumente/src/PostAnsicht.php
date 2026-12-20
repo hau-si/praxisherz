@@ -61,7 +61,12 @@ final class PostAnsicht {
                 . '<p class="dk-klein">Mandant, Client-System und Arbeitsplatz sind der Aufrufkontext des Konnektors: genau so eintragen wie dort (Groß- und Kleinschreibung). Sie können die Angaben verwenden, mit denen T2med KIM abruft; sonst nennt sie Ihr IT-Dienstleister.</p>'
                 . $pw
                 . '<div class="dk-zwei">' . Ansicht::feld('Adresse des KIM-Clientmoduls im Praxisnetz', 'host', (string)$p['host'], 'maxlength="120" required spellcheck="false" placeholder="192.0.2.10"')
-                . Ansicht::feld('POP3-Port des Clientmoduls', 'port', (string)$p['port'], 'inputmode="numeric" maxlength="5" required') . '</div>';
+                . Ansicht::feld('POP3-Port des Clientmoduls', 'port', (string)$p['port'], 'inputmode="numeric" maxlength="5" required') . '</div>'
+                . '<h4 id="kim-senden">Senden per KIM (freiwillig)</h4><div class="dk-zwei">'
+                . Ansicht::feld('SMTP-Port des Clientmoduls', 'smtp_port', (int)$p['smtp_port'] > 0 ? (string)$p['smtp_port'] : '', 'inputmode="numeric" maxlength="5" placeholder="leer = nicht senden"')
+                . Ansicht::feld('Mailserver des Anbieters für den Versand mit Port', 'smtp_fachdienst', (string)$p['smtp_fachdienst'], 'maxlength="120" spellcheck="false" placeholder="Server:Port"') . '</div>'
+                . '<p class="dk-klein">Mit beiden Angaben gibt es im Ausgang den Weg „Per KIM“. Beides steht in T2med in den KIM-Einstellungen: der SMTP-Port beim Clientmodul, der Mailserver im SMTP-Benutzernamen zwischen dem ersten und dem zweiten „#“. '
+                . 'Der Versand ist noch nicht an einem echten Clientmodul geprüft – bitte zuerst an die eigene KIM-Adresse senden.</p>';
         } else {
             $f .= '<div class="dk-zwei">' . self::wahl('Protokoll', 'protokoll', ['imap' => 'IMAP (empfohlen)', 'pop3' => 'POP3'], (string)$p['protokoll'])
                 . Ansicht::feld('Ordner (nur IMAP)', 'ordner', (string)$p['ordner'], 'maxlength="80"') . '</div>'

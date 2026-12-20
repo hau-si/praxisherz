@@ -222,4 +222,53 @@ check(count($gemeldet) === $eigeneZahl && ($gemeldet[0]['format'] ?? 0) === 1 &&
 Faxen::$wege = fn(string $q) => null;
 check(count(Faxen::kontakte()) === $eigeneZahl && Faxen::buchUmziehen() === 0, 'ohne Verzeichnis gilt das eigene Telefonbuch');
 Faxen::$wege = null;
+
+// ---- Weg „Per KIM“ (Wunsch des Nutzers 19.12.2026): PDF über das KIM-Clientmodul senden; hier mit nachgestelltem Sendeprogramm ----------
+use PraxisherzDokumente\{Kim, Post};
+check(!Kim::bereit(), 'ohne KIM-Postfach kein Weg KIM');
+$kimFach = ['art' => 'kim', 'name' => 'KIM', 'an' => '1', 'adresse' => 'praxis@beispiel.kim.telematik', 'fachdienst' => 'pop.beispiel.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1',
+    'host' => '192.0.2.10', 'port' => '995', 'sicher' => 'ohne', 'passwort' => ''];
+$pf = Post::speichern($kimFach, $k);
+check(!Kim::bereit() && (int)Post::eins($pf)['smtp_port'] === 0, 'KIM-Postfach ohne SMTP-Angaben: nur abrufen');
+check(str_contains(wirft(fn() => Post::speichern(['id' => $pf, 'smtp_port' => '465'] + $kimFach, $k), 'SMTP ohne Mailserver'), 'Mailserver des KIM-Anbieters für den Versand'), 'Senden braucht den Mailserver für den Versand');
+check(str_contains(wirft(fn() => Post::speichern(['id' => $pf, 'smtp_port' => '995', 'smtp_fachdienst' => 'smtp.beispiel.kim.telematik:465'] + $kimFach, $k), 'SMTP = POP3'), 'anderer als der POP3-Port'), 'SMTP-Port gleich POP3-Port abgelehnt');
+Post::speichern(['id' => $pf, 'smtp_port' => '465', 'smtp_fachdienst' => 'smtp.beispiel.kim.telematik:465'] + $kimFach, $k);
+check(Kim::bereit() && Post::kimSendefach()['adresse'] === 'praxis@beispiel.kim.telematik', 'KIM-Postfach mit SMTP-Angaben: Senden möglich');
+$stub = "$dir/kim-stub.py";
+file_put_contents($stub, "import json, sys\na = json.load(sys.stdin)\nopen(sys.argv[1], 'w').write(json.dumps(a))\nprint(json.dumps({'ok': False, 'fehler': 'Der Empfänger wurde abgelehnt (KIM-Adresse prüfen).'} if 'abgelehnt' in a['an'] else {'ok': True, 'kennung': '<abc@beispiel.kim.telematik>'}))\n");
+Post::$programm = ['/usr/bin/python3', '-I', '-B', $stub, "$dir/kim-auftrag.json"];
+Faxen::$wege = fn(string $q) => [['rid' => 9, 'bid' => 91, 'pos' => 1, 'name' => 'Altenpflegeheim Kirchberg', 'kurz' => 'APH Kirchberg', 'symbol' => 'pflegeheim', 'gruppe' => '', 'bereich' => 'Wohnbereich Zwiesel', 'bereich_kurz' => 'WB Zwiesel',
+    'bereich_symbol' => 'EG', 'telefon' => '', 'fax' => '', 'email' => '', 'kim' => 'wb-zwiesel@heim.kim.telematik', 'notiz' => '', 'benennung' => 'APH Kirchberg WB Zwiesel']];
+check(Kim::empfaenger() === [['name' => 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel', 'kim' => 'wb-zwiesel@heim.kim.telematik', 'symbol' => 'pflegeheim']], 'Empfänger mit KIM-Adresse aus dem Verzeichnis');
+$kf = Faxen::entwurf((string)file_get_contents(Faxen::pfad(Faxen::eins((int)Speicher::pdo()->query('SELECT id FROM faxe ORDER BY id LIMIT 1')->fetchColumn()))), 'upload', 'Befund für das Heim', 'Anna Muster');
+PraxisherzDokumente\Patientenpost::wegSetzen($kf, 'kim', 'Anna Muster');
+check(Faxen::eins($kf)['weg'] === 'kim', 'Entwurf auf dem Weg KIM');
+check(str_contains(wirft(fn() => Kim::senden($kf, $k, ['name' => 'Anna Muster']), 'ohne Empfänger'), 'Empfänger mit KIM-Adresse'), 'ohne Empfänger nicht senden');
+check(str_contains(wirft(fn() => Kim::setzen($kf, ['an' => 'heim@example.org'], 'Anna Muster'), 'keine KIM-Adresse'), 'keine KIM-Adresse'), 'gewöhnliche E-Mail-Adresse abgelehnt');
+Kim::setzen($kf, ['an' => 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel', 'betreff' => '', 'text' => ''], 'Anna Muster');
+$kd = Kim::daten(Faxen::eins($kf));
+check($kd['an'] === 'wb-zwiesel@heim.kim.telematik' && $kd['name'] === 'Altenpflegeheim Kirchberg · Wohnbereich Zwiesel' && Faxen::eins($kf)['name'] === $kd['name'], 'Empfänger aus dem Verzeichnis gewählt: ' . json_encode($kd));
+Kim::senden($kf, $k, ['name' => 'Anna Muster'], 'Praxis Dr. med. Erika Beispiel');
+$ka = json_decode((string)file_get_contents("$dir/kim-auftrag.json"), true);
+check(Faxen::eins($kf)['status'] === 'gesendet' && Kim::daten(Faxen::eins($kf))['kennung'] === '<abc@beispiel.kim.telematik>', 'per KIM gesendet');
+check($ka['modus'] === 'senden' && $ka['port'] === 465 && $ka['host'] === '192.0.2.10' && $ka['von'] === 'praxis@beispiel.kim.telematik' && $ka['an'] === 'wb-zwiesel@heim.kim.telematik'
+    && $ka['nutzer'] === 'praxis@beispiel.kim.telematik#smtp.beispiel.kim.telematik:465#M1#C1#A1' && $ka['dienst'] === Post::KIM_DIENST && is_file($ka['datei'])
+    && $ka['betreff'] === 'Dokument von Praxis Dr. med. Erika Beispiel' && !str_contains($ka['betreff'] . $ka['text'], 'Befund für das Heim'), 'Auftrag an das Sendeprogramm: ' . json_encode($ka));
+// Ablehnung: Eintrag steht als Fehler da und lässt sich als Entwurf erneut senden
+$kf2 = Faxen::entwurf((string)file_get_contents(Faxen::pfad(Faxen::eins($kf))), 'upload', 'Zweites Dokument', 'Anna Muster');
+PraxisherzDokumente\Patientenpost::wegSetzen($kf2, 'kim', 'Anna Muster');
+Kim::setzen($kf2, ['an' => 'abgelehnt@heim.kim.telematik', 'betreff' => 'Rückfrage', 'text' => 'Bitte um Rückruf.'], 'Anna Muster');
+check(str_contains(wirft(fn() => Kim::senden($kf2, $k, ['name' => 'Anna Muster']), 'abgelehnter Empfänger'), 'Empfänger wurde abgelehnt') && Faxen::eins($kf2)['status'] === 'fehler' && Faxen::eins($kf2)['grund'] === 'KIM', 'Ablehnung bleibt als Fehler stehen');
+Kim::nochmal($kf2, 'Anna Muster');
+check(Faxen::eins($kf2)['status'] === 'entwurf' && Kim::daten(Faxen::eins($kf2))['betreff'] === 'Rückfrage', 'zurück zu den Entwürfen, Angaben bleiben');
+$GLOBALS['dk_test_modul'] = $k;
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['id' => (string)$kf2], $k);
+check(str_contains($seite, 'value="kim-senden"') && str_contains($seite, 'list="kim-buch"') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, 'value="Rückfrage"')
+    && str_contains($seite, 'data-frage="Per KIM senden?"') && str_contains($seite, 'Per KIM</span>') && str_contains($seite, 'name="weg" value="fax"'), 'Ansicht Entwurf per KIM');
+$seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['bereich' => 'gesendet', 'id' => (string)$kf], $k);
+check(str_contains($seite, 'An das KIM-Clientmodul übergeben') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, 'KIM</span>'), 'Ansicht gesendet per KIM');
+PraxisherzDokumente\Patientenpost::wegSetzen($kf2, 'fax', 'Anna Muster');
+check(Faxen::eins($kf2)['weg'] === 'fax', 'Weg zurück auf Fax');
+Post::$programm = null;
+Faxen::$wege = null;
 echo "dokumente: Fax-Ausgang ok\n";

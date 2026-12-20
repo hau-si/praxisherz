@@ -48,7 +48,8 @@ final class Post {
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
             'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
-            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => []];
+            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [],
+            'smtp_port' => 0, 'smtp_fachdienst' => ''];
     }
 
     public static function eins(string $id): ?array {
@@ -120,7 +121,14 @@ final class Post {
                 $kontext[$n] = self::zeile($f[$n] ?? '', 64);
                 if (!preg_match('/^[^#\s]{1,64}$/Du', $kontext[$n])) throw new \InvalidArgumentException($titel . ' fehlt (genau wie im Konnektor, ohne Leerzeichen und „#“).');
             }
-            $neu = ['adresse' => $adresse, 'fachdienst' => $fach] + $kontext;
+            // Senden (Wunsch des Nutzers 19.12.2026): SMTP-Port des Clientmoduls und Mailserver des Anbieters für den Versand; leer = nur abrufen.
+            $sp = self::zeile($f['smtp_port'] ?? ($alt['smtp_port'] ?? ''), 5);
+            $sf = strtolower(self::zeile($f['smtp_fachdienst'] ?? ($alt['smtp_fachdienst'] ?? ''), 120));
+            if ($sp === '0') $sp = '';
+            if ($sp !== '' && (!preg_match('/^[0-9]{1,5}$/D', $sp) || (int)$sp < 1 || (int)$sp > 65535)) throw new \InvalidArgumentException('SMTP-Port des Clientmoduls bitte als Zahl von 1 bis 65535 (leer = nicht senden).');
+            if ($sp !== '' && !preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $sf)) throw new \InvalidArgumentException('Zum Senden fehlt der Mailserver des KIM-Anbieters für den Versand mit Port (steht in T2med im SMTP-Benutzernamen zwischen dem ersten und dem zweiten „#“).');
+            if ($sp !== '' && (int)$sp === (int)$port) throw new \InvalidArgumentException('Der SMTP-Port zum Senden ist ein anderer als der POP3-Port zum Abrufen.');
+            $neu = ['adresse' => $adresse, 'fachdienst' => $fach, 'smtp_port' => (int)$sp, 'smtp_fachdienst' => $sp === '' ? '' : $sf] + $kontext;
             $nutzer = $adresse;
         } else {
             $nutzer = self::zeile($f['nutzer'] ?? '', 120);
@@ -165,6 +173,28 @@ final class Post {
         return ['modus' => $modus, 'kim' => $p['art'] === 'kim', 'protokoll' => $p['protokoll'], 'host' => $p['host'], 'port' => (int)$p['port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
             'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
             'nur_dienste' => $p['art'] === 'kim' ? self::BEFUND_DIENSTE : []];
+    }
+
+    /** KIM-Postfach, über das gesendet werden kann (eingeschaltet, mit SMTP-Port), sonst null. */
+    public static function kimSendefach(): ?array {
+        foreach (self::alle() as $p) if ($p['art'] === 'kim' && $p['an'] && (int)$p['smtp_port'] > 0 && $p['smtp_fachdienst'] !== '') return $p;
+        return null;
+    }
+
+    /** Dienstkennung für freie Nachrichten mit Anhang (kein eArztbrief). Aus der Spezifikation, nicht an einem echten Clientmodul geprüft. */
+    public const KIM_DIENST = 'KIM-Mail;Default;V1.0';
+
+    /**
+     * Eine PDF per KIM senden: geht per SMTP an das Clientmodul, das signiert und verschlüsselt. $n = [an, betreff, text, datei, datei_name].
+     * Liefert die Message-ID; wirft RuntimeException mit dem Grund. Nie Inhalte ins Protokoll.
+     */
+    public static function kimSenden(array $p, array $n, \PraxisherzModul $k): string {
+        $a = ['modus' => 'senden', 'host' => $p['host'], 'port' => (int)$p['smtp_port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
+            'nutzer' => $p['adresse'] . '#' . $p['smtp_fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'],
+            'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'von' => $p['adresse'], 'dienst' => self::KIM_DIENST] + $n;
+        $r = self::rufen($a, 120);
+        if (!($r['ok'] ?? false)) throw new \RuntimeException((string)($r['fehler'] ?? 'Senden gescheitert.'));
+        return (string)($r['kennung'] ?? '');
     }
 
     /** Abrufprogramm starten: Auftrag über die Standardeingabe, Antwort (JSON) von der Standardausgabe. */
