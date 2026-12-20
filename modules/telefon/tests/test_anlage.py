@@ -485,6 +485,13 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertIn('Set(PJSIP_HEADER(add,Alert-Info)=<http://127.0.0.1>\\;info=praxis-${PH_RUF})', tel)
         xml = self.a.snom_datei(c['nebenstellen'][0], [], '', '', c['klingelton'])
         self.assertIn('<call_waiting perm="">on</call_waiting>', xml)   # Anklopfen an: Taste 9 (ROT) klingelt auch im Gespräch
+        # Wählen vom PC: Telefon nimmt den Anruf der Anlage selbst an (Vorgabe an, je Telefon abschaltbar)
+        self.assertIn('<intercom_enabled perm="">on</intercom_enabled>', xml)
+        self.assertIn('<answer_after_policy perm="">idle</answer_after_policy>', xml)
+        aus = self.a.snom_datei({**c['nebenstellen'][0], 'direkt': False}, [], '', '', c['klingelton'])
+        self.assertIn('<intercom_enabled perm="">off</intercom_enabled>', aus)
+        self.assertIn('<answer_after_policy perm="">off</answer_after_policy>', aus)
+        self.assertTrue(c['nebenstellen'][0]['direkt'])
         self.assertIn('<alert_group_ring_text perm="R">praxis-normal</alert_group_ring_text>\n    <alert_group_ring_sound perm="R">silent</alert_group_ring_sound>', xml)
         self.assertIn('<alert_external_ring_sound perm="R">Ringer3</alert_external_ring_sound>', xml)
         # Nur ROT: Normal bleibt unverändert (PH_RUF leer, kein Alert-Info)

@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.16.0"
+const version = "2.17.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -69,6 +69,7 @@ type Soll struct {
 	ServerIPs         []string  `json:"server_ips"`
 	StarterSchluessel string    `json:"launcher_key"`
 	Programme         Zuordnung `json:"programme"`
+	Tel               string    `json:"tel"`      // Pfad des Telefon-Moduls für Links tel:… (leer = keines)
 	Aktionen          Zuordnung `json:"aktionen"` // Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server
 	Drucker           []Drucker `json:"drucker"`
 	CA                string    `json:"ca"`
@@ -729,7 +730,7 @@ func (a *Agent) angleichen(s *Soll) error {
 			}
 		}
 	}
-	if len(s.Aktionen) > 0 {
+	if len(s.Aktionen) > 0 || s.Tel != "" {
 		neu := map[string]any{"server_url": s.ServerAdresse, "launcher_key": s.StarterSchluessel, "certificate_sha256": a.cfg.CertSHA256, "aktionen": s.Aktionen}
 		geraete := map[string]string{}
 		for datei, aktion := range s.GDT.Geraete {
@@ -739,6 +740,11 @@ func (a *Agent) angleichen(s *Soll) error {
 		}
 		if len(geraete) > 0 {
 			neu["gdt"] = geraete
+		}
+		tel := ""
+		if pathRe.MatchString(s.Tel) && !strings.Contains(s.Tel, "..") {
+			tel = s.Tel
+			neu["tel"] = tel
 		}
 		if platzRe.MatchString(a.ac.ID) {
 			neu["arbeitsplatz"] = a.ac.ID // keine Zugangsdaten: damit kommen Ergebnisse auf dem GDT-Weg an diesen PC zurück
@@ -765,12 +771,14 @@ func (a *Agent) angleichen(s *Soll) error {
 			}
 		}
 		// Das Schema ist immer dasselbe; eingetragen wird es einmal je Start des Agents (und nach einem Fehler erneut).
-		if a.schemaH == "" {
+		// Mit Telefon-Modul meldet sich das Programm zusätzlich für Links tel:… an (telLinks); ändert sich das, wird neu eingetragen.
+		if soll := Schema + "|" + tel; a.schemaH != soll {
+			telLinks = tel != ""
 			if err := a.Plattform.Schemata(a.Programm); err != nil {
 				meldungen = append(meldungen, "Aufrufe: "+err.Error())
 				fehler = true
 			} else {
-				a.schemaH = Schema
+				a.schemaH = soll
 			}
 		}
 		if a.schemaH != "" {

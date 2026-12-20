@@ -863,6 +863,12 @@ von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Ke
 die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
 `X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
 
+**Links `tel:` (Basis ab 0.22.0-beta.411, Agent ab 2.17.0):** Mit installiertem Telefon-Modul nennt der Sollzustand `tel` = `/starter/telefon`;
+der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{action: "waehlen", nummer, arbeitsplatz}` mit dem Kopf
+`X-Praxisherz-Weg: tel` dorthin. Die Basis lässt diesen Weg nur für das Telefon-Modul zu (unabhängig vom Zugang zu T2med – es ist kein Aufruf
+mit Patientenkontext). Antwort `{ok: true}` (das Telefon des Arbeitsplatzes wählt) oder `{url}` (PC ohne Telefon: Seite mit der Nummer im
+Wählfeld). Die Nummer steht in keinem Protokoll.
+
 **PHP (`\PraxisherzGdt`):**
 
 | Aufruf | Zweck |

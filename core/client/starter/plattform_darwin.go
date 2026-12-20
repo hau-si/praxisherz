@@ -49,6 +49,11 @@ func (m *macPlattform) Schemata(_ string) error {
 			return err
 		}
 	}
+	if telLinks { // Links tel:… (am Mac wählt man die App einmal als Standard für Anrufe: FaceTime → Einstellungen → „Standard für Anrufe“)
+		if _, err := befehl(plistBuddy, "-c", "Add :CFBundleURLTypes:0:CFBundleURLSchemes:1 string tel", plist); err != nil {
+			return err
+		}
+	}
 	_, _ = befehl("/usr/bin/codesign", "--force", "--deep", "--sign", "-", macApp)
 	_, _ = befehl(lsregister, "-f", macApp) // das Symbol meldet die App zusätzlich für den angemeldeten Benutzer an
 	return nil

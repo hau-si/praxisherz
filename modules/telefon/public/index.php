@@ -40,6 +40,8 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
         $k = tf_modul();
+        // Link tel:… an einem PC (z. B. „Anrufen“ in T2med): Das Telefon des Arbeitsplatzes wählt sofort. Kein Patientenkontext, nichts ins Protokoll.
+        if (($eingabe['action'] ?? '') === 'waehlen') $antwort(Anrufe::telLink(Anlage::laden(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
         if (PraxisherzGdt::istAufruf($k, $eingabe)) $antwort(Akte::ausGdt($eingabe, $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, ($eingabe['aktion'] ?? '') === Sms::AKTION ? 'sms' : 'akte'));
         // Zwei Einstiege aus T2med (praxisherz://?aktion=…): „Akteneintrag aus Telefon“ (telefon) und „SMS an Patienten“ (telefon-sms).

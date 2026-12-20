@@ -102,6 +102,13 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 Das Telefonbuch selbst (Patienten, feste Nummern, Liste aus T2med einlesen, Ortsvorwahl) steht seit 0.1.0-beta.128 zentral unter **Praxis → Patienten** (Recht der Basis „Patienten“); das Telefon liest es nur.
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 
+## Telefonnummer am PC anklicken
+
+Mit dem Praxisherz-Agent nimmt der PC Telefon-Links (`tel:`) an, zum Beispiel „Anrufen“ in T2med: Das Telefon, das dem PC zugeordnet
+ist (Anrufe → „Telefon am Arbeitsplatz“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
+Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
+(Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone → Gerät ab.
+
 ## Hot Desking
 
 Unter „Anrufe“ lässt sich jedem Arbeitsplatz ein Telefon zuordnen. Wer sich dort anmeldet, wählt von selbst mit diesem Telefon; den Arbeitsplatz wählt jede Person einmal unter „Mein Konto“.

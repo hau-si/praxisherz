@@ -64,6 +64,10 @@ function test_aufruf_je_modul(): void {
     // GDT: nur der Agent mit GDT-Datei (Kopf X-Praxisherz-Weg) darf; FHIR-Module nie mit diesem Kopf.
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 204, 'GDT-Aufruf der Kasse abgelehnt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 403, 'GDT-Aufruf bei FHIR erlaubt');
+    // Links tel:… der PCs (Kopf X-Praxisherz-Weg: tel): nur für das Telefon-Modul, und nur wenn es installiert ist.
+    check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === 403, 'tel-Link an ein anderes Modul erlaubt');
+    check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === ($env->modules->has('telefon') ? 204 : 403), 'tel-Link: Telefon-Modul');
+    check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer falsch', 'x-praxisherz-weg' => 'tel'])->status === 401, 'tel-Link mit falschem Schlüssel');
     // Die Aktion bleibt im Paket: Der Agent schickt die GDT-Datei an /starter/kasse.
     $zip = $b->get('/verwaltung/arbeitsplaetze/linux.zip');
     check($zip->status === 200 && str_contains($zip->body, '"/starter/kasse"'), 'Paket ohne die GDT-Aktion');

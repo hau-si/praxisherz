@@ -322,7 +322,7 @@ def check(cfg: dict) -> dict:
             raise Fehler(f'Nebenstelle {num}: Admin-Zugang des Telefons ungültig.')
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
                                     'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
-                                    'tasten': raw.get('tasten')})
+                                    'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
     # Tasten der Telefone (Snom): gemeinsame Liste für alle, je Telefon auf Wunsch eine eigene (None = die gemeinsame gilt).
@@ -1536,7 +1536,7 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <language perm="">Deutsch</language>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>
-    <call_waiting perm="">on</call_waiting>{zeit}{admin}{klingel}{update}
+    <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{update}
   </phone-settings>{tasten}{firmware}
 </settings>
 '''
@@ -1564,6 +1564,12 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
         if ton != 'standard':
             klingel += (f'\n    <alert_{art}_ring_text perm="R">praxis-{gruppe}</alert_{art}_ring_text>'
                         f'\n    <alert_{art}_ring_sound perm="R">{ton}</alert_{art}_ring_sound>')
+    # Wählen vom PC: Das Telefon nimmt den Anruf der Anlage mit dem Vermerk „selbst annehmen“ sofort an (Anrufe::DIREKT im PHP-Teil:
+    # Alert-Info info=alert-autoanswer bzw. Call-Info answer-after=0). Namen der Einstellungen nach der Beschreibung des Herstellers,
+    # nicht an einem Gerät geprüft.
+    an = x.get('direkt', True) is not False
+    direkt = (f'\n    <intercom_enabled perm="">{"on" if an else "off"}</intercom_enabled>'
+              f'\n    <answer_after_policy perm="">{"idle" if an else "off"}</answer_after_policy>')
     zeilen = ''
     for i, t in enumerate(tasten or []):
         telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
@@ -1592,7 +1598,7 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
         firmware = f'\n  <firmware-settings e="2">\n    <firmware perm="">{escape(adresse)}</firmware>\n  </firmware-settings>'
         update = '\n    <update_policy perm="">auto_update</update_policy>'
     return SNOM_VORLAGE.format(name=escape(x['name']), nummer=escape(x['nummer']), passwort=escape(x['passwort']), tasten=block, firmware=firmware,
-                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel)
+                               update=update, port=port, zeit=zeit, admin=admin, klingel=klingel, direkt=direkt)
 
 
 def modell_erkannt(mac: str) -> str:

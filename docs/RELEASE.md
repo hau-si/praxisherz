@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.411
+
+- **Telefon-Links am PC (Agent 2.17.0; Wunsch des Nutzers 20.12.2026):** Mit installiertem Telefon-Modul meldet sich der Agent am PC für Links
+  `tel:` an (Windows: als wählbares Programm „Praxisherz“ – Windows lässt sich den Standard nicht von einem Programm setzen, man wählt es beim
+  ersten Klick einmal aus; Linux: Eintrag des Starters; macOS: Hilfs-App, Standard unter FaceTime → Einstellungen). Beim Klick schickt das
+  Starterprogramm die Nummer mit der Kennung des PCs an das Telefon-Modul (`X-Praxisherz-Weg: tel`); die Basis lässt diesen Weg nur für das
+  Telefon-Modul zu. Die Nummer steht in keinem Protokoll. Die Deinstallation entfernt die Anmeldung wieder.
+- Nur Tests (Go, PHP) und Übersetzen für Windows/macOS; **nicht unter Windows oder am Mac ausgeführt**, nicht mit T2med, nicht auf der VM.
+
 ## 0.22.0-beta.410
 
 - **Patientenverzeichnis: Meldungen der Module mit `telefon`** (für Telefon 0.1.0-beta.148): Eine Meldung darf eine weitere Telefonnummer des

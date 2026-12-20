@@ -4242,7 +4242,11 @@ final class Web {
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
             // Weg GDT: nur Aufrufe des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt); Weg FHIR: nur mit Aufruf, nie mit GDT-Datei.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
-            $gdt = strtolower($r->header('x-praxisherz-weg')) === 'gdt';
+            $weg = strtolower($r->header('x-praxisherz-weg'));
+            $gdt = $weg === 'gdt';
+            // Weg „tel“: Link tel:… am PC (z. B. „Anrufen“ in T2med) – kein Aufruf mit Patientenkontext, deshalb unabhängig vom Zugang zu T2med;
+            // nur für das Telefon-Modul. Das Modul nimmt auf diesem Weg nur „wählen“ an.
+            if ($weg === 'tel') return $mid === self::TEL_MODUL && $this->modules->has($mid) ? new Response(204) : new Response(403);
             if ($mid !== '' && ($gdt ? !$this->gdtWeg($mid) : !$this->aufrufErlaubt($mid))) return new Response(403);
             return new Response(204);
         }
@@ -4282,6 +4286,9 @@ final class Web {
     }
 
     /** @return array<string,string> Aktion aus T2med (praxisherz://?aktion=…) → Pfad auf dem Server; ohne Module, deren Aufruf aus ist. */
+    /** Modul, das Links tel:… der PCs annimmt (der Agent schickt sie an /starter/<Modul> mit dem Kopf X-Praxisherz-Weg: tel). */
+    public const TEL_MODUL = 'telefon';
+
     private function starterKontexte(): array {
         $out = [];
         foreach ($this->modules->starters() as $s) if ($this->aufrufErlaubt($s['modul']) || $this->gdtWeg($s['modul'])) $out[$s['aktion']] = '/starter/' . $s['modul'];
@@ -4398,7 +4405,8 @@ final class Web {
      *  Zuordnungen als Objekt: leer wären sie sonst `[]`, und Agents bis 2.7.1 lesen dann gar keinen Sollzustand. */
     private function agentSoll(): array {
         return ['server_url' => $this->serverUrl(), 'server_ips' => $this->serverIps(), 'launcher_key' => $this->st()->key(), 'programme' => (object)$this->agentProgramme(), 'aktionen' => (object)$this->starterKontexte(), 'drucker' => $this->starterDrucker(),
-            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()]];
+            'ca' => (string)@file_get_contents(self::$caFile), 'gdt' => ['ordner' => 'C:\\Praxisherz\\GDT', 'geraete' => (object)$this->gdtGeraete()], 'karte' => ['an' => $this->karten()->an()],
+            'tel' => $this->modules->has(self::TEL_MODUL) ? '/starter/' . self::TEL_MODUL : ''];
     }
 
     /** Schnittstelle der Agents (ohne Sitzung; Starter-Schlüssel bzw. eigener Zugang je PC; Fehlversuche gebremst). */

@@ -91,6 +91,10 @@ if (Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Run' -Name
     Say 'entfernt' 'Symbol in der Taskleiste (Autostart)'
 }
 
+# Links tel: (Telefon des Arbeitsplatzes wählt): Anmeldung als wählbares Programm wieder entfernen.
+Remove-Item -Recurse -Force 'HKLM:\Software\Classes\Praxisherz.tel' -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force 'HKLM:\Software\Praxisherz' -ErrorAction SilentlyContinue
+Remove-ItemProperty 'HKLM:\Software\RegisteredApplications' -Name 'Praxisherz' -ErrorAction SilentlyContinue
 # Aufrufe aus T2med (praxisherz:// und frühere praxisherz-…://), nur wenn sie auf unser Programm zeigen.
 Get-ChildItem 'HKLM:\Software\Classes' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^praxisherz(-[a-z0-9-]+)?$' } | ForEach-Object {
     $befehl = try { (Get-ItemProperty ($_.PSPath + '\shell\open\command') -ErrorAction Stop).'(default)' } catch { '' }
