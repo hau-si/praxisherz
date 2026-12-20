@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.406
+
+- **Behoben: Es entstand keine Vorabversion mehr.** In der mitgelieferten Fremdbibliothek des Agents (Kartenleser am Mac) lag eine Datei
+  `.gitignore`; der Release-Bau lehnt Dateien mit führendem Punkt ab, die Prüfung bei GitHub schlug deshalb seit Basis beta.398 fehl. Die Datei
+  ist entfernt (für den Bau wird sie nicht gebraucht). Der Test dazu läuft nur mit eingechecktem Stand und fiel am Arbeitsrechner nicht auf.
+
 ## 0.22.0-beta.405
 
 - **Feste Nummern mit Bereichen, Fax, E-Mail und KIM** (Wünsche des Nutzers 19.12.2026; Wahl: Entwurf C – jeder Bereich ein eigener kleiner
