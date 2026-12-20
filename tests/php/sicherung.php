@@ -74,6 +74,20 @@ function test_seite(): void {
     check(str_contains(implode("\n", $env->audit->recent()), 'sicherung-wiederherstellen core abcdef12'), 'Wiederherstellen nicht protokolliert');
     $b->post('/verwaltung/sicherung', ['aktion' => 'pruefen', 'lesen' => '1']);
     check(req_b($env) === ['action' => 'pruefen', 'lesen' => true], 'Prüfen mit Lesen');
+    // Umfang mit Netzwerkordnern (Wunsch des Nutzers 20.12.2026: alles klar wählbar, damit eine Sicherung genügt)
+    file_put_contents(Backup::$state . '/status.json', json_encode(json_decode((string)file_get_contents(Backup::$state . '/status.json'), true) + ['netzordner' => [
+        ['id' => 'nas', 'name' => 'Praxis-NAS <b>', 'art' => 'smb', 'an' => true, 'erstes' => false, 'online' => true],
+        ['id' => 'fern', 'name' => 'Zweitspeicher', 'art' => 'sftp', 'an' => false, 'erstes' => true, 'online' => true],
+        ['id' => 'selbst', 'name' => 'Sicherungs-NAS', 'art' => 'smb', 'an' => false, 'erstes' => false, 'online' => false], ['id' => '../x', 'name' => 'böse']]]));
+    $u = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($u, '<strong>Basis</strong> <span class="tag ok">immer dabei</span>') && str_contains($u, 'name="netz[nas]" value="1" checked> <strong>Praxis-NAS &lt;b&gt;</strong>')
+        && str_contains($u, 'wird gesichert in: Onlinespeicher') && str_contains($u, 'möglich in: erste Sicherung und Onlinespeicher') && str_contains($u, 'name="netz[selbst]" value="1" disabled')
+        && str_contains($u, 'liegt auf dem Gerät der Sicherung') && !str_contains($u, 'böse') && substr_count($u, 'name="aktion" value="netz-zurueck"') === 1, 'Umfang mit Netzwerkordnern');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'umfang', 'netz' => ['fern' => '1', 'fremd' => '1']]);
+    check(req_b($env) === ['action' => 'umfang', 'umfang' => [], 'netzordner' => ['fern']], 'Umfang speichern: nur bekannte Netzwerkordner');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'netz-zurueck', 'id' => 'nas']);
+    check(req_b($env) === ['action' => 'netz-zurueck', 'id' => 'nas'], 'Netzwerkordner zurückholen');
+    check($b->post('/verwaltung/sicherung', ['aktion' => 'netz-zurueck', 'id' => 'fern'])->status === 422, 'Zurückholen eines nicht gesicherten Ordners');
     unlink(Backup::$state . '/blatt.html');
     check($b->get('/verwaltung/sicherung/blatt')->status === 404, 'Blatt nach dem Löschen noch abrufbar');
     $env->user('bert');

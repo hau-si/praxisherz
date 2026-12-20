@@ -53,6 +53,10 @@ DATA = Path(E('PRAXISHERZ_SICHERUNG_DATA', '/var/lib/praxisherz'))
 MODULES = Path(E('PRAXISHERZ_SICHERUNG_MODULES', '/var/lib/praxisherz/core/modules.json'))
 TARGETS = Path(E('PRAXISHERZ_SICHERUNG_ZIELE', '/etc/praxisherz/verbindungen/konfiguration.json'))
 MNT = Path(E('PRAXISHERZ_SICHERUNG_MNT', '/run/praxisherz/sicherung'))
+# Netzwerkordner, die mit in die Sicherung sollen (Sicherung → Umfang): nur für die Dauer der Sicherung nur lesend eingehängt.
+QUELLEN = Path(E('PRAXISHERZ_SICHERUNG_QUELLEN', '/run/praxisherz/sicherung-quellen'))
+SSHFS = E('PRAXISHERZ_SSHFS', '/usr/bin/sshfs')
+APT = E('PRAXISHERZ_APT', '/usr/bin/apt-get')
 TIMER_DROPIN = Path(E('PRAXISHERZ_SICHERUNG_TIMER', '/etc/systemd/system/praxisherz-sicherung.timer.d/zeitplan.conf'))
 SYSTEMCTL = E('PRAXISHERZ_SYSTEMCTL', '/usr/bin/systemctl')
 CA_CERT = Path(E('PRAXISHERZ_SICHERUNG_CA', '/etc/praxisherz/ca/ca.crt'))
@@ -137,6 +141,7 @@ def set_status(**changes) -> dict:
     s['zeit'] = int(time.time())
     s['warnungen'] = warnings(s)
     s['zeitplan'], s['mail_an'] = schedule(), settings().get('mail_an') or []   # für die Anzeige (Einstellungen sind nur root lesbar)
+    s['netzordner'] = netzordner()
     s['umfang'] = {mid: {k: v for k, v in w.items() if isinstance(v, bool)} for mid, w in (settings().get('umfang') or {}).items() if isinstance(w, dict)}
     s['aufbewahren'] = {**KEEP_DEFAULT, **{k: v for k, v in (settings().get('aufbewahren') or {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     s['online'] = online_public()                                               # ohne Zugangsdaten
@@ -579,7 +584,7 @@ def online_remove() -> str:
     return 'Onlinespeicher entfernt. Die dort liegenden Daten bleiben beim Anbieter, bis Sie sie dort löschen.'
 
 
-def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[str]) -> None:
+def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[str], dauer: int = 6 * 3600) -> None:
     """Zweite Sicherung in den Onlinespeicher. Wirft nie: Das Ergebnis steht im Status (und geht per E-Mail raus)."""
     o = s.get('online')
     if not o:
@@ -592,7 +597,7 @@ def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[s
     exfile.write_text('\n'.join(eigene) + '\n')
     try:
         with Repo(o) as repo:
-            out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths)
+            out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths, timeout=dauer)
             belegung = _belegung(repo)
         if belegung:
             set_status(platz={**(read_status().get('platz') or {}), 'online_neu': belegung})
@@ -693,6 +698,181 @@ def umfang_an(mid: str, option: dict) -> bool:
     """Ist dieser wählbare Teil eines Moduls in der Sicherung (Sicherung → Umfang)? Ohne Wahl gilt die Vorgabe des Moduls."""
     wahl = (settings().get('umfang') or {}).get(mid) or {}
     return wahl[option['id']] if isinstance(wahl.get(option['id']), bool) else option.get('default', False)
+
+
+# ---- Netzwerkordner mit sichern (Wunsch des Nutzers 20.12.2026: „damit nur eine Sicherung genügt“) ----------------------
+def _ablage_ziele() -> list[dict]:
+    """Alle Netzwerkspeicher aus Einrichtung → Verbindungen (geprüft); kaputte Einträge fehlen."""
+    try:
+        cfg = json.loads(TARGETS.read_text(encoding='utf-8'))
+    except (FileNotFoundError, ValueError):
+        return []
+    out = []
+    for t in cfg.get('ablage', []) if isinstance(cfg, dict) else []:
+        try:
+            out.append(ablage.check_target(t))
+        except ablage.Fehler:
+            continue
+    return out
+
+
+def _geraet(ziel: dict | None) -> str:
+    """Gerät (Servername), auf dem ein Sicherungsziel liegt; leer bei Onlinespeicher, REST-Server oder lokalem Ordner."""
+    if not ziel or ziel.get('art') in ('lokal', 's3', 'rest'):
+        return ''
+    try:
+        return _ablage_target(ziel.get('id', ''), ziel.get('direkt'))['host'].lower()
+    except (Fehler, ablage.Fehler):
+        return ''
+
+
+def netzordner() -> list[dict]:
+    """Netzwerkordner für die Anzeige: gewählt? Und wohin gehen sie – nie auf das Gerät, auf dem sie selbst liegen (kein Gewinn)."""
+    s = settings()
+    wahl = s.get('netzordner') if isinstance(s.get('netzordner'), list) else []
+    erstes, online = _geraet(s.get('ziel')), _geraet(s.get('online'))
+    return [{'id': t['id'], 'name': t['name'], 'art': t['art'], 'an': t['id'] in wahl,
+             'erstes': bool(s.get('ziel')) and t['host'].lower() != erstes, 'online': bool(s.get('online')) and t['host'].lower() != online} for t in _ablage_ziele()]
+
+
+def _restic_ordner(wurzel: Path, tiefe: int = 3) -> list[str]:
+    """Ablagen von restic unter einem Netzwerkordner (z. B. die Sicherung selbst): Sie kommen nie in eine Sicherung."""
+    out = []
+
+    def gehe(ordner: Path, rest: int) -> None:
+        try:
+            namen = {e.name for e in os.scandir(ordner)}
+        except OSError:
+            return
+        if {'config', 'data', 'index', 'keys', 'snapshots'} <= namen:
+            out.append(str(ordner))
+            return
+        if rest:
+            for n in sorted(namen):
+                unter = ordner / n
+                if unter.is_dir() and not unter.is_symlink():
+                    gehe(unter, rest - 1)
+    gehe(wurzel, tiefe)
+    return out
+
+
+def _einhaengen(t: dict, mnt: Path, work: Path, schreiben: bool = False) -> Path:
+    """Einen Netzwerkspeicher einhängen (ohne „schreiben“ nur lesend). Liefert den Ordner mit den Daten (Basisordner des Ziels)."""
+    mnt.mkdir(mode=0o700, parents=True, exist_ok=True)
+    modus = 'rw' if schreiben else 'ro'
+    if t['art'] == 'smb':
+        cred = work / ('cifs-' + t['id'])
+        fd = os.open(cred, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w') as f:
+            f.write(f'username={t.get("benutzer", "")}\npassword={t.get("passwort", "")}\n' + (f'domain={t["domaene"]}\n' if t.get('domaene') else ''))
+        opts = f'{modus},credentials={cred},vers=3.1.1,seal,sec=ntlmssp,nosuid,nodev,noexec,uid=0,gid=0,file_mode=0600,dir_mode=0700'
+        if t.get('gast'):
+            opts = f'{modus},guest,vers=3.1.1,nosuid,nodev,noexec,uid=0,gid=0,file_mode=0600,dir_mode=0700'
+        cmd = [MOUNT, '-t', 'cifs', f'//{t["host"]}/{t["freigabe"]}', str(mnt), '-o', opts]
+        daten = mnt / t['ordner'] if t['ordner'] else mnt
+    else:
+        if not t.get('hostkey'):
+            raise Fehler('Schlüssel des SFTP-Servers noch nicht bestätigt (Einrichtung → Verbindungen).')
+        if not os.access(SSHFS, os.X_OK):
+            raise Fehler('Das Hilfsprogramm sshfs fehlt (Sicherung → Umfang noch einmal speichern).')
+        known = work / ('known-' + t['id'])
+        known.write_text(t['hostkey'].replace(t['hostkey'].split(' ', 1)[0], t['host'] if t['port'] == 22 else f'[{t["host"]}]:{t["port"]}', 1) + '\n')
+        opts = (f'{modus},port={t["port"]},IdentityFile={IDENTITY},BatchMode=yes,IdentitiesOnly=yes,StrictHostKeyChecking=yes,GlobalKnownHostsFile=/dev/null,'
+                f'UserKnownHostsFile={known},nosuid,nodev,noexec,reconnect,ServerAliveInterval=30')
+        cmd = [SSHFS, f'{t["benutzer"]}@{t["host"]}:{t["ordner"]}', str(mnt), '-F', '/dev/null', '-o', opts]
+        daten = mnt
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise Fehler('konnte nicht eingehängt werden: ' + (r.stderr.strip() or r.stdout.strip())[:150])
+    return daten
+
+
+class Quellen:
+    """Die gewählten Netzwerkordner für die Dauer der Sicherung nur lesend einhängen. Fehlt einer, läuft die Sicherung weiter (Hinweis)."""
+
+    def __init__(self, notes: list[str]):
+        self.notes, self.mounts, self.ordner = notes, [], {}
+        self.work = Path(tempfile.mkdtemp(prefix='praxisherz-quellen-'))
+
+    def __enter__(self):
+        for n in netzordner():
+            if not n['an']:
+                continue
+            t = next(x for x in _ablage_ziele() if x['id'] == n['id'])
+            mnt = QUELLEN / t['id']
+            try:
+                daten = _einhaengen(t, mnt, self.work)
+                self.mounts.append(mnt)
+                if not daten.is_dir():
+                    raise Fehler('der Ordner fehlt dort.')
+            except (Fehler, OSError, subprocess.SubprocessError) as e:
+                self.notes.append(f'Netzwerkordner „{t["name"]}“ nicht gesichert: {_clean(str(e))}')
+                continue
+            self.ordner[t['id']] = {'pfad': str(daten), 'geraet': t['host'].lower(), 'aus': _restic_ordner(daten)}
+        return self
+
+    def __exit__(self, *exc):
+        for mnt in self.mounts:
+            subprocess.run([UMOUNT, str(mnt)], capture_output=True, timeout=60)
+        shutil.rmtree(self.work, ignore_errors=True)
+        return False
+
+    def fuer(self, ziel: dict | None) -> tuple[list[str], list[str]]:
+        """(Pfade, Ausschlüsse) für ein Sicherungsziel: ohne die Ordner, die auf demselben Gerät liegen wie das Ziel."""
+        g = _geraet(ziel)
+        dabei = [o for o in self.ordner.values() if o['geraet'] != g]
+        return [o['pfad'] for o in dabei], [a for o in dabei for a in o['aus']]
+
+
+def netzordner_setzen(ids) -> None:
+    bekannt = {t['id']: t for t in _ablage_ziele()}
+    if not isinstance(ids, list) or not all(isinstance(i, str) and i in bekannt for i in ids):
+        raise Fehler('Netzwerkordner ungültig.')
+    if any(bekannt[i]['art'] == 'sftp' for i in ids) and not os.access(SSHFS, os.X_OK):
+        # Nur für SFTP-Speicher nötig; kommt aus den Paketquellen von Ubuntu (neue Installationen haben es schon).
+        try:
+            r = subprocess.run([APT, 'install', '-y', '-q', '--no-install-recommends', 'sshfs'], capture_output=True, text=True, timeout=600,
+                               env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'DEBIAN_FRONTEND': 'noninteractive'})
+        except (OSError, subprocess.SubprocessError):
+            r = None
+        if r is None or r.returncode != 0 or not os.access(SSHFS, os.X_OK):
+            raise Fehler('Für Netzwerkordner über SFTP fehlt das Hilfsprogramm sshfs; es ließ sich nicht installieren (Internet des Servers prüfen).')
+    _write(ETC / 'einstellungen.json', {**settings(), 'netzordner': sorted(set(ids))}, 0o600)
+
+
+def netzordner_zurueck(tid: str) -> str:
+    """Einen mitgesicherten Netzwerkordner aus der letzten Sicherung zurückholen – in einen neuen Unterordner, nichts wird überschrieben."""
+    s = settings()
+    t = next((x for x in _ablage_ziele() if x['id'] == tid), None)
+    n = next((x for x in netzordner() if x['id'] == tid), None)
+    if not t or not n or not (n['erstes'] or n['online']):
+        raise Fehler('Für diesen Netzwerkordner gibt es keine Sicherung.')
+    ziel = s['ziel'] if n['erstes'] else s['online']
+    work = Path(tempfile.mkdtemp(prefix='praxisherz-quellen-'))
+    mnt = QUELLEN / (tid + '-zurueck')
+    eingehaengt = False
+    try:
+        daten = _einhaengen(t, mnt, work, schreiben=True)
+        eingehaengt = True
+        quelle = QUELLEN / tid / t['ordner'] if t['art'] == 'smb' and t['ordner'] else QUELLEN / tid
+        name = 'aus-sicherung-' + time.strftime('%Y-%m-%d-%H%M')
+        roh = daten / (name + '.teil')              # restic legt den vollen Pfad an (run/praxisherz/…): erst daneben, dann der Inhalt an seinen Platz
+        roh.mkdir(mode=0o700, parents=True)
+        with Repo(ziel) as repo:
+            repo.ok('restore', 'latest', *FILTER, '--target', str(roh), *_includes([str(quelle)]), timeout=24 * 3600)
+        innen = roh / str(quelle).lstrip('/')
+        if not innen.is_dir():
+            shutil.rmtree(roh, ignore_errors=True)
+            raise Fehler('In der letzten Sicherung ist dieser Netzwerkordner nicht enthalten.')
+        innen.rename(daten / name)
+        shutil.rmtree(roh, ignore_errors=True)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise Fehler('Netzwerkordner: ' + _clean(str(e))) from None
+    finally:
+        if eingehaengt:
+            subprocess.run([UMOUNT, str(mnt)], capture_output=True, timeout=60)
+        shutil.rmtree(work, ignore_errors=True)
+    return f'Netzwerkordner „{t["name"]}“ aus der letzten Sicherung zurückgeholt: Unterordner „{name}“. Vorhandene Dateien wurden nicht verändert.'
 
 
 def _registry() -> list[dict]:
@@ -828,14 +1008,21 @@ def backup() -> dict:
         teile = {}
     try:
         fehler = None
-        try:
-            with Repo(s['ziel']) as repo:
-                out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths)
-                belegung = _belegung(repo)   # alle vorhandenen Sicherungen im Ziel
-        except (Fehler, OSError, subprocess.SubprocessError) as e:
-            set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e)), 'hinweise': notes})
-            fehler = e
-        _online_backup(s, paths, excludes, notes)      # auch wenn das erste Ziel ausfällt
+        with Quellen(notes) as quellen:
+            for tid, o in quellen.ordner.items():       # Platzbedarf der mitgesicherten Netzwerkordner
+                teile['netz-' + tid] = _groesse([o['pfad']], o['aus'])
+            netz, netz_aus = quellen.fuer(s['ziel'])
+            exfile.write_text('\n'.join(excludes + netz_aus) + '\n')
+            dauer = 24 * 3600 if quellen.ordner else 6 * 3600   # der erste Lauf mit einem großen Netzwerkordner dauert
+            try:
+                with Repo(s['ziel']) as repo:
+                    out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths, *netz, timeout=dauer)
+                    belegung = _belegung(repo)   # alle vorhandenen Sicherungen im Ziel
+            except (Fehler, OSError, subprocess.SubprocessError) as e:
+                set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e)), 'hinweise': notes})
+                fehler = e
+            netz, netz_aus = quellen.fuer(s.get('online'))
+            _online_backup(s, paths + netz, excludes + netz_aus, notes, dauer)      # auch wenn das erste Ziel ausfällt
         if fehler:
             raise fehler
     finally:
@@ -1102,7 +1289,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
     try:
         with Repo(z) as repo:
             repo.ok('snapshots', '--json', timeout=600)
-            repo.ok('restore', 'latest', *FILTER, '--target', str(tmp))
+            repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), '--exclude', str(QUELLEN))   # Netzwerkordner bleiben draußen (zu groß für den Server)
         stand = tmp / str(STATE / 'stand').lstrip('/')
         if not (stand / 'core' / 'core.sqlite').is_file():
             raise Fehler('In der Sicherung fehlt der Stand der Datenbank der Basis.')
@@ -1476,9 +1663,13 @@ def dispatch(req: dict) -> str:
                                              for mid, w in wahl.items())
         if not gut:
             raise Fehler('Umfang ungültig.')
+        if 'netzordner' in req:
+            netzordner_setzen(req['netzordner'])
         _write(ETC / 'einstellungen.json', {**settings(), 'umfang': wahl}, 0o600)
         set_status()
         return 'Umfang gespeichert. Er gilt ab der nächsten Sicherung.'
+    if a == 'netz-zurueck':
+        return netzordner_zurueck(str(req.get('id', '')))
     if a == 'nas-schnappschuesse':
         _write(ETC / 'einstellungen.json', {**settings(), 'nas_schnappschuesse': req.get('bestaetigt') is True}, 0o600)
         return 'Gespeichert.'

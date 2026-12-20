@@ -1303,3 +1303,9 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 @media (max-width: 760px) { .side-foot .tasten-knopf { display: none; } }
 .seitenkopf .start-tools a, .seitenkopf .start-tools button { position: relative; }
 .tasten-zahl { position: absolute; top: -8px; right: -6px; min-width: 20px; padding: 0 4px; font-size: 12px; line-height: 18px; background: var(--gelb-2); border-color: var(--gelb-4); color: var(--gelb-6); z-index: 2; }
+/* Sicherung → Umfang: was gesichert wird, wählbare Teile und Netzwerkordner */
+.umfang-liste { list-style: none; margin: 8px 0 12px; padding: 0; }
+.umfang-liste li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.umfang-liste li:last-child { border-bottom: 0; }
+.umfang-liste li > .muted { display: block; margin-top: 2px; }
+.umfang-liste li > .check { margin-top: 6px; }

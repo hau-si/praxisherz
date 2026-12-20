@@ -359,6 +359,9 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
    auf dem Schlüsselblatt. Empfohlen: Versionierung oder Objektsperre am Bucket (Schutz vor Löschen vom Server aus).
 6. **Zeitplan:** täglich nachts; Aufbewahrung einstellbar, Vorgabe 7 täglich, 4 wöchentlich, 12 monatlich,
    3 jährlich; Aufräumen (`forget --prune`) wöchentlich.
+   **Umfang** (Sicherung → Umfang): Basis und Datenordner der Module immer; wählbare Teile der Module (`[[backup.optional]]`);
+   auf Wunsch die **Netzwerkordner** aus Verbindungen – für die Dauer der Sicherung nur lesend eingehängt
+   (`/run/praxisherz/sicherung-quellen/<Kennung>`), nie in eine Sicherung auf demselben Gerät, nie eine restic-Ablage darin.
 7. **Prüfen:** wöchentlich `restic check`, monatlich zusätzlich Lesetest eines Teils der Daten und eine
    **automatische Probe-Wiederherstellung** der Datenbanken in einen Testordner mit Unversehrtheitsprüfung.
    Fehler oder eine zu alte letzte Sicherung meldet die Glocke, optional per E-Mail.

@@ -1,5 +1,23 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.421
+
+- **Sicherung → Umfang: Netzwerkordner mit sichern** (Wunsch des Nutzers 20.12.2026: „alles klar auswählbar, damit nur eine
+  Sicherung genügt“). Der Abschnitt zeigt jetzt übersichtlich, was in die Sicherung kommt: Basis und Module auf dem Server
+  („immer dabei“), wählbare Teile der Module und neu die **Netzwerkordner** aus Einrichtung → Verbindungen (z. B. der Ordner mit
+  exportierten Sonobildern, Befunden, Dokumenten). Mit Haken hängt die Sicherung den Ordner für ihre Dauer **nur lesend** ein
+  (SMB über `mount -t cifs`, SFTP über `sshfs`) und nimmt ihn mit. Regeln: Ein Ordner kommt nie in eine Sicherung auf demselben
+  Gerät (kein Gewinn), sondern in die erste Sicherung auf einem anderen Gerät und/oder in den Onlinespeicher; die Seite zeigt je
+  Ordner, wohin er geht. Ablagen von restic im Ordner (die Sicherung selbst) bleiben immer draußen. Ist ein Ordner nicht
+  erreichbar, läuft die Sicherung weiter und nennt ihn als Hinweis. Der Platzbedarf zeigt die Netzwerkordner als eigene Zeilen.
+- **Zurückholen:** Knopf je gesichertem Netzwerkordner; die letzte Sicherung kommt in einen neuen Unterordner
+  `aus-sicherung-JJJJ-MM-TT-hhmm` dieses Ordners, vorhandene Dateien bleiben unverändert. Die Komplett-Wiederherstellung nach
+  Totalausfall lässt die Netzwerkordner aus (sie passen nicht auf den Server) – danach hier zurückholen.
+- Für SFTP-Speicher installiert das Speichern einmalig `sshfs` aus den Paketquellen; neue Installationen haben es schon.
+- Technik: `sicherung.py` (`Quellen`, `netzordner`, `netzordner_setzen`, `netzordner_zurueck`, `_restic_ordner`), Einstellung
+  `netzordner`, Aktionen `umfang` (Feld `netzordner`) und `netz-zurueck`, Status `netzordner`, `Backup::netzordner`,
+  `Web::umfangTeil`. Mit echtem Netzwerkspeicher noch nicht erprobt (Tests mit nachgebautem `mount`).
+
 ## 0.22.0-beta.420
 
 - **Sicherung → Umfang** (Wunsch des Nutzers 20.12.2026): Neuer Abschnitt, der zeigt, welche Module gesichert werden, und wählbare Teile ein- oder

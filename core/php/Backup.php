@@ -31,7 +31,7 @@ final class Backup {
             'letzte_probe' => is_array($s['letzte_probe'] ?? null) ? $s['letzte_probe'] : null, 'letztes_aufraeumen' => is_array($s['letztes_aufraeumen'] ?? null) ? $s['letztes_aufraeumen'] : null,
             'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null, 'laeuft' => (string)($s['laeuft'] ?? ''),
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
-            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null), 'umfang' => $this->umfang($s['umfang'] ?? null),
+            'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null), 'umfang' => $this->umfang($s['umfang'] ?? null), 'netzordner' => self::netzordner($s['netzordner'] ?? null),
             'platz' => self::platz($s['platz'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
             'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
@@ -45,13 +45,24 @@ final class Backup {
     private static function platz(mixed $p): ?array {
         if (!is_array($p) || !is_array($p['teile'] ?? null)) return null;
         $teile = [];
-        foreach ($p['teile'] as $id => $b) if (is_string($id) && preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $id) && is_int($b) && $b >= 0) $teile[$id] = $b;
+        foreach ($p['teile'] as $id => $b) if (is_string($id) && preg_match('/^[a-z][a-z0-9-]{1,40}$/D', $id) && is_int($b) && $b >= 0) $teile[$id] = $b;
         arsort($teile);
         $ziel = static function (mixed $z): ?array {
             if (!is_array($z) || !is_int($z['belegt'] ?? null)) return null;
             return ['belegt' => max(0, $z['belegt']), 'voll' => is_int($z['voll'] ?? null) ? max(0, $z['voll']) : 0, 'anzahl' => is_int($z['anzahl'] ?? null) ? max(0, $z['anzahl']) : 0];
         };
         return ['teile' => $teile, 'zeit' => (int)($p['zeit'] ?? 0), 'ziel' => $ziel($p['ziel'] ?? null), 'online' => $ziel($p['online'] ?? null)];
+    }
+
+    /** Netzwerkordner aus Einrichtung → Verbindungen, die mit in die Sicherung können: [id => ['name', 'art', 'an', 'erstes', 'online']]. */
+    private static function netzordner(mixed $liste): array {
+        $out = [];
+        foreach (is_array($liste) ? $liste : [] as $n) {
+            if (!is_array($n) || !preg_match('/^[a-z0-9][a-z0-9-]{1,30}$/D', (string)($n['id'] ?? ''))) continue;
+            $out[(string)$n['id']] = ['name' => (string)($n['name'] ?? $n['id']), 'art' => ($n['art'] ?? '') === 'sftp' ? 'sftp' : 'smb', 'an' => ($n['an'] ?? false) === true,
+                'erstes' => ($n['erstes'] ?? false) === true, 'online' => ($n['online'] ?? false) === true];
+        }
+        return $out;
     }
 
     /** Wählbare Teile der Sicherung je Modul (module.toml [[backup.optional]]) mit dem Stand: [modul => ['name', 'teile' => [id => ['label', 'an']]]]. */
@@ -173,9 +184,10 @@ final class Backup {
     }
 
     public function action(string $action, array $extra = []): void {
-        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'umfang', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
+        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'umfang', 'netz-zurueck', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
             throw new Problem('Unbekannte Aktion.', 422);
         }
+        if ($action === 'netz-zurueck' && empty($this->status()['netzordner'][(string)($extra['id'] ?? '')]['an'])) throw new Problem('Unbekannter Netzwerkordner.', 422);
         if ($action === 'wiederherstellen') {
             if (!isset($this->status()['teile'][(string)($extra['teil'] ?? '')])) throw new Problem('Unbekannter Teil.', 422);
             if (!preg_match('/^[0-9a-f]{8,16}$/D', (string)($extra['snapshot'] ?? ''))) throw new Problem('Unbekannte Sicherung.', 422);

@@ -5339,8 +5339,8 @@ final class Web {
             . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
             . ($st['letzte_mail'] && !($st['letzte_mail']['ok'] ?? false) ? '<p class="error">Letzter Versand fehlgeschlagen: ' . V::h((string)($st['letzte_mail']['meldung'] ?? '')) . '</p>' : '')
             . '<button' . $dis . '>Speichern</button></form>', !empty($st['mail_an']) ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>');
-        $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile']), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
-        $body .= $fold('umfang', 'Umfang', $this->umfangTeil((array)$st['umfang'], $dis));
+        $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile'] + array_combine(array_map(static fn($i) => 'netz-' . $i, array_keys($st['netzordner'])), array_map(static fn($n) => 'Netzwerkordner ' . $n['name'], $st['netzordner']))), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
+        $body .= $fold('umfang', 'Umfang', $this->umfangTeil((array)$st['umfang'], (array)$st['netzordner'], $dis));
         $body .= $fold('aufbewahrung', 'Aufbewahrung', $this->aufbewahrungTeil((array)$st['aufbewahren'], $dis));
         $body .= $fold('blatt', 'Schlüsselblatt', '<p>Passwort der Sicherung, SSH-Schlüssel für das NAS, Zugangsdaten und Passwort des Onlinespeichers und Fingerabdrücke zum Ausdrucken für den Tresor.</p>'
             // Solange das Blatt auf dem Server liegt, steht hier (aufgeklappt) der einzige Ort zum Drucken – kein zweiter Kasten oben auf der Seite.
@@ -5437,20 +5437,41 @@ final class Web {
     }
 
     /** Umfang der Sicherung (Wunsch des Nutzers 20.12.2026): was immer gesichert wird und welche Teile der Module sich wählen lassen. */
-    private function umfangTeil(array $umfang, string $dis): string {
+    private function umfangTeil(array $umfang, array $netz, string $dis): string {
         $o = '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('umfang')
-            . '<p>Immer gesichert werden die Basis (Benutzer, Einstellungen, Verbindungen, Patientenverzeichnis, Protokoll) und die Daten der Module unten. '
-            . 'Nicht gesichert wird, was sich neu laden oder erzeugen lässt (z. B. Firmware der Telefone, Sprachmodelle).</p><ul class="umfang-liste">';
-        $wahl = false;
+            . '<p>Hier steht, was in die Sicherung kommt. Mit allen Haken genügt diese eine Sicherung für die ganze Praxis.</p>'
+            . '<h3>Auf dem Praxisherz-Server</h3><ul class="umfang-liste">'
+            . '<li><strong>Basis</strong> <span class="tag ok">immer dabei</span><span class="muted">Benutzer, Einstellungen, Verbindungen, Patientenverzeichnis, Protokoll</span></li>';
         foreach ($umfang as $mid => $m) {
-            $o .= '<li><strong>' . V::h((string)$m['name']) . '</strong> <span class="tag ok">wird gesichert</span>';
+            $o .= '<li><strong>' . V::h((string)$m['name']) . '</strong> <span class="tag ok">immer dabei</span><span class="muted">alle Daten des Moduls auf dem Server</span>';
             foreach ($m['teile'] as $tid => $t) {
-                $wahl = true;
                 $o .= '<label class="check"><input type="checkbox" name="teil[' . V::h($mid . ':' . $tid) . ']" value="1"' . ($t['an'] ? ' checked' : '') . '> ' . V::h((string)$t['label']) . '</label>';
             }
             $o .= '</li>';
         }
-        return $o . '</ul>' . ($wahl ? '<p class="muted">Gilt ab der nächsten Sicherung. Abgewählte Teile bleiben in älteren Sicherungen erhalten, bis die Aufbewahrung sie löscht.</p><button' . $dis . '>Speichern</button>' : '') . '</form>';
+        $o .= '</ul><p class="muted">Nie gesichert wird, was sich neu laden oder erzeugen lässt (z. B. Firmware der Telefone, Sprachmodelle).</p>'
+            . '<h3>Netzwerkordner ' . V::hilfe('Ordner auf dem Netzwerkspeicher, in die Module ablegen – zum Beispiel exportierte Sonobilder, Befunde oder Dokumente. '
+                . 'Mit Haken holt die Sicherung sie nur lesend dazu. Ein Ordner kommt nie in eine Sicherung auf demselben Gerät (das brächte keine Sicherheit), '
+                . 'sondern in die Sicherung auf einem anderen Gerät oder im Onlinespeicher. Der erste Lauf kann je nach Menge viele Stunden dauern, danach gehen nur Änderungen durch.') . '</h3>';
+        if (!$netz) $o .= '<p class="muted">Kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen).</p>';
+        else {
+            $o .= '<ul class="umfang-liste">';
+            foreach ($netz as $id => $n) {
+                $wohin = array_keys(array_filter(['erste Sicherung' => $n['erstes'], 'Onlinespeicher' => $n['online']]));
+                $o .= '<li><label class="check"><input type="checkbox" name="netz[' . V::h((string)$id) . ']" value="1"' . ($n['an'] ? ' checked' : '') . ($wohin ? '' : ' disabled') . '> <strong>' . V::h($n['name']) . '</strong></label> '
+                    . ($wohin ? '<span class="tag ' . ($n['an'] ? 'ok' : 'opt') . '">' . ($n['an'] ? 'wird gesichert in: ' : 'möglich in: ') . V::h(implode(' und ', $wohin)) . '</span>'
+                        : '<span class="tag warn">liegt auf dem Gerät der Sicherung</span><span class="muted">Dafür braucht es den Onlinespeicher oder ein Sicherungsziel auf einem anderen Gerät.</span>')
+                    . '</li>';
+            }
+            $o .= '</ul>';
+        }
+        $o .= '<p class="muted">Gilt ab der nächsten Sicherung. Abgewählte Teile bleiben in älteren Sicherungen erhalten, bis die Aufbewahrung sie löscht.</p><button' . $dis . '>Speichern</button></form>';
+        foreach ($netz as $id => $n) {
+            if (!$n['an'] || !($n['erstes'] || $n['online'])) continue;
+            $o .= '<form method="post" action="/verwaltung/sicherung" class="box">'
+                . $this->hidden('netz-zurueck') . '<input type="hidden" name="id" value="' . V::h((string)$id) . '"><button class="secondary" data-frage="Netzwerkordner „' . V::h($n['name']) . '“ aus der letzten Sicherung zurückholen? Er kommt in einen neuen Unterordner, vorhandene Dateien bleiben."' . $dis . '>„' . V::h($n['name']) . '“ aus der Sicherung zurückholen</button></form>';
+        }
+        return $o;
     }
 
     public static function aufbewahrungText(array $k): string {
@@ -5545,7 +5566,10 @@ final class Web {
                 $wahl = [];
                 $an = (array)($r->post['teil'] ?? []);
                 foreach ($b->status()['umfang'] as $mid => $m) foreach ($m['teile'] as $tid => $_) $wahl[$mid][$tid] = !empty($an[$mid . ':' . $tid]);
-                $b->action('umfang', ['umfang' => $wahl]);
+                $netz = array_values(array_filter(array_keys($b->status()['netzordner']), static fn($id) => !empty(((array)($r->post['netz'] ?? []))[$id])));
+                $b->action('umfang', ['umfang' => $wahl, 'netzordner' => array_map('strval', $netz)]);
+            } elseif ($a === 'netz-zurueck') {
+                $b->action('netz-zurueck', ['id' => $r->field('id', 40)]);
             } elseif ($a === 'aufbewahren') {
                 $keep = [];
                 foreach (['daily', 'weekly', 'monthly', 'yearly'] as $k) {
