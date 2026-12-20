@@ -956,7 +956,7 @@ class EinrichtungTelefone(unittest.TestCase):
             url = 'https://downloads.snom.com/fw/10.1.215.13/bin/snomD735-10.1.215.13-SIP-r.bin'
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': url}))
             a.provisionierung_schreiben(a.check(cfg))
-            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))   # Vorgabe: zentral vom Server
+            self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.215.13-SIP-r.bin', datei.read_text(encoding='utf-8'))   # Vorgabe: zentral
             cfg['provisionierung']['firmware_direkt'] = True
             a.provisionierung_schreiben(a.check(cfg))
             self.assertIn(f'<firmware perm="">{url}</firmware>', datei.read_text(encoding='utf-8'))
@@ -964,6 +964,13 @@ class EinrichtungTelefone(unittest.TestCase):
             self.assertIn(f'<firmware_status perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.xml</firmware_status>', datei.read_text(encoding='utf-8'))
             fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
             self.assertTrue(fw.startswith('<?xml') and f'<firmware perm="">{url}</firmware>' in fw and 'phone-settings' not in fw, fw)
+            self.assertIn('?>\n<firmware-settings>\n', fw)       # Form aus der Snom-Anleitung: <firmware-settings> als oberstes Element
+            # Zentral vom Server: unter dem Originalnamen – daran erkennt das Telefon das Update (feste Adresse „D735.bin“: nur Neustart, 20.12.2026)
+            for meta in ({'url': 'https://example.org/fw/snomD735-10.1.241.12-SIP-r.bin'}, {'name': 'snomD735-10.1.241.12-SIP-r.bin'}):
+                (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps(meta))
+                a.provisionierung_schreiben(a.check(cfg))
+                fw = (datei.parent / 'fw-D735.xml').read_text(encoding='utf-8')
+                self.assertIn(f'<firmware perm="">http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735/snomD735-10.1.241.12-SIP-r.bin</firmware>', fw)
             (Path(d) / 'firmware' / 'D735.json').write_text(json.dumps({'url': 'https://example.org/snomD735-1.bin'}))
             a.provisionierung_schreiben(a.check(cfg))
             self.assertIn(f'http://{{{{HOST}}}}:8780/{schluessel}/firmware/D735.bin', datei.read_text(encoding='utf-8'))
@@ -1028,6 +1035,10 @@ class ProvDienst(unittest.TestCase):
                 r2 = c2.getresponse()
                 self.assertEqual((r2.status, r2.getheader('Content-Type'), len(r2.read())), (200, 'application/octet-stream', 400000))
                 self.assertEqual(hole(f'/{"00" * 16}/firmware/D735.bin')[0], 404)
+                c3 = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                c3.request('HEAD', f'/{schluessel}/firmware/D735/snomD735-10.1.241.12-SIP-r.bin')
+                self.assertEqual(c3.getresponse().status, 200)      # Originalname in der Adresse, dieselbe Datei
+                self.assertEqual(hole(f'/{schluessel}/firmware/D735/../../x.bin')[0], 404)
                 self.assertEqual(hole(f'/{schluessel}/firmware/D999.bin')[0], 404)
                 # Firmware-Datei je Modell (Ziel von firmware_status), mit eingesetztem Servernamen
                 (Path(d) / 'prov' / schluessel / 'fw-D735.xml').write_text('<f>http://{{HOST}}:8780/x.bin</f>', encoding='utf-8')

@@ -1,9 +1,19 @@
 # Release-Notizen Telefon
 
-## 0.1.0-beta.160
+## 0.1.0-beta.161
 
 - Antworten und Stand werden auch für E-Mails gemeldet, die zuerst als Spam eingingen und dann „Kein Spam“ bekamen – sie liegen jetzt
   ebenfalls im E-Mail-Archiv von Dokumente (Dokumente beta.55). Nur Tests.
+
+## 0.1.0-beta.160
+
+- **Firmware-Update der Snom-Telefone: Originalname in der Adresse.** Meldung des Nutzers (20.12.2026): Das Telefon startet nach
+  „Jetzt installieren“ sofort neu, ohne die Firmware zu laden. Ursache nach Snom-Anleitung: Das Telefon erkennt ein Update am
+  Dateinamen in der Adresse (`snomD785-10.1.241.12-SIP-r.bin`) und lädt eine Adresse, die es schon kennt, kein zweites Mal. Die
+  zentrale Verteilung nutzte die feste Adresse `…/firmware/D785.bin`. Jetzt: `…/firmware/<MODELL>/<Originalname>` (Name aus dem
+  Link oder der hochgeladenen Datei; `lib/prov-dienst` liefert dieselbe Datei, die alte Adresse geht weiter).
+- Die Firmware-Datei für `firmware_status` hat jetzt die Form aus der Snom-Anleitung (`<firmware-settings>` als oberstes Element).
+- Am echten Telefon noch nicht bestätigt.
 
 ## 0.1.0-beta.159
 
