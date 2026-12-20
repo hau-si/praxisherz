@@ -1239,6 +1239,10 @@ class OffeneKanaele(unittest.TestCase):
         aufrufe = protokoll.read_text().splitlines()
         self.assertIn('pjsip send notify snom-neu endpoint 201', aufrufe)
         self.assertFalse(any('endpoint 20' in a and not a.endswith('201') for a in aufrufe))
+        # „Einstellungen neu laden“: dasselbe ohne Neustart (Wunsch des Nutzers 20.12.2026)
+        self.assertEqual(mod.telefone_neu({'nummern': ['201'], 'neustart': False})['neu'], ['201'])
+        self.assertIn('pjsip send notify snom-laden endpoint 201', protokoll.read_text().splitlines())
+        self.assertIn('[snom-laden]\nEvent=>check-sync\\;reboot=false', mod.base_files()['pjsip_notify.conf'])
         for schlecht in ({'nummern': ['201; core stop now']}, {'nummern': []}, {}):
             with self.assertRaises(mod.Fehler):
                 mod.telefone_neu(schlecht)

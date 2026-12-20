@@ -279,7 +279,7 @@ check(str_contains(aufruf($dir, '/telefon/anlage', '', 'admin', ['aktion' => 'ka
 // Telefone neu einrichten: nur Admins; Knopf je Telefon und für alle; ohne laufende Anlage eine klare Meldung.
 check(str_contains(aufruf($dir, '/telefon/einstellungen', 'nebenstellen', 'benutzer', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']), 'Das dürfen nur Admins'), 'Neu einrichten nur Admins');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => 'alle']);
-check(str_contains($o, 'Die Telefonanlage läuft nicht.') && str_contains($o, 'Alle Telefone neu einrichten') && str_contains($o, 'value="telefon-neu"'), 'Neu einrichten ohne laufende Anlage, Knöpfe sichtbar');
+check(str_contains($o, 'Die Telefonanlage läuft nicht.') && str_contains($o, 'Alle Telefone neu starten') && str_contains($o, 'Einstellungen aller Telefone neu laden') && str_contains($o, 'name="neustart" value="0"') && str_contains($o, 'value="telefon-neu"'), 'Neu einrichten ohne laufende Anlage, Knöpfe sichtbar');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => '999']), 'Telefon unbekannt'), 'Neu einrichten: unbekanntes Telefon');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Anlage läuft nicht'), 'Live-Leiste einzeln');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');

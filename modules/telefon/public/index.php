@@ -560,7 +560,7 @@ try {
             } elseif ($aktion === 'telefon-neu') {
                 // vorher die Einstellungsdateien neu schreiben: inzwischen erkanntes Modell oder über einen Link geladene Firmware kommen sonst nicht an
                 try { Anlage::anwenden($k, $cfg); } catch (RuntimeException) {}
-                $meldung = Anlage::telefoneNeu($cfg, (string)($_POST['nummer'] ?? ''));
+                $meldung = Anlage::telefoneNeu($cfg, (string)($_POST['nummer'] ?? ''), ($_POST['neustart'] ?? '1') !== '0');
             } elseif ($aktion === 'kanaele-beenden') {
                 if ($rel !== '/anlage') throw new InvalidArgumentException('Nur auf der Seite „Telefonanlage“.');
                 $meldung = Anlage::kanaeleBeenden();

@@ -748,7 +748,9 @@ final class EinstAnsicht extends Ansicht {
                     . '<div class="tf-telefon"><section><h4>Gerät</h4>' . self::formular($csrf, 'nebenstelle-geraet', $geraet, 'Speichern', 'tf-form tf-schmal') . '</section>'
                     . '<section><h4>Zustand</h4>' . $zustand . '<h4>Aktionen</h4><div class="tf-knoepfe">'
                     . $aktion('zugang-zeigen', $nr, 'Zugang und Webmenü', 'small secondary')
-                    . $aktion('telefon-neu', $nr, 'Neu einrichten', 'small secondary', 'Telefon ' . $nr . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?')
+                    . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
+                    . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen neu laden</button></form>'
+                    . $aktion('telefon-neu', $nr, 'Neu starten', 'small secondary', 'Telefon ' . $nr . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?')
                     . $aktion('passwort-neu', $nr, 'Neues Passwort', 'small secondary', 'Neues Passwort für ' . $nr . '? Das Telefon muss danach neu eingerichtet werden.')
                     . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-loeschen"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
                     . self::loeschKnopf('Telefon löschen', 'Telefon ' . $nr . ' löschen?') . '</form></div>' . $zugangHtml . '</section></div>'
@@ -771,9 +773,12 @@ final class EinstAnsicht extends Ansicht {
                 }
                 $inhalt = $cfg['nebenstellen']
                     ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
-                        . '<form method="post" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
+                        . '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
+                        . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen aller Telefone neu laden</button></form> '
+                        . '<form method="post" class="tf-inline" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
                         . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
-                        . '<button class="small secondary" type="submit">Alle Telefone neu einrichten</button> <span class="muted">Nötig nach Änderungen an Tasten, Klingelton, Port oder Firmware; sonst übernehmen die Telefone sie erst beim nächsten Abruf.</span></form>'
+                        . '<button class="small secondary" type="submit">Alle Telefone neu starten</button></form>'
+                        . '<p class="muted">Neu laden genügt nach Änderungen an Tasten, Klingelton oder Namen und stört nicht. Neu starten ist nötig für Firmware und Port, oder wenn ein Telefon hängt. Telefone im Gespräch werden ausgelassen.</p>'
                     : '<p class="muted leerstand">Noch keine Telefone.</p>';
                 $inhalt .= self::formular($csrf, 'nebenstellen-anlegen', self::feld('anzahl', 'Neue Telefone anlegen (Anzahl)', '1', 'Nummern ab 201; jedes bekommt ein eigenes Passwort.', 'number', ' min="1" max="20"'), 'Anlegen', 'tf-form tf-schmal');
             } elseif ($tab === 'alle') {

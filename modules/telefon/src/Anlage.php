@@ -129,16 +129,16 @@ final class Anlage {
     }
 
     /** Telefone neu einrichten lassen (Snom: Einstellungen neu holen und neu starten); $nummer = Nebenstelle oder 'alle'. Liefert die Meldung. */
-    public static function telefoneNeu(array $cfg, string $nummer): string {
+    public static function telefoneNeu(array $cfg, string $nummer, bool $neustart = true): string {
         $alle = array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']);
         $ziele = $nummer === 'alle' ? $alle : (in_array($nummer, $alle, true) ? [$nummer] : []);
         // „modell:D735“: alle Telefone dieses Modells (Knopf an der Firmware)
         if (preg_match('/^modell:([A-Z][A-Z0-9]{1,9})$/D', $nummer, $mm)) $ziele = array_values(array_map(fn($n) => (string)$n['nummer'], array_filter($cfg['nebenstellen'], fn($n) => self::modellVon($n, self::provStand()) === $mm[1] && ($n['mac'] ?? '') !== '')));
         if (!$ziele) throw new \InvalidArgumentException('Telefon unbekannt.');
-        $d = self::python('telefone-neu', ['nummern' => $ziele]);
+        $d = self::python('telefone-neu', ['nummern' => $ziele, 'neustart' => $neustart]);
         if (!($d['ok'] ?? false)) throw new \RuntimeException((string)($d['fehler'] ?? 'Die Telefonanlage hat nicht geantwortet.'));
         $teile = [];
-        if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu und startet neu (etwa eine Minute).';
+        if ($d['neu'] ?? []) $teile[] = (count($d['neu']) === 1 ? 'Telefon ' . $d['neu'][0] . ' holt' : 'Telefone ' . implode(', ', $d['neu']) . ' holen') . ' die Einstellungen neu' . ($neustart ? ' und startet neu (etwa eine Minute).' : ' (ohne Neustart).');
         if ($d['gespraech'] ?? []) $teile[] = 'Im Gespräch, darum ausgelassen: ' . implode(', ', $d['gespraech']) . '.';
         if ($d['abgemeldet'] ?? []) $teile[] = 'Nicht angemeldet, darum nicht erreichbar: ' . implode(', ', $d['abgemeldet']) . ' (dort Stecker ziehen und wieder einstecken).';
         return implode(' ', $teile);

@@ -1047,7 +1047,8 @@ def base_files() -> dict[str, str]:
                         '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'),
         'cdr.conf': '[general]\nenable=no\n',
         # Knopf „Neu einrichten“: Snom holt die Einstellungsdatei neu und startet neu (SIP NOTIFY check-sync).
-        'pjsip_notify.conf': '[snom-neu]\nEvent=>check-sync\\;reboot=true\n',
+        # „Einstellungen neu laden“ (Normalfall, Wunsch des Nutzers 20.12.2026): dasselbe ohne Neustart.
+        'pjsip_notify.conf': '[snom-neu]\nEvent=>check-sync\\;reboot=true\n\n[snom-laden]\nEvent=>check-sync\\;reboot=false\n',
         'cel.conf': '[general]\nenable=no\n',
         'http.conf': '[general]\nenabled=no\n',
         'rtp.conf': f'[general]\nrtpstart={RTP_START}\nrtpend={RTP_END}\nicesupport=no\n',
@@ -1712,6 +1713,8 @@ def anwenden(cfg: dict) -> dict:
         else:
             if any(n.startswith('pjsip') for n in changed):
                 rx('module reload res_pjsip.so')
+            if 'pjsip_notify.conf' in changed:      # eigene Datei, eigenes Modul: sonst kennt die laufende Anlage neue Abschnitte nicht
+                rx('module reload res_pjsip_notify.so')
             if any(n.startswith('extensions') for n in changed):
                 rx('dialplan reload')
             if any(n.startswith('queue') for n in changed):
@@ -1808,7 +1811,8 @@ def kanaele() -> list[dict]:
 
 def telefone_neu(job: dict) -> dict:
     """Telefone neu einrichten lassen (Knopf, nur Admins): angemeldete Telefone ohne laufendes Gespräch bekommen „check-sync“,
-    holen die Einstellungsdatei neu und starten neu. job: {'nummern': ['201', …]} (die Seite kennt die Telefone der Praxis)."""
+    holen die Einstellungsdatei neu und starten neu – mit 'neustart': False laden sie nur neu (ohne Neustart).
+    job: {'nummern': ['201', …], 'neustart': True} (die Seite kennt die Telefone der Praxis)."""
     if not running():
         raise Fehler('Die Telefonanlage läuft nicht.')
     ziele = job.get('nummern')
@@ -1824,7 +1828,7 @@ def telefone_neu(job: dict) -> dict:
         elif n not in angemeldet:
             ergebnis['abgemeldet'].append(n)
         else:
-            code, _ = rx(f'pjsip send notify snom-neu endpoint {n}')
+            code, _ = rx(f'pjsip send notify {"snom-laden" if job.get("neustart") is False else "snom-neu"} endpoint {n}')
             (ergebnis['neu'] if code == 0 else ergebnis['abgemeldet']).append(n)
     return ergebnis
 

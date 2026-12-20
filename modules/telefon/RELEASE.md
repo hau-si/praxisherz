@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.163
+
+- **Telefone: „Einstellungen neu laden“ ohne Neustart** (Wunsch des Nutzers 20.12.2026). Bisher löste „Neu einrichten“ immer einen
+  Neustart aus. Jetzt zwei Knöpfe, je Telefon und für alle: „Einstellungen neu laden“ (SIP NOTIFY `check-sync;reboot=false`,
+  Abschnitt `[snom-laden]`, ohne Rückfrage) als Normalfall nach Änderungen an Tasten, Klingelton oder Namen, und „Neu starten“
+  (`check-sync;reboot=true` wie bisher) für Firmware, Port oder ein hängendes Telefon. „Jetzt installieren“ an der Firmware
+  startet weiter neu. Technik: `telefone_neu` (Feld `neustart`), `Anlage::telefoneNeu(…, $neustart)`, Formularfeld `neustart=0`.
+- Am echten Telefon noch nicht bestätigt.
+
 ## 0.1.0-beta.162
 
 - **Firmware-Update der Snom-Telefone: Adresse nur noch in der eigenen Firmware-Datei.** Das Telefon holte weiter nur die
