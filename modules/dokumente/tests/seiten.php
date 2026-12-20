@@ -77,10 +77,10 @@ check(code($s) === 200 && str_contains($s, '"ok":true'), 'hochgeladen: ' . $s);
 check(code(aufruf($dir, '/dokumente/hochladen', 'anna', null, $kopf, $klinik)) === 409, 'dieselbe Datei nicht doppelt');
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(str_contains($s, 'Wird aufbereitet') && str_contains($s, 'Neu eingegangen'), 'neues Dokument wird aufbereitet');
-// Chips der Liste: Fax, Scan und KIM/E-Mail getrennt (vorher zeigte „Scan“ auch KIM, E-Mail und Hochgeladenes)
-check(str_contains($s, 'data-dk-chip="scan">Scan</button>') && str_contains($s, 'data-dk-chip="post">KIM/E-Mail</button>') && str_contains($s, 'data-quelle="upload"'), 'Chips je Eingang');
+// Chips der Liste: Fax, Scan, KIM und E-Mail je einzeln (vorher zeigte „Scan“ auch KIM, E-Mail und Hochgeladenes)
+check(str_contains($s, 'data-dk-chip="scan">Scan</button>') && str_contains($s, 'data-dk-chip="kim">KIM</button><button type="button" class="vg-chip" data-dk-chip="email">E-Mail</button>') && str_contains($s, 'data-quelle="upload"'), 'Chips je Eingang');
 $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/dokumente.js');
-check(str_contains($js, "wahl.scan && q === 'scan'") && str_contains($js, "q === 'kim' || q === 'email'"), 'Chip „Scan“ zeigt nur Gescanntes');
+check(str_contains($js, "wahl.scan && q === 'scan'") && str_contains($js, "(wahl.kim && q === 'kim') || (wahl.email && q === 'email')"), 'Chip „Scan“ zeigt nur Gescanntes');
 // Suche filtert beim Tippen im Browser (Patient, Absender, Titel); Enter sucht auf dem Server auch im Text
 check(str_contains($s, 'data-dk-q=""') && preg_match('/class="vg-zeile dk-zeile[^"]*"[^>]* data-suche="[^"]*wird aufbereitet/u', $s) === 1 && str_contains($s, 'data-dk-enter hidden'), 'Suchfeld und Suchtext je Zeile');
 check(str_contains($js, "suchfeld.addEventListener('input', filtern)") && str_contains($js, 'text.every('), 'Liste filtert beim Tippen');

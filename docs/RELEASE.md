@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.417
+
+- Nur Versionsstand: Filterblasen in Telefon (beta.154) und Dokumente (beta.52), siehe deren Release-Notizen. Die Basis selbst ist unverändert.
+
 ## 0.22.0-beta.416
 
 - **Virenschutz aus der Weboberfläche (Wunsch des Nutzers 20.12.2026):** Einrichtung → Sicherheit → neuer Reiter „Virenschutz“. Ein Knopf

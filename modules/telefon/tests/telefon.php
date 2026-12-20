@@ -250,7 +250,7 @@ Vorgaenge::loeschen($vId); Vorgaenge::loeschen($vId);
 $ls = Vorgaenge::liste($ks, 'spam');
 check(count($ls) === 1 && $ls[0]['id'] === $sId && Vorgaenge::anzahl()['spam'] === 1 && Vorgaenge::anzahl()['neu'] === $vorMail['neu'], 'Spam liegt im eigenen Bereich und zählt nicht unter „Neu“');
 $html = Ansicht::start($lm, 'neu', Vorgaenge::anzahl(), $em[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'praxis' => 'Praxis Beispiel'], 'ich' => 'admin', 'waehlen' => false], null, null);
-check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-quellen"') && str_contains($html, 'Bitte um Rückruf')
+check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-gruppen"') && str_contains($html, 'data-gruppe="email"') && preg_match('/<button[^>]*data-gruppe="email"[^>]*>.*?E-Mail <span class="n">\d+<\/span>/s', $html) === 1 && !str_contains($html, 'data-art="">Alle') && str_contains($html, 'Bitte um Rückruf')
     && str_contains($html, 'ich brauche einen Termin.<br />') && !str_contains($html, '<a href="https://example.org/x"') && str_contains($html, 'befund.pdf') && str_contains($html, '2 Seiten')
     && str_contains($html, 'rechnung.exe') && str_contains($html, 'Absender nicht bestätigt') && str_contains($html, 'value="vorgang-anhaenge"') === false && str_contains($html, 'name="aktion" value="vorgang-mail"')
     && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />' . "\n" . 'Praxis Beispiel')

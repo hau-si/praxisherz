@@ -163,7 +163,7 @@ final class Ansicht {
             . '<input type="hidden" name="aktion" value="stapel"><strong data-dk-stapelzahl>0 gewählt</strong><input type="hidden" name="was" value=""><button class="button secondary" data-dk-was="erledigen" data-frage="Gewählte erledigen?">Erledigt</button>'
             . '<button class="button secondary" data-dk-was="papierkorb" data-loeschen="Gewählte in den Papierkorb?">Papierkorb</button></form>';
         $o .= '<div class="vg-chips" data-dk-chips><button type="button" class="vg-chip" data-dk-chip="dringend">Dringend</button><button type="button" class="vg-chip" data-dk-chip="fax">Fax</button>'
-            . '<button type="button" class="vg-chip" data-dk-chip="scan">Scan</button><button type="button" class="vg-chip" data-dk-chip="post">KIM/E-Mail</button><button type="button" class="vg-chip" data-dk-chip="ohne">Ohne Patient</button></div>';
+            . '<button type="button" class="vg-chip" data-dk-chip="scan">Scan</button><button type="button" class="vg-chip" data-dk-chip="kim">KIM</button><button type="button" class="vg-chip" data-dk-chip="email">E-Mail</button><button type="button" class="vg-chip" data-dk-chip="ohne">Ohne Patient</button></div>';
         $o .= '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
         foreach ($liste as $zeile) {
             $zeile['aufgaben_offen'] = $offeneAufgaben[(int)$zeile['id']] ?? 0;

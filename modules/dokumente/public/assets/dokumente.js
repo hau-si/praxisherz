@@ -20,10 +20,10 @@
     var text = suchfeld && suchfeld.value.trim() !== suchfeld.dataset.dkQ.trim() ? grund(suchfeld.value).split(/\s+/).filter(Boolean) : [];
     var sichtbar = 0, zeilen = document.querySelectorAll('.dk-zeile[data-id]');
     Array.prototype.forEach.call(zeilen, function (z) {
-      // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM/E-Mail); keiner gewählt = alle.
+      // Eingänge: gewählte Chips gelten zusammen (Fax oder Scan oder KIM oder E-Mail); keiner gewählt = alle.
       var q = z.dataset.quelle, hier = grund(z.dataset.suche);
       var ok = (!wahl.dringend || z.dataset.dringend === '1') && (!wahl.ohne || z.dataset.ohne === '1')
-        && ((!wahl.fax && !wahl.scan && !wahl.post) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.post && (q === 'kim' || q === 'email')))
+        && ((!wahl.fax && !wahl.scan && !wahl.kim && !wahl.email) || (wahl.fax && q === 'fax') || (wahl.scan && q === 'scan') || (wahl.kim && q === 'kim') || (wahl.email && q === 'email'))
         && text.every(function (w) { return hier.indexOf(w) >= 0; });
       z.hidden = !ok;
       if (ok) sichtbar++;

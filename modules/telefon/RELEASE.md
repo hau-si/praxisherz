@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.154
+
+- **Filterblasen der Anliegen** (Wunsch des Nutzers 20.12.2026): eine Reihe mit **Rezepte, Überweisungen, Sonstiges, E-Mail** (je mit Zahl)
+  statt der beiden bisherigen Reihen (Art zum Umschalten, Herkunft zum Abwählen). Jede Blase lässt sich an- und abwählen; abgewählte
+  sind blass, nicht mehr durchgestrichen. „Rezept/Überweisung“ aus dem Sprachmenü zählt zu beiden Blasen, Termin und Rückruf zu
+  „Sonstiges“, E-Mails nur zu „E-Mail“. Die Wahl bleibt im Browser gemerkt. Nur Tests, nicht im Browser angesehen.
+
 ## 0.1.0-beta.153
 
 - **Zustellfehler am Anliegen** (Wunsch des Nutzers 20.12.2026; braucht Dokumente ab beta.50 und Basis ab beta.415): Jede Antwort per E-Mail

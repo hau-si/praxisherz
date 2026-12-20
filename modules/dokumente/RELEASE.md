@@ -1,5 +1,10 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.52
+
+- Filterblasen im Posteingang: **KIM** und **E-Mail** sind zwei eigene Blasen (vorher eine gemeinsame „KIM/E-Mail“; Wunsch des Nutzers
+  20.12.2026). Nur Tests.
+
 ## 0.1.0-beta.51
 
 - Hinweis zur Virenprüfung (Einstellungen → E-Mail und KIM): verweist auf die Einrichtung mit einem Klick unter Einrichtung → Sicherheit →

@@ -525,6 +525,19 @@ class Ansicht {
     }
 
     /** Farbe und Marke einer Zeile in der linken Spalte (Bauteil vg-zeile aus core.css). */
+    /** Filterblasen der Liste: Titel und Symbol je Gruppe. */
+    public const GRUPPEN = ['rezept' => ['Rezepte', 'rezept'], 'ueberweisung' => ['Überweisungen', 'ueberweisung'], 'sonstiges' => ['Sonstiges', 'notiz'], 'email' => ['E-Mail', 'mail']];
+
+    /** Gruppen eines Anliegens für die Filterblasen: E-Mails sind eine eigene Gruppe; „Rezept/Überweisung“ vom Sprachmenü zählt zu beiden. */
+    public static function gruppen(array $v): array {
+        if (Vorgaenge::herkunft((string)$v['id']) === 'email') return ['email'];
+        if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') return ['rezept', 'ueberweisung'];
+        $aus = [];
+        $typen = ($v['typ'] ?? '') === 'mehrere_anliegen' ? array_map(fn($a) => is_array($a) ? (string)($a['typ'] ?? $a['art'] ?? '') : '', (array)($v['daten']['anliegen_liste'] ?? [])) : [(string)($v['typ'] ?? '')];
+        foreach ($typen as $t) $aus[match (true) { in_array($t, ['rezeptbestellung', 'rezept'], true) => 'rezept', in_array($t, ['ueb_req', 'ueberweisung'], true) => 'ueberweisung', default => 'sonstiges' }] = true;
+        return array_keys($aus) ?: ['sonstiges'];
+    }
+
     protected static function zeilenArt(array $v, string $ich): array {
         $st = $v['stand'];
         if (($v['ort'] ?? 'offen') !== 'offen') return ['grau', '', ($v['ort'] ?? '') === 'papierkorb' ? 'gelöscht' : 'erledigt'];
@@ -564,23 +577,13 @@ class Ansicht {
                 . ($n > 0 || in_array($k, ['neu', 'bearbeitung'], true) ? '<span class="n">' . $n . '</span>' : '') . '</a>';
         }
         $o .= '</nav><input type="search" id="tf-filter" placeholder="Name oder Nummer suchen" aria-label="Anliegen durchsuchen" value="' . $h((string)($c['suche'] ?? '')) . '">';
-        $arten = [];
-        foreach ($liste as $v) {
-            $t = isset(Vorgaenge::TYPEN[$v['typ']]) ? Vorgaenge::typText($v) : '';
-            if ($t !== '' && !in_array($v['typ'], ['kienzlefon_error', 'email'], true)) $arten[$t] = true;   // E-Mails haben ihre eigene Blase (Herkunft)
-        }
-        if (count($arten) > 1) {
-            $o .= '<div class="vg-chips" role="group" aria-label="Art"><button type="button" class="vg-chip on" data-art="">Alle</button>';
-            foreach (array_keys($arten) as $t) $o .= '<button type="button" class="vg-chip" data-art="' . $h($t) . '">' . $h($t) . '</button>';
-            $o .= '</div>';
-        }
-        // Herkunft (Wunsch des Nutzers 20.12.2026): Anrufe, E-Mails und Online-Anfragen als Blasen zum An- und Abwählen (app.js merkt die Wahl im Browser)
-        $quellen = [];
-        foreach ($liste as $v) $quellen[Vorgaenge::herkunft((string)$v['id'])] = ($quellen[Vorgaenge::herkunft((string)$v['id'])] ?? 0) + 1;
-        if (count($quellen) > 1) {
-            $o .= '<div class="vg-chips tf-quellen" role="group" aria-label="Herkunft">';
-            foreach (Vorgaenge::HERKUNFT as $q => $titel) if (isset($quellen[$q])) $o .= '<button type="button" class="vg-chip on" data-quelle="' . $q . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
-                . self::sym(['anruf' => 'anruf', 'email' => 'mail', 'homepage' => 'link'][$q]) . ' ' . $h($titel) . ' <span class="n">' . $quellen[$q] . '</span></button>';
+        // Filterblasen (Wunsch des Nutzers 20.12.2026): Rezepte, Überweisungen, Sonstiges und E-Mail zum An- und Abwählen (app.js merkt die Wahl im Browser)
+        $gruppen = [];
+        foreach ($liste as $v) foreach (self::gruppen($v) as $g) $gruppen[$g] = ($gruppen[$g] ?? 0) + 1;
+        if (count($gruppen) > 1) {
+            $o .= '<div class="vg-chips tf-gruppen" role="group" aria-label="Anliegen filtern">';
+            foreach (self::GRUPPEN as $g => [$titel, $symbol]) if (isset($gruppen[$g])) $o .= '<button type="button" class="vg-chip on" data-gruppe="' . $g . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
+                . self::sym($symbol) . ' ' . $h($titel) . ' <span class="n">' . $gruppen[$g] . '</span></button>';
             $o .= '</div>';
         }
         $o .= '<div class="vg-liste" id="tf-liste">';
@@ -596,7 +599,7 @@ class Ansicht {
             // wer im Team schon etwas dazugeschrieben hat (höchstens zwei Namen)
             $leute = array_values(array_unique(array_filter(array_map(fn($x) => in_array($x['art'] ?? '', ['ki', 'kitext', 'kisms'], true) ? '' : trim((string)($x['name'] ?? '')), (array)($v['kommentare'] ?? [])))));
             $wer = implode(', ', array_slice($leute, 0, 2)) . (count($leute) > 2 ? ' …' : '');
-            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-quelle="' . Vorgaenge::herkunft((string)$v['id']) . '" data-suche="' . $h($suche) . '"'
+            $o .= '<a class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" data-art="' . $h($typ) . '" data-quelle="' . Vorgaenge::herkunft((string)$v['id']) . '" data-gruppe="' . implode(' ', self::gruppen($v)) . '" data-suche="' . $h($suche) . '"'
                 . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf">' . self::artSymbol($v) . '<span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']))
                 . ($wer !== '' ? ' · <span class="tf-zeile-wer" title="hat schon kommentiert">' . $h($wer) . '</span>' : '') . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
         }
