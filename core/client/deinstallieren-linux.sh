@@ -7,6 +7,8 @@ systemctl disable --now praxisherz-agent.service 2>/dev/null
 rm -f /etc/systemd/system/praxisherz-agent.service
 systemctl daemon-reload 2>/dev/null
 rm -f /usr/share/applications/praxisherz-starter.desktop /etc/xdg/autostart/praxisherz-symbol.desktop
+# Vorgabe für Links tel: wieder entfernen (nur die eigene Zeile)
+[ -f /etc/xdg/mimeapps.list ] && sed -i '/^x-scheme-handler\/tel=praxisherz-starter\.desktop$/d' /etc/xdg/mimeapps.list
 pkill -f '/opt/praxisherz-agent/praxisherz-starter --tray' 2>/dev/null
 command -v update-desktop-database >/dev/null && update-desktop-database /usr/share/applications 2>/dev/null
 # Zertifikat: Speicher des Systems und Richtlinien der Browser (die Firefox-Richtlinie nur, wenn sie vom Agent stammt).

@@ -65,7 +65,57 @@ func (p *linuxPlattform) Schemata(programm string) error {
 	if neu && linuxWurzel == "/" {
 		_, _ = befehl("update-desktop-database", "/usr/share/applications")
 	}
+	// Links tel:… – Vorgabe für alle Benutzer in /etc/xdg/mimeapps.list, aber nur, solange dort nichts anderes für tel steht
+	// (die Wahl einer Person in ihrem eigenen Konto geht ohnehin vor). Ohne Telefon-Modul fällt nur die eigene Zeile wieder weg.
+	liste := linuxPfad("/etc/xdg/mimeapps.list")
+	alt, _ := os.ReadFile(liste)
+	if inhalt, anders := mimeappsTel(string(alt), telLinks); anders {
+		if _, err := schreibeWennAnders(liste, []byte(inhalt), 0o644); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+const telMimeZeile = "x-scheme-handler/tel=praxisherz-starter.desktop"
+
+// mimeappsTel: Inhalt von mimeapps.list mit (an) bzw. ohne die eigene Vorgabe für tel-Links; alles andere bleibt Zeichen für Zeichen.
+// Steht dort schon ein anderes Programm für tel, wird nichts geändert. Liefert den neuen Inhalt und ob er sich geändert hat.
+func mimeappsTel(alt string, an bool) (string, bool) {
+	zeilen := strings.Split(alt, "\n")
+	abschnitt, kopf, eigene, fremd := "", -1, -1, false
+	for i, z := range zeilen {
+		t := strings.TrimSpace(z)
+		if strings.HasPrefix(t, "[") {
+			abschnitt = t
+			if t == "[Default Applications]" && kopf < 0 {
+				kopf = i
+			}
+			continue
+		}
+		if abschnitt == "[Default Applications]" && strings.HasPrefix(t, "x-scheme-handler/tel=") {
+			if t == telMimeZeile {
+				eigene = i
+			} else {
+				fremd = true
+			}
+		}
+	}
+	switch {
+	case an && (eigene >= 0 || fremd), !an && eigene < 0:
+		return alt, false
+	case !an:
+		zeilen = append(zeilen[:eigene], zeilen[eigene+1:]...)
+	case kopf >= 0:
+		zeilen = append(zeilen[:kopf+1], append([]string{telMimeZeile}, zeilen[kopf+1:]...)...)
+	default:
+		vor := strings.TrimRight(alt, "\n")
+		if vor != "" {
+			vor += "\n\n"
+		}
+		return vor + "[Default Applications]\n" + telMimeZeile + "\n", true
+	}
+	return strings.Join(zeilen, "\n"), true
 }
 
 // Zertifizierungsstelle: (1) Zertifikatsspeicher des Systems (Debian/Ubuntu bzw. Fedora/openSUSE), (2) Richtlinie für Chrome und

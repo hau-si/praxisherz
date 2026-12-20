@@ -365,6 +365,22 @@ function eintrag(titel, aktion) {
   menu.addItem(m);
 }
 
+// Links tel:… (z. B. „Anrufen“ in T2med): Mit Telefon-Modul wird die Hilfs-App einmal je Benutzer zum Programm für solche Links,
+// damit das Telefon des Arbeitsplatzes wählt. Nur einmal (Merker in den Einstellungen des Benutzers): Wer danach in
+// FaceTime → Einstellungen → „Standard für Anrufe“ etwas anderes wählt, behält das. Nicht an einem Mac geprüft.
+var telGeprueft = false;
+function telStandard() {
+  if (telGeprueft || !ansicht.Tel) return;
+  telGeprueft = true;
+  try {
+    var merker = $.NSUserDefaults.standardUserDefaults;
+    if (merker.boolForKey('PraxisherzTelStandard')) return;
+    ObjC.import('CoreServices');
+    $.LSSetDefaultHandlerForURLScheme($('tel'), $('de.praxisherz.starter'));
+    merker.setBoolForKey(true, 'PraxisherzTelStandard');
+  } catch (e) { /* bleibt bei der Wahl von Hand */ }
+}
+
 function aktualisieren() {
   try {
     ansicht = JSON.parse(lauf(['--ansicht']) || '{}');
@@ -372,6 +388,7 @@ function aktualisieren() {
     ansicht = { Farbe: 2, Kopf: 'Zustand nicht lesbar', Zeilen: [] };
   }
   if (ansicht.Neustart) { app.terminate(null); return; } // Agent hat sich aktualisiert: launchd startet das Symbol neu
+  telStandard();
   var farbe = ansicht.Farbe || 0;
   item.button.title = $('♥' + (farbe === 0 ? '' : ' ' + PUNKT[farbe]));
   item.button.toolTip = $(ansicht.Tooltip || 'Praxisherz');

@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.413",
+    "punkte": [
+      {
+        "titel": "Telefonnummer anklicken auch an Linux-PCs und am Mac",
+        "text": "An Linux-PCs und am Mac ist Praxisherz jetzt von selbst das Programm für Telefon-Links: Ein Klick auf eine Nummer lässt das Telefon des Arbeitsplatzes wählen. Am Mac ist das noch nicht erprobt.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.412",
     "punkte": [
       {

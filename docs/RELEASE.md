@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.413
+
+- **Telefon-Links unter Linux und macOS von selbst der Standard (Agent 2.17.1; Wunsch des Nutzers 20.12.2026):** Unter Linux trägt der Agent
+  Praxisherz als Vorgabe für `tel:`-Links aller Benutzer ein (`/etc/xdg/mimeapps.list`), solange dort kein anderes Programm dafür steht; die
+  Deinstallation nimmt die Zeile wieder heraus. Am Mac macht das Symbol die Hilfs-App einmal je Benutzer zum Programm für `tel:`-Links
+  (wer danach in FaceTime → Einstellungen etwas anderes wählt, behält das).
+- Unter Linux ausprobiert (Vorgabe gesetzt, Klick auf einen `tel:`-Link startet das Starterprogramm mit der Nummer). **Am Mac nur auf
+  Syntax geprüft, nie ausgeführt**; das Wählen selbst weiter nicht mit echtem Telefon.
+
 ## 0.22.0-beta.412
 
 - **Telefon-Links am PC (Agent 2.17.0; Wunsch des Nutzers 20.12.2026):** Mit installiertem Telefon-Modul meldet sich der Agent am PC für Links

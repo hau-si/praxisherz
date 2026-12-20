@@ -254,10 +254,16 @@ func benutzerOrdner() string {
 // ansichtJSON: Inhalt des Symbols (wie das Statusfenster unter Windows) und ob sich der Agent inzwischen aktualisiert hat.
 func ansichtJSON(ordner string, jetzt time.Time) string {
 	s, ok := StatusLesen(ordner)
+	// Tel: Der Server hat ein Telefon-Modul (client.json) – das Mac-Symbol macht die Hilfs-App dann einmal je Benutzer zum Programm für tel-Links.
+	tel := false
+	if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
+		tel = cfg.Tel != ""
+	}
 	data, _ := json.Marshal(struct {
 		Ansicht
 		Neustart bool
-	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version)})
+		Tel      bool
+	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version), tel})
 	return string(data)
 }
 
