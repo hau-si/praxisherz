@@ -21,6 +21,7 @@ DATEN = Path(os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz/telefon'))
 PORT = int(os.environ.get('PRAXISHERZ_PROV_PORT', '8780'))
 PFAD = re.compile(r'^/([0-9a-f]{32})/([0-9a-fA-F]{12})\.xml$')
 FIRMWARE = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.bin$')
+FIRMWARE_XML = re.compile(r'^/([0-9a-f]{32})/firmware/([A-Z][A-Z0-9]{1,9})\.xml$')   # Firmware-Datei je Modell (Ziel von firmware_status)
 HOST = re.compile(r'^[A-Za-z0-9.-]{1,253}$')
 FEHLER_MAX, FENSTER = 20, 60   # höchstens 20 Fehlversuche je Adresse und Minute
 fehler: dict[str, list[float]] = {}
@@ -114,6 +115,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.firmware(ip, fw.group(1), fw.group(2))
         m = PFAD.match(self.path.split('?', 1)[0])
         datei = DATEN / 'prov' / m.group(1) / f'{m.group(2).lower()}.xml' if m else None
+        fx = FIRMWARE_XML.match(self.path.split('?', 1)[0])
+        if fx:
+            datei = DATEN / 'prov' / fx.group(1) / f'fw-{fx.group(2)}.xml'
+            host = (self.headers.get('Host') or '').rsplit(':', 1)[0]
+            try:
+                if datei.is_symlink() or not datei.is_file() or not HOST.match(host):
+                    raise OSError
+                text = datei.read_text(encoding='utf-8')
+            except OSError:
+                fehlversuch(ip)
+                log(f'{ip}: Firmware-Datei {fx.group(2)} unbekannt')
+                return self.antwort(404)
+            log(f'{ip}: Firmware-Datei {fx.group(2)} ausgeliefert')
+            return self.antwort(200, text.replace('{{HOST}}', host).encode('utf-8'), 'text/xml; charset=utf-8')
         try:
             if datei is None or datei.is_symlink() or not datei.is_file():
                 raise OSError

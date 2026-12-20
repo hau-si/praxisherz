@@ -1,5 +1,12 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.156
+
+- **Firmware-Update wie bei 3CX** (Hinweis des Nutzers 20.12.2026: Telefon startet neu und richtet sich ein, aktualisiert aber die Firmware nicht):
+  Zusätzlich zum Firmware-Block in der Einstellungsdatei setzt Praxisherz `firmware_status` auf eine eigene Firmware-Datei je Modell
+  (`/<Schlüssel>/firmware/<MODELL>.xml`, vom Einrichtungsdienst aus `prov/<Schlüssel>/fw-<MODELL>.xml`), die nur die Firmware-Adresse enthält.
+  Tests in `test_anlage.py`. Nicht mit echtem Telefon geprüft.
+
 ## 0.1.0-beta.155
 
 - **Filterblasen der Anliegen** (Wunsch des Nutzers 20.12.2026): eine Reihe mit **Rezepte, Überweisungen, Sonstiges, E-Mail** (je mit Zahl)
