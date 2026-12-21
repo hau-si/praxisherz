@@ -621,6 +621,8 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 .zt-kal a.v.v2:not(.u):not(.f) { background: var(--blau-2); color: var(--blau-6); box-shadow: inset 0 0 0 2px var(--blau-5); }
 .zt-kal a.v.v3:not(.u):not(.f) { background: var(--blau-5); color: var(--weiss); box-shadow: inset 0 0 0 2px var(--blau-6); }
 .zt-zs .d i.vt.v2 { background: var(--blau-2); box-shadow: inset 0 0 0 2px var(--blau-5); } .zt-zs .d i.vt.v3 { background: var(--blau-5); box-shadow: inset 0 0 0 2px var(--blau-6); }
+.zt-wo a.t small.vt { background: var(--blau-1); border-radius: 4px; padding: 1px 4px; } .zt-wo a.t small.vt.v2 { background: var(--blau-2); color: var(--blau-6); }
+.zt-wo a.t small.vt.v3 { background: var(--blau-5); color: var(--weiss); }
 .zt-kal a.zieh { outline: 2px solid var(--teal); background: var(--gruen-2); color: var(--grau-12); }
 .zt-leg i.v { background: var(--blau-1); box-shadow: inset 0 0 0 2px var(--blau-4); }
 /* Praxiskalender: Umschalter Jahr | Monat | Woche, Monat als Zeitstrahl (Zeile je Ebene und Person), Woche als Zeitraster */

@@ -236,6 +236,24 @@ class Anlage(unittest.TestCase):
         self.assertIn('exten => 4930123456,1,Goto(kfx-phone-in,s,1)', block)
         self.assertNotIn('_X.', block)
 
+    def test_rauswaehlen_mit_namen(self):
+        # Vor jedem Dial nach draußen der Name aus dem Verzeichnis (ohne und mit Kienzlefon), nie bei Fax und internen Anrufen
+        files = {'extensions.conf': ' same => n(dial),Set(CALLERID(num)=0301)\n same => n,Dial(PJSIP/${EXTEN}@ph-l1,120)\n same => n,Hangup()\n'
+                 ' same => n,Dial(PJSIP/${EXTEN}@ph-l1,60,gU(ph-fax-senden^x))\n same => n(dial),Dial(PJSIP/201,120)\n',
+                 'extensions-kienzlefon.conf': ' same => n,Dial(PJSIP/${KZF_SIP_TARGET}@${KZF_OUT_ENDPOINT},120,b(kienzlefon-control-outbound^s^1))\n'
+                 ' same => n,Dial(PJSIP/${KZF_SIP_TARGET}@${KZF_OUT_ENDPOINT},120)\n', 'pjsip.conf': 'Dial(PJSIP/${EXTEN}@x,120)'}
+        f = self.a.zielname_anwenden(files)
+        agi = f"AGI({self.a.PROGRAM / 'lib' / 'anrufername.agi'},{self.a.DATA},ziel,"
+        self.assertIn(f' same => n,{agi}${{EXTEN}})\n same => n,Dial(PJSIP/${{EXTEN}}@ph-l1,120,${{PH_ZIEL_OPT}})\n', f['extensions.conf'])
+        self.assertIn('Dial(PJSIP/${EXTEN}@ph-l1,60,gU(ph-fax-senden^x))', f['extensions.conf'])
+        self.assertIn('Dial(PJSIP/201,120)', f['extensions.conf'])
+        self.assertEqual(f['extensions.conf'].count('ziel,'), 1)
+        k = f['extensions-kienzlefon.conf']
+        self.assertIn('Dial(PJSIP/${KZF_SIP_TARGET}@${KZF_OUT_ENDPOINT},120,${PH_ZIEL_OPT}b(kienzlefon-control-outbound^s^1))', k)
+        self.assertIn('Dial(PJSIP/${KZF_SIP_TARGET}@${KZF_OUT_ENDPOINT},120,${PH_ZIEL_OPT})', k)
+        self.assertEqual(k.count(f'{agi}${{KZF_SIP_TARGET}})'), 2)
+        self.assertEqual(f['pjsip.conf'], files['pjsip.conf'])
+
     def test_warteschlange(self):
         q, r = self.a.render_queues(self.a.check(beispiel()))
         self.assertIn('member => PJSIP/201,0,Empfang 1,PJSIP/201,no\nmember => PJSIP/202,1,Empfang 2,PJSIP/202,no\n', q)

@@ -309,7 +309,7 @@ final class ZeitenSeite {
             if ($l['f'] !== '') $zeilen .= '<small class="f">' . V::h($l['f']) . '</small>';
             foreach ($l['zu'] as $x) $zeilen .= '<small class="zu">' . V::h($x) . '</small>';
             foreach ($l['s'] as $x) $zeilen .= '<small class="so">' . V::h($x) . '</small>';
-            if ($l['v']) $zeilen .= '<small class="vt">Wir vertreten: ' . V::h(implode(', ', $l['v'])) . '</small>';
+            if ($l['v']) $zeilen .= '<small class="' . trim('vt ' . self::vStufe(count($l['v']))) . '">Wir vertreten: ' . V::h(implode(', ', $l['v'])) . '</small>';
             if (isset($eb[$d]) && $eb[$d]['team']) $zeilen .= '<small class="zt-e-team">' . V::h(Kalenderebenen::wortlaut(['team' => $eb[$d]['team']])) . '</small>';
             if (isset($di[$d])) foreach (Kalenderebenen::knapp(array_merge(...array_values($di[$d])), $offen[$d], $this->ebenen['mindest'] ?? []) as $x) $zeilen .= '<small class="knapp zt-e-dienst">' . V::h($x) . '</small>';
             if (isset($eb[$d]) && $eb[$d]['lehr']) $zeilen .= '<small class="zt-e-lehr">' . V::h(Kalenderebenen::wortlaut(['lehr' => $eb[$d]['lehr']])) . '</small>';

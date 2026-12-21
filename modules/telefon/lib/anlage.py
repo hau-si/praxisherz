@@ -1387,6 +1387,24 @@ def rot_anklopfen(files: dict[str, str]) -> dict[str, str]:
     return {**files, SONDER_DATEI: neu}
 
 
+# Rauswählen mit Namen (Wunsch des Nutzers 21.12.2026): Vor dem Dial nach draußen sucht anrufername.agi die gewählte Nummer im
+# Patientenverzeichnis und setzt bei genau einem Treffer CONNECTEDLINE(name) – das Telefon zeigt dann Name und Nummer. Mit Namen wählt
+# Dial mit „I“ (die Leitung des Anbieters überschreibt den Namen nicht mit der bloßen Nummer). Gilt für beide Ausgänge (ohne und mit
+# Kienzlefon), nie für Faxe (dort 60 Sekunden) und interne Anrufe (ohne @).
+DIAL_AUSSEN = re.compile(r'^ same => n,Dial\(PJSIP/(\$\{EXTEN\}|\$\{KZF_SIP_TARGET\})@([^,()\n]+),120(?:,([^\n]*))?\)$', re.M)
+
+
+def zielname_anwenden(files: dict[str, str]) -> dict[str, str]:
+    agi = f"{PROGRAM / 'lib' / 'anrufername.agi'},{DATA}"
+    out = {}
+    for name, text in files.items():
+        if name.endswith('.conf') and 'Dial(PJSIP/' in text:
+            text = DIAL_AUSSEN.sub(lambda m: f' same => n,AGI({agi},ziel,{m[1]})\n'
+                                   f' same => n,Dial(PJSIP/{m[1]}@{m[2]},120,${{PH_ZIEL_OPT}}{m[3] or ""})', text)
+        out[name] = text
+    return out
+
+
 def pfade_ersetzen(files: dict[str, str]) -> dict[str, str]:
     """Feste Pfade von Kienzlefax/Kienzlefon (Einbindungen, Programmaufrufe) durch die Ordner des Moduls ersetzen."""
     replace = {'/var/lib/asterisk/moh/kienzlefon-wartemusik': str(MOH),
@@ -1719,7 +1737,7 @@ def anwenden(cfg: dict) -> dict:
         from kienzlefon.config import load_config
         kc = load_config(KZF_CONFIG)
         sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
-    files = pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial))
+    files = zielname_anwenden(pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial)))
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)

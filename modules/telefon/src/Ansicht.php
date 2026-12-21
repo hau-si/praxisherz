@@ -1442,7 +1442,7 @@ class Ansicht {
         if ($t2med['eingerichtet'] && ($t2med['ohne_schluessel'] ?? false)) $i .= '<p class="error">' . $h(T2med::OHNE_SCHLUESSEL) . '</p>';
         if ($st['zeit'] > 1) $i .= '<p>Liste aus T2med zuletzt eingelesen: ' . $h(date('d.m.Y H:i', $st['zeit'])) . '.</p>';
         $i .= '<p class="muted">Ortsvorwahl: ' . ($e['ortsvorwahl'] !== '' ? $h($e['ortsvorwahl']) : 'nicht eingetragen – mit Sprachmenü lehnt die Anlage Nummern ohne 0 dann ab') . ' (Praxis → Patienten → Einstellungen).</p>';
-        $form = self::haken('anrufername', 'Name des Anrufers am Telefon anzeigen', $e['anrufername'], 'Bei eingehenden Anrufen zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Patienten passt.')
+        $form = self::haken('anrufername', 'Namen am Telefon anzeigen', $e['anrufername'], 'Bei Anrufen von außen und beim Rauswählen (am Telefon und vom PC) zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Eintrag im Patientenverzeichnis passt.')
             . self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $e['anrufakte'], 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Anrufe“ → „Mein Telefon“ für diesen Arbeitsplatz), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts.');
         $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal');
         return self::karte('verzeichnis', 'Telefonbuch (Praxis → Patienten)', $zustand, $i);

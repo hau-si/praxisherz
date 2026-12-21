@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.174
+
+- **Rauswählen mit Namen** (Wunsch des Nutzers 21.12.2026): Vor jedem Anruf nach draußen sucht die Anlage die gewählte Nummer im
+  Patientenverzeichnis (`lib/anrufername.agi` mit `ziel,<Nummer>`); passt genau ein Eintrag (Patient oder fester Eintrag), setzt sie
+  `CONNECTEDLINE(num/name)`, und das Telefon zeigt „Nachname, Vorname“ neben der Nummer. Dial läuft dann mit „I“, damit die Leitung den
+  Namen nicht wieder durch die bloße Nummer ersetzt (`zielname_anwenden` in `lib/anlage.py`, gilt ohne und mit Sprachmenü, nie für
+  Faxe und interne Anrufe). Beim Wählen vom PC trägt schon der Anruf an das eigene Telefon den Namen (`Anrufe::zielName`). Es gilt der
+  bisherige Schalter „Namen am Telefon anzeigen“ (Patienten-Einstellungen des Telefons). Nicht mit echtem Asterisk-Gespräch über eine
+  Leitung und nicht an einem Snom-Telefon geprüft (zeigt das Telefon die Aktualisierung des Gegenübers an?).
+
 ## 0.1.0-beta.173
 
 - **Wählen vom PC, während die Warteschlange klingelt** (Wunsch des Nutzers 21.12.2026: Rauswählen soll über den Praxisherz-Agent und

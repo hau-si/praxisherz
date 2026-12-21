@@ -2,6 +2,8 @@
 """Anrufername aus dem Telefonbuch (AGI, Telefonanlage des Moduls telefon).
 
 Aufruf im Wählplan am Anfang des Telefonie-Eingangs: AGI(<programm>/lib/anrufername.agi,<datenordner>).
+Vor dem Wählen nach draußen: AGI(…,<datenordner>,ziel,<gewählte Nummer>) setzt CONNECTEDLINE(num/name) für das Telefon, das wählt, und
+PH_ZIEL_OPT = I (Dial übernimmt dann keinen Namen von der Leitung).
 Sucht die Nummer des Anrufers im Patientenverzeichnis der Basis (/var/lib/praxisherz/patienten/patienten.sqlite, nur lesen; das Modul
 gehört zur Gruppe ph-patienten) und setzt CALLERID(name) auf „Nachname, Vorname“, wenn genau ein Eintrag passt. Sonst bleibt alles, wie
 es ist. Schreibt nichts, protokolliert keine Nummern oder Namen. Nummernschlüssel wie src/Verzeichnis.php::schluessel (Tests prüfen beide
@@ -106,12 +108,21 @@ def main() -> int:
         k, _, v = line.partition(':')
         env[k.strip()] = v.strip()
     daten = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('/var/lib/praxisherz/telefon')
+    ziel = len(sys.argv) > 3 and sys.argv[2] == 'ziel'
+    nummer = sys.argv[3] if ziel else env.get('agi_callerid', '')
     try:
-        name = name_fuer(daten, env.get('agi_callerid', ''))
+        name = name_fuer(daten, nummer)
     except Exception:          # nie den Anruf stören
         name = None
-    if name:
-        sys.stdout.write(f'SET VARIABLE "CALLERID(name)" "{name}"\n')
+    if not name:
+        return 0
+    if ziel:
+        nr = re.sub(r'[^0-9+*#]', '', nummer)[:32]
+        befehle = ([f'SET VARIABLE "CONNECTEDLINE(num,i)" "{nr}"'] if nr else []) + [f'SET VARIABLE "CONNECTEDLINE(name)" "{name}"', 'SET VARIABLE "PH_ZIEL_OPT" "I"']
+    else:
+        befehle = [f'SET VARIABLE "CALLERID(name)" "{name}"']
+    for b in befehle:
+        sys.stdout.write(b + '\n')
         sys.stdout.flush()
         sys.stdin.readline()
     return 0

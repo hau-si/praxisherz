@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.425
+
+- **Praxiskalender, Wochenansicht: mehrere Vertretungen dunkler** (Wunsch des Nutzers 21.12.2026): Die Zeile „Wir vertreten: …“ im
+  Tageskopf der Woche steht jetzt auf einem blauen Feld – hell bei einer Praxis, mittelblau bei zwei (`v2`), dunkelblau mit weißer
+  Schrift ab drei (`v3`), wie im Jahr und im Monat. `core.css?v=115`. Nur Tests, nicht im Browser und nicht auf der VM.
+
 ## 0.22.0-beta.424
 
 - **Praxiskalender: „Wir vertreten“ dunkler, je mehr Praxen** (Wunsch des Nutzers 21.12.2026): Vertreten wir an einem Tag zwei Praxen,

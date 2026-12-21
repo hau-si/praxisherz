@@ -66,6 +66,12 @@ check(Verzeichnis::suchen('max')[0]['telefone'] === ['030 1234567', '0170 123456
 check(Verzeichnis::nachNummer('+491701234567')['vorname'] === 'Max', 'Handy eindeutig');
 check(Verzeichnis::nachNummer('0301234567') === null, 'zwei Patienten gleiche Nummer: kein Name');
 check(Verzeichnis::nachNummer('unbekannt') === null && Verzeichnis::nachNummer('201') === null, 'unbekannt und Nebenstelle');
+// Rauswählen vom PC: Name der gewählten Nummer am Telefon (Wunsch des Nutzers 21.12.2026), gleicher Schalter wie bei Anrufen von außen
+check(\PraxisherzTelefon\Anrufe::zielName('+491701234567') === 'Mustermann, Max' && \PraxisherzTelefon\Anrufe::zielName('0301234567') === null
+    && \PraxisherzTelefon\Anrufe::zielName('0309999999') === null, 'Name zur gewählten Nummer');
+Verzeichnis::einstellungenSpeichern(['anrufername' => '']);
+check(\PraxisherzTelefon\Anrufe::zielName('+491701234567') === null, 'ohne Anrufername auch beim Wählen kein Name');
+Verzeichnis::einstellungenSpeichern(['anrufername' => '1']);
 // Zuordnung eines Anliegens (wie die Middleware Kienzlefon-T2med): gemeinsame Nummer = alle, Name und Geburtsdatum entscheiden.
 check($namen(Verzeichnis::alleNachNummer('+49301234567')) === ['Groß, Jürgen', 'Mustermann, Maria', 'Mustermann, Max'], 'gemeinsame Nummer: alle Patienten');
 check(Verzeichnis::datum('12. Mai 1985') === '1985-05-12' && Verzeichnis::datum('01.01.1970') === '1970-01-01' && Verzeichnis::datum('1975-03-12') === '1975-03-12'

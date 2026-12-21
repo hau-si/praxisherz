@@ -142,6 +142,7 @@ function test_seite_und_recht(): void {
     // Mehrere Praxen am selben Tag: dunkler (Wunsch des Nutzers 21.12.2026)
     check(str_contains($vt, 'class="t v v2') && !str_contains($vt, ' v3') && str_contains($vt, 'dunkler = mehrere Praxen'), 'Jahr: zwei Praxen dunkler');
     check(str_contains($m->get('/verwaltung/zeiten?zeit=monat&ab=2027-01')->body, '<i class="vt v2"'), 'Monat: Balken für zwei Praxen dunkler');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=2027-01-18')->body, '<small class="vt v2">Wir vertreten:'), 'Woche: zwei Praxen dunkler');
     check(ZeitenSeite::vStufe(1) === '' && ZeitenSeite::vStufe(2) === 'v2' && ZeitenSeite::vStufe(3) === 'v3' && ZeitenSeite::vStufe(5) === 'v3', 'Stufen je Zahl der Praxen');
     $start = $m->get('/')->body;
     check(str_contains($start, 'id="praxiskalender"') && str_contains($start, 'Vertretung für 2 Praxen: 5 Tage') && str_contains($start, 'ab 18.01.') && str_contains($start, 'Weihnachtsurlaub'), 'Startseite: Praxiskalender');

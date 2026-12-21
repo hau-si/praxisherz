@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.425",
+    "punkte": [
+      {
+        "titel": "Telefon zeigt beim Rauswählen den Namen",
+        "text": "Rufen Sie eine Nummer aus dem Patientenverzeichnis an, zeigt das Telefon neben der Nummer auch den Namen – am Telefon gewählt und vom PC aus.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Wochenansicht: mehrere Vertretungen dunkler",
+        "text": "Auch in der Wochenansicht des Praxiskalenders ist „Wir vertreten“ dunkler, je mehr Praxen wir vertreten.",
+        "link": "/verwaltung/zeiten?zeit=woche",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.424",
     "punkte": [
       {

@@ -82,6 +82,16 @@ class Anrufername(unittest.TestCase):
                            capture_output=True, text=True, timeout=10)
         self.assertEqual((r.returncode, r.stdout), (0, ''), 'ohne Verzeichnis nichts tun')
 
+    def test_ziel_beim_rauswaehlen(self):
+        # Rauswählen (Wunsch des Nutzers 21.12.2026): Name der gewählten Nummer ans Telefon, Dial ohne Namen der Leitung
+        def lauf(*a):
+            return subprocess.run([sys.executable, '-B', str(LIB / 'anrufername.agi'), str(self.t), *a], env=dict(os.environ),
+                                  input='agi_callerid: 201\n\n200 result=1\n200 result=1\n200 result=1\n', capture_output=True, text=True, timeout=10).stdout
+        self.assertEqual(lauf('ziel', '01701234567'), 'SET VARIABLE "CONNECTEDLINE(num,i)" "01701234567"\nSET VARIABLE "CONNECTEDLINE(name)" "Mustermann, Max"\n'
+                         'SET VARIABLE "PH_ZIEL_OPT" "I"\n')
+        self.assertEqual(lauf('ziel', '+49301234567'), '', 'zwei Einträge: kein Name, Dial unverändert')
+        self.assertEqual(lauf('ziel', '0309999999'), '', 'unbekannte Nummer')
+
 
 class Warteschlange(unittest.TestCase):
     """Abmeldung von der Warteschlange merken und nach Neustart oder Wechsel der Rufgruppe wieder setzen."""

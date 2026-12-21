@@ -395,6 +395,19 @@ final class Anrufe {
         return false;
     }
 
+    /** Name zur gewählten Nummer aus dem Patientenverzeichnis (genau ein Eintrag), für die Anzeige am Telefon beim Wählen vom PC; sonst null. */
+    public static function zielName(string $nummer): ?string {
+        try {
+            if (!Verzeichnis::einstellungen()['anrufername']) return null;     // gleicher Schalter wie bei Anrufen von außen
+            $p = Verzeichnis::nachNummer($nummer);
+        } catch (\Throwable) { return null; }
+        if (!$p) return null;
+        $name = Verzeichnis::name($p);
+        if ($name === 'Patient') return null;
+        $name = trim(mb_substr((string)preg_replace('/[\x00-\x1f\x7f"<>\\\\]/u', '', $name), 0, 40));
+        return $name !== '' ? $name : null;
+    }
+
     /** Vom Telefon $eigen aus wählen: Die Anlage ruft es an (mit „selbst annehmen“ geht es sofort an) und verbindet dann mit der Nummer. */
     public static function waehlenVon(array $cfg, string $eigen, string $nummer): string {
         if (!in_array($eigen, array_map('strval', array_column($cfg['nebenstellen'] ?? [], 'nummer')), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
@@ -411,7 +424,7 @@ final class Anrufe {
             }
         }
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
-            'CallerID' => 'Wählen <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
+            'CallerID' => (self::zielName($nr) ?? 'Wählen') . ' <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
         if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Die Telefonanlage hat das Wählen abgelehnt.');
         return $direkt ? 'Ihr Telefon ' . $eigen . ' wählt ' . $nr . '. Klingelt es stattdessen, bitte abheben.'
             : 'Ihr Telefon ' . $eigen . ' klingelt gleich. Nach dem Abheben wird ' . $nr . ' gewählt.';
