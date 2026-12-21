@@ -181,11 +181,15 @@ def anbieter_setzen(ki: dict | None, d: dict, wer: dict | None = None, now: floa
             v = -1
         if not 0 <= v <= ki_zeiten.VORLAUF_MAX:
             raise Fehler(f'Minuten vor Praxisbeginn: eine Zahl von 0 bis {ki_zeiten.VORLAUF_MAX}.')
+        neu.update({'zeiten': 'praxis', 'vorlauf': v})
+    # MAC zum Wecken auch bei „Immer“: Knopf „Einschalten“ der Rechner-Karte (Meldung des Nutzers 21.12.2026: ging beim Umschalten verloren)
+    if art == 'lokal':
         try:
             mac = ki_zeiten.mac_normal(d.get('wol'))
         except ValueError as e:
             raise Fehler(str(e)) from None
-        neu.update({'zeiten': 'praxis', 'vorlauf': v, 'wol': mac})
+        if mac:
+            neu['wol'] = mac
     if art == 'lokal' and d.get('denken') is True:
         neu['denken'] = True        # Denkmodus an (gründlicher, etwa zehnmal langsamer), z. B. als zweiter Eintrag nur für Dokumente
     if d.get('plaetze') not in (None, ''):

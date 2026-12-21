@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.431
+
+- **KI-Rechner: MAC-Adresse bleibt auch bei „Immer“** (Meldung des Nutzers 21.12.2026): Die MAC-Adresse zum Wecken wurde nur mit
+  „Nur zu den Praxiszeiten“ gespeichert; nach dem Umschalten auf „Immer“ war sie weg, und „Einschalten“ meldete „Keine MAC-Adresse eingetragen“.
+  Jetzt gilt sie bei eigenen Servern immer; geweckt wird von selbst weiter nur zu den Praxiszeiten, sonst nur über den Knopf. Nur Tests.
+
 ## 0.22.0-beta.430
 
 - „Neu in Praxisherz“: Telefone verschlüsselt, Codecs je Leitung (Telefon 0.1.0-beta.180).

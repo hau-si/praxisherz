@@ -73,7 +73,9 @@ final class Connections {
             'schluessel_entfernen' => ($in['schluessel_entfernen'] ?? false) === true, 'datenschutz' => ($in['datenschutz'] ?? false) === true];
         if (($in['denken'] ?? false) === true) $d['denken'] = true;
         // Eigener Server nur zu den Praxiszeiten (Wunsch des Nutzers 17.12.2026); geprüft wird in ki.py.
-        if (($in['zeiten'] ?? '') === 'praxis') $d += ['zeiten' => 'praxis', 'vorlauf' => trim((string)($in['vorlauf'] ?? '')), 'wol' => trim((string)($in['wol'] ?? ''))];
+        if (($in['zeiten'] ?? '') === 'praxis') $d += ['zeiten' => 'praxis', 'vorlauf' => trim((string)($in['vorlauf'] ?? ''))];
+        // MAC zum Wecken gilt auch bei „Immer“ (Knopf „Einschalten“)
+        if (trim((string)($in['wol'] ?? '')) !== '') $d['wol'] = trim((string)$in['wol']);
         $plaetze = trim((string)($in['plaetze'] ?? ''));
         if ($plaetze !== '') {
             if (!preg_match('/^[1-8]$/D', $plaetze)) throw new Problem('Gleichzeitige Anfragen: eine Zahl von 1 bis 8.', 422);

@@ -182,7 +182,8 @@ final class KiSeite {
             . '<label class="check"><input type="checkbox" name="denken" value="1"' . (($a['denken'] ?? false) === true ? ' checked' : '') . '> '
             . 'Denkmodus: gründlicher, aber etwa zehnmal langsamer – nur für Dokumente sinnvoll, nie fürs Telefon</label>'
             . '<p class="hint">Außerhalb dieser Zeit warten Anrufe und Dokumente, bis der Server wieder läuft; Gespräche mit der KI am Telefon gibt es dann nicht. '
-            . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein (im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
+            . 'Mit MAC-Adresse schaltet Praxisherz den Rechner zur eingestellten Zeit ein, und der Knopf „Einschalten“ der Rechner-Karte weckt ihn – auch bei „Immer“ '
+            . '(im BIOS und in der Netzwerkkarte „Wake-on-LAN“ einschalten). '
             . 'Ohne MAC-Adresse muss der Rechner bis dahin von selbst laufen. Ausschalten nach Praxisende macht der Rechner selbst.</p></fieldset>';
     }
 

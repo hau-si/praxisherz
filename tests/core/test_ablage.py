@@ -1044,6 +1044,11 @@ class Ki(Verbindungen):
         dienst = json.loads((self.t / 'etc/ki.json').read_text())
         self.assertEqual(dienst['zeiten']['woche']['sprech']['mo'], ['08:00-12:00'])
         self.assertNotIn('wol', json.dumps(json.loads((self.t / 'etc/module/zeit.json').read_text())['ki']))   # Module erfahren die MAC nicht
+        # „Immer“: MAC bleibt (Knopf „Einschalten“), Praxiszeiten fallen weg
+        a = self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': '', 'wol': 'AA-BB-CC-DD-EE-01'}})['ki']['anbieter'][0]
+        self.assertEqual((a['zeiten'], a['wol']), ('', 'aa:bb:cc:dd:ee:01'))
+        self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'wol': 'aa:bb'}})['letzte']['ok'])
+        self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', 'vorlauf': 45, 'wol': 'AA-BB-CC-DD-EE-01'}})
         for falsch in ({'vorlauf': 300}, {'wol': 'aa:bb'}):
             with self.subTest(falsch):
                 self.assertFalse(self.request({'action': 'ki', 'daten': {**self.LOKAL, 'id': self.lokal, 'zeiten': 'praxis', **falsch}})['letzte']['ok'])
