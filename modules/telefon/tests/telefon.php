@@ -442,6 +442,22 @@ check(Anrufe::meinTelefon($amPlatz('admin', 'p2'), $cfgA) === '203' && Anrufe::m
 check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
+// Telefon je PC aus der Basis (Einrichtung → Arbeitsplätze, Wunsch des Nutzers 21.12.2026): pc-telefon.json ersetzt die eigene Zuordnung
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p2'), $cfgA, '203', true);
+Anrufe::$basisOrdner = "$dir/ap-telefon";
+mkdir(Anrufe::$basisOrdner);
+Anrufe::telefoneMelden($cfgA);
+$tm = json_decode((string)file_get_contents("$dir/ap-telefon/telefone.json"), true);
+check($tm['format'] === 1 && in_array('203', array_column($tm['telefone'], 'nummer'), true) && $tm['plaetze'] === ['p2' => '203'], 'Telefone und bisherige Zuordnung an die Basis');
+check(Anrufe::basisTelefone() === null && Anrufe::meinTelefon($amPlatz('carla', 'p2'), $cfgA) === '203', 'ohne Datei der Basis gilt die eigene Zuordnung');
+file_put_contents("$dir/ap-telefon/pc-telefon.json", json_encode(['format' => 1, 'telefone' => ['p1' => (string)$andere, '../x' => '203']]));
+check(Anrufe::basisTelefone() === ['p1' => (string)$andere], 'Datei der Basis geprüft');
+check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('carla', 'p2'), $cfgA) === '', 'Zuordnung der Basis gilt, die eigene nicht mehr');
+wirft(fn() => Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '203', true), 'Platz-Telefon nur noch in der Basis', 'Einrichtung');
+check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon an diesem PC („Empfang 1“)'), 'Seite Anrufe zeigt das Telefon des PCs nur an');
+unlink("$dir/ap-telefon/pc-telefon.json");
+Anrufe::meinTelefonSetzen($amPlatz('admin', 'p2'), $cfgA, '', true);
+Anrufe::$basisOrdner = '';
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 wählt'), 'Wählen');
 $gesendet = array_values(array_filter($gesendet, fn($g) => $g[0] !== 'CoreShowChannels'));
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');

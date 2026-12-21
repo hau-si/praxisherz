@@ -222,9 +222,21 @@ final class Einteilung {
     /** PC des Browsers der angemeldeten Person (Arbeitsplatz der Basis: id, name) – gilt nur für diesen Login; null = unbekannt. */
     public static ?array $pc = null;
 
-    /** Merkt den PC dieses Aufrufs ($k->arbeitsplatz()) für die angemeldete Person. */
-    public static function pcSetzen(string $login, ?array $platz): void {
+    /**
+     * Bereich des PCs laut Basis (Einrichtung → Arbeitsplätze, Reiter „PCs“): dann schlägt die Startseite ihn nur vor (Wahl des Nutzers
+     * 21.12.2026: ein Plan, eine Ausnahme). null = die Basis führt noch keine Bereiche; dann gilt die frühere Zuordnung pc_bereich wie bisher.
+     */
+    public static ?int $pcBasis = null;
+
+    /** Merkt den PC dieses Aufrufs ($k->arbeitsplatz()) für die angemeldete Person; $basis = die Basis führt die Bereiche. */
+    public static function pcSetzen(string $login, ?array $platz, bool $basis = false): void {
         self::$pc = $platz !== null && preg_match('/^[0-9a-f]{16}$/D', (string)($platz['id'] ?? '')) ? ['login' => $login, 'id' => (string)$platz['id'], 'name' => mb_substr((string)($platz['name'] ?? ''), 0, 40)] : null;
+        self::$pcBasis = $basis ? (self::$pc !== null ? max(0, (int)($platz['bereich'] ?? 0)) : 0) : null;
+    }
+
+    /** Bereich, den die Startseite für heute vorschlägt (PC laut Basis); 0 = keiner. */
+    public static function pcVorschlag(string $login): int {
+        return self::$pcBasis !== null && self::$pc !== null && self::$pc['login'] === $login ? self::$pcBasis : 0;
     }
 
     /** Bereich (Arbeitsplatz in Aufgaben) eines PCs; 0 = keiner. */
@@ -250,8 +262,9 @@ final class Einteilung {
     }
 
     /**
-     * Arbeitsplatz einer Person im Zeitfenster $fenster (0 = ganzer Tag) an $tag. Reihenfolge (Wunsch des Nutzers 16.12.2026):
-     * Dienstplan, eigene Wahl für den Tag, Bereich des PCs, an dem die Person gerade sitzt (nur für sie selbst), Wochenplan.
+     * Arbeitsplatz einer Person im Zeitfenster $fenster (0 = ganzer Tag) an $tag. Reihenfolge (Wahl des Nutzers 21.12.2026, „ein Plan, eine
+     * Ausnahme“): Dienstplan, eigene Wahl für den Tag, Wochenplan (nur ohne das Modul Personal). Den Bereich des PCs schlägt die Startseite nur vor;
+     * solange die Basis keine Bereiche führt, gilt er wie früher zwischen Wahl und Wochenplan.
      * @return array{platz:int,quelle:string}
      */
     public static function platzIm(string $login, string $tag, int $fenster): array {
@@ -264,7 +277,9 @@ final class Einteilung {
             $w = self::alle('SELECT platz FROM wahl WHERE login = ? AND datum = ? AND fenster = ?', [$login, $tag, $f]);
             if ($gilt($w)) return ['platz' => (int)$w[0]['platz'], 'quelle' => 'wahl'];
         }
-        if (self::$pc !== null && self::$pc['login'] === $login && $tag === date('Y-m-d') && ($b = self::pcBereich(self::$pc['id'])) > 0) return ['platz' => $b, 'quelle' => 'pc'];
+        if (self::$pcBasis === null && self::$pc !== null && self::$pc['login'] === $login && $tag === date('Y-m-d') && ($b = self::pcBereich(self::$pc['id'])) > 0) return ['platz' => $b, 'quelle' => 'pc'];
+        // Genau ein Plan: führt das Modul Personal den Dienstplan, gilt der Wochenplan hier nicht (er wird dann auch nicht angezeigt).
+        if (Dienstplan::aktiv()) return ['platz' => 0, 'quelle' => ''];
         $wt = (int)date('N', (int)strtotime($tag));
         foreach (array_unique([$fenster, 0]) as $f) {
             $z = self::alle('SELECT platz FROM plan WHERE login = ? AND wochentag = ? AND fenster = ?', [$login, $wt, $f]);

@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.181
+
+- **Telefon je PC aus der Basis** (Wunsch des Nutzers 21.12.2026): Unter Einrichtung → Arbeitsplätze → PCs ordnen Admins jedem PC ein Telefon
+  zu. `Anrufe::telefoneMelden` legt die Telefone und die bisherige Zuordnung „@<PC>“ in den Ordner der Verbindung `arbeitsplatz`
+  (`telefone.json`, die Basis übernimmt sie einmal); sobald die Basis `pc-telefon.json` dorthin legt, gilt nur diese (`Anrufe::basisTelefone`,
+  `plaetze()`; Python `plaetze_fuer` für „Akte öffnen“ beim Klingeln). Auf der Seite Anrufe steht das Telefon des PCs dann nur zur Ansicht.
+- `telefon-ereignisse` löscht beim Start nur noch Anrufhinweise (`"art": "anruf"`), nicht die Dateien der Basis im selben Ordner.
+- Nicht auf der VM, nicht mit echten Telefonen geprüft.
+
 ## 0.1.0-beta.180
 
 - **Telefone verschlüsselt (TLS + SRTP)** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): je Telefon unter „Port“ die dritte Wahl

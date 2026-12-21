@@ -38,9 +38,14 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.431 (Agent 2.19.0), Dokumente (`dokumente`) 0.1.0-beta.59, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.146, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.180, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.44, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.432 (Agent 2.19.0), Dokumente (`dokumente`) 0.1.0-beta.59, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.146, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.181, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.45, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Bereiche zentral, Bereich und Telefon je PC (Basis beta.432, core_api 14, Aufgaben beta.45, Telefon beta.181; Wahl des Nutzers 21.12.2026: Vorschlag B „ein Plan, eine Ausnahme“, Seite Entwurf A)
+
+- **Bereiche (Empfang, Labor …) gehören der Basis:** `core/php/Bereiche.php`, Einrichtung → Arbeitsplätze, Reiter „Bereiche“ (`?ansicht=bereiche`) und „PCs“ (Karte `#zuordnung`: Bereich und Telefon je PC), Aktionen `bereich-speichern|bereich-loeschen|pc-zuordnen` an `/verwaltung/arbeitsplaetze` (nur Admin). Module lesen über den Kopf `X-Praxisherz-Arbeitsplatz` (`$k->bereiche()`, `$k->arbeitsplatz()['bereich'|'telefon']`). Austausch im Ordner der Verbindung `arbeitsplatz` (`tasks/bereiche.json`, `telefon/telefone.json` → Basis; `telefon/pc-telefon.json` → Telefon), Format in `docs/MODUL-SCHNITTSTELLE.md`. **Neue Module, die Bereiche oder PCs brauchen, nur darüber; keine eigene Liste.**
+- **Regel:** Dienstplan (Personal) > eigene Wahl für heute > Wochenplan in Aufgaben (nur ohne Personal, `Dienstplan::aktiv`). Der Bereich des PCs ist nur ein Vorschlag mit einem Klick (`Einteilung::pcVorschlag`). Telefon: `pc-telefon.json` ersetzt „@<PC>“ in `plaetze.json`. Der Personal-Dienstplan bekommt die Bereiche weiter über `plaetze.json` von Aufgaben (ohne Aufgaben keine Bereiche im Dienstplan – offen). Nur Tests, nicht auf der VM.
 
 ### Wählen am Symbol des Agenten; Zustellfehler und Gesprächsfaden bei E-Mail-Anliegen (Basis beta.415, Agent 2.18.0, Telefon beta.153, Dokumente beta.50; Wünsche des Nutzers 20.12.2026, keine Entwürfe gezeigt)
 

@@ -55,7 +55,19 @@ Dienstplan::vergessen();
 check(Einteilung::platzIm('ben', $mo, $vm) === ['platz' => $telefon, 'quelle' => 'dienst'] && Einteilung::platzIm('ben', $mo, $nm) === ['platz' => $empfang, 'quelle' => 'dienst'], 'Dienstplan je Zeitfenster (größte Überschneidung)');
 check(Dienstplan::platzIm('ben', $mo, 1200, 1300) === 0, 'Zeitfenster ohne Dienst');
 $bes = Aufgaben::besetzung([['login' => 'anna', 'name' => 'Anna'], ['login' => 'ben', 'name' => 'Ben']], $mo);
-check($bes[$empfang] === ['Anna (Vormittag)', 'Ben (Nachmittag)'] && $bes[$labor] === ['Anna (Nachmittag)'] && $bes[$telefon] === ['Ben (Vormittag)'], 'Besetzung mit Zeitfenstern');
+// Genau ein Plan (Wahl des Nutzers 21.12.2026): führt das Modul Personal den Dienstplan, gilt der Wochenplan hier nicht – Anna ohne Dienst hat keinen Platz.
+check($bes[$empfang] === ['Ben (Nachmittag)'] && ($bes[$labor] ?? []) === [] && $bes[$telefon] === ['Ben (Vormittag)'], 'Besetzung mit Zeitfenstern (nur Dienstplan): ' . json_encode($bes));
+check(Dienstplan::aktiv() && Einteilung::platzIm('anna', $mo, $vm) === ['platz' => 0, 'quelle' => ''], 'Wochenplan gilt nicht, wenn Personal den Dienstplan führt');
+$dpInhalt = (string)file_get_contents("$dir/austausch/dienstplan.json");
+unlink("$dir/austausch/dienstplan.json");
+Dienstplan::vergessen();
+$bes = Aufgaben::besetzung([['login' => 'anna', 'name' => 'Anna'], ['login' => 'ben', 'name' => 'Ben']], $mo);
+check(!Dienstplan::aktiv() && in_array('Anna (Vormittag)', $bes[$empfang] ?? [], true) && in_array('Anna (Nachmittag)', $bes[$labor] ?? [], true), 'ohne Personal gilt der Wochenplan: ' . json_encode($bes));
+// weiter mit Dienstplan; Anna bekommt dort dieselben Plätze wie im Wochenplan (mit Personal gilt nur der Dienstplan)
+$dp = json_decode($dpInhalt, true);
+$dp['tage'][$mo]['anna'] = [[450, 750, $empfang], [840, 1080, $labor]];
+file_put_contents("$dir/austausch/dienstplan.json", json_encode($dp));
+Dienstplan::vergessen();
 
 // Wochenraster: Aufgaben des Empfangs
 $ab = Aufgaben::speichern(0, ['titel' => 'Telefon vom AB umstellen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
@@ -119,4 +131,21 @@ Einteilung::fensterLoeschen($nm);
 check(Einteilung::zeilen()[$kasse][1]['fenster'] === 0 && !isset(Aufgaben::plan()['anna'][1][$nm]) && count(Einteilung::fenster()) === 1, 'Zeitfenster gelöscht');
 Aufgaben::loeschen($ab);
 check(!isset(Einteilung::zeilen()[$ab]), 'gelöschte Aufgabe verlässt das Raster');
+// Bereiche aus der Basis (Einrichtung → Arbeitsplätze, Wunsch des Nutzers 21.12.2026)
+mkdir("$dir/basis");
+Aufgaben::bereicheMelden("$dir/basis");
+$m = json_decode((string)file_get_contents("$dir/basis/bereiche.json"), true);
+check($m['format'] === 1 && array_column($m['plaetze'], 'id') === array_map('intval', array_column(Aufgaben::plaetze(), 'id')) && ($m['aufgaben'][(string)$empfang] ?? 0) >= 1, 'Meldung an die Basis mit Kennungen und Aufgaben je Bereich');
+Aufgaben::bereicheUebernehmen([['id' => $empfang, 'name' => 'Anmeldung', 'farbe' => 2], ['id' => 1001, 'name' => 'Wundversorgung', 'farbe' => 7]]);
+$pl = array_column(Aufgaben::plaetze(), 'name', 'id');
+check($pl === [$empfang => 'Anmeldung', 1001 => 'Wundversorgung'], 'Liste der Basis gilt (umbenannt, neu, fehlende nicht mehr aktiv): ' . json_encode($pl));
+check(!isset(Aufgaben::plan()['anna'][1][0]) || Aufgaben::plan()['anna'][1][0] !== $labor, 'Wochenplan des entfernten Bereichs entfällt');
+Aufgaben::bereicheUebernehmen([['id' => $empfang, 'name' => 'Anmeldung', 'farbe' => 2], ['id' => 1001, 'name' => 'Wundversorgung', 'farbe' => 7]]);
+check(Aufgaben::einstellung('bereiche_pruef') !== '', 'zweites Mal ohne Änderung: nichts zu tun');
+// Bereich des PCs ist nur ein Vorschlag
+Einteilung::pcSetzen('anna', ['id' => '0123456789abcdef', 'name' => 'EMPFANG-PC', 'bereich' => 1001], true);
+check(Einteilung::pcVorschlag('anna') === 1001 && Einteilung::pcVorschlag('ben') === 0, 'Vorschlag nur für die Person an diesem PC');
+check(Einteilung::platzIm('anna', date('Y-m-d'), 0)['quelle'] !== 'pc', 'PC bestimmt den Platz nicht von selbst');
+Einteilung::pcSetzen('anna', ['id' => '0123456789abcdef', 'name' => 'EMPFANG-PC'], false);
+check(Einteilung::pcVorschlag('anna') === 0 && Einteilung::$pcBasis === null, 'ohne Bereiche der Basis kein Vorschlag (frühere Zuordnung gilt)');
 echo "tasks einteilung: in Ordnung\n";

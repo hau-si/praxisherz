@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.432
+
+- **Bereiche zentral, Bereich und Telefon je PC** (Wahl des Nutzers 21.12.2026: Vorschlag B „ein Plan, eine Ausnahme“, Seite Entwurf A, Telefon
+  ebenfalls hier): Einrichtung → Arbeitsplätze hat die Reiter „Bereiche“ (`?ansicht=bereiche`: Liste mit Farbe, Name und PCs, „+“, Stift, Löschen
+  mit Rückfrage; Löschen gesperrt, solange im Modul Aufgaben Aufgaben dazu gehören) und „PCs“ (Karte `#zuordnung`: je PC Bereich und Telefon).
+  `core/php/Bereiche.php` (settings `bereiche.liste|pc|importiert|telefon_importiert`, Kennungen ab 1000, höchstens 30; `einsammeln` übernimmt
+  einmal die bisherigen Arbeitsplätze aus Aufgaben und die Telefon-Zuordnung aus Telefon; `telefonMelden` → `telefon/pc-telefon.json`).
+  Kopf `X-Praxisherz-Arbeitsplatz` mit `bereiche`, `bereich`, `telefon` (auch ohne erkannten PC) – **core_api 14**: `$k->bereiche()`,
+  `$k->arbeitsplatz()['bereich'|'telefon']`. Format in `docs/MODUL-SCHNITTSTELLE.md`. Suche: „Bereiche“, „Telefon je PC“. Test `tests/php/bereiche.php`.
+- Nicht auf der VM, nicht unter Windows geprüft.
+
 ## 0.22.0-beta.431
 
 - **KI-Rechner: MAC-Adresse bleibt auch bei „Immer“** (Meldung des Nutzers 21.12.2026): Die MAC-Adresse zum Wecken wurde nur mit

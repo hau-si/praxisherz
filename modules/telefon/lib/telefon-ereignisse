@@ -182,8 +182,26 @@ def anruf_ordner() -> Path | None:
     return p if p.is_absolute() and p.is_dir() and not p.is_symlink() else None
 
 
+def basis_telefone() -> dict | None:
+    """Telefon je PC laut Basis (Einrichtung → Arbeitsplätze, Datei pc-telefon.json im Ordner der Verbindung „arbeitsplatz“); None ohne Datei."""
+    ordner = anruf_ordner()
+    datei = ordner / 'pc-telefon.json' if ordner else None
+    if datei is None or not datei.is_file() or datei.is_symlink():
+        return None
+    try:
+        d = json.loads(datei.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or d.get('format') != 1 or not isinstance(d.get('telefone'), dict):
+        return None
+    return {k: str(v) for k, v in d['telefone'].items() if isinstance(k, str) and PLATZ.fullmatch(k) and isinstance(v, str)}
+
+
 def plaetze_fuer(nebenstelle: str) -> list[str]:
-    """Arbeitsplätze, denen dieses Telefon zugeordnet ist."""
+    """Arbeitsplätze (PCs), denen dieses Telefon zugeordnet ist: aus der Basis, sonst wie früher aus plaetze.json („@<PC>“)."""
+    basis = basis_telefone()
+    if basis is not None:
+        return sorted(pc for pc, nr in basis.items() if nr == nebenstelle)
     try:
         p = json.loads((DATA / 'plaetze.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -252,7 +270,11 @@ class Anrufhinweise:
         self.offen: dict[str, tuple[str, list[str]]] = {}    # Kennung des angerufenen Kanals → (Kennung der Meldung, Arbeitsplätze)
         if ordner:
             for alt in ordner.glob('*.json'):                  # nach einem Neustart des Dienstes: nichts Veraltetes stehen lassen
-                alt.unlink(missing_ok=True)
+                try:                                           # nur Anrufhinweise; telefone.json, pc-telefon.json (Basis) und GDT-Ergebnisse bleiben
+                    if json.loads(alt.read_text(encoding='utf-8')).get('art') == 'anruf':
+                        alt.unlink(missing_ok=True)
+                except (OSError, ValueError, AttributeError):
+                    pass
 
     def ereignis(self, e: dict, jetzt: int | None = None) -> None:
         art = e.get('event', '').lower()

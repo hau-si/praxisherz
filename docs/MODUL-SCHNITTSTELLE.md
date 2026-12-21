@@ -440,6 +440,25 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}]} – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
 
+## Bereiche und Telefon je PC (Basis ab 0.22.0-beta.432, core_api 14)
+
+Bereiche (Empfang, Labor …) führt die Basis unter Einrichtung → Arbeitsplätze → Bereiche; je PC gibt es dort einen Bereich und ein Telefon
+(`core/php/Bereiche.php`). Module bekommen beides mit dem Kopf `X-Praxisherz-Arbeitsplatz` (auch ohne erkannten PC):
+`$k->bereiche()` = `['liste' => [['id', 'name', 'farbe' 0–20]], 'uebernommen' => bool]` oder null (keine Liste, ältere Basis);
+`$k->arbeitsplatz()` liefert zusätzlich `bereich` (Kennung, 0 = keiner) und `telefon` (Nebenstelle, '' = keines).
+
+Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis, keine Patientendaten):
+
+- `tasks/bereiche.json` (Aufgaben → Basis): `{"format": 1, "plaetze": [{"id", "name", "farbe"}], "pcs": {"<PC>": <Bereich>}, "aufgaben": {"<Bereich>": <Zahl>}}`.
+  Die Basis übernimmt Arbeitsplätze und PC-Zuordnung einmal mit ihrer Kennung (gleicher Name schon da = ausgelassen) und lässt einen Bereich mit
+  Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
+- `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
+  den Reiter „PCs“, `plaetze` einmal übernommen.
+- `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
+  gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
+
+Die Anrufhinweise (`<Arbeitsplatz-ID>.json`, oben) liegen im selben Ordner; beim Start löscht `telefon-ereignisse` nur Dateien mit `"art": "anruf"`.
+
 ## Stellen und Bewerbungen (Personal ↔ Homepage)
 
 Austauschordner `homepage_personal` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).

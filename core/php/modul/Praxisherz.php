@@ -159,7 +159,28 @@ final class PraxisherzModul {
      */
     public function arbeitsplatz(): ?array {
         $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_ARBEITSPLATZ'] ?? '')), true);
-        return is_array($d) && is_string($d['id'] ?? null) && is_string($d['name'] ?? null) ? ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true] : null;
+        if (!is_array($d) || !is_string($d['id'] ?? null) || !is_string($d['name'] ?? null)) return null;
+        // core_api 14: Bereich (Kennung aus bereiche()) und Telefon (Nebenstelle), die unter Einrichtung → Arbeitsplätze diesem PC zugeordnet sind
+        return ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true,
+            'bereich' => is_int($d['bereich'] ?? null) && $d['bereich'] > 0 ? $d['bereich'] : 0,
+            'telefon' => is_string($d['telefon'] ?? null) && preg_match('/^[0-9]{2,8}$/D', $d['telefon']) ? $d['telefon'] : ''];
+    }
+
+    /**
+     * Bereiche der Praxis (Empfang, Labor …; Einrichtung → Arbeitsplätze, Reiter „Bereiche“; core_api 14): ['liste' => [['id', 'name', 'farbe' 0–20]],
+     * 'uebernommen' => true, sobald die Basis die bisherigen Arbeitsplätze des Moduls Aufgaben übernommen hat]. null = die Praxis hat noch keine
+     * Liste oder die Basis ist älter – dann gilt, was das Modul selbst führt.
+     */
+    public function bereiche(): ?array {
+        $d = json_decode(rawurldecode((string)($this->server['PRAXISHERZ_ARBEITSPLATZ'] ?? '')), true);
+        if (!is_array($d) || !is_array($d['bereiche'] ?? null)) return null;
+        $liste = [];
+        foreach (array_slice($d['bereiche'], 0, 50) as $b) {
+            if (!is_array($b) || !is_int($b['id'] ?? null) || $b['id'] < 1 || !is_string($b['name'] ?? null) || trim($b['name']) === '') continue;
+            $f = is_int($b['farbe'] ?? null) ? $b['farbe'] : 0;
+            $liste[] = ['id' => $b['id'], 'name' => mb_substr(trim($b['name']), 0, 40), 'farbe' => $f >= 0 && $f <= 20 ? $f : 0];
+        }
+        return ['liste' => $liste, 'uebernommen' => ($d['bereiche_uebernommen'] ?? false) === true];
     }
 
     /**

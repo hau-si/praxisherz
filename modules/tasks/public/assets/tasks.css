@@ -399,3 +399,5 @@ form.tk-kopieform label { margin: 0 0 8px; }
 .tk-andere-liste a:hover { background: #f3faf7; border-color: #cad8d2; }
 .tk-andere-liste strong { color: #12695d; }
 @media (max-width: 760px) { .tk-andere-liste a { grid-template-columns: minmax(0, 1fr) auto; } .tk-andere-liste a > small, .tk-andere-liste a > svg { display: none; } }
+.tk-vorschlag { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 14px; }
+.tk-vorschlag form { margin: 0; }

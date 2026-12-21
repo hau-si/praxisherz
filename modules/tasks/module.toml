@@ -4,8 +4,8 @@
 [module]
 id = "tasks"
 name = "Aufgaben"
-version = "0.1.0-beta.44"
-core_api = "8"
+version = "0.1.0-beta.45"
+core_api = "14"
 description = "Aufgabenlisten für Arbeitsplätze (Labor, Empfang …) und Funktionen (Impfmanagerin …) zum Abhaken, Team-Tafel, Wochenplan, Gerätebuch mit Wartungsintervallen und Ansprechpartnern Bestellliste je Lieferant mit QR-Etiketten sowie Vorrat mit Ablaufdaten (Notfallkoffer, Medikamente)."
 
 [system]
@@ -61,6 +61,11 @@ purpose = "Arbeitsplätze als Ziel von Aufgaben zu Dokumenten geben; offene Aufg
 [[exchange]]
 module = "qm"
 purpose = "Offene Lesepflichten im QM in „Mein Tag“ zählen"
+
+[[connections]]
+id = "arbeitsplatz"
+purpose = "Bisherige Arbeitsplätze an die Basis geben (sie führt die Bereiche) und Aufgaben je Bereich melden"
+required = false
 
 [[connections]]
 id = "nachrichten"

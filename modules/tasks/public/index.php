@@ -46,7 +46,14 @@ try {
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
     // PC dieses Browsers (Arbeitsplatz der Basis): ist ihm ein Bereich zugeordnet, gilt er für die angemeldete Person ohne eigene Wahl.
-    Einteilung::pcSetzen($wer['login'], method_exists($k, 'arbeitsplatz') ? $k->arbeitsplatz() : null);
+    // Bereiche führt die Basis (Einrichtung → Arbeitsplätze, core_api 14): erst die bisherigen melden (die Basis übernimmt sie einmal), dann ihre Liste
+    // übernehmen. Der Bereich des PCs ist nur noch ein Vorschlag auf der Startseite.
+    Aufgaben::bereicheMelden((string)($k->verbindung('arbeitsplatz')['ordner'] ?? ''));
+    $bereiche = method_exists($k, 'bereiche') ? $k->bereiche() : null;
+    $basisBereiche = $bereiche !== null && $bereiche['uebernommen'];
+    if ($basisBereiche) Aufgaben::bereicheUebernehmen($bereiche['liste']);
+    Ansicht::$bereicheBasis = $basisBereiche;
+    Einteilung::pcSetzen($wer['login'], method_exists($k, 'arbeitsplatz') ? $k->arbeitsplatz() : null, $basisBereiche);
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
     AndereModule::melden();
@@ -490,18 +497,22 @@ try {
                     Aufgaben::loeschen($id);
                     tk_weiter($base . '/listen', 'aufgabe-weg');
                 case 'platz-speichern':
+                    if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Aufgaben::platzSpeichern($id, (string)($_POST['name'] ?? ''), is_string($_POST['farbe'] ?? null) && ctype_digit($_POST['farbe']) ? (int)$_POST['farbe'] : null);
                     tk_weiter($base . '/listen', 'platz-neu');
                 case 'pc-bereich':
+                    if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Einteilung::pcZuordnen((string)(Einteilung::$pc['id'] ?? ''), (string)(Einteilung::$pc['name'] ?? ''), (int)($_POST['platz'] ?? 0));
                     tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich');
                 case 'pc-bereich-weg':
+                    if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Einteilung::pcZuordnen((string)($_POST['pc'] ?? ''), '', 0);
                     tk_weiter($base . '/listen#arbeitsplaetze', 'pc-bereich-weg');
                 case 'platz-loeschen':
+                    if (Ansicht::$bereicheBasis) throw new InvalidArgumentException('Arbeitsplätze legen Admins jetzt unter Einrichtung → Arbeitsplätze → Bereiche fest.');
                     $darf($r['listen']);
                     Aufgaben::platzLoeschen($id);
                     tk_weiter($base . '/listen', 'platz-weg');

@@ -1321,7 +1321,13 @@ class Ansicht {
         $opt = '<option value="">– bitte wählen –</option>';
         foreach ($cfg['nebenstellen'] ?? [] as $n) $opt .= '<option value="' . $h((string)$n['nummer']) . '"' . ((string)$n['nummer'] === $mein ? ' selected' : '') . '>' . $h($n['nummer'] . ' ' . $n['name']) . '</option>';
         // Hot Desking: Mit gewähltem Arbeitsplatz (Mein Konto) gehört das Telefon zum Platz und gilt für alle, die dort arbeiten.
-        if ($platz !== null) {
+        if ($platz !== null && Anrufe::basisTelefone() !== null) {
+            // Das Telefon eines PCs legen Admins unter Einrichtung → Arbeitsplätze fest (Wunsch des Nutzers 21.12.2026).
+            $name = '';
+            foreach ($cfg['nebenstellen'] ?? [] as $n) if ((string)$n['nummer'] === $platzTelefon) $name = $n['nummer'] . ' ' . $n['name'];
+            $o .= '<p class="tf-inline tf-mein muted">' . ($name !== '' ? 'Telefon an diesem PC („' . $h($platz['name']) . '“): <strong>' . $h($name) . '</strong>' : 'Diesem PC („' . $h($platz['name']) . '“) ist kein Telefon zugeordnet.')
+                . \PraxisherzModul::hilfe('Welches Telefon zu welchem PC gehört, legen Admins unter Einrichtung → Arbeitsplätze → PCs fest.') . '</p>';
+        } elseif ($platz !== null) {
             $optP = '<option value="">– keines (jeder wählt selbst) –</option>';
             foreach ($cfg['nebenstellen'] ?? [] as $n) $optP .= '<option value="' . $h((string)$n['nummer']) . '"' . ((string)$n['nummer'] === $platzTelefon ? ' selected' : '') . '>' . $h($n['nummer'] . ' ' . $n['name']) . '</option>';
             $o .= '<form method="post" action="' . $b . $h($ziel) . '" class="tf-inline tf-mein">' . $verborgen . '<input type="hidden" name="aktion" value="mein-telefon"><input type="hidden" name="platz" value="1">'

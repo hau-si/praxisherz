@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.432",
+    "punkte": [
+      {
+        "titel": "Bereiche an einer Stelle",
+        "text": "Bereiche wie Empfang oder Labor legen Sie jetzt unter Einrichtung → Arbeitsplätze → Bereiche an. Aufgaben und Dienstplan nutzen diese Liste. Ihre bisherigen Arbeitsplätze aus Aufgaben sind übernommen.",
+        "link": "/hilfe/arbeitsplatz?ansicht=bereiche",
+        "admin": true
+      },
+      {
+        "titel": "Bereich und Telefon je PC",
+        "text": "Unter Einrichtung → Arbeitsplätze → PCs bekommt jeder PC einen Bereich und ein Telefon. Wer sich dort anmeldet, bekommt den Bereich für heute vorgeschlagen und wählt mit diesem Telefon.",
+        "link": "/hilfe/arbeitsplatz#zuordnung",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.430",
     "punkte": [
       {

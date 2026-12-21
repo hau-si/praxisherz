@@ -104,9 +104,62 @@ final class Anrufe {
     }
 
     // ---- Eigenes Telefon je Benutzer ---------------------------------------------------------------------------------
-    private static function plaetze(): array {
+    /** Eigene Zuordnungen (<daten>/plaetze.json): Anmeldename → Telefon, früher auch „@<PC>“ → Telefon. */
+    private static function plaetzeEigen(): array {
         $d = json_decode((string)@file_get_contents(Anlage::$data . '/plaetze.json'), true);
         return is_array($d) ? $d : [];
+    }
+
+    /** Ordner der Verbindung „arbeitsplatz“ (dort legt die Basis pc-telefon.json ab); null = noch nicht ermittelt. Tests setzen ihn. */
+    public static ?string $basisOrdner = null;
+
+    private static function basisOrdner(): string {
+        if (self::$basisOrdner === null) self::$basisOrdner = function_exists('tf_modul') ? (string)(tf_modul()->verbindung('arbeitsplatz')['ordner'] ?? '') : '';
+        return self::$basisOrdner;
+    }
+
+    /**
+     * Telefon je PC laut Basis (Einrichtung → Arbeitsplätze → PCs; Wunsch des Nutzers 21.12.2026): PC-Kennung → Nebenstelle; null, solange die Basis
+     * keine Zuordnung schickt (dann gilt die frühere eigene „@<PC>“ aus plaetze.json).
+     * @return ?array<string,string>
+     */
+    public static function basisTelefone(): ?array {
+        $o = self::basisOrdner();
+        $datei = $o . '/pc-telefon.json';
+        if ($o === '' || !@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 65536) return null;
+        $d = json_decode((string)@file_get_contents($datei), true);
+        if (!is_array($d) || ($d['format'] ?? 0) !== 1 || !is_array($d['telefone'] ?? null)) return null;
+        $out = [];
+        foreach ($d['telefone'] as $pc => $nr) if (is_string($pc) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) && is_string($nr) && preg_match('/^[0-9]{2,8}$/D', $nr)) $out[$pc] = $nr;
+        return $out;
+    }
+
+    /** Alle Zuordnungen: Anmeldename → Telefon und „@<PC>“ → Telefon (PCs aus der Basis, wenn sie welche schickt). */
+    private static function plaetze(): array {
+        $p = self::plaetzeEigen();
+        $b = self::basisTelefone();
+        if ($b === null) return $p;
+        foreach (array_keys($p) as $schl) if (is_string($schl) && str_starts_with($schl, '@')) unset($p[$schl]);
+        foreach ($b as $pc => $nr) $p['@' . $pc] = $nr;
+        return $p;
+    }
+
+    /**
+     * Für die Basis (Ordner der Verbindung „arbeitsplatz“, telefone.json): die Telefone zur Auswahl unter Einrichtung → Arbeitsplätze und einmal
+     * die bisherige eigene Zuordnung PC → Telefon (die Basis übernimmt sie). Keine Patientendaten. Schreibt nur bei geändertem Inhalt.
+     */
+    public static function telefoneMelden(array $cfg): void {
+        $o = self::basisOrdner();
+        if ($o === '' || !@is_dir($o) || is_link($o)) return;
+        $plaetze = [];
+        foreach (self::plaetzeEigen() as $schl => $nr) if (is_string($schl) && preg_match('/^@([A-Za-z0-9_.-]{1,64})$/D', $schl, $m) && is_string($nr) && $nr !== '') $plaetze[$m[1]] = $nr;
+        $neu = (string)json_encode(['format' => 1, 'telefone' => array_map(fn($n) => ['nummer' => (string)$n['nummer'], 'name' => (string)$n['name']], $cfg['nebenstellen'] ?? []),
+            'plaetze' => (object)$plaetze], JSON_UNESCAPED_UNICODE);
+        $datei = $o . '/telefone.json';
+        if ((string)@file_get_contents($datei) === $neu) return;
+        if (@file_put_contents($datei . '.neu', $neu) === false) return;
+        @chmod($datei . '.neu', 0640);
+        @rename($datei . '.neu', $datei);
     }
 
     /** Schlüssel des Arbeitsplatzes in plaetze.json („@<id>“; Anmeldenamen beginnen nie mit @) oder '' ohne gewählten Arbeitsplatz. */
@@ -138,10 +191,14 @@ final class Anrufe {
     public static function meinTelefonSetzen(\PraxisherzModul $k, array $cfg, string $nr, bool $fuerPlatz = false): void {
         if ($nr !== '' && !in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
         $wer = $k->benutzer();
-        if ($fuerPlatz) { $wer = self::platzSchluessel($k); if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.'); }
+        if ($fuerPlatz) {
+            if (self::basisTelefone() !== null) throw new \InvalidArgumentException('Das Telefon eines PCs legen Admins unter Einrichtung → Arbeitsplätze → PCs fest.');
+            $wer = self::platzSchluessel($k);
+            if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.');
+        }
         // Unter Sperre lesen, ändern, schreiben: Zwei Personen, die gleichzeitig ihr Telefon wählen, überschrieben sich sonst.
         Anlage::gesperrt('plaetze', static function () use ($wer, $nr): void {
-            $p = self::plaetze();
+            $p = self::plaetzeEigen();
             if ($nr === '') unset($p[$wer]); else $p[$wer] = $nr;
             Anlage::atomar(Anlage::$data . '/plaetze.json', (string)json_encode($p), 0600);
         });
@@ -326,7 +383,7 @@ final class Anrufe {
     public static function pcSuche(array $eingabe, ?int $jetzt = null): array {
         $q = trim(mb_substr(is_string($eingabe['q'] ?? null) ? $eingabe['q'] : '', 0, 60));
         $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
-        if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Diesem PC ist kein Telefon zugeordnet (Telefon → Anrufe → „Mein Telefon“ für diesen Arbeitsplatz).');
+        if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Diesem PC ist kein Telefon zugeordnet (Einrichtung → Arbeitsplätze → PCs).');
         $buchstaben = (int)preg_match_all('/\pL/u', $q);
         $ziffern = (int)preg_match_all('/\d/', $q);
         if ($buchstaben < 2 && $ziffern < 3) return ['treffer' => []];

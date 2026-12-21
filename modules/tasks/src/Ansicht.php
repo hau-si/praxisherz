@@ -9,6 +9,8 @@ namespace PraxisherzTasks;
 final class Ansicht {
     /** Etikettendrucker zugeordnet (Praxis → Drucker) und dessen Etikettengröße. */
     public static bool $etikettDrucker = false;
+    /** Die Basis führt die Bereiche (Einrichtung → Arbeitsplätze); dann gibt es hier keine eigene Liste mehr. */
+    public static bool $bereicheBasis = false;
     public static array $etikett = ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
 
     public const MELDUNGEN = [
@@ -225,8 +227,14 @@ final class Ansicht {
         $dienstGanz = !$geteilt && ($heute ? $je[$heute[0]['id']]['quelle'] : $ganz['quelle']) === 'dienst';
         foreach ($plaetze as $id => $name) $o .= $knopf(['platz' => $id], $name, $gew === (int)$id, $dienstGanz);
         if (!$geteilt) $o .= $quelleTag($heute ? $je[$heute[0]['id']]['quelle'] : $ganz['quelle']);
+        // Vorschlag aus dem PC (Bereich laut Einrichtung → Arbeitsplätze): ein Klick übernimmt ihn als Wahl für heute.
+        $vor = Einteilung::pcVorschlag(self::$login);
+        if ($vor > 0 && isset($plaetze[$vor]) && !$dienstGanz && ($geteilt || $gew !== $vor) && !array_filter($je, fn($x) => $x['quelle'] === 'wahl')) {
+            $o .= '<span class="tk-vorschlag">Sie sitzen am PC' . (Einteilung::$pc ? ' „' . tk_h(Einteilung::$pc['name']) . '“' : '') . ' (' . tk_h($plaetze[$vor]) . '). '
+                . self::form('platz', ['platz' => $vor], 'inline') . '<button class="small primary">Heute ' . tk_h($plaetze[$vor]) . '</button></form></span>';
+        }
         $wahl = array_filter($je, fn($x) => $x['quelle'] === 'wahl');
-        if ($wahl) $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Bereich des PCs oder der Wochenplan.">Wahl zurücknehmen</button></form>';
+        if ($wahl) $o .= self::form('platz', ['platz' => 0], 'inline') . '<button class="link" title="Eigene Wahl für heute zurücknehmen; es gilt wieder der Plan.">Wahl zurücknehmen</button></form>';
         $o .= '</div>';
         if ($heute && $plaetze) {
             $o .= '<details class="tk-fensterwahl"' . ($geteilt ? ' open' : '') . '><summary>' . ($geteilt ? implode(' · ', array_map(fn($f) => tk_h($f['name']) . ': ' . tk_h($plaetze[$je[$f['id']]['platz']] ?? '–'), $heute)) : 'Je Zeitfenster anders wählen') . '</summary>';
@@ -1384,6 +1392,12 @@ final class Ansicht {
         $o .= '</section>';
 
         $o .= self::zeitfensterBereich($hier);
+        if (self::$bereicheBasis) {
+            // Die Bereiche führt die Basis (Wahl des Nutzers 21.12.2026); hier nur der Weg dorthin.
+            $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p>Arbeitsplätze (Bereiche wie Empfang oder Labor) und welcher PC zu welchem Bereich gehört, legen Admins jetzt zentral fest: '
+                . '<a href="/hilfe/arbeitsplatz?ansicht=bereiche">Einrichtung → Arbeitsplätze → Bereiche</a>. Aufgaben und Dienstplan nutzen diese Liste.</p>'
+                . '<p class="muted">Zurzeit: ' . tk_h(implode(', ', array_column(Aufgaben::plaetze(), 'name')) ?: 'noch keiner') . '</p></details>';
+        } else {
         $o .= '<details class="fold" id="arbeitsplaetze"><summary><h2>Arbeitsplätze</h2></summary><p class="muted">Arbeitsplätze sind Orte wie Empfang oder Labor. Wer heute dort arbeitet, sieht deren Aufgaben. Die Farbe erscheint im Dienstplan (Modul Personal).</p>';
         $farbwahl = static function (int $gew): string {
             $w = '<select name="farbe" aria-label="Farbe des Arbeitsplatzes" title="Farbe im Dienstplan">';
@@ -1398,6 +1412,7 @@ final class Ansicht {
         }
         $o .= '<div class="tk-reihe">' . self::form('platz-speichern', ['id' => 0], 'inline', $hier) . '<span class="tk-farbpunkt" aria-hidden="true"></span><input type="text" name="name" maxlength="40" required placeholder="Neuer Arbeitsplatz, z. B. Sprechzimmer 1" aria-label="Neuer Arbeitsplatz">' . $farbwahl(0) . '<button class="small primary">Hinzufügen</button></form></div>';
         $o .= self::pcBereiche($hier) . '</details>';
+        }
 
         $alleGruppen = [];
         foreach ($personen as $p) foreach ($p['gruppen'] as $g) $alleGruppen[$g] = true;
@@ -1422,7 +1437,9 @@ final class Ansicht {
 
         $plan = Aufgaben::plan();
         $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet, auf Wunsch je Zeitfenster (z. B. vormittags Anmeldung, nachmittags Labor). Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern. Ein veröffentlichter Dienstplan (Modul Personal) geht dem Wochenplan vor.') . '</h2></summary>';
-        if (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
+        if (Dienstplan::aktiv()) $o .= '<p>Den Plan führt der Dienstplan im Modul Personal: <a href="/personal/dienstplan">Personal → Dienstplan</a>. '
+            . 'Für einen einzelnen Tag wählt jede Person ihren Arbeitsplatz auf der Startseite selbst („Heute bin ich“).</p>';
+        elseif (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
         else {
             // je Tag: ganzer Tag, darunter je Zeitfenster dieses Tages („wie ganzer Tag“ = kein eigener Eintrag)
             $fl = Einteilung::fenster();

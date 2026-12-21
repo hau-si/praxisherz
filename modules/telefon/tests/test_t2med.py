@@ -181,14 +181,25 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         (self.t / 'plaetze.json').write_text(json.dumps({'@platz-empfang': '201', '@platz-labor': '201', '@platz-arzt': '202', 'carla': '201', '@../x': '201'}))
         self.ordner = self.t / 'arbeitsplatz'
         self.ordner.mkdir()
-        (self.ordner / 'alt.json').write_text('{}')
+        (self.ordner / 'alt.json').write_text('{"art": "anruf"}')
+        (self.ordner / 'pc-telefon.json').write_text('{"format": 1, "telefone": {}}')
         p = mock.patch.object(ereignisse, 'DATA', self.t)
         p.start()
         self.addCleanup(p.stop)
         self.h = ereignisse.Anrufhinweise(self.ordner)
+        self.assertTrue((self.ordner / 'pc-telefon.json').exists(), 'Zuordnung der Basis bleibt beim Start')
+        (self.ordner / 'pc-telefon.json').unlink()
 
     def klingeln(self, nummer, ziel='PJSIP/201-0000001a', kanal='1700000000.11'):
         self.h.ereignis({'event': 'DialBegin', 'destchannel': ziel, 'destuniqueid': kanal, 'calleridnum': nummer}, 1_700_000_000)
+
+    def test_zuordnung_der_basis(self):
+        # Telefon je PC aus Einrichtung → Arbeitsplätze (pc-telefon.json) ersetzt die früheren „@<PC>“ in plaetze.json
+        (self.ordner / 'pc-telefon.json').write_text(json.dumps({'format': 1, 'telefone': {'pc-neu': '201', '../x': '201', 'pc-arzt': '202'}}))
+        with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.ordner)}):
+            self.assertEqual(ereignisse.plaetze_fuer('201'), ['pc-neu'])
+            self.assertEqual(ereignisse.plaetze_fuer('202'), ['pc-arzt'])
+        self.assertEqual(ereignisse.plaetze_fuer('201'), ['platz-empfang', 'platz-labor'], 'ohne Datei der Basis wie früher')
 
     def test_ein_patient(self):
         self.assertFalse((self.ordner / 'alt.json').exists(), 'Veraltetes beim Start entfernt')

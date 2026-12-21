@@ -796,13 +796,17 @@ final class Web {
             // Entwurf B (28.11.2026): Liste der Arbeitsplätze zuerst, Einrichtung eingeklappt darunter; „Arbeitsplatz einrichten“ oben rechts.
             $auf = ($this->req?->query['einrichten'] ?? '') === '1' || $error !== null || $notice !== null;
             $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
-            $body = ($this->starter !== null ? $this->arbeitsplatzListe() : '')
+            $this->bereiche()->einsammeln();
+            if (($this->req?->query['ansicht'] ?? '') === 'bereiche') {
+                return Response::html(V::page('Arbeitsplätze', $this->bereicheSeite(), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $this->arbeitsplatzReiter(true)]));
+            }
+            $body = ($this->starter !== null ? $this->arbeitsplatzListe() . $this->pcZuordnungKarte() : '')
                 . ($paket !== '' ? $fold('paket', '1. Paket für jeden Arbeitsplatz (Starter, Zertifikat, Drucker)', (string)preg_replace('#^<h2 id="paket">[^<]*</h2>#', '', $paket), $auf) : '')
                 . $fold('name', ($paket !== '' ? '2.' : '1.') . ' Namen von Praxisherz bekannt machen (das Paket trägt ihn am PC selbst ein)', (string)preg_replace('#^<h2 id="name">[^<]*</h2>#', '', $namen), $auf && $paket === '')
                 . $zertifikat
                 . $fold('hand', 'Drucker von Hand einrichten (falls das Paket nicht klappt)', $druckerBlock)
                 . str_replace('class="lead"', 'class="muted"', $lead);
-            $werkzeuge = '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
+            $werkzeuge = $this->arbeitsplatzReiter(false) . ' <a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat">' . V::icon('st:herunter') . 'Zertifikat (auch Handy)</a> '
                 . '<a class="button mit-icon" href="/hilfe/arbeitsplatz?einrichten=1#paket">' . V::icon('st:plus') . 'Arbeitsplatz einrichten</a>';
             return Response::html(V::page('Arbeitsplätze', $body, $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $werkzeuge]));
         }
@@ -1195,6 +1199,7 @@ final class Web {
         if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
         $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $this->verzeichnisUmstellen();
+        $this->bereiche()->einsammeln();
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
         return $res
@@ -1261,9 +1266,11 @@ final class Web {
     }
 
     /** Arbeitsplatz des Browsers für Modulseiten (Name und ob der Agent verbunden ist; leer, wenn unbekannt). */
+    /** PC des Browsers ({id, name, online}, dazu Bereich und Telefon) und die Bereiche der Praxis (Bereiche::kopf); leer, wenn es nichts gibt. */
     private function arbeitsplatzKopf(Request $r): string {
         $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        return $p ? rawurlencode(json_encode(['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE], JSON_UNESCAPED_UNICODE)) : '';
+        $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE] : []) + $this->bereiche()->kopf($p['id'] ?? null);
+        return $d ? rawurlencode(json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
     /**
@@ -4495,6 +4502,7 @@ final class Web {
     public static string $clientDist = '';             // Ordner der Programme (Tests); leer = <Basis>/client-dist
 
     private function ap(): Arbeitsplaetze { return $this->ap ??= new Arbeitsplaetze($this->db); }
+    private function bereiche(): Bereiche { return new Bereiche($this->db); }
 
     private function clientDist(): string { return self::$clientDist !== '' ? self::$clientDist : dirname(__DIR__) . '/client-dist'; }
 
@@ -4704,6 +4712,83 @@ final class Web {
             . '<form method="post" action="/konto/arbeitsplatz">' . $csrf . '<p><label>Arbeitsplatz <select name="platz">' . $opt . '</select></label></p><button>Speichern</button></form></details>') . '</div>';
     }
 
+    /** Reiter der Seite Arbeitsplätze: Bereiche (Empfang, Labor …) | PCs (Agent, Paket). */
+    private function arbeitsplatzReiter(bool $bereiche): string {
+        return V::reiter('/hilfe/arbeitsplatz?ansicht=bereiche', 'Bereiche', 'team', $bereiche) . V::reiter('/hilfe/arbeitsplatz', 'PCs', '/hilfe/arbeitsplatz', !$bereiche);
+    }
+
+    /**
+     * Reiter „Bereiche“ (Entwurf A, Wahl des Nutzers 21.12.2026): je Bereich eine Zeile mit Farbe, Name und den PCs darin, „+“ im Kartenkopf,
+     * Stift öffnet die Zeile zum Ändern (?b=<id>), „+“ eine leere (?neu=1). Aufgaben und Dienstplan nehmen die Liste von hier.
+     */
+    private function bereicheSeite(): string {
+        $q = $this->req?->query ?? [];
+        $be = $this->bereiche();
+        $liste = $be->alle();
+        $zu = $be->zuordnung();
+        $pcs = array_column($this->ap()->liste(), 'name', 'id');
+        $aufgaben = $be->aufgaben();
+        $wahl = (int)($q['b'] ?? 0);
+        $farben = function (int $f): string {
+            $o = '<select name="farbe" aria-label="Farbe">';
+            foreach (Bereiche::FARBEN as $n => $l) $o .= '<option value="' . $n . '"' . ($n === $f ? ' selected' : '') . '>' . V::h($l) . '</option>';
+            return $o . '</select>';
+        };
+        $formular = fn(int $id, string $name, int $f) => '<form method="post" action="/verwaltung/arbeitsplaetze" class="bereich-form">' . $this->hidden('bereich-speichern', ['id' => (string)$id])
+            . '<span class="bereich-punkt' . ($f > 0 ? ' pf-' . $f : '') . '" aria-hidden="true"></span><input name="name" value="' . V::h($name) . '" maxlength="' . Bereiche::NAME_MAX . '" required placeholder="z. B. Labor" aria-label="Name des Bereichs"'
+            . ($id === 0 ? ' autofocus' : '') . '>' . $farben($f) . '<button class="primary small">' . ($id === 0 ? 'Hinzufügen' : 'Speichern') . '</button> <a href="/hilfe/arbeitsplatz?ansicht=bereiche">Abbrechen</a></form>';
+        $zeilen = '';
+        foreach ($liste as $b) {
+            $chips = '';
+            foreach ($zu as $pc => $z) if ($z['bereich'] === $b['id'] && isset($pcs[$pc])) $chips .= '<span class="bereich-pc">' . V::icon('/hilfe/arbeitsplatz') . V::h($pcs[$pc]) . '</span>';
+            if ($wahl === $b['id']) { $zeilen .= '<tr id="b-' . $b['id'] . '"><td colspan="3">' . $formular($b['id'], $b['name'], $b['farbe']) . '</td></tr>'; continue; }
+            $n = $aufgaben[$b['id']] ?? 0;
+            $zeilen .= '<tr id="b-' . $b['id'] . '"><td><span class="bereich-punkt' . ($b['farbe'] > 0 ? ' pf-' . $b['farbe'] : '') . '" aria-hidden="true"></span><strong>' . V::h($b['name']) . '</strong></td>'
+                . '<td>' . ($chips !== '' ? $chips : '<span class="muted">kein PC</span>') . '</td><td class="bereich-knoepfe">'
+                . '<a class="ib" href="/hilfe/arbeitsplatz?ansicht=bereiche&amp;b=' . $b['id'] . '#b-' . $b['id'] . '" title="Bearbeiten" aria-label="' . V::h($b['name']) . ' bearbeiten">' . V::icon('st:stift') . '</a>'
+                . '<form method="post" action="/verwaltung/arbeitsplaetze" class="inline">' . $this->hidden('bereich-loeschen', ['id' => (string)$b['id']])
+                . '<button class="ib rot" title="' . V::h($n > 0 ? 'Löschen geht erst, wenn im Modul Aufgaben keine Aufgaben mehr dazu gehören' : 'Löschen') . '" aria-label="' . V::h($b['name']) . ' löschen"'
+                . ' data-loeschen="Bereich „' . V::h($b['name']) . '“ löschen?">' . V::icon('st:papierkorb') . '</button></form></td></tr>';
+        }
+        if (isset($q['neu'])) $zeilen .= '<tr id="neu"><td colspan="3">' . $formular(0, '', 0) . '</td></tr>';
+        $ohne = [];
+        foreach ($pcs as $id => $name) if (($zu[$id]['bereich'] ?? 0) === 0) $ohne[] = $name;
+        return '<p class="notice hilfe-zeile verb-intro">Bereiche sind Orte wie Empfang oder Labor. Aufgaben und Dienstplan nutzen diese Liste. Wer sich an einem PC anmeldet, bekommt dessen Bereich für heute vorgeschlagen.</p>'
+            . '<section class="card" id="bereiche"><div class="kartenkopf"><h2>Bereiche</h2>' . self::plus('/hilfe/arbeitsplatz?ansicht=bereiche&neu=1#neu', 'Bereich hinzufügen') . '</div>'
+            . ($zeilen !== '' ? '<div class="tabelle-rollen"><table class="bereich-tabelle"><thead><tr><th>Bereich</th><th>PCs in diesem Bereich</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+                : '<p class="muted leerstand">Noch kein Bereich. Mit „+“ den ersten anlegen, z. B. Empfang.</p>')
+            . ($ohne ? '<p class="muted">Noch ohne Bereich: ' . V::h(implode(', ', $ohne)) . ' – zuordnen unter dem Reiter <a href="/hilfe/arbeitsplatz#zuordnung">„PCs“</a>.</p>' : '')
+            . '</section>';
+    }
+
+    /** Reiter „PCs“: je PC Bereich und Telefon in einem Formular (Telefon nur mit dem Modul Telefon). */
+    private function pcZuordnungKarte(): string {
+        $pcs = $this->ap()->liste();
+        if (!$pcs) return '';
+        $be = $this->bereiche();
+        $bereiche = $be->alle();
+        $telefone = $be->telefone();
+        $mitTel = $be->mitTelefon();
+        if (!$bereiche && !$mitTel) return '';
+        $zu = $be->zuordnung();
+        $zeilen = '';
+        foreach ($pcs as $p) {
+            $id = $p['id'];
+            $b = '<select name="bereich[' . V::h($id) . ']" aria-label="Bereich von ' . V::h($p['name']) . '"><option value="0">– kein Bereich –</option>';
+            foreach ($bereiche as $x) $b .= '<option value="' . $x['id'] . '"' . (($zu[$id]['bereich'] ?? 0) === $x['id'] ? ' selected' : '') . '>' . V::h($x['name']) . '</option>';
+            $t = '<select name="telefon[' . V::h($id) . ']" aria-label="Telefon an ' . V::h($p['name']) . '"><option value="">– kein Telefon –</option>';
+            foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
+            $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td>' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
+                . ($mitTel ? '<td>' . $t . '</select></td>' : '') . '</tr>';
+        }
+        return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>Bereich und Telefon je PC</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
+                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier.') . '</div>'
+            . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
+            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen')
+            . '<div class="tabelle-rollen"><table class="bereich-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<p><button class="primary">Speichern</button></p></form></section>';
+    }
+
     /** Eingerichtete Arbeitsplätze als Liste (Entwurf B): Name, Rechner, Adresse, Stand, Version, „⋯“ mit Umbenennen und Entfernen. */
     private function arbeitsplatzListe(): string {
         $liste = $this->ap()->liste();
@@ -4730,6 +4815,30 @@ final class Web {
 
     private function starterAction(Request $r, string $admin): Response {
         $aktion = $r->field('aktion');
+        if (in_array($aktion, ['bereich-speichern', 'bereich-loeschen', 'pc-zuordnen'], true)) {
+            $be = $this->bereiche();
+            $zurueck = '/hilfe/arbeitsplatz?ansicht=bereiche';
+            try {
+                if ($aktion === 'bereich-speichern') {
+                    $id = $be->speichern((int)$r->field('id', 10), $r->field('name', 200), (int)$r->field('farbe', 3));
+                    $this->flash('Bereich gespeichert.');
+                    return Response::redirect($zurueck . '#b-' . $id);
+                }
+                if ($aktion === 'bereich-loeschen') {
+                    $name = $be->loeschen((int)$r->field('id', 10));
+                    $this->audit->write($admin, 'bereich-geloescht', $name);
+                    $this->flash('Bereich „' . $name . '“ gelöscht.');
+                    return Response::redirect($zurueck);
+                }
+                $pcs = array_values(array_filter((array)($r->post['pc'] ?? []), 'is_string'));
+                $be->zuordnen(array_intersect($pcs, array_column($this->ap()->liste(), 'id')), array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
+                    array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
+                $this->flash('Bereich und Telefon je PC gespeichert.');
+                return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
+            } catch (\InvalidArgumentException $e) {
+                throw new Problem($e->getMessage(), 422);
+            }
+        }
         if ($aktion === 'platz-umbenennen' || $aktion === 'platz-entfernen') {
             $p = $this->ap()->holen($r->field('id', 20)) ?? throw new Problem('Arbeitsplatz nicht gefunden.', 404);
             if ($aktion === 'platz-umbenennen') {
@@ -4737,6 +4846,7 @@ final class Web {
                 $this->flash('Arbeitsplatz umbenannt.');
             } else {
                 $this->ap()->entfernen($p['id']);
+                $this->bereiche()->pcEntfernt($p['id']);
                 $this->audit->write($admin, 'arbeitsplatz-entfernt', $p['name']);
                 $this->flash('Arbeitsplatz „' . $p['name'] . '“ entfernt. Sein Agent hat keinen Zugang mehr; zum erneuten Einrichten das Paket auf dem PC ausführen.');
             }

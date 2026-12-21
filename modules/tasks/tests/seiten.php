@@ -619,4 +619,21 @@ $o = aufruf($dir, '/tasks/', 'anna', 'abhaken');
 check(str_contains($o, '#CODE=200') && (!db($dir)->query('SELECT 1 FROM zeitfenster WHERE tage LIKE \'%' . date('N') . '%\'')->fetchColumn() || str_contains($o, 'class="tk-fensterwahl"')), 'Startseite mit Wahl je Zeitfenster');
 exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/setup-overview'), $u);
 check(count(json_decode(implode('', $u), true)['items'] ?? []) === 3, 'Einrichtungs-Überblick als JSON');
+// Bereiche aus der Basis (Einrichtung → Arbeitsplätze, Wunsch des Nutzers 21.12.2026): Liste übernehmen, eigene Pflege entfällt, PC schlägt vor
+$ids = array_column(db($dir)->query('SELECT id, name FROM plaetze WHERE aktiv = 1 ORDER BY pos, id')->fetchAll(), 'id', 'name');
+$liste = array_map(fn($n) => ['id' => (int)$ids[$n], 'name' => $n, 'farbe' => 0], array_keys($ids));
+$basisKopf = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['id' => str_repeat('c', 16), 'name' => 'PC-Telefon', 'online' => true, 'bereich' => (int)$ids['Telefon'],
+    'bereiche' => $liste, 'bereiche_uebernommen' => true]))];
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', null, $basisKopf);
+check(str_contains($o, 'href="/hilfe/arbeitsplatz?ansicht=bereiche"') && !str_contains($o, 'Neuer Arbeitsplatz, z. B.') && !str_contains($o, 'Bereich je PC'), 'Einstellungen: Arbeitsplätze nur noch als Verweis auf die Basis');
+$o = aufruf($dir, '/tasks/listen', 'erika', '', 'admin', $post(['aktion' => 'platz-speichern', 'id' => '0', 'name' => 'Neu']), $basisKopf);
+check(str_contains(urldecode($o), 'Einrichtung → Arbeitsplätze') && (int)db($dir)->query("SELECT COUNT(*) FROM plaetze WHERE name = 'Neu'")->fetchColumn() === 0, 'eigenes Anlegen abgelehnt: ' . substr($o, -200));
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $basisKopf);
+check(str_contains($o, 'class="tk-vorschlag"') && str_contains($o, 'Heute Telefon') && !str_contains($o, 'laut PC'), 'PC schlägt den Bereich vor, bestimmt ihn aber nicht');
+aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'platz', 'platz' => (string)$ids['Telefon']]), $basisKopf);
+check(!str_contains(aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $basisKopf), 'class="tk-vorschlag"'), 'nach dem Klick kein Vorschlag mehr');
+$weniger = array_values(array_filter($liste, fn($b) => $b['name'] !== 'Telefon'));
+$kopf2 = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['bereiche' => $weniger, 'bereiche_uebernommen' => true]))];
+aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', null, $kopf2);
+check((int)db($dir)->query('SELECT aktiv FROM plaetze WHERE id = ' . (int)$ids['Telefon'])->fetchColumn() === 0, 'in der Basis gelöschter Bereich ist hier nicht mehr aktiv');
 echo "tasks seiten: in Ordnung\n";

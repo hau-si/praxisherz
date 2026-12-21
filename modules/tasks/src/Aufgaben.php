@@ -104,6 +104,58 @@ final class Aufgaben {
         return (int)self::pdo()->lastInsertId();
     }
 
+    /**
+     * Bereiche der Basis übernehmen (Einrichtung → Arbeitsplätze, core_api 14; Wahl des Nutzers 21.12.2026): die Liste der Basis gilt, Kennungen
+     * bleiben (die Basis hat die bisherigen Arbeitsplätze mit ihrer Kennung übernommen). Was dort fehlt, ist hier nicht mehr aktiv (wie Löschen,
+     * Wochenplan und künftige Wahl dazu gehen). Schreibt nur bei geänderter Liste. @param list<array{id:int,name:string,farbe:int}> $liste
+     */
+    public static function bereicheUebernehmen(array $liste): void {
+        $pruef = hash('sha256', (string)json_encode($liste));
+        if (self::einstellung('bereiche_pruef') === $pruef) return;
+        $p = self::pdo();
+        $p->beginTransaction();
+        try {
+            $ids = [];
+            foreach (array_values($liste) as $i => $b) {
+                $id = (int)$b['id'];
+                if ($id < 1 || $id > 999999999) continue;
+                $ids[] = $id;
+                $p->prepare('INSERT INTO plaetze (id, name, pos, farbe, aktiv) VALUES (?, ?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET name = excluded.name, pos = excluded.pos, farbe = excluded.farbe, aktiv = 1')
+                    ->execute([$id, mb_substr((string)$b['name'], 0, 40), $i + 1, isset(self::FARBEN[(int)$b['farbe']]) ? (int)$b['farbe'] : 0]);
+            }
+            foreach (self::alle('SELECT id FROM plaetze WHERE aktiv = 1') as $z) {
+                if (in_array((int)$z['id'], $ids, true)) continue;
+                $p->prepare('UPDATE plaetze SET aktiv = 0 WHERE id = ?')->execute([(int)$z['id']]);
+                $p->prepare('DELETE FROM plan WHERE platz = ?')->execute([(int)$z['id']]);
+                $p->prepare('DELETE FROM wahl WHERE platz = ? AND datum >= ?')->execute([(int)$z['id'], date('Y-m-d')]);
+            }
+            $p->prepare('INSERT INTO einstellungen (name, wert) VALUES (\'bereiche_pruef\', ?) ON CONFLICT(name) DO UPDATE SET wert = excluded.wert')->execute([$pruef]);
+            $p->commit();
+        } catch (\Throwable $e) {
+            $p->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Für die Basis (Verbindung „arbeitsplatz“, <ordner>/bereiche.json): Arbeitsplätze mit Kennung und Farbe (übernimmt sie einmal), Bereich je PC
+     * und die Zahl der aktiven Aufgaben je Bereich (damit dort keiner mit Aufgaben gelöscht wird). Schreibt nur bei geändertem Inhalt.
+     */
+    public static function bereicheMelden(string $ordner): void {
+        if ($ordner === '' || !@is_dir($ordner) || is_link($ordner)) return;
+        $aufgaben = [];
+        foreach (self::alle("SELECT ziel, COUNT(*) AS n FROM aufgaben WHERE aktiv = 1 AND art = 'platz' GROUP BY ziel") as $z) $aufgaben[(string)(int)$z['ziel']] = (int)$z['n'];
+        $pcs = [];
+        foreach (self::alle('SELECT pc, platz FROM pc_bereich') as $z) $pcs[(string)$z['pc']] = (int)$z['platz'];
+        $neu = (string)json_encode(['format' => 1, 'plaetze' => array_map(fn($x) => ['id' => (int)$x['id'], 'name' => (string)$x['name'], 'farbe' => (int)($x['farbe'] ?? 0)], self::plaetze()),
+            'pcs' => (object)$pcs, 'aufgaben' => (object)$aufgaben], JSON_UNESCAPED_UNICODE);
+        $datei = $ordner . '/bereiche.json';
+        if ((string)@file_get_contents($datei) === $neu) return;
+        if (@file_put_contents($datei . '.neu', $neu) === false) return;
+        @chmod($datei . '.neu', 0640);
+        @rename($datei . '.neu', $datei);
+    }
+
     /** Arbeitsplatz entfernen; nur ohne aktive Aufgaben (sonst gingen Listen still verloren). */
     public static function platzLoeschen(int $id): void {
         if (self::eins('SELECT id FROM aufgaben WHERE aktiv = 1 AND art = \'platz\' AND ziel = ?', [$id])) throw new InvalidArgumentException('Zu diesem Arbeitsplatz gibt es noch Aufgaben. Bitte zuerst die Aufgaben löschen oder umhängen.');

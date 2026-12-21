@@ -1,5 +1,19 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.45
+
+- **Bereiche aus der Basis** (Wahl des Nutzers 21.12.2026: „ein Plan, eine Ausnahme“, Seite Entwurf A): Arbeitsplätze (Empfang, Labor …) und
+  Bereich je PC legen Admins unter Einrichtung → Arbeitsplätze fest. `Aufgaben::bereicheMelden` legt die bisherigen Arbeitsplätze, die
+  Zuordnung je PC und die Zahl der Aufgaben je Bereich in den Ordner der neuen Verbindung `arbeitsplatz` (`bereiche.json`); die Basis übernimmt
+  sie einmal mit ihrer Kennung. Danach übernimmt `Aufgaben::bereicheUebernehmen` die Liste der Basis (`$k->bereiche()`, core_api 14; fehlende
+  Bereiche sind nicht mehr aktiv, ihr Wochenplan entfällt). Unter Einstellungen → Arbeitsplätze steht dann nur der Verweis, eigenes Anlegen
+  und „Bereich je PC“ entfallen.
+- **Der Bereich des PCs ist nur noch ein Vorschlag:** Startseite „Sie sitzen am PC … (Labor). Heute Labor“ – ein Klick = Wahl für heute
+  (`Einteilung::pcVorschlag`, `$pcBasis`). Solange die Basis keine Bereiche führt, gilt die frühere Zuordnung wie bisher.
+- **Genau ein Plan:** Führt das Modul Personal den Dienstplan (`Dienstplan::aktiv`), gilt der Wochenplan hier nicht und wird nicht angezeigt
+  (Verweis auf Personal → Dienstplan). Reihenfolge: Dienstplan, eigene Wahl für heute, Wochenplan (nur ohne Personal).
+- Nicht auf der VM, nicht mit echtem Modul Personal geprüft.
+
 ## 0.1.0-beta.44
 
 - Test `tests/einteilung.php`: Die Wochenaufgabe wird mit festem Anlegedatum angelegt. Der Test hing vom Tag des Laufs ab und scheiterte

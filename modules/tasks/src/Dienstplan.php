@@ -15,6 +15,9 @@ final class Dienstplan {
 
     public static function vergessen(): void { self::$plan = null; }
 
+    /** Führt das Modul Personal den Dienstplan (seine Datei liegt im Austauschordner)? Dann gibt es keinen Wochenplan in Aufgaben. */
+    public static function aktiv(): bool { return @is_file(self::$austausch . '/dienstplan.json'); }
+
     /** Arbeitsplätze für den Dienstplan bereitlegen; schreibt nur bei geändertem Inhalt. */
     public static function melden(): void {
         if (!@is_dir(self::$austausch)) return;
