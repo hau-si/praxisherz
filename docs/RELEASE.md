@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.430
+
+- „Neu in Praxisherz“: Telefone verschlüsselt, Codecs je Leitung (Telefon 0.1.0-beta.180).
+
 ## 0.22.0-beta.429
 
 - „Neu in Praxisherz“: zwei Geräte je Nebenstelle, Grund abgelehnter Anmeldungen, KIM löscht sofort (Telefon 0.1.0-beta.179, Dokumente 0.1.0-beta.59).

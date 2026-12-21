@@ -47,7 +47,8 @@ LOG_KEEP_DAYS = 7
 PROVIDER_PORT = 5070
 PHONE_PORT = 5060
 PHONE_PORT_VPN = 5062   # zweiter Port für Telefone hinter Routern, die SIP auf 5060 abfangen (SIP-ALG, z. B. UniFi im VPN)
-PHONE_PORTS = (PHONE_PORT, PHONE_PORT_VPN)
+PHONE_PORT_TLS = 5063  # verschlüsselt (TLS für die Anmeldung, SRTP für die Sprache); 5061 gehört der TLS-Leitung von 1&1
+PHONE_PORTS = (PHONE_PORT, PHONE_PORT_VPN, PHONE_PORT_TLS)
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
@@ -211,6 +212,7 @@ def check(cfg: dict) -> dict:
             'client_uri': _pattern(raw.get('client_uri'), URI, f'{name}: Client-URI', 'sip:4930123456@sip.example.org'),
             'from_user': _pattern(raw.get('from_user'), SIP_USER, f'{name}: From-User', '4930123456'),
             'ablauf': _int(raw.get('ablauf'), f'{name}: Registrierungsdauer', 60, 3600, 600 if vorlage.get('trunk') else 300),
+            'codecs': _codecs(raw.get('codecs'), name),
         }
         if not line['domain']:
             raise Fehler(f'{name}: Bitte den SIP-Server des Anbieters angeben.')
@@ -321,7 +323,7 @@ def check(cfg: dict) -> dict:
         except (TypeError, ValueError):
             port = 0
         if port not in PHONE_PORTS:
-            raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT} oder {PHONE_PORT_VPN}.')
+            raise Fehler(f'Nebenstelle {num}: Port {PHONE_PORT}, {PHONE_PORT_VPN} oder {PHONE_PORT_TLS} (verschlüsselt).')
         webmenue = str(raw.get('webmenue') or '').strip().lower()
         if webmenue and not re.fullmatch(r'[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?', webmenue):
             raise Fehler(f'Nebenstelle {num}: Adresse fürs Webmenü ungültig (z. B. 192.0.2.7:8080).')
@@ -513,6 +515,36 @@ def fax_line(c: dict) -> set[str]:
 T38_AN = 't38_udptl=yes\nt38_udptl_ec=redundancy\nt38_udptl_nat=yes\nt38_udptl_maxdatagram=400'
 
 
+CODECS = ('g722', 'alaw', 'ulaw')   # wählbar je Leitung (gleich Anlage::CODECS im PHP-Teil)
+
+
+def _codecs(roh, name: str) -> str:
+    """Codecs einer Leitung in der Reihenfolge des Vorrangs, z. B. „g722,alaw,ulaw“; '' = Vorgabe (codecs_von). alaw oder ulaw muss dabei sein,
+    sonst gehen Gespräche zu Gegenstellen ohne HD nicht."""
+    teile = roh if isinstance(roh, list) else str(roh or '').split(',')
+    liste: list[str] = []
+    for t in teile:
+        t = str(t).strip().lower()
+        if not t:
+            continue
+        if t not in CODECS:
+            raise Fehler(f'{name}: Codec „{t[:12]}“ unbekannt (g722, alaw, ulaw).')
+        if t not in liste:
+            liste.append(t)
+    if liste and not {'alaw', 'ulaw'} & set(liste):
+        raise Fehler(f'{name}: Bitte alaw oder ulaw als Rückfall mit auswählen.')
+    return ','.join(liste)
+
+
+def codecs_von(line: dict, carries_fax: bool) -> str:
+    """Codecs einer Leitung: Fax nur mit alaw/ulaw (G.722 verfälscht Faxtöne), sonst die gewählte Reihenfolge, ohne Wahl die Vorgabe des Anbieters."""
+    if carries_fax:
+        return 'alaw,ulaw'
+    if line.get('codecs'):
+        return line['codecs']
+    return 'alaw,ulaw' if ANBIETER[line['anbieter']].get('line') else 'g722,alaw,ulaw'
+
+
 def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
     v = ANBIETER[line['anbieter']]
     name = endpoint(line['id'])
@@ -535,8 +567,7 @@ def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
         server_uri = f'sip:{line["benutzer"]}@{line["domain"]}'
         contact_user = 'inbound-calls'
         line_cfg = f'line=yes\nendpoint={name}\n'
-    # G.722 stört Fax; Leitungen mit Fax und die Vorlagen von voip2gsm/Fonial nur mit alaw/ulaw.
-    codecs = 'alaw,ulaw' if carries_fax or v.get('line') else 'g722,alaw,ulaw'
+    codecs = codecs_von(line, carries_fax)
     media = 'media_encryption=sdes\nmedia_encryption_optimistic=no\n' if v.get('tls') else ''
     trust = 'trust_id_inbound=yes\n' if v.get('trunk') else 'trust_id_outbound=yes\n'
     out = (f'\n; Leitung {line["id"]}: {line["name"]} ({v["name"]})\n'
@@ -578,6 +609,11 @@ def render_pjsip(c: dict) -> tuple[str, str]:
         phone += f'\n[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT}\n' + ''.join(f'local_net={n}\n' for n in lokal)
         if any(x.get('port') == PHONE_PORT_VPN for x in c['nebenstellen']):
             phone += f'\n[transport-kfx-phone-vpn]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:{PHONE_PORT_VPN}\n' + ''.join(f'local_net={n}\n' for n in lokal)
+        if any(x.get('port') == PHONE_PORT_TLS for x in c['nebenstellen']):
+            # Eigenes Zertifikat der Anlage (tls_zertifikat); Telefone melden sich ohne eigenes Zertifikat an (Name und Passwort wie sonst).
+            phone += (f'\n[transport-kfx-phone-tls]\ntype=transport\nprotocol=tls\nbind=0.0.0.0:{PHONE_PORT_TLS}\nmethod=tlsv1_2\n'
+                      f'cert_file={TLS_ORDNER / "anlage.crt"}\npriv_key_file={TLS_ORDNER / "anlage.key"}\nca_list_file={CA_LIST}\n'
+                      'verify_client=no\nrequire_client_cert=no\nverify_server=no\nallow_reload=no\n' + ''.join(f'local_net={n}\n' for n in lokal))
     carries = fax_line(c)
     for line in c['leitungen']:
         out += render_line(line, line['id'] in carries, line['id'] in carries and bool(c['fax'].get('t38')))
@@ -591,7 +627,8 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'\n[{n}]\ntype=aor\nmax_contacts={x.get("geraete", 1)}\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
-                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
+                f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}'
+                + ('media_encryption=sdes\nmedia_encryption_optimistic=no\n' if x.get('port') == PHONE_PORT_TLS else ''))
     return out, phone
 
 
@@ -1655,7 +1692,39 @@ def _tasten(raw, wo: str, namen: dict) -> list:
 
 def phone_transport(x: dict) -> str:
     """Transport eines Telefons: Port 5062 für Telefone, deren Router SIP auf 5060 abfängt (Antworten der Anlage gehen dann auch von 5062)."""
+    if x.get('port') == PHONE_PORT_TLS:
+        return 'transport-kfx-phone-tls'
     return 'transport-kfx-phone-vpn' if x.get('port') == PHONE_PORT_VPN else 'transport-kfx-phone'
+
+
+TLS_ORDNER = DATA / 'tls'
+
+
+def tls_zertifikat(ordner: Path | None = None) -> bool:
+    """Schlüssel und selbst unterschriebenes Zertifikat der Anlage für Telefone mit Port 5063 (einmal erzeugt, 10 Jahre gültig).
+    Die Telefone prüfen es nicht gegen eine Stelle; es schützt die Anmeldung und den Schlüssel der Sprache (SRTP) vor Mitlesen im Netz.
+    Liefert True, wenn es neu entstanden ist."""
+    ordner = ordner or TLS_ORDNER
+    if (ordner / 'anlage.crt').is_file() and (ordner / 'anlage.key').is_file():
+        return False
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Praxisherz Telefonanlage')])
+    jetzt = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(x509.random_serial_number()).not_valid_before(jetzt - datetime.timedelta(days=1))
+            .not_valid_after(jetzt + datetime.timedelta(days=3650))
+            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .sign(key, hashes.SHA256()))
+    ordner.mkdir(mode=0o700, parents=True, exist_ok=True)
+    write(ordner / 'anlage.key', key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                   serialization.NoEncryption()).decode(), 0o600)
+    write(ordner / 'anlage.crt', cert.public_bytes(serialization.Encoding.PEM).decode(), 0o600)
+    return True
 
 
 def transports(text: str) -> str:
@@ -1701,7 +1770,8 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
-    port = f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else ''
+    tls = x.get('port') == PHONE_PORT_TLS
+    port = f':{PHONE_PORT_TLS};transport=tls' if tls else (f':{PHONE_PORT_VPN}' if x.get('port') == PHONE_PORT_VPN else '')
     zeit = f'\n    <ntp_server perm="R">{escape(zeitserver)}</ntp_server>' if zeitserver else ''
     adm = TELEFON_ADMIN.match(x.get('admin') or '')
     # Eigener Admin-Zugang je Telefon: Webmenü (Benutzer admin) und Admin-PIN am Gerät; ersetzt die Abfrage beim ersten Start.
@@ -1725,6 +1795,10 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     art = WEITERVERBINDEN.get(weiterverbinden, WEITERVERBINDEN[WEITERVERBINDEN_VORGABE])
     direkt += (f'\n    <transfer_dialing_on_transfer perm="">{art}</transfer_dialing_on_transfer>'
                f'\n    <quick_transfer perm="">{art}</quick_transfer>')
+    # Verschlüsselt (Port 5063): Anmeldung über TLS, Sprache nur mit SRTP. Namen der Einstellungen nach der Beschreibung des Herstellers,
+    # nicht an einem Gerät geprüft.
+    direkt += (f'\n    <user_srtp idx="1" perm="R">{"on" if tls else "off"}</user_srtp>'
+               f'\n    <user_savp idx="1" perm="R">{"mandatory" if tls else "off"}</user_savp>')
     zeilen = ''
     for i, t in enumerate(tasten or []):
         telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
@@ -1850,6 +1924,8 @@ def anwenden(cfg: dict) -> dict:
             old += (ETC / name).read_text(encoding='utf-8')
         except OSError:
             pass
+    if any(x.get('port') == PHONE_PORT_TLS for x in c['nebenstellen']):
+        tls_zertifikat()
     changed = [name for name, text in files.items() if write(ETC / name, text)]
     provisionierung_schreiben(c)
     if c['praxis'] or not (DATA / 'praxis.txt').exists():

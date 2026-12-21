@@ -1,5 +1,24 @@
 [
   {
+    "version": "0.22.0-beta.430",
+    "punkte": [
+      {
+        "titel": "Telefone verschlüsselt",
+        "text": "Unter Telefon → Einstellungen → Telefone können Sie je Telefon „Port 5063, verschlüsselt“ wählen. Anmeldung und Sprache gehen dann verschlüsselt über das Netz.",
+        "link": "/telefon/einstellungen?b=telefone",
+        "modul": "telefon",
+        "admin": true
+      },
+      {
+        "titel": "HD-Sprache je Leitung",
+        "text": "Unter Telefon → Einstellungen → Leitungen legen Sie fest, welche Codecs eine Leitung in welcher Reihenfolge nutzt, zum Beispiel G.722 (HD) vor alaw.",
+        "link": "/telefon/einstellungen?b=leitungen",
+        "modul": "telefon",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.429",
     "punkte": [
       {

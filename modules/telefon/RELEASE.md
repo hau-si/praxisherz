@@ -1,5 +1,20 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.180
+
+- **Telefone verschlüsselt (TLS + SRTP)** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): je Telefon unter „Port“ die dritte Wahl
+  „Port 5063, verschlüsselt“ (`PHONE_PORT_TLS`; 5061 gehört der TLS-Leitung von 1&1). Transport `transport-kfx-phone-tls` (TLS 1.2, eigenes
+  selbst unterschriebenes Zertifikat der Anlage `tls_zertifikat` in `<daten>/tls/`, einmal erzeugt, 10 Jahre; Telefone ohne eigenes Zertifikat),
+  am Endpunkt `media_encryption=sdes` ohne Rückfall. Snom-Einrichtung: `user_host` `…:5063;transport=tls`, `user_srtp` an, `user_savp`
+  mandatory (bei allen anderen Telefonen ausdrücklich aus), Lampentasten mit `;transport=tls`. Firewall-Eintrag 5063/TCP (nach dem Update
+  `install.sh` bzw. Firewall prüfen). Die Telefone prüfen das Zertifikat nicht gegen eine Stelle: Schutz gegen Mitlesen im Netz, nicht gegen
+  einen untergeschobenen Server. Mit echtem Asterisk 20 geprüft (Transport, Endpunkt, TLS-Handschlag); **nicht mit einem echten Snom-Telefon**
+  (Namen der Snom-Einstellungen nach der Beschreibung des Herstellers), nicht auf der VM.
+- **Codecs je Leitung wählbar** (Wunsch des Nutzers 21.12.2026: voip2gsm mit „HD nutzen, falls verfügbar“): drei Auswahlfelder 1.–3. Wahl
+  (`leitungen[].codecs` „g722,alaw,ulaw“, `CODECS`, `_codecs`, `codecs_von`); leer = Vorgabe wie bisher (voip2gsm/Fonial alaw/ulaw, sonst G.722
+  zuerst); alaw oder ulaw muss dabei sein; Leitungen mit Fax bleiben immer alaw/ulaw. Hinweis bei voip2gsm (G.722 nur mit der Einstellung im
+  Kundenbereich, keine Verschlüsselung). Nicht mit echtem voip2gsm geprüft.
+
 ## 0.1.0-beta.179
 
 - **Zwei Geräte je Nebenstelle** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): je Telefon Auswahl „Geräte unter dieser Nummer“

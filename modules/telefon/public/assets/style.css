@@ -518,3 +518,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-dw-zeile label span { display: block; font-size: 13px; color: #5c6e69; }
 .tf-dw-zeile select, .tf-dw-zeile input { width: 100%; }
 @media (max-width: 760px) { .tf-dw-zeile { grid-template-columns: 1fr; } }
+
+/* Codecs einer Leitung: drei Auswahlfelder nebeneinander */
+.tf-codecs { border: 1px solid #e3ebe8; border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
+.tf-codecs label { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 12px 6px 0; }

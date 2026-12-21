@@ -244,6 +244,10 @@ final class Anlage {
         return str_starts_with($wert, 'v1:') ? $k->entschluesseln($wert, $zweck) : $wert;
     }
 
+    /** Wählbare Codecs einer Leitung (gleich CODECS in lib/anlage.py). */
+    public const CODECS = ['g722', 'alaw', 'ulaw'];
+    public const CODEC_NAMEN = ['g722' => 'G.722 (HD-Sprache)', 'alaw' => 'G.711 a-law (alaw)', 'ulaw' => 'G.711 µ-law (ulaw)'];
+
     // ---- Änderungen aus den Formularen ------------------------------------------------------------------------
     public static function leitungSpeichern(array $cfg, array $p, \PraxisherzModul $k): array {
         $id = (string)($p['id'] ?? '');
@@ -260,6 +264,9 @@ final class Anlage {
         $neu = ['id' => $id, 'anbieter' => $anbieter];
         foreach (['name', 'benutzer', 'domain', 'nummer', 'proxy', 'identify', 'client_uri', 'from_user'] as $f) $neu[$f] = trim((string)($p[$f] ?? ''));
         $neu['ablauf'] = (int)($p['ablauf'] ?? 0) ?: null;
+        // Codecs in der Reihenfolge des Vorrangs (codec1…3); leer = Vorgabe des Anbieters. Geprüft in lib/anlage.py (_codecs).
+        $neu['codecs'] = implode(',', array_values(array_unique(array_filter(array_map(static fn($i) => (string)($p['codec' . $i] ?? ''), [1, 2, 3]),
+            static fn($c) => in_array($c, self::CODECS, true)))));
         $neu['passwort'] = $pw !== '' ? $k->verschluesseln($pw, 'leitung') : (string)$cfg['leitungen'][$alt]['passwort'];
         if ($alt === null) $cfg['leitungen'][] = $neu; else $cfg['leitungen'][$alt] = $neu;
         return $cfg;
@@ -662,7 +669,7 @@ final class Anlage {
             $mac = trim((string)($p['mac'] ?? ''));
             $roh = strtolower(preg_replace('/[\s:.\-]/', '', $mac) ?? '');
             $cfg['nebenstellen'][$i]['mac'] = preg_match('/^[0-9a-f]{12}$/D', $roh) ? $roh : $mac;
-            if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = (string)$p['port'] === '5062' ? 5062 : 5060;
+            if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = in_array((string)$p['port'], ['5062', '5063'], true) ? (int)$p['port'] : 5060;   // 5063 = verschlüsselt (TLS + SRTP)
             return $cfg;
         }
         throw new \InvalidArgumentException('Nebenstelle unbekannt.');

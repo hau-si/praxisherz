@@ -317,6 +317,58 @@ class Anlage(unittest.TestCase):
         self.assertEqual(self.a.geraete_anwenden(files, c)['b.txt'], files['b.txt'])
         self.assertIs(self.a.geraete_anwenden(files, self.a.check(beispiel())), files)
 
+    def test_verschluesselt(self):
+        # Telefon mit Port 5063: TLS-Transport, SRTP Pflicht, Snom bekommt Transport und SRTP (Wunsch des Nutzers 21.12.2026)
+        b = beispiel()
+        b['nebenstellen'][1]['port'] = 5063
+        c = self.a.check(b)
+        _, phone = self.a.render_pjsip(c)
+        self.assertIn('[transport-kfx-phone-tls]\ntype=transport\nprotocol=tls\nbind=0.0.0.0:5063\n', phone)
+        self.assertIn(f'cert_file={self.a.TLS_ORDNER / "anlage.crt"}', phone)
+        teil = phone.split('[202]\ntype=endpoint')[1].split('\n[')[0]
+        self.assertIn('transport=transport-kfx-phone-tls', teil)
+        self.assertIn('media_encryption=sdes\nmedia_encryption_optimistic=no', teil)
+        self.assertNotIn('media_encryption', phone.split('[201]\ntype=endpoint')[1].split('\n[')[0])
+        _, ohne = self.a.render_pjsip(self.a.check(beispiel()))
+        self.assertNotIn('transport-kfx-phone-tls', ohne)
+        xml = self.a.snom_datei(c['nebenstellen'][1], [{'art': 'blf', 'ziel': '201', 'name': 'Empfang'}])
+        self.assertIn('{{HOST}}:5063;transport=tls</user_host>', xml)
+        self.assertIn('<user_srtp idx="1" perm="R">on</user_srtp>', xml)
+        self.assertIn('<user_savp idx="1" perm="R">mandatory</user_savp>', xml)
+        self.assertIn('201@{{HOST}}:5063;transport=tls;user=phone', xml)
+        xml = self.a.snom_datei(c['nebenstellen'][0])
+        self.assertIn('<user_savp idx="1" perm="R">off</user_savp>', xml)
+        b['nebenstellen'][1]['port'] = 5061
+        with self.assertRaises(self.a.Fehler):
+            self.a.check(b)
+        ordner = self.tmp / 'tls'
+        self.assertTrue(self.a.tls_zertifikat(ordner))
+        self.assertFalse(self.a.tls_zertifikat(ordner))
+        self.assertIn('BEGIN CERTIFICATE', (ordner / 'anlage.crt').read_text())
+        self.assertEqual((ordner / 'anlage.key').stat().st_mode & 0o777, 0o600)
+
+    def test_codecs_je_leitung(self):
+        # Codecs je Leitung wählbar und in Reihenfolge (Wunsch des Nutzers 21.12.2026, voip2gsm kann G.722)
+        b = beispiel()
+        c = self.a.check(b)
+        lid = c['leitungen'][0]['id']
+        self.assertEqual(c['leitungen'][0]['codecs'], '')
+        b['leitungen'][0]['codecs'] = 'G722, alaw,alaw'
+        c = self.a.check(b)
+        self.assertEqual(c['leitungen'][0]['codecs'], 'g722,alaw')
+        self.assertIn('allow=g722,alaw\n', self.a.render_line(c['leitungen'][0], False))
+        self.assertIn('allow=alaw,ulaw\n', self.a.render_line(c['leitungen'][0], True))   # Fax: immer alaw/ulaw
+        self.assertEqual(self.a.codecs_von({'anbieter': 'voip2gsm', 'codecs': ''}, False), 'alaw,ulaw')
+        self.assertEqual(self.a.codecs_von({'anbieter': 'voip2gsm', 'codecs': 'g722,alaw'}, False), 'g722,alaw')
+        for falsch in ('g722', 'opus,alaw'):
+            b['leitungen'][0]['codecs'] = falsch
+            with self.assertRaises(self.a.Fehler):
+                self.a.check(b)
+        self.assertTrue(lid)
+        b['leitungen'][0].update({'anbieter': 'voip2gsm', 'nummer': '4930123456', 'codecs': 'g722,alaw'})
+        c = self.a.check(b)
+        self.assertIn('allow=g722,alaw\n', self.a.render_line(c['leitungen'][0], False))   # voip2gsm mit HD (Angabe des Nutzers)
+
     def test_anmeldung_gruende(self):
         log = self.tmp / 'anmeldung.log'
         ev = ('[{z}] SECURITY[1] res_security_log.c: SecurityEvent="{a}",EventTV="x",Severity="Error",Service="PJSIP",EventVersion="1",'

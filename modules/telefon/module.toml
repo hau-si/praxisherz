@@ -5,7 +5,7 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.179"
+version = "0.1.0-beta.180"
 core_api = "13"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
@@ -36,6 +36,11 @@ proto = "udp"
 name = "Telefon: Telefone im VPN (SIP, zweiter Port)"
 port = 5062
 proto = "udp"
+
+[[firewall]]
+name = "Telefon: Telefone verschlüsselt (SIP über TLS)"
+port = 5063
+proto = "tcp"
 
 [[firewall]]
 name = "Telefon: Einrichtung der Telefone (Provisionierung)"

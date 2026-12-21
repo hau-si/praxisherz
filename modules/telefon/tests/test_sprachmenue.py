@@ -34,7 +34,8 @@ class Sprachmenue(unittest.TestCase):
         env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
-               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'geraete': 2}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'},
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'geraete': 2},
+                                {'nummer': '202', 'name': 'Labor', 'passwort': 'B' * 24, 'port': 5063}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'},
                'durchwahlen': [{'leitung': 'l1', 'nummer': '4930123458', 'ziel': '201'}]}
         r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -54,13 +55,21 @@ class Sprachmenue(unittest.TestCase):
         self.assertIn('PJSIP_DIAL_CONTACTS(201)', rx('dialplan show 201@ph-durchwahl'))
         # Zwei Geräte: die Nebenstelle nimmt zwei Anmeldungen an; ohne Anmeldung fällt der Ruf auf PJSIP/201 zurück
         self.assertRegex(rx('pjsip show aor 201'), r'max_contacts\s*:\s*2')
+        # Verschlüsselt (Port 5063): TLS-Transport mit dem Zertifikat der Anlage, SRTP Pflicht am Telefon 202
+        ep = rx('pjsip show endpoint 202')
+        self.assertRegex(ep, r'media_encryption\s*:\s*sdes')
+        self.assertRegex(ep, r'transport\s*:\s*transport-kfx-phone-tls')
+        self.assertRegex(rx('pjsip show transport transport-kfx-phone-tls'), r'protocol\s*:\s*tls')
+        hs = subprocess.run(['openssl', 's_client', '-connect', '127.0.0.1:5063', '-brief'], input='', capture_output=True, text=True, timeout=20)
+        self.assertIn('Praxisherz Telefonanlage', hs.stdout + hs.stderr)
         log = t / 'asterisk/log/messages.log'
         rx('channel originate Local/s@kfx-phone-in application Wait 20')
         deadline = time.time() + 30
         while time.time() < deadline and f'{t}/kienzlefon/ansagen/' not in (log.read_text() if log.exists() else ''):
             time.sleep(0.5)
         self.assertIn(f'{t}/kienzlefon/ansagen/', log.read_text(), 'Das Sprachmenü hat keine Ansage aus dem Modul angefordert.')
-        self.assertNotIn('ERROR', ''.join(line for line in log.read_text().splitlines(True) if 'res_pjsip_outbound_registration' not in line))
+        self.assertNotIn('ERROR', ''.join(line for line in log.read_text().splitlines(True) if 'res_pjsip_outbound_registration' not in line
+                                         and 'SSL_ERROR_ZERO_RETURN' not in line))   # Probe-Verbindung oben schließt ohne Anmeldung
         # Telefon mit zwei Geräten, keines angemeldet: der Ruf fällt auf PJSIP/201 zurück (Asterisk meldet das nicht erreichbare Gerät),
         # nie ein leeres Dial
         rx('channel originate Local/201@ph-durchwahl application Wait 1')

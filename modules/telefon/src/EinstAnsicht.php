@@ -158,11 +158,28 @@ final class EinstAnsicht extends Ansicht {
      * ohne Sprachmenü, Warteschlange und Öffnungszeiten. Gespeicherte Zeilen und eine leere zum Ergänzen.
      */
     /** Warum die letzte Anmeldung des Telefons abgelehnt wurde (Sicherheitsereignis der Anlage, letzte 24 Stunden). */
+    /** Codecs einer Leitung in der Reihenfolge des Vorrangs (1. bis 3. Wahl); leer = Vorgabe des Anbieters. */
+    private static function codecFelder(string $wahl, bool $fax, string $anbieter = ''): string {
+        $h = static fn($s) => htmlspecialchars((string)$s, ENT_QUOTES);
+        $liste = array_values(array_filter(explode(',', $wahl)));
+        $html = '<fieldset class="tf-codecs"><legend>Codecs (Reihenfolge des Vorrangs)</legend>';
+        foreach ([1, 2, 3] as $i) {
+            $opt = ['' => $i === 1 ? 'Vorgabe des Anbieters' : '–'] + Anlage::CODEC_NAMEN;
+            $html .= '<label>' . $i . '. Wahl <select name="codec' . $i . '">';
+            foreach ($opt as $w => $l) $html .= '<option value="' . $h($w) . '"' . (($liste[$i - 1] ?? '') === $w ? ' selected' : '') . '>' . $h($l) . '</option>';
+            $html .= '</select></label>';
+        }
+        // voip2gsm: Vorgabe alaw/ulaw; G.722 geht, wenn es im Kundenbereich von voip2gsm eingestellt ist (Angabe des Nutzers 21.12.2026)
+        if ($anbieter === 'voip2gsm') $html .= '<p class="muted tf-klein">voip2gsm: G.722 nur wählen, wenn im Kundenbereich von voip2gsm „HD nutzen, falls verfügbar“ eingeschaltet ist. Verschlüsselung (TLS/SRTP) bietet voip2gsm nicht an.</p>';
+        return $html . '<p class="muted tf-klein">G.722 klingt deutlich klarer, wenn der Anbieter es kann. alaw oder ulaw muss als Rückfall dabei sein. '
+            . ($fax ? '<strong>Über diese Leitung läuft Fax: sie bleibt fest bei alaw/ulaw.</strong>' : 'Läuft über die Leitung Fax, gilt dort immer alaw/ulaw.') . '</p></fieldset>';
+    }
+
     private static function ablehnung(array $a, bool $laeuft): string {
         $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
         if (!$laeuft) return '';
         if (($a['grund'] ?? '') === '') return '<dt>Anmeldung</dt><dd><span class="muted">In den letzten 24 Stunden ist keine Anmeldung dieses Telefons an der Anlage angekommen. '
-            . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Einrichtung → Sicherheit, Port 5060 bzw. 5062 für das Netz des Telefons), VPN oder Router. '
+            . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Einrichtung → Sicherheit, Port 5060, 5062 bzw. 5063 für das Netz des Telefons), VPN oder Router. '
             . 'Steht das Telefon hinter einem VPN-Router, unter „Port“ 5062 wählen.</span></dd>';
         $zeit = (new \DateTimeImmutable('@' . (int)($a['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
         $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Erlaubtes Netz für Telefone“ (Einstellungen → Netz). Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
@@ -613,7 +630,7 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('client_uri', 'Client-URI', (string)$e['client_uri'], 'Leer = sip:<Benutzer>@<Server>.')
                 . self::feld('from_user', 'From-User', (string)$e['from_user'], 'Leer = Benutzername.')
                 . self::feld('ablauf', 'Registrierung erneuern nach (Sekunden)', (string)($e['ablauf'] ?? ''), 'Leer = 300.', 'number', ' min="60" max="3600"')
-                . '</details>';
+                . '</details>' . self::codecFelder((string)($e['codecs'] ?? ''), !$neu && (string)($cfg['fax']['leitung'] ?? '') === (string)$e['id'], (string)$e['anbieter']);
             $inhalt = ($liste !== '' ? '<div class="tf-liste">' . $liste . '</div>' : '<p class="muted leerstand">Noch keine Leitung.</p>')
                 . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Leitung speichern')
                 . (!$neu ? '<p><a href="' . $h(tf_basis()) . '/einstellungen?b=leitungen">Abbrechen</a></p>' : '');
@@ -772,7 +789,9 @@ final class EinstAnsicht extends Ansicht {
                     . self::feld('name', 'Name', (string)$n['name'], '', 'text', ' maxlength="30"')
                     . self::auswahl('modell', 'Modell', $modelle, (string)($n['modell'] ?? ''))
                     . self::feld('mac', 'MAC-Adresse', self::macAnzeige((string)($n['mac'] ?? '')), 'Steht auf dem Aufkleber und im Webmenü des Telefons. Damit holt sich das Telefon seine Einstellungen selbst. Leer = nicht automatisch einrichten.', 'text', ' maxlength="17" placeholder="00:04:13:…"')
-                    . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)'], (string)(int)($n['port'] ?? 5060))
+                    . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)',
+                        '5063' => 'Port 5063, verschlüsselt (TLS + SRTP)'], (string)(int)($n['port'] ?? 5060))
+                    . '<p class="hilfe-zeile muted tf-klein">Verschlüsselt: Anmeldung und Sprache gehen verschlüsselt über das Netz. Snom-Telefone bekommen das mit der automatischen Einrichtung; danach einmal „Neu starten“. Andere Telefone: Transport TLS, Port 5063, SRTP „Pflicht“ von Hand einstellen. Klappt es nicht, zurück auf 5060.</p>'
                     . self::feld('webmenue', 'Adresse fürs Webmenü (nur bei Bedarf)', (string)($n['webmenue'] ?? ''), 'Leer = die erkannte Adresse. Für Telefone hinter einem VPN-Router, wenn dort eine Weiterleitung eingerichtet ist, z. B. 192.0.2.7:8080.', 'text', ' maxlength="260"')
                     . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange'])
                     . self::auswahl('geraete', 'Geräte unter dieser Nummer', ['1' => 'ein Gerät', '2' => 'zwei Geräte (z. B. Tischtelefon und schnurloses Telefon)'], (string)(int)($n['geraete'] ?? 1))
@@ -815,7 +834,7 @@ final class EinstAnsicht extends Ansicht {
                     $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
                     $zeilenHtml .= '<tr><td><a href="' . $bu . '&amp;tel=' . $h($nr) . '"><strong>' . $h($nr) . '</strong> ' . $h($n['name']) . '</a></td>'
                         . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . '</td>'
-                        . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . ((int)($n['port'] ?? 5060) === 5062 ? ' <span class="muted tf-klein">VPN</span>' : '') . '</td>'
+                        . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . ((int)($n['port'] ?? 5060) === 5062 ? ' <span class="muted tf-klein">VPN</span>' : '') . ((int)($n['port'] ?? 5060) === 5063 ? ' <span class="muted tf-klein">verschlüsselt</span>' : '') . '</td>'
                         . '<td>' . ($n['warteschlange'] ? 'ja' : '<span class="muted">nein</span>') . '</td><td>' . (is_array($n['tasten'] ?? null) ? 'eigene' : '<span class="muted">wie alle</span>') . '</td>'
                         . '<td>' . (($n['mac'] ?? '') !== '' ? '' : self::tag('opt', 'ohne MAC')) . '</td>'
                         . '<td><a class="ib" href="' . $bu . '&amp;tel=' . $h($nr) . '" title="Öffnen" aria-label="Telefon ' . $h($nr) . ' öffnen">' . self::sym('bearbeiten') . '</a></td></tr>';

@@ -39,6 +39,14 @@ check(str_contains(aufruf($dir, '/telefon/', ''), '#CODE=403'), 'ohne Rechte');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'leitung-speichern', 'praxisherz-csrf' => $csrf, 'anbieter' => '1und1', 'name' => 'Hauptnummer', 'benutzer' => '4930123456', 'passwort' => 'SIPgeheim']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Hauptnummer'), 'Leitung über das Formular');
 $a = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
+$lid = (string)$a['leitungen'][0]['id'];
+$o = aufruf($dir, '/telefon/einstellungen?b=leitungen&leitung=' . $lid, '', 'admin', ['aktion' => 'leitung-speichern', 'praxisherz-csrf' => $csrf, 'id' => $lid, 'anbieter' => '1und1', 'name' => 'Hauptnummer', 'benutzer' => '4930123456', 'codec1' => 'g722', 'codec2' => 'alaw', 'codec3' => '']);
+$a = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
+check($a['leitungen'][0]['codecs'] === 'g722,alaw' && str_contains($o, 'name="codec1"') && str_contains($o, '<option value="g722" selected>')
+    && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/pjsip.conf"), "allow=g722,alaw\n"), 'Codecs je Leitung');
+$o = aufruf($dir, '/telefon/einstellungen?b=leitungen&leitung=' . $lid, '', 'admin', ['aktion' => 'leitung-speichern', 'praxisherz-csrf' => $csrf, 'id' => $lid, 'anbieter' => '1und1', 'name' => 'Hauptnummer', 'benutzer' => '4930123456', 'codec1' => 'g722']);
+check(str_contains($o, 'Rückfall'), 'Codecs ohne Rückfall abgelehnt');
+$a = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
 check(str_starts_with($a['leitungen'][0]['passwort'], 'v1:'), 'Passwort verschlüsselt gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => $csrf, 'lokal' => '192.0.2.0/24']);
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'nebenstellen-anlegen', 'praxisherz-csrf' => $csrf, 'anzahl' => '2']);
@@ -113,6 +121,10 @@ check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>F
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'webmenue' => 'http://192.0.2.7:8080/']);
 check(str_contains($o, 'name="webmenue" value="192.0.2.7:8080"'), 'Adresse fürs Webmenü gespeichert');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'geraete' => '2']);
+$o2 = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=202', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '202', 'name' => 'Labor', 'modell' => '', 'mac' => '', 'port' => '5063', 'warteschlange' => '1']);
+$pj = (string)file_get_contents("$dir/daten/asterisk/etc/pjsip-kfx-telefonie.conf");
+check(str_contains($o2, '<option value="5063" selected>') && str_contains($pj, 'transport=transport-kfx-phone-tls') && str_contains($pj, 'media_encryption=sdes')
+    && is_file("$dir/daten/tls/anlage.crt"), 'Telefon verschlüsselt (Port 5063)');
 check(str_contains($o, '<option value="2" selected>zwei Geräte') && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/pjsip-kfx-telefonie.conf"), "[201]\ntype=aor\nmax_contacts=2\n"), 'zwei Geräte je Nebenstelle');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
 check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && !str_contains($o, '10.1.184.14') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
