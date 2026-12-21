@@ -480,7 +480,7 @@ class Ansicht {
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
-            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '', 'haken') : '')
+            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', !$bitte, '') : '')
             . ($offen && $akte ? self::haken('akte', 'Auch in die Akte (mit dem Text der SMS)', true, '', 'dokument') : '')
             . '<button class="' . ($zurueckrufen ? 'secondary' : 'primary') . ' mit-icon" type="submit" data-handy="an">' . self::sym('senden') . '<span data-senden-text>' . ($offen && !$bitte ? 'Senden und erledigt' : 'SMS senden') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Höchstens ' . Antworttexte::MAX_TEXT . ' Zeichen.') . ' <a href="' . $b . '/antworttexte">Texte ändern</a></small></form></section>';
@@ -499,6 +499,9 @@ class Ansicht {
         $wahl = null;
         foreach ($daten['texte'] as $x) if ($x['id'] === $t) $wahl = $x;
         if ($t === 'neu') $wahl = ['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''];
+        // Geschaltet wird nur in der Basis (je Modul GDT | FHIR mit Aufruf | ohne Aufruf); hier steht, was gilt, mit direktem Weg dorthin
+        $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Einträge gehen über GDT in die Akte, auch ohne sie vorher zu öffnen.' : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
+            . ' <a href="' . $h(Akte::ZUGANG_SEITE) . '">Zugang zu T2med ändern</a></p>' : '';
         if ($wahl !== null) {
             $neu = $wahl['id'] === '';
             if ($fehler !== null) $wahl = ['id' => $wahl['id']] + array_map(fn($f) => (string)(((array)($_POST[$f] ?? []))[0] ?? ''), ['titel' => 'titel', 'art' => 'art', 'text' => 'text']);
@@ -525,7 +528,7 @@ class Ansicht {
                     . implode('', array_map(fn ($w, $l) => '<option value="' . $w . '"' . (($daten['patient_merken'] ?? 'platz') === $w ? ' selected' : '') . '>' . $h($l) . '</option>', array_keys(Akte::MERKEN), Akte::MERKEN))
                     . '</select></label><small class="muted">Gilt für den Patienten aus „SMS an Patienten“. Je Arbeitsplatz: Öffnet dieselbe Person an einem anderen PC '
                     . 'einen anderen Patienten, bleibt hier der eigene. Je Benutzer: Der zuletzt aus T2med geöffnete Patient gilt an allen PCs dieser Person.</small>' : '')
-                . '<button class="primary" type="submit">Speichern</button></form></section>';
+                . '<button class="primary" type="submit">Speichern</button></form>' . $zugang . '</section>';
         } else {
             $zeile = static fn(string $id, string $titel, string $unter, string $marke = '') => '<a class="tf-eintrag" href="' . $b . '/antworttexte?t=' . $h($id) . '"><span><strong>' . $h($titel) . '</strong><small>' . $h($unter) . '</small></span>' . $marke . '<span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
             $liste = '';
@@ -537,11 +540,7 @@ class Ansicht {
                 . '<section class="card"><h2>Dazu gehört</h2><div class="tf-eintraege">'
                 . $zeile('signatur', 'Signatur für E-Mails', $sig !== '' ? (string)strtok($sig, "\n") . ' …' : 'Vorgabe: Gruß und Praxisname')
                 . $zeile('akte', 'Akteneintrag in T2med', 'Kürzel ' . $daten['kuerzel']) . '</div>';
-            if ($admin) {
-                // Geschaltet wird nur in der Basis (je Modul GDT | FHIR mit Aufruf | ohne Aufruf); hier steht, was gilt, mit direktem Weg dorthin
-                $o .= '<p class="muted">' . (!empty($daten['gdt']) ? 'Einträge gehen über GDT in die Akte, auch ohne sie vorher zu öffnen.' : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
-                    . ' <a href="' . $h(Akte::ZUGANG_SEITE) . '">Zugang zu T2med ändern</a></p>';
-            }
+            $o .= $zugang;
             $o .= '</section>';
         }
         return $o . self::einstZu() . '</div>';
@@ -767,7 +766,7 @@ class Ansicht {
         $b = $h(tf_basis());
         $mein = (string)($c['mein'] ?? '');
         $waehlen = (bool)($c['waehlen'] ?? false);
-        $o = '<div class="tf-leiste-live" aria-label="Telefon jetzt">';
+        $o = '<div class="tf-leiste-live" data-meldung-hier aria-label="Telefon jetzt">';
         if ($waehlen || ($c['anrufe'] ?? false) || ($c['darf_schlange'] ?? false)) {
             // „Mein Telefon“ klappt als kleines Feld unter der Leiste auf (auch mit dem Recht „warteschlange“ allein)
             $o .= '<details class="tf-mein-wahl tf-leiste-mein' . ($mein === '' ? ' fehlt' : '') . '"><summary>' . self::sym('person') . ($mein !== '' ? 'Mein Telefon: <strong>' . $h((string)($c['mein_name'] ?? $mein)) . '</strong>'
@@ -1102,7 +1101,7 @@ class Ansicht {
             . $kiFehlt
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
             . '<div class="tf-mail-sig">' . nl2br($h(Vorgaenge::signatur($praxis))) . '<br><a class="small" href="' . $b . '/antworttexte?t=signatur">Signatur ändern</a></div>'
-            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
+            . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'
             . '<small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.' . self::hilfe('Die Antwort geht an die Absenderadresse dieser Nachricht (oder an die Adresse des Patienten bzw. eine im Text genannte, wenn Sie sie unter „an“ wählen), mit „Re:“ vor dem Betreff. Darunter steht die Signatur. Der Text steht danach im Verlauf.') . '</small></form></section>';
     }
@@ -1265,7 +1264,7 @@ class Ansicht {
             . ($geschrieben !== '' ? '' : (is_array($p) || is_array($ohne) ? ($passt || is_array($ohne) ? 'Text ist vorbereitet' : 'anderer Patient geöffnet') : 'zuerst die Akte öffnen')) . '</span>' . $geschrieben . '</summary><div class="tf-ae-kopf">' . $wahl . '</div>';
         $text = '<textarea name="text" rows="5" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';
         // Ein Knopf für beides: bei offenen Anliegen danach gleich erledigt (Haken vorbelegt, abwählbar)
-        $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '', 'haken') : '')
+        $knopf = ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
             . '<button class="secondary mit-icon" type="submit">' . self::sym('dokument') . ($offen ? 'In die Akte und erledigt' : 'In die Akte schreiben') . '</button>';
         tf_modul();
         if (!is_array($p) && is_array($ohne)) {

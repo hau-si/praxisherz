@@ -867,7 +867,7 @@ final class EinstAnsicht extends Ansicht {
                     $port = (int)($n['port'] ?? 5060);
                     $unter = array_filter([$modell !== '' ? $modell : 'Modell unbekannt', $s === 'Avail' ? 'angemeldet' : 'nicht angemeldet', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit',
                         is_array($n['tasten'] ?? null) ? 'eigene Tasten' : '', $port === 5062 ? 'VPN' : ($port === 5063 ? 'verschlüsselt' : ''), ($n['mac'] ?? '') !== '' ? '' : 'ohne MAC-Adresse']);
-                    $zeilenHtml .= '<a class="tf-eintrag" href="' . $bu . '&amp;tel=' . $h($nr) . '"><i class="tf-punkt' . ($s === 'Avail' ? '' : ' aus') . '" aria-hidden="true"></i><span><strong>' . $h($nr . ' · ' . $n['name']) . '</strong><small>'
+                    $zeilenHtml .= '<a class="tf-eintrag" href="' . $bu . '&amp;tel=' . $h($nr) . '"><i class="tf-punkt' . ($s === 'Avail' ? ' an' : ' aus') . '" aria-hidden="true"></i><span><strong>' . $h($nr . ' · ' . $n['name']) . '</strong><small>'
                         . $h(implode(' · ', $unter)) . '</small></span><span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
                 }
                 $inhalt = $cfg['nebenstellen']

@@ -604,4 +604,22 @@ $o = aufruf($dir, '/telefon/patienten/suche?q=maria', 'patienten');
 check(str_contains($o, 'Mustermann') && str_contains($o, '"nummer":"4712"') && !str_contains($o, '"nummer":"4711"'), 'Patienten suchen');
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, '2 Patienten'), 'Stand des Verzeichnisses in den Einstellungen');
+// Frühere Adressen der Einstellungen führen weiter zum Ziel; die Leiste zeigt die neue Gliederung
+foreach (['b=telefone&t=alle' => 'Tasten und Töne für alle Telefone', 'b=tasten' => 'Tasten und Töne für alle Telefone', 'b=telefone&t=firmware' => 'Firmware', 'b=telefone&t=einrichtung' => 'utomatisch', 'b=leitungen' => '<h2>Leitungen', 'b=kanaele' => 'name="rufversuch"',
+    'b=ki' => 'KI-Hilfe', 'b=uebersicht' => 'id="uebersicht"', '' => 'id="uebersicht"'] as $q => $text) {
+    $o = aufruf($dir, '/telefon/einstellungen' . ($q !== '' ? '?' . $q : ''), '', 'admin');
+    check(str_contains($o, '#CODE=200') && str_contains($o, $text), "Einstellungen ?$q");
+}
+foreach (['Telefonieren', 'Anliegen', 'Technik', 'Übersicht', 'Telefone', 'Warteschlange', 'Sprachmenü', 'Zeiten und Ansagen', 'Antworttexte', 'KI-Hilfe', 'Leitungen und Rufnummern', 'Fax-Leitung', 'Netz und Wartung'] as $t) check(str_contains($o, $t), "Leiste: $t");
+// Handy: ohne ?id= steht die Liste, mit ?id= das Anliegen mit „Zurück zur Liste“
+$o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
+check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)|&amp;id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)/', $o, $mm) === 1, 'Liste ohne gewähltes Anliegen');
+$o = aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . (($mm[1] ?? '') ?: $mm[2]), 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
+check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zurück zur Liste'), 'Anliegen mit „Zurück zur Liste“');
+// Gemerkte Zuordnung der linken Spalte: nur Prüfwert und Kennung, nie Namen
+$z = (string)@file_get_contents("$dir/daten/zuordnung-zwischen.json");
+check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') && (fileperms("$dir/daten/zuordnung-zwischen.json") & 0777) === 0600, 'Zuordnung ohne Namen gemerkt');
+// Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin
+$o = aufruf($dir, '/telefon/antworttexte?t=akte', 'vorgaenge', 'admin');
+check(!str_contains($o, 'name="ohne_akte"') && str_contains($o, '/verwaltung/t2med?reiter=zugang'), 'Akteneintrag: Zugang zu T2med steht in der Basis');
 echo "seiten.php (telefon): alles in Ordnung\n";

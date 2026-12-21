@@ -70,8 +70,6 @@ button.tf-chip.aus:hover { opacity: 1; }
 .tf-bearbeiter { margin-top: 4px; font-size: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .tf-bearbeiter form { display: inline; margin: 0; }
 .tf button.link { background: none; border: 0; padding: 0; color: #12695d; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
-.tf .tf-haken { min-height: 0; min-width: 0; box-sizing: border-box; width: 22px; height: 22px; border: 2px solid #12695d; border-radius: 6px; background: #ffffff; color: #ffffff; font-weight: 700; line-height: 1; padding: 0; cursor: pointer; vertical-align: middle; }
-.tf .tf-haken.an { background: #12695d; }
 .tf-abgehakt > .tf-dl { opacity: .55; text-decoration: line-through; }
 .tf-verlauf { margin: 14px 0; padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
 .tf-verlauf h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
@@ -226,7 +224,14 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zweig em { padding: 6px 0 4px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
 .tf-ablauf-titel { margin: 14px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tf-neben { display: grid; gap: 6px; }
-@media (max-width: 1150px) { .tf-ablauf-seite { grid-template-columns: 1fr; } }
+#tf-bereich { min-width: 0; }
+#tf-bereich fieldset { min-width: 0; }
+/* Zu schmal für beides nebeneinander: Ablauf oder Baustein, mit „Zum Ablauf“ zurück */
+@media (max-width: 1380px) {
+  .tf-ablauf-seite { grid-template-columns: minmax(0, 1fr); }
+  .tf-ablauf-seite.offen > .tf-ablauf, .tf-ablauf-seite:not(.offen) > #tf-bereich { display: none; }
+  #tf-bereich > .tf-zurueck { display: inline-flex !important; }
+}
 
 /* Telefonbuch (Entwurf B): Liste links, Eintrag oder Einlesen rechts */
 .tf-buch-suche { margin: 0; }
@@ -345,7 +350,10 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mein-wahl .tf-mein button { justify-self: start; }
 /* Tasten und Kurzwahlen, Firmware */
 .tf-tastentabelle td:first-child { width: 48px; color: #5c6e69; }
-.tf-tastentabelle select, .tf-tastentabelle input { width: 100%; min-width: 0; }
+.tf-tastentabelle select, .tf-tastentabelle input { width: 100%; min-width: 0; margin: 0; }
+@media (min-width: 761px) { .tf-tastentabelle td:nth-child(2) { width: 34%; } }
+#tf-anrufe-live .tf-akte, #tf-anrufe-live .tf-inline button { min-height: 0; padding: 4px 10px; font-size: 13px; margin: 0; vertical-align: middle; }
+#tf-anrufe-live .tf-inline { vertical-align: middle; }
 .tf-tasten-wahl { margin: 8px 0 12px; }
 .tf-tasten-wahl a.vg-chip { text-decoration: none; }
 .tf-firmware { margin-top: 14px; }
@@ -422,7 +430,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-anl-kopf .tf-art svg { width: 24px; height: 24px; }
 .tf-anl-kopf .tf-name { margin: 0; }
 /* Entwurf B vom 19.12.2026: links lesen (Zusammenfassung, Verlauf), rechts antworten (SMS, Rückruf, Akte, Abschluss) */
-.tf-zw { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; margin-top: 12px; }
+.tf-zw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 330px); gap: 16px; align-items: start; margin-top: 12px; }
 .tf-zw.tf-zw-eins { grid-template-columns: minmax(0, 1fr); }
 .tf-zw-links { min-width: 0; }
 .tf-zw .tf-anl-zwei { grid-template-columns: minmax(0, 1fr); }
@@ -524,13 +532,16 @@ a.tf-knoten:hover { background: #f1f5f4; }
 
 /* ===== Entwurf A „Telefon“ (21.12.2026): Leiste, Liste mit Ablage, Knopfzeile, Einstellungen mit Übersicht ===== */
 .tf-leiste-live { gap: 10px; }
-.tf-leiste-live > .tf-suche { flex: 1 1 320px; max-width: none; margin: 0; }
+.tf-leiste-live > p { flex: 1 1 100%; margin: 0; }
+.tf .tf-mein button[hidden] { display: none; }
+.tf-leiste-live form, .tf-leiste-live button.tf-annahme { margin: 0; }
+.tf-leiste-live > .tf-suche { flex: 1 1 240px; max-width: none; margin: 0; }
 .tf-leiste-live > .tf-suche input { width: 100%; margin: 0; }
 .tf-leiste-mein > summary svg, .tf-l-teil svg, .tf-annahme svg { width: 16px; height: 16px; flex: none; }
 .tf-leiste-mein > summary { display: inline-flex; align-items: center; gap: 6px; }
 .tf-leiste-mein.fehlt > summary { color: #12695d; font-weight: 700; }
 .tf-l-teil { display: inline-flex; align-items: center; gap: 6px; }
-.tf-l-teil.rot { color: #a33a3a; font-weight: 700; }
+.tf-l-teil.rot { color: #993d2b; font-weight: 700; }
 form.tf-ws { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 button.tf-annahme { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 14px; border: 1px solid #dce5e2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 14px; font-weight: 700; }
 button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695d; }
@@ -545,7 +556,13 @@ button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695
 .card.tf-vorgang { overflow: visible; }
 .tf-detail { container-type: inline-size; }
 .tf-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid #e3ebe8; margin-bottom: 12px; }
-.tf-aktionen form { margin: 0; }
+.tf-aktionen form, .tf-aktionen button { margin: 0; }
+.tf-aktionen { position: relative; }
+.tf-aktionen details.tf-auf { position: static; }
+.tf-aktionen .tf-auf-pop { left: auto; right: 0; }
+.tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-wv button, .tf-aktionen .tf-wv summary, .tf-aktionen details.tf-auf > summary { min-height: 38px; padding: 7px 12px; font-size: 14px; }
+.tf-aktionen .tf-auf-pop button, .tf-aktionen .tf-wv-pop button { min-height: 38px; }
+details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; background: #eef4f1; color: #315f53; font-weight: 700; }
 .tf-aktionen .tf-knoepfe-rund { margin-left: auto; }
 .tf-aktionen .tf-erledigt-akte { display: inline-flex; align-items: center; gap: 8px; }
 .tf-aktionen .tf-erledigt-akte .check { margin: 0; font-size: 13px; }
@@ -573,7 +590,7 @@ details.tf-ae[open] > summary { margin-bottom: 8px; }
 .tf-einzeln > header { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .tf-einzeln > header h3 { margin: 0; font-size: 15px; flex: 1; }
 .tf-einzeln > header form { margin: 0; }
-.tf-einzeln.tf-abgehakt { background: #f7faf9; }
+.tf-einzeln.tf-abgehakt { background: #fbfcfb; }
 .tf-einzeln.tf-abgehakt .tf-dl { color: #5c6e69; }
 button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 8px; border: 0; background: none; color: #315f53; font-size: 13px; font-weight: 700; }
 .tf-haken-feld { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #5c6e69; border-radius: 4px; background: #ffffff; }
@@ -583,7 +600,7 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 .tf-dl dd { overflow-wrap: anywhere; min-width: 0; }
 
 /* rechts antworten nur, wenn wirklich Platz ist (gemessen am Anliegen, nicht am Fenster) */
-@container (max-width: 700px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
+@container (max-width: 620px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
 .tf-aktionen .tf-wv-pop { left: 0; right: auto; }
 
 /* Liste zum Öffnen (Einstellungen): Zeile = Link */
@@ -591,7 +608,7 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 .tf-karten-kopf h2 { margin: 0; }
 .tf-eintraege { display: grid; gap: 8px; }
 .tf-eintrag { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 12px; color: inherit; text-decoration: none; background: #ffffff; }
-a.tf-eintrag:hover { background: #f7faf9; }
+a.tf-eintrag:hover { background: #fbfcfb; }
 .tf-eintrag.an { border-color: #12695d; }
 .tf-eintrag > span:not(.ib):not(.tag) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tf-eintrag small { display: block; color: #5c6e69; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -616,11 +633,10 @@ a.tf-eintrag:hover { background: #f7faf9; }
   .tf-einst > .einst-inhalt > .tf-zurueck { display: inline-flex; }
   .tf-einst:not(.tf-einst-liste) > .einst-nav { display: none; }
   .tf-einst.tf-einst-liste { display: flex; flex-direction: column-reverse; gap: 12px; }
+  .tf-einst.tf-einst-liste > * { width: 100%; box-sizing: border-box; }
   .tf-einst.tf-einst-liste > .einst-nav { flex-direction: column; overflow: visible; }
   .tf-einst.tf-einst-liste > .einst-nav .einst-gruppe { align-self: flex-start; padding: 10px 10px 2px; }
   .tf-einst.tf-einst-liste > .einst-nav a { padding: 12px 10px; }
-  .tf-ablauf-seite.offen > .tf-ablauf, .tf-ablauf-seite:not(.offen) > #tf-bereich { display: none; }
-  #tf-bereich > .tf-zurueck { display: inline-flex; }
   .tf-aktionen { gap: 6px; }
   .tf-auf-pop, .tf-wv-pop { position: static !important; width: auto !important; margin-top: 6px; box-shadow: none; }
   details.tf-auf[open], .tf-wv:has(details[open]) { flex: 1 1 100%; }
@@ -635,4 +651,5 @@ a.tf-eintrag:hover { background: #f7faf9; }
   .tf-tastentabelle td:not(:first-child) { grid-column: 2; }
   .tf-tastentabelle input, .tf-tastentabelle select { width: 100%; margin: 0; }
   .tf-eintrag { flex-wrap: wrap; }
+  #uebersicht .tf-eintrag > span { flex: 1 1 80%; }
 }

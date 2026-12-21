@@ -698,6 +698,24 @@ check(Vorgaenge::loeschen($vid) === false && Vorgaenge::loeschen($vid) === true 
 file_put_contents("$dir/daten/probe.txt", 'a'); chmod("$dir/daten/probe.txt", 0640);
 Anlage::atomar("$dir/daten/probe.txt", 'b');
 check(file_get_contents("$dir/daten/probe.txt") === 'b' && (fileperms("$dir/daten/probe.txt") & 0777) === 0640, 'Ersetzen behält die Rechte');
+// Gemeinsamer Zwischenstand der Anrufe: eine Auskunft für alle Browser, verschlüsselt, nach dem Schalten neu
+$fragen = 0;
+Anrufe::$ami = function (string $name, array $felder) use (&$fragen) { $fragen++; return $name === 'CoreShowChannels'
+    ? [['event' => 'CoreShowChannel', 'channel' => 'PJSIP/201-0000001', 'channelstatedesc' => 'Up', 'connectedlinenum' => '0301234599', 'exten' => '201', 'duration' => '00:00:10']] : [['response' => 'Success']]; };
+Anrufe::standVergessen();
+$s1 = Anrufe::standGemerkt($k, $cfg);
+$n1 = $fragen;
+$s2 = Anrufe::standGemerkt($k, $cfg);
+check($n1 > 0 && $fragen === $n1 && $s1 === $s2, 'Stand der Anrufe: zweite Abfrage aus dem Zwischenstand');
+$roh = (string)file_get_contents("$dir/daten/anrufe-zwischen");
+check($roh !== '' && !str_contains($roh, '0301234599') && !str_contains($roh, 'laeuft') && (fileperms("$dir/daten/anrufe-zwischen") & 0777) === 0600, 'Zwischenstand verschlüsselt und nur für das Modul lesbar');
+touch("$dir/daten/anrufe-zwischen", time() - 60);
+Anrufe::standGemerkt($k, $cfg);
+check($fragen > $n1, 'alter Zwischenstand gilt nicht');
+$n1 = $fragen;
+Anrufe::standVergessen();
+Anrufe::standGemerkt($k, $cfg);
+check($fragen > $n1, 'nach dem Schalten neu gefragt');
 echo "telefon.php: alles in Ordnung\n";
 // Grund einer abgelehnten Anmeldung am Telefon (Wunsch des Nutzers 21.12.2026)
 $ab = new ReflectionMethod(EinstAnsicht::class, 'ablehnung');

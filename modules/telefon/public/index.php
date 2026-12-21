@@ -638,7 +638,7 @@ try {
     Ansicht::$anrufe = $darfAnrufe;
     Ansicht::$startseite = $startseite;
     Ansicht::$rufgruppen = $darfRufgruppen && (bool)($cfg['kienzlefon']['rufgruppen'] ?? false);
-    Ansicht::$vorgaenge = $darfVorgaenge ? Vorgaenge::anzahlOffen() : ($darfRuecksprache ? Vorgaenge::meine($k->benutzer())['ruecksprache'] : null);
+    Ansicht::$vorgaenge = $darfVorgaenge ? (int)(Vorgaenge::anzahl()['neu'] ?? 0) : ($darfRuecksprache ? Vorgaenge::meine($k->benutzer())['ruecksprache'] : null);
     Ansicht::$einstellungen = $darfNebenstellen;
     Ansicht::$antworttexte = $darfVorgaenge;
     Ansicht::$anlage = $darfStatus || $darfNebenstellen || $admin;
