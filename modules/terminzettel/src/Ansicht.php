@@ -49,7 +49,7 @@ final class Ansicht {
         $iLog = $sym('liste');
         $iDrucker = $sym('drucken');
         $logo = Seite::logoDaten();
-        $logoZeile = '<div class="logo"><div class="logo-bild">' . ($logo !== '' ? '<img src="' . $h($logo) . '" alt="Aktuelles Logo">' : '<span class="muted">Kein Logo</span>') . '</div><div>'
+        $logoZeile = '<div class="logo" data-ablage><div class="logo-bild">' . ($logo !== '' ? '<img src="' . $h($logo) . '" alt="Aktuelles Logo">' : '<span class="muted">Kein Logo</span>') . '</div><div>'
             . '<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/gif" aria-label="Logo-Datei">'
             . '<div class="aktionen"><button type="button" class="zweit klein" id="logo-los" data-ziel="' . $h($base) . '/logo">Hochladen</button>'
             . ($logo !== '' ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'

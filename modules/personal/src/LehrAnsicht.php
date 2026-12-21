@@ -154,7 +154,7 @@ final class LehrAnsicht {
                 . '<label>Text<textarea name="text" rows="14" maxlength="' . Lehrpraxis::ZUSAGE_MAX . '" required>' . self::h($z['text']) . '</textarea></label>'
                 . (!$geht ? '<p class="pe-hin">' . ($p['email'] === '' ? 'Für diese Person ist keine E-Mail-Adresse eingetragen.' : 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen).') . ' Sie können den Text kopieren oder drucken.</p>' : '')
                 . '<p class="actions"><button class="primary"' . ($geht ? '' : ' disabled') . '>Per E-Mail schicken</button> <button class="secondary" name="vorlage" value="1" title="Betreff und Text als Vorlage für alle speichern (Platzhalter wieder einsetzen)">Als Vorlage speichern</button> '
-                . '<a class="button secondary" href="' . self::h($hier . '#lp-person') . '">Schließen</a></p><p class="muted">Platzhalter für die Vorlage: {vorname} {nachname} {art} {zeitraum} {praxis}.</p></div></form>';
+                . '<a class="button secondary" href="' . self::h($hier . '#lp-person') . '">Abbrechen</a></p><p class="muted">Platzhalter für die Vorlage: {vorname} {nachname} {art} {zeitraum} {praxis}.</p></div></form>';
         }
         $o .= '</div>';
 

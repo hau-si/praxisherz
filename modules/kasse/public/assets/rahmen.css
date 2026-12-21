@@ -134,3 +134,14 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-versand-feld input[type=text], .pk-versand-feld input[type=email] { width: 100%; }
 .pk-versand-feld .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; }
 .pk-versand.offen { background: #e3ebe8; color: #5c6e69; }
+
+/* Handy: Vorgänge als Karten statt breiter Tabelle */
+@media (max-width: 760px) {
+  #vg-table, #vg-table tbody { display: block; width: 100%; }
+  #vg-table thead { display: none; }
+  #vg-table tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid #e3ebe8; }
+  #vg-table td { display: block; padding: 0; border: 0; }
+  #vg-table td.tag { padding: 2px 8px; }
+  #vg-table td.num { margin-left: auto; font-weight: 700; }
+  #vg-table td:empty { display: none; }
+}

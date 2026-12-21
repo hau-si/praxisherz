@@ -102,7 +102,7 @@ final class EinstAnsicht {
             $o .= '</tbody></table></div><p class="hinweis">„mal“ rechnet die Einheit um (z. B. cm → mm: 10). Vorschläge gelten erst nach dem Speichern. Mit „genormt“ gekennzeichnete Messungen der Echokardiographie tragen eine herstellerübergreifende Kennung und werden auch ohne Speichern übernommen; die Einheit rechnet Praxisherz dabei selbst um.</p>';
         }
         $o .= '<p><button class="primary" type="submit">Zuordnung speichern</button> <a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/profil/' . $g['id'] . '.json')) . '">' . Ansicht::ico('export') . 'Profil als Datei</a> '
-            . '<label class="button secondary mit-icon so-datei">' . Ansicht::ico('import') . 'Profil einlesen<input type="file" accept=".json,application/json" data-profil="' . self::h(Ansicht::u('/profil/' . $g['id'])) . '" hidden></label></p></form>';
+            . '<label class="button secondary mit-icon so-datei" data-ablage title="Datei wählen oder hierher ziehen">' . Ansicht::ico('import') . 'Profil einlesen<input type="file" accept=".json,application/json" data-profil="' . self::h(Ansicht::u('/profil/' . $g['id'])) . '" hidden></label></p></form>';
         return $o . '</section>';
     }
 

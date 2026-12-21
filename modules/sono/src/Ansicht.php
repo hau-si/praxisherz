@@ -181,7 +181,7 @@ final class Ansicht {
             $o .= ($vorwahl === -1 ? '' : '<label class="chip"><input type="radio" name="geraet" value="0"' . ($vorwahl === 0 ? ' checked' : '') . '>Alle Geräte</label>') . '</div>'
                 . ($vorwahl === -1 ? '<p class="hinweis">Bitte das Gerät wählen, an dem untersucht wird.</p>' : '') . '</fieldset>';
         } elseif ($geraete) $o .= '<input type="hidden" name="geraet" value="' . (int)$geraete[0]['id'] . '">';
-        else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.</p>';
+        else $o .= '<p class="error" role="alert">Es ist noch kein Sonogerät eingerichtet. Der Auftrag wird angelegt, erscheint aber auf keinem Gerät.' . (self::$r['admin'] ?? false ? ' <a href="' . sono_h(self::u('/einstellungen', ['g' => 'neu'])) . '#geraete">Sonogerät einrichten</a>' : '') . '</p>';
         return $o . '<p><button class="primary mit-icon" type="submit">' . self::ico('senden') . 'Auf die Warteliste des Geräts</button></p></form></section>';
     }
 
@@ -387,7 +387,7 @@ final class Ansicht {
             . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'
-                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('bearbeiten') . 'Wieder öffnen</button></form>';
+                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('rueckgaengig') . 'Wieder öffnen</button></form>';
         }
         return $o . '</span></div></section>';
     }

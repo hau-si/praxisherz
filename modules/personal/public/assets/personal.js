@@ -325,3 +325,29 @@
     });
   });
 })();
+
+// Teamtabellen (Dienstplan, Urlaubsplan): passt nicht alles ins Bild, zu heute bzw. zum gewählten Antrag rollen
+(function () {
+  document.querySelectorAll('.pe-breit').forEach((b) => {
+    if (b.scrollWidth <= b.clientWidth) return;
+    const ziel = b.querySelector('tbody .pe-bearb, tbody .pe-dieser') || b.querySelector('th.heute');
+    const name = b.querySelector('th.n');
+    const r = ziel && ziel.getBoundingClientRect();
+    if (r && r.right > b.getBoundingClientRect().right) b.scrollLeft = Math.max(0, r.left - b.getBoundingClientRect().left + b.scrollLeft - (name ? name.offsetWidth : 0) - 4);
+  });
+})();
+
+// Abwesenheit eintragen: bei „Krank“ ist der erste Tag heute vorbelegt, die Bescheinigung nur dort zu sehen, die Notiz dort nicht (wird nie gespeichert)
+(function () {
+  const art = document.querySelector('select[data-pe-art]');
+  if (!art) return;
+  const von = document.querySelector('input[data-pe-von]');
+  const zeigen = () => {
+    const krank = art.value === 'krank';
+    document.querySelectorAll('[data-pe-nur-krank]').forEach((f) => { f.closest('label').hidden = !krank; });
+    document.querySelectorAll('[data-pe-ohne-krank]').forEach((f) => { f.closest('label').hidden = krank; });
+    if (krank && von && von.value === '') { von.value = art.dataset.heute; von.dispatchEvent(new Event('change', { bubbles: true })); }
+  };
+  art.addEventListener('change', zeigen);
+  zeigen();
+})();

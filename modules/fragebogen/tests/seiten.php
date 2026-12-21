@@ -47,8 +47,9 @@ check(str_contains(aufruf($dir, '/fragebogen/einstellungen', 'einladen,lesen'), 
 check(str_contains(aufruf($dir, '/fragebogen/vorlagen', 'einladen,lesen'), '#CODE=403'), 'Vorlagen nur mit Recht');
 check(str_contains(aufruf($dir, '/fragebogen/', 'vorlagen'), '#CODE=303'), 'nur Vorlagen: weiter zu den Vorlagen');
 $o = aufruf($dir, '/fragebogen/', 'einladen');
+check(str_contains($o, 'class="fb-fehlt') === (str_contains($o, 'noch nicht eingerichtet (Einrichtung → Verbindungen)') || str_contains($o, 'kein Bondrucker zugeordnet (Praxis → Drucker).') || str_contains($o, 'kein Unterschriftenpad eingerichtet (Signatur')), 'graue Versandknöpfe nennen lesbar, was fehlt und wo');
 check(!str_contains($o, '>Ausgefüllt') && str_contains($o, '>Verschickt'), 'ohne „lesen“ keine Antworten');
-check(str_contains($o, 'data-fb-verschluesselung="') && str_contains($o, 'Verschlüsselung neuer Einladungen'), 'Fußzeile zeigt das Verschlüsselungsverfahren');
+check(str_contains($o, 'data-fb-verschluesselung="') === str_contains($o, 'data-fb-verschluesselung="ersatz"'), 'Startseite zeigt die Verschlüsselung nur beim Ersatzverfahren');
 
 // Einladen (ohne Briefkasten: angelegt, aber nicht verschickt)
 $bogen = (int)db($dir)->query("SELECT id FROM boegen WHERE muster = 'aufnahme'")->fetchColumn();
@@ -71,6 +72,7 @@ $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 
 check(str_contains(ort($o), 'ok=zurueck') && db($dir)->query('SELECT status FROM einladungen')->fetchColumn() === 'zurueckgezogen', 'zurückgezogen');
 
 // Briefkasten eintragen (nicht erreichbar): gespeichert, Prüfung scheitert
+check(str_contains(aufruf($dir, '/fragebogen/einstellungen', '', 'admin'), 'Verschlüsselung neuer Einladungen'), 'Einstellungen → Briefkasten zeigt das Verschlüsselungsverfahren');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'briefkasten', 'url' => 'https://192.0.2.1', 'schluessel' => 'zu-kurz']));
 check(str_contains(urldecode(ort($o)), 'Format'), 'Schlüssel geprüft');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'einstellungen', 'faktor' => 'waehlen', 'link_tage' => '10', 'behalten_tage' => '60', 'abgelaufen_tage' => '20', 'automatisch' => '1']));

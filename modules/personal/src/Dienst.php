@@ -18,7 +18,7 @@ final class Dienst {
     public const MAX_VORAUS = 26;
     public const MAX_JE_TAG = 3;
     public const MAX_VORLAGEN = 12;
-    /** Austauschordner mit dem Modul Aufgaben (docs/MODUL-SCHNITTSTELLE.md): plaetze.json kommt von dort, dienstplan.json von hier. */
+    /** Austauschordner mit dem Modul Aufgaben (docs/MODUL-SCHNITTSTELLE.md): dienstplan.json von hier; plaetze.json kommt von dort und gilt nur, solange die Basis keine Bereiche führt. */
     public static string $austausch = '/var/spool/praxisherz/austausch/personal_tasks';
     /** So viele Tage im Voraus bekommt Aufgaben den Plan. */
     public const VORAUS_TAGE = 21;
@@ -188,14 +188,30 @@ final class Dienst {
         return ['platz' => $ok((int)($q['platz'] ?? 0)), 'plaetze' => implode(',', array_map(fn($w) => $w[0] . ':' . $ok($w[1]), self::wechsel($q)))];
     }
 
-    // ---- Arbeitsplätze aus dem Modul Aufgaben -------------------------------------------------------------------------------
+    // ---- Bereiche der Praxis (Arbeitsplätze im Dienstplan) -----------------------------------------------------------------------
 
-    /** @return array<int,string> Kennung → Name; leer, wenn das Modul Aufgaben fehlt oder noch nichts gemeldet hat */
+    /**
+     * Bereiche der Basis (Einrichtung → Arbeitsplätze, `$k->bereiche()`) merken: Hintergrunddienste haben keine Anfrage und nehmen den gemerkten Stand.
+     * null = die Basis führt noch keine Liste (oder ist älter); dann gelten weiter die Arbeitsplätze aus dem Modul Aufgaben. Schreibt nur bei Änderung.
+     * Gibt es Aufgaben und hat die Basis dessen Arbeitsplätze noch nicht übernommen, bleibt es bis dahin ebenfalls dabei (gleiche Kennungen).
+     */
+    public static function bereicheSetzen(?array $bereiche): void {
+        $gilt = $bereiche !== null && ($bereiche['uebernommen'] || !@is_file(self::$austausch . '/plaetze.json'));
+        $neu = $gilt ? (string)json_encode($bereiche['liste'], JSON_UNESCAPED_UNICODE) : '';
+        if ($neu === Speicher::einstellung('bereiche', '')) return;
+        Speicher::einstellen('bereiche', $neu);
+        self::vergessen();
+        self::melden();
+    }
+
+    /** @return array<int,string> Kennung → Name; leer, solange weder die Basis noch das Modul Aufgaben Bereiche gemeldet hat */
     public static function plaetze(): array {
         if (self::$plaetze !== null) return self::$plaetze;
         $out = [];
         self::$platzFarben = [];
-        $d = json_decode((string)@file_get_contents(self::$austausch . '/plaetze.json'), true);
+        $basis = Speicher::einstellung('bereiche', '');
+        if ($basis !== '') $d = ['plaetze' => json_decode($basis, true)];
+        else $d = json_decode((string)@file_get_contents(self::$austausch . '/plaetze.json'), true);
         foreach (is_array($d) && is_array($d['plaetze'] ?? null) ? $d['plaetze'] : [] as $p) {
             if (is_array($p) && is_int($p['id'] ?? null) && $p['id'] > 0 && is_string($p['name'] ?? null) && $p['name'] !== '' && count($out) < 40) {
                 $out[$p['id']] = mb_substr($p['name'], 0, 40);
@@ -217,7 +233,7 @@ final class Dienst {
         return $i === false ? 0 : $i % 6 + 1;
     }
 
-    /** CSS-Klasse der Farbe eines Arbeitsplatzes: die in Aufgaben gewählte Farbe („pf-7“, Farben der Basis), sonst die Stufe nach der Reihenfolge („f3“). */
+    /** CSS-Klasse der Farbe eines Arbeitsplatzes: die bei den Bereichen gewählte Farbe („pf-7“, Farben der Basis), sonst die Stufe nach der Reihenfolge („f3“). */
     public static function farbKlasse(int $platz): string {
         self::plaetze();
         return isset(self::$platzFarben[$platz]) ? 'pf-' . self::$platzFarben[$platz] : 'f' . self::farbe($platz);
@@ -434,12 +450,101 @@ final class Dienst {
     }
 
     /** Nach einer genehmigten ganztägigen Abwesenheit: künftige Dienste in dieser Zeit fallen weg (die Praxisleitung sieht die Lücke im Plan). */
-    public static function abwesenheit(int $ma, string $von, string $bis): int {
-        $st = self::pdo()->prepare('SELECT id FROM dienste WHERE mitarbeiter = ? AND datum >= ? AND datum <= ? AND datum >= ?');
+    public static function abwesenheit(int $ma, string $von, string $bis, int $eintrag = 0, bool $antrag = false): int {
+        $weg = self::betroffen($ma, $von, $bis);
+        // Tauschangebote hängen am Dienst und gehen mit ihm verloren: mitmerken
+        foreach ($weg as $i => $z) if ($t = self::tauschZu((int)$z['id'])) $weg[$i]['tausch'] = $t;
+        foreach ($weg as $z) self::loeschen((int)$z['id']);
+        if ($weg && $eintrag > 0) {
+            // Zum Zurückholen gemerkt , solange einer der Dienste noch bevorsteht (Praxisurlaub wird oft Monate vorher eingetragen und wieder geändert)
+            $m = array_filter(self::gemerkt(), static fn($x) => max(['', ...array_column($x['dienste'], 'datum')]) >= Zeiten::heute());
+            $m[$eintrag] = ['zeit' => time(), 'antrag' => $antrag, 'dienste' => $weg];
+            Speicher::einstellen('dienste_weg', (string)json_encode(array_slice($m, -400, null, true), JSON_UNESCAPED_UNICODE));
+        }
+        return count($weg);
+    }
+
+    /** Der nächste (oder gerade laufende) veröffentlichte Dienst einer Person innerhalb von vier Wochen; $jetzt = Minuten seit Mitternacht. */
+    public static function naechster(int $ma, string $heute, int $jetzt): ?array {
+        foreach (self::betroffen($ma, $heute, Zeiten::plus($heute, 28)) as $d) {
+            if (($d['datum'] > $heute || (int)$d['bis'] > $jetzt) && self::veroeffentlicht(Zeiten::montag((string)$d['datum']))) return $d;
+        }
+        return null;
+    }
+
+    /** Künftige Dienste einer Person in einem Zeitraum: Diese fielen mit einer ganztägigen Abwesenheit weg. @return list<array> */
+    public static function betroffen(int $ma, string $von, string $bis): array {
+        $st = self::pdo()->prepare('SELECT * FROM dienste WHERE mitarbeiter = ? AND datum >= ? AND datum <= ? AND datum >= ? ORDER BY datum, von');
         $st->execute([$ma, $von, $bis, Zeiten::heute()]);
+        return $st->fetchAll();
+    }
+
+    /** „Mi 23.12. Empfang → Labor, Do 24.12.“ – höchstens sechs, dann „und n weitere“. */
+    public static function kurzListe(array $dienste): string {
+        $plaetze = self::plaetze();
+        $t = [];
+        foreach (array_slice($dienste, 0, 6) as $d) {
+            $p = implode(' → ', array_filter(array_map(static fn(int $id): string => $plaetze[$id] ?? '', self::platzFolge($d))));
+            $t[] = Zeiten::wochentag((string)$d['datum']) . ' ' . substr((string)$d['datum'], 8, 2) . '.' . substr((string)$d['datum'], 5, 2) . '. ' . ($p !== '' ? $p : self::spanne($d));
+        }
+        return implode(', ', $t) . (count($dienste) > 6 ? ' und ' . (count($dienste) - 6) . ' weitere' : '');
+    }
+
+    /** @return array<int,array{zeit:int, antrag:bool, dienste:list<array>}> Abwesenheit → die mit ihr weggefallenen Dienste */
+    private static function gemerkt(): array {
+        $d = json_decode(Speicher::einstellung('dienste_weg', '[]'), true);
+        return is_array($d) ? array_filter($d, static fn($x) => is_array($x) && is_array($x['dienste'] ?? null)) : [];
+    }
+
+    /** Akte gelöscht: auch die zum Zurückholen gemerkten Dienste dieser Person entfernen. */
+    public static function personVergessen(int $ma): void {
+        $m = self::gemerkt();
+        $neu = array_filter($m, static fn($x) => (int)($x['dienste'][0]['mitarbeiter'] ?? 0) !== $ma);
+        if (count($neu) !== count($m)) Speicher::einstellen('dienste_weg', (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
+    }
+
+    public static function weggefallen(int $eintrag): ?array { return self::gemerkt()[$eintrag] ?? null; }
+
+    /**
+     * Die Abwesenheit gilt nicht mehr (gestrichen oder Entscheidung zurückgenommen): die weggefallenen künftigen Dienste wieder eintragen.
+     * Ausgelassen wird, wo inzwischen ein anderer Dienst oder eine andere Abwesenheit steht. @return int wieder eingetragene Dienste
+     */
+    public static function zurueckholen(int $eintrag): int {
+        $m = self::gemerkt();
         $n = 0;
-        foreach ($st->fetchAll() as $z) { self::loeschen((int)$z['id']); $n++; }
+        foreach ($m[$eintrag]['dienste'] ?? [] as $d) {
+            $ma = (int)$d['mitarbeiter'];
+            $tag = (string)$d['datum'];
+            if ($tag < Zeiten::heute() || !Personal::mitarbeiter($ma, Zeiten::heute()) || self::abwesend($ma, $tag) || self::belegt($ma, $tag, (int)$d['von'], (int)$d['bis']) || count(self::amTag($ma, $tag)) >= self::MAX_JE_TAG) continue;
+            // mit der alten Kennung (AUTOINCREMENT vergibt sie nie neu), damit ein Tauschangebot wieder passt
+            self::pdo()->prepare('INSERT INTO dienste (id, mitarbeiter, datum, von, bis, pause, pausen, platz, plaetze, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([(int)$d['id'], $ma, $tag, (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (string)$d['pausen'], (int)$d['platz'], (string)$d['plaetze'], (int)$d['schicht'], (string)$d['notiz']]);
+            if (is_array($t = $d['tausch'] ?? null)) {
+                self::pdo()->prepare('INSERT OR IGNORE INTO tausch (id, dienst, von, von_name, an, an_name, notiz, status, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([(int)$t['id'], (int)$d['id'], (int)$t['von'], (string)$t['von_name'], (int)$t['an'], (string)$t['an_name'], (string)$t['notiz'], (string)$t['status'], (int)$t['zeit']]);
+            }
+            self::geaendert($ma, $tag);
+            $n++;
+        }
+        if (isset($m[$eintrag])) { unset($m[$eintrag]); Speicher::einstellen('dienste_weg', (string)json_encode($m, JSON_UNESCAPED_UNICODE)); }
         return $n;
+    }
+
+    /**
+     * Praxisurlaub aus den Öffnungszeiten hat Dienste entfernt ($n > 0) oder zurückgebracht ($n < 0): für die Praxisleitung merken, bis sie es
+     * gesehen hat; niemand hat dabei zugesehen. Mehrere Änderungen werden zusammengezählt, $tag = erster betroffener Tag.
+     */
+    public static function praxisurlaubMerken(int $n, string $tag): void {
+        if ($n === 0) return;
+        $alt = self::praxisurlaubHinweis();
+        $n += $alt['n'] ?? 0;
+        Speicher::einstellen('praxisurlaub_dienste', $n === 0 ? '' : (string)json_encode(['n' => $n, 'tag' => min($tag, $alt['tag'] ?? $tag)]));
+    }
+
+    /** @return array{n:int, tag:string}|null */
+    public static function praxisurlaubHinweis(): ?array {
+        $d = json_decode(Speicher::einstellung('praxisurlaub_dienste'), true);
+        return is_array($d) && is_int($d['n'] ?? null) && $d['n'] !== 0 && is_string($d['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['tag']) ? $d : null;
     }
 
     // ---- Stunden der Woche ---------------------------------------------------------------------------------------------------
@@ -596,7 +701,8 @@ final class Dienst {
 
     /**
      * Zeilen (Mitarbeiter, Wochentag, Zeiten, Platz) in eine Woche eintragen – nur an Tagen ab heute, an denen die Person noch keinen Dienst hat,
-     * beschäftigt und nicht ganztägig abwesend ist und kein Feiertag ist. Entfernte Arbeitsplätze werden leer übernommen.
+     * beschäftigt und nicht ganztägig abwesend ist und die Praxis nicht geschlossen ist (Feiertag, Praxisurlaub, andere ganztägige Schließung;
+     * diese Tage merkt $zuTage für die Meldung). Entfernte Arbeitsplätze werden leer übernommen.
      */
     private static function eintragen(string $montag, array $zeilen): int {
         $heute = Zeiten::heute();
@@ -608,7 +714,8 @@ final class Dienst {
         foreach ($zeilen as $z) {
             $ma = (int)$z['mitarbeiter'];
             $tag = Zeiten::plus($montag, (int)$z['wochentag'] - 1);
-            if ($tag < $heute || isset($da[$ma][$tag]) || Urlaub::feiertag($tag)) continue;
+            if ($tag < $heute || isset($da[$ma][$tag])) continue;
+            if (self::geschlossen($tag)) { self::$zuTage[$tag] = true; continue; }
             $leute[$ma] ??= Personal::mitarbeiter($ma, $heute);
             $m = $leute[$ma];
             if (!$m || !$m['aktiv'] || ($m['eintritt'] !== '' && $tag < $m['eintritt']) || ($m['austritt'] !== '' && $tag > $m['austritt']) || self::abwesend($ma, $tag)) continue;
@@ -648,6 +755,25 @@ final class Dienst {
             $zeilen[] = ['mitarbeiter' => $ma, 'wochentag' => (int)date('N', strtotime($tag . ' 12:00:00'))] + $d;
         }
         return self::eintragen($montag, $zeilen);
+    }
+
+    /** @var array<string,true> beim letzten Übernehmen ausgelassene Tage, weil die Praxis geschlossen ist */
+    private static array $zuTage = [];
+
+    /** Praxis an diesem Tag ganz geschlossen? '' = nein, sonst der Name des Feiertags bzw. „Praxis geschlossen“. */
+    public static function geschlossen(string $tag): string {
+        $pt = Urlaub::praxistage();
+        return isset($pt['feiertag'][$tag]) ? ($pt['feiertag'][$tag] !== '' ? $pt['feiertag'][$tag] : 'Feiertag') : (isset($pt['zu'][$tag]) ? 'Praxis geschlossen' : '');
+    }
+
+    /** Meldung nach „Vorwoche kopieren“ bzw. „Musterwoche anwenden“: wie viele Dienste und welche Tage wegen Schließung frei blieben. */
+    public static function uebernommenText(int $n): string {
+        $zu = array_keys(self::$zuTage);
+        self::$zuTage = [];
+        sort($zu);
+        $frei = $zu ? ' Ausgelassen, weil die Praxis geschlossen ist: ' . Urlaub::tageKurz($zu) . '.' : '';
+        if ($n === 0) return $zu ? 'Nichts übernommen.' . $frei : 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.';
+        return ($n === 1 ? '1 Dienst übernommen.' : $n . ' Dienste übernommen.') . $frei;
     }
 
     // ---- Tausch --------------------------------------------------------------------------------------------------------------

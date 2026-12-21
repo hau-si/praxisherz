@@ -26,7 +26,7 @@ function pe_weiter(string $ziel, string $ok = '', string $fehler = '', string $i
     [$ziel, $anker] = array_pad(explode('#', $ziel, 2), 2, '');
     // Freie Texte (Fehler, Stempel-Meldung) nur mit Unterschrift der Sitzung anzeigen, damit fremde Links keine Meldungen in die Seite schreiben.
     $q = array_filter(['ok' => $ok, 'fehler' => $fehler, 's' => $fehler !== '' ? pe_zeichen($fehler) : '', 'info' => $info, 'si' => $info !== '' ? pe_zeichen('info:' . $info) : '']);
-    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s|info|si)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
+    $ziel = rtrim(preg_replace('/([?&])(ok|fehler|s|info|si|weg)=[^&]*&?/', '$1', $ziel) ?? $ziel, '?&');
     $ort = $ziel . ($q ? (str_contains($ziel, '?') ? '&' : '?') . http_build_query($q) : '') . ($anker !== '' && $fehler === '' ? '#' . $anker : '');
     $GLOBALS['pe_ort'] = $ort;   // für die Seitentests: PHP auf der Kommandozeile merkt sich keine Kopfzeilen
     header('Location: ' . $ort, true, 303);
@@ -46,6 +46,8 @@ try {
     if (!$r['eigenes']) $k->verweigern();
     $wer = ['login' => $k->benutzer(), 'name' => $k->name() !== '' ? $k->name() : $k->benutzer()];
     if ($wer['login'] === '') $k->verweigern();
+    // Bereiche (Empfang, Labor …) für den Dienstplan führt die Basis, unabhängig vom Modul Aufgaben
+    if (method_exists($k, 'bereiche')) Dienst::bereicheSetzen($k->bereiche());
     Ansicht::$r = $r;
     Ansicht::$csrf = $k->csrf();
     Ansicht::$login = $wer['login'];
@@ -340,6 +342,13 @@ try {
         $akte = static fn(int $wen, string $reiter): string => $base . '/team?id=' . $wen . '&reiter=' . $reiter;
         try {
             $zahl = static fn(string $feld): int => is_string($_POST[$feld] ?? null) && ctype_digit($_POST[$feld]) ? (int)$_POST[$feld] : 0;
+            $weg = static function (string $ziel, int $eintrag): never {
+                [$z, $anker] = array_pad(explode('#', preg_replace('/([?&])(ok|fehler|s|info|si|weg)=[^&#]*&?/', '$1', $ziel) ?? $ziel, 2), 2, '');
+                $z = rtrim($z, '?&');
+                $GLOBALS['pe_ort'] = $ort = $z . (str_contains($z, '?') ? '&' : '?') . 'weg=' . $eintrag;
+                header('Location: ' . $ort, true, 303);
+                exit;
+            };
             $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
             switch ($aktion) {
                 case 'stempeln':
@@ -537,12 +546,14 @@ try {
                     pe_weiter($akte(Dokumente::loeschen($id, $wer), 'dokumente'), 'dok-weg');
                 case 'urlaub-antrag':
                     $ich = Personal::zumLogin($wer['login'], Zeiten::heute());
+                    if ($r['urlaub'] && isset($_POST['ma']) && $ma < 1) throw new InvalidArgumentException('Bitte wählen Sie, für wen Sie eintragen.');
+                    $n = 0;
                     $fuer = $r['urlaub'] && $ma > 0 ? Personal::mitarbeiter($ma, Zeiten::heute()) : $ich;
                     if (!$fuer) throw new InvalidArgumentException('Mit Ihrem Konto ist keine Personalakte verknüpft.');
                     // Die Praxisleitung trägt ein (gilt sofort); den eigenen Urlaub beantragt auch sie, wenn jemand anderes genehmigen kann – hier gilt er sofort.
                     $aid = Urlaub::beantragen($fuer, $_POST, $wer, $r['urlaub']);
                     // Sofort gültige ganztägige Abwesenheit: künftige Dienste dieser Tage fallen aus dem Dienstplan.
-                    if ($r['urlaub'] && ($neu = Urlaub::eintrag($aid)) && $neu['status'] === 'genehmigt' && $neu['halb'] === '') Dienst::abwesenheit((int)$fuer['id'], (string)$neu['von'], (string)$neu['bis']);
+                    if ($r['urlaub'] && ($neu = Urlaub::eintrag($aid)) && $neu['status'] === 'genehmigt' && $neu['halb'] === '') $n = Dienst::abwesenheit((int)$fuer['id'], (string)$neu['von'], (string)$neu['bis'], $aid);
                     if (!$r['urlaub'] && Urlaub::einstellung('urlaub_mail') === '1' && ($an = Fristen::mailAdressen()) && $k->nachrichtenBereit()['mail']) {
                         $a = Urlaub::eintrag($aid);
                         try {
@@ -552,12 +563,14 @@ try {
                             // Der Antrag steht; die Praxisleitung sieht ihn auch ohne E-Mail (Zähler und Hinweis).
                         }
                     }
+                    // Weggefallene Dienste: die Seite nennt sie, mit Link zu den Lücken und „Rückgängig“ (weg = Kennung der Abwesenheit)
+                    if ($n > 0) $weg($hier, $aid);
                     pe_weiter($hier, $r['urlaub'] ? 'urlaub-ein' : 'urlaub-antrag');
                 case 'urlaub-entscheiden':
                     $darf($r['urlaub']);
                     $ja = ($_POST['ja'] ?? '') === '1';
                     $e = Urlaub::entscheiden($id, $ja, $_POST['antwort'] ?? '', $wer);
-                    if ($ja && $e['halb'] === '') Dienst::abwesenheit((int)$e['mitarbeiter'], (string)$e['von'], (string)$e['bis']);
+                    if ($ja && $e['halb'] === '' && Dienst::abwesenheit((int)$e['mitarbeiter'], (string)$e['von'], (string)$e['bis'], $id, true) > 0) $weg($hier, $id);
                     pe_weiter($hier, $ja ? 'urlaub-ja' : 'urlaub-nein');
                 case 'urlaub-kenntnis':
                     // Hinweis „Resturlaub verfällt“: die Person bestätigt selbst; mit ma vermerkt die Praxisleitung die Übergabe
@@ -579,7 +592,12 @@ try {
                 case 'urlaub-loeschen':
                     $darf($r['urlaub']);
                     Urlaub::loeschen($id, $wer);
+                    if (($n = Dienst::zurueckholen($id)) > 0) pe_weiter($hier, '', '', 'Gestrichen. ' . ($n === 1 ? 'Der weggefallene Dienst steht' : 'Die ' . $n . ' weggefallenen Dienste stehen') . ' wieder im Plan.');
                     pe_weiter($hier, 'urlaub-weg');
+                case 'urlaub-ruecknahme':
+                    $darf($r['urlaub']);
+                    $n = Urlaub::zuruecknehmen($id, $wer);
+                    pe_weiter($hier, '', '', 'Zurückgenommen. ' . ($n === 1 ? 'Der Dienst steht' : $n . ' Dienste stehen') . ' wieder im Plan.');
                 case 'dienst-speichern':
                     $darf($r['dienstplan']);
                     $fuer = Personal::mitarbeiter($ma, Zeiten::heute());
@@ -590,6 +608,10 @@ try {
                     $darf($r['dienstplan']);
                     Dienst::loeschen($id);
                     pe_weiter($hier, 'dienst-weg');
+                case 'praxisurlaub-gesehen':
+                    $darf($r['dienstplan']);
+                    Speicher::einstellen('praxisurlaub_dienste', '');
+                    pe_weiter($hier, '');
                 case 'dienst-veroeffentlichen':
                     $darf($r['dienstplan']);
                     Dienst::veroeffentlichen(Dienst::woche($_POST['woche'] ?? null), $wer);
@@ -602,7 +624,7 @@ try {
                 case 'dienst-vorlage':
                     $darf($r['dienstplan']);
                     $n = $aktion === 'dienst-kopieren' ? Dienst::vorwocheKopieren(Dienst::woche($_POST['woche'] ?? null)) : Dienst::vorlageAnwenden(Dienst::woche($_POST['woche'] ?? null), $zahl('vorlage'), $zahl('start'), isset($_POST['anzahl']) ? $zahl('anzahl') : 1);
-                    pe_weiter($hier, '', '', $n === 0 ? 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.' : ($n === 1 ? '1 Dienst übernommen.' : $n . ' Dienste übernommen.'));
+                    pe_weiter($hier, '', '', Dienst::uebernommenText($n));
                 case 'dienst-vorlage-speichern':
                     $darf($r['dienstplan']);
                     // „<Muster>:<Woche>“ = diese Woche des Wechsels ersetzen oder anhängen; 0 = neues Muster.
@@ -919,6 +941,7 @@ try {
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(pe_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $info = is_string($_GET['info'] ?? null) && is_string($_GET['si'] ?? null) && hash_equals(pe_zeichen('info:' . $_GET['info']), $_GET['si']) ? $_GET['info'] : null;
     $meldung = Ansicht::meldung($ok, $fehler, $info);
+    if ($r['urlaub'] && is_string($_GET['weg'] ?? null) && ctype_digit($_GET['weg'])) $meldung = UrlaubAnsicht::wegMeldung((int)$_GET['weg'], $rel) . $meldung;
     if ($rel === '/team') {
         LehrAnsicht::$mailBereit = $k->nachrichtenBereit()['mail'];
         LehrAnsicht::$praxis = $k->praxis()['name'];

@@ -289,8 +289,8 @@ try {
                     tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0), 'ab-schritt-weg');
                 case 'ablauf-schritt-schieben':
                     $darf($r['listen']);
-                    Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
-                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
+                    $verloren = Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, $verloren ? 'ab-schritt-grundlage' : 'ab-schritt-reihe');
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0), null, max(0, (int)($_POST['fenster'] ?? 0)));
                     tk_weiter($base . '/', 'platz');

@@ -74,7 +74,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
     `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Praxisherz\Core\Symbole::sammlung());'`
 - Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
-  `statistik`, `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
+  `statistik`, `ki` (alles, was die KI macht), `griff` (Ziehen), `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`.
   Einrichtungen (Gruppe „Einrichtungen“, seit Basis 0.22.0-beta.370, z. B. für Empfänger im Fax-Telefonbuch): `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,
@@ -143,6 +143,29 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Eigene Tasten eines Moduls: Abhörer am `document`, bei Treffer `preventDefault()` – dann hält sich die Basis zurück. Einzeltasten nie während einer Eingabe;
   eigene Tasten in der Übersicht nennen (`data-tasten-hinweis="…"` an einem Element der Seite). Keine Kürzel auf `Strg+N|T|W|Tab|Ziffer|Bild` legen.
 - Seiten, auf denen ein Scanner „tippt“, tragen `data-scan-warte`: dort gibt es keine Einzeltasten.
+
+### Ziehen und Ablegen (`Praxisherz.ziehen` in `core.js`)
+
+- Listen ordnen nur über das Bauteil: `Praxisherz.ziehen(behaelter, {zeile, …})` (Beschreibung am Bauteil), Griff `Praxisherz.griff()` (Symbol, links in der Zeile). Es kann
+  Maus, Finger und Stift, rollt am Rand mit, zeigt die Einfügestelle und ordnet mit Alt + Pfeil. Nie das `draggable` des Browsers (geht am Tablet nicht).
+- Ziehen ist immer nur ein zweiter Weg: Es gibt daneben Knöpfe oder ein Formular. Danach `Praxisherz.rueckgaengig(text, zurueck)`; scheitert das Speichern, springt die Zeile
+  zurück und eine Meldung nennt den Grund.
+- **Nie ziehen lassen**, was sich nicht gefahrlos zurücknehmen lässt: Zahlung, Akteneintrag, Versand, Löschen, Patientenwahl, Urlaub.
+- Dateien: Ablageflächen tragen `data-ablage` (mit einem Datei-Feld darin) oder das eigene Skript nimmt die Datei. Daneben abgelegte Dateien fängt `core.js` ab, die Seite geht nie verloren;
+  direkt auf einem gewöhnlichen Datei-Feld legt der Browser sie selbst hinein.
+
+### Formulare und lange Listen
+
+- **Enter löst immer den ersten Absendeknopf eines Formulars aus.** Zwei gegensätzliche Entscheidungen (Genehmigen, Ablehnen) nie in ein gemeinsames Formular mit einem Eingabefeld;
+  Auswahl mit Folgen (z. B. „Krank“) als Pflicht-Auswahl plus eigener Knopf, nicht als mehrere Absendeknöpfe neben einem Feld.
+- Listen ab etwa zehn Einträgen bekommen `<input type="search" data-filtert="#liste">`: `core.js` blendet beim Tippen aus, was nicht passt.
+- Unterseiten = `nav.unter-reiter`, Zeitraum = `nav.vg-reiter` mit `a.vg-tab`, Blasen (`vg-chip`) nur zum Filtern und Auswählen.
+
+### Menüwege in Texten
+
+- Wege immer so schreiben: „Einrichtung → Verbindungen“, „Praxis → Drucker“, „Einstellungen → Zeiterfassung“. `core.js` (`Praxisherz.wege`) macht daraus Links, wenn die Person den Bereich
+  öffnen darf, auch in später eingefügten Meldungen. Neuer Einstellungsbereich eines Moduls ⇒ in der Tabelle `MODUL` dort eintragen.
+- Ein grauer Knopf braucht zusätzlich eine lesbare Zeile, was fehlt und wo man es einstellt; ein Hinweis nur beim Darüberfahren genügt nicht.
 
 ### Drucken vor oder nach einem Vorgang (gewählt am 19.12.2026, ein Drucker-Knopf `.dw`)
 

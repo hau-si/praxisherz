@@ -172,6 +172,11 @@ final class Urlaub {
         };
         if ($stand() === Speicher::einstellung('praxisurlaub_stand')) return;
         $wer = ['login' => '', 'name' => 'Öffnungszeiten'];
+        $dienste = 0; $erster = '9999-12-31';   // weggefallene minus zurückgeholte Dienste, erster betroffener Tag
+        $holen = static function (int $id) use (&$dienste, &$erster): void {
+            $erster = min($erster, (string)(Dienst::weggefallen($id)['dienste'][0]['datum'] ?? $erster));
+            $dienste -= Dienst::zurueckholen($id);
+        };
         $p->beginTransaction();
         // Einträge, deren Schließung es nicht mehr gibt (gelöscht oder Haken entfernt): Künftiges weg, Laufendes endet gestern.
         $st = $p->prepare('SELECT * FROM abwesenheiten WHERE praxis != \'\' AND bis >= ?');
@@ -181,6 +186,7 @@ final class Urlaub {
             if ($a['von'] >= $heute) $p->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([(int)$a['id']]);
             elseif ($a['status'] === 'genehmigt') $p->prepare('UPDATE abwesenheiten SET bis = ? WHERE id = ?')->execute([Zeiten::plus($heute, -1), (int)$a['id']]);
             else continue;
+            $holen((int)$a['id']);
             if ($a['status'] === 'genehmigt') Personal::merken((int)$a['mitarbeiter'], $wer, 'Praxisurlaub ' . self::spanne(max((string)$a['von'], $heute), (string)$a['bis']) . ' entfällt');
         }
         if ($ev) {
@@ -214,15 +220,22 @@ final class Urlaub {
                 }
                 foreach (array_diff_key($alt, $soll) as $a) {
                     $p->prepare('DELETE FROM abwesenheiten WHERE id = ?')->execute([(int)$a['id']]);
+                    $holen((int)$a['id']);   // bleibt ein Teil bestehen, nimmt ihn der neue Eintrag gleich wieder heraus und merkt ihn
                     if (!array_filter($soll, fn($s) => $s[0] === $a['praxis'])) Personal::merken((int)$m['id'], $wer, 'Praxisurlaub ' . self::spanne((string)$a['von'], (string)$a['bis']) . ' entfällt');
                 }
                 foreach (array_diff_key($soll, $alt) as [$id, $von, $ende]) {
                     $ein->execute([(int)$m['id'], $von, $ende, $ev[$id]['notiz'], $wer['name'], time(), time(), $id]);
-                    Dienst::abwesenheit((int)$m['id'], $von, $ende);   // geplante Dienste dieser Tage fallen weg, wie bei jedem genehmigten Urlaub
+                    // geplante Dienste dieser Tage fallen weg, wie bei jedem genehmigten Urlaub; gemerkt, falls die Schließung wieder entfällt
+                    $eintrag = (int)$p->lastInsertId();
+                    if (($n = Dienst::abwesenheit((int)$m['id'], $von, $ende, $eintrag)) > 0) {
+                        $dienste += $n;
+                        $erster = min($erster, (string)(Dienst::weggefallen($eintrag)['dienste'][0]['datum'] ?? $erster));
+                    }
                     Personal::merken((int)$m['id'], $wer, 'Praxisurlaub ' . self::spanne($von, $ende) . ' eingetragen (' . self::tageText(self::tage($m, $von, $ende)) . ')');
                 }
             }
         }
+        Dienst::praxisurlaubMerken($dienste, $erster);
         $p->commit();
         Speicher::einstellen('praxisurlaub_stand', $stand());
     }
@@ -690,6 +703,19 @@ final class Urlaub {
         $f = 0.0;
         for ($j = (int)substr((string)$a['von'], 0, 4); $j <= (int)substr((string)$a['bis'], 0, 4) && $j < (int)substr((string)$a['von'], 0, 4) + 3; $j++) $f = max($f, -self::konto($m, $j)['frei']);
         return $f > 0.001 ? $f : 0.0;
+    }
+
+    /** Genehmigung bzw. Eintrag gleich wieder zurücknehmen: ein Antrag ist danach wieder offen, ein direkt eingetragener Eintrag gestrichen; seine Dienste kommen zurück. */
+    public static function zuruecknehmen(int $id, array $wer): int {
+        $a = self::eintrag($id);
+        $weg = Dienst::weggefallen($id);
+        if (!$a || $a['status'] !== 'genehmigt' || !$weg) throw new InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+        if ($weg['antrag'] ?? false) {
+            self::pdo()->prepare('UPDATE abwesenheiten SET status = \'beantragt\', antwort = \'\', e_login = \'\', e_name = \'\', e_zeit = 0, gesehen = 0 WHERE id = ? AND status = \'genehmigt\'')->execute([$id]);
+            Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ': Genehmigung zurückgenommen');
+            self::abwesendMelden();
+        } else self::loeschen($id, $wer);
+        return Dienst::zurueckholen($id);
     }
 
     /** Eigenen Antrag zurückziehen, solange er nicht entschieden ist. */

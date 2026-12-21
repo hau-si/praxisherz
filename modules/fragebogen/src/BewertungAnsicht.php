@@ -11,9 +11,9 @@ final class BewertungAnsicht {
 
     public static function seite(\PraxisherzModul $k, string $meldung, array $q): string {
         $ansicht = isset(self::ANSICHTEN[$q['ansicht'] ?? '']) ? (string)$q['ansicht'] : 'auswertung';
-        $o = Ansicht::kopfzeile('/bewertung', 0, 'Bewertung') . $meldung . '<nav class="fb-bw-reiter" aria-label="Bewertung">';
+        $o = Ansicht::kopfzeile('/bewertung', 0, 'Bewertung') . $meldung . '<nav class="unter-reiter" aria-label="Bewertung">';
         foreach (self::ANSICHTEN as $a => $text) {
-            $o .= '<a class="button ' . ($a === $ansicht ? 'primary' : 'secondary') . '" href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => $a === 'auswertung' ? '' : $a])) . '"' . ($a === $ansicht ? ' aria-current="page"' : '') . '>' . fb_h($text) . '</a>';
+            $o .= '<a href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => $a === 'auswertung' ? '' : $a])) . '"' . ($a === $ansicht ? ' aria-current="page"' : '') . '>' . fb_h($text) . '</a>';
         }
         $o .= '</nav>';
         $e = Bewertung::einstellungen();
@@ -33,12 +33,12 @@ final class BewertungAnsicht {
         [$von, $bis, $vorVon, $vorBis] = Bewertung::zeitraum($zeit);
         $a = Bewertung::auswertung($von, $bis);
         $vor = $vorVon !== null ? Bewertung::auswertung($vorVon, $vorBis) : null;
-        $o = '<div class="vg-chips fb-bw-zeit" role="group" aria-label="Zeitraum">';
-        foreach (Bewertung::ZEITEN as $z => $text) $o .= '<a class="vg-chip' . ($z === $zeit ? ' on' : '') . '" href="' . fb_h(Ansicht::u('/bewertung', ['zeit' => $z])) . '"' . ($z === $zeit ? ' aria-current="true"' : '') . '>' . fb_h($text) . '</a>';
-        $o .= '</div>';
+        $o = '<nav class="vg-reiter fb-bw-zeit" aria-label="Zeitraum">';
+        foreach (Bewertung::ZEITEN as $z => $text) $o .= '<a class="vg-tab' . ((string)$z === $zeit ? ' on' : '') . '" href="' . fb_h(Ansicht::u('/bewertung', ['zeit' => $z])) . '"' . ((string)$z === $zeit ? ' aria-current="true"' : '') . '>' . fb_h($text) . '</a>';
+        $o .= '</nav>';
         if (Bewertung::anzahl() === 0) {
             fb_modul();
-            return $o . '<section class="card">' . \PraxisherzModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
+            return $o . '<section class="card">' . \PraxisherzModul::leer('stimmung', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
                 '<a class="button secondary" href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => 'aushang'])) . '">QR-Code und Aushang</a>') . '</section>';
         }
         // Kacheln: Zufriedenheit mit Vergleich zum Zeitraum davor, Anzahl, Herkunft

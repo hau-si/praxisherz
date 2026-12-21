@@ -35,7 +35,12 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .pe-aktekopf h2 { margin: 0 0 2px; font-size: 20px; }
 
 /* Reiter der Akte (Bauteil .vg-reiter der Basis) und Unterzeile der Seite (nav.unter-reiter der Basis) */
-.pe-reiter { margin: 14px 0 16px; }
+.pe-reiter { margin: 14px 0 16px; flex-wrap: nowrap; overflow-x: auto; }
+.pe-reiter .vg-tab { white-space: nowrap; flex: none; }
+.pe-kontakt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; font-size: 14px; }
+.pe-kontakt > * { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.pe-kontakt .ico { width: 15px; height: 15px; flex: none; }
+.pe-zurueck { display: none; }
 
 /* Kennzahlen */
 .pe-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 8px 0 4px; }
@@ -64,7 +69,7 @@ li.warn .pe-wann { color: #886100; }
 
 /* Formulare */
 .pe-form { margin: 8px 0 0; }
-.pe-felder { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; }
+.pe-felder { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: end; }
 .pe-felder label, .pe-zeile label { margin: 0; }
 .pe-felder > span { display: contents; }
 .pe-felder > span[hidden], .pe-felder > p[hidden], label.check[hidden] { display: none; }
@@ -195,7 +200,7 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-plan th.heute { box-shadow: inset 0 -3px 0 var(--teal); }
 .pe-plan tr.ich th.n { background: var(--soft); }
 .pe-plan tr.da td, .pe-plan tr.da th { color: var(--muted); }
-.pe-plan td.knapp { color: var(--error); font-weight: 800; }
+.pe-plan tr.da td.knapp { color: var(--error); font-weight: 800; background: #f9e4df; }
 .pe-plan .we, .pe-tage .we, .pe-legende i.we { background: #f1f5f4; }
 .pe-plan .u, .pe-tage .u, .pe-legende i.u { background: var(--teal); color: #ffffff; }
 .pe-plan .a, .pe-tage .a, .pe-legende i.a { background: repeating-linear-gradient(45deg, #ecd28a, #ecd28a 4px, #fff0ca 4px, #fff0ca 8px); }
@@ -232,6 +237,18 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-antrag p { margin: 0 0 4px; }
 .pe-antrag-form { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .pe-antrag-form input[type=text] { flex: 1; min-width: 0; }
+.pe-antrag > .pe-antrag-form { flex-wrap: wrap; align-items: center; }
+.pe-antrag > .pe-antrag-form form.inline, .pe-antrag > .pe-antrag-form form.inline > button { margin: 0; }
+.pe-nein > summary { display: inline-flex; list-style: none; cursor: pointer; border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; min-height: 40px; box-sizing: border-box; font-weight: 600; background: #ffffff; }
+.pe-antrag-form > button, .pe-antrag-form > .ib { margin: 0; }
+.pe-nein > summary::-webkit-details-marker { display: none; }
+.pe-nein[open] { flex: 1 1 100%; }
+.pe-nein .pe-zeile { margin-top: 8px; }
+/* display der Felder (Basis) hebt hidden sonst auf */
+.pe label[hidden] { display: none; }
+.pe-dienstweg { display: flex; gap: 6px; padding: 6px 8px; border-radius: 8px; background: #fff0ca; color: #6b4d00; }
+.pe-dienstweg .ico { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.pe-wegmeldung p { margin: 0 0 8px; }
 .pe-zr { margin-top: 16px; border-top: 1px solid var(--soft); padding-top: 12px; }
 .pe-zr[hidden] { display: none; }
 .pe-zr-kopf { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -292,7 +309,32 @@ th .pe-dienst { display: inline-block; margin: 0; }
 .pe-dp-plus { display: inline-block; width: 28px; height: 28px; line-height: 26px; text-align: center; border: 1px dashed #b9c7c3; border-radius: 8px; color: #5c6e69; text-decoration: none; font-size: 16px; }
 .pe-dp-plus:hover { border-color: var(--teal); color: var(--teal); }
 .pe-dp-tag { border: 1px solid var(--line); border-left: 6px solid var(--teal); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
-.pe-dp-tag h3 { margin: 0 0 8px; }
+.pe-dp-tagkopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pe-dp-tag h3 { margin: 4px 0 0; }
+.pe-dp-tag .pe-dp-zu { display: inline-block; margin: 0 0 8px; }
+.pe-dp-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.pe-dp-chips .vg-chip { min-height: 32px; padding: 5px 12px; font-size: 13px; }
+@media (pointer: coarse) { .pe-dp-chips .vg-chip { min-height: 40px; } }
+.pe-dp-chips label.vg-chip { display: inline-flex; align-items: center; margin: 0; box-sizing: border-box; }
+.pe-dp-chips label.vg-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.pe-dp-chips label.vg-chip:has(input:checked) { background: #12695d; color: #ffffff; }
+.pe-dp-chips label.vg-chip:has(input:focus-visible) { outline: 2px solid #12695d; outline-offset: 2px; }
+.pe-dp-abwesend form { padding-bottom: 12px; }
+.pe-dp-chips > .muted { flex: 1 1 100%; font-size: 13px; }
+/* Tageskarte neben dem Plan, sobald daneben noch alle Wochentage Platz haben; sonst darüber */
+.pe-dp-zwei { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+.pe-dp-zwei > .pe-dp-tag { order: -1; margin: 0; }
+@media (min-width: 1500px) {
+  .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 316px; }
+  .pe-dp-zwei > .pe-dp-tag { order: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+  .pe-dp-zwei .pe-dp-felder { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.pe-dp-zu { display: block; border-radius: 6px; padding: 2px 6px; background: #f9e4df; color: #993d2b; font-size: 12px; font-weight: 600; white-space: normal; }
+.pe-dp thead .pe-dp-zu { margin: 2px 0; }
+.pe-bk-t.pe-tauschmarke { color: #6b4d00; font-weight: 600; }
+.pe-dp td.pe-bearb { box-shadow: inset 0 0 0 2px #12695d; border-radius: 6px; }
+.pe-dp-fuellen { margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.pe-dp-fuellwege { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 10px 0 6px; }
 .pe-dp-form { margin-bottom: 10px; }
 .pe-dp-felder { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 ul.pe-liste { list-style: none; margin: 0; padding: 0; }
@@ -302,7 +344,7 @@ ul.pe-liste .pe-antrag-form { margin: 0; flex: 1; min-width: 260px; }
 .pe-antrag.wartet { border-left-color: #d99a00; }
 fieldset.pe-ts label { display: flex; flex-direction: column; font-size: 13px; width: 58px; margin: 0; }
 fieldset.pe-ts input { padding: 6px; text-align: center; }
-.pe-dp-muster { display: inline-flex; gap: 6px; align-items: center; }
+.pe-dp-muster { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pe-dp-muster select { width: auto; max-width: 180px; margin: 0; }
 .pe-dp-muster .pe-dp-anzahl { display: inline-flex; gap: 4px; align-items: center; margin: 0; white-space: nowrap; }
 .pe-dp-muster .pe-dp-anzahl input { width: 58px; margin: 0; padding: 6px; text-align: center; }
@@ -493,6 +535,9 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-entscheid > summary::-webkit-details-marker { display: none; }
 .pe-entscheid[open] { flex-basis: 100%; }
 .pe-entscheid form button { margin-right: 6px; }
+.pe-matrix .tag { white-space: nowrap; }
+.pe-matrix th:first-child, .pe-matrix td:first-child, .pe-gehalt th:first-child, .pe-gehalt td:first-child { position: sticky; left: 0; z-index: 1; background: #ffffff; }
+.pe-gehalt td, .pe-gehalt th { padding-left: 6px; padding-right: 6px; font-size: 13px; }
 .pe-matrix td, .pe-matrix th { vertical-align: top; font-size: 13px; }
 .pe-matrix th small { font-weight: 400; color: #5c6e69; }
 .pe-personenwahl { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; }
@@ -584,3 +629,32 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 @media (max-width: 900px) { .pe-bw { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .pe-bwtab th:nth-child(3), .pe-bwtab td:nth-child(3) { display: none; } }
 .pe-sterne svg, .pe-sternwahl svg { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* Handy: Namensspalte schmal, damit die Tage zu sehen sind; personal.js rollt zu heute bzw. zum Antrag */
+@media (max-width: 760px) {
+  .pe-plan th.n, .pe-dp th.n { min-width: 92px; max-width: 92px; white-space: normal; overflow-wrap: anywhere; font-size: 12px; padding: 4px 6px; }
+  .pe-dp-seite { display: flex; flex-direction: column; }
+  .pe-dp-seite > section:last-child { order: -1; }
+  .pe-dp-muster select { max-width: 100%; }
+  .pe-offen > .vg-spalte, .pe-uebersicht > .pe-akte { display: none; }
+  .pe-zurueck { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
+  .pe-frist .pe-sprung { margin-left: auto; }
+}
+
+/* Meine Zeit: nächster Dienst und Resturlaub */
+.pe-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; margin-bottom: 20px; }
+.pe-kachel.card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 14px 18px; color: inherit; text-decoration: none; }
+a.pe-kachel:hover { border-color: var(--teal); }
+.pe-kachel > .ico { flex: none; width: 24px; height: 24px; color: #12695d; }
+.pe-kachel > span { flex: 1 1 150px; min-width: 0; }
+.pe-kachel small, .pe-kachel strong, .pe-kachel em { display: block; }
+.pe-kachel small, .pe-kachel em { color: #5c6e69; font-size: 13px; font-style: normal; }
+.pe-kachel strong { font-size: 16px; }
+
+/* Gehalt und Kosten: Stundenwerte und Fortbildung erst mit Haken, solange die Tabelle nicht ganz ins Fenster passt */
+.pe-mehrwahl { display: none; }
+@media (max-width: 1450px) {
+  .pe-mehrwahl { display: inline-flex; margin: 0 0 8px; }
+  .pe-mehrwahl:not(:has(input:checked)) + .pe-breit .pe-mehrsp { display: none; }
+}
+h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }

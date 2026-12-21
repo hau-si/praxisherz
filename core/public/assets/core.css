@@ -235,9 +235,6 @@ details.menu-fold > a > span:first-child, details.menu-fold > .menu-app > a > sp
 /* Reihenfolge der Anwendungen: per Ziehen ändern */
 .menu-app { display: flex; align-items: center; cursor: grab; border-radius: 8px; }
 .menu-app > a { flex: 1 1 auto; min-width: 0; }
-.menu-app.zieht { opacity: .4; }
-.menu-app.davor { box-shadow: 0 -2px 0 var(--teal); }
-.menu-app.danach { box-shadow: 0 2px 0 var(--teal); }
 /* Einrichtungskarte auf der Startseite und Reihenfolge der Schritte */
 a.setup-card { display: block; text-decoration: none; color: inherit; }
 a.setup-card:hover { border-color: var(--teal); }
@@ -1345,3 +1342,45 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 /* Meldung ohne Platz am Knopf: schwebt kurz unten im Bild, damit die Seite nicht nach oben springt (core.js, stelleHalten) */
 .notice.schwebt, .error.schwebt { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); }
 @media (max-width: 760px) { .notice.schwebt, .error.schwebt { bottom: 84px; } }
+/* Bereich der Einstellungen ist überall eine weiße Karte; Module mit eigener Regel behalten ihre Abstände */
+.einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); }
+.einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
+a.vg-chip { text-decoration: none; }
+.filter-weg { display: none !important; }
+.filter-leer { padding: 12px 0; color: var(--grau-9); }
+
+/* ==== Ziehen und Ablegen (core.js, Praxisherz.ziehen): Griff, blasse Zeile, Karte am Zeiger, Einfügelinie, erlaubtes und gesperrtes Ziel ==== */
+.nur-ansage { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.zieh-griff { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 24px; color: var(--grau-9); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.zieh-griff svg, .zieh-griff .ico { width: 16px; height: 16px; stroke-width: 3; }
+.zieh-los { opacity: .4; }
+.zieh-ziel { outline: 2px solid var(--gruen-8); outline-offset: 1px; border-radius: 8px; background: var(--gruen-1); }
+.zieh-gesperrt { outline: 2px dashed var(--grau-8); outline-offset: 1px; cursor: not-allowed; }
+.zieh-an, .zieh-an * { cursor: grabbing !important; -webkit-user-select: none !important; user-select: none !important; }
+.zieh-linie { position: fixed; z-index: 500; height: 4px; border-radius: 2px; background: var(--gruen-8); pointer-events: none; }
+.zieh-linie[hidden] { display: none; }
+.zieh-bild { position: fixed; z-index: 501; max-width: 280px; padding: 6px 12px; border: 1px solid var(--gruen-8); border-radius: 8px; background: var(--weiss); box-shadow: 0 6px 18px rgba(29, 43, 39, .18); font-size: 14px; pointer-events: none; }
+.zieh-bild b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.zieh-bild small { display: block; color: var(--rot-10); font-size: 12px; }
+.zieh-bild small:empty { display: none; }
+.zieh-bild.nein { border-color: var(--grau-6); color: var(--grau-9); }
+.zieh-bild.kopie::after { content: "+ Kopie"; display: block; color: var(--gruen-8); font-size: 12px; font-weight: 600; }
+.zieh-meldung { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 450; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 10px 14px; border-radius: 12px; background: var(--grau-12); color: var(--weiss); font-size: 14px; box-shadow: 0 8px 24px rgba(29, 43, 39, .3); }
+.zieh-meldung[hidden] { display: none; }
+.zieh-meldung button { flex: none; min-height: 36px; padding: 4px 12px; border: 1px solid var(--weiss); border-radius: 8px; background: none; color: var(--weiss); font: inherit; font-weight: 600; cursor: pointer; }
+.zieh-meldung button:hover { background: var(--grau-11); }
+@media (max-width: 760px) { .zieh-meldung { bottom: calc(76px + env(safe-area-inset-bottom)); width: calc(100vw - 24px); justify-content: space-between; } }
+/* Hinweise auf Maus und Tastatur nur dort zeigen, wo es sie gibt; .nur-finger umgekehrt */
+.nur-finger { display: none; }
+@media (hover: none) and (pointer: coarse) { .nur-maus { display: none !important; } .nur-finger { display: inline; } }
+@media (pointer: coarse) {
+  .zieh-griff { min-width: 40px; min-height: 40px; }
+  .zieh-griff svg, .zieh-griff .ico { width: 20px; height: 20px; }
+  .zieh-liste { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .zieh-liste input, .zieh-liste textarea { -webkit-user-select: text; user-select: text; }
+}
+/* Datei-Feld als Ablagefläche: gestrichelter Kasten; beim Hineinziehen leuchten alle Flächen der Seite auf */
+.ablage-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 14px; border: 2px dashed var(--grau-6); border-radius: 12px; background: var(--grau-1); color: var(--grau-9); font-size: 14px; }
+.ablage-feld > .ico, .ablage-feld > svg { flex: none; color: var(--gruen-8); }
+.ablage-feld input[type=file] { max-width: 100%; margin: 0; }
+.ablage-an { outline: 3px dashed var(--gruen-8); outline-offset: 2px; background: var(--gruen-1); }
