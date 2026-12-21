@@ -128,7 +128,9 @@ def wecken(mac: str, sende=None) -> None:
 
 
 class Wecker:
-    """Weckt zeitgebundene Anbieter mit MAC zu Beginn ihres Fensters und, solange sie im Fenster nicht antworten, alle 10 Minuten."""
+    """Weckt zeitgebundene Anbieter mit MAC zu Beginn ihres Fensters und, solange sie im Fenster nicht antworten, alle 10 Minuten.
+    Anbieter ohne Zeiten („Immer“) nur, wenn sie nicht antworten und Aufträge auf sie warten. Wer in ruhe steht (heute von Hand
+    heruntergefahren), wird nicht geweckt."""
     PAUSE = 600
 
     def __init__(self, sende=None):
@@ -139,13 +141,13 @@ class Wecker:
     def melden(self, aid: str, ok: bool) -> None:
         (self.fehler.discard if ok else self.fehler.add)(aid)
 
-    def schritt(self, anbieter: list, z: dict | None, now: float, log=print) -> list[str]:
+    def schritt(self, anbieter: list, z: dict | None, now: float, log=print, wartend=(), ruhe=()) -> list[str]:
         geweckt = []
         for a in anbieter:
             mac = a.get('wol') or ''
-            if not mac or not zeitgebunden(a, z) or not wach(a, z, now):
+            if not mac or a['id'] in ruhe or not wach(a, z, now) or (not zeitgebunden(a, z) and a['id'] not in wartend):
                 continue
-            f = fenster(a, z, datetime.fromtimestamp(now, ZONE).date())
+            f = fenster(a, z, datetime.fromtimestamp(now, ZONE).date()) if zeitgebunden(a, z) else None
             letzte = self.zuletzt.get(a['id'], 0.0)
             neu_im_fenster = f is not None and letzte < f[0].timestamp()
             if neu_im_fenster or (a['id'] in self.fehler and now - letzte >= self.PAUSE):

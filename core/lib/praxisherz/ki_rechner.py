@@ -5,7 +5,8 @@ Ein „Rechner“ sind alle eigenen KI-Server (Art lokal) mit derselben Adresse,
 - Ausschalten: per SSH als Benutzer `ph-aus` mit einem eigenen Schlüssel des KI-Dienstes. Auf dem KI-Rechner ist der Schlüssel so eingetragen
   (`command=…,restrict` in authorized_keys), dass er nur `systemctl poweroff` auslösen kann – keine Anmeldung, keine anderen Befehle.
 - Automatisch aus (Einstellung je Rechner): frühestens NACHLAUF nach dem Ende der Praxiszeit, nur wenn kein Auftrag für den Rechner wartet oder
-  läuft und nur einmal am Tag.
+  läuft und nur einmal am Tag. Aufträge, die heute ohnehin nicht mehr gehen (ki.schlange_schritt), halten ihn nicht an.
+- Von Hand heruntergefahren: bis zum nächsten Tag bzw. bis er wieder läuft weckt ihn auch die Warteschlange nicht.
 - Befehle von der Seite der Basis kommen als Datei /var/spool/praxisherz/ki/_rechner/befehl.json (geschrieben vom root-Dienst verbindungen.py,
   Ordner gehört ph-ki; „_“ passt auf keine Modulkennung, wird also nie als Ausgang gelesen); der Stand steht in
   STATE/rechner.json (0644, ohne Inhalte: Adresse, an/aus, wartende Aufträge, Zeiten, öffentlicher Schlüssel).
@@ -105,6 +106,7 @@ class Steuerung:
         self.pruefen = pruefen
         self.aus_am: dict = {}        # Adresse → Tag (ISO), an dem automatisch ausgeschaltet wurde
         self.letzte: dict = {}        # Adresse → {zeit, was, ok, meldung}
+        self.hand_aus: dict = {}      # Adresse → Zeit, zu der er von Hand heruntergefahren wurde
 
     def _merken(self, host: str, was: str, ok: bool, meldung: str, now: float, log) -> None:
         self.letzte[host] = {'zeit': int(now), 'was': was, 'ok': ok, 'meldung': meldung}
@@ -123,6 +125,7 @@ class Steuerung:
         if host not in g or now - float(d.get('zeit') or 0) > BEFEHL_ALTER:
             return
         if d.get('tun') == 'ein':
+            self.hand_aus.pop(host, None)
             m = mac(g[host])
             if not m:
                 self._merken(host, 'ein', False, 'Keine MAC-Adresse eingetragen.', now, log)
@@ -135,9 +138,17 @@ class Steuerung:
         elif d.get('tun') == 'aus':
             ok, meldung = ausschalten(host, self.ordner / 'ssh', self.lauf)
             self._merken(host, 'aus', ok, meldung, now, log)
+            if ok:
+                self.hand_aus[host] = now
 
-    def schritt(self, cfg: dict, wartend: dict, laufend: set, now: float, log=print) -> dict:
-        """Automatisch ausschalten, Stand schreiben. wartend = {Anbieter-Kennung: Zahl}, laufend = Kennungen mit laufenden Aufträgen."""
+    def ruhe(self, cfg: dict) -> set:
+        """Kennungen der Anbieter, deren Rechner von Hand heruntergefahren wurde (nicht wecken)."""
+        return {a['id'] for host, g in gruppen(cfg.get('anbieter') or []).items() if host in self.hand_aus for a in g}
+
+    def schritt(self, cfg: dict, wartend: dict, laufend: set, now: float, log=print, wach: dict | None = None) -> dict:
+        """Automatisch ausschalten, Stand schreiben. wartend = {Anbieter-Kennung: Zahl}, laufend = Kennungen mit laufenden Aufträgen,
+        wach = der Teil der wartenden, der den Rechner nach Praxisende noch anhält (ohne Angabe: alle)."""
+        wach = wartend if wach is None else wach
         z = cfg.get('zeiten')
         einst = cfg.get('rechner') if isinstance(cfg.get('rechner'), dict) else {}
         try:
@@ -151,9 +162,12 @@ class Steuerung:
             an = any(self.pruefen(host, host_port(a)[1]) for a in g)
             ids = {a['id'] for a in g}
             n = sum(wartend.get(i, 0) for i in ids)
+            aus = self.hand_aus.get(host)
+            if aus is not None and ((an and now - aus > 180) or datetime.fromtimestamp(aus, ki_zeiten.ZONE).date().isoformat() != heute):
+                del self.hand_aus[host]
             f = fenster_heute(g, z, now)
             auto = (einst.get(host) or {}).get('aus') is True
-            if (auto and an and f and now >= f[1] + NACHLAUF and n == 0 and not (ids & laufend) and self.aus_am.get(host) != heute):
+            if (auto and an and f and now >= f[1] + NACHLAUF and not sum(wach.get(i, 0) for i in ids) and not (ids & laufend) and self.aus_am.get(host) != heute):
                 ok, meldung = ausschalten(host, self.ordner / 'ssh', self.lauf)
                 self._merken(host, 'automatisch aus', ok, meldung, now, log)
                 self.aus_am[host] = heute       # auch bei Fehlschlag nur einmal am Tag versuchen

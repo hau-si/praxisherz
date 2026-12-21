@@ -1,0 +1,340 @@
+"""KI-Warteschlange (Wunsch des Nutzers 21.12.2026): Aufträge „w-…“ bleiben liegen, solange die KI nicht da ist, und laufen danach in der
+gewohnten Reihenfolge. Anbieter und Rechner sind nachgestellt, es geht nichts ins Netz."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'core/lib'))
+from praxisherz import ki, ki_rechner, ki_zeiten  # noqa: E402
+
+A = {'id': 'a1b2c3d4', 'name': 'KI-Server', 'art': 'lokal', 'url': 'http://192.0.2.20:11434/v1', 'modell': 'gemma', 'wol': 'aa:bb:cc:dd:ee:01'}
+B = {'id': '0a0a0a0a', 'name': 'IONOS', 'art': 'ionos', 'schluessel': 'erfunden-123', 'modell': 'm', 'bestaetigt': {'zeit': 1}}
+Z = {'woche': {'sprech': {t: ['08:00-18:00'] for t in ('mo', 'di', 'mi', 'do', 'fr')}}, 'ereignisse': [], 'feiertage': {}}
+
+
+def w(n: int) -> str:
+    return f'w-{n:040x}'
+
+
+def t(iso: str) -> float:
+    from datetime import datetime
+    return datetime.fromisoformat(iso).replace(tzinfo=ki_zeiten.ZONE).timestamp()
+
+
+class Schlange(unittest.TestCase):
+    def setUp(self):
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        self.t = Path(ordner.name)
+        for was, wert in (('CONFIG', self.t / 'ki.json'), ('SPOOL', self.t / 'spool'), ('STATE', self.t / 'state'), ('log', lambda *_: None),
+                          ('ERREICHBAR', lambda h, p: self.an), ('SCHLANGE', ki.Schlange()), ('WECKER', ki_zeiten.Wecker(sende=lambda p: self.pakete.append(p)))):
+            p = mock.patch.object(ki, was, wert)
+            p.start()
+            self.addCleanup(p.stop)
+        self.an = True
+        self.pakete = []
+        self.gefragt = []
+        self.antwort = lambda text: (200, 'ok')
+        for m in ('dokumente', 'telefon'):
+            (self.t / 'spool' / m).mkdir(parents=True)
+        (self.t / 'state').mkdir()
+        self.konfig()
+
+    def konfig(self, **mehr):
+        (self.t / 'ki.json').write_text(json.dumps({'anbieter': [A, B], 'vorrang': [], 'module': ['dokumente', 'telefon'], 'rechner': {}, **mehr}))
+        return json.loads((self.t / 'ki.json').read_text())
+
+    def http(self, url, kopf, koerper, zeit):
+        text = json.loads(koerper)['messages'][1]['content']
+        self.gefragt.append(text)
+        code, antwort = self.antwort(text)
+        if isinstance(code, Exception):
+            raise code
+        return code, json.dumps({'choices': [{'message': {'content': antwort}}]}).encode()
+
+    def auftrag(self, n, text, modul='dokumente', alter=0.0, name=None, anbieter=A):
+        name = name or w(n)
+        p = self.t / 'spool' / modul / f'{name}.json'
+        p.write_text(json.dumps({'art': 'text', 'anbieter': anbieter['id'], 'anweisung': 'x', 'text': text}))
+        os.utime(p, (time.time() - alter, time.time() - alter))
+        return name
+
+    def ergebnis(self, name, modul='dokumente'):
+        p = self.t / 'spool' / modul / f'{name}.ergebnis'
+        return json.loads(p.read_text()) if p.exists() else None
+
+    def liegt(self, name, modul='dokumente'):
+        return (self.t / 'spool' / modul / f'{name}.json').exists()
+
+    def lauf(self, vor=0.0, http=None, v=None):
+        """Der Dienst arbeitet, bis nichts mehr geht; vor = Sekunden in der Zukunft."""
+        v = v or ki.Verteiler(http=http or self.http)
+        with mock.patch.object(ki.time, 'time', lambda echt=time.time: echt() + vor):
+            for _ in range(200):
+                if not v.schritt():
+                    break
+                v.warten(5)
+        return v
+
+    def schritt(self, cfg, now, v=None):
+        st = ki_rechner.Steuerung(self.t / 'state', self.t / 'spool' / '_rechner', lauf=self.ssh, pruefen=lambda h, p: self.an)
+        ki.rechner_schritt(v or ki.Verteiler(http=self.http), st, cfg, now)
+        return st, json.loads((self.t / 'state/schlange.json').read_text())['anbieter']
+
+    def ssh(self, befehl, **k):
+        if befehl[0] == 'ssh-keygen':
+            Path(befehl[-1]).write_text('x')
+            Path(befehl[-1] + '.pub').write_text('ssh-ed25519 AAAA')
+        else:
+            self.pakete.append('aus')
+        return mock.Mock(returncode=0, stderr='')
+
+    def test_rechner_aus_dann_nach_vorrang(self):
+        self.an = False
+        d1 = self.auftrag(1, 'Dokument alt', alter=3 * 3600)
+        d2 = self.auftrag(2, 'Dokument neu', alter=2 * 3600)
+        d3 = self.auftrag(3, 'Dokument Knopf', alter=60)
+        (self.t / 'spool/dokumente' / f'{d3}.vor').write_text('')
+        tel = self.auftrag(4, 'Anruf', 'telefon', alter=60)
+        self.lauf()
+        self.assertEqual(self.gefragt, [])
+        self.assertTrue(all(self.liegt(x) for x in (d1, d2, d3)) and self.liegt(tel, 'telefon'))
+        self.assertEqual(json.loads((self.t / 'state/stand.json').read_text())[A['id']]['ok'], False)
+        self.assertIn(A['id'], ki.WECKER.fehler)
+        self.assertEqual(ki.SCHLANGE.anlaeufe, {})                     # ein ausgeschalteter Rechner zählt nicht als Anlauf
+        self.assertFalse((self.t / 'state/zaehler.json').exists())     # und nicht zur Stundengrenze
+        for std in range(1, 40):                                       # zwei Tage lang aus: nichts geht verloren
+            self.lauf(std * 3600)
+        self.assertTrue(self.liegt(d1))
+        self.an = True
+        self.lauf(40 * 3600)
+        self.assertEqual(self.gefragt, ['Anruf', 'Dokument Knopf', 'Dokument alt', 'Dokument neu'])
+        self.assertEqual(self.ergebnis(d1)['text'], 'ok')
+        self.assertEqual(sorted(p.suffix for p in (self.t / 'spool/dokumente').iterdir()), ['.ergebnis'] * 3)
+
+    def test_eilig_und_gewoehnlich_warten_nie(self):
+        """Gespräche am Telefon und Knöpfe mit kurzer Frist: sofort oder gar nicht, wie bisher."""
+        def zu(*_):
+            raise ki.Weg('KI-Dienst nicht erreichbar: aus')
+        a = self.auftrag(0, 'Gespräch', 'telefon', name='eil-20261221-0900-anruf')
+        b = self.auftrag(0, 'Knopf', name='20261221-0900-knopf')
+        self.lauf(http=zu)
+        self.lauf(ki.EIL_RESERVE + 1, http=zu)
+        self.assertEqual([self.ergebnis(a, 'telefon')['stand'], self.ergebnis(b)['stand']], ['fehler', 'fehler'])
+        self.assertIn('nicht erreichbar', self.ergebnis(b)['meldung'])
+
+    def test_dauerfehler_blockiert_nicht(self):
+        self.antwort = lambda text: (ki.Weg('timed out', 'fehler', True), '') if text == 'Gift' else (200, 'ok')
+        gift = self.auftrag(1, 'Gift', alter=1000)
+        gut = [self.auftrag(n, f'gut {n}', alter=100) for n in (2, 3)]
+        self.lauf()
+        self.assertEqual(self.gefragt, ['Gift'])                       # der Anbieter macht erst Pause
+        self.lauf(ki.SPERRE + 1)
+        self.assertEqual(self.gefragt, ['Gift', 'gut 2', 'gut 3'])     # dann kommen die anderen dran
+        self.assertTrue(all(self.ergebnis(x)['stand'] == 'fertig' for x in gut))
+        self.assertTrue(self.liegt(gift))
+        ki.SCHLANGE = ki.Schlange()                                    # Neustart des Dienstes: die Anläufe sind gemerkt
+        vor = ki.SPERRE + 1
+        for _ in range(ki.ANLAEUFE):
+            vor += 3700
+            self.lauf(vor)
+        self.assertEqual(self.gefragt.count('Gift'), ki.ANLAEUFE)
+        self.assertEqual(self.ergebnis(gift)['stand'], 'fehler')
+        self.assertEqual(json.loads((self.t / 'state/anlaeufe.json').read_text()), {})
+
+    def test_ausgeschaltet_mitten_in_der_anfrage(self):
+        def weg(text):
+            self.an = False
+            return ki.Weg('timed out', 'fehler', True), ''
+        self.antwort = weg
+        a = self.auftrag(1, 'Brief')
+        self.lauf()
+        self.assertTrue(self.liegt(a))
+        self.assertEqual(ki.SCHLANGE.anlaeufe[f'dokumente/{a}']['n'], 0)
+        self.assertEqual(ki.SCHLANGE.gestoert[A['id']]['grund'], 'aus')
+
+    def test_nach_stoerung_nur_ein_versuch(self):
+        self.konfig(anbieter=[{**A, 'plaetze': 4}])
+        for n in range(6):
+            self.auftrag(n, f'Brief {n}', alter=100 - n)
+        self.an = False
+        self.lauf()
+        self.an = True
+        v = ki.Verteiler(http=self.http)
+        self.assertEqual(v.schritt(time.time() + 61), 1)               # erst einer als Versuch
+        v.warten(5)
+        self.assertEqual(v.schritt(time.time() + 61), 4)               # dann wieder alle Plätze
+        v.warten(5)
+
+    def test_echte_fehler_beenden(self):
+        self.antwort = lambda text: {'404': (404, ''), 'leer': (200, ''), '503': (503, ''), '429': (429, '')}[text]
+        namen = {x: self.auftrag(n, x) for n, x in enumerate(('404', 'leer', '503'), 1)}
+        self.lauf()
+        self.assertEqual(self.ergebnis(namen['404'])['stand'], 'fehler')
+        self.assertEqual(self.ergebnis(namen['leer'])['stand'], 'fehler')
+        self.assertTrue(self.liegt(namen['503']))
+        c = self.auftrag(9, '429', anbieter=B)
+        with mock.patch.object(ki, '_schlafen', lambda s: None):
+            self.lauf()
+        self.assertTrue(self.liegt(c))
+        self.assertEqual((ki.SCHLANGE.gestoert[B['id']]['grund'], ki.SCHLANGE.anlaeufe[f'dokumente/{c}']['n']), ('beschaeftigt', 0))
+        x = self.auftrag(7, 'x', anbieter={'id': 'ffffffff'})
+        self.lauf()
+        self.assertIn('gibt es nicht mehr', self.ergebnis(x)['meldung'])
+
+    def test_unerwarteter_fehler_und_abbruch(self):
+        def kaputt(*_):
+            raise RuntimeError('unerwartet')
+        a = self.auftrag(1, 'Brief')
+        self.lauf(http=kaputt)
+        self.assertTrue(self.liegt(a))                                 # Pause, keine Schleife
+        b = self.auftrag(0, 'Knopf', name='20261221-0900-knopf')
+        self.lauf(http=kaputt)
+        self.assertEqual(self.ergebnis(b)['stand'], 'fehler')
+
+        def zurueckgezogen(text):
+            (self.t / 'spool/dokumente' / f'{a}.json').unlink()
+            return 200, 'niemand will das mehr'
+        self.antwort = zurueckgezogen
+        self.lauf(500)
+        self.assertIsNone(self.ergebnis(a))                            # das Modul hat zurückgezogen: kein Ergebnis mit Inhalten
+
+    def test_grenzen_warten(self):
+        with mock.patch.object(ki, 'WARTE_GRENZE', 2):
+            namen = [self.auftrag(n, f'Brief {n}', alter=100 - n) for n in range(4)]
+            self.lauf()
+            self.assertEqual(len(self.gefragt), 2)
+            self.assertTrue(self.liegt(namen[3]))
+            _, st = self.schritt(self.konfig(), time.time())
+            self.assertEqual((st[A['id']]['grund'], st[A['id']]['n']), ('stunde', 2))
+            self.lauf(3700)
+        self.assertEqual(len(self.gefragt), 4)
+        # Monatsgrenze: ebenfalls liegen lassen, bis sie angehoben wird
+        self.konfig(grenze=4)
+        a = self.auftrag(9, 'Brief 9')
+        self.lauf()
+        self.assertTrue(self.liegt(a))
+        cfg = self.konfig(grenze=4)
+        self.assertEqual(self.schritt(cfg, time.time())[1][A['id']]['grund'], 'grenze')
+        self.konfig(grenze=9)
+        self.lauf(ki.SPERRE + 1)
+        self.assertEqual(self.ergebnis(a)['stand'], 'fertig')
+
+    def test_hoechstwartezeit(self):
+        self.assertFalse(ki.verfallen(A, None, 2.9 * 86400, time.time()))
+        self.assertTrue(ki.verfallen(A, None, 3.1 * 86400, time.time()))
+        p = {**A, 'zeiten': 'praxis'}
+        mo = t('2027-01-11T08:00')                                     # von Freitag 17 Uhr bis Montag: Samstag und Sonntag zählen nicht
+        self.assertFalse(ki.verfallen(p, Z, 4.5 * 86400, mo))
+        self.assertTrue(ki.verfallen(p, Z, 6 * 86400, mo))
+        self.assertTrue(ki.verfallen(p, {**Z, 'woche': {'sprech': {}}}, 31 * 86400, mo))      # nie länger als 30 Tage
+        self.an = False
+        a = self.auftrag(1, 'Brief', alter=3.1 * 86400)
+        self.lauf()
+        self.assertEqual(self.ergebnis(a)['stand'], 'fehler')
+        self.assertNotIn('beschäftigt', self.ergebnis(a)['meldung'])   # sonst hielte das Modul es für „später erneut“
+
+    def test_nur_zu_praxiszeiten(self):
+        cfg = self.konfig(anbieter=[{**A, 'zeiten': 'praxis', 'vorlauf': 30}], zeiten=Z, rechner={'192.0.2.20': {'aus': True}})
+        a = self.auftrag(1, 'Brief')
+        x = {A['id']: cfg['anbieter'][0]}
+        ordner = self.t / 'spool/dokumente'
+        nacht, abend = t('2027-01-04T03:00'), t('2027-01-04T18:20')
+        self.an = False
+        ki._einer(x, 'dokumente', ordner, a, 60, self.http, 0, Z, nacht)
+        self.assertTrue(self.liegt(a))
+        self.assertEqual(ki.WECKER.fehler, set())                      # nachts weder wecken noch als Störung melden
+        self.assertFalse((self.t / 'state/stand.json').exists())
+        _, st = self.schritt(cfg, nacht)
+        self.assertEqual((st[A['id']]['grund'], st[A['id']]['ab']), ('schlaeft', int(t('2027-01-04T07:30'))))
+        self.assertEqual(self.pakete, [])
+        modul = json.loads((ordner / 'schlange.stand').read_text())
+        self.assertEqual(modul['anbieter'][A['id']]['grund'], 'schlaeft')
+        self.assertNotIn('Brief', json.dumps([modul, st]))
+        # Praxisbeginn: wecken; antwortet er nicht, alle zehn Minuten erneut
+        self.schritt(cfg, t('2027-01-04T07:30'))
+        self.assertEqual(len(self.pakete), 1)
+        ki._einer(x, 'dokumente', ordner, a, 60, self.http, 0, Z, t('2027-01-04T07:35'))
+        self.schritt(cfg, t('2027-01-04T07:41'))
+        self.assertEqual(len(self.pakete), 2)
+        # Nach Praxisende: Der Rechner ist noch an, die Schlange wird erst leer, dann geht er aus
+        self.an, self.pakete = True, []
+        self.schritt(cfg, abend)
+        self.assertEqual(self.pakete, [])
+        ki._einer(x, 'dokumente', ordner, a, 60, self.http, 0, Z, abend)
+        self.assertEqual(self.ergebnis(a)['stand'], 'fertig')
+        self.schritt(cfg, abend + 60)
+        self.assertEqual(self.pakete, ['aus'])
+        # Was heute ohnehin nicht mehr geht, hält ihn nicht an (sonst liefe er wegen eines Auftrags die ganze Nacht)
+        self.pakete = []
+        b = self.auftrag(2, 'Gift')
+        ki.SCHLANGE.anlaeufe[f'dokumente/{b}'] = {'n': 4, 'ab': 0}
+        self.schritt(cfg, abend + 120)
+        self.assertEqual(self.pakete, ['aus'])
+
+    def test_wecken_bei_immer_und_von_hand_aus(self):
+        cfg = self.konfig(anbieter=[A])
+        self.an = False
+        self.schritt(cfg, time.time())
+        self.assertEqual(self.pakete, [])                              # nichts wartet: niemand wird geweckt
+        self.auftrag(1, 'Brief')
+        self.lauf()
+        st, _ = self.schritt(cfg, time.time())
+        self.assertEqual(len(self.pakete), 1)
+        st.befehle.mkdir(exist_ok=True)
+        ki_rechner.befehl_schreiben(st.befehle, '192.0.2.20', 'aus')
+        self.pakete = []
+        st.befehl(cfg, time.time(), lambda *_: None)
+        self.assertEqual(st.ruhe(cfg), {A['id']})
+        now = time.time() + 700
+        self.assertEqual(ki.WECKER.schritt([A], None, now, lambda *_: None, {A['id']}, st.ruhe(cfg)), [])
+        self.an = True
+        st.schritt(cfg, {}, set(), now, lambda *_: None)               # wieder von Hand eingeschaltet
+        self.assertEqual(st.ruhe(cfg), set())
+
+    def test_wieder_an_sofort_weiter(self):
+        self.an = False
+        self.auftrag(1, 'Brief')
+        v = self.lauf()
+        self.assertEqual(self.schritt(self.konfig(), time.time())[1][A['id']]['grund'], 'aus')
+        self.an = True
+        self.assertEqual(self.schritt(self.konfig(), time.time())[1][A['id']]['grund'], 'beschaeftigt')
+        self.lauf(v=v)
+        self.assertEqual(self.gefragt, ['Brief'])
+
+    def test_neustart_und_aufraeumen(self):
+        a = self.auftrag(1, 'Brief', alter=2.5 * 86400)
+        ordner = self.t / 'spool/dokumente'
+        for n in (f'{a}.ton', f'{a}.vor', f'{w(5)}.vor', '.w-alt.ton.neu'):
+            (ordner / n).write_text('')
+            os.utime(ordner / n, (time.time() - 2 * 86400,) * 2)
+        ki.SCHLANGE.beginnt('dokumente', a)                            # lief gerade, dann Stromausfall
+        ki.SCHLANGE = ki.Schlange()
+        ki.aufraeumen(self.konfig())
+        self.assertEqual(sorted(p.name for p in ordner.iterdir()), sorted([f'{a}.json', f'{a}.ton', f'{a}.vor']))
+        self.lauf()
+        self.assertEqual(self.ergebnis(a)['text'], 'ok')
+
+    def test_http_fehlerarten(self):
+        class Oeffner:
+            def __init__(self, fehler):
+                self.fehler = fehler
+
+            def open(self, *a, **k):
+                raise self.fehler
+        for fehler, zaehlt in ((urllib.error.URLError(ConnectionRefusedError('zu')), False), (TimeoutError('timed out'), True),
+                               (ki.http.client.IncompleteRead(b''), True)):
+            with mock.patch.object(ki.urllib.request, 'build_opener', lambda *a, f=fehler: Oeffner(f)), self.assertRaises(ki.Weg) as c:
+                ki._http('http://192.0.2.20/v1', {}, b'', 1)
+            self.assertEqual(c.exception.zaehlt, zaehlt)
+            self.assertIn('nicht erreichbar', str(c.exception))
+
+
+if __name__ == '__main__':
+    unittest.main()

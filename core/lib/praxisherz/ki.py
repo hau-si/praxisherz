@@ -14,10 +14,14 @@ ihm eingestellt ist („plaetze“, Vorgabe 1 – ein eigener Server schafft oft
 zuerst das Modul, das in der Reihenfolge weiter vorn steht (Vorgabe: Telefon zuerst), dann der ältere Auftrag.
 Eilige Aufträge (Name beginnt mit „eil-“; für Gespräche in Echtzeit, z. B. am Telefon) kommen vor allen anderen, warten höchstens
 EIL_ALTER Sekunden und haben eine kurze Frist; solange ein Gespräch läuft, bleibt bei dem Anbieter ein Platz dafür frei.
+Wartende Aufträge (Name „w-“ + 40 Hex; Wunsch des Nutzers 21.12.2026) bleiben liegen, bis die KI wieder da ist – Rechner aus, nur zu den
+Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht – und laufen dann in der gewohnten Reihenfolge. Näheres bei „Schlange“.
+Legt das Modul <auftrag>.vor daneben, wartet jemand am Bildschirm darauf: dann kommt er vor den übrigen wartenden Aufträgen des Moduls.
 Ins Protokoll und in den Stand (STATE/stand.json, 0644) kommen nie Inhalte, nur Modul, Anbieter-Kennung, Art, Ergebnis und Dauer.
 """
 from __future__ import annotations
 
+import http.client
 import ipaddress
 import json
 import os
@@ -29,6 +33,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import grenzen as grenzen_mod
@@ -66,6 +71,15 @@ EIL_ALTER = 20                    # so lange darf ein eiliger Auftrag warten
 EIL_ZEIT = {'text': 25, 'ton': 20}
 EIL_GRENZE = 3000                 # eilige Aufträge je Modul und Stunde (ein Gespräch braucht je Wortwechsel zwei)
 EIL_RESERVE = 20                  # Sekunden nach dem letzten eiligen Auftrag, in denen ein Platz des Anbieters frei bleibt
+WARTE = re.compile(r'^w-[a-f0-9]{40}$')      # Name eines Auftrags, der warten darf, bis die KI wieder da ist
+WARTE_TAGE = 3                    # Höchstwartezeit; Tage, an denen ein zeitgebundener Server gar nicht läuft (Feiertage, Urlaub), zählen nicht
+WARTE_HOECHSTENS = 30             # … aber nie länger als so viele Tage (Inhalte sollen nicht ewig im Ausgang liegen)
+WARTE_ZEIT = {'text': 240, 'ton': 300}
+WARTE_GRENZE = GRENZE - 100       # wartende Aufträge je Modul und Stunde: für Knöpfe im Browser bleibt etwas übrig
+SPERRE = 60                       # Sekunden Pause, nachdem ein Anbieter nicht erreichbar oder ausgelastet war
+ANLAEUFE = 8                      # so oft darf ein Auftrag bei erreichbarem Anbieter scheitern
+ANLAUF_PAUSE = (120, 300, 900, 3600)   # eigene Pause des Auftrags nach dem 1., 2., 3. und jedem weiteren Anlauf; andere kommen vorher dran
+WACH_ALTER = 600                  # so lange hält ein gestörter Anbieter den KI-Rechner nach Praxisende noch wach
 TAKT = 0.2                        # so oft sieht der Dienst nach
 _SPERRE = threading.Lock()        # Zähler und Stand (mehrere Anfragen laufen gleichzeitig)
 JSON_HINWEIS = 'Antworten Sie mit einem JSON-Objekt.'
@@ -74,6 +88,17 @@ AGENT = 'Praxisherz/1'
 
 class Fehler(Exception):
     pass
+
+
+class Weg(Fehler):
+    """Vorübergehend: Der Anbieter ist nicht erreichbar, ausgelastet oder gestört. Wartende Aufträge bleiben dann liegen.
+    zaehlt = der Anbieter hat die Anfrage angenommen und ist daran gescheitert (das kann auch am Auftrag liegen)."""
+
+    def __init__(self, text: str, grund: str = 'aus', zaehlt: bool = False, warten: float = 0.0):
+        super().__init__(text)
+        self.grund = grund
+        self.zaehlt = zaehlt
+        self.warten = warten
 
 
 def log(text: str) -> None:
@@ -304,9 +329,17 @@ def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple:
         with urllib.request.build_opener(_OhneUmleitung).open(req, timeout=zeit) as r:
             return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT], None
     except urllib.error.HTTPError as e:
-        return e.code, e.read(MAX_ANTWORT), _warten_kopf(e.headers.get('Retry-After') if e.headers else None)
-    except (OSError, ValueError) as e:
-        raise Fehler(f'KI-Dienst nicht erreichbar: {str(getattr(e, "reason", e))[:150]}') from None
+        try:
+            roh = e.read(MAX_ANTWORT)
+        except (OSError, http.client.HTTPException):
+            roh = b''
+        return e.code, roh, _warten_kopf(e.headers.get('Retry-After') if e.headers else None)
+    except urllib.error.URLError as e:                       # keine Verbindung: Rechner aus, Dienst nicht gestartet, Netz weg
+        raise Weg(f'KI-Dienst nicht erreichbar: {str(e.reason)[:150]}') from None
+    except (ValueError, http.client.InvalidURL) as e:
+        raise Fehler(f'KI-Dienst nicht erreichbar: {str(e)[:150]}') from None
+    except (OSError, http.client.HTTPException) as e:        # angenommen, aber keine (vollständige) Antwort
+        raise Weg(f'KI-Dienst nicht erreichbar: {str(e)[:150] or type(e).__name__}', 'fehler', True) from None
 
 
 def _fehlertext(d: object) -> str:
@@ -360,7 +393,10 @@ def _rufen(http, url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, 
         _schlafen(warten)
         gewartet += warten
     if code in AUSGELASTET:
-        raise Fehler(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.')
+        raise Weg(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.', 'beschaeftigt',
+                  warten=r[2] if len(r) > 2 and r[2] is not None else 0.0)
+    if code >= 500 or code == 408:
+        raise Weg(f'Der KI-Dienst ist gestört (HTTP {code}){_fehlertext(_json(roh))}', 'fehler', True)
     return code, roh
 
 
@@ -487,12 +523,16 @@ def _ergebnis(ordner: Path, name: str, stand: str, text: str = '', meldung: str 
 
 
 def _weg(ordner: Path, name: str) -> None:
-    for endung in ('.json', '.ton'):
+    for endung in ('.json', '.ton', '.vor'):
         (ordner / (name + endung)).unlink(missing_ok=True)
 
 
 def _fertig(ordner: Path, name: str, stand: str, text: str = '', meldung: str = '', dauer: float = 0.0) -> None:
-    """Ergebnis schreiben und Auftrag entfernen – entfernt wird immer, damit eine Anfrage (z. B. bei voller Platte) nie endlos wiederholt wird."""
+    """Ergebnis schreiben und Auftrag entfernen – entfernt wird immer, damit eine Anfrage (z. B. bei voller Platte) nie endlos wiederholt wird.
+    Hat das Modul den Auftrag inzwischen zurückgezogen, entsteht kein Ergebnis (es enthielte Inhalte, die niemand mehr abholt)."""
+    if not (ordner / f'{name}.json').exists():
+        _weg(ordner, name)
+        return
     try:
         _ergebnis(ordner, name, stand, text, meldung, dauer)
     finally:
@@ -526,7 +566,8 @@ def stand_merken(aid: str, ok: bool, meldung: str = '', now: float | None = None
 
 
 def wartend(cfg: dict) -> list:
-    """Alle Aufträge in der Reihenfolge, in der sie bedient werden: [(modul, ordner, name, alter)]. Eilige (Name „eil-…“) zuerst."""
+    """Alle Aufträge in der Reihenfolge, in der sie bedient werden: [(modul, ordner, name, alter)]. Eilige (Name „eil-…“) zuerst, dann nach
+    dem Rang der Module; innerhalb eines Moduls erst, worauf jemand am Bildschirm wartet, dann die ältesten."""
     module = [m for m in cfg.get('module', []) if isinstance(m, str) and MID.match(m)]
     out = []
     now = time.time()
@@ -534,18 +575,23 @@ def wartend(cfg: dict) -> list:
         ordner = SPOOL / mid
         if not ordner.is_dir() or ordner.is_symlink():
             continue
-        for p in ordner.glob('*.json'):
-            name = p.name[:-5]
-            if not JOB.match(name):
+        try:
+            namen = set(os.listdir(ordner))
+        except OSError:
+            continue
+        for datei in namen:
+            name = datei[:-5]
+            if not datei.endswith('.json') or not JOB.match(name):
                 continue
             try:
-                st = p.lstat()
+                st = (ordner / datei).lstat()
                 if stat.S_ISLNK(st.st_mode) or stat.S_ISDIR(st.st_mode):
                     continue
-                out.append((not name.startswith(EIL), rang, st.st_mtime, mid, ordner, name))
+                spaeter = WARTE.match(name) is not None and f'{name}.vor' not in namen
+                out.append((not name.startswith(EIL), rang, spaeter, st.st_mtime, mid, ordner, name))
             except OSError:
                 pass
-    return [(mid, ordner, name, now - zeit) for _, _, zeit, mid, ordner, name in sorted(out, key=lambda x: (x[0], x[1], x[2], x[5]))]
+    return [(mid, ordner, name, now - zeit) for _, _, _, zeit, mid, ordner, name in sorted(out, key=lambda x: (*x[:4], x[6]))]
 
 
 def aufraeumen(cfg: dict, now: float | None = None) -> None:
@@ -554,11 +600,11 @@ def aufraeumen(cfg: dict, now: float | None = None) -> None:
         ordner = SPOOL / str(mid)
         if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
             continue
-        for p in list(ordner.glob('*.ergebnis')) + list(ordner.glob('*.ton')):
+        for p in [*ordner.glob('*.ergebnis'), *ordner.glob('*.ton'), *ordner.glob('*.vor'), *ordner.glob('.*.neu')]:
             try:
                 if p.is_symlink() or p.stat().st_mtime >= now - ERGEBNIS_ALTER:
                     continue
-                if p.suffix == '.ton' and (ordner / (p.stem + '.json')).exists():
+                if p.suffix in ('.ton', '.vor') and (ordner / (p.stem + '.json')).exists():
                     continue
                 p.unlink()
             except OSError:
@@ -582,9 +628,9 @@ def _anbieter(cfg: dict) -> dict:
     return {a['id']: a for a in cfg.get('anbieter', []) if isinstance(a, dict) and 'id' in a}
 
 
-def _zaehlen(mid: str, eilig: bool) -> bool:
+def _zaehlen(mid: str, eilig: bool, hoechstens: int = GRENZE) -> bool:
     """Auftrag zählen; False, wenn das Modul in dieser Stunde schon zu viele gestellt hat. Eilige zählen für sich."""
-    kennung, grenze = (mid + '!', EIL_GRENZE) if eilig else (mid, GRENZE)
+    kennung, grenze = (mid + '!', EIL_GRENZE) if eilig else (mid, hoechstens)
     with _SPERRE:
         z = _zaehler()
         if z['anzahl'].get(kennung, 0) >= grenze:
@@ -594,23 +640,206 @@ def _zaehlen(mid: str, eilig: bool) -> bool:
     return True
 
 
+def _im_monat(m: str) -> int:
+    try:
+        d = json.loads((STATE / 'monat.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        d = {}
+    return int(d.get('anzahl') or 0) if isinstance(d, dict) and d.get('monat') == m else 0
+
+
+def monat_voll(grenze: int, now: float | None = None) -> bool:
+    return grenze > 0 and _im_monat(grenzen_mod.monat(now)) >= grenze
+
+
 def monat_zaehlen(grenze: int, now: float | None = None) -> bool:
     """KI-Anfrage im Monat zählen (STATE/monat.json, 0644, nur die Zahl; der Nachrichten-Dienst liest sie für die Warn-E-Mail).
     False, wenn die Monatsgrenze erreicht ist (0 = ohne Grenze)."""
     m = grenzen_mod.monat(now)
     with _SPERRE:
-        try:
-            d = json.loads((STATE / 'monat.json').read_text(encoding='utf-8'))
-        except (OSError, ValueError):
-            d = {}
-        n = int(d.get('anzahl') or 0) if isinstance(d, dict) and d.get('monat') == m else 0
+        n = _im_monat(m)
         if grenze > 0 and n >= grenze:
             return False
         _schreiben(STATE / 'monat.json', {'monat': m, 'anzahl': n + 1}, 0o644)
     return True
 
 
+class Schlange:
+    """Gedächtnis des Dienstes für wartende Aufträge.
+
+    Anbieter: War einer nicht erreichbar oder ausgelastet, ruhen seine wartenden Aufträge SPERRE Sekunden; danach geht genau einer als Versuch
+    hinaus. Klappt er, laufen alle weiter. Ob ein eigener Server an ist, prüft vorher ein kurzer Verbindungsversuch (ERREICHBAR).
+    Auftrag: Scheitert er, obwohl der Anbieter erreichbar ist (z. B. immer Zeitablauf), pausiert er selbst immer länger (ANLAUF_PAUSE), damit
+    andere drankommen, und endet nach ANLAEUFE Anläufen als Fehler. Ein ausgeschalteter Rechner zählt nie. Die Anläufe stehen in
+    STATE/anlaeufe.json (0600, nur Modul, Kennung, Zahl), damit auch ein Auftrag auffällt, der den Dienst selbst zum Absturz bringt."""
+
+    def __init__(self):
+        self.schloss = threading.RLock()
+        self.gestoert: dict = {}      # Anbieter → {'bis', 'seit', 'grund': aus|schlaeft|beschaeftigt|fehler}
+        self.modul: dict = {}         # Modul → Zeit, bis zu der seine wartenden Aufträge ruhen (Stundengrenze)
+        self.monat = 0.0              # bis dahin ruht alles (Monatsgrenze; danach wird neu nachgesehen)
+        self._anlaeufe: dict | None = None
+
+    @property
+    def anlaeufe(self) -> dict:
+        if self._anlaeufe is None:
+            try:
+                d = json.loads((STATE / 'anlaeufe.json').read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                d = {}
+            self._anlaeufe = {k: v for k, v in d.items() if isinstance(v, dict) and isinstance(v.get('n'), int) and isinstance(v.get('ab'), (int, float))} \
+                if isinstance(d, dict) else {}
+        return self._anlaeufe
+
+    def _merken(self) -> None:
+        _schreiben(STATE / 'anlaeufe.json', self.anlaeufe, 0o600)
+
+    def frei(self, mid: str, name: str, aid: str, now: float) -> bool:
+        with self.schloss:
+            return max(self.monat, self.modul.get(mid, 0.0), self.gestoert.get(aid, {}).get('bis', 0.0),
+                       self.anlaeufe.get(f'{mid}/{name}', {}).get('ab', 0.0)) <= now
+
+    def stoerung(self, aid: str, grund: str, now: float, warten: float = 0.0) -> None:
+        with self.schloss:
+            self.gestoert[aid] = {'bis': now + max(SPERRE, warten), 'seit': self.gestoert.get(aid, {}).get('seit', now), 'grund': grund}
+
+    def da(self, aid: str) -> None:
+        with self.schloss:
+            self.gestoert.pop(aid, None)
+
+    def beginnt(self, mid: str, name: str) -> None:
+        with self.schloss:
+            x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 0, 'ab': 0.0})
+            x['n'] += 1
+            self._merken()
+
+    def zurueck(self, mid: str, name: str) -> None:
+        """Der Anlauf zählt nicht (Anbieter war gar nicht da)."""
+        with self.schloss:
+            x = self.anlaeufe.get(f'{mid}/{name}')
+            if x:
+                x['n'] = max(0, x['n'] - 1)
+                self._merken()
+
+    def gescheitert(self, mid: str, name: str, now: float) -> bool:
+        """Pause bis zum nächsten Anlauf setzen; True = zu oft gescheitert."""
+        with self.schloss:
+            x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 1, 'ab': 0.0})
+            x['ab'] = now + ANLAUF_PAUSE[min(max(x['n'], 1), len(ANLAUF_PAUSE)) - 1]
+            self._merken()
+            return x['n'] >= ANLAEUFE
+
+    def fertig(self, mid: str, name: str) -> None:
+        with self.schloss:
+            if self.anlaeufe.pop(f'{mid}/{name}', None) is not None:
+                self._merken()
+
+    def nur(self, da: set) -> None:
+        """Einträge zu Aufträgen vergessen, die es nicht mehr gibt."""
+        with self.schloss:
+            weg = [k for k in self.anlaeufe if k not in da]
+            for k in weg:
+                del self.anlaeufe[k]
+            if weg:
+                self._merken()
+
+
+SCHLANGE = Schlange()
+ERREICHBAR = ki_rechner.erreichbar
+
+
+def _an(a: dict) -> bool:
+    """Eigener Server: nimmt er Verbindungen an? Externe Dienste zeigen es erst bei der Anfrage."""
+    return a.get('art') != 'lokal' or ERREICHBAR(*ki_rechner.host_port(a))
+
+
+def verfallen(a: dict, zeiten: dict | None, alter: float, now: float) -> bool:
+    """Hat ein wartender Auftrag die Höchstwartezeit hinter sich? Ganze Tage, an denen der Server planmäßig aus ist, zählen nicht mit."""
+    tage = alter / 86400
+    if tage <= WARTE_TAGE or tage > WARTE_HOECHSTENS:
+        return tage > WARTE_TAGE
+    zu = 0
+    if ki_zeiten.zeitgebunden(a, zeiten):
+        von, bis = (datetime.fromtimestamp(t, ki_zeiten.ZONE).date() for t in (now - alter, now))
+        zu = sum(1 for i in range((bis - von).days + 1) if ki_zeiten.fenster(a, zeiten, von + timedelta(days=i)) is None)
+    return tage > WARTE_TAGE + zu
+
+
+def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes | None, alter: float, frage, grenze: int, zeiten: dict | None, now: float) -> None:
+    """Einen Auftrag bearbeiten, der warten darf: Ist die KI nicht da oder eine Grenze erreicht, bleibt er einfach liegen."""
+    aid = a['id']
+    if verfallen(a, zeiten, alter, now):
+        SCHLANGE.fertig(mid, name)
+        _fertig(ordner, name, 'fehler', meldung=grenzen_mod.voll_text('ki', grenze) if monat_voll(grenze, now)
+                else f'Die KI war mehr als {WARTE_TAGE} Tage nicht verfügbar; der Auftrag wurde verworfen.')
+        log(f'{mid}: {job["art"]} nach langem Warten verworfen.')
+        return
+    if not _an(a):
+        # Außerhalb der Praxiszeiten ist „aus“ richtig: keine Störung melden und nicht wecken. Ist der Rechner trotzdem an, läuft die Schlange.
+        wach = ki_zeiten.wach(a, zeiten, now)
+        SCHLANGE.stoerung(aid, 'aus' if wach else 'schlaeft', now)
+        if wach:
+            with _SPERRE:
+                stand_merken(aid, False, 'KI-Server nicht erreichbar (ausgeschaltet?). Aufträge warten.')
+            WECKER.melden(aid, False)
+        return
+    if monat_voll(grenze, now):
+        SCHLANGE.monat = now + SPERRE
+        return
+    if not _zaehlen(mid, False, WARTE_GRENZE):
+        SCHLANGE.modul[mid] = now + SPERRE
+        return
+    monat_zaehlen(grenze)
+    SCHLANGE.beginnt(mid, name)
+    start = time.time()
+    fertig, text, meldung = False, '', ''
+    try:
+        text = frage(a, job, ton, WARTE_ZEIT)
+        fertig = True
+    except Weg as e:
+        ende = now + time.time() - start
+        zaehlt, grund = e.zaehlt, e.grund
+        if zaehlt and not _an(a):          # während der Anfrage ausgeschaltet
+            zaehlt, grund = False, 'aus'
+        SCHLANGE.stoerung(aid, grund, ende, e.warten)
+        with _SPERRE:
+            stand_merken(aid, False, str(e))
+        WECKER.melden(aid, False)
+        if not zaehlt:
+            SCHLANGE.zurueck(mid, name)
+        if not zaehlt or not SCHLANGE.gescheitert(mid, name, ende):
+            log(f'{mid}: {job["art"]} über {aid} wartet weiter ({grund}).')
+            return
+        meldung = str(e)
+    except Fehler as e:                    # der Anbieter hat geantwortet und lehnt ab: Warten hilft nicht
+        SCHLANGE.da(aid)
+        with _SPERRE:
+            stand_merken(aid, False, str(e))
+        meldung = str(e)
+    dauer = time.time() - start
+    SCHLANGE.fertig(mid, name)
+    if fertig:
+        SCHLANGE.da(aid)
+        with _SPERRE:
+            stand_merken(aid, True)
+        WECKER.melden(aid, True)
+    _fertig(ordner, name, 'fertig' if fertig else 'fehler', text=text, meldung=meldung, dauer=dauer)
+    log(f'{mid}: {job["art"]} über {aid} {"fertig" if fertig else "fehlgeschlagen"} ({dauer:.1f} s).')
+
+
 def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None) -> None:
+    """Einen Auftrag bearbeiten. Unerwartete Fehler beenden ihn (wartende nach mehreren Anläufen), damit er nie ohne Pause wiederholt wird."""
+    try:
+        _bearbeiten(anbieter, mid, ordner, name, alter, http, grenze, zeiten, now)
+    except Exception as e:  # noqa: BLE001
+        log(f'{mid}: unerwarteter Fehler ({type(e).__name__}).')
+        if WARTE.match(name) and not SCHLANGE.gescheitert(mid, name, now or time.time()):
+            return
+        SCHLANGE.fertig(mid, name)
+        _fertig(ordner, name, 'fehler', meldung='Der KI-Dienst konnte den Auftrag nicht bearbeiten.')
+
+
+def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http=None, grenze: int = 0, zeiten: dict | None = None, now: float | None = None) -> None:
     """Einen Auftrag bearbeiten: prüfen, den Anbieter fragen, Ergebnis schreiben, Auftrag löschen."""
     eilig = name.startswith(EIL)
     try:
@@ -633,6 +862,9 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         grund = 'Den gewählten KI-Anbieter gibt es nicht mehr (Einrichtung → Verbindungen → KI).'
     elif extern(a) and not isinstance(a.get('bestaetigt'), dict):
         grund = 'Die Datenschutz-Hinweise für diesen KI-Anbieter sind noch nicht bestätigt (Einrichtung → Verbindungen → KI).'
+    elif WARTE.match(name):
+        _wartender(a, mid, ordner, name, job, ton, alter, lambda a, job, ton, zeit: fragen(a, job, ton, http=http, zeit=zeit), grenze, zeiten, now or time.time())
+        return
     elif not ki_zeiten.wach(a, zeiten, now or time.time()):
         grund = ki_zeiten.schlaf_text(a, zeiten, now or time.time())     # enthält „beschäftigt“: die Module versuchen es später erneut
     elif alter > (EIL_ALTER if eilig else MAX_ALTER):
@@ -655,6 +887,8 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         with _SPERRE:
             stand_merken(a['id'], False, str(e))
         WECKER.melden(a['id'], False)
+        if isinstance(e, Weg):
+            SCHLANGE.stoerung(a['id'], e.grund, time.time(), e.warten)      # die wartenden Aufträge ruhen dann gleich mit
         _fertig(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
         log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
         return
@@ -662,6 +896,7 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
     with _SPERRE:
         stand_merken(a['id'], True)
     WECKER.melden(a['id'], True)
+    SCHLANGE.da(a['id'])
     _fertig(ordner, name, 'fertig', text=text, dauer=dauer)
     log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
 
@@ -678,9 +913,20 @@ def abarbeiten(hoechstens: int = 1, http=None) -> int:
     for mid, ordner, name, alter in wartend(cfg):
         if n >= hoechstens:
             break
+        if WARTE.match(name) and not SCHLANGE.frei(mid, name, kennung(ordner, name), time.time()):
+            continue
         n += 1
         _einer(anbieter, mid, ordner, name, alter, http, _grenze(cfg), cfg.get('zeiten'))
     return n
+
+
+def kennung(ordner: Path, name: str) -> str:
+    """Kennung des Anbieters aus einem Auftrag ('' = unlesbar)."""
+    try:
+        d = json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8'))
+        return d['anbieter'] if isinstance(d, dict) and isinstance(d.get('anbieter'), str) else ''
+    except (Fehler, OSError, ValueError):
+        return ''
 
 
 class Verteiler:
@@ -697,15 +943,14 @@ class Verteiler:
     def _wer(self, ordner: Path, mid: str, name: str) -> str:
         k = (mid, name)
         if k not in self.kennung:
-            try:
-                d = json.loads(_lesen(ordner / f'{name}.json', MAX_AUFTRAG).decode('utf-8'))
-                self.kennung[k] = d['anbieter'] if isinstance(d, dict) and isinstance(d.get('anbieter'), str) else ''
-            except (Fehler, OSError, ValueError):
-                self.kennung[k] = ''
+            self.kennung[k] = kennung(ordner, name)
         return self.kennung[k]
 
     def belegt(self, aid: str) -> int:
         return sum(1 for a, _ in self.laufend.values() if a == aid)
+
+    def wartende_laufen(self, aid: str) -> bool:
+        return any(a == aid and WARTE.match(name) for (_, name), (a, _) in self.laufend.items())
 
     def schritt(self, now: float | None = None) -> int:
         """Einmal nachsehen und starten, was Platz hat. Liefert, wie viele Aufträge gestartet wurden."""
@@ -719,6 +964,7 @@ class Verteiler:
         liste = wartend(cfg)
         da = {(mid, name) for mid, _, name, _ in liste}
         self.kennung = {k: v for k, v in self.kennung.items() if k in da}
+        SCHLANGE.nur({f'{mid}/{name}' for mid, name in da})
         n = 0
         for mid, ordner, name, alter in liste:
             k = (mid, name)
@@ -733,6 +979,8 @@ class Verteiler:
                     frei -= 1
                 if frei < 1:
                     continue
+                if WARTE.match(name) and (not SCHLANGE.frei(mid, name, aid, now) or (aid in SCHLANGE.gestoert and self.wartende_laufen(aid))):
+                    continue       # ruht noch, oder nach einer Störung läuft schon ein Versuch
             if eilig and a is not None:
                 self.eil_zuletzt[aid] = now
             t = threading.Thread(target=_einer, args=(anbieter, mid, ordner, name, alter, self.http, _grenze(cfg), cfg.get('zeiten')), daemon=True)
@@ -752,31 +1000,93 @@ class Verteiler:
 WECKER = ki_zeiten.Wecker()
 
 
-def rechner_schritt(v: 'Verteiler', steuerung: 'ki_rechner.Steuerung', cfg: dict, now: float) -> dict:
-    """Wartende und laufende Aufträge je Anbieter zählen, dann KI-Rechner ggf. ausschalten und den Stand schreiben."""
-    wartend: dict = {}
-    for mid, ordner, name, _ in wartend_liste(cfg):
-        aid = v._wer(ordner, mid, name)
-        wartend[aid] = wartend.get(aid, 0) + 1
-    laufend = {a for a, t in v.laufend.values() if t.is_alive()}
-    return steuerung.schritt(cfg, wartend, laufend, now, log)
+def _grund(a: dict, module: set, zeiten: dict | None, voll: bool, an: bool, now: float) -> dict:
+    """Warum die Aufträge eines Anbieters warten: aus | schlaeft (mit „ab“) | grenze | stunde | fehler | beschaeftigt."""
+    if not an:
+        if ki_zeiten.wach(a, zeiten, now):
+            return {'grund': 'aus', 'ab': 0}
+        start = ki_zeiten.naechster_start(a, zeiten, now)
+        return {'grund': 'schlaeft', 'ab': int(start.timestamp()) if start else 0}
+    s = SCHLANGE.gestoert.get(a['id'])
+    grund = s['grund'] if s else 'grenze' if voll else 'stunde' if module and all(SCHLANGE.modul.get(m, 0.0) > now for m in module) else 'beschaeftigt'
+    return {'grund': grund, 'ab': 0}
+
+
+def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
+    """Stand der Schlange schreiben, ohne Inhalte: STATE/schlange.json für die Basis ({Anbieter: {n, seit, grund, ab}}) und je Modul
+    schlange.stand in dessen Ausgang ({Anbieter: {grund, ab}}; das Modul sagt damit, wann die KI weitermacht).
+    Liefert (alle wartenden je Anbieter, die davon, die den KI-Rechner nach Praxisende noch wach halten)."""
+    anbieter = _anbieter(cfg)
+    zeiten = cfg.get('zeiten')
+    voll = monat_voll(_grenze(cfg), now)
+    alle: dict = {}
+    wach: dict = {}
+    stand: dict = {}
+    module: dict = {}
+    an = {aid: _an(a) for aid, a in anbieter.items()}
+    for aid, da in an.items():
+        if da and SCHLANGE.gestoert.get(aid, {}).get('grund') in ('aus', 'schlaeft') and anbieter[aid].get('art') == 'lokal':
+            SCHLANGE.da(aid)                 # wieder an: gleich weitermachen
+    for mid, ordner, name, alter in wartend(cfg):
+        aid = v.kennung.get((mid, name)) or kennung(ordner, name)
+        alle[aid] = alle.get(aid, 0) + 1
+        warte = WARTE.match(name) is not None
+        # Was heute ohnehin nicht mehr geht (Anbieter länger gestört, Monatsgrenze, Auftrag scheitert immer wieder), hält den Rechner nicht an.
+        s = SCHLANGE.gestoert.get(aid)
+        if not warte or not (voll or (s and now - s['seit'] > WACH_ALTER) or SCHLANGE.anlaeufe.get(f'{mid}/{name}', {}).get('n', 0) >= 3):
+            wach[aid] = wach.get(aid, 0) + 1
+        if warte and aid in anbieter:
+            x = stand.setdefault(aid, {'n': 0, 'seit': int(now)})
+            x['n'] += 1
+            x['seit'] = min(x['seit'], int(now - alter))
+            module.setdefault(aid, set()).add(mid)
+    for aid, x in stand.items():
+        x.update(_grund(anbieter[aid], module[aid], zeiten, voll, an[aid], now))
+    _schreiben(STATE / 'schlange.json', {'zeit': int(now), 'anbieter': stand}, 0o644)
+    for mid in cfg.get('module', []):
+        ordner = SPOOL / str(mid)
+        if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
+            continue
+        # Auch ohne wartende Aufträge: Ein Knopf im Browser soll gleich sagen können, dass der Rechner aus ist, statt darauf zu warten.
+        d = {aid: _grund(a, {str(mid)}, zeiten, voll, an[aid], now) for aid, a in anbieter.items()}
+        try:
+            dateien.schreiben(ordner, 'schlange.stand', json.dumps({'zeit': int(now), 'anbieter': d}).encode('utf-8'), 0o644)
+        except OSError as e:
+            log(f'{mid}: Stand der Schlange nicht geschrieben ({e.strerror or e}).')
+    return alle, wach
+
+
+def rechner_schritt(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, now: float) -> dict:
+    """Schlange melden, KI-Rechner wecken, solange etwas auf sie wartet, bzw. nach Praxisende ausschalten."""
+    alle, wach = schlange_schritt(v, cfg, now)
+    WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), now, log, set(alle), steuerung.ruhe(cfg))
+    laufend = {a for a, t in list(v.laufend.values()) if t.is_alive()}
+    return steuerung.schritt(cfg, alle, laufend, now, log, wach)
+
+
+def _im_hintergrund(v: Verteiler, steuerung: ki_rechner.Steuerung, cfg: dict, now: float) -> None:
+    try:
+        rechner_schritt(v, steuerung, cfg, now)
+    except (OSError, ValueError, RuntimeError) as e:
+        log(f'Fehler beim Prüfen der KI-Rechner: {type(e).__name__}')
 
 
 def dienst() -> None:
     """Dauerlauf: mehrmals in der Sekunde nachsehen (eilige Aufträge aus Gesprächen sollen nicht warten)."""
     zuletzt = geweckt = 0.0
+    nebenher: threading.Thread | None = None      # Schlange melden, wecken, ausschalten: wartet auf ausgeschaltete Rechner, das darf ein Gespräch nicht aufhalten
     v = Verteiler()
     steuerung = ki_rechner.Steuerung(STATE, SPOOL / '_rechner')
     while True:
         try:
             v.schritt()
             time.sleep(TAKT)
-            if time.time() - geweckt > 30:        # KI-Server, die nur zu Praxiszeiten laufen, rechtzeitig wecken
+            if time.time() - geweckt > 30 and not (nebenher and nebenher.is_alive()):        # KI-Server, die nur zu Praxiszeiten laufen, rechtzeitig wecken
                 geweckt = time.time()
                 cfg = _konfig()
                 if cfg is not None:
-                    WECKER.schritt(cfg.get('anbieter') or [], cfg.get('zeiten'), geweckt, log)
-                    rechner_schritt(v, steuerung, cfg, geweckt)
+                    nebenher = threading.Thread(target=_im_hintergrund, args=(v, steuerung, cfg, geweckt), daemon=True)
+                    nebenher.start()
             if (SPOOL / '_rechner' / 'befehl.json').exists():      # Knopf „Einschalten“/„Herunterfahren“ auf der Seite der Basis
                 cfg = _konfig()
                 if cfg is not None:
@@ -790,5 +1100,3 @@ def dienst() -> None:
             log(f'Fehler im Lauf: {e.strerror or e}')
             time.sleep(5)
 
-
-wartend_liste = wartend
