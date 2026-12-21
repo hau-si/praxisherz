@@ -514,8 +514,8 @@ final class PraxisherzModul {
         return $this->kiAblegen(['art' => 'ton', 'anbieter' => $anbieter, 'modell' => (string)($opt['modell'] ?? ''), 'sprache' => (string)($opt['sprache'] ?? 'de')], $datei);
     }
 
-    private function kiAblegen(array $auftrag, ?string $ton): string {
-        $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
+    private function kiAblegen(array $auftrag, ?string $ton, ?string $name = null): string {
+        $job = $name ?? date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         if (self::$kiNachbau !== null) {
             try { self::$kiNachbauErgebnisse[$job] = ['stand' => 'fertig', 'text' => (string)(self::$kiNachbau)($auftrag, $ton), 'meldung' => '']; }
             catch (Throwable $e) { self::$kiNachbauErgebnisse[$job] = ['stand' => 'fehler', 'text' => '', 'meldung' => $e->getMessage()]; }
@@ -588,6 +588,150 @@ final class PraxisherzModul {
         } while (microtime(true) < $ende);
         $this->kiAbbrechen($job);
         throw new RuntimeException('Die KI ist gerade beschäftigt oder antwortet nicht; bitte später erneut versuchen.');
+    }
+
+    // ---- KI-Warteschlange (core_api 16): für alles, worauf niemand warten muss ----------------------------------------
+    /** Höchstens so viele wartende Aufträge bzw. Bytes legt ein Modul ab; was darüber hinausgeht, reicht es bei einem späteren Lauf nach. */
+    public const KI_SCHLANGE_MAX = 300;
+    public const KI_SCHLANGE_BYTES = 300 * 1024 * 1024;
+    private const KI_SCHLANGE_FREI = 1024 * 1024 * 1024;     // so viel Platz bleibt auf der Platte immer frei
+    private ?array $kiStandGelesen = null;
+
+    /** Dateiname ohne Endung: Bereich, Vorgang, Teil und Eingabe als Prüfwerte – der Name verrät nichts, und gleiche Eingabe ergibt denselben Auftrag. */
+    private static function kiSchlangeName(string $bereich, ?string $vorgang = null, ?string $teil = null, ?string $eingabe = null): string {
+        $h = static fn(string $t, int $n): string => substr(hash('sha256', $t), 0, $n);
+        return 'w-' . $h("b:$bereich", 6) . ($vorgang === null ? '' : $h("v:$bereich:$vorgang", 12)) . ($teil === null ? '' : $h("t:$teil", 6)) . ($eingabe === null ? '' : $h("e:$eingabe", 16));
+    }
+
+    private function kiAusgang(): string {
+        $dir = (string)($this->verbindung('ki')['ausgang'] ?? '');
+        return $dir !== '' && is_dir($dir) ? $dir : '';
+    }
+
+    /** @return list<string> Dateien der Schlange, deren Name so beginnt (nur eigene Prüfwerte, daher ohne Sonderzeichen für glob). */
+    private function kiSchlangeDateien(string $anfang, string $endung = '*'): array {
+        $dir = $this->kiAusgang();
+        return $dir === '' ? [] : (glob("$dir/$anfang*.$endung") ?: []);
+    }
+
+    /**
+     * Auftrag in die Warteschlange der KI – ohne zu warten. Ist die KI nicht da (Rechner aus, nur zu den Praxiszeiten an, ausgelastet, Grenze
+     * erreicht), bleibt er liegen und läuft von selbst, sobald es wieder geht. Bei jedem Lauf des Moduls mit denselben Angaben erneut aufrufen:
+     * null = wartet noch, Text = fertig, RuntimeException = gescheitert (dann erst ist es ein Fehlversuch).
+     * Nichts wird doppelt abgelegt; hat sich die Eingabe geändert, ersetzt der neue Auftrag den alten. Das Ergebnis bleibt liegen, bis
+     * kiSchlangeWeg() es abholt (also erst speichern, dann kiSchlangeWeg); wird nicht mehr gewartet (gelöscht, erledigt), ebenfalls kiSchlangeWeg().
+     * $bereich = Aufgabe des Moduls (z. B. „dok“), $vorgang = Kennung darin, $teil = Teilauftrag desselben Vorgangs.
+     * $auftrag: ['art' => 'text', 'anbieter', 'anweisung', 'text', 'modell' => '', 'json' => false] oder
+     *           ['art' => 'ton', 'anbieter', 'datei' => Pfad, 'modell' => '', 'sprache' => 'de'].
+     * $vor = jemand wartet am Bildschirm darauf: vor den übrigen wartenden Aufträgen des Moduls bedienen.
+     */
+    public function kiSchlange(string $bereich, string $vorgang, array $auftrag, string $teil = '', bool $vor = false): ?string {
+        $ton = null;
+        $a = ['art' => 'text', 'anbieter' => (string)($auftrag['anbieter'] ?? ''), 'modell' => (string)($auftrag['modell'] ?? '')];
+        if (($auftrag['art'] ?? 'text') === 'ton') {
+            $ton = (string)($auftrag['datei'] ?? '');
+            if (!is_file($ton) || filesize($ton) < 1 || filesize($ton) > 25 * 1024 * 1024) throw new InvalidArgumentException('Aufnahme fehlt oder ist zu groß.');
+            $a = ['art' => 'ton', 'sprache' => (string)($auftrag['sprache'] ?? 'de')] + $a;
+        } else {
+            $a += ['anweisung' => (string)($auftrag['anweisung'] ?? ''), 'text' => (string)($auftrag['text'] ?? ''), 'json' => !empty($auftrag['json'])];
+            if (trim($a['anweisung']) === '' || mb_strlen($a['anweisung']) > 8000) throw new InvalidArgumentException('Anweisung an die KI fehlt oder ist zu lang.');
+            if (trim($a['text']) === '' || mb_strlen($a['text']) > 400000) throw new InvalidArgumentException('Text für die KI fehlt oder ist zu lang.');
+        }
+        if (self::$kiNachbau !== null) {
+            try { return (string)(self::$kiNachbau)($a, $ton); }
+            catch (RuntimeException $x) { if (str_contains($x->getMessage(), 'beschäftigt')) return null; throw $x; }
+        }
+        $dir = $this->kiAusgang();
+        if ($dir === '') throw new RuntimeException('Die KI-Verbindung der Basis ist für dieses Modul nicht eingerichtet.');
+        clearstatcache();
+        $teilName = self::kiSchlangeName($bereich, $vorgang, $teil);
+        $name = self::kiSchlangeName($bereich, $vorgang, $teil, json_encode($a, JSON_INVALID_UTF8_SUBSTITUTE) . ($ton === null ? '' : basename($ton) . filesize($ton) . ':' . filemtime($ton)));
+        $roh = @file_get_contents("$dir/$name.ergebnis");
+        if ($roh !== false) {
+            $e = json_decode($roh, true);
+            if (($e['stand'] ?? '') === 'fertig') return (string)($e['text'] ?? '');
+            @unlink("$dir/$name.ergebnis");            // gescheitert: der nächste Aufruf ist ein neuer Versuch
+            throw new RuntimeException((string)($e['meldung'] ?? '') !== '' ? (string)$e['meldung'] : 'Die KI hat nicht geantwortet.');
+        }
+        // Frühere Fassungen dieses Teils (andere Eingabe) zurückziehen
+        foreach ($this->kiSchlangeDateien($teilName) as $f) if (!str_starts_with(basename($f), "$name.")) @unlink($f);
+        if (is_file("$dir/$name.json")) {
+            if ($vor && !is_file("$dir/$name.vor")) @touch("$dir/$name.vor");
+            return null;
+        }
+        $p = $this->kiAnbieterMit($a['anbieter']);
+        if (!$p) throw new RuntimeException('Der gewählte KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI).');
+        if (!$p['bereit']) throw new RuntimeException('Für diesen KI-Anbieter sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt (Einrichtung → Verbindungen → KI).');
+        // Schlange voll oder Platte knapp: nichts ablegen, sondern später nachreichen – die Arbeit steht ja noch im Modul.
+        $da = $this->kiSchlangeDateien('w-');
+        $bytes = array_sum(array_map(static fn(string $f): int => (int)@filesize($f), $da)) + ($ton === null ? strlen($a['text']) : (int)filesize($ton));
+        if (count(array_filter($da, static fn(string $f): bool => str_ends_with($f, '.json'))) >= self::KI_SCHLANGE_MAX || $bytes > self::KI_SCHLANGE_BYTES) return null;
+        $frei = @disk_free_space($dir);
+        if ($frei !== false && $frei < self::KI_SCHLANGE_FREI) return null;
+        if ($vor) @touch("$dir/$name.vor");
+        $this->kiAblegen($a, $ton, $name);
+        return null;
+    }
+
+    /**
+     * Wie kiSchlange(), aber für einen Knopf: höchstens $sekunden auf das Ergebnis warten. null = es kommt später nach (der Auftrag bleibt
+     * in der Schlange); steht schon fest, dass die KI nicht da ist, sofort.
+     */
+    public function kiSchlangeWarten(string $bereich, string $vorgang, array $auftrag, string $teil = '', int $sekunden = 50): ?string {
+        $ende = microtime(true) + $sekunden;
+        while (($t = $this->kiSchlange($bereich, $vorgang, $auftrag, $teil, true)) === null && self::$kiNachbau === null
+            && microtime(true) < $ende && !$this->kiRuht((string)($auftrag['anbieter'] ?? ''))) usleep(400000);
+        return $t;
+    }
+
+    /** Aufträge und Ergebnisse eines Vorgangs entfernen: Ergebnis gespeichert oder nicht mehr gebraucht. */
+    public function kiSchlangeWeg(string $bereich, string $vorgang): void {
+        // .json zuerst: dann schreibt der Dienst zu einem laufenden Auftrag kein Ergebnis mehr
+        foreach (['json', '*'] as $endung) foreach ($this->kiSchlangeDateien(self::kiSchlangeName($bereich, $vorgang), $endung) as $f) @unlink($f);
+    }
+
+    /** Alles aus einem Bereich entfernen, was zu keinem dieser Vorgänge gehört (Datensparsamkeit: gelöscht, erledigt, KI ausgeschaltet). */
+    public function kiSchlangeNur(string $bereich, array $vorgaenge): void {
+        $anfang = self::kiSchlangeName($bereich);
+        $dateien = [...$this->kiSchlangeDateien($anfang, 'json'), ...$this->kiSchlangeDateien($anfang)];
+        if (!$dateien) return;
+        $behalten = [];
+        foreach ($vorgaenge as $v) $behalten[self::kiSchlangeName($bereich, (string)$v)] = true;
+        foreach ($dateien as $f) if (!isset($behalten[substr(basename($f), 0, 20)])) @unlink($f);
+    }
+
+    /** Wartet zu diesem Vorgang noch ein Auftrag auf die KI? */
+    public function kiSchlangeWartet(string $bereich, string $vorgang): bool {
+        return $this->kiSchlangeDateien(self::kiSchlangeName($bereich, $vorgang), 'json') !== [];
+    }
+
+    /** Warum der Dienst Aufträge an diesen Anbieter liegen lässt: ['grund' => ''|aus|schlaeft|grenze|stunde|fehler|beschaeftigt, 'ab' => Unix-Zeit|0]. */
+    public function kiWartegrund(string $anbieter): array {
+        $dir = $this->kiAusgang();
+        if (($this->kiStandGelesen['gelesen'] ?? 0) < time() - 5) {
+            $d = $dir === '' ? null : json_decode((string)@file_get_contents("$dir/schlange.stand"), true);
+            $this->kiStandGelesen = ['gelesen' => time(), 'd' => is_array($d) && (int)($d['zeit'] ?? 0) > time() - 600 ? (array)($d['anbieter'] ?? []) : []];
+        }
+        $x = $this->kiStandGelesen['d'][$anbieter] ?? null;
+        return ['grund' => is_array($x) ? (string)($x['grund'] ?? '') : '', 'ab' => is_array($x) ? (int)($x['ab'] ?? 0) : 0];
+    }
+
+    /** Ist die KI gerade gar nicht da (aus, außerhalb der Praxiszeiten, Grenze erreicht)? Dann lohnt es nicht, auf ein Ergebnis zu warten. */
+    public function kiRuht(string $anbieter): bool {
+        return in_array($this->kiWartegrund($anbieter)['grund'], ['aus', 'schlaeft', 'grenze', 'stunde'], true);
+    }
+
+    /** Ruhiger Vermerk für die Seite, z. B. „KI folgt, sobald der KI-Rechner an ist.“ */
+    public function kiFolgt(string $anbieter): string {
+        ['grund' => $g, 'ab' => $ab] = $this->kiWartegrund($anbieter);
+        $extern = (bool)($this->kiAnbieterMit($anbieter)['extern'] ?? false);
+        return 'KI folgt' . match (true) {
+            $g === 'schlaeft' && $ab > time() => ', sobald der KI-Rechner an ist (' . (date('Y-m-d', $ab) === date('Y-m-d') ? 'heute' : date('d.m.', $ab)) . ' ab ' . date('H:i', $ab) . ' Uhr).',
+            in_array($g, ['aus', 'schlaeft'], true) => $extern ? ', sobald der KI-Dienst wieder erreichbar ist.' : ', sobald der KI-Rechner an ist.',
+            $g === 'grenze' => ', sobald die Monatsgrenze es wieder zulässt.',
+            $g === 'fehler' => ', sobald der KI-Dienst wieder antwortet.',
+            default => ', sobald sie frei ist.',
+        };
     }
 
     /**

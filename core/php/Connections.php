@@ -114,6 +114,20 @@ final class Connections {
         return is_array($d) ? $d : [];
     }
 
+    /**
+     * Aufträge, die auf die KI warten (Stand des KI-Dienstes, ohne Inhalte; älter als zehn Minuten = Dienst läuft nicht, dann nichts):
+     * [Anbieter-Kennung => ['n', 'seit', 'grund' => aus|schlaeft|grenze|stunde|fehler|beschaeftigt, 'ab']].
+     */
+    public function kiSchlange(): array {
+        $d = json_decode((string)@file_get_contents(dirname(self::$kiStand) . '/schlange.json'), true);
+        if (!is_array($d) || (int)($d['zeit'] ?? 0) < time() - 600) return [];
+        $out = [];
+        foreach ((array)($d['anbieter'] ?? []) as $id => $x) {
+            if (is_array($x) && (int)($x['n'] ?? 0) > 0) $out[(string)$id] = ['n' => (int)$x['n'], 'seit' => (int)($x['seit'] ?? 0), 'grund' => (string)($x['grund'] ?? ''), 'ab' => (int)($x['ab'] ?? 0)];
+        }
+        return $out;
+    }
+
     public function removeKi(string $id): void {
         if (!preg_match('/^[a-f0-9]{8}$/D', $id)) throw new Problem('Unbekannter KI-Anbieter.', 422);
         $this->write(['action' => 'ki-entfernen', 'id' => $id]);

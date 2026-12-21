@@ -52,8 +52,9 @@ final class KiSeite {
      * @param array $module     [id => Name] der Module, die die Verbindung „ki“ anmelden
      * @param callable $hidden  fn(string $aktion, array $extra = []): string – CSRF und Aktion
      * @param callable $testLine fn(array $tests, string $key): string
+     * @param array $schlange   wartende Aufträge je Anbieter (Connections::kiSchlange)
      */
-    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine): string {
+    public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine, array $schlange = []): string {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
         $o = '<section><h2>KI-Anbieter</h2><p class="muted">Hier tragen Sie einen oder mehrere KI-Dienste ein. In den Modulen (z. B. Telefon, Dokumente) wählen Sie dann je Aufgabe, '
             . 'welcher Anbieter sie erledigt. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
@@ -65,7 +66,9 @@ final class KiSeite {
             $fehler = $stand[$id] ?? null;
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
                 . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
-                . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '') . '</h3></summary>'
+                . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '')
+                . (isset($schlange[$id]) ? ' <span class="tag warn">' . self::anzahl($schlange[$id]['n']) . '</span>' : '') . '</h3></summary>'
+                . (isset($schlange[$id]) ? '<p class="notice">' . V::h(self::schlangeText($schlange[$id], $extern)) . '</p>' : '')
                 . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
                 . self::formular($a, $hidden)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
@@ -90,6 +93,24 @@ final class KiSeite {
         return $o . '</section>';
     }
 
+    private static function anzahl(int $n): string { return $n . ($n === 1 ? ' Auftrag wartet' : ' Aufträge warten'); }
+
+    /** „3 Aufträge warten, der älteste seit … Grund. Läuft weiter, sobald …“ */
+    public static function schlangeText(array $s, bool $extern): string {
+        $eins = $s['n'] === 1;
+        $ab = $s['ab'] > 0 ? (new \DateTimeImmutable('@' . $s['ab']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m. \\u\\m H:i') . ' Uhr' : '';
+        [$grund, $weiter] = match ($s['grund']) {
+            'aus' => $extern ? ['Der Dienst ist nicht erreichbar.', 'sobald er wieder antwortet'] : ['Der KI-Rechner ist aus oder nicht erreichbar.', 'sobald er an ist'],
+            'schlaeft' => ['Der KI-Rechner läuft nur zu den Praxiszeiten.', $ab !== '' ? 'sobald er an ist, planmäßig am ' . $ab : 'sobald er an ist'],
+            'grenze' => ['Die Monatsgrenze für KI-Anfragen ist erreicht.', 'sobald Sie sie anheben oder der Monat endet'],
+            'stunde' => ['In dieser Stunde sind schon sehr viele Anfragen gelaufen.', 'in der nächsten Stunde'],
+            'fehler' => ['Der KI-Dienst antwortet nicht richtig.', 'sobald er wieder antwortet'],
+            default => ['Die KI ist gerade beschäftigt.', 'sobald sie frei ist'],
+        };
+        return self::anzahl($s['n']) . ($s['seit'] > 0 ? ($eins ? ' seit ' : ', der älteste seit ') . V::date($s['seit']) : '') . '. ' . $grund . ' ' . ($eins ? 'Er läuft' : 'Sie laufen') . ' von selbst weiter, ' . $weiter
+            . '. Nach drei Tagen verfällt ein Auftrag.';
+    }
+
     /** Uhrzeit in deutscher Zeit. */
     private static function uhr(?int $t): string {
         return $t ? (new \DateTimeImmutable('@' . $t))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('H:i') : '–';
@@ -112,7 +133,7 @@ final class KiSeite {
             $o .= '<div class="card ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
                 . '<div class="ki-rechner-kopf"><span class="ki-rechner-punkt ' . ($an ? 'an' : 'aus') . '">' . Symbole::svg('geraet') . '</span><div>'
                 . '<h3>KI-Rechner ' . V::h($host) . ' ' . ($an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>') . '</h3>'
-                . '<p class="muted">' . ($n ? $n . ($n === 1 ? ' Auftrag wartet' : ' Aufträge warten') : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
+                . '<p class="muted">' . ($n ? self::anzahl($n) : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'
                 . '<div class="ki-rechner-zeiten"><div><small>Heute an</small><b>' . V::h(self::uhr(isset($r['heute_an']) ? (int)$r['heute_an'] : null)) . '</b></div>'
                 . '<div><small>Aus ab</small><b>' . ($auto ? V::h(self::uhr(isset($r['heute_aus']) ? (int)$r['heute_aus'] : null)) . ', wenn leer' : 'von Hand') . '</b></div></div>'
                 . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
