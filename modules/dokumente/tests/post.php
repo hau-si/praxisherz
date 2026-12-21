@@ -36,39 +36,28 @@ check($port > 0, 'Testserver läuft');
 register_shutdown_function(static function () use ($dir, $server, $rohr) { @fclose($rohr[0]); @proc_terminate($server); exec('rm -r ' . escapeshellarg($dir)); });
 $sagen = static function (string $befehl) use ($rohr): array { fwrite($rohr[0], $befehl . "\n"); return explode(' ', trim((string)fgets($rohr[1]))); };
 
-// ---- Einstellungen prüfen ---------------------------------------------------------------------------------------
-$kim = ['art' => 'kim', 'name' => 'KIM', 'adresse' => 'Praxis.Beispiel@kv.dox.kim.telematik', 'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'Mandant1', 'client' => 'Praxisherz', 'platz' => 'Platz1',
-    'passwort' => 'geheim-nur-im-test', 'host' => '127.0.0.1', 'port' => (string)$port, 'sicher' => 'ohne', 'an' => '1'];
-check(str_contains(wirft(fn() => Post::speichern(['adresse' => 'praxis@example.org'] + $kim, $k), 'falsche KIM-Adresse'), 'kim.telematik'), 'KIM-Adresse muss auf .kim.telematik enden');
-check(str_contains(wirft(fn() => Post::speichern(['mandant' => 'a#b'] + $kim, $k), 'Mandant mit #'), 'Mandant'), 'Aufrufkontext ohne „#“');
-check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => 'mail.kv.dox.kim.telematik'] + $kim, $k), 'Fachdienst ohne Port'), 'Port'), 'Mailserver des Anbieters braucht den Port');
-check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => '192.0.2.10:1995'] + $kim, $k), 'Clientmodul als Mailserver'), 'nicht die Adresse des Clientmoduls'), 'IP-Adresse beim Mailserver des Anbieters wird abgelehnt');
-check(str_contains(wirft(fn() => Post::speichern(['fachdienst' => 'kim.example.org:995', 'host' => 'kim.example.org'] + $kim, $k), 'Mailserver = Clientmodul'), Post::KVDOX_POP3), 'Mailserver gleich Clientmodul wird abgelehnt, mit Beispiel');
-$mailOhne = ['art' => 'email', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'protokoll' => 'imap', 'nutzer' => 'a@example.org', 'passwort' => ''];
-check(str_contains(wirft(fn() => Post::speichern($mailOhne, $k), 'E-Mail ohne Passwort'), 'Passwort'), 'neues E-Mail-Postfach braucht ein Passwort');
-$ohne = Post::speichern(['passwort' => ''] + $kim, $k);
-check(Post::eins($ohne)['passwort'] === '' && str_contains(PostAnsicht::fold('neu-kim'), 'leer lassen'), 'KIM-Postfach ohne Passwort (bei kv.dox freiwillig)');
-check(!str_contains(PostAnsicht::fold($ohne), 'name="ohne_passwort"'), 'ohne gespeichertes Passwort kein Haken zum Löschen');
-Post::entfernen($ohne);
-check(str_contains(wirft(fn() => Post::speichern(['port' => '70000'] + $kim, $k), 'Port'), 'Port'), 'Port wird geprüft');
-check(str_contains(wirft(fn() => Post::speichern(['art' => 'email', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'protokoll' => 'ftp', 'nutzer' => 'a', 'passwort' => 'b'], $k), 'Protokoll'), 'Protokoll'), 'Protokoll wird geprüft');
-check(Post::alle() === [] && !is_file(Post::marke()), 'abgelehnte Eingaben speichern nichts');
-
-$id = Post::speichern($kim, $k);
+// ---- Zugang aus der Basis, Umgang aus dem Modul -------------------------------------------------------------------
+// Die Eingaben (KIM-Adresse, Mailserver, Zertifikat …) prüft die Basis: tests/core/test_postfach.py.
+$verb = "$dir/verbindungen/dokumente.json";
+$id = '0a0b0c0d';
+$kim = ['id' => $id, 'art' => 'kim', 'adresse' => 'praxis.beispiel@kv.dox.kim.telematik', 'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'Mandant1', 'client' => 'Praxisherz', 'platz' => 'Platz1',
+    'passwort' => 'geheim-nur-im-test', 'host' => '127.0.0.1', 'port' => $port, 'sicher' => 'ohne'];
+check(Post::alle() === [] && str_contains(PostAnsicht::fold(''), 'Noch kein Postfach eingerichtet') && str_contains(PostAnsicht::fold(''), 'href="/verwaltung/verbindungen?v=kim&amp;a=neu#kim-neu"')
+    && str_contains(PostAnsicht::fold(''), 'href="/verwaltung/verbindungen?v=mail&amp;a=neu#mail-neu"'), 'ohne Postfach: Links genau zum Hinzufügen in der Basis');
+dk_postfaecher($verb, [$kim]);
+Post::abgleichen();
 $p = Post::eins($id);
-check($p && $p['adresse'] === 'praxis.beispiel@kv.dox.kim.telematik' && $p['protokoll'] === 'pop3' && $p['erst'] === true && $p['loeschen'] === false, 'KIM-Postfach gespeichert (ohne Löschen, vorhandene Post nur merken)');
-check(!str_contains(Speicher::wert('post'), 'geheim-nur-im-test') && str_starts_with($p['passwort'], 'v1:'), 'Passwort liegt nur verschlüsselt vor');
+check($p && $p['erst'] === true && $p['loeschen'] === true && Post::leer('email')['loeschen'] === false && in_array('KIM-Mail', Post::BEFUND_DIENSTE, true), 'neues KIM-Postfach: Befunde löschen vorgewählt, vorhandene Post nur merken');
+check(!preg_match('/geheim-nur-im-test|127\.0\.0\.1|passwort/', Speicher::wert('post')), 'im Modul liegt kein Zugang: ' . Speicher::wert('post'));
 check(is_file(Post::marke()), 'Marke für den Dienst gesetzt');
-check(Post::pruefen($id, $k) === 'Verbindung in Ordnung: 1 Nachricht im Postfach.', 'Verbindung prüfen meldet sich mit dem KIM-Benutzernamen an (Adresse#Mailserver#Mandant#Client#Arbeitsplatz)');
+Post::umgangSpeichern($id, []);
+check(Post::eins($id)['loeschen'] === false && str_contains(wirft(fn() => Post::umgangSpeichern('ffffffff', []), 'fremdes Postfach'), 'gibt es nicht mehr'), 'Umgang gespeichert');
 $seite = PostAnsicht::fold($id);
-check(!str_contains($seite, 'geheim-nur-im-test') && !str_contains($seite, $p['passwort']) && str_contains($seite, 'placeholder="unverändert"'), 'Formular zeigt das Passwort nie');
-check(str_contains($seite, 'name="ohne_passwort"'), 'Haken „Ohne Passwort abrufen“ bei gespeichertem Passwort');
-check(str_contains($seite, 'Befunde nach der Übernahme im KIM-Postfach löschen') && Post::leer('kim')['loeschen'] === true && Post::leer('email')['loeschen'] === false && in_array('KIM-Mail', Post::BEFUND_DIENSTE, true), 'KIM: Befunde löschen ist für neue KIM-Postfächer vorgewählt');
-check(str_contains($seite, 'value="Mandant1"') && str_contains($seite, 'post-speichern') && str_contains(PostAnsicht::fold(''), 'KIM hinzufügen'), 'Formular und Liste');
+check(!str_contains($seite, 'geheim-nur-im-test') && !str_contains($seite, 'type="password"') && str_contains($seite, 'post-speichern') && str_contains($seite, 'Befunde nach der Übernahme im KIM-Postfach löschen')
+    && str_contains($seite, 'href="/verwaltung/verbindungen?v=kim&amp;a=' . $id . '#kim-' . $id . '"'), 'Formular ohne Zugang, mit Link genau zum KIM-Konto');
 
 // ---- Erster Abruf merkt nur, was schon da ist ---------------------------------------------------------------------
-check(Post::lauf($k) === [0, 0] && Post::eins($id)['erst'] === true, 'direkt nach dem Prüfen ist das Postfach noch nicht an der Reihe');
-$stellen = static function () use ($id): void { $alle = Post::alle(); foreach ($alle as &$q) if ($q['id'] === $id) $q['stand']['zeit'] = time() - 3600; Speicher::setzen('post', json_encode($alle)); };
+$stellen = static function () use ($id): void { $alle = json_decode(Speicher::wert('post'), true); foreach ($alle as &$q) if ($q['id'] === $id) $q['stand']['zeit'] = time() - 3600; Speicher::setzen('post', json_encode($alle)); };
 $stellen();
 [$neu, $fehler] = Post::lauf($k);
 check([$neu, $fehler] === [0, 0] && Post::eins($id)['erst'] === false, 'erster Abruf übernimmt nichts');
@@ -111,8 +100,9 @@ check(str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren
 check(!str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'nicht vollständig'), 'andere sehen ihn nicht');
 
 // ---- Löschen nur mit Haken, nur Übernommenes ----------------------------------------------------------------------
-Post::speichern(['id' => $id, 'passwort' => '', 'loeschen' => '1'] + $kim, $k);
-check(Post::eins($id)['erst'] === false && Post::eins($id)['loeschen'] === true, 'Ändern ohne Passwort behält es; gleiche Zugangsdaten beginnen nicht neu');
+Post::umgangSpeichern($id, ['loeschen' => '1']);
+Post::abgleichen();
+check(Post::eins($id)['erst'] === false && Post::eins($id)['loeschen'] === true, 'gleicher Zugang beginnt nicht neu');
 $stellen();
 check(Post::lauf($k) === [0, 0], 'Abruf mit Löschen');
 check($sagen('zahl') === ['alt1', 'n2', 'n3', 'n5'], 'gelöscht sind nur die vollständig übernommenen Nachrichten: ' . implode(' ', $sagen('zahl')));
@@ -126,43 +116,58 @@ $stellen();
 check(Post::unvollstaendig() === [] && Post::lauf($k) === [0, 0] && in_array('n5', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 14, '„Erledigt“ nimmt den Hinweis weg, gelöscht wird die Nachricht trotzdem nie, nichts kommt doppelt');
 
 // ---- Fehler: Stand, Hinweis, kein Passwort in der Meldung ---------------------------------------------------------
-Post::speichern(['id' => $id, 'passwort' => 'falsch', 'loeschen' => ''] + $kim, $k);
-$m = wirft(fn() => Post::pruefen($id, $k), 'falsches Passwort');
-check(str_contains($m, 'Anmeldung') && !str_contains($m, 'falsch'), 'Anmeldefehler ohne Passwort in der Meldung');
+dk_postfaecher($verb, [['passwort' => 'falsch'] + $kim]);
+Post::umgangSpeichern($id, []);
 $stellen();
-check(Post::lauf($k) === [0, 1] && Post::eins($id)['stand']['ok'] === false, 'Abruf meldet den Fehler');
+check(Post::lauf($k) === [0, 1] && Post::eins($id)['stand']['ok'] === false && Post::eins($id)['erst'] === false, 'Abruf meldet den Fehler; ein neues Passwort beginnt nicht neu');
+$m = Post::eins($id)['stand']['meldung'];
+check(str_contains($m, 'Anmeldung') && !str_contains($m, 'falsch'), 'Anmeldefehler ohne Passwort in der Meldung');
 check(Post::gestoert() === 0, 'kurzer Ausfall gibt noch keinen Hinweis');
-$alle = Post::alle(); $alle[0]['stand']['seit'] = time() - 3600; Speicher::setzen('post', json_encode($alle));
+$alle = json_decode(Speicher::wert('post'), true); $alle[0]['stand']['seit'] = time() - 3600; Speicher::setzen('post', json_encode($alle));
 check(Post::gestoert() === 1 && str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => true], 'anna', '/dokumente'), JSON_UNESCAPED_UNICODE), 'Postfach wird nicht abgerufen'), 'Hinweis für Admins nach 30 Minuten');
 check(!str_contains(json_encode(Dokumente::hinweise(['eingang' => true, 'vidieren' => false, 'admin' => false], 'anna', '/dokumente')), 'Postfach'), 'andere sehen den Hinweis nicht');
 check(str_contains(PostAnsicht::fold(''), 'tag err'), 'Fehler steht in den Einstellungen');
 
-// Anderer Server: Merkliste und gemerktes Zertifikat gelten nicht mehr.
-$alle = Post::alle(); $alle[0]['abdruck'] = str_repeat('ab', 32); Speicher::setzen('post', json_encode($alle));
-Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls'] + $kim, $k);
-check(Post::eins($id)['erst'] === true && Post::eins($id)['abdruck'] === '' && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 0, 'neuer Server beginnt neu');
-// Zertifikat: nur ein beim Prüfen gesehener Abdruck lässt sich bestätigen.
-Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls', 'vertrauen' => '1'] + $kim, $k);
-check(Post::eins($id)['abdruck'] === '', 'ohne gesehenen Abdruck nichts zu bestätigen');
-$alle = Post::alle(); $alle[0]['gesehen'] = str_repeat('cd', 32); Speicher::setzen('post', json_encode($alle));
-check(str_contains(PostAnsicht::fold($id), 'CD:CD:CD') && str_contains(PostAnsicht::fold($id), 'name="vertrauen"'), 'Abdruck wird zum Vergleichen angezeigt');
-Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls', 'vertrauen' => '1'] + $kim, $k);
-check(Post::eins($id)['abdruck'] === str_repeat('cd', 32) && Post::eins($id)['gesehen'] === '', 'bestätigter Abdruck gemerkt');
+// Nichts verteilt (Basis schreibt gerade): alles bleibt, wie es ist
+file_put_contents($verb, '{}');
+Post::abgleichen();
+check(str_contains(Speicher::wert('post'), $id) && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() > 0, 'ohne Verteilung wird nichts vergessen');
+// Anderer Server: Merkliste gilt nicht mehr
+dk_postfaecher($verb, [['host' => '127.0.0.2', 'sicher' => 'tls'] + $kim]);
+Post::abgleichen();
+check(Post::eins($id)['erst'] === true && Post::eins($id)['stand'] === [] && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 0, 'neuer Server beginnt neu');
 
-// Ohne Passwort abrufen: Haken löscht das gespeicherte Passwort.
-Post::speichern(['id' => $id, 'passwort' => '', 'host' => '127.0.0.2', 'sicher' => 'tls', 'ohne_passwort' => '1'] + $kim, $k);
-check(Post::eins($id)['passwort'] === '', 'Haken „Ohne Passwort abrufen“ löscht das Passwort');
+// ---- E-Mail-Postfach, Entfernen ------------------------------------------------------------------------------------
+$mail = ['id' => '11112222', 'art' => 'email', 'adresse' => 'eingang@example.org', 'host' => 'imap.example.org', 'passwort' => 'x', 'an' => false];
+dk_postfaecher($verb, [$mail, ['id' => '33334444', 'alles' => true] + $mail]);
+Post::abgleichen();
+check(Post::eins($id) === null && !str_contains(Speicher::wert('post'), $id), 'in der Basis entfernt: hier vergessen');
+check(Post::eins('11112222')['erst'] === true && Post::eins('33334444')['erst'] === false && !is_file(Post::marke()), '„auch vorhandene Nachrichten“ überspringt das Merken; ausgeschaltet keine Marke');
+dk_postfaecher($verb, []);
+Post::abgleichen();
+check(Post::alle() === [] && Speicher::wert('post') === '[]' && count(Dokumente::liste('offen')) === 14, 'übernommene Dokumente bleiben');
 
-// ---- E-Mail-Postfach, Grenzen, Entfernen --------------------------------------------------------------------------
-$mail = ['art' => 'email', 'name' => '', 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'nutzer' => 'eingang@example.org', 'passwort' => 'x', 'ordner' => ''];
-$id2 = Post::speichern($mail, $k);
-check(Post::eins($id2)['name'] === 'E-Mail' && Post::eins($id2)['ordner'] === 'INBOX' && Post::eins($id2)['an'] === false, 'E-Mail-Postfach mit Vorgaben');
-check(Post::eins(Post::speichern(['alles' => '1'] + $mail, $k))['erst'] === false, '„auch vorhandene Nachrichten“ überspringt das Merken');
-Post::speichern($mail, $k); Post::speichern($mail, $k);
-check(str_contains(wirft(fn() => Post::speichern($mail, $k), 'sechstes Postfach'), 'Höchstens'), 'höchstens fünf Postfächer');
-check(!str_contains(PostAnsicht::fold(''), 'hinzufügen</a>'), 'bei fünf Postfächern kein Hinzufügen');
-foreach (Post::alle() as $q) Post::entfernen($q['id']);
-check(Post::alle() === [] && !is_file(Post::marke()), 'ohne Postfach keine Marke (Dienst ruht)');
-check(count(Dokumente::liste('offen')) === 14, 'übernommene Dokumente bleiben');
+// ---- Einmaliger Umzug der Zugänge in die Basis (21.12.2026) --------------------------------------------------------
+$alt = ['id' => 'aaaa1111', 'art' => 'email', 'name' => 'Praxis', 'an' => true, 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => 993, 'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => 'praxis@example.org',
+    'passwort' => $k->verschluesseln('geheim-nur-im-test', 'post'), 'ordner' => 'INBOX', 'loeschen' => false, 'erst' => false, 'stand' => ['zeit' => 5, 'ok' => true], 'anliegen' => true, 'spam_abruf' => true];
+$altKim = ['id' => 'bbbb2222', 'nutzer' => '', 'loeschen' => true] + $kim + ['protokoll' => 'pop3', 'ordner' => 'INBOX', 'name' => 'KIM', 'an' => true, 'abdruck' => '', 'erst' => false, 'stand' => []];
+$altKim['passwort'] = '';
+file_put_contents($verb, '{}');
+Speicher::setzen('post', json_encode([$alt, $altKim]));
+Speicher::pdo()->exec("INSERT INTO post_gesehen (postfach, kennung, stand, versuche, zeit) VALUES ('aaaa1111', '77.1', 'ok', 1, 5), ('bbbb2222', 'n1', 'ok', 1, 5)");
+check(Post::uebergeben() === 2 && Post::uebergeben() === 0, 'einmal übergeben');
+$datei = "$dir/daten/post-uebergabe.json";
+$u = json_decode((string)file_get_contents($datei), true)['postfaecher'];
+check((fileperms($datei) & 0777) === 0600 && $u[0]['passwort'] === 'geheim-nur-im-test' && $u[0]['id'] === 'aaaa1111' && $u[1]['fachdienst'] === $kim['fachdienst'] && !isset($u[0]['stand']), 'Übergabe an die Basis nur für den Besitzer lesbar');
+check(!preg_match('/imap\.example|v1:/', Speicher::wert('post')) && str_contains(Speicher::wert('post'), '"anliegen":true'), 'Zugang hier gelöscht, Umgang bleibt');
+dk_postfaecher($verb, []);
+Post::abgleichen();
+check(str_contains(Speicher::wert('post'), 'aaaa1111'), 'vor der Übernahme durch die Basis wird nichts vergessen');
+unlink($datei);
+dk_postfaecher($verb, [['id' => 'aaaa1111', 'art' => 'email', 'adresse' => 'praxis@example.org', 'host' => 'imap.example.org', 'passwort' => 'geheim-nur-im-test'], ['id' => 'bbbb2222'] + $kim]);
+Post::abgleichen();
+$p = Post::eins('aaaa1111');
+check($p['erst'] === false && $p['anliegen'] && $p['spam_abruf'] && $p['stand']['zeit'] === 5 && Post::eins('bbbb2222')['erst'] === false && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 2,
+    'nach dem Umzug läuft alles ohne Neubeginn weiter');
 
 echo "dokumente: Postfächer ok\n";

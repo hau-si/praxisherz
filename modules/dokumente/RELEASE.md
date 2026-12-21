@@ -1,5 +1,15 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.60
+
+- **Zugänge der Postfächer in die Basis umgezogen** (Wunsch des Nutzers 21.12.2026): Server, Anmeldung und Zertifikat stehen unter Einrichtung →
+  Verbindungen → E-Mail bzw. KIM (Verbindung `postfaecher`, core_api 15). Unter Dokumente → Einstellungen → E-Mail und KIM bleibt, was mit den
+  Nachrichten geschieht (Löschen, Anliegen, Spamordner), mit Links genau zum Zugang. Vorhandene Postfächer gibt das Modul beim Update einmal an die Basis
+  ab (`Post::uebergeben`, `post-uebergabe.json`, 0600); Merkliste und Einstellungen bleiben, nichts wird neu eingelesen. Passwörter liegen danach
+  nicht mehr im Modul.
+- Hinweise auf fehlende E-Mail- oder KIM-Angaben führen direkt zum passenden Feld.
+- Nur Tests und Vorschau, nicht auf der VM.
+
 ## 0.1.0-beta.59
 
 - **KIM: Löschen gleich nach dem Ablegen** (Meldung des Nutzers 21.12.2026: KIM-Nachrichten kamen trotz „Löschen“ in T2med an):

@@ -719,6 +719,7 @@ class Ansicht {
     }
 
     public static function einstellungen(string $meldung, \PraxisherzModul $k): string {
+        Post::abgleichen();
         $w = fn(string $s): bool => Speicher::wert($s) === '1';
         $z = Dokumente::zahlen(self::$login) + ['aufgaben' => count(Dokumente::aufgabenOffen(self::$login))];
         $ki = Ki::laden();
@@ -730,7 +731,7 @@ class Ansicht {
             . '<h3>Fax</h3><p>' . (Faxen::bereit() ? 'Empfangene Faxe kommen von der Telefonanlage (Modul Telefon) direkt in den Posteingang.' : 'Für den Faxempfang fehlt das Modul Telefon (Einrichtung → Module); es kommt nichts an.') . '</p>'
             . '<h3>E-Mail und KIM</h3><p>Anhänge aus E-Mail-Postfächern (auch eFax) und KIM-Nachrichten: siehe <a href="#post">E-Mail und KIM</a>.</p></div></details>';
 
-        $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
+        $o .= PostAnsicht::fold(is_string($_GET['post'] ?? null) && preg_match('/^([0-9a-f]{8})$/D', $_GET['post']) ? $_GET['post'] : '');
         $o .= MailAnsicht::einstFold($k);
 
         $o .= FaxAnsicht::einstellungen($k);

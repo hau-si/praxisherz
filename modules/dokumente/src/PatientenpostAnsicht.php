@@ -79,7 +79,7 @@ final class PatientenpostAnsicht {
             $o = '<section class="card dk-karte dk-pp"><h3>E-Mail an den Patienten</h3>';
             if ($p['nachname'] === '') $o .= '<p class="dk-hinweis-warn"><strong>' . Ansicht::ico('person') . 'Bitte oben zuerst den Patienten eintragen.</strong></p>';
             $bereit = $k->nachrichtenBereit();
-            if (!$bereit['mail']) $o .= '<p class="error">E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen). Ohne sie lässt sich nichts senden.</p>';
+            if (!$bereit['mail']) $o .= '<p class="error">Es fehlt eine E-Mail-Adresse zum Senden. <a href="/verwaltung/verbindungen?v=mail">Jetzt einrichten</a> (nur Admin)</p>';
             $passwort = $d['passwort'] !== '' ? $d['passwort'] : ($bereit['sms'] ? 'sms' : 'geb');
             // Einwilligung laut Patientenverzeichnis der Basis: ohne schriftliche nur nach Haken „mündlich zugestimmt“; Fragebogen mit einem Klick
             // (der Knopf gehört zum Formular, damit eingetippte E-Mail-Adresse und Handynummer mitgehen)

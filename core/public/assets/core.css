@@ -1328,3 +1328,12 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .bereich-knoepfe form { display: inline; margin: 0; }
 .bereich-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
 .bereich-form input[name=name] { flex: 1 1 220px; max-width: 360px; }
+
+/* Verbindungen → E-Mail: je Adresse ein Formular; Felder von „Senden“ und „Empfangen“ erscheinen mit ihrem Haken */
+.mail-weg legend { font-weight: 700; padding: 0 6px; }
+.mail-weg legend .check, .mail-eigen > .check { margin: 0; }
+.mail-weg:not(:has(> legend input:checked)) > .mail-felder, .mail-eigen:not(:has(> .check input:checked)) > .mail-felder { display: none; }
+.mail-pruef { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.mail-pruef p { margin: 2px 0; }
+.mail-zert code { overflow-wrap: anywhere; }
+.actions form.grp { flex-wrap: wrap; }

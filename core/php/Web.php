@@ -3610,7 +3610,8 @@ final class Web {
     }
 
     /** Verbindungen (Entwurf A, 28.11.2026): Kacheln je Verbindung; ein Klick öffnet sie (`?v=`). Titel → [Schlüssel, Symbol, Kurztext]. */
-    private const VERBINDUNGEN = ['E-Mail-Versand' => ['mail', 'st:post', 'Einmalcodes, Benachrichtigungen, Mails der Module'],
+    private const VERBINDUNGEN = ['E-Mail' => ['mail', 'st:post', 'Alle E-Mail-Adressen der Praxis: senden und empfangen'],
+        'KIM' => ['kim', 'brief', 'Arztbriefe und Befunde über das KIM-Clientmodul'],
         'SMS (seven.io)' => ['sms', 'st:sms', 'Einmalcodes und Nachrichten an Patienten'],
         'Letterxpress (Briefversand)' => ['letterxpress', '/verwaltung/drucker', 'Rechnungen und Briefe per Post'],
         'Übersetzung (DeepL)' => ['uebersetzung', 'st:link', 'Vorlagen in andere Sprachen übersetzen'],
@@ -3622,60 +3623,13 @@ final class Web {
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
 
     /** Zu welcher Verbindung eine Aktion gehört (Rückkehr und Fehlermeldung). */
-    /**
-     * Weitere Absenderadressen und „Welche Adresse verschickt was“ (Wunsch des Nutzers 20.12.2026): neben der ersten E-Mail-Verbindung
-     * bis zu fünf SMTP-Zugänge; Systemmails der Basis und die Nachrichten je Modul bekommen eine Adresse als Standard.
-     */
-    private function mailWeitereTeil(array $st): string {
-        $weitere = (array)($st['mail_weitere'] ?? []);
-        $wahl = (array)($st['mail_wahl'] ?? []);
-        $set = fn(bool $b) => $b ? 'gespeichert – leer lassen, um es zu behalten' : '';
-        $formular = function (array $k) use ($set): string {
-            $neu = ($k['id'] ?? '') === '';
-            $sec = (string)($k['sicherheit'] ?? 'starttls');
-            return '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail-konto', ['id' => (string)($k['id'] ?? '')]) . '<div class="form-zwei">'
-                . V::input('absender', 'Absender (E-Mail-Adresse)', 'email', (string)($k['absender'] ?? ''), 'required placeholder="rezept@example.org"')
-                . V::input('host', 'SMTP-Server', 'text', (string)($k['host'] ?? ''), 'required placeholder="smtp.example.org"')
-                . V::input('port', 'Port', 'number', (string)($k['port'] ?? '587'), 'min="1" max="65535"')
-                . '<label>Verschlüsselung<select name="sicherheit"><option value="starttls"' . ($sec === 'starttls' ? ' selected' : '') . '>STARTTLS (meist 587)</option>'
-                . '<option value="smtps"' . ($sec === 'smtps' ? ' selected' : '') . '>SMTPS (meist 465)</option></select></label>'
-                . V::input('benutzer', 'Benutzername', 'text', (string)($k['benutzer'] ?? ''), 'autocomplete="off"')
-                . V::input('passwort', 'Passwort', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($k['passwort_gesetzt'] ?? false))) . '"')
-                . '</div><button>' . ($neu ? 'Absenderadresse hinzufügen' : 'Speichern') . '</button></form>';
-        };
-        $o = '<h3 id="mail-weitere" class="hilfe-zeile">Weitere Absenderadressen' . V::hilfe('Zum Beispiel eine eigene Adresse für Rezepte oder für Fragebögen. Jede Adresse braucht ihren eigenen SMTP-Zugang. '
-            . 'Antworten auf E-Mails von Patienten gehen von der Adresse hinaus, an die der Patient geschrieben hat, wenn sie hier eingerichtet ist.') . '</h3>';
-        foreach ($weitere as $k) {
-            $id = (string)$k['id'];
-            $o .= '<details class="fold"><summary><h3>' . V::h((string)$k['absender']) . ' <span class="tag ok">✓ eingerichtet</span></h3></summary>' . $formular($k)
-                . $this->testLine($st['tests'], 'mail:' . $id) . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail', 'id' => $id]) . '<button>Anmeldung prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('mail-konto-entfernen', ['id' => $id]) . '<button class="danger" data-loeschen="Absenderadresse entfernen?">Entfernen</button></form></div></details>';
-        }
-        if (count($weitere) < 5) $o .= '<details class="fold" id="mail-neu"><summary><h3>Absenderadresse hinzufügen <span class="tag opt">SMTP</span></h3></summary>' . $formular([]) . '</details>';
-        if (!$weitere) return $o;
-        // Welche Adresse verschickt was
-        $konten = ['' => (string)($st['mail']['absender'] ?? '')];
-        foreach ($weitere as $k) $konten[(string)$k['id']] = (string)$k['absender'];
-        $auswahl = function (string $name, string $gewaehlt) use ($konten): string {
-            $opt = '';
-            foreach ($konten as $id => $adresse) $opt .= '<option value="' . V::h((string)$id) . '"' . ((string)$id === $gewaehlt ? ' selected' : '') . '>' . V::h($adresse) . '</option>';
-            return '<select name="' . V::h($name) . '">' . $opt . '</select>';
-        };
-        $module = [];
-        foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'nachrichten') $module[(string)$u['modul']] = (string)$u['name'];
-        $o .= '<h3 id="mail-wahl" class="hilfe-zeile">Welche Adresse verschickt was' . V::hilfe('Systemmails sind Anmeldecodes, Links zum Passwort, Warnungen und Nachrichten der Basis. '
-            . 'Bei den Modulen gilt die Adresse für alles, was das Modul von sich aus verschickt, zum Beispiel Einladungen zu Fragebögen.') . '</h3>'
-            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail-wahl') . '<div class="form-zwei">'
-            . '<label>Systemmails der Basis' . $auswahl('system', (string)($wahl['system'] ?? '')) . '</label>';
-        foreach ($module as $mid => $name) $o .= '<label>' . V::h($name) . $auswahl('modul[' . $mid . ']', (string)($wahl['module'][$mid] ?? '')) . '</label>';
-        return $o . '</div><button>Speichern</button></form>';
-    }
-
     private static function verbindungVonAktion(Request $r): string {
         $a = $r->field('aktion', 30);
         $teil = in_array($a, ['pruefen', 'entfernen'], true) ? $r->field($a === 'pruefen' ? 'art' : 'was', 20) : $a;
         return match (true) {
-            in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-konto', 'mail-konto-entfernen', 'mail-wahl'], true) => 'mail',
+            in_array($teil, ['mail', 'gmail', 'gmail-start', 'testmail', 'mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl'], true) => 'mail',
+            in_array($teil, ['kim', 'postfach-entfernen', 'postfach-pruefen'], true) => 'kim',
+            $teil === 'postfach-zertifikat' => $r->field('v', 5) === 'mail' ? 'mail' : 'kim',
             in_array($teil, ['sms', 'testsms'], true) => 'sms',
             $teil === 'guthaben' => $r->field('id', 40) === 'sms' ? 'sms' : 'letterxpress',
             $teil === 'letterxpress' => 'letterxpress',
@@ -3702,29 +3656,15 @@ final class Web {
             . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
             . '<p class="muted hilfe-zeile verb-intro">Zugänge, die mehrere Module brauchen – einmal eintragen.'
             . V::hilfe('Ein Modul bekommt nur die Verbindungen, die es anmeldet. Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter Einrichtung → T2med.') . '</p>';
-        // E-Mail
-        $sec = (string)($mail['sicherheit'] ?? 'starttls');
+        // E-Mail und KIM (MailSeite)
         $gmail = ($mail['art'] ?? '') === 'gmail';
         $pending = $this->con()->gmailPending();
         $connected = $gmail && !empty($mail['verbunden']);
         $reconnect = $connected && !$pending;
-        $lead = !$mail ? '' : ($gmail && !$connected ? '<p class="error">Gmail: ' . V::h((string)($mail['absender'] ?? '')) . ' – noch nicht angemeldet</p>'
-            : '<div class="status-ok">' . ($gmail ? 'Mit Google verbunden: ' . V::h((string)($mail['absender'] ?? '')) : 'SMTP-Server: ' . V::h((string)($mail['host'] ?? '')) . ' (' . V::h((string)($mail['absender'] ?? '')) . ')') . '</div>');
         $versand = $this->con()->versandFehler();
         $fehlerZeile = fn(string $art) => isset($versand[$art]) ? '<p class="error">' . ($art === 'mail' ? 'E-Mails' : 'SMS') . ' der Module werden nicht verschickt'
             . ($versand[$art]['seit'] ? ' (seit ' . V::h(V::date($versand[$art]['seit'])) . ')' : '') . ': ' . V::h($versand[$art]['meldung']) . '</p>' : '';
-        $body .= '<section><h2>E-Mail-Versand</h2>' . $fehlerZeile('mail') . $lead
-            . '<details class="fold"' . (!$gmail ? ' open' : '') . '><summary><h3>SMTP-Server (eigener Mailserver, z. B. Praxis-Domain)' . ($mail && !$gmail ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
-            . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('mail') . '<div class="form-zwei">'
-            . V::input('host', 'SMTP-Server', 'text', (string)($mail['host'] ?? ''), 'placeholder="smtp.example.org"')
-            . V::input('port', 'Port', 'number', (string)($mail['port'] ?? '587'), 'min="1" max="65535"')
-            . '<label>Verschlüsselung<select name="sicherheit"><option value="starttls"' . ($sec === 'starttls' ? ' selected' : '') . '>STARTTLS (meist 587)</option>'
-            . '<option value="smtps"' . ($sec === 'smtps' ? ' selected' : '') . '>SMTPS (meist 465)</option></select></label>'
-            . V::input('benutzer', 'Benutzername', 'text', (string)($mail['benutzer'] ?? ''), 'autocomplete="off"')
-            . V::input('passwort', 'Passwort', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($mail['passwort_gesetzt'] ?? false))) . '"')
-            . V::input('absender', 'Absender', 'email', (string)($mail['absender'] ?? ''), 'placeholder="praxis@example.org"')
-            . '</div><button>Speichern</button></form>' . '</details>'
-            . '<details class="fold"' . (($gmail && !$connected) || $pending ? ' open' : '') . '><summary><h3>Gmail-Konto (OAuth, ohne Passwort im Klartext)' . ($connected ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
+        $gmailTeil = '<details class="fold" id="gmail"' . (($gmail && !$connected) || $pending ? ' open' : '') . '><summary><h3>Gmail-Konto zum Senden verbinden' . ($connected ? ' <span class="tag ok">✓ eingerichtet</span>' : ' <span class="tag opt">nicht eingerichtet</span>') . '</h3></summary>'
             . ($reconnect ? '<details class="fold"><summary><h3>Erneut einrichten oder anderes Konto verbinden</h3></summary>' : '')
             . '<p class="muted">Gilt für ein normales Gmail-Konto. Jede Praxis legt dafür einmalig einen eigenen Zugang bei Google an (kostenlos, ca. 10 Minuten). Gesendet wird nur über die Gmail-Schnittstelle mit der Berechtigung „E-Mails senden“; Praxisherz kann keine Postfächer lesen.</p>'
             . '<ol class="muted"><li>Auf <strong>console.cloud.google.com</strong> mit dem Gmail-Konto anmelden und oben ein <strong>neues Projekt</strong> anlegen (Name z. B. „Praxisherz“).</li>'
@@ -3746,13 +3686,11 @@ final class Web {
                 . V::input('client_secret', 'Client-Secret', 'password', '', 'autocomplete="new-password" required maxlength="200"')
                 . '<button>Verbinden</button></form><p class="muted">Die Anmeldung ist 30 Minuten gültig.</p></div>' : '')
             . ($reconnect ? '</details>' : '')
-            . '</details>'
-
-            . ($mail ? $this->testLine($st['tests'], 'mail') . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'mail']) . '<button>Anmeldung prüfen</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline grp">' . $this->hidden('testmail') . '<input type="email" name="an" placeholder="empfaenger@example.org" required maxlength="254" aria-label="Empfänger der Testnachricht"> <button>Testnachricht senden</button></form> '
-                . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 'mail']) . '<button class="danger" data-loeschen="E-Mail-Zugang entfernen?">Entfernen</button></form></div>' : '')
-            . ($mail ? $this->mailWeitereTeil($st) : '')
-            . '</section>' . $this->googleAbschnitt($st);
+            . '</details>';
+        $post = new MailSeite($st, fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
+        $offen = (string)($this->req?->query['a'] ?? '');
+        $body .= $post->mail($offen, $fehlerZeile('mail'), $gmailTeil) . $post->kim($offen)
+            . $this->googleAbschnitt($st);
         // SMS
         $sms = $st['sms'] ?? [];
         $niedrig = $this->con()->guthabenNiedrig($st);
@@ -3847,12 +3785,12 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Patientenverzeichnis (Praxis → Patienten)'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Patientenverzeichnis (Praxis → Patienten)', 'postfaecher' => 'E-Mail und KIM empfangen'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
         // Jeder Abschnitt klappt zu; eingerichtete tragen ein grünes „✓ eingerichtet“, offene und fehlerhafte bleiben aufgeklappt.
-        $done = ['E-Mail-Versand' => $mail !== null && $mail !== [],
+        $done = ['E-Mail' => MailSeite::adressen($st) !== [], 'KIM' => (bool)array_filter($st['postfaecher'], fn($f) => $f['art'] === 'kim'),
             'SMS (seven.io)' => !empty($st['sms']), 'Letterxpress (Briefversand)' => !empty($st['letterxpress']), 'Übersetzung (DeepL)' => !empty($st['uebersetzung']),
             'Übersetzung auf diesem Server' => ($st['uebersetzung_lokal']['zustand'] ?? '') === 'bereit', 'Netzwerkspeicher' => !empty($st['ablage']),
             'KI-Anbieter' => !empty($st['ki']['anbieter'])];
@@ -4018,13 +3956,21 @@ final class Web {
                 case 't2med-zugang':
                     $c->saveT2medZugang(T2medZugang::ausFormular($r->post, T2medZugang::module($this->modules)));
                     $what = 't2med-zugang'; break;
-                case 'mail':
-                    $c->saveMail(['host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
-                    $what = 'mail'; break;
-                case 'mail-konto':
-                    $c->saveMailKonto(['id' => $f('id', 8), 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'), 'absender' => $f('absender')]);
-                    $what = 'mail-konto'; break;
-                case 'mail-konto-entfernen': $c->removeMailKonto($f('id', 8)); $what = 'mail-konto-entfernt'; break;
+                case 'mail-adresse':
+                    $c->saveMailAdresse(['konto' => $f('konto', 8), 'fach' => $f('fach', 8), 'adresse' => $f('adresse'), 'benutzer' => $f('benutzer'), 'passwort' => $f('passwort'),
+                        'senden' => $f('senden') === '1', 'host' => $f('host'), 'port' => $f('port', 10), 'sicherheit' => $f('sicherheit', 20), 'empfangen' => $f('empfangen') === '1',
+                        'e_protokoll' => $f('e_protokoll', 5), 'e_host' => $f('e_host'), 'e_port' => $f('e_port', 10), 'e_sicher' => $f('e_sicher', 10), 'e_ordner' => $f('e_ordner', 80),
+                        'eigen' => $f('eigen') === '1', 'e_nutzer' => $f('e_nutzer'), 'e_passwort' => $f('e_passwort'), 'alles' => $f('alles') === '1']);
+                    $what = 'mail-adresse'; break;
+                case 'mail-adresse-entfernen': $c->removeMailAdresse($f('konto', 8), $f('fach', 8)); $what = 'mail-adresse entfernt'; break;
+                case 'mail-pruefen': $c->testMailAdresse($f('konto', 8), $f('fach', 8)); $what = 'mail pruefen'; break;
+                case 'kim':
+                    $c->saveKim(array_combine($n = ['id', 'adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz', 'smtp_port', 'smtp_fachdienst', 'passwort'], array_map(fn($x) => $f($x), $n))
+                        + ['an' => $f('an') === '1', 'ohne_passwort' => $f('ohne_passwort') === '1', 'alles' => $f('alles') === '1']);
+                    $what = 'kim'; break;
+                case 'postfach-entfernen': $c->postfach('postfach-entfernen', $f('id', 8)); $what = 'postfach entfernt'; break;
+                case 'postfach-pruefen': $c->postfach('postfach-pruefen', $f('id', 8)); $what = 'postfach pruefen'; break;
+                case 'postfach-zertifikat': $c->postfach('postfach-zertifikat', $f('id', 8), $f('abdruck', 64)); $what = 'postfach zertifikat'; break;
                 case 'mail-wahl':
                     $c->saveMailWahl($f('system', 8), is_array($r->post['modul'] ?? null) ? array_map(fn($x) => is_string($x) ? $x : '', $r->post['modul']) : []);
                     $what = 'mail-wahl'; break;
@@ -4060,7 +4006,7 @@ final class Web {
                 case 'ziel-loeschen': $c->removeTarget($f('id', 40)); $what = 'ziel-entfernt ' . $f('id', 40); break;
                 case 'entfernen': $c->remove($f('was', 20)); $what = 'entfernt ' . $f('was', 10); break;
                 case 'pruefen': $c->test($f('art', 20), $f('id', 40)); $what = 'pruefen ' . $f('art', 10) . ' ' . $f('id', 40); break;
-                case 'testmail': $c->testMail($f('an', 300)); $what = 'testmail'; break;
+                case 'testmail': $c->testMail($f('an', 300), $f('id', 8)); $what = 'testmail'; break;
                 case 't2med-geraet':
                     $c->saveT2medGeraet(['client_id' => $f('client_id', 200), 'client_secret' => $f('client_secret', 500), 'auth_url' => $f('auth_url'),
                         'lanr' => $f('lanr', 9), 'bsnr' => $f('bsnr', 9), 'client_secret_entfernen' => $f('client_secret_entfernen') === '1']);
@@ -4083,7 +4029,7 @@ final class Web {
         $this->audit->write($admin, 'verbindung', $what);
         if ($f('zurueck', 10) !== 'start') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
     }
 
     // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------

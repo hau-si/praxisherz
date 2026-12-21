@@ -231,7 +231,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-pruefen', 'post-entfernen', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
@@ -469,20 +469,11 @@ try {
                     Ki::speichern($k, $_POST);
                     dk_weiter($base . '/einstellungen#ki', 'gespeichert');
                 case 'post-speichern':
-                    // Erst speichern, dann prüfen: Ein Fehler der Verbindung lässt die Angaben stehen (Formular bleibt offen).
-                    $post = Post::speichern(['id' => $text('post')] + $_POST, $k);
-                    if (!(Post::eins($post)['an'] ?? false)) dk_weiter($base . '/einstellungen#post', 'post-aus');
-                    try { Post::pruefen($post, $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . $post . '#post', '', 'Gespeichert, aber: ' . $e->getMessage()); }
+                    Post::umgangSpeichern($text('post'), $_POST);
                     dk_weiter($base . '/einstellungen#post', 'post-ok');
-                case 'post-pruefen':
-                    try { Post::pruefen($text('post'), $k); } catch (RuntimeException $e) { dk_weiter($base . '/einstellungen?post=' . (preg_match('/^[0-9a-f]{8}$/D', $text('post')) ? $text('post') : '') . '#post', '', $e->getMessage()); }
-                    dk_weiter($base . '/einstellungen#post', 'post-geprueft');
                 case 'post-teil':
                     Post::unvollstaendigErledigt($text('post'));
                     dk_weiter($base . '/einstellungen#post', 'post-teil');
-                case 'post-entfernen':
-                    Post::entfernen($text('post'));
-                    dk_weiter($base . '/einstellungen#post', 'post-weg');
                 case 'benennung':
                     PraxisherzDokumente\Benennung::speichern($_POST);
                     dk_weiter($base . '/einstellungen#benennung', 'gespeichert');
@@ -508,7 +499,7 @@ try {
             }
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
-            if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu-email|neu-kim|[0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
+            if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
             dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker', 'mail-einst', 'mail-regel', 'mail-regel-weg'], true) ? $base . '/einstellungen' . (str_starts_with($aktion, 'mail-') ? '#emails' : '') : $zurueck, '', $e->getMessage());
         }
     }

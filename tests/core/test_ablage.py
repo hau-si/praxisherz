@@ -420,6 +420,12 @@ class Verbindungen(Umgebung):
         (self.t / 'modules.json').write_text(json.dumps(reg))
         (self.t / 'modules.json').chmod(0o644)
 
+    def adresse(self, **mehr):
+        """Eingabe „E-Mail-Adresse“ der Basis (nur Senden, wenn nichts anderes gesagt ist)."""
+        m = self.MAIL
+        return {'konto': '', 'fach': '', 'adresse': m['absender'], 'benutzer': m['benutzer'], 'passwort': m['passwort'], 'senden': True, 'host': m['host'], 'port': m['port'],
+                'sicherheit': m['sicherheit'], 'empfangen': False, 'empfang': {}, **mehr}
+
     def request(self, data):
         (self.t / 'anfragen' / 'verbindungen.json').write_text(json.dumps(data))
         self.vb.handle()
@@ -455,7 +461,7 @@ class Verbindungen(Umgebung):
     def test_verteilen_nur_an_anmeldende_module(self):
         self.registry(extra_connections=[{'id': 'ablage', 'purpose': 'Export', 'required': False}])
         s = self.request({'action': 't2med', 'daten': self.T2MED})
-        self.request({'action': 'mail', 'daten': self.MAIL})
+        self.request({'action': 'mail-adresse', 'daten': self.adresse()})
         self.request({'action': 'ziel', 'daten': self.SMB})
         beispiel = json.loads((self.t / 'etc/module/beispiel.json').read_text())
         self.assertEqual(sorted(beispiel), ['mail', 't2med', 't2med_zugang'])   # beispiel meldet t2med und mail an
@@ -590,7 +596,8 @@ class Verbindungen(Umgebung):
             def send_message(self, msg): sent.append(msg)
         self.registry()
         with mock.patch.object(self.vb.smtplib, 'SMTP', Smtp):
-            self.request({'action': 'mail', 'daten': self.MAIL})
+            self.request({'action': 'mail-adresse', 'daten': self.adresse()})
+            sent.clear()
             s = self.request({'action': 'pruefen', 'art': 'testmail', 'an': 'it@example.org'})
             self.assertTrue(s['letzte']['ok'], s)
             self.assertEqual(sent[0]['To'], 'it@example.org')
@@ -686,7 +693,7 @@ class Nachrichten(Verbindungen):
         self.na = importlib.reload(praxisherz.nachrichten)
         self.registry(extra_connections=[{'id': 'nachrichten', 'purpose': 'SMS an Anrufer', 'required': False}])
         self.request({'action': 'sms', 'daten': {'api_key': 'SMS-Schluessel-1', 'absender': 'Praxis'}})
-        self.request({'action': 'mail', 'daten': self.MAIL})
+        self.request({'action': 'mail-adresse', 'daten': self.adresse()})
         self.aus = self.t / 'nachrichten' / 'zeit'
 
     def auftrag(self, name, daten):
@@ -752,17 +759,17 @@ class Nachrichten(Verbindungen):
     def test_mehrere_absender(self):
         # Weitere Absenderadressen (Wunsch des Nutzers 20.12.2026): eigener SMTP-Zugang je Adresse, Standard je Modul und für Systemmails,
         # ein Modul kann je Nachricht eine Adresse wünschen (Antwort von der Adresse, an die geschrieben wurde).
-        zweite = {**self.MAIL, 'absender': 'rezept@example.org', 'benutzer': 'rezept', 'passwort': 'Mail-Passwort-2'}
-        self.request({'action': 'mail-konto', 'daten': zweite})
-        self.request({'action': 'mail-konto', 'daten': {**self.MAIL, 'absender': 'bogen@example.org', 'passwort': 'Mail-Passwort-3'}})
+        zweite = self.adresse(adresse='rezept@example.org', benutzer='rezept', passwort='Mail-Passwort-2')
+        self.request({'action': 'mail-adresse', 'daten': zweite})
+        self.request({'action': 'mail-adresse', 'daten': self.adresse(adresse='bogen@example.org', passwort='Mail-Passwort-3')})
         c = self.vb.load()
         rezept, bogen = (k['id'] for k in c['mail_weitere'])
         self.assertRegex(rezept, r'^[0-9a-f]{8}$')
         with self.assertRaises(self.vb.Fehler):
-            self.vb.set_mail_konto(c, zweite)                              # dieselbe Adresse zweimal
+            self.vb.set_mail_adresse(c, zweite)                             # dieselbe Adresse zweimal
         with self.assertRaises(self.vb.Fehler):
-            self.vb.set_mail_konto(c, {**self.MAIL, 'absender': 'PRAXIS@example.org'})   # ist schon die erste Verbindung
-        self.request({'action': 'mail-konto', 'daten': {**zweite, 'id': rezept, 'passwort': ''}})
+            self.vb.set_mail_adresse(c, self.adresse(adresse='PRAXIS@example.org'))   # ist schon die erste Verbindung
+        self.request({'action': 'mail-adresse', 'daten': {**zweite, 'konto': rezept, 'passwort': ''}})
         self.assertEqual(self.vb.load()['mail_weitere'][0]['passwort'], 'Mail-Passwort-2', 'leeres Passwort behält das gespeicherte')
         self.request({'action': 'mail-wahl', 'daten': {'system': rezept, 'module': {'zeit': bogen, 'gibtsnicht': 'ffffffff', 'beispiel': 'kein'}}})
         c = self.vb.load()
@@ -788,11 +795,117 @@ class Nachrichten(Verbindungen):
         self.assertEqual(gesendet, [('Einladung', 'bogen@example.org'), ('Re: Frage', 'rezept@example.org'), ('x', 'praxis@example.org')])
         self.assertIn('Absenderadresse', self.ergebnis('20261220-0903-falsch')['meldung'])
         # Entfernen: Zuordnungen fallen auf die erste Verbindung zurück
-        self.request({'action': 'mail-konto-entfernen', 'id': bogen})
+        self.request({'action': 'mail-adresse-entfernen', 'konto': bogen, 'fach': ''})
         c = self.vb.load()
         self.assertEqual((len(c['mail_weitere']), c['mail_wahl']), (1, {'system': rezept, 'module': {}}))
-        self.request({'action': 'mail', 'loeschen': True})
-        self.assertEqual(self.vb.load()['mail_weitere'], [])
+        # Die erste Adresse entfernen: Die nächste rückt nach, statt dass alle verschwinden
+        self.request({'action': 'mail-adresse-entfernen', 'konto': 'haupt', 'fach': ''})
+        c = self.vb.load()
+        self.assertEqual((c['mail']['absender'], c['mail_weitere'], c['mail_wahl']['system']), ('rezept@example.org', [], ''))
+
+    EMPFANG = {'protokoll': 'imap', 'host': 'imap.example.org', 'port': 993, 'sicher': 'tls', 'ordner': '', 'eigen': False, 'nutzer': '', 'passwort': '', 'alles': False}
+    KIM = {'adresse': 'Praxis.Beispiel@kv.dox.kim.telematik', 'host': '192.0.2.10', 'port': '995', 'sicher': 'tls',
+            'fachdienst': 'mail.kv.dox.kim.telematik:995', 'mandant': 'M1', 'client': 'C1', 'platz': 'A1',
+           'smtp_port': '', 'smtp_fachdienst': '', 'passwort': '', 'an': True, 'ohne_passwort': False, 'alles': False}
+
+    def ordner(self, extra=('postfaecher',)):
+        self.registry(extra_connections=[{'id': i, 'purpose': 'x', 'required': False} for i in extra])
+        for ziel, wert in ((self.vb.postfach, 'pruefen'), (self.vb, 'test_mail')):
+            m = mock.patch.object(ziel, wert, return_value='in Ordnung')
+            m.start()
+            self.addCleanup(m.stop)
+
+    def verteilt(self):
+        return json.loads((self.t / 'etc/module/zeit.json').read_text()).get('postfaecher', {}).get('faecher')
+
+    def test_adresse_senden_und_empfangen(self):
+        # Wunsch des Nutzers 21.12.2026: jede E-Mail-Adresse nur einmal, eine Anmeldung für Senden und Empfangen
+        self.ordner()
+        st = self.request({'action': 'mail-adresse', 'daten': self.adresse(konto='haupt', benutzer='', passwort='', empfangen=True, empfang=self.EMPFANG)})
+        self.assertTrue(st['letzte']['ok'], st['letzte'])
+        f = self.verteilt()[0]
+        self.assertEqual((f['adresse'], f['nutzer'], f['passwort'], f['ordner'], f['an'], f['eigen']), ('praxis@example.org', 'praxis@example.org',
+                'Mail-Passwort-1', 'INBOX', True, False))
+        self.assertNotIn('Mail-Passwort', json.dumps(st))
+        self.assertEqual((st['postfaecher'][0]['adresse'], st['postfaecher'][0]['passwort_gesetzt']), ('praxis@example.org', True))
+        self.assertTrue(st['tests']['mail']['ok'] and st['tests']['postfach:' + f['id']]['ok'])
+        # Neues Passwort gilt für beides
+        ids = {'konto': 'haupt', 'fach': f['id']}
+        self.request({'action': 'mail-adresse', 'daten': self.adresse(**ids, passwort='Mail-Passwort-9', empfangen=True, empfang=self.EMPFANG)})
+        self.assertEqual((self.vb.load()['mail']['passwort'], self.verteilt()[0]['passwort']), ('Mail-Passwort-9', 'Mail-Passwort-9'))
+        # Nur noch empfangen, dann Empfangen aus: Angaben bleiben
+        self.request({'action': 'mail-adresse', 'daten': self.adresse(**ids, passwort='', senden=False, empfangen=True, empfang=self.EMPFANG)})
+        self.assertIsNone(self.vb.load()['mail'])
+        self.assertEqual(self.verteilt()[0]['passwort'], 'Mail-Passwort-9')
+        self.request({'action': 'mail-adresse', 'daten': self.adresse(konto='', fach=f['id'], passwort='')})
+        c = self.vb.load()
+        self.assertEqual((c['mail']['passwort'], c['postfaecher'][0]['an']), ('Mail-Passwort-9', False), 'gespeichertes Passwort gilt weiter')
+        st = self.request({'action': 'mail-adresse', 'daten': self.adresse(empfangen=True, empfang=self.EMPFANG)})
+        self.assertIn('schon eingerichtet', st['letzte']['meldung'])
+        self.request({'action': 'mail-adresse-entfernen', **ids})
+        c = self.vb.load()
+        self.assertEqual((c['mail'], c['postfaecher'], self.verteilt()), (None, [], []))
+
+    def test_fehler_speichern_nichts(self):
+        self.ordner()
+        vorher = self.vb.load()
+        for mehr, wort in (({'empfangen': True, 'empfang': {**self.EMPFANG, 'host': 'kein host'}}, 'Server'), ({'adresse': 'keine'}, 'gültige'), ({'senden': False}, 'Senden'),
+                           ({'adresse': 'neu@example.org', 'passwort': ''}, 'Passwort')):
+            with self.subTest(wort):
+                st = self.request({'action': 'mail-adresse', 'daten': self.adresse(adresse='neu@example.org') | mehr})
+                self.assertFalse(st['letzte']['ok'])
+                self.assertIn(wort, st['letzte']['meldung'])
+                self.assertEqual(self.vb.load(), vorher)
+
+    def test_gmail_empfaengt_mit_app_passwort(self):
+        c = {'mail': {'art': 'gmail', 'absender': 'praxis@gmail.example', 'client_id': 'x', 'client_secret': 'y', 'refresh_token': 'z'}, 'mail_weitere': [], 'postfaecher': []}
+        d = self.adresse(konto='haupt', adresse='anders@example.org', passwort='', empfangen=True, empfang={**self.EMPFANG, 'host': 'imap.gmail.com', 'passwort': 'app-passwort'})
+        kid, fid = self.vb.set_mail_adresse(c, d)
+        f = c['postfaecher'][0]
+        self.assertEqual((kid, fid, f['adresse'], f['nutzer'], f['passwort'], c['mail']['refresh_token']), ('haupt', f['id'], 'praxis@gmail.example',
+                'praxis@gmail.example', 'app-passwort', 'z'))
+
+    def test_kim_zertifikat(self):
+        self.ordner()
+        self.vb.postfach.pruefen.side_effect = self.vb.postfach.Zertifikat('ab' * 32)
+        st = self.request({'action': 'kim', 'daten': self.KIM})
+        f = self.verteilt()[0]
+        self.assertEqual((f['art'], f['adresse'], f['protokoll'], f['passwort'], f['abdruck']), ('kim', 'praxis.beispiel@kv.dox.kim.telematik', 'pop3', '', ''))
+        self.assertFalse(st['letzte']['ok'])
+        self.assertEqual(st['tests']['postfach:' + f['id']]['zertifikat'], 'ab' * 32)
+        st = self.request({'action': 'postfach-zertifikat', 'id': f['id'], 'abdruck': 'cd' * 32})
+        self.assertEqual((st['letzte']['ok'], self.verteilt()[0]['abdruck']), (False, ''), 'nur ein beim Prüfen gesehener Abdruck lässt sich bestätigen')
+        self.vb.postfach.pruefen.side_effect = None
+        self.request({'action': 'postfach-zertifikat', 'id': f['id'], 'abdruck': 'ab' * 32})
+        self.assertEqual(self.verteilt()[0]['abdruck'], 'ab' * 32)
+        self.request({'action': 'kim', 'daten': {**self.KIM, 'id': f['id'], 'host': '192.0.2.11'}})
+        self.assertEqual(self.verteilt()[0]['abdruck'], '', 'anderer Server: Zertifikat neu bestätigen')
+        self.request({'action': 'postfach-entfernen', 'id': f['id']})
+        self.assertEqual(self.verteilt(), [])
+
+    def test_uebernahme_aus_dokumente(self):
+        self.ordner()
+        daten = self.t / 'moduldaten'
+        (daten / 'zeit').mkdir(parents=True)
+        datei = daten / 'zeit/post-uebergabe.json'
+        mail = {'id': '0a0b0c0d', 'art': 'email', 'name': 'Praxis', 'an': True, 'protokoll': 'imap', 'host': 'imap.example.org', 'port': 993,
+                'sicher': 'tls', 'abdruck': 'ab' * 32, 'nutzer': 'praxis@example.org',
+                'passwort': 'Mail-Passwort-1', 'ordner': 'INBOX', 'adresse': ''}
+        kim = {**self.KIM, 'id': '01020304', 'art': 'kim', 'name': 'KIM', 'port': 995, 'smtp_port': 465, 'smtp_fachdienst': 'smtp.kv.dox.kim.telematik:465'}
+        datei.write_text(json.dumps({'postfaecher': [mail, kim, {**mail, 'id': '99999999', 'host': 'kaputt host'}]}))
+        with mock.patch.object(self.vb, 'DATEN', daten):
+            st = self.request({'action': 'verteilen'})
+        self.assertFalse(datei.exists())
+        m, k = self.verteilt()
+        self.assertEqual((m['id'], m['adresse'], m['eigen'], m['abdruck'], m['passwort']), ('0a0b0c0d', 'praxis@example.org', False, 'ab' * 32,
+                'Mail-Passwort-1'), 'gehört zur Absenderadresse')
+        self.assertEqual((k['id'], k['smtp_port']), ('01020304', 465))
+        self.assertIn('nicht übernommen', ' '.join(st['hinweise']))
+        with mock.patch.object(self.vb, 'DATEN', daten):                          # ein Verweis wird nicht verfolgt
+            (daten / 'geheim').write_text('{}')
+            datei.symlink_to(daten / 'geheim')
+            self.request({'action': 'verteilen'})
+        self.assertEqual(len(self.verteilt()), 2)
 
     def test_wiederholen_und_grenze(self):
         def kaputt(cfg, job):

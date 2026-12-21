@@ -65,7 +65,7 @@ final class Kim {
     public static function wegSetzen(int $id, string $wer): void {
         $f = self::entwurf($id);
         if ($f['weg'] === 'kim') return;
-        if (!self::bereit()) throw new \InvalidArgumentException('Zum Senden per KIM fehlen beim KIM-Postfach der SMTP-Port und der Mailserver für den Versand (Einstellungen → E-Mail und KIM).');
+        if (!self::bereit()) throw new \InvalidArgumentException('Zum Senden per KIM fehlen beim KIM-Postfach der SMTP-Port und der Mailserver für den Versand (Einrichtung → Verbindungen → KIM).');
         $d = self::daten($f);
         self::schreiben($id, ['weg' => 'kim', 'sofort' => 0, 'nummer' => '', 'name' => $d['name'] !== '' ? $d['name'] : $d['an'], 'verlauf' => self::vermerk($f, $wer, 'Weg: KIM')]);
     }

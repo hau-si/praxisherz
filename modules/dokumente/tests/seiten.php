@@ -178,27 +178,16 @@ check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '
 check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'KH BSP: Pneumonie'), 'Beispiel mit Abkürzung');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'benennung', 'an' => '1', 'muster' => '{unsinn}'])), 'fehler='), 'falsches Muster abgelehnt');
 
-// E-Mail und KIM: Postfächer in den Einstellungen (nur Admin); Abruf selbst prüft tests/post.php.
+// E-Mail und KIM: Zugänge kommen aus der Basis, hier nur Zustand und Umgang (nur Admin); Abruf selbst prüft tests/post.php.
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
-check(str_contains($s, 'id="post"') && str_contains($s, 'Noch kein Postfach eingerichtet') && str_contains($s, 'post=neu-kim') && !str_contains($s, 'späteren Version'), 'Bereich „E-Mail und KIM“ in den Einstellungen');
-$s = aufruf($dir, '/dokumente/einstellungen?post=neu-kim', 'admin');
-check(str_contains($s, 'name="mandant"') && str_contains($s, 'mail.akquinet.kim.telematik:995') && str_contains($s, 'type="password"') && str_contains($s, 'name="alles"'), 'Formular für KIM');
-$s = aufruf($dir, '/dokumente/einstellungen?post=neu-email', 'admin');
-check(str_contains($s, 'name="protokoll"') && str_contains($s, 'name="nutzer"') && !str_contains($s, 'name="mandant"'), 'Formular für E-Mail');
-$postfach = ['aktion' => 'post-speichern', 'post' => '', 'wahl' => 'neu-email', 'art' => 'email', 'name' => 'eFax', 'protokoll' => 'pop3', 'host' => '127.0.0.1', 'port' => '1', 'sicher' => 'ohne', 'nutzer' => 'eingang@example.org', 'passwort' => 'geheim-nur-im-test'];
-check(str_contains(ort(aktion($dir, 'anna', $postfach)), 'fehler='), 'Postfach anlegen nur Admin');
-check(str_contains($o = ort(aktion($dir, 'admin', ['host' => 'kein host'] + $postfach)), 'einstellungen?post=neu-email&fehler=') && str_ends_with($o, '#post'), 'ungültiger Server: zurück ins Formular');
-check(str_contains(ort(aktion($dir, 'admin', $postfach)), 'einstellungen?ok=post-aus#post'), 'ausgeschaltetes Postfach wird ohne Prüfung gespeichert');
-$s = aufruf($dir, '/dokumente/einstellungen', 'admin');
-check(preg_match('/name="post" value="([0-9a-f]{8})"/', $s, $m) === 1 && str_contains($s, 'eFax') && !str_contains($s, 'geheim-nur-im-test'), 'Postfach steht in der Liste, ohne Passwort');
-$o = ort(aktion($dir, 'admin', ['post' => $m[1], 'wahl' => $m[1], 'an' => '1', 'passwort' => ''] + $postfach));
-check(str_contains($o, 'einstellungen?post=' . $m[1] . '&fehler=Gespeichert') && str_contains(urldecode($o), 'nicht erreichbar'), 'eingeschaltet: gespeichert, Verbindung geprüft, Fehler im Formular: ' . $o);
-$s = aufruf($dir, '/dokumente/einstellungen?post=' . $m[1], 'admin');
-check(str_contains($s, 'eFax bearbeiten') && str_contains($s, 'placeholder="unverändert"') && str_contains($s, 'tag err'), 'Bearbeiten zeigt den Fehler und nie das Passwort');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-pruefen', 'post' => $m[1]])), 'fehler='), 'Verbindung prüfen meldet den Fehler');
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'fehler='), 'Entfernen nur Admin');
-check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'post-entfernen', 'post' => $m[1]])), 'ok=post-weg'), 'Postfach entfernen');
-check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Noch kein Postfach eingerichtet'), 'Postfach ist weg');
+check(str_contains($s, 'id="post"') && str_contains($s, 'Noch kein Postfach eingerichtet') && str_contains($s, 'href="/verwaltung/verbindungen?v=mail&amp;a=neu#mail-neu"'), 'Bereich „E-Mail und KIM“ führt zur Basis');
+dk_postfaecher("$dir/verbindungen/dokumente.json", [['id' => '0a0b0c0d', 'art' => 'email', 'name' => 'eFax', 'adresse' => 'efax@example.org', 'host' => 'imap.example.org', 'passwort' => 'geheim-nur-im-test', 'an' => false]]);
+$s = aufruf($dir, '/dokumente/einstellungen?post=0a0b0c0d', 'admin');
+check(str_contains($s, 'eFax') && str_contains($s, 'name="anliegen"') && str_contains($s, '?v=mail&amp;a=0a0b0c0d#adr-0a0b0c0d"') && !str_contains($s, 'geheim-nur-im-test') && !str_contains($s, 'imap.example.org" '), 'Postfach mit Umgang, ohne Passwort');
+$umgang = ['aktion' => 'post-speichern', 'post' => '0a0b0c0d', 'wahl' => '0a0b0c0d', 'loeschen' => '1'];
+check(str_contains(ort(aktion($dir, 'anna', $umgang)), 'fehler='), 'Umgang ändern nur Admin');
+check(str_contains(ort(aktion($dir, 'admin', $umgang)), 'einstellungen?ok=post-ok#post') && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'löscht Übernommenes'), 'Umgang gespeichert');
+check(str_contains(ort(aktion($dir, 'admin', ['post' => 'ffffffff'] + $umgang)), 'fehler='), 'unbekanntes Postfach');
 check(code($s) === 200 && str_contains($s, 'data-einst') && str_contains($s, 'id="ki"') && str_contains($s, 'id="t2med"') && str_contains($s, 'Scaneingang') && str_contains($s, 'href="/verwaltung/drucker#ablage"') && str_contains($s, 'Schweigepflicht'), 'Einstellungen');
 check(str_contains($s, 'KI-Server im Keller') && str_contains($s, '/verwaltung/verbindungen?v=ki') && !str_contains($s, 'name="schluessel"') && !str_contains($s, 'name="url"'), 'Anbieter der Basis zur Wahl, keine Zugangsdaten im Modul');
 $o = ort(aktion($dir, 'admin', ['aktion' => 'ki', 'anbieter' => '0b0b0b0b']));

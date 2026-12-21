@@ -76,3 +76,11 @@ const DK_BRIEF_FACHARZT = ['Kardiologische Praxis Dr. Muster', 'Beispielallee 5,
 const DK_BRIEF_HEIM = ['Seniorenheim Am Beispielpark', 'Parkstrasse 2, 12345 Beispielstadt', '', 'Fax an Praxis Dr. Beispiel', 'Beispielstadt, 10.12.2026', '', 'EILT - Bitte um Rueckruf heute',
     'Bewohnerin: Beispiel, Berta, geb. 03.03.1938', '', 'Frau Beispiel ist seit heute Morgen verwirrt und trinkt kaum.', 'Wir bitten um einen Hausbesuch oder Rueckruf noch heute.', '', 'Wohnbereich 2, Pflegefachkraft M. Muster'];
 const DK_BRIEF_WERBUNG = ['Musterversand Praxisbedarf', '', 'Nur diese Woche: 20 Prozent auf Untersuchungsliegen', 'Bestellen Sie jetzt unter www.example.org', '', 'Dieses Angebot richtet sich an Fachkreise.'];
+
+/** Postfächer so eintragen, wie die Basis sie verteilt (Verbindung „postfaecher“). $datei = <verbindungen>/dokumente.json */
+function dk_postfaecher(string $datei, array $faecher): void {
+    $d = json_decode((string)@file_get_contents($datei), true) ?: [];
+    $d['postfaecher'] = ['faecher' => array_map(fn($f) => $f + ['name' => $f['art'] === 'kim' ? 'KIM' : 'E-Mail', 'an' => true, 'alles' => false, 'protokoll' => $f['art'] === 'kim' ? 'pop3' : 'imap', 'port' => 993,
+        'sicher' => 'tls', 'abdruck' => '', 'nutzer' => $f['adresse'] ?? '', 'ordner' => 'INBOX', 'passwort' => ''], $faecher)];
+    file_put_contents($datei, json_encode($d));
+}

@@ -4,6 +4,7 @@ declare(strict_types=1);
 // damit der Spamfilter des Anbieters mitlernt. Das Abrufprogramm ist nachgestellt (lib/postabruf.py hat eigene Tests). Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
+require_once __DIR__ . '/hilfe.php';
 use PraxisherzDokumente\{Dokumente, Faxen, Mailarchiv, Post, PostAnsicht, Speicher};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
@@ -43,15 +44,20 @@ $msg = static fn(string $id, string $betreff, string $text): array => ['von' => 
     'stand' => 'ok', 'text' => $text, 'gesperrt' => [], 'echt' => [], 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []], 'antwort_id' => $id, 'an' => ['praxis@example.org'], 'bezug' => ''];
 
 // ---- Einstellungen ----------------------------------------------------------------------------------------------
-$mail = ['art' => 'email', 'name' => 'Praxis', 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => '993', 'sicher' => 'tls', 'nutzer' => 'praxis@example.org', 'passwort' => 'geheim-nur-im-test',
-    'ordner' => 'INBOX', 'anliegen' => '1', 'an' => '1', 'spam_abruf' => '1', 'spam_lernen' => '1', 'spam_ordner' => ''];
-$id = Post::speichern($mail, $k);
+$id = '0a0b0c0d';
+$fach = ['id' => $id, 'art' => 'email', 'name' => 'Praxis', 'adresse' => 'praxis@example.org', 'host' => 'imap.example.org', 'passwort' => 'geheim-nur-im-test'];
+dk_postfaecher("$dir/verbindungen/dokumente.json", [$fach, ['id' => '0e0f0a0b', 'protokoll' => 'pop3', 'port' => 995] + $fach]);
+$umgang = ['anliegen' => '1', 'spam_abruf' => '1', 'spam_lernen' => '1', 'spam_ordner' => ''];
+Post::abgleichen();
+Post::umgangSpeichern($id, $umgang);
+Post::umgangSpeichern('0e0f0a0b', $umgang);
 $p = Post::eins($id);
 check($p['spam_abruf'] && $p['spam_lernen'] && $p['spam_ordner'] === '', 'Spamordner-Einstellungen gespeichert');
 check(str_contains(PostAnsicht::fold($id), 'name="spam_abruf"') && str_contains(PostAnsicht::fold($id), 'name="spam_lernen"'), 'Einstellungen im Formular');
-check(!Post::eins(Post::speichern(['protokoll' => 'pop3', 'port' => '995'] + $mail, $k))['spam_abruf'], 'mit POP3 kein Spamordner');
-foreach (Post::alle() as $q) if ($q['id'] !== $id) Post::entfernen($q['id']);
-$alle = Post::alle(); $alle[0]['erst'] = false; Speicher::setzen('post', json_encode($alle));
+check(!Post::eins('0e0f0a0b')['spam_abruf'] && !str_contains(PostAnsicht::fold('0e0f0a0b'), 'spam_abruf'), 'mit POP3 kein Spamordner');
+dk_postfaecher("$dir/verbindungen/dokumente.json", [$fach]);
+Post::abgleichen();
+$alle = json_decode(Speicher::wert('post'), true); $alle[0]['erst'] = false; Speicher::setzen('post', json_encode($alle));
 
 // ---- Abruf: Eingang und Spamordner ------------------------------------------------------------------------------
 $antworten([
@@ -98,11 +104,11 @@ $antworten(['verschieben' => ['ok' => true, 'erledigt' => [], 'fehlt' => [(strin
 Post::verschiebenLauf(Post::eins($id), $k);
 check(json_decode(Speicher::wert('post_verschieben'), true) === [] && str_contains(json_encode(Dokumente::verlauf((int)$s['id']), JSON_UNESCAPED_UNICODE), 'nicht mehr gefunden'), 'fehlende Nachricht vermerkt');
 // Ohne Haken: nichts auf dem Server
-Post::speichern(['id' => $id, 'passwort' => '', 'spam_lernen' => ''] + $mail, $k);
+Post::umgangSpeichern($id, ['spam_lernen' => ''] + $umgang);
 Mailarchiv::verschieben((int)$s['id'], (string)Mailarchiv::fest('eingang'), 'Anna Muster');
 check(json_decode(Speicher::wert('post_verschieben', '{}'), true) === [], 'ohne Haken wird nichts vorgemerkt');
 // Fehler beim Spamordner: eigene Meldung, der Eingang läuft weiter
-Post::speichern(['id' => $id, 'passwort' => ''] + $mail, $k);
+Post::umgangSpeichern($id, $umgang);
 $antworten(['abruf' => ['ok' => true, 'alle' => [], 'nachrichten' => [], 'geloescht' => [], 'ordner' => 'INBOX'], 'abruf-spam' => ['ok' => false, 'fehler' => 'Im Postfach wurde kein Spamordner gefunden.']]);
 Post::abruf(Post::eins($id), $k);
 check(!empty(Post::eins($id)['stand']['ok']) && str_contains(Post::eins($id)['spam_meldung'], 'kein Spamordner'), 'Fehler beim Spamordner stört den Eingang nicht');

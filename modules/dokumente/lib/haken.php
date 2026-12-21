@@ -15,7 +15,7 @@ try {
         Speicher::ordner('ausgang');
         Faxen::druckerDatei();
         Ki::markeSetzen();
-        Post::markeSetzen();
+        Post::uebergeben();             // einmalig: Zugänge der Postfächer an die Basis (sie verteilt gleich danach)
         echo "Dokumente bereit.\n";
         exit(0);
     }
@@ -41,6 +41,8 @@ try {
         // Spamfilter: Entscheidungen aus dem Telefon lernen („Als Spam“, „Kein Spam“, beantwortet, erledigt)
         $gelernt = \PraxisherzDokumente\Spamfilter::rueckmeldungen();
         if ($gelernt) echo "Spamfilter: aus $gelernt Entscheidungen gelernt.\n";
+        // Postfächer der Basis: neue aufnehmen, entfernte vergessen; setzt die Marke für den Abruf
+        Post::abgleichen();
         $buch = Faxen::buchUmziehen();
         if ($buch) echo "Telefonbuch: $buch Einträge an das Verzeichnis gemeldet.\n";
         // E-Mails an Patienten: nach verschickter E-Mail das Passwort per SMS

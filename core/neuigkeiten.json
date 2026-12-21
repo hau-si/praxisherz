@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.433",
+    "punkte": [
+      {
+        "titel": "E-Mail-Adressen an einer Stelle",
+        "text": "Unter Einrichtung → Verbindungen → E-Mail steht jede Adresse einmal, mit den Schaltern „Senden“ und „Empfangen“ und einem Passwort für beides. Ihre bisherigen Postfächer sind übernommen.",
+        "link": "/verwaltung/verbindungen?v=mail",
+        "admin": true
+      },
+      {
+        "titel": "KIM hat eine eigene Kachel",
+        "text": "Der Zugang zu KIM steht jetzt unter Einrichtung → Verbindungen → KIM. Was mit den Nachrichten geschieht, stellen Sie weiter in Dokumente ein.",
+        "link": "/verwaltung/verbindungen?v=kim",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.432",
     "punkte": [
       {

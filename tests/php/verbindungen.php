@@ -11,7 +11,7 @@ use Praxisherz\Core\Connections;
 /** Seit Basis beta.61 zeigt /verwaltung/verbindungen Kacheln; jede Verbindung steht unter ?v=… . Für die Prüfungen alles zusammen. */
 function verb_alle(Browser $b): string {
     $o = $b->get('/verwaltung/verbindungen')->body;
-    foreach (['mail', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ki', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
+    foreach (['mail', 'kim', 'sms', 'letterxpress', 'uebersetzung', 'lokal', 'ki', 'ablage', 'google', 'nutzung'] as $v) $o .= $b->get('/verwaltung/verbindungen?v=' . $v)->body;
     return $o;
 }
 
@@ -27,9 +27,10 @@ function test_anfragen(): void {
     check(req_v($env)['action'] === 'zertifikat-holen', 'Zertifikat abrufen nicht übermittelt');
     $c->acceptCertificate(str_repeat('ab', 32));
     check(req_v($env)['fingerprint'] === str_repeat('ab', 32), 'Fingerabdruck beim Übernehmen nicht übermittelt');
-    $c->saveMail(['host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'benutzer' => 'p@example.org', 'passwort' => 'x', 'absender' => 'p@example.org']);
+    $c->saveMailAdresse(['adresse' => 'p@example.org', 'senden' => true, 'host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'passwort' => 'x']);
     check(req_v($env)['daten']['port'] === 587, 'Port nicht als Zahl');
-    problem(fn() => $c->saveMail(['port' => '58a']), 422, 'Port ohne Zahl');
+    problem(fn() => $c->saveMailAdresse(['senden' => true, 'port' => '58a']), 422, 'Port ohne Zahl');
+    problem(fn() => $c->saveMailAdresse(['empfangen' => true, 'e_port' => '']), 422, 'Port zum Empfangen fehlt');
     $c->saveTarget(['id' => 'sicherung', 'name' => 'NAS', 'art' => 'sftp', 'host' => 'nas.example.org', 'port' => '2222', 'ordner' => 'praxisherz', 'benutzer' => 'k']);
     $t = req_v($env)['daten'];
     check($t['port'] === 2222 && !isset($t['passwort']) && !isset($t['hostkey']), 'SFTP-Ziel: Passwort oder Serverschlüssel mitgeschickt');
@@ -84,7 +85,7 @@ function test_seite(): void {
     check(str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'name="host"') && str_contains($b->get('/verwaltung/verbindungen?v=mail')->body, 'Alle Verbindungen</a>'), 'Verbindung öffnet sich allein');
     // Fehler seit 23.11.2026: dem SMTP-Formular fehlte die öffnende Klammer – „Speichern“ hing an keinem Formular, ein Stück Code stand als Text auf der Seite.
     $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
-    check(preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail"(?:(?!</form>).)*name="host"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
+    check(preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide mail-form">(?:(?!</form>).)*name="aktion" value="mail-adresse"(?:(?!</form>).)*name="adresse"(?:(?!</form>).)*name="senden"(?:(?!</form>).)*name="host"(?:(?!</form>).)*name="empfangen"(?:(?!</form>).)*name="e_host"(?:(?!</form>).)*<button>Speichern und prüfen</button></form>#s', $m) === 1
         && !str_contains($m, '>form method='), 'SMTP-Formular ist kein Formular');
     check(str_contains($m, '<div class="form-zwei">') && str_contains($p->body, 'class="muted hilfe-zeile verb-intro"') && !str_contains($m, 'verb-intro'), 'Verbindungen: zwei Spalten, Einleitung nur in der Übersicht');
     $ab = $b->get('/verwaltung/verbindungen?v=ablage')->body;
@@ -327,6 +328,36 @@ function test_nachrichten(): void {
     }
 }
 
+// E-Mail senden und empfangen an einer Stelle, KIM als eigene Kachel (Wunsch des Nutzers 21.12.2026).
+function test_postfaecher(): void {
+    $fach = ['id' => '0a0b0c0d', 'art' => 'email', 'name' => 'Praxis', 'an' => true, 'adresse' => 'praxis@example.org', 'protokoll' => 'imap', 'host' => 'imap.example.org', 'port' => 993, 'sicher' => 'tls', 'abdruck' => '',
+        'nutzer' => 'praxis', 'ordner' => 'INBOX', 'eigen' => false, 'passwort_gesetzt' => true];
+    $kim = ['id' => '01020304', 'art' => 'kim', 'name' => 'KIM', 'an' => true, 'adresse' => 'praxis@beispiel.kim.telematik', 'protokoll' => 'pop3', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'tls', 'abdruck' => '', 'nutzer' => 'x',
+        'ordner' => 'INBOX', 'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1', 'smtp_port' => 0, 'smtp_fachdienst' => '', 'passwort_gesetzt' => true];
+    [$env, $c] = con_env(['mail' => ['art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 587, 'sicherheit' => 'starttls', 'benutzer' => 'praxis', 'absender' => 'Praxis@example.org', 'passwort_gesetzt' => true],
+        'postfaecher' => [$fach, ['id' => '0e0e0e0e', 'adresse' => 'efax@example.org', 'an' => false] + $fach, $kim],
+        'tests' => ['postfach:01020304' => ['ok' => false, 'meldung' => 'Zertifikat', 'zeit' => 1764000000, 'zertifikat' => str_repeat('ab', 32)]],
+        'nutzung' => [['modul' => 'dokumente', 'name' => 'Dokumente', 'verbindung' => 'postfaecher', 'zweck' => 'Abruf', 'pflicht' => false]]]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
+    check(substr_count($m, '<details class="fold" id="adr-') === 2 && !str_contains($m, 'id="adr-haupt"'), 'Senden und Empfangen derselben Adresse stehen in einem Eintrag');
+    check(preg_match('#name="konto" value="haupt"(?:(?!</form>).)*name="fach" value="0a0b0c0d"(?:(?!</form>).)*name="senden" value="1" checked(?:(?!</form>).)*name="empfangen" value="1" checked#s', $m) === 1, 'beide Schalter an');
+    check(str_contains($m, '✓ Senden</span>') && str_contains($m, 'Empfangen aus</span>') && str_contains($m, 'href="/dokumente/einstellungen?post=0a0b0c0d#post"'), 'Marken und Link zu dem, was mit den Nachrichten geschieht');
+    $k = $b->get('/verwaltung/verbindungen?v=kim')->body;
+    check(str_contains($k, 'id="kim-01020304" open') && str_contains($k, 'AB:AB:AB') && str_contains($k, 'Diesem Zertifikat vertrauen') && str_contains($k, 'value="mail.kv.dox.kim.telematik:995"') && str_contains($k, 'name="ohne_passwort"')
+        && str_contains($k, 'id="kim-neu"'), 'KIM-Konto mit Zertifikat zum Bestätigen');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, '?v=kim"'), 'Kachel KIM');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'postfach-zertifikat', 'v' => 'kim', 'id' => '01020304', 'abdruck' => str_repeat('ab', 32)]);
+    check($r->header('Location') === '/verwaltung/verbindungen?v=kim&a=01020304' && req_v($env) === ['action' => 'postfach-zertifikat', 'id' => '01020304', 'abdruck' => str_repeat('ab', 32)], 'Zertifikat bestätigen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'kim', 'id' => '01020304', 'an' => '1', 'passwort' => ' x '] + array_intersect_key($kim, array_flip(['adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz'])));
+    $a = req_v($env);
+    check($a['action'] === 'kim' && $a['daten']['id'] === '01020304' && $a['daten']['an'] === true && $a['daten']['ohne_passwort'] === false && $a['daten']['passwort'] === ' x ', 'KIM speichern');
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'postfach-entfernen', 'id' => 'x'])->status === 422, 'falsche Kennung abgelehnt');
+    $c2 = con_env(['postfaecher' => [$kim]])[1];
+    check(!isset(\Praxisherz\Core\Avv::bedarf($c2->status())['mail']) && \Praxisherz\Core\Avv::bedarf(['postfaecher' => [$fach]] + $c2->status())['mail']['noetig'] === true, 'AVV: Empfang beim Anbieter ja, KIM nein');
+}
+
 // Scheitert der Versand für die Module (z. B. abgelaufene Google-Anmeldung), sieht man es sofort: rot unter Verbindungen und im Überblick.
 function test_versand_fehler(): void {
     [$env, $c] = con_env(['mail' => ['art' => 'gmail', 'client_id' => '1234567890-abc.apps.googleusercontent.com', 'absender' => 'praxis@gmail.example', 'secret_gesetzt' => true, 'verbunden' => true]]);
@@ -528,7 +559,7 @@ function test_gmail(): void {
     [$b2] = admin_browser($env2);
     $b2->web = fn() => $b2->defaultWeb(null, null, $c2);
     $page2 = verb_alle($b2);
-    check(str_contains($page2, 'status-ok">Mit Google verbunden: praxis@gmail.example') && str_contains($page2, 'Gmail-Konto (OAuth, ohne Passwort im Klartext) <span class="tag ok">✓ eingerichtet</span>') && str_contains($page2, 'Erneut einrichten oder anderes Konto verbinden') && !str_contains($page2, 'GOCSPX'), 'Gmail-Status falsch');
+    check(str_contains($page2, 'status-ok">Mit Google verbunden: praxis@gmail.example') && str_contains($page2, 'Gmail-Konto zum Senden verbinden <span class="tag ok">✓ eingerichtet</span>') && str_contains($page2, 'Erneut einrichten oder anderes Konto verbinden') && !str_contains($page2, 'GOCSPX'), 'Gmail-Status falsch');
 }
 
 function test_testnachricht(): void {
@@ -691,23 +722,25 @@ function test_mehrere_absender(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $m = $b->get('/verwaltung/verbindungen?v=mail')->body;
-    check(str_contains($m, 'Weitere Absenderadressen') && str_contains($m, 'rezept@example.org') && str_contains($m, 'id="mail-neu"')
-        && preg_match('#<form method="post" action="/verwaltung/verbindungen" class="box wide">(?:(?!</form>).)*name="aktion" value="mail-konto"(?:(?!</form>).)*name="id" value="0a1b2c3d"(?:(?!</form>).)*name="absender"(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
-        && !str_contains($m, 'Mail-Passwort'), 'weitere Absenderadresse mit eigenem Formular');
+    check(str_contains($m, 'id="adr-haupt"') && str_contains($m, 'id="adr-0a1b2c3d"') && str_contains($m, 'rezept@example.org') && str_contains($m, 'id="mail-neu"')
+        && preg_match('#name="aktion" value="mail-adresse"(?:(?!</form>).)*name="konto" value="0a1b2c3d"(?:(?!</form>).)*value="rezept@example.org"(?:(?!</form>).)*<button>Speichern und prüfen</button></form>#s', $m) === 1
+        && !str_contains($m, 'Mail-Passwort'), 'weitere Adresse mit eigenem Formular');
     check(preg_match('#name="aktion" value="mail-wahl"(?:(?!</form>).)*<select name="system">(?:(?!</form>).)*<label>Fragebogen<select name="modul\[fragebogen\]">(?:(?!</select>).)*<option value="0a1b2c3d" selected>rezept@example.org</option>(?:(?!</form>).)*<button>Speichern</button></form>#s', $m) === 1
         && !str_contains($m, 'modul[beispiel]'), 'Zuordnung: Systemmails und Module mit Versand, gespeicherte Wahl vorgewählt');
-    check(str_contains($m, 'data-loeschen="Absenderadresse entfernen?"'), 'Entfernen fragt nach');
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto', 'id' => '', 'host' => 'smtp.example.org', 'port' => '587', 'sicherheit' => 'starttls', 'benutzer' => 'bogen', 'passwort' => 'Geheim-3', 'absender' => 'bogen@example.org']);
+    check(str_contains($m, 'data-loeschen="Adresse entfernen?"'), 'Entfernen fragt nach');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-adresse', 'konto' => '', 'fach' => '', 'adresse' => 'bogen@example.org', 'benutzer' => 'bogen', 'passwort' => 'Geheim-3', 'senden' => '1', 'host' => 'smtp.example.org',
+        'port' => '587', 'sicherheit' => 'starttls', 'empfangen' => '1', 'e_protokoll' => 'imap', 'e_host' => 'imap.example.org', 'e_port' => '993', 'e_sicher' => 'tls', 'e_ordner' => 'INBOX']);
     $a = req_v($env);
-    check($r->status === 303 && $r->header('Location') === '/verwaltung/verbindungen?v=mail' && $a['action'] === 'mail-konto' && $a['daten']['absender'] === 'bogen@example.org' && $a['daten']['port'] === 587, 'Absenderadresse anlegen: ' . json_encode($a['action']));
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/verbindungen?v=mail' && $a['action'] === 'mail-adresse' && $a['daten']['adresse'] === 'bogen@example.org' && $a['daten']['port'] === 587
+        && $a['daten']['senden'] === true && $a['daten']['empfang']['port'] === 993 && $a['daten']['empfang']['eigen'] === false, 'Adresse anlegen: ' . json_encode($a['action']));
     $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-wahl', 'system' => '0a1b2c3d', 'modul' => ['fragebogen' => '', 'telefon' => '0a1b2c3d', 'x y' => '0a1b2c3d']]);
     $a = req_v($env);
     check($a['action'] === 'mail-wahl' && $a['daten'] === ['system' => '0a1b2c3d', 'module' => ['telefon' => '0a1b2c3d']], 'Zuordnung speichern: ' . json_encode($a['daten']));
-    $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '0a1b2c3d']);
-    check(req_v($env) === ['action' => 'mail-konto-entfernen', 'id' => '0a1b2c3d'], 'Absenderadresse entfernen');
-    $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d']);
-    check(req_v($env) === ['action' => 'pruefen', 'art' => 'mail', 'id' => '0a1b2c3d'], 'Anmeldung einer weiteren Adresse prüfen');
-    check($b->post('/verwaltung/verbindungen', ['aktion' => 'mail-konto-entfernen', 'id' => '../x'])->status === 422, 'falsche Kennung abgelehnt');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-adresse-entfernen', 'konto' => '0a1b2c3d', 'fach' => '']);
+    check(req_v($env) === ['action' => 'mail-adresse-entfernen', 'konto' => '0a1b2c3d', 'fach' => ''], 'Adresse entfernen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'mail-pruefen', 'konto' => '0a1b2c3d', 'fach' => '']);
+    check($r->header('Location') === '/verwaltung/verbindungen?v=mail&a=0a1b2c3d' && req_v($env) === ['action' => 'mail-pruefen', 'konto' => '0a1b2c3d', 'fach' => ''], 'Verbindung einer Adresse prüfen, danach wieder aufgeklappt');
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'mail-adresse-entfernen', 'konto' => '../x'])->status === 422, 'falsche Kennung abgelehnt');
     // Modulhilfe: Adressen ohne Zugangsdaten, Wunsch-Absender nur aus der Liste
     $dir = $env->dir . '/mk';
     mkdir("$dir/ausgang", 0770, true);

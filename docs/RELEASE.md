@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.433
+
+- **E-Mail und KIM an einer Stelle** (Wunsch des Nutzers 21.12.2026): Einrichtung → Verbindungen → E-Mail zeigt jede Adresse einmal, mit den
+  Schaltern „Senden“ und „Empfangen“, einer Anmeldung für beides, „Verbindung prüfen“ und dem Weg zu dem, was mit Eingegangenem geschieht. Neue
+  Kachel „KIM“ (Clientmodul, Aufrufkontext, Senden, Zertifikat bestätigen). Gmail sendet weiter ohne Passwort; zum Empfangen braucht es ein App-Passwort.
+  `core/lib/praxisherz/postfach.py` (Postfächer, höchstens 8), Aktionen `mail-adresse|mail-adresse-entfernen|mail-pruefen|kim|postfach-entfernen|
+  postfach-pruefen|postfach-zertifikat` (statt `mail|mail-konto|mail-konto-entfernen`), Seite `core/php/MailSeite.php`. Neue Verbindung
+  `postfaecher` für Module – **core_api 15**. Wird die erste Absenderadresse entfernt, rückt die nächste nach (vorher verschwanden alle).
+- Die Postfächer aus dem Modul Dokumente übernimmt die Basis einmalig nach dessen Update, samt Passwort und bestätigtem Zertifikat.
+- AVV-Zeile der E-Mail berücksichtigt auch Adressen, die nur empfangen.
+- Nur Tests mit nachgebauten Servern und Vorschau; nicht auf der VM, nicht mit echtem Mailanbieter oder Clientmodul.
+
 ## 0.22.0-beta.432
 
 - **Bereiche zentral, Bereich und Telefon je PC** (Wahl des Nutzers 21.12.2026: Vorschlag B „ein Plan, eine Ausnahme“, Seite Entwurf A, Telefon

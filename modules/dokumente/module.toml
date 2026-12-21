@@ -5,8 +5,8 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.59"
-core_api = "11"
+version = "0.1.0-beta.60"
+core_api = "15"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]
@@ -82,6 +82,11 @@ formats = ["application/pdf", "application/postscript"]
 paper = "A4"
 share = ["ipp", "samba"]
 max = 9
+
+[[connections]]
+id = "postfaecher"
+purpose = "E-Mails und KIM-Nachrichten abrufen, Befunde per KIM senden"
+required = false
 
 [[connections]]
 id = "nachrichten"

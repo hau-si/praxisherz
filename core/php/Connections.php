@@ -25,6 +25,8 @@ final class Connections {
         return ['t2med' => is_array($s['t2med'] ?? null) ? $s['t2med'] : null, 'mail' => is_array($s['mail'] ?? null) ? $s['mail'] : null, 'sms' => is_array($s['sms'] ?? null) ? $s['sms'] : null,
             // weitere Absenderadressen (ohne Passwort) und die Wahl, welche Adresse was verschickt ('' = die erste E-Mail-Verbindung)
             'mail_weitere' => array_values(array_filter((array)($s['mail_weitere'] ?? []), fn($k) => is_array($k) && is_string($k['id'] ?? null) && is_string($k['absender'] ?? null))),
+            // Postfächer zum Empfangen (E-Mail und KIM), ohne Passwort
+            'postfaecher' => array_values(array_filter((array)($s['postfaecher'] ?? []), fn($f) => is_array($f) && is_string($f['id'] ?? null) && in_array($f['art'] ?? '', ['email', 'kim'], true))),
             'mail_wahl' => ['system' => is_string($s['mail_wahl']['system'] ?? null) ? $s['mail_wahl']['system'] : '',
                 'module' => array_filter((array)($s['mail_wahl']['module'] ?? []), 'is_string')],
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
@@ -350,26 +352,43 @@ final class Connections {
         $this->write(['action' => 'mail-senden', 'an' => $to, 'betreff' => $subject, 'text' => $text]);
     }
 
-    public function saveMail(array $in): void {
-        $port = (string)($in['port'] ?? '');
-        if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
-        $this->write(['action' => 'mail', 'daten' => ['host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
-            'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    /** Kennung eines Zugangs: '' (neu), „haupt“ (erste E-Mail-Verbindung) oder 8 Hex-Zeichen. */
+    private static function kennung(string $id): string {
+        if ($id !== '' && $id !== 'haupt' && !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Die E-Mail-Adresse gibt es nicht mehr. Bitte die Seite neu laden.', 422);
+        return $id;
     }
 
-    /** Weitere Absenderadresse (nur SMTP) anlegen oder ändern; $in['id'] leer = neu. */
-    public function saveMailKonto(array $in): void {
-        $port = (string)($in['port'] ?? '');
-        if (!ctype_digit($port)) throw new Problem('Port: bitte eine Zahl angeben (meist 587 oder 465).', 422);
-        $id = (string)($in['id'] ?? '');
-        if ($id !== '' && !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
-        $this->write(['action' => 'mail-konto', 'daten' => ['id' => $id, 'host' => trim((string)($in['host'] ?? '')), 'port' => (int)$port, 'sicherheit' => (string)($in['sicherheit'] ?? ''),
-            'benutzer' => trim((string)($in['benutzer'] ?? '')), 'passwort' => (string)($in['passwort'] ?? ''), 'absender' => trim((string)($in['absender'] ?? ''))]]);
+    /** Eine E-Mail-Adresse mit einer Anmeldung zum Senden und/oder Empfangen speichern; der Dienst prüft danach gleich die Verbindung. */
+    public function saveMailAdresse(array $in): void {
+        $t = fn(string $k): string => trim((string)($in[$k] ?? ''));
+        $senden = ($in['senden'] ?? false) === true;
+        $empfangen = ($in['empfangen'] ?? false) === true;
+        if ($senden && $t('port') !== '' && !ctype_digit($t('port'))) throw new Problem('Senden: Port bitte als Zahl angeben (meist 587 oder 465).', 422);
+        if ($empfangen && !ctype_digit($t('e_port'))) throw new Problem('Empfangen: Port bitte als Zahl angeben (meist 993).', 422);
+        $this->write(['action' => 'mail-adresse', 'daten' => ['konto' => self::kennung($t('konto')), 'fach' => self::kennung($t('fach')), 'adresse' => $t('adresse'), 'benutzer' => $t('benutzer'),
+            'passwort' => (string)($in['passwort'] ?? ''), 'senden' => $senden, 'host' => $t('host'), 'port' => (int)$t('port'), 'sicherheit' => $t('sicherheit'), 'empfangen' => $empfangen,
+            'empfang' => ['protokoll' => $t('e_protokoll'), 'host' => $t('e_host'), 'port' => (int)$t('e_port'), 'sicher' => $t('e_sicher'), 'ordner' => $t('e_ordner'),
+                'eigen' => ($in['eigen'] ?? false) === true, 'nutzer' => $t('e_nutzer'), 'passwort' => (string)($in['e_passwort'] ?? ''), 'alles' => ($in['alles'] ?? false) === true]]]);
     }
 
-    public function removeMailKonto(string $id): void {
-        if (!preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Absenderadresse nicht gefunden.', 422);
-        $this->write(['action' => 'mail-konto-entfernen', 'id' => $id]);
+    public function removeMailAdresse(string $konto, string $fach): void { $this->write(['action' => 'mail-adresse-entfernen', 'konto' => self::kennung($konto), 'fach' => self::kennung($fach)]); }
+
+    public function testMailAdresse(string $konto, string $fach): void { $this->write(['action' => 'mail-pruefen', 'konto' => self::kennung($konto), 'fach' => self::kennung($fach)]); }
+
+    /** KIM-Konto (Clientmodul im Praxisnetz) anlegen oder ändern; $in['id'] leer = neu. */
+    public function saveKim(array $in): void {
+        $d = [];
+        foreach (['id', 'adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz', 'smtp_port', 'smtp_fachdienst'] as $k) $d[$k] = trim((string)($in[$k] ?? ''));
+        self::kennung($d['id']);
+        foreach (['an', 'ohne_passwort', 'alles'] as $k) $d[$k] = ($in[$k] ?? false) === true;
+        $this->write(['action' => 'kim', 'daten' => $d + ['passwort' => (string)($in['passwort'] ?? '')]]);
+    }
+
+    /** Postfach entfernen, prüfen oder sein Zertifikat bestätigen ('' = vergessen). */
+    public function postfach(string $was, string $id, string $abdruck = ''): void {
+        if (!in_array($was, ['postfach-entfernen', 'postfach-pruefen', 'postfach-zertifikat'], true) || !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Das Postfach gibt es nicht mehr. Bitte die Seite neu laden.', 422);
+        if ($abdruck !== '' && !preg_match('/^[0-9a-f]{64}$/D', $abdruck)) throw new Problem('Abdruck des Zertifikats ungültig.', 422);
+        $this->write(['action' => $was, 'id' => $id] + ($was === 'postfach-zertifikat' ? ['abdruck' => $abdruck] : []));
     }
 
     /** Welche Adresse verschickt was: $system und je Modul-ID eine Kennung ('' = die erste E-Mail-Verbindung). */
@@ -401,10 +420,10 @@ final class Connections {
         $this->write(['action' => $what, 'loeschen' => true]);
     }
 
-    public function testMail(string $to): void {
+    public function testMail(string $to, string $konto = ''): void {
         $to = trim($to);
         if (!filter_var($to, FILTER_VALIDATE_EMAIL) || strlen($to) > 254) throw new Problem('Bitte eine gültige Empfängeradresse eingeben.', 422);
-        $this->write(['action' => 'pruefen', 'art' => 'testmail', 'an' => $to]);
+        $this->write(['action' => 'pruefen', 'art' => 'testmail', 'an' => $to] + (self::kennung($konto) !== '' ? ['id' => $konto] : []));
     }
 
     public function test(string $art, string $id = ''): void {

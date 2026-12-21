@@ -75,13 +75,13 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 2. Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
 4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
-5. Für E-Mail, eFax oder KIM: Dokumente → Einstellungen → E-Mail und KIM → Postfach hinzufügen, „Speichern und prüfen“. Für KIM brauchen Sie
+5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → E-Mail und KIM. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
    lassen (Praxisherz übernimmt nur Arztbriefe und KIM-Mails und löscht sie danach, damit sie in T2med nicht doppelt ankommen; eAU, eEB,
    Abrechnung, DMP und Labordaten bleiben für T2med liegen) und in T2med das Abrufintervall für KIM auf einige Minuten stellen. Jeder Anhang wird ein eigenes Dokument;
    eine Nachricht mit mehr als 10 Anhängen oder einem zu großen Anhang wird nie gelöscht und steht dort als „nicht vollständig übernommen“.
-   Senden per KIM (freiwillig): beim KIM-Postfach den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
+   Senden per KIM (freiwillig): unter Einrichtung → Verbindungen → KIM den SMTP-Port des Clientmoduls und den Mailserver des Anbieters für den Versand eintragen.
    Danach gibt es im Ausgang den Weg „Per KIM“; Empfänger sind Einträge mit KIM-Adresse unter Praxis → Patienten → Feste Nummern. Noch nicht
    an einem echten Clientmodul geprüft – zuerst an die eigene KIM-Adresse senden.
 5. Für Fax: Dokumente → Einstellungen → Fax (Faxdrucker anlegen), danach Praxis → Drucker; die Drucker richtet der Praxisherz-Agent an den PCs ein.

@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import binascii
 import contextlib
+import copy
 import fcntl
 import grp
 import pwd
@@ -40,6 +41,7 @@ from . import uebersetzung_lokal
 from . import virenschutz
 from . import ki as ki_dienst
 from . import grenzen as grenzen_mod
+from . import postfach
 
 E = os.environ.get
 ETC = Path(E('PRAXISHERZ_VERB_ETC', '/etc/praxisherz/verbindungen'))
@@ -50,6 +52,7 @@ MODULES = Path(E('PRAXISHERZ_VERB_MODULES', '/var/lib/praxisherz/core/modules.js
 SPOOL = Path(E('PRAXISHERZ_ABLAGE_SPOOL', '/var/spool/praxisherz/ablage'))
 NACHRICHTEN_SPOOL = Path(E('PRAXISHERZ_NACHRICHTEN_SPOOL', '/var/spool/praxisherz/nachrichten'))
 KI_SPOOL = Path(E('PRAXISHERZ_KI_SPOOL', '/var/spool/praxisherz/ki'))
+DATEN = Path(E('PRAXISHERZ_VERB_DATEN', '/var/lib/praxisherz'))   # Datenordner der Module (einmalige Übernahme der Postfächer)
 ZUGANG = ETC / 'zugang'                              # Zugangstoken des Device Flow je Modul (t2med_geraet)
 GOOGLE_SPOOL = Path(E('PRAXISHERZ_GOOGLE_SPOOL', '/var/spool/praxisherz/google'))   # Beiträge für das Google-Profil je Modul (google_beitraege)
 # Hinweise an einzelne Arbeitsplätze (arbeitsplatz): das Modul legt <Arbeitsplatz>.json ab, die Basis (ph-core) liest sie für den Agent.
@@ -93,7 +96,8 @@ def load() -> dict:
     except FileNotFoundError:
         data = {}
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
-            'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
+            'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'postfaecher': postfach.normal(data.get('postfaecher')),
+            'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
@@ -239,11 +243,208 @@ def set_mail_konto(config: dict, d: dict) -> str:
 
 
 def remove_mail_konto(config: dict, kid) -> None:
-    liste = [k for k in config.get('mail_weitere') or [] if k['id'] != kid]
-    if len(liste) == len(config.get('mail_weitere') or []):
-        raise Fehler('Absenderadresse nicht gefunden.')
-    config['mail_weitere'] = liste
-    set_mail_wahl(config, config.get('mail_wahl') or {})
+    """Versand einer Adresse beenden. 'haupt' = die erste Verbindung: dann rückt die nächste Adresse nach (sie war sonst mit weg)."""
+    weitere = list(config.get('mail_weitere') or [])
+    wahl = mail_wahl_normal(config.get('mail_wahl'))
+    if kid == HAUPT:
+        if not config.get('mail'):
+            raise Fehler('Absenderadresse nicht gefunden.')
+        neu = weitere.pop(0) if weitere else None
+        if neu:
+            alt_id = neu.pop('id')
+            wahl = {'system': '' if wahl['system'] == alt_id else wahl['system'], 'module': {m: k for m, k in wahl['module'].items() if k != alt_id}}
+        config['mail'] = neu
+    else:
+        if not any(k['id'] == kid for k in weitere):
+            raise Fehler('Absenderadresse nicht gefunden.')
+        weitere = [k for k in weitere if k['id'] != kid]
+    config['mail_weitere'] = weitere
+    set_mail_wahl(config, wahl)
+
+
+HAUPT = 'haupt'                                     # Kennung der ersten E-Mail-Verbindung in Formularen und Aufträgen
+
+
+def _konto(config: dict, kid) -> dict | None:
+    return config.get('mail') if kid == HAUPT else next((k for k in config.get('mail_weitere') or [] if k['id'] == kid), None)
+
+
+def _fach(config: dict, fid) -> dict | None:
+    return next((f for f in config.get('postfaecher') or [] if f['id'] == fid), None)
+
+
+def _fach_ablegen(config: dict, alt: dict | None, neu: dict) -> None:
+    liste = list(config.get('postfaecher') or [])
+    if alt:
+        liste[next(i for i, f in enumerate(liste) if f['id'] == alt['id'])] = neu
+    elif len(liste) >= postfach.MAX:
+        raise Fehler(f'Höchstens {postfach.MAX} Postfächer zum Empfangen (E-Mail und KIM zusammen).')
+    else:
+        liste.append(neu)
+    config['postfaecher'] = liste
+
+
+def set_mail_adresse(config: dict, d: dict) -> tuple:
+    """Eine E-Mail-Adresse mit einer Anmeldung zum Senden und/oder Empfangen (Wunsch des Nutzers 21.12.2026: jede Adresse nur einmal).
+
+    konto = '' | 'haupt' | Kennung (Senden), fach = '' | Kennung (Empfangen); Benutzername und Passwort gelten für beides, außer
+    „empfang.eigen“ nennt eigene Zugangsdaten (Gmail: App-Passwort). Liefert (konto, fach) nach dem Speichern."""
+    kid, fid = d.get('konto') or '', d.get('fach') or ''
+    alt_k, alt_f = _konto(config, kid) if kid else None, _fach(config, fid) if fid else None
+    if (kid and not alt_k) or (fid and (not alt_f or alt_f['art'] != 'email')):
+        raise Fehler('Die E-Mail-Adresse gibt es nicht mehr. Bitte die Seite neu laden.')
+    gmail = bool(alt_k) and alt_k.get('art') == 'gmail'
+    adresse = alt_k['absender'] if gmail else _text(d.get('adresse'), 'E-Mail-Adresse', 254)
+    if not EMAIL.match(adresse):
+        raise Fehler('Das ist keine gültige E-Mail-Adresse.')
+    senden, empfangen = d.get('senden') is True, d.get('empfangen') is True
+    if not senden and not empfangen and not alt_f:
+        raise Fehler('Bitte „Senden“ oder „Empfangen“ einschalten (oder die Adresse entfernen).')
+    if not alt_k and not alt_f and any(f['art'] == 'email' and f.get('adresse') == adresse.lower() for f in config.get('postfaecher') or []):
+        raise Fehler('Diese E-Mail-Adresse ist schon eingerichtet.')
+    benutzer = _text(d.get('benutzer', ''), 'Benutzername', 254, required=False) or adresse
+    pw = d.get('passwort', '')
+    if not isinstance(pw, str):
+        raise Fehler('Passwort ungültig.')
+    e = d.get('empfang') if isinstance(d.get('empfang'), dict) else {}
+    eigen = e.get('eigen') is True or gmail
+    # gespeichertes gemeinsames Passwort, damit „Senden“ oder „Empfangen“ später ohne neue Eingabe dazukommen kann
+    gemerkt = (alt_k or {}).get('passwort', '') if alt_k and not gmail else (alt_f or {}).get('passwort', '') if alt_f and not alt_f.get('eigen') else ''
+    if senden and not gmail:
+        neu = {**{k: d.get(k) for k in ('host', 'port', 'sicherheit')}, 'absender': adresse, 'benutzer': benutzer, 'passwort': pw or gemerkt}
+        if not neu['passwort']:
+            raise Fehler('Bitte das Passwort eintragen.')
+        doppelt = [k['absender'].lower() for k in [config.get('mail'), *(config.get('mail_weitere') or [])] if k and k is not alt_k]
+        if adresse.lower() in doppelt:
+            raise Fehler('Diese E-Mail-Adresse ist schon eingerichtet.')
+        if kid == HAUPT or not config.get('mail'):
+            set_mail(config, neu)
+            kid = HAUPT
+        else:
+            kid = set_mail_konto(config, {**neu, 'id': kid})
+    elif not senden and alt_k:
+        remove_mail_konto(config, kid)
+        kid = ''
+    if empfangen:
+        fach = {**{k: e.get(k) for k in ('protokoll', 'host', 'port', 'sicher', 'ordner')}, 'art': 'email', 'adresse': adresse, 'eigen': eigen, 'an': True,
+                'alles': e.get('alles'), 'nutzer': (e.get('nutzer') or adresse) if eigen else benutzer,
+                'passwort': e.get('passwort', '') if eigen else pw or gemerkt}
+        neu_f = postfach.setzen(alt_f, fach)
+        _fach_ablegen(config, alt_f, neu_f)
+        fid = neu_f['id']
+    elif alt_f:
+        _fach_ablegen(config, alt_f, {**alt_f, 'an': False, 'adresse': adresse.lower()})      # Angaben bleiben für später
+    return kid, fid
+
+
+def remove_mail_adresse(config: dict, kid, fid) -> None:
+    if not kid and not fid:
+        raise Fehler('Die E-Mail-Adresse gibt es nicht mehr.')
+    if kid:
+        remove_mail_konto(config, kid)
+    if fid:
+        remove_postfach(config, fid)
+
+
+def set_kim(config: dict, d: dict) -> str:
+    """KIM-Konto anlegen oder ändern. Liefert die Kennung."""
+    alt = _fach(config, d.get('id')) if d.get('id') else None
+    if d.get('id') and (not alt or alt['art'] != 'kim'):
+        raise Fehler('Das KIM-Konto gibt es nicht mehr. Bitte die Seite neu laden.')
+    neu = postfach.setzen(alt, {**{k: v for k, v in d.items() if k not in ('id', 'abdruck')}, 'art': 'kim', 'sicher': d.get('sicher')})
+    _fach_ablegen(config, alt, neu)
+    return neu['id']
+
+
+def remove_postfach(config: dict, fid) -> None:
+    if not _fach(config, fid):
+        raise Fehler('Das Postfach gibt es nicht mehr.')
+    config['postfaecher'] = [f for f in config['postfaecher'] if f['id'] != fid]
+
+
+def test_postfach(config: dict, fid: str) -> tuple:
+    """Empfang prüfen und als Prüfung merken. Liefert (ok, Meldung); ein unbekanntes Zertifikat wird zum Bestätigen gemerkt."""
+    f = _fach(config, fid)
+    if not f:
+        raise Fehler('Das Postfach gibt es nicht mehr.')
+    zert = ''
+    try:
+        ok, text = True, postfach.pruefen(f)
+    except postfach.Zertifikat as e:
+        ok, zert = False, str(e.args[0])
+        text = ('Der Server zeigt ein anderes Zertifikat als das bestätigte. Wenn es erneuert wurde, unten neu bestätigen.' if f.get('abdruck')
+                else 'Das Zertifikat des Servers ist nicht öffentlich beglaubigt' + (' (beim KIM-Clientmodul üblich)' if f['art'] == 'kim' else '')
+                + '. Bitte unten den Abdruck vergleichen und bestätigen.')
+    except postfach.Fehler as e:
+        ok, text = False, str(e)
+    _test_record('postfach:' + fid, ok, text, zert)
+    return ok, text
+
+
+def test_mail_adresse(config: dict, kid: str, fid: str) -> str:
+    """„Verbindung prüfen“: Senden und Empfangen einer Adresse. Wirft Fehler, wenn eines von beiden nicht geht."""
+    gut, texte = True, []
+    if kid:
+        try:
+            text = test_mail(_konto(config, kid) or {})
+            _test_record('mail' if kid == HAUPT else 'mail:' + kid, True, text)
+            texte.append('Senden in Ordnung.')
+        except Fehler as e:
+            _test_record('mail' if kid == HAUPT else 'mail:' + kid, False, str(e))
+            gut = False
+            texte.append(f'Senden geht nicht: {e}')
+    f = _fach(config, fid) if fid else None
+    if f and f.get('an'):
+        ok, text = test_postfach(config, fid)
+        gut = gut and ok
+        texte.append(text if ok else f'Empfangen geht nicht: {text}')
+    if not texte:
+        texte.append('Zum Prüfen „Senden“ oder „Empfangen“ einschalten.')
+    if not gut:
+        raise Fehler(' '.join(texte))
+    return ' '.join(texte)
+
+
+def postfaecher_uebernehmen(config: dict, mid: str) -> list:
+    """Einmalige Übernahme (21.12.2026): Bis Dokumente 0.1.0-beta.59 führte das Modul seine Postfächer selbst. Beim Update legt es sie als
+    post-uebergabe.json (0600, mit Passwörtern) in seinen Datenordner; die Basis prüft sie wie eine Eingabe, trägt sie ein und löscht die Datei."""
+    pfad = DATEN / mid / 'post-uebergabe.json'
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return []
+    try:
+        info = os.fstat(fd)
+        roh = os.read(fd, 200001) if stat.S_ISREG(info.st_mode) and info.st_size <= 200000 else b''
+    finally:
+        os.close(fd)
+    notes, neu = [], 0
+    try:
+        liste = json.loads(roh)['postfaecher']
+    except (ValueError, KeyError, TypeError):
+        liste = None
+    if not isinstance(liste, list):
+        notes.append('Die Postfächer aus Dokumente ließen sich nicht übernehmen. Bitte unter E-Mail und KIM neu eintragen.')
+        liste = []
+    sender = {k['absender'].lower(): k for k in [config.get('mail'), *(config.get('mail_weitere') or [])] if k}
+    for p in liste[:postfach.MAX]:
+        if not isinstance(p, dict) or _fach(config, p.get('id')):
+            continue
+        try:
+            if p.get('art') == 'email':
+                nutzer = str(p.get('nutzer') or '')
+                p['adresse'] = nutzer if EMAIL.match(nutzer) else ''
+                k = sender.get(nutzer.lower())
+                p['eigen'] = not (k and k.get('benutzer') == nutzer and k.get('passwort') == p.get('passwort'))
+            _fach_ablegen(config, None, postfach.setzen(None, p))
+            neu += 1
+        except (Fehler, postfach.Fehler) as e:
+            notes.append(f'Postfach „{CONTROL.sub("", str(p.get("name") or ""))[:40]}“ aus Dokumente nicht übernommen: {e} Bitte neu eintragen.')
+    if neu:
+        save(config)
+    with contextlib.suppress(OSError):
+        os.unlink(pfad)
+    return notes
 
 
 def set_mail_wahl(config: dict, d: dict) -> None:
@@ -694,6 +895,10 @@ def distribute(config: dict) -> list[str]:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
                                    'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', '')}
+        if 'postfaecher' in ids:
+            # Postfächer zum Empfangen (E-Mail und KIM) mit Zugang: nur für das Modul, das sie abruft (Dokumente).
+            notes += postfaecher_uebernehmen(config, mid)
+            out['postfaecher'] = {'faecher': config.get('postfaecher') or []}
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
         if 'letterxpress' in ids and config.get('letterxpress'):
@@ -955,6 +1160,9 @@ def set_gmail(config: dict, d: dict) -> None:
                          '(ggf. bei myaccount.google.com → Sicherheit den alten Zugriff entfernen).')
     if not refresh:
         raise Fehler('Noch nicht mit Google angemeldet: bitte auf „Mit Google verbinden“ klicken und den Code übernehmen.')
+    alt = config.get('mail')
+    if alt and alt.get('art') != 'gmail' and alt.get('absender', '').lower() != sender.lower() and len(config.get('mail_weitere') or []) < MAIL_WEITERE_MAX:
+        config['mail_weitere'] = [*(config.get('mail_weitere') or []), {**alt, 'id': os.urandom(4).hex()}]     # die bisherige Adresse bleibt als weitere erhalten
     config['mail'] = {'art': 'gmail', 'client_id': cid, 'client_secret': secret, 'refresh_token': refresh, 'absender': sender}
 
 
@@ -1258,6 +1466,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'mail': _mail_status(mail) if mail else None,
            'mail_weitere': [{'id': k['id'], **_mail_status(k)} for k in config.get('mail_weitere') or []],
            'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
+           'postfaecher': [postfach.ansicht(f) for f in config.get('postfaecher') or []],
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
            'uebersetzung': {'anbieter': ueb.get('anbieter', 'deepl'), 'gratis': ueb.get('api_key', '').endswith(':fx'),
@@ -1372,15 +1581,72 @@ def handle() -> None:
     # Rest: Die Pfad-Einheit startet den Dienst erneut, solange noch Aufträge liegen.
 
 
-def _test_record(key: str, ok: bool, message: str) -> None:
+def _test_record(key: str, ok: bool, message: str, zertifikat: str = '') -> None:
     try:
         old = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         old = {}
     tests = old.get('tests', {})
-    tests[key] = {'ok': ok, 'meldung': message[:300], 'zeit': int(time.time())}
+    tests[key] = {'ok': ok, 'meldung': message[:300], 'zeit': int(time.time()), **({'zertifikat': zertifikat} if zertifikat else {})}
     old['tests'] = tests
     _write(STATE / 'status.json', old, 0o644)
+
+
+def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
+    """Aufträge zu E-Mail-Adressen und KIM. Erst speichern und verteilen, dann prüfen: Scheitert die Prüfung, bleiben die Angaben."""
+    try:
+        if action == 'mail-pruefen':
+            return test_mail_adresse(config, str(req.get('konto') or ''), str(req.get('fach') or ''))
+        if action == 'postfach-pruefen':
+            ok, text = test_postfach(config, str(req.get('id') or ''))
+            if not ok:
+                raise Fehler(text)
+            return text
+        neu = copy.deepcopy(config)                    # eine abgelehnte Eingabe ändert nichts
+        konto = fach = ''
+        if action == 'mail-adresse':
+            konto, fach = set_mail_adresse(neu, d)
+            text = 'E-Mail-Adresse gespeichert.'
+        elif action == 'mail-adresse-entfernen':
+            remove_mail_adresse(neu, req.get('konto') or '', req.get('fach') or '')
+            text = 'E-Mail-Adresse entfernt.'
+        elif action == 'mail-wahl':
+            set_mail_wahl(neu, d)
+            text = 'Gespeichert, welche Adresse was verschickt.'
+        elif action == 'kim':
+            fach = set_kim(neu, d)
+            text = 'KIM-Konto gespeichert.'
+        elif action == 'postfach-entfernen':
+            remove_postfach(neu, req.get('id'))
+            text = 'Entfernt. Schon übernommene Dokumente bleiben.'
+        else:
+            fach = str(req.get('id') or '')
+            f = _fach(neu, fach)
+            abdruck = str(req.get('abdruck') or '')
+            if not f:
+                raise Fehler('Das Postfach gibt es nicht mehr.')
+            if abdruck:                                # nur das zuletzt beim Prüfen gesehene Zertifikat
+                try:
+                    gesehen = json.loads((STATE / 'status.json').read_text(encoding='utf-8'))['tests']['postfach:' + fach].get('zertifikat')
+                except (OSError, ValueError, KeyError, AttributeError):
+                    gesehen = None
+                if not postfach.ABDRUCK.match(abdruck) or gesehen != abdruck:
+                    raise Fehler('Bitte die Verbindung noch einmal prüfen und dann das Zertifikat bestätigen.')
+            f['abdruck'] = abdruck
+            text = 'Zertifikat bestätigt.' if abdruck else 'Bestätigtes Zertifikat vergessen.'
+    except postfach.Fehler as e:
+        raise Fehler(str(e)) from None
+    config.clear()
+    config.update(neu)
+    save(config)
+    view(config, {'hinweise': distribute(config)})
+    f = _fach(config, fach) if fach else None
+    if not konto and not (f and f.get('an')):
+        return text
+    try:
+        return text + ' ' + test_mail_adresse(config, konto, fach)
+    except Fehler as e:
+        raise Fehler(f'{text} {e}') from None
 
 
 def dispatch(config: dict, req: dict) -> str:
@@ -1456,28 +1722,8 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
-    if action in ('mail-konto', 'mail-konto-entfernen', 'mail-wahl'):
-        if action == 'mail-konto':
-            set_mail_konto(config, d)
-            text = 'Absenderadresse gespeichert.'
-        elif action == 'mail-konto-entfernen':
-            remove_mail_konto(config, req.get('id'))
-            text = 'Absenderadresse entfernt. Was sie verschickt hat, geht jetzt über die erste E-Mail-Verbindung.'
-        else:
-            set_mail_wahl(config, d)
-            text = 'Gespeichert, welche Adresse was verschickt.'
-        save(config)
-        view(config, {'hinweise': distribute(config)})
-        return text
-    if action == 'mail':
-        if req.get('loeschen') is True:
-            config['mail'] = None
-            config['mail_weitere'], config['mail_wahl'] = [], mail_wahl_normal(None)
-        else:
-            set_mail(config, d)
-        save(config)
-        view(config, {'hinweise': distribute(config)})
-        return 'E-Mail-Verbindung gespeichert und an die Module verteilt.' if config['mail'] else 'E-Mail-Verbindung entfernt.'
+    if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-pruefen', 'postfach-zertifikat'):
+        return _post_dispatch(config, action, d, req)
     if action == 'gmail':
         set_gmail(config, d)
         save(config)
@@ -1629,11 +1875,7 @@ def dispatch(config: dict, req: dict) -> str:
             if art == 't2med':
                 msg = test_t2med(config['t2med'])
             elif art == 'mail':
-                if tid:
-                    key = 'mail:' + str(tid)
-                    if not any(k['id'] == tid for k in config.get('mail_weitere') or []):
-                        raise Fehler('Absenderadresse nicht gefunden.')
-                msg = test_mail(mail_konto(config, str(tid or '')))
+                msg = test_mail(config['mail'])
             elif art == 'sms':
                 msg = test_sms(config.get('sms'))
             elif art == 'letterxpress':
@@ -1657,7 +1899,9 @@ def dispatch(config: dict, req: dict) -> str:
                 msg = test_sms_send(config.get('sms'), req.get('an'))
             elif art == 'testmail':
                 key = 'mail'
-                msg = test_mail_send(config['mail'], req.get('an'))
+                konto = _konto(config, req.get('id') or HAUPT)
+                key = 'mail' if (req.get('id') or HAUPT) == HAUPT else 'mail:' + str(req.get('id'))
+                msg = test_mail_send(konto, req.get('an'))
             elif art == 'ziel':
                 target = next((t for t in config['ablage'] if t['id'] == tid), None)
                 if not target:

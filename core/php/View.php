@@ -67,8 +67,9 @@ final class View {
         ['T2med: Zugang je Modul (FHIR, ohne Aufruf, GDT)', '/verwaltung/t2med?reiter=zugang', 'T2med', 'zugang gdt fhir ohne aufruf freigabe geraet geraetedatei import json'],
         ['T2med: Drittanbieter, Aufrufadressen', '/verwaltung/t2med?reiter=drittanbieter', 'T2med', 'aufruf adresse drittanbieter fhir url'],
         ['T2med: Funktionsleiste', '/verwaltung/t2med?reiter=funktionsleiste', 'T2med', 'knopf aktion leiste'],
-        ['E-Mail-Versand (SMTP, Gmail)', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email smtp gmail absender postfach versand'],
-        ['Weitere Absenderadressen, welche Adresse verschickt was', '/verwaltung/verbindungen?v=mail#mail-weitere', 'Verbindungen', 'absender absenderadresse mehrere emailadressen zweite adresse systemmails standard fragebogen von welcher adresse'],
+        ['E-Mail-Adressen: senden und empfangen', '/verwaltung/verbindungen?v=mail', 'Verbindungen', 'mail email e-mail smtp imap pop3 gmail absender postfach versand empfang abrufen efax app-passwort'],
+        ['KIM-Adresse: empfangen und senden', '/verwaltung/verbindungen?v=kim', 'Verbindungen', 'kim clientmodul kv.dox konnektor arztbrief earztbrief mandant arbeitsplatz pop3 smtp zertifikat'],
+        ['Welche E-Mail-Adresse verschickt was', '/verwaltung/verbindungen?v=mail#mail-wahl', 'Verbindungen', 'absender absenderadresse mehrere emailadressen zweite adresse systemmails standard fragebogen von welcher adresse'],
         ['SMS (seven.io)', '/verwaltung/verbindungen?v=sms', 'Verbindungen', 'sms guthaben'],
         ['Guthaben-Warnung (seven.io, Letterxpress)', '/verwaltung/verbindungen?v=grenzen#guthaben', 'Verbindungen', 'guthaben schwelle aufladen warnung limit letterxpress seven sms briefe'],
         ['Letterxpress (Briefversand)', '/verwaltung/verbindungen?v=letterxpress', 'Verbindungen', 'post brief'],
@@ -157,7 +158,7 @@ final class View {
             ['Übersicht „Neu für Sie“', 'vidieren?ansicht=uebersicht', 'dokumente übersicht tagesübersicht neu zusammenfassung vidieren morgens alle'],
             ['Regeln und gelernte Absender', 'einstellungen#regeln', 'dokumente regel regeln lernen gelernt absender zuordnung automatisch werbung newsletter papierkorb vorlegen ohne ki'],
             ['Auswertung der Dokumente', 'einstellungen#auswertung', 'dokumente auswertung statistik liegezeit dauer zahlen eingang erledigt dringend'],
-            ['E-Mail und KIM als Eingang', 'einstellungen#post', 'dokumente email e-mail mail postfach imap pop3 efax fax kim clientmodul kv.dox konnektor arztbrief earztbrief eingang abrufen anhang'],
+            ['E-Mail und KIM: was mit Eingegangenem geschieht', 'einstellungen#post', 'dokumente email e-mail mail postfach imap pop3 efax fax kim clientmodul kv.dox konnektor arztbrief earztbrief eingang abrufen anhang'],
             ['Benennung der Dokumente', 'einstellungen#benennung', 'dokumente benennung benennungsregeln name titel schema muster kürzel abkürzung fa kh aph pd facharzt krankenhaus pflegeheim pflegedienst'],
             ['KI: Anbieter und Anweisung (Prompt)', 'einstellungen#ki', 'dokumente ki prompt anweisung anbieter modell zusammenfassung betreff erfassen'],
             ['Fax: Drucker, Sperren, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax faxdrucker vfax drucker ausland sperren sonderrufnummer aufbewahrung e-mail benachrichtigung faxeingang netzwerkordner fax-ausgang'],
@@ -387,7 +388,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=116"><script src="/assets/core.js?v=56" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=117"><script src="/assets/core.js?v=56" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
             . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {

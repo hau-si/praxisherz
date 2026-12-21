@@ -213,7 +213,7 @@ final class FaxAnsicht {
                 . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Nur speichern</button></div>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
-            return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">Zum Senden fehlen beim KIM-Postfach der SMTP-Port und der Mailserver für den Versand (Einstellungen → E-Mail und KIM).</p>');
+            return $o . (Kim::bereit() ? '' : '<p class="error dk-kasten">Zum Senden per KIM fehlen noch zwei Angaben (SMTP-Port und Mailserver für den Versand). <a href="' . dk_h(Post::basisLink('kim', (string)(current(array_filter(Post::alle(), fn($f) => $f['art'] === 'kim'))['id'] ?? ''))) . '">Jetzt eintragen</a> (nur Admin)</p>');
         }
         $o = '<section class="card dk-karte"><h3>Empfänger</h3><dl class="dk-dl"><dt>Name</dt><dd>' . dk_h($d['name'] !== '' ? $d['name'] : '–') . '</dd><dt>KIM-Adresse</dt><dd>' . dk_h($d['an']) . '</dd></dl></section>';
         if ($f['status'] === 'gesendet') return $o . '<div class="dk-vidiert"><strong>' . Ansicht::ico('haken') . 'An das KIM-Clientmodul übergeben</strong><p class="dk-klein">' . dk_h(Ansicht::zeit((int)$f['fertig']))

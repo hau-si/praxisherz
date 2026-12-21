@@ -24,13 +24,18 @@ final class Avv {
      */
     public static function bedarf(array $st): array {
         $out = [];
-        $mail = $st['mail'] ?? null;
-        if (is_array($mail) && $mail !== []) {
-            $gmail = ($mail['art'] ?? '') === 'gmail';
-            $host = (string)($mail['host'] ?? '');
-            $out['mail'] = !$gmail && $host !== '' && self::intern($host)
-                ? ['noetig' => false, 'grund' => 'Mailserver im eigenen Netz – kein AVV nötig', 'anbieter' => '']
-                : ['noetig' => true, 'grund' => '', 'anbieter' => $gmail ? 'Google (Gmail)' : 'dem Betreiber von ' . $host];
+        // E-Mail: alle Adressen zum Senden und Empfangen; KIM läuft in der TI über das Clientmodul der Praxis (kein AVV hier)
+        $mails = array_merge(!empty($st['mail']) ? [$st['mail']] : [], array_values(array_filter((array)($st['mail_weitere'] ?? []), 'is_array')),
+            array_values(array_filter((array)($st['postfaecher'] ?? []), fn($f) => is_array($f) && ($f['art'] ?? '') === 'email')));
+        if ($mails) {
+            $aussen = [];
+            foreach ($mails as $m) {
+                $host = (string)($m['host'] ?? '');
+                if (($m['art'] ?? '') === 'gmail' || preg_match('/(^|\.)gmail\.com$/D', $host)) $aussen[] = 'Google (Gmail)';
+                elseif ($host === '' || !self::intern($host)) $aussen[] = 'dem Betreiber von ' . $host;
+            }
+            $out['mail'] = $aussen ? ['noetig' => true, 'grund' => '', 'anbieter' => implode(', ', array_unique($aussen))]
+                : ['noetig' => false, 'grund' => 'Mailserver im eigenen Netz – kein AVV nötig', 'anbieter' => ''];
         }
         if (!empty($st['sms'])) $out['sms'] = ['noetig' => true, 'grund' => '', 'anbieter' => 'seven.io'];
         if (!empty($st['letterxpress'])) $out['letterxpress'] = ['noetig' => true, 'grund' => '', 'anbieter' => 'Letterxpress'];

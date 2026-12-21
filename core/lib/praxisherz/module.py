@@ -56,6 +56,7 @@ SYSTEMCTL = E('PRAXISHERZ_MODULE_SYSTEMCTL', '/usr/bin/systemctl')
 APT = E('PRAXISHERZ_MODULE_APT', '/usr/bin/apt-get')
 RUNUSER = E('PRAXISHERZ_MODULE_RUNUSER', '/usr/sbin/runuser')
 PHPFPM = E('PRAXISHERZ_MODULE_PHPFPM', '')
+VERTEILEN = E('PRAXISHERZ_VERTEILEN', str(Path(__file__).resolve().parents[2] / 'bin' / 'praxisherz-verbindungen'))
 OWNER = E('PRAXISHERZ_MODULE_OWNER', '')          # nur Tests: Eigentümer statt ph-<id> (ohne root)
 HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
@@ -827,6 +828,9 @@ def install(mid: str, version: str | None = None) -> str:
         r = hook(m, haken, {'PRAXISHERZ_VORHER': current or ''})
         if r is not None and r.returncode != 0:
             raise Fehler(f'Haken {haken} fehlgeschlagen: ' + (r.stderr or r.stdout).strip()[-300:])
+        if any(c.get('id') == 'postfaecher' for c in m.get('connections', [])):
+            # Postfächer, die der Haken aus dem Modul an die Basis übergibt, vor dem Start eintragen und verteilen
+            _run([VERTEILEN, 'verteilen'], timeout=120)
         start(names)
         for other in sorted(partners):
             start(unit_names(other))

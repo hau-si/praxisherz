@@ -147,7 +147,8 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
 | Zugang | Wer braucht ihn | Wo |
 |---|---|---|
 | T2med (FHIR: Server-Adresse, erlaubte Start-Adressen, API-Schlüssel, T2med-Zertifikat) | SumUp, voraussichtlich Fax, Telefon, Terminzettel | zentral |
-| E-Mail-Versand (SMTP) | SumUp-Belege, Meldungen der Basis, später Fax | zentral |
+| E-Mail (senden und empfangen) | Belege, Meldungen der Basis, Module; Abruf durch Dokumente | zentral, je Adresse ein Zugang |
+| KIM (Clientmodul) | Abruf und Versand durch Dokumente | zentral |
 | Netzwerkspeicher | Ablage, Sicherung | zentral |
 | Letterxpress | SumUp | im Modul |
 | SumUp-API | SumUp | im Modul |

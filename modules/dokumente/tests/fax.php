@@ -226,13 +226,12 @@ Faxen::$wege = null;
 // ---- Weg „Per KIM“ (Wunsch des Nutzers 19.12.2026): PDF über das KIM-Clientmodul senden; hier mit nachgestelltem Sendeprogramm ----------
 use PraxisherzDokumente\{Kim, Post};
 check(!Kim::bereit(), 'ohne KIM-Postfach kein Weg KIM');
-$kimFach = ['art' => 'kim', 'name' => 'KIM', 'an' => '1', 'adresse' => 'praxis@beispiel.kim.telematik', 'fachdienst' => 'pop.beispiel.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1',
-    'host' => '192.0.2.10', 'port' => '995', 'sicher' => 'ohne', 'passwort' => ''];
-$pf = Post::speichern($kimFach, $k);
+$pf = '0a0b0c0d';
+$kimFach = ['id' => $pf, 'art' => 'kim', 'adresse' => 'praxis@beispiel.kim.telematik', 'fachdienst' => 'pop.beispiel.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1', 'host' => '192.0.2.10', 'port' => 995, 'sicher' => 'ohne'];
+$GLOBALS['dk_test_modul'] = $k;
+dk_postfaecher("$dir/verbindungen/dokumente.json", [$kimFach]);
 check(!Kim::bereit() && (int)Post::eins($pf)['smtp_port'] === 0, 'KIM-Postfach ohne SMTP-Angaben: nur abrufen');
-check(str_contains(wirft(fn() => Post::speichern(['id' => $pf, 'smtp_port' => '465'] + $kimFach, $k), 'SMTP ohne Mailserver'), 'Mailserver des KIM-Anbieters für den Versand'), 'Senden braucht den Mailserver für den Versand');
-check(str_contains(wirft(fn() => Post::speichern(['id' => $pf, 'smtp_port' => '995', 'smtp_fachdienst' => 'smtp.beispiel.kim.telematik:465'] + $kimFach, $k), 'SMTP = POP3'), 'anderer als der POP3-Port'), 'SMTP-Port gleich POP3-Port abgelehnt');
-Post::speichern(['id' => $pf, 'smtp_port' => '465', 'smtp_fachdienst' => 'smtp.beispiel.kim.telematik:465'] + $kimFach, $k);
+dk_postfaecher("$dir/verbindungen/dokumente.json", [['smtp_port' => 465, 'smtp_fachdienst' => 'smtp.beispiel.kim.telematik:465'] + $kimFach]);
 check(Kim::bereit() && Post::kimSendefach()['adresse'] === 'praxis@beispiel.kim.telematik', 'KIM-Postfach mit SMTP-Angaben: Senden möglich');
 $stub = "$dir/kim-stub.py";
 file_put_contents($stub, "import json, sys\na = json.load(sys.stdin)\nopen(sys.argv[1], 'w').write(json.dumps(a))\nprint(json.dumps({'ok': False, 'fehler': 'Der Empfänger wurde abgelehnt (KIM-Adresse prüfen).'} if 'abgelehnt' in a['an'] else {'ok': True, 'kennung': '<abc@beispiel.kim.telematik>'}))\n");

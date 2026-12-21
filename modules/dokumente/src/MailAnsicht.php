@@ -133,7 +133,7 @@ final class MailAnsicht extends Ansicht {
             . (($x['wo'] ?? '') === 'telefon' ? ' · im Telefon' : '') . '</p><p>' . nl2br(dk_h((string)($x['text'] ?? ''))) . '</p></div>';
         // Antworten
         if ($mfa && $aktiv && filter_var($m['von'], FILTER_VALIDATE_EMAIL)) {
-            if (!$k->nachrichtenBereit()['mail']) $o .= '<p class="dk-klein">Zum Antworten fehlt die E-Mail-Verbindung (Einrichtung → Verbindungen).</p>';
+            if (!$k->nachrichtenBereit()['mail']) $o .= '<p class="dk-klein">Zum Antworten fehlt eine E-Mail-Adresse zum Senden. <a href="/verwaltung/verbindungen?v=mail">Jetzt einrichten</a> (nur Admin)</p>';
             else {
                 $chips = '';
                 foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('stern') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';

@@ -5,18 +5,15 @@ namespace PraxisherzDokumente;
 /**
  * Postfächer als Eingang: E-Mail (IMAP oder POP3) und KIM (POP3 über das KIM-Clientmodul im Praxisnetz). Der Dienst
  * praxisherz-dokumente-post ruft jede Minute ab (lib/postabruf.py, nur Python-Bordmittel) und legt PDF- und Bildanhänge in den
- * Posteingang. Nur Empfang. Gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist – und dann nur Nachrichten, aus
- * denen ein Dokument übernommen wurde.
+ * Posteingang. Gelöscht wird auf dem Server nur, wenn es am Postfach eingeschaltet ist – und dann nur Nachrichten, aus denen ein Dokument
+ * übernommen wurde.
  *
- * Passwörter liegen verschlüsselt (Zweck „post“) in der Einstellung „post“ und gehen nur über die Standardeingabe an das Abrufprogramm.
+ * Den Zugang (Server, Anmeldung, Zertifikat) hält seit 21.12.2026 die Basis: Einrichtung → Verbindungen → E-Mail bzw. KIM, Verbindung
+ * „postfaecher“. Hier steht nur, was mit den Nachrichten geschieht (UMGANG) und der Stand des Abrufs, je Kennung in der Einstellung „post“.
  * Ins Protokoll kommen nur Zahlen, nie Absender, Betreff oder Inhalte.
  */
 final class Post {
-    public const MAX = 5;                 // Postfächer
     public const ARTEN = ['email' => 'E-Mail', 'kim' => 'KIM'];
-    public const SICHER = ['tls' => 'Verschlüsselt (SSL/TLS)', 'starttls' => 'Verschlüsselt (STARTTLS)', 'ohne' => 'Unverschlüsselt (nur im Praxisnetz)'];
-    public const PORTS = ['imap' => 993, 'pop3' => 995];
-    public const KVDOX_POP3 = 'mail.akquinet.kim.telematik:995';   // Mailserver von kv.dox für den Abruf (Beispiel im Formular)
     public const PAUSE = 55;              // Sekunden zwischen zwei Abrufen eines Postfachs
     public const PAUSE_FEHLER = 300;      // nach einem Fehler
     public const JE_LAUF = 20;            // Nachrichten je Abruf
@@ -37,19 +34,107 @@ final class Post {
 
     public static function marke(): string { return Speicher::$data . '/post.an'; }
 
-    /** @return list<array> alle Postfächer (Passwort verschlüsselt im Feld passwort) */
-    public static function alle(): array {
+    /** Was die Basis je Postfach liefert (Zugang) und was dieses Modul dazu speichert (Umgang und Stand). */
+    private const ZUGANG = ['name', 'an', 'protokoll', 'host', 'port', 'sicher', 'abdruck', 'nutzer', 'passwort', 'ordner', 'adresse', 'fachdienst', 'mandant', 'client', 'platz', 'smtp_port', 'smtp_fachdienst'];
+    private const UMGANG = ['loeschen', 'erst', 'stand', 'anliegen', 'spam_abruf', 'spam_lernen', 'spam_ordner', 'spam_ort', 'spam_meldung', 'zugang'];
+
+    /** @return ?list<array> Postfächer der Basis; null = die Basis hat (noch) nichts verteilt, dann bleibt alles, wie es ist. */
+    private static function basis(): ?array {
+        $v = dk_modul()->verbindung('postfaecher');
+        if (!is_array($v['faecher'] ?? null)) return null;
+        return array_values(array_filter($v['faecher'], fn($p) => is_array($p) && preg_match('/^[0-9a-f]{8}$/D', (string)($p['id'] ?? '')) && isset(self::ARTEN[$p['art'] ?? ''])));
+    }
+
+    /** Umgang und Stand je Kennung (Einstellung „post“). @return array<string, array> */
+    private static function eigene(): array {
         $roh = json_decode(Speicher::wert('post', '[]'), true);
         $aus = [];
-        foreach (is_array($roh) ? $roh : [] as $p) if (is_array($p) && preg_match('/^[0-9a-f]{8}$/D', (string)($p['id'] ?? '')) && isset(self::ARTEN[$p['art'] ?? ''])) $aus[] = $p + self::leer((string)$p['art']);
+        foreach (is_array($roh) ? $roh : [] as $p) if (is_array($p) && preg_match('/^[0-9a-f]{8}$/D', (string)($p['id'] ?? ''))) $aus[$p['id']] = $p;
+        return $aus;
+    }
+
+    /** Prüfwert des Zugangs: Ändert er sich, ist es ein anderes Postfach und beginnt neu. */
+    private static function zugangswert(array $p): string {
+        return substr(hash('sha256', json_encode([$p['host'], (int)$p['port'], $p['art'] === 'kim' ? $p['adresse'] : $p['nutzer'], $p['protokoll'], $p['ordner']])), 0, 16);
+    }
+
+    /** @return list<array> alle Postfächer: Zugang aus der Basis, Umgang und Stand von hier */
+    public static function alle(): array {
+        $eigene = self::eigene();
+        $aus = [];
+        foreach (self::basis() ?? [] as $b) {
+            $leer = self::leer((string)$b['art']);
+            $e = $eigene[$b['id']] ?? null;
+            $p = ['id' => $b['id']] + array_intersect_key($b, array_flip(self::ZUGANG)) + $leer;
+            if ($e) $p = array_merge($p, array_intersect_key($e, array_flip(self::UMGANG)));
+            else $p['erst'] = empty($b['alles']);           // neu: vorhandene Nachrichten nur merken, außer es ist in der Basis anders gewählt
+            if ($p['zugang'] === '') $p['zugang'] = self::zugangswert($p);
+            $aus[] = $p;
+        }
         return $aus;
     }
 
     public static function leer(string $art): array {
         return ['id' => '', 'art' => $art, 'name' => self::ARTEN[$art] ?? '', 'an' => false, 'protokoll' => $art === 'kim' ? 'pop3' : 'imap', 'host' => '', 'port' => $art === 'kim' ? 995 : 993,
-            'sicher' => 'tls', 'abdruck' => '', 'gesehen' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
-            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [],
+            'sicher' => 'tls', 'abdruck' => '', 'nutzer' => '', 'passwort' => '', 'ordner' => 'INBOX', 'loeschen' => $art === 'kim', 'erst' => true,
+            'adresse' => '', 'fachdienst' => '', 'mandant' => '', 'client' => '', 'platz' => '', 'stand' => [], 'zugang' => '',
             'smtp_port' => 0, 'smtp_fachdienst' => '', 'anliegen' => false, 'spam_abruf' => false, 'spam_lernen' => false, 'spam_ordner' => '', 'spam_ort' => '', 'spam_meldung' => ''];
+    }
+
+    /** Adresse des Zugangs in der Basis (Einrichtung → Verbindungen), direkt beim Postfach. */
+    public static function basisLink(string $art = 'email', string $id = ''): string {
+        $v = $art === 'kim' ? 'kim' : 'mail';
+        return '/verwaltung/verbindungen?v=' . $v . '&a=' . ($id !== '' ? $id : 'neu') . '#' . ($id !== '' ? ($art === 'kim' ? 'kim-' : 'adr-') . $id : $v . '-neu');
+    }
+
+    /**
+     * An die Postfächer der Basis angleichen (jede Minute und beim Öffnen der Einstellungen): entfernte vergessen, geänderte Zugänge neu
+     * beginnen, neue aufnehmen. Hat die Basis nichts verteilt oder steht die Übergabe noch aus, geschieht nichts.
+     */
+    public static function abgleichen(): void {
+        self::uebergeben();
+        $basis = self::basis();
+        if ($basis === null || is_file(self::uebergabe())) return;
+        $alle = self::alle();
+        $da = array_column($alle, 'id');
+        foreach (array_keys(self::eigene()) as $id) if (!in_array($id, $da, true)) self::vergessen((string)$id);
+        foreach ($alle as &$p) {
+            $wert = self::zugangswert($p);
+            if ($p['zugang'] === $wert) continue;
+            self::vergessen($p['id']);
+            $p = ['zugang' => $wert, 'erst' => true, 'stand' => [], 'spam_ort' => $p['spam_ordner'], 'spam_meldung' => ''] + $p;
+        }
+        unset($p);
+        self::schreiben($alle);
+    }
+
+    private static function uebergabe(): string { return Speicher::$data . '/post-uebergabe.json'; }
+
+    /**
+     * Einmalig (21.12.2026): Postfächer, deren Zugang noch hier gespeichert ist, der Basis übergeben. Sie trägt sie beim nächsten Verteilen ein
+     * (nach dem Update von selbst) und löscht die Datei. Hier bleiben nur Umgang und Stand; Passwörter liegen danach nur noch in der Basis.
+     */
+    public static function uebergeben(): int {
+        $alt = array_filter(self::eigene(), fn($p) => ($p['host'] ?? '') !== '');
+        if (!$alt || is_file(self::uebergabe())) return 0;
+        $k = dk_modul();
+        $liste = [];
+        foreach ($alt as $p) {
+            $p += self::leer((string)($p['art'] ?? 'email'));
+            try { $pw = $p['passwort'] === '' ? '' : $k->entschluesseln((string)$p['passwort'], 'post'); } catch (\Throwable) { $pw = ''; }
+            $liste[] = array_merge(array_intersect_key($p, array_flip(['id', 'art', ...self::ZUGANG])), ['passwort' => $pw]);
+        }
+        $datei = self::uebergabe();
+        $neu = $datei . '.neu';
+        @unlink($neu);
+        $um = umask(0077);
+        $ok = file_put_contents($neu, json_encode(['format' => 1, 'postfaecher' => $liste], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) !== false && rename($neu, $datei);
+        umask($um);
+        if (!$ok) return 0;
+        $rest = [];
+        foreach (self::eigene() as $p) $rest[] = isset($alt[$p['id']]) ? ['zugang' => self::zugangswert($p + self::leer((string)($p['art'] ?? 'email')))] + $p : $p;
+        self::ablegen($rest);
+        return count($liste);
     }
 
     public static function eins(string $id): ?array {
@@ -57,9 +142,19 @@ final class Post {
         return null;
     }
 
+    private static function ablegen(array $alle): void {
+        $nur = array_flip(['id', ...self::UMGANG]);
+        Speicher::setzen('post', (string)json_encode(array_values(array_map(fn($p) => array_intersect_key($p, $nur), $alle)), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
     private static function schreiben(array $alle): void {
-        Speicher::setzen('post', (string)json_encode(array_values($alle), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        self::ablegen($alle);
         self::markeSetzen();
+    }
+
+    private static function vergessen(string $id): void {
+        Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$id]);
+        self::spamVergessen($id);
     }
 
     private static function ersetzen(array $p): void {
@@ -81,99 +176,23 @@ final class Post {
         return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]/u', '', is_scalar($v) ? (string)$v : '')), 0, $max);
     }
 
-    /** Abdruck eines Zertifikats lesbar (Zweiergruppen). */
-    public static function abdruckText(string $hex): string { return strtoupper(implode(':', str_split($hex, 2))); }
-
-    /**
-     * Postfach anlegen oder ändern (Formular der Einstellungen). Leeres Passwort = das gespeicherte bleibt. Liefert die Kennung.
-     * Ändert sich Server, Benutzer oder Protokoll, beginnt das Postfach neu (vorhandene Nachrichten werden beim ersten Abruf nur gemerkt).
-     */
-    public static function speichern(array $f, \PraxisherzModul $k): string {
-        $id = self::zeile($f['id'] ?? '', 8);
-        $alt = $id !== '' ? self::eins($id) : null;
-        if ($id !== '' && !$alt) throw new \InvalidArgumentException('Das Postfach gibt es nicht mehr.');
-        $art = $alt ? $alt['art'] : self::zeile($f['art'] ?? '', 10);
-        if (!isset(self::ARTEN[$art])) throw new \InvalidArgumentException('Unbekannte Art.');
-        if (!$alt && count(self::alle()) >= self::MAX) throw new \InvalidArgumentException('Höchstens ' . self::MAX . ' Postfächer.');
-        $p = $alt ?? self::leer($art);
-        $p['name'] = self::zeile($f['name'] ?? '', 40) ?: self::ARTEN[$art];
-        $p['an'] = !empty($f['an']);
+    /** Einstellungen → E-Mail und KIM: was mit den Nachrichten eines Postfachs geschieht. */
+    public static function umgangSpeichern(string $id, array $f): void {
+        $p = self::eins($id) ?? throw new \InvalidArgumentException('Das Postfach gibt es nicht mehr.');
         $p['loeschen'] = !empty($f['loeschen']);
-        $host = strtolower(self::zeile($f['host'] ?? '', 120));
-        if (!preg_match('/^[a-z0-9]([a-z0-9.-]{0,118}[a-z0-9])?$/D', $host) && !filter_var($host, FILTER_VALIDATE_IP)) throw new \InvalidArgumentException($art === 'kim' ? 'Adresse des KIM-Clientmoduls fehlt oder ist ungültig (IP-Adresse oder Name).' : 'Server fehlt oder ist ungültig (z. B. imap.example.org).');
-        $port = self::zeile($f['port'] ?? '', 5);
-        if (!preg_match('/^[0-9]{1,5}$/D', $port) || (int)$port < 1 || (int)$port > 65535) throw new \InvalidArgumentException('Port bitte als Zahl von 1 bis 65535.');
-        $sicher = self::zeile($f['sicher'] ?? '', 10);
-        if (!isset(self::SICHER[$sicher])) throw new \InvalidArgumentException('Verschlüsselung bitte wählen.');
-        $protokoll = $art === 'kim' ? 'pop3' : self::zeile($f['protokoll'] ?? '', 5);
-        if (!isset(self::PORTS[$protokoll])) throw new \InvalidArgumentException('Protokoll bitte wählen (IMAP oder POP3).');
-        if ($art === 'kim') {
-            $adresse = strtolower(self::zeile($f['adresse'] ?? '', 120));
-            if (!preg_match('/^[a-z0-9._+-]{1,64}@[a-z0-9.-]{3,60}\.kim\.telematik$/D', $adresse)) throw new \InvalidArgumentException('KIM-Adresse bitte vollständig eintragen (endet auf .kim.telematik).');
-            $fach = strtolower(self::zeile($f['fachdienst'] ?? '', 120));
-            if (!preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $fach)) throw new \InvalidArgumentException('Mailserver des KIM-Anbieters mit Port eintragen (bei kv.dox: ' . self::KVDOX_POP3 . ').');
-            // Häufige Verwechslung: Hier steht der Mailserver des Anbieters in der TI, nicht das Clientmodul im Praxisnetz.
-            $fachHost = substr($fach, 0, (int)strrpos($fach, ':'));
-            if (filter_var($fachHost, FILTER_VALIDATE_IP) || $fachHost === $host)
-                throw new \InvalidArgumentException('Beim Mailserver des KIM-Anbieters gehört der Name des Servers des Anbieters hin (bei kv.dox: ' . self::KVDOX_POP3 . '), nicht die Adresse des Clientmoduls.');
-            $kontext = [];
-            foreach (['mandant' => 'Mandant', 'client' => 'Client-System', 'platz' => 'Arbeitsplatz'] as $n => $titel) {
-                $kontext[$n] = self::zeile($f[$n] ?? '', 64);
-                if (!preg_match('/^[^#\s]{1,64}$/Du', $kontext[$n])) throw new \InvalidArgumentException($titel . ' fehlt (genau wie im Konnektor, ohne Leerzeichen und „#“).');
-            }
-            // Senden (Wunsch des Nutzers 19.12.2026): SMTP-Port des Clientmoduls und Mailserver des Anbieters für den Versand; leer = nur abrufen.
-            $sp = self::zeile($f['smtp_port'] ?? ($alt['smtp_port'] ?? ''), 5);
-            $sf = strtolower(self::zeile($f['smtp_fachdienst'] ?? ($alt['smtp_fachdienst'] ?? ''), 120));
-            if ($sp === '0') $sp = '';
-            if ($sp !== '' && (!preg_match('/^[0-9]{1,5}$/D', $sp) || (int)$sp < 1 || (int)$sp > 65535)) throw new \InvalidArgumentException('SMTP-Port des Clientmoduls bitte als Zahl von 1 bis 65535 (leer = nicht senden).');
-            if ($sp !== '' && !preg_match('/^[a-z0-9.-]{3,100}:[0-9]{1,5}$/D', $sf)) throw new \InvalidArgumentException('Zum Senden fehlt der Mailserver des KIM-Anbieters für den Versand mit Port (steht in T2med im SMTP-Benutzernamen zwischen dem ersten und dem zweiten „#“).');
-            if ($sp !== '' && (int)$sp === (int)$port) throw new \InvalidArgumentException('Der SMTP-Port zum Senden ist ein anderer als der POP3-Port zum Abrufen.');
-            $neu = ['adresse' => $adresse, 'fachdienst' => $fach, 'smtp_port' => (int)$sp, 'smtp_fachdienst' => $sp === '' ? '' : $sf] + $kontext;
-            $nutzer = $adresse;
-        } else {
-            $nutzer = self::zeile($f['nutzer'] ?? '', 120);
-            if ($nutzer === '') throw new \InvalidArgumentException('Benutzername fehlt (meist die vollständige E-Mail-Adresse).');
-            $ordner = self::zeile($f['ordner'] ?? '', 80) ?: 'INBOX';
-            // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang)
-            // Spamordner des Postfachs (nur IMAP, nur mit Anliegen): mit abrufen (landet im E-Mail-Archiv unter „Spam“) und/oder
-            // eigene Spam-Entscheidungen auf dem Server nachziehen, damit der Spamfilter des Anbieters mitlernt (Wunsch des Nutzers 20.12.2026)
-            $imap = $protokoll === 'imap';
-            $neu = ['ordner' => $ordner, 'anliegen' => !empty($f['anliegen']), 'spam_abruf' => $imap && !empty($f['spam_abruf']), 'spam_lernen' => $imap && !empty($f['spam_lernen']),
-                'spam_ordner' => $imap ? self::zeile($f['spam_ordner'] ?? '', 80) : ''];
-            if ($alt && ($alt['spam_ordner'] !== $neu['spam_ordner'] || !$neu['spam_abruf'])) self::spamVergessen($alt['id']);
-            if (!$alt || $alt['spam_ordner'] !== $neu['spam_ordner']) $neu['spam_ort'] = $neu['spam_ordner'];
-            if (!$neu['spam_abruf']) $neu['spam_meldung'] = '';
+        if ($p['art'] === 'email') {
+            // E-Mails von Patienten als Anliegen ins Telefon (statt Anhänge in den Posteingang). Spamordner des Postfachs (nur IMAP, nur mit
+            // Anliegen): mit abrufen (E-Mail-Archiv unter „Spam“) und/oder eigene Spam-Entscheidungen auf dem Server nachziehen, damit der
+            // Spamfilter des Anbieters mitlernt (Wunsch des Nutzers 20.12.2026)
+            $imap = $p['protokoll'] === 'imap';
+            $ordner = $imap ? self::zeile($f['spam_ordner'] ?? '', 80) : '';
+            $abruf = $imap && !empty($f['spam_abruf']);
+            if ($p['spam_ordner'] !== $ordner || !$abruf) self::spamVergessen($id);
+            if ($p['spam_ordner'] !== $ordner) $p['spam_ort'] = $ordner;
+            if (!$abruf) $p['spam_meldung'] = '';
+            $p = ['anliegen' => !empty($f['anliegen']), 'spam_abruf' => $abruf, 'spam_lernen' => $imap && !empty($f['spam_lernen']), 'spam_ordner' => $ordner] + $p;
         }
-        $pw = is_string($f['passwort'] ?? null) ? $f['passwort'] : '';
-        if (strlen($pw) > 300 || preg_match('/[\x00-\x1f\x7f]/', $pw)) throw new \InvalidArgumentException('Passwort ungültig.');
-        // KIM: Manche Anbieter (z. B. kv.dox) verlangen kein Passwort; dann bleibt das Feld leer.
-        if ($pw === '' && $p['passwort'] === '' && $art !== 'kim') throw new \InvalidArgumentException('Passwort fehlt.');
-        // Anderes Postfach als bisher? Dann gilt weder die Merkliste noch das gemerkte Zertifikat.
-        $anders = $alt && ($alt['host'] !== $host || (int)$alt['port'] !== (int)$port || $alt['nutzer'] !== $nutzer || $alt['protokoll'] !== $protokoll || ($neu['ordner'] ?? $alt['ordner']) !== $alt['ordner']);
-        $p = array_merge($p, $neu, ['host' => $host, 'port' => (int)$port, 'sicher' => $sicher, 'protokoll' => $protokoll, 'nutzer' => $nutzer]);
-        if ($pw !== '') $p['passwort'] = $k->verschluesseln($pw, 'post');
-        elseif ($art === 'kim' && !empty($f['ohne_passwort'])) $p['passwort'] = '';
-        if ($anders) {
-            if ($alt['host'] !== $host || (int)$alt['port'] !== (int)$port) { $p['abdruck'] = ''; $p['gesehen'] = ''; }
-            $p['erst'] = true;
-            $p['stand'] = [];
-            Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$p['id']]);
-            self::spamVergessen($p['id']);
-            $p['spam_ort'] = $p['spam_ordner'];
-        }
-        if (!$alt) { $p['id'] = bin2hex(random_bytes(4)); $p['erst'] = empty($f['alles']); }
-        // Zertifikat: nur den zuletzt beim Prüfen gesehenen Abdruck übernehmen.
-        if (!empty($f['vertrauen']) && $p['gesehen'] !== '') { $p['abdruck'] = $p['gesehen']; $p['gesehen'] = ''; }
-        if (!empty($f['misstrauen'])) $p['abdruck'] = '';
-        if ($sicher === 'ohne') { $p['abdruck'] = ''; $p['gesehen'] = ''; }
         self::ersetzen($p);
-        return $p['id'];
-    }
-
-    public static function entfernen(string $id): void {
-        self::schreiben(array_filter(self::alle(), fn($p) => $p['id'] !== $id));
-        Speicher::pdo()->prepare('DELETE FROM post_gesehen WHERE postfach = ?')->execute([$id]);
-        self::spamVergessen($id);
     }
 
     /** Merkliste des Spamordners (eigener Schlüssel „<id>-s“ in post_gesehen). */
@@ -182,12 +201,12 @@ final class Post {
     }
 
     // ---- Abrufprogramm ---------------------------------------------------------------------------------------------
-    private static function auftrag(array $p, \PraxisherzModul $k, string $modus): array {
+    private static function auftrag(array $p, string $modus): array {
         $nutzer = $p['nutzer'];
         // KIM: Das Clientmodul erwartet Adresse, Mailserver des Anbieters und den Aufrufkontext des Konnektors im Benutzernamen.
         if ($p['art'] === 'kim') $nutzer = $p['adresse'] . '#' . $p['fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'];
         return ['modus' => $modus, 'kim' => $p['art'] === 'kim', 'protokoll' => $p['protokoll'], 'host' => $p['host'], 'port' => (int)$p['port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
-            'nutzer' => $nutzer, 'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
+            'nutzer' => $nutzer, 'passwort' => (string)$p['passwort'], 'ordner' => $p['ordner'], 'ohne_dienste' => $p['art'] === 'kim' ? self::OHNE_DIENSTE : [],
             'nur_dienste' => $p['art'] === 'kim' ? self::BEFUND_DIENSTE : []];
     }
 
@@ -207,7 +226,7 @@ final class Post {
     public static function kimSenden(array $p, array $n, \PraxisherzModul $k): string {
         $a = ['modus' => 'senden', 'host' => $p['host'], 'port' => (int)$p['smtp_port'], 'sicher' => $p['sicher'], 'abdruck' => $p['abdruck'],
             'nutzer' => $p['adresse'] . '#' . $p['smtp_fachdienst'] . '#' . $p['mandant'] . '#' . $p['client'] . '#' . $p['platz'],
-            'passwort' => $p['passwort'] === '' ? '' : $k->entschluesseln($p['passwort'], 'post'), 'von' => $p['adresse'], 'dienst' => self::KIM_DIENST] + $n;
+            'passwort' => (string)$p['passwort'], 'von' => $p['adresse'], 'dienst' => self::KIM_DIENST] + $n;
         $r = self::rufen($a, 120);
         if (!($r['ok'] ?? false)) throw new \RuntimeException((string)($r['fehler'] ?? 'Senden gescheitert.'));
         return (string)($r['kennung'] ?? '');
@@ -247,22 +266,6 @@ final class Post {
         self::ersetzen($mehr + $p);
     }
 
-    /** „Verbindung prüfen“: anmelden und zählen, nichts abholen. Liefert die Meldung; ein unbekanntes Zertifikat wird zum Bestätigen gemerkt. */
-    public static function pruefen(string $id, \PraxisherzModul $k): string {
-        $p = self::eins($id) ?? throw new \InvalidArgumentException('Das Postfach gibt es nicht mehr.');
-        $a = self::rufen(self::auftrag($p, $k, 'test'), 40);
-        if (!empty($a['ok'])) {
-            self::stand($id, true, '', 0, count((array)($a['alle'] ?? [])), ['gesehen' => '']);
-            $n = count((array)($a['alle'] ?? []));
-            return 'Verbindung in Ordnung: ' . ($n === 1 ? '1 Nachricht' : $n . ' Nachrichten') . ' im Postfach.';
-        }
-        $zert = is_string($a['zertifikat'] ?? null) && preg_match('/^[0-9a-f]{64}$/D', $a['zertifikat']) ? $a['zertifikat'] : '';
-        self::stand($id, false, self::zeile($a['fehler'] ?? 'Fehler', 200), 0, null, ['gesehen' => $zert]);
-        if ($zert !== '') throw new \RuntimeException($p['abdruck'] !== '' ? 'Der Server zeigt ein anderes Zertifikat als das gemerkte. Wenn das Zertifikat erneuert wurde: im Postfach neu bestätigen.'
-            : 'Das Zertifikat des Servers ist nicht öffentlich beglaubigt (beim KIM-Clientmodul üblich). Bitte im Postfach den Abdruck vergleichen und bestätigen.');
-        throw new \RuntimeException(self::zeile($a['fehler'] ?? 'Verbindung fehlgeschlagen.', 200));
-    }
-
     // ---- Abruf (Dienst) --------------------------------------------------------------------------------------------
     private static function merken(string $id, string $kennung, string $stand): void {
         Speicher::pdo()->prepare('INSERT INTO post_gesehen (postfach, kennung, stand, versuche, zeit) VALUES (?, ?, ?, 1, ?)
@@ -277,7 +280,7 @@ final class Post {
         try {
             // Erster Abruf: Was schon im Postfach liegt, nur merken (sonst käme die ganze alte Post in den Eingang).
             if ($p['erst']) {
-                $a = self::rufen(self::auftrag($p, $k, 'liste'), 60);
+                $a = self::rufen(self::auftrag($p, 'liste'), 60);
                 if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
                 $pdo->beginTransaction();
                 foreach ((array)($a['alle'] ?? []) as $kennung) if (is_string($kennung) && $kennung !== '') self::merken($p['id'], $kennung, 'alt');
@@ -296,7 +299,7 @@ final class Post {
             }
             // Postfach für Anliegen: mit Text und Bewertung abrufen und an das Telefon geben (nur, solange das Telefon seinen Schlüssel bereitstellt)
             $anliegen = $p['art'] === 'email' && !empty($p['anliegen']) && Anliegen::moeglich();
-            $a = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen], self::ZEIT);
+            $a = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => $kennt, 'weg' => $weg, 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => $anliegen], self::ZEIT);
             if (empty($a['ok'])) { self::stand($p['id'], false, self::zeile($a['fehler'] ?? 'Fehler', 200)); return 0; }
             $neu = 0;
             foreach ((array)($a['nachrichten'] ?? []) as $n) {
@@ -356,7 +359,7 @@ final class Post {
                     $ok = $s->fetchAll(\PDO::FETCH_COLUMN);
                 }
                 if ($ok) {
-                    $w = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => array_values(array_filter((array)($a['alle'] ?? []), 'is_string')), 'weg' => $ok, 'ziel' => $ziel, 'max' => -1, 'mit_text' => false], self::ZEIT);
+                    $w = self::rufen(self::auftrag($p, 'abruf') + ['kennt' => array_values(array_filter((array)($a['alle'] ?? []), 'is_string')), 'weg' => $ok, 'ziel' => $ziel, 'max' => -1, 'mit_text' => false], self::ZEIT);
                     // Scheitert das sofortige Löschen, löscht der nächste Abruf wie bisher.
                     if (!empty($w['ok'])) $a['geloescht'] = array_merge((array)($a['geloescht'] ?? []), (array)($w['geloescht'] ?? []));
                 }
@@ -415,7 +418,7 @@ final class Post {
         $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ?');
         $s->execute([$schluessel]);
         $kennt = $s->fetchAll(\PDO::FETCH_COLUMN);
-        $a = self::rufen(array_merge(self::auftrag($p, $k, 'abruf'), ['ordner' => $p['spam_ordner'], 'spam_suchen' => true, 'kennt' => $kennt, 'weg' => [], 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => true]), self::ZEIT);
+        $a = self::rufen(array_merge(self::auftrag($p, 'abruf'), ['ordner' => $p['spam_ordner'], 'spam_suchen' => true, 'kennt' => $kennt, 'weg' => [], 'ziel' => $ziel, 'max' => self::JE_LAUF, 'mit_text' => true]), self::ZEIT);
         $q = self::eins($p['id']);
         if (!$q) return 0;
         if (empty($a['ok'])) { self::ersetzen(['spam_meldung' => self::zeile($a['fehler'] ?? 'Fehler', 200)] + $q); return 0; }
@@ -480,7 +483,7 @@ final class Post {
             $auftraege[] = ['id' => (string)$id, 'msgid' => $m['antwort_id'], 'kennung' => $m['server'], 'von' => $von, 'nach' => $nach, 'nach_spam' => $w['spam']];
         }
         if (!$auftraege) { Speicher::setzen('post_verschieben', (string)json_encode((object)$jobs)); return 0; }
-        $a = self::rufen(self::auftrag($p, $k, 'verschieben') + ['auftraege' => array_slice($auftraege, 0, 50)], 60);
+        $a = self::rufen(self::auftrag($p, 'verschieben') + ['auftraege' => array_slice($auftraege, 0, 50)], 60);
         $jobs = array_diff_key(self::vorgemerkt(), array_flip($tot));   // inzwischen neu Vorgemerktes behalten
         $n = 0;
         if (empty($a['ok'])) {
@@ -528,6 +531,7 @@ final class Post {
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return [0, 0];
         $neu = 0; $fehler = 0;
         try {
+            self::abgleichen();
             foreach (self::alle() as $p) {
                 if (!$p['an']) continue;
                 $st = $p['stand'];
