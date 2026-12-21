@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.426
+
+- **Agent 2.19.0: Suchfeld zum Wählen am Symbol (nur Windows)** (Wunsch des Nutzers 21.12.2026): Rechtsklick auf das Symbol →
+  „Namen oder Nummer suchen …“ öffnet ein kleines Fenster (`tel_suche_windows.go`): Namensteile (ab zwei Buchstaben) oder Ziffern (ab
+  drei) suchen nach 300 ms über das Telefon-Modul im Patientenverzeichnis (`telSuche`, Aktion `suche`, Starter-Schlüssel), Treffer mit
+  Nummer und Art in der Liste; Pfeiltasten blättern, Enter/Doppelklick/„Wählen“ lässt das Telefon des Arbeitsplatzes wählen, eine
+  eingetippte Nummer wird direkt gewählt; Esc schließt. Die Nachrichtenschleife des Symbols reicht Tasten über `IsDialogMessageW` an das
+  Fenster. Suchtext, Namen und Nummern nie ins Protokoll. `Verzeichnis::mitTelefonen` liefert zusätzlich `telefon_arten` (Art je Nummer,
+  damit Faxnummern fester Einträge nicht in der Suche stehen). **Nur gebaut und mit Go-Tests geprüft, nie unter Windows ausgeführt;**
+  Linux und macOS folgen.
+
 ## 0.22.0-beta.425
 
 - **Praxiskalender, Wochenansicht: mehrere Vertretungen dunkler** (Wunsch des Nutzers 21.12.2026): Die Zeile „Wir vertreten: …“ im

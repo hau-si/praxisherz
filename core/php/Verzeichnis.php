@@ -311,10 +311,12 @@ final class Verzeichnis {
 
     private static function mitTelefonen(array $zeilen): array {
         $db = self::db();
-        $st = $db->prepare('SELECT original FROM telefone WHERE rid = ?');
+        $st = $db->prepare('SELECT original, art FROM telefone WHERE rid = ?');
         foreach ($zeilen as &$z) {
             $st->execute([$z['rid']]);
-            $z['telefone'] = array_column($st->fetchAll(), 'original');
+            $t = $st->fetchAll();
+            $z['telefone'] = array_column($t, 'original');
+            $z['telefon_arten'] = array_map(fn($x) => (string)$x['art'], $t);   // gleiche Reihenfolge; „Fax …“ = Faxnummer eines festen Eintrags
             unset($z['suchname']);
         }
         return $zeilen;

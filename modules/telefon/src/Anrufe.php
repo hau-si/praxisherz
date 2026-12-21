@@ -313,6 +313,52 @@ final class Anrufe {
         return $aus;
     }
 
+    /** Suchfeld am Symbol des Agenten: höchstens so viele Treffer (Nummern) und Suchen je Arbeitsplatz und Minute. */
+    public const PC_SUCHE_MAX = 12;
+    public const PC_SUCHE_JE_MINUTE = 30;
+
+    /**
+     * Suchfeld am Symbol des Agenten (Wunsch des Nutzers 21.12.2026): Namensteile (mindestens zwei Buchstaben) oder Ziffern (mindestens drei) im
+     * Patientenverzeichnis suchen, Patienten und feste Einträge mit ihren Telefonnummern (ohne Faxnummern). Nur für einen PC, dem ein Telefon
+     * zugeordnet ist (plaetze.json „@<Arbeitsplatz>“), gebremst je Arbeitsplatz; nichts ins Protokoll. Den Starter-Schlüssel prüft die Basis.
+     * @return array{treffer: list<array{name:string,nummer:string,art:string}>}
+     */
+    public static function pcSuche(array $eingabe, ?int $jetzt = null): array {
+        $q = trim(mb_substr(is_string($eingabe['q'] ?? null) ? $eingabe['q'] : '', 0, 60));
+        $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
+        if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Diesem PC ist kein Telefon zugeordnet (Telefon → Anrufe → „Mein Telefon“ für diesen Arbeitsplatz).');
+        $buchstaben = (int)preg_match_all('/\pL/u', $q);
+        $ziffern = (int)preg_match_all('/\d/', $q);
+        if ($buchstaben < 2 && $ziffern < 3) return ['treffer' => []];
+        // Bremse je Arbeitsplatz (Datei im eigenen Datenordner, unter Sperre)
+        $jetzt ??= time();
+        $zu = Anlage::gesperrt('pcsuche', function () use ($platz, $jetzt): bool {
+            $datei = Anlage::$data . '/pc-suche.json';
+            $d = json_decode((string)@file_get_contents($datei), true);
+            $d = is_array($d) ? $d : [];
+            foreach ($d as $p => $zeiten) $d[$p] = array_values(array_filter(is_array($zeiten) ? $zeiten : [], fn($z) => is_int($z) && $z > $jetzt - 60));
+            $d = array_filter($d);
+            if (count($d[$platz] ?? []) >= self::PC_SUCHE_JE_MINUTE) return true;
+            $d[$platz][] = $jetzt;
+            Anlage::atomar($datei, (string)json_encode($d), 0600);
+            return false;
+        });
+        if ($zu) throw new \RuntimeException('Zu viele Suchen in kurzer Zeit. Bitte einen Moment warten.');
+        $aus = [];
+        foreach (Verzeichnis::suchen($q, 8) as $p) {
+            $name = trim(mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', Verzeichnis::name($p)), 0, 60));
+            $arten = (array)($p['telefon_arten'] ?? []);
+            foreach ((array)($p['telefone'] ?? []) as $i => $roh) {
+                $art = trim((string)($arten[$i] ?? ''));
+                if (str_starts_with(mb_strtolower($art), 'fax')) continue;
+                $nr = self::nummerNormal((string)$roh);
+                if ($nr === null || count($aus) >= self::PC_SUCHE_MAX) continue;
+                $aus[] = ['name' => $name, 'nummer' => $nr, 'art' => mb_substr((string)preg_replace('/[\x00-\x1f\x7f]/u', '', $art), 0, 30)];
+            }
+        }
+        return ['treffer' => $aus];
+    }
+
     /** $zeilen: Liste aus [name, nummer]; leere Zeilen fallen weg, ein Name ohne gültige Nummer (oder umgekehrt) ist ein Fehler. */
     public static function pcFavoritenSpeichern(array $zeilen, bool $kurztaste): void {
         $liste = [];

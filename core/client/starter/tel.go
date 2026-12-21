@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // telLinks: Der Server hat ein Telefon-Modul; das Programm meldet sich dann zusätzlich für Links tel:… an (Plattform.Schemata).
@@ -179,4 +180,76 @@ func telSenden(cfg *Config, nummer string, client *http.Client) (string, error) 
 		return "", errors.New("Telefon-Link: der Server hat einen unerwarteten Link geschickt")
 	}
 	return e.Link, nil
+}
+
+// Treffer der Suche am Symbol (Name, Telefonnummer, Art der Nummer wie „Mobil“ oder ein Bereich eines festen Eintrags).
+type Treffer struct {
+	Name   string `json:"name"`
+	Nummer string `json:"nummer"`
+	Art    string `json:"art"`
+}
+
+// telSuchtextOk: lohnt die Suche schon? Mindestens zwei Buchstaben oder drei Ziffern (gleich Anrufe::pcSuche im Telefon-Modul).
+func telSuchtextOk(q string) bool {
+	buchstaben, ziffern := 0, 0
+	for _, r := range q {
+		switch {
+		case r >= '0' && r <= '9':
+			ziffern++
+		case unicode.IsLetter(r):
+			buchstaben++
+		}
+	}
+	return buchstaben >= 2 || ziffern >= 3
+}
+
+// telSuche fragt das Telefon-Modul nach Namen und Nummern aus dem Patientenverzeichnis (Suchfeld am Symbol, Wunsch des Nutzers
+// 21.12.2026). Der Server antwortet nur, wenn diesem PC ein Telefon zugeordnet ist. Ungültige Zeilen fallen weg; höchstens 12 Treffer.
+// Suchtext und Treffer stehen nie im Protokoll.
+func telSuche(cfg *Config, q string, client *http.Client) ([]Treffer, error) {
+	q = strings.TrimSpace(q)
+	if len([]rune(q)) > 60 {
+		q = string([]rune(q)[:60])
+	}
+	if !telSuchtextOk(q) {
+		return nil, nil
+	}
+	code, roh, err := telAnfrage(cfg, map[string]string{"action": "suche", "q": q}, client)
+	if err != nil {
+		return nil, err
+	}
+	var e struct {
+		Treffer []Treffer `json:"treffer"`
+		Fehler  string    `json:"error"`
+	}
+	if json.Unmarshal(roh, &e) != nil {
+		return nil, errors.New("Telefon: unerwartete Antwort")
+	}
+	if code != http.StatusOK {
+		if e.Fehler != "" {
+			return nil, errors.New(kuerzen(e.Fehler, 200))
+		}
+		return nil, fmt.Errorf("Telefon: Antwort %d", code)
+	}
+	sauber := func(s string, n int) string {
+		s = strings.TrimSpace(strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return -1
+			}
+			return r
+		}, s))
+		if len([]rune(s)) > n {
+			s = string([]rune(s)[:n])
+		}
+		return s
+	}
+	aus := []Treffer{}
+	for _, t := range e.Treffer {
+		name := sauber(t.Name, 60)
+		if name == "" || !telNummerRe.MatchString(t.Nummer) || len(aus) >= 12 {
+			continue
+		}
+		aus = append(aus, Treffer{name, t.Nummer, sauber(t.Art, 30)})
+	}
+	return aus, nil
 }

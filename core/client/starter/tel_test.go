@@ -111,3 +111,42 @@ func TestTelFavoriten(t *testing.T) {
 		t.Fatal("ungültige Nummer gesendet")
 	}
 }
+
+func TestTelSuche(t *testing.T) {
+	var gesehen map[string]string
+	anfragen := 0
+	antwort := `{"treffer":[{"name":"Mustermann, Max","nummer":"01701234567","art":"Mobil"},{"name":"","nummer":"0301234567"},{"name":"Apotheke am Markt","nummer":"030 12"},{"name":"Beispiel\u0007, Erika","nummer":"+49409876543","art":""}]}`
+	code := 200
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		anfragen++
+		roh, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(roh, &gesehen)
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(antwort))
+	}))
+	defer srv.Close()
+	cfg := &Config{ServerAdresse: srv.URL, StarterSchluessel: strings.Repeat("a", 64), Tel: "/starter/telefon", Arbeitsplatz: "abc123"}
+	tr, err := telSuche(cfg, "  muster ", srv.Client())
+	if err != nil || len(tr) != 2 || tr[0] != (Treffer{"Mustermann, Max", "01701234567", "Mobil"}) || tr[1] != (Treffer{"Beispiel, Erika", "+49409876543", ""}) {
+		t.Fatalf("Treffer: %v %v", tr, err)
+	}
+	if gesehen["action"] != "suche" || gesehen["q"] != "muster" || gesehen["arbeitsplatz"] != "abc123" {
+		t.Fatalf("Anfrage falsch: %v", gesehen)
+	}
+	vorher := anfragen
+	for _, kurz := range []string{"m", "12", " ", "a1"} {
+		if tr, err := telSuche(cfg, kurz, srv.Client()); err != nil || tr != nil {
+			t.Fatalf("zu kurz %q: %v %v", kurz, tr, err)
+		}
+	}
+	if anfragen != vorher {
+		t.Fatal("zu kurze Suche darf den Server nicht fragen")
+	}
+	if !telSuchtextOk("Mü") || !telSuchtextOk("0170") || telSuchtextOk("Ü") {
+		t.Fatal("Mindestlänge falsch")
+	}
+	code, antwort = 422, `{"error":"Diesem PC ist kein Telefon zugeordnet."}`
+	if _, err := telSuche(cfg, "muster", srv.Client()); err == nil || !strings.Contains(err.Error(), "kein Telefon") {
+		t.Fatalf("Fehler des Servers erwartet: %v", err)
+	}
+}

@@ -233,6 +233,9 @@ func tray(ordner string) error {
 		if int32(r) <= 0 {
 			return nil
 		}
+		if sucheNachricht(&m2) { // Suchfenster: Tab, Enter, Esc, Pfeiltasten
+			continue
+		}
 		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m2)))
 		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m2)))
 	}

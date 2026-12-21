@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.176
+
+- **Suche für das Suchfeld am Symbol des Agenten** (Wunsch des Nutzers 21.12.2026, Agent 2.19.0): Aktion `suche` am Starter-Weg
+  (`Anrufe::pcSuche`): Namensteile oder Ziffern im Patientenverzeichnis, Patienten und feste Einträge mit ihren Telefonnummern (ohne
+  Faxnummern), höchstens `PC_SUCHE_MAX` 12 Nummern. Nur für einen PC, dem ein Telefon zugeordnet ist (`plaetze.json` „@<Arbeitsplatz>“),
+  höchstens `PC_SUCHE_JE_MINUTE` 30 Suchen je Arbeitsplatz und Minute (`<daten>/pc-suche.json` unter Sperre). **Hinweis:** Wer den
+  Starter-Schlüssel und die Kennung eines solchen PCs hat, kann damit Namen und Nummern abfragen (gebremst). Nicht unter Windows und
+  nicht auf der VM geprüft.
+
 ## 0.1.0-beta.175
 
 - **Anzeige: Warum kam am PC kein Fenster „Akte öffnen“?** (Meldung des Nutzers 21.12.2026: Haken gesetzt, Telefone Arbeitsplätzen

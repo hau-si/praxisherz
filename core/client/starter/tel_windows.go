@@ -147,6 +147,8 @@ func telMenue(t *trayZustand) bool {
 		pAppendMenuW.Call(menue, flags, id, uintptr(unsafe.Pointer(w16(strings.ReplaceAll(text, "&", "&&")))))
 	}
 	trenner := func() { pAppendMenuW.Call(menue, 0x800, 0, 0) }
+	zeile(3, "Namen oder Nummer suchen …", false)
+	trenner()
 	ablage, ok := nummerAusText(zwischenablage())
 	if ok {
 		zeile(2, "Aus der Zwischenablage wählen: "+ablage, false)
@@ -176,6 +178,8 @@ func telMenue(t *trayZustand) bool {
 		t.groesse()
 		pShowWindow.Call(t.hwnd, swShow)
 		pSetForegroundWindow.Call(t.hwnd)
+	case wahl == 3:
+		sucheOeffnen(t)
 	case wahl == 2:
 		go telWaehlenAmPC(t.hwnd, t.ordner, ablage)
 	case wahl >= 100 && int(wahl-100) < len(favoriten):
