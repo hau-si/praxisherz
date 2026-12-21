@@ -231,6 +231,20 @@ final class Mailarchiv {
         return $z;
     }
 
+    /** Wie zahlen(), für Knopf und Überblick: ohne offene E-Mails, die als Anliegen im Telefon stehen und dort schon gezählt werden (nur wenn die Person sie dort lesen darf). */
+    public static function zaehler(\PraxisherzModul $k): array {
+        $z = self::zahlen();
+        if ($z['eingang'] === 0 || self::telefonZugang($k) !== 'link') return $z;
+        $s = Speicher::pdo()->prepare("SELECT id, dringend, mail FROM dokumente WHERE mail_ordner = ? AND status NOT IN ('erledigt','papierkorb')");
+        $s->execute([self::fest('eingang')]);
+        foreach ($s as $d) {
+            if (!self::istAnliegen(self::mail($d))) continue;
+            $z['eingang']--;
+            if ((int)$d['dringend'] === 1) $z['dringend']--;
+        }
+        return $z;
+    }
+
     // ---- Verschieben -----------------------------------------------------------------------------------------------
     private static function eins(int $id): array {
         $d = Dokumente::eins($id);
@@ -361,7 +375,8 @@ final class Mailarchiv {
 
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
-     * Antworten stehen danach im Verlauf der E-Mail und in der Suche; erledigt und Papierkorb gelten auch hier. Liefert die Zahl.
+     * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
+     * der Suche; erledigt und Papierkorb gelten auch hier. Liefert die Zahl.
      */
     public static function telefonStand(): int {
         $n = 0;
@@ -396,6 +411,11 @@ final class Mailarchiv {
                         $m['telefon'] = 'offen';
                         self::mailSetzen($id, $m);
                         if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        break;
+                    case 'bleibt':      // weiter ein Anliegen im Telefon; Ordner und Stand hier bleiben
+                        if ($m['telefon'] !== 'zurueck') break;
+                        $m['telefon'] = 'offen';
+                        self::mailSetzen($id, $m);
                         break;
                     case 'papierkorb':
                         $m['telefon'] = 'papierkorb';
@@ -589,10 +609,26 @@ final class Mailarchiv {
     }
 
     /**
-     * Liegt die E-Mail bei den Anliegen im Telefon (und darf die Person dorthin)? Dann wird sie nur dort beantwortet (Entscheidung des Nutzers 21.12.2026).
+     * Liegt die E-Mail bei den Anliegen im Telefon? Dann wird sie nur dort beantwortet (Entscheidung des Nutzers 21.12.2026). '' = nein (auch ohne Modul
+     * Telefon), 'link' = ja, und die Person darf dorthin, 'ohne' = ja, aber ihr fehlt im Telefon das Recht auf die Anliegen. Nach dem Einsortieren gilt
+     * sie so lange weiter als Anliegen, bis das Telefon zurueck/<kennung>.json gelesen hat; behält es sie, meldet es „bleibt“.
      */
-    public static function imTelefon(\PraxisherzModul $k, array $m): bool {
-        return $m['telefon'] === 'offen' && $m['kennung'] !== '' && isset($k->menue()['apps']['/telefon/']);
+    public static function imTelefon(\PraxisherzModul $k, array $m): string {
+        return self::istAnliegen($m) ? self::telefonZugang($k) : '';
+    }
+
+    /** Ein Wunsch, den das Telefon einen Tag lang nicht gelesen hat, zählt nicht mehr (Modul entfernt): Dann wird hier geantwortet. */
+    private static function istAnliegen(array $m): bool {
+        if ($m['kennung'] === '' || $m['telefon'] !== 'zurueck') return $m['kennung'] !== '' && $m['telefon'] === 'offen';
+        $t = @filemtime(Faxen::$austausch . '/zurueck/' . $m['kennung'] . '.json');
+        return $t !== false && time() - $t < 86400;
+    }
+
+    private static function telefonZugang(\PraxisherzModul $k): string {
+        if (!isset($k->menue()['apps']['/telefon/'])) return Anliegen::moeglich() ? 'ohne' : '';
+        // Wer im Telefon Anliegen lesen darf, legt das Telefon als Liste von Anmeldenamen ab; ohne Liste (ältere Fassung) zählt der Zugang zum Modul.
+        $d = json_decode((string)@file_get_contents(Faxen::$austausch . '/anliegen-personen.json', false, null, 0, 65536), true);
+        return !is_array($d['personen'] ?? null) || in_array($k->benutzer(), $d['personen'], true) ? 'link' : 'ohne';
     }
 
     /** Antwort an den Absender (E-Mail-Verbindung der Basis, selber Gesprächsfaden). Der Text steht danach im Verlauf der E-Mail. */
@@ -600,7 +636,7 @@ final class Mailarchiv {
         $d = self::eins($id);
         $m = self::mail($d);
         if (!filter_var($m['von'], FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Zu dieser E-Mail gibt es keine gültige Absenderadresse.');
-        if (self::imTelefon($k, $m)) throw new \InvalidArgumentException('Diese E-Mail steht bei den Anliegen im Telefon. Bitte dort beantworten, damit niemand doppelt antwortet.');
+        if (self::imTelefon($k, $m) !== '') throw new \InvalidArgumentException('Diese E-Mail steht bei den Anliegen im Telefon. Bitte dort beantworten, damit niemand doppelt antwortet.');
         $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
         if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::ANTWORT_MAX . ' Zeichen.');
         $betreff = trim((string)$d['betreff']);

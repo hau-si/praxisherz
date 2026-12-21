@@ -44,7 +44,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Ansicht schicken, erledigen, Papierkorb (7 Tage).
 - **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist –
   auch wenn es schon in der Akte liegt oder erledigt ist.
-  Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.
+  Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung; war das Dokument schon erledigt, öffnet er es wieder.
 - **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
   legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
   Empfänger und Versuche. Empfänger aus dem Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern, auch Bereiche einer Einrichtung; dort stehen Faxnummer, Telefonnummer für „Absender anrufen“, Kurzname für die Benennung und Symbol) mit Favoriten (Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor; das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
@@ -59,7 +59,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
   bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon und
   werden nur dort beantwortet („Im Telefon beantworten“ öffnet genau dieses Anliegen).
-  Mehrere E-Mails wählen Sie mit Strg + Klick; Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
+  Mehrere E-Mails wählen Sie mit Strg + Klick oder über den Knopf im Listenkopf (auch am Handy); Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
   in den Rechnungsausgang, Spam liegt in einem eigenen Ordner.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
   „Mehr → An den Patienten schicken“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als

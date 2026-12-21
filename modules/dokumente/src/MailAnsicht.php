@@ -94,9 +94,9 @@ final class MailAnsicht extends Ansicht {
         $aktiv = in_array($d['status'], ['offen', 'vidiert'], true);
         $telefon = Mailarchiv::imTelefon($k, $m);
         $adresse = (bool)filter_var($m['von'], FILTER_VALIDATE_EMAIL);
-        $kann = $mfa && $aktiv && $adresse && !$telefon && $k->nachrichtenBereit()['mail'];
+        $kann = $mfa && $aktiv && $adresse && $telefon === '' && $k->nachrichtenBereit()['mail'];
         // Erster Knopf: Anliegen von Patienten werden im Telefon beantwortet (dort stehen Signatur, Antworttexte und wer sich kümmert), alles andere hier.
-        $vorn = $telefon && $mfa && $aktiv ? '<a class="button primary mit-icon" href="/telefon/?id=' . dk_h($m['kennung']) . '">' . self::ico('telefon') . 'Im Telefon beantworten</a>'
+        $vorn = $telefon === 'link' && $mfa && $aktiv ? '<a class="button primary mit-icon" href="/telefon/?id=' . dk_h($m['kennung']) . '">' . self::ico('telefon') . 'Im Telefon beantworten</a>'
             : ($kann ? '<a class="button primary mit-icon" href="#dk-antwort" data-dk-antworten>' . self::ico('mail') . 'Antworten</a>' : '');
         // Seltenes für „Mehr“: Ordner ohne Ziehen (Tastatur, Handy), Regel aus dieser E-Mail
         $extra = [];
@@ -104,7 +104,7 @@ final class MailAnsicht extends Ansicht {
             $ziele = '<option value="">– Ordner wählen –</option>';
             foreach (Mailarchiv::ordner() as $x) if ((int)$x['id'] !== (int)$d['mail_ordner'] || !$aktiv) $ziele .= '<option value="' . (int)$x['id'] . '">' . ((int)$x['tiefe'] ? '– ' : '') . dk_h((string)$x['name']) . '</option>';
             $extra[] = '<details class="dk-unter"><summary>' . self::ico('ordner') . 'In Ordner legen</summary><div>' . self::form('mail-verschieben', $id, '<label class="dk-feld"><span>Verschieben nach</span><select name="ziel" id="dk-mziel" required>' . $ziele . '</select></label>'
-                . ($telefon ? '<p class="dk-klein">Solange niemand das Anliegen im Telefon bearbeitet hat, verschwindet es dort.</p>' : '') . '<button class="button secondary">Verschieben</button>') . '</div></details>';
+                . ($telefon !== '' ? '<p class="dk-klein">Solange niemand das Anliegen im Telefon bearbeitet hat, verschwindet es dort.</p>' : '') . '<button class="button secondary">Verschieben</button>') . '</div></details>';
         }
         $hier = Mailarchiv::ordnerEins((int)$d['mail_ordner']);
         if ($mfa && $aktiv && $hier && !in_array($hier['fest'], ['eingang', 'spam'], true) && $adresse && Mailarchiv::regelFuer($m['von'], $m['name'], (string)$d['betreff']) === null)
@@ -114,7 +114,9 @@ final class MailAnsicht extends Ansicht {
         $o = '<section class="card dk-dok dk-mailkarte"><header class="dk-dokkopf"><div class="dk-dokname"><h2>' . dk_h($d['betreff'] !== '' ? (string)$d['betreff'] : '(ohne Betreff)') . '</h2><p class="muted">von ' . dk_h(trim($m['name'] . ($m['von'] !== '' ? ' <' . $m['von'] . '>' : '')) ?: 'unbekannt')
             . ' · ' . dk_h(self::zeit((int)$d['eingang'])) . '</p><p class="vg-marken">' . self::tagsVon($d, $m) . '</p></div></header>'
             . self::gesehenZeile($d) . self::aktionen($d, $personen, $k, false, $vorn, $extra) . self::hinweise($d, $personen);
-        if ($mfa && $aktiv && $adresse && !$telefon && !$kann) $o .= '<p class="dk-grund">' . self::ico('info') . '<span>' . self::fehlt('Zum Antworten fehlt noch der E-Mail-Versand der Praxis.', '/verwaltung/verbindungen?v=mail') . '</span></p>';
+        if ($telefon === 'ohne' && $mfa && $aktiv) $o .= '<p class="dk-grund">' . self::ico('telefon') . '<span>Diese E-Mail ist ein Anliegen im Telefon und wird dort beantwortet. Dafür brauchen Sie im Telefon das Recht, Anliegen zu lesen. '
+            . (self::$r['admin'] ? '<a href="/verwaltung/gruppen">Recht vergeben</a>' : 'Bitte die Praxisleitung ansprechen.') . '</span></p>';
+        if ($mfa && $aktiv && $adresse && $telefon === '' && !$kann) $o .= '<p class="dk-grund">' . self::ico('info') . '<span>' . self::fehlt('Zum Antworten fehlt noch der E-Mail-Versand der Praxis.', '/verwaltung/verbindungen?v=mail') . '</span></p>';
         // Vorschlag der KI für diese E-Mail
         $vor = $aktiv ? Mailarchiv::ordnerEins($m['vorschlag']) : null;
         if ($vor && $mfa) $o .= '<div class="dk-ki"><p><strong>' . self::ico('stern') . 'Vorschlag der KI:</strong> Ordner „' . dk_h((string)$vor['name']) . '“</p>'
@@ -185,10 +187,17 @@ final class MailAnsicht extends Ansicht {
         $titel = match ($wo) { 'dringend' => 'Dringend', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb', default => $namen[(int)$wo] ?? 'Eingang' };
         $o = '<main class="modul dk dk-weit">' . self::kopfzeile('/emails', $z) . $meldung . '<div class="dk-raster dk-mail ' . ($gewaehlt ? 'dk-mit' : 'dk-nur') . '" data-dk-stand="' . dk_h(Dokumente::stand()) . '" data-dk-standurl="' . dk_h(self::u('/stand')) . '">';
         $o .= self::baum($suche !== '' ? '' : $wo, $mz, $alle);
-        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . dk_h($suche !== '' ? 'Suche' : $titel) . '</strong></div>'
+        $o .= '<aside class="vg-spalte"><div class="vg-kopf"><strong>' . dk_h($suche !== '' ? 'Suche' : $titel) . '</strong>'
+            . (self::$r['eingang'] && $liste ? '<span class="vg-kopf-knoepfe"><button type="button" class="ib" data-dk-mailwahl title="Mehrere E-Mails wählen und in einen Ordner legen" aria-label="Mehrere E-Mails wählen" aria-pressed="false">' . self::ico('checkliste') . '</button></span>' : '') . '</div>'
             . '<form method="get" action="' . dk_h(self::u('/emails')) . '" role="search"><input type="search" name="q" value="' . dk_h($suche) . '" placeholder="E-Mails suchen" title="Sucht in allen Ordnern nach Absender, Betreff, Text, Patient und Tags" aria-label="E-Mails durchsuchen"></form>';
         if ($suche !== '') $o .= '<p class="dk-klein dk-ueberall">' . count($liste) . (count($liste) === 1 ? ' Treffer' : ' Treffer') . ' in allen Ordnern · <a href="' . dk_h(self::u('/emails', ['o' => $wo !== (string)$eingang ? $wo : ''])) . '">Suche beenden</a></p>';
         if ($suche === '' && $wo === (string)$eingang) $o .= self::vorschlagZeile();
+        if (self::$r['eingang'] && $liste) {
+            $ziele = '<option value="">– Ordner wählen –</option>';
+            foreach ($alle as $x) $ziele .= '<option value="' . (int)$x['id'] . '">' . ((int)$x['tiefe'] ? '– ' : '') . dk_h((string)$x['name']) . '</option>';
+            $o .= '<div class="dk-stapel" data-dk-mailstapel hidden><strong data-dk-stapelzahl>0 gewählt</strong><button type="button" class="dk-link" data-dk-mailalle>Alle</button><select data-dk-mailziel aria-label="Verschieben nach">' . $ziele
+                . '<option value="erledigt">Erledigt</option><option value="papierkorb">Papierkorb</option></select><button type="button" class="button primary" data-dk-mailschieben disabled>Verschieben</button><button type="button" class="dk-link" data-dk-mailaus>Abbrechen</button></div>';
+        }
         $o .= '<div class="vg-liste">';
         foreach ($liste as $zeile) {
             $zeile['aufgaben_offen'] = $offeneAufgaben[(int)$zeile['id']] ?? 0;

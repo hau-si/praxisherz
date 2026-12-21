@@ -64,6 +64,11 @@
       stapel.hidden = !modus;
       stapel.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
       Array.prototype.forEach.call(stapel.querySelectorAll('[data-dk-was]'), function (b) { b.disabled = n === 0; });
+      // Sind dringende dabei, die noch niemand ärztlich gesehen hat, sagt es die Rückfrage.
+      var u = gewaehlt().filter(function (z) { return z.hasAttribute('data-ungesehen'); }).length;
+      var frage = u ? u + ' nicht ärztlich gesehen. Trotzdem?' : '';
+      stapel.querySelector('[data-dk-was="erledigen"]').setAttribute('data-frage', frage || 'Gewählte erledigen?');
+      stapel.querySelector('[data-dk-was="papierkorb"]').setAttribute('data-loeschen', frage || 'Gewählte in den Papierkorb?');
       mehrere.classList.toggle('haupt', modus);
       mehrere.setAttribute('aria-pressed', modus ? 'true' : 'false');
       document.body.classList.toggle('dk-wahlmodus', modus);
@@ -134,7 +139,13 @@
 
   // Gewählte Zeile in den sichtbaren Bereich der Liste holen.
   var aktiv = document.querySelector('.dk-zeile.aktiv');
-  if (aktiv && aktiv.scrollIntoView) aktiv.scrollIntoView({block: 'nearest'});
+  // Nur die Liste rollen, nicht das Fenster (sonst verschwinden Seitentitel und Knopfleiste).
+  var listeR = aktiv && aktiv.closest('.vg-liste');
+  if (listeR && listeR.scrollHeight > listeR.clientHeight && getComputedStyle(listeR).overflowY !== 'visible') {
+    var lr = listeR.getBoundingClientRect(), ar = aktiv.getBoundingClientRect();
+    if (ar.top < lr.top) listeR.scrollTop -= lr.top - ar.top;
+    else if (ar.bottom > lr.bottom) listeR.scrollTop += ar.bottom - lr.bottom;
+  }
 
   // Liste aus- und einblenden (gemerkt je Browser): mehr Breite für das Dokument.
   var rasterL = document.querySelector('.dk-raster');
@@ -184,6 +195,7 @@
     var stellenAus = function (aus) {
       dok.classList.toggle('dk-ohne-stellen', aus);
       stellenKnopf.setAttribute('aria-pressed', aus ? 'false' : 'true');
+      stellenKnopf.querySelector('[data-dk-stellentext]').textContent = aus ? 'Fundstellen zeigen' : 'Fundstellen ausblenden';
     };
     stellenAus(lies(localStorage, 'dk-stellen') === 'aus');
     stellenKnopf.addEventListener('click', function () {
@@ -415,15 +427,52 @@
       u.searchParams.set('ok', ok);
       location.href = u.toString();
     };
+    // Mehrere wählen ohne Strg-Taste (Handy, Tablet): der Knopf im Listenkopf macht aus dem Antippen ein Markieren; die Leiste legt alle in einen Ordner.
+    var wahl = false, wahlKnopf = document.querySelector('[data-dk-mailwahl]'), leiste = document.querySelector('[data-dk-mailstapel]');
+    var wahlZeigen = function () {
+      if (!leiste) return;
+      var n = gewaehlt().length;
+      leiste.hidden = !wahl && n < 2;
+      leiste.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
+      leiste.querySelector('[data-dk-mailschieben]').disabled = n === 0 || leiste.querySelector('[data-dk-mailziel]').value === '';
+      wahlKnopf.classList.toggle('haupt', wahl);
+      wahlKnopf.setAttribute('aria-pressed', wahl ? 'true' : 'false');
+      document.body.classList.toggle('dk-wahlmodus', wahl);
+    };
+    var verschieben = function (ids, ziel) {
+      ordner.setAttribute('aria-busy', 'true');
+      schicken(ids, ziel).then(function (a) {
+        // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
+        try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
+        if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
+        neuLaden('mail-verschoben');
+      }).catch(function () { ordner.removeAttribute('aria-busy'); });
+    };
+    if (wahlKnopf && leiste) {
+      var wahlAus = function () { wahl = false; zeilen.forEach(function (x) { x.classList.remove('dk-gewaehlt'); }); wahlZeigen(); };
+      wahlKnopf.addEventListener('click', function () { if (wahl) wahlAus(); else { wahl = true; wahlZeigen(); } });
+      leiste.querySelector('[data-dk-mailaus]').addEventListener('click', wahlAus);
+      leiste.querySelector('[data-dk-mailalle]').addEventListener('click', function () {
+        var an = gewaehlt().length < zeilen.length;
+        zeilen.forEach(function (x) { x.classList.toggle('dk-gewaehlt', an); });
+        wahlZeigen();
+      });
+      leiste.querySelector('[data-dk-mailziel]').addEventListener('change', wahlZeigen);
+      leiste.querySelector('[data-dk-mailschieben]').addEventListener('click', function () {
+        var ids = gewaehlt().map(function (x) { return Number(x.dataset.dkMail); }), ziel = leiste.querySelector('[data-dk-mailziel]').value;
+        if (ids.length && ziel) verschieben(ids, ziel);
+      });
+    }
     zeilen.forEach(function (z) {
       z.addEventListener('click', function (e) {
-        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+        if (!wahl && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
         e.preventDefault();
         if (e.shiftKey && letzte) {
           var a = zeilen.indexOf(letzte), b = zeilen.indexOf(z);
           zeilen.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (x) { x.classList.add('dk-gewaehlt'); });
         } else z.classList.toggle('dk-gewaehlt');
         letzte = z;
+        wahlZeigen();
       });
       z.addEventListener('dragstart', function (e) {
         var mit = z.classList.contains('dk-gewaehlt') ? gewaehlt() : [z];
@@ -445,13 +494,7 @@
         e.preventDefault();
         var ids = gezogen;
         o.classList.remove('dk-ziel');
-        ordner.setAttribute('aria-busy', 'true');
-        schicken(ids, o.dataset.dkZiel).then(function (a) {
-          // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
-          try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
-          if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
-          neuLaden('mail-verschoben');
-        }).catch(function () { ordner.removeAttribute('aria-busy'); });
+        verschieben(ids, o.dataset.dkZiel);
       });
     });
     // „Rückgängig“ an der Meldung nach dem Verschieben

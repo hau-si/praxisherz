@@ -185,14 +185,22 @@ final class Verarbeitung {
 
     public static function scanFehlerPfad(string $name): string {
         $f = Speicher::$data . '/scan-fehler/' . $name;
-        if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$/D', $name) || !is_file($f) || is_link($f)) throw new \InvalidArgumentException('Diese Datei gibt es nicht mehr.');
+        // Maßgeblich ist, was die Liste zeigt (dort nie Verweise oder Pfade) – so geht es auch mit den langen Namen von früher.
+        if (!in_array($name, array_column(self::scanFehler(), 'name'), true)) throw new \InvalidArgumentException('Diese Datei gibt es nicht mehr.');
         return $f;
     }
 
-    /** Endgültig löschen oder noch einmal in den Scaneingang legen (z. B. nach einem Update, das die Datei lesen kann). */
+    /** Endgültig löschen oder noch einmal in den Scaneingang legen (z. B. nach einem Update, das die Datei lesen kann); ein neuer Scan gleichen Namens bleibt. */
     public static function scanFehlerWeg(string $name, bool $nochmal): void {
         $f = self::scanFehlerPfad($name);
-        if ($nochmal ? !@rename($f, Speicher::ordner('scan') . '/' . (string)preg_replace('/^\d{8}-\d{6}-/', '', $name)) : !@unlink($f)) throw new \RuntimeException('Das ließ sich nicht ausführen. Bitte noch einmal versuchen.');
+        if ($nochmal) {
+            $scan = Speicher::ordner('scan') . '/';
+            $neu = (string)preg_replace('/^\d{8}-\d{6}-/', '', $name);
+            if ($neu === '' || file_exists($scan . $neu)) $neu = bin2hex(random_bytes(4)) . '-' . substr($name, -200);
+            // link() legt nur an, was es noch nicht gibt (rename überschriebe einen Scan, der gerade erst ankam); kann der Datenträger das nicht, bleibt rename.
+            $ok = @link($f, $scan . $neu) ? @unlink($f) : (!file_exists($scan . $neu) && @rename($f, $scan . $neu));
+        } else $ok = @unlink($f);
+        if (!$ok) throw new \RuntimeException('Das ließ sich nicht ausführen. Bitte noch einmal versuchen.');
     }
 
     /** Seitenbilder und Fundstellen, die seit $tage Tagen niemand neu erzeugt hat, löschen (sie entstehen beim Ansehen wieder). Liefert die Anzahl. */

@@ -393,7 +393,9 @@ check(code($s) === 200 && str_contains($s, 'Neu für Sie') && substr_count($s, '
 check(code(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'anna')) !== 200, 'Übersicht nur mit dem Recht „vidieren“');
 $o = ort(aufruf($dir, '/dokumente/aktion', 'erika', ['aktion' => 'vidieren', 'id' => $wid, 'notiz' => '', 'weiter' => '1', 'csrf' => CSRF, 'zurueck' => '/dokumente/vidieren?ansicht=uebersicht']));
 check(str_contains($o, '/dokumente/vidieren?ansicht=uebersicht') && str_contains($o, 'ok=vidiert'), 'Gesehen führt zurück in die Übersicht: ' . $o);
-check(substr_count(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'class="dk-uezeile') === 1, 'danach noch ein Dokument');
+$s = aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika');
+check(substr_count($s, 'class="dk-uezeile') === 1, 'danach noch ein Dokument');
+check(str_contains($s, 'data-dk-notiz="Patient anrufen"') && str_contains($s, 'data-dk-notizfeld'), 'Vermerke zum Anklicken auch in der Übersicht');
 aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => $w2]);
 check(str_contains(aufruf($dir, '/dokumente/vidieren?ansicht=uebersicht', 'erika'), 'Nichts zu vidieren.'), 'Übersicht leer');
 // Einstellungen: Vertretung, von selbst ablegen, nur KI im Praxisnetz
@@ -480,6 +482,12 @@ $uri = '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId;
 $s = aufruf($dir, $uri, 'anna', null, $mitTelefon);
 check(str_contains($s, 'href="/telefon/?id=20261220_080500_mail-0a1b2c3d4e5f"') && str_contains($s, 'Im Telefon beantworten</a>') && !str_contains($s, 'value="mail-antwort"') && str_contains($s, 'bei den Anliegen</span>'), 'im Telefon beantworten');
 check(str_contains(ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'mail-antwort', 'id' => (string)$mailId, 'text' => 'Guten Tag', 'csrf' => CSRF, 'zurueck' => '/dokumente/emails'], $mitTelefon)), 'Anliegen+im+Telefon'), 'Antwort von hier gesperrt');
+// Zugang zum Telefon, aber nicht zu den Anliegen: Hinweis statt Link, Antwort weiter gesperrt
+file_put_contents("$dir/austausch/anliegen-personen.json", json_encode(['personen' => ['erika']]));
+$s = aufruf($dir, $uri, 'anna', null, $mitTelefon);
+check(!str_contains($s, 'Im Telefon beantworten') && !str_contains($s, 'value="mail-antwort"') && str_contains($s, 'ist ein Anliegen im Telefon und wird dort beantwortet'), 'ohne Recht auf die Anliegen: Hinweis');
+unlink("$dir/austausch/anliegen-personen.json");
+check(str_contains($s, 'data-dk-mailwahl') && str_contains($s, 'data-dk-mailstapel hidden'), 'mehrere E-Mails wählen ohne Strg');
 $s = aufruf($dir, $uri, 'anna');
 check(str_contains($s, 'value="mail-antwort"') && !str_contains($s, 'Im Telefon beantworten') && str_contains($s, 'So kommt die E-Mail als PDF in die Akte') && !str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'required><option value="">– Ordner wählen –'), 'ohne Telefon bleibt die Antwort hier, Seitenbild zugeklappt');
 // Titel am Dokument, Rechte an Seiten und PDFs, unlesbare Scans, Patient des Tabs

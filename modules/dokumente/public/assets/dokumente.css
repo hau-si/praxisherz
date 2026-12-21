@@ -180,6 +180,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-ueberall { margin: 6px 0 0; }
 .dk-stapel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid #dce5e2; border-radius: 10px; font-size: 14px; }
 .dk-stapel[hidden] { display: none; }
+.dk-stapel .loeschen-frage { max-width: 100%; box-sizing: border-box; white-space: normal; border-radius: 12px; }
 .dk-wahlmodus .dk-zeile { cursor: copy; }
 .dk-zeile.gewaehlt { outline: 2px solid #12695d; outline-offset: -2px; }
 .dk-doppelt, .dk-pruefen { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; font-size: 14px; }
@@ -421,9 +422,9 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-unter > div { padding: 4px 10px 12px 38px; }
 .dk-mtrenn { height: 1px; background: #dce5e2; margin: 4px 0; }
 /* Wahl mehrerer Dokumente: sichtbares Kästchen je Zeile */
-.dk-wahlmodus .dk-zeile[data-id] { padding-left: 38px; position: relative; }
-.dk-wahlmodus .dk-zeile[data-id]::after { content: ""; position: absolute; left: 12px; top: 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; }
-.dk-wahlmodus .dk-zeile.gewaehlt[data-id]::after { content: "✓"; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 12px; text-align: center; }
+.dk-wahlmodus .dk-zeile:is([data-id], [data-dk-mail]) { padding-left: 38px; position: relative; }
+.dk-wahlmodus .dk-zeile:is([data-id], [data-dk-mail])::after { content: ""; position: absolute; left: 12px; top: 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; }
+.dk-wahlmodus .dk-zeile:is(.gewaehlt, .dk-gewaehlt)::after { content: "✓"; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 12px; text-align: center; }
 /* Nicht lesbare Scans */
 .dk-scanfehler { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #ecd28a; background: #fff8e6; border-radius: 10px; font-size: 14px; }
 .dk-scanfehler > summary { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #6b4d00; cursor: pointer; list-style: none; }

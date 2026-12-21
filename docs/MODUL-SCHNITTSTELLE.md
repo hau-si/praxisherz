@@ -565,11 +565,15 @@ Im selben Austauschordner `dokumente_telefon`:
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
 - `zurueck/<Kennung>.json` (Dokumente → Telefon, seit Dokumente beta.54/Telefon beta.158): `{kennung}` – die E-Mail wurde im E-Mail-Archiv
   von Dokumente in einen Ordner gelegt. Das Telefon legt das Anliegen in den Papierkorb, aber nur, solange es unberührt ist (Stand „Neu“,
-  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). `spam-lernen` verschiebt seit Dokumente beta.55 auch
+  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). Behält das Telefon das
+  Anliegen, meldet es `mail-stand` mit `bleibt`; solange die Datei liegt, gilt die E-Mail in Dokumente weiter als Anliegen. `spam-lernen` verschiebt seit Dokumente beta.55 auch
   die archivierte E-Mail zwischen Eingang und Ordner „Spam“.
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
-  `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb`. Dokumente übernimmt das an
+  `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb` | `bleibt`
+  (Anliegen trotz `zurueck/` behalten, weil schon jemand daran arbeitet; Dokumente öffnet dafür nichts wieder). Dokumente übernimmt das an
   der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB.
+- `anliegen-personen.json` (Telefon → Dokumente): `{personen: [Anmeldenamen]}` – wer im Telefon Anliegen lesen darf. Nur diese Personen
+  bekommen in Dokumente „Im Telefon beantworten“, die übrigen einen Hinweis. Fehlt die Datei, zählt der Zugang zum Modul Telefon.
 - `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem
   Telefon kam als unzustellbar zurück. `marke` = die 16 Hex-Zeichen, die das Telefon der Antwort mitgegeben hat (`mailSenden(…, $kopf)`,
   siehe unten), `code` = Status des Mailservers wie `5.1.1` ('' = unbekannt). Keine Adresse, kein Text. Das Anliegen trägt seitdem auch

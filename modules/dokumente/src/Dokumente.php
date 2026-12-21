@@ -347,14 +347,29 @@ final class Dokumente {
             && Speicher::wert('dringend_arzt') === '1'));
     }
 
-    /** Ärztlich gesehen. Ein vorgelegtes Dokument geht damit zurück an die Anmeldung; ein dringendes, das noch dort liegt, bleibt dort. */
+    /** Steht das Dokument als dringend bei allen Ärztinnen und Ärzten unter „Zu vidieren“ (Einstellung), auch wenn es jemandem vorgelegt ist? */
+    public static function dringendFuerAlle(array $d): bool { return self::dringendOffen($d) && Speicher::wert('dringend_arzt') === '1'; }
+
+    /**
+     * Ärztlich gesehen. Ein vorgelegtes Dokument geht damit zurück an die Anmeldung; ein dringendes, das noch dort liegt, bleibt dort. War es schon
+     * erledigt, öffnet ein Vermerk es wieder (sonst erführe die Anmeldung nichts davon). Dringendes darf jede Ärztin, jeder Arzt sehen, auch wenn es
+     * jemand anderem vorgelegt ist: ohne Vermerk bleibt es dort liegen, mit Vermerk geht es an die Anmeldung zurück.
+     */
     public static function vidieren(int $id, string $notiz, array $wer): void {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if (!in_array($d['status'], ['arzt', 'offen'], true) && !self::dringendOffen($d)) throw new \InvalidArgumentException('Dieses Dokument ist nicht (mehr) zu vidieren.');
-        if ($d['status'] === 'arzt' && !Vertretung::sieht($wer['login'], (string)$d['arzt'])) throw new \InvalidArgumentException('Dieses Dokument wurde einer anderen Person vorgelegt.');
-        self::setzen($id, ['status' => $d['status'] === 'arzt' ? 'vidiert' : $d['status'], 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
-            'vidiert_notiz' => self::zeile($notiz, 400)]);
-        self::vermerken($id, $wer['name'], 'Vidiert' . ($d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== $wer['login'] ? ' (in Vertretung für ' . $d['arzt_name'] . ')' : ''));
+        $fremd = $d['status'] === 'arzt' && !Vertretung::sieht($wer['login'], (string)$d['arzt']);
+        if ($fremd && !self::dringendFuerAlle($d)) throw new \InvalidArgumentException('Dieses Dokument wurde einer anderen Person vorgelegt.');
+        $notiz = self::zeile($notiz, 400);
+        $status = match (true) {
+            $d['status'] === 'arzt' => $fremd && $notiz === '' ? 'arzt' : 'vidiert',
+            $d['status'] === 'erledigt' && $notiz !== '' && !((int)$d['abgelegt'] && $notiz === 'Nur ablegen') => 'vidiert',
+            default => $d['status'],
+        };
+        self::setzen($id, ($d['status'] === 'erledigt' && $status === 'vidiert' ? ['erledigt' => 0, 'erledigt_von' => ''] : []) + ['status' => $status, 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
+            'vidiert_notiz' => $notiz]);
+        self::vermerken($id, $wer['name'], 'Vidiert' . ($fremd ? ' (dringend, vorgelegt war es ' . $d['arzt_name'] . ')' : ($d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== $wer['login'] ? ' (in Vertretung für ' . $d['arzt_name'] . ')' : ''))
+            . ($d['status'] === 'erledigt' && $status === 'vidiert' ? ' – mit Vermerk, deshalb wieder offen' : ''));
     }
 
     /** Vorlage zurückholen (Anmeldung). */
@@ -642,7 +657,7 @@ final class Dokumente {
         if ($r['eingang'] && $z['offen'] > 0) $h[] = ['titel' => $z['offen'] === 1 ? '1 Dokument im Posteingang' : $z['offen'] . ' Dokumente im Posteingang', 'text' => 'Faxe und gescannte Post zum Bearbeiten',
             'marke' => $z['dringend'] > 0 ? $z['dringend'] . ' dringend' : '', 'stufe' => $z['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $z['offen'], 'link' => $base . '/', 'ton' => true];
         if ($r['eingang']) {
-            $m = Mailarchiv::zahlen();
+            $m = Mailarchiv::zaehler(dk_modul());   // ohne die Anliegen, die das Telefon schon zählt
             if ($m['eingang'] > 0) $h[] = ['titel' => $m['eingang'] === 1 ? '1 E-Mail im Eingang' : $m['eingang'] . ' E-Mails im Eingang', 'text' => 'Unter Dokumente → E-Mails einsortieren oder bearbeiten',
                 'marke' => $m['dringend'] > 0 ? $m['dringend'] . ' dringend' : '', 'stufe' => $m['dringend'] > 0 ? 'err' : 'warn', 'zahl' => $m['eingang'], 'link' => $base . '/emails'];
         }

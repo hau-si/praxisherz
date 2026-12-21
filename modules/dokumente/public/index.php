@@ -158,7 +158,7 @@ try {
         $d = Dokumente::eins($ein['id']);
         $json(['ok' => true, 'titel' => Dokumente::titel($d), 'vorschlag' => Dokumente::titelVorschlag($d), 'akte' => $d['akte_text'] === '' ? Akte::eintragText($d) : null, 'stand' => Dokumente::stand()]);
     }
-    if (preg_match('#^/scan-fehler/([A-Za-z0-9._%-]{1,300})$#D', $rel, $m)) {
+    if (preg_match('#^/scan-fehler/([A-Za-z0-9._%-]{1,800})$#D', $rel, $m)) {
         // Nicht lesbare Datei aus dem Scaneingang: nur herunterladen, nie im Browser anzeigen.
         if ($methode !== 'GET') { http_response_code(405); exit; }
         if (!$r['eingang']) $k->verweigern();
@@ -166,7 +166,7 @@ try {
         header('Content-Type: application/octet-stream');
         header('Cache-Control: no-store');
         header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
-        header('Content-Disposition: attachment; filename="' . basename($pfad) . '"');
+        header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', basename($pfad)) . '"');
         header('Content-Length: ' . filesize($pfad));
         readfile($pfad);
         exit;
