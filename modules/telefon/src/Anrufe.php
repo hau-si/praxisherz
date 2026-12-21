@@ -402,6 +402,14 @@ final class Anrufe {
         if ($nr === null) throw new \InvalidArgumentException('Bitte eine Telefonnummer eingeben (nur Ziffern, + am Anfang erlaubt).');
         $direkt = self::direkt($cfg, $eigen);
         $ami = null;
+        // Im Gespräch nicht dazwischenfunken (das Telefon nimmt den Anruf zum Wählen auch an, wenn gerade etwas klingelt – Snom „always“).
+        // Ein klingelnder Anruf aus der Warteschlange hindert nicht: er klingelt als zweiter Anruf weiter.
+        foreach (self::aktion($ami, 'CoreShowChannels') as $c) {
+            if (strtolower($c['event'] ?? '') === 'coreshowchannel' && str_starts_with((string)($c['channel'] ?? ''), 'PJSIP/' . $eigen . '-')
+                && in_array(strtolower((string)($c['channelstatedesc'] ?? '')), ['up', 'busy'], true)) {
+                throw new \InvalidArgumentException('Ihr Telefon ' . $eigen . ' ist gerade im Gespräch. Bitte zuerst auflegen oder das Gespräch halten und am Telefon wählen.');
+            }
+        }
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
             'CallerID' => 'Wählen <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
         if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Die Telefonanlage hat das Wählen abgelehnt.');

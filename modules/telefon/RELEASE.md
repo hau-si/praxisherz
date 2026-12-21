@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.173
+
+- **Wählen vom PC, während die Warteschlange klingelt** (Wunsch des Nutzers 21.12.2026: Rauswählen soll über den Praxisherz-Agent und
+  am Telefon gehen, auch wenn ein Anrufer wartet). Snom `answer_after_policy` jetzt `always` statt `idle`: Das Telefon nimmt den Anruf
+  zum Wählen auch an, wenn gerade ein Anruf aus der Warteschlange klingelt (der klingelt als zweiter weiter; `call_waiting` ist an).
+  Damit das kein laufendes Gespräch stört, wählt `Anrufe::waehlenVon` nicht, solange das Telefon im Gespräch ist (CoreShowChannels,
+  Kanal `PJSIP/<nr>-…` im Zustand Up/Busy) und meldet das. Am Telefon selbst nimmt Abheben beim Klingeln weiter den wartenden Anruf
+  an; dort erst „Ablehnen“ drücken (klingelt dann nur an diesem Telefon nicht mehr) oder eine freie Leitungstaste nehmen.
+- **Weiterverbinden einstellbar** (Wunsch des Nutzers 21.12.2026): Einstellungen → Telefone → Für alle: „mit Ankündigung“ (Vorgabe)
+  oder „direkt“ → Snom `transfer_dialing_on_transfer` und `quick_transfer` attended|blind (`provisionierung.weiterverbinden`,
+  `WEITERVERBINDEN` in `lib/anlage.py` und `Anlage.php`). Namen der Einstellungen nach Hersteller-Wiki und Praxisberichten, nicht am
+  Gerät geprüft; wirkt nach „Einstellungen neu laden“.
+
 ## 0.1.0-beta.172
 
 - **Rufversuch der Warteschlange einstellbar, Vorgabe 120 Sekunden** (Meldung des Nutzers 21.12.2026: beim Abnehmen wurde manchmal

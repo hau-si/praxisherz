@@ -346,7 +346,11 @@ def check(cfg: dict) -> dict:
     if pv.get('aktiv') is True and not schluessel:
         raise Fehler('Einrichtung der Telefone: Schlüssel fehlt.')
     zeitserver = _pattern(pv.get('zeitserver'), HOST, 'Zeitserver der Telefone', ZEITSERVER_VORGABE) or ZEITSERVER_VORGABE
-    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver, 'firmware_direkt': pv.get('firmware_direkt') is True}
+    weiter = str(pv.get('weiterverbinden') or WEITERVERBINDEN_VORGABE)
+    if weiter not in WEITERVERBINDEN:
+        raise Fehler('Weiterverbinden: angekündigt oder direkt wählen.')
+    out['provisionierung'] = {'aktiv': pv.get('aktiv') is True, 'schluessel': schluessel, 'zeitserver': zeitserver, 'firmware_direkt': pv.get('firmware_direkt') is True,
+                              'weiterverbinden': weiter}
 
     kz = cfg.get('kienzlefon') or {}
     tts = str(kz.get('tts') or 'piper')
@@ -1565,8 +1569,15 @@ def firmware_ordner() -> Path:
     return DATA / 'firmware'
 
 
+# Weiterverbinden an den Snom-Telefonen (Taste „Transfer“ und Lampentaste im Gespräch): angekündigt = erst mit dem Ziel sprechen,
+# direkt = sofort weiter. Namen der Einstellungen (transfer_dialing_on_transfer, quick_transfer) nach der Beschreibung des Herstellers
+# (Gigaset-/Snom-Wiki) und Berichten aus der Praxis, nicht an einem Gerät geprüft.
+WEITERVERBINDEN = {'angekuendigt': 'attended', 'direkt': 'blind'}
+WEITERVERBINDEN_VORGABE = 'angekuendigt'
+
+
 def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitserver: str = '', klingelton: dict | None = None, firmware_direkt: bool = False,
-               nur_firmware: bool = False) -> str:
+               nur_firmware: bool = False, weiterverbinden: str = WEITERVERBINDEN_VORGABE) -> str:
     """Einstellungsdatei eines Snom-Telefons (D7xx). Der Platzhalter {{HOST}} setzt der Dienst aus der Adresse ein, unter der das Telefon ihn erreicht.
     Tasten: BLF (Lampe einer Nebenstelle) und Kurzwahl; Firmware: Adresse der Datei des Modells, wenn eine hochgeladen ist."""
     from xml.sax.saxutils import escape, quoteattr
@@ -1586,9 +1597,14 @@ def snom_datei(x: dict, tasten: list | None = None, schluessel: str = '', zeitse
     # Wählen vom PC: Das Telefon nimmt den Anruf der Anlage mit dem Vermerk „selbst annehmen“ sofort an (Anrufe::DIREKT im PHP-Teil:
     # Alert-Info info=alert-autoanswer bzw. Call-Info answer-after=0). Namen der Einstellungen nach der Beschreibung des Herstellers,
     # nicht an einem Gerät geprüft.
+    # „always“ statt „idle“: auch wenn gerade ein Anruf aus der Warteschlange am Telefon klingelt, nimmt es den Anruf zum Wählen an
+    # (der wartende Anruf klingelt als zweiter weiter). Im Gespräch wählt Praxisherz gar nicht erst (Anrufe::waehlenVon).
     an = x.get('direkt', True) is not False
     direkt = (f'\n    <intercom_enabled perm="">{"on" if an else "off"}</intercom_enabled>'
-              f'\n    <answer_after_policy perm="">{"idle" if an else "off"}</answer_after_policy>')
+              f'\n    <answer_after_policy perm="">{"always" if an else "off"}</answer_after_policy>')
+    art = WEITERVERBINDEN.get(weiterverbinden, WEITERVERBINDEN[WEITERVERBINDEN_VORGABE])
+    direkt += (f'\n    <transfer_dialing_on_transfer perm="">{art}</transfer_dialing_on_transfer>'
+               f'\n    <quick_transfer perm="">{art}</quick_transfer>')
     zeilen = ''
     for i, t in enumerate(tasten or []):
         telefon = t['art'] == 'blf'   # Lampe einer Nebenstelle: Druck beim Klingeln holt den Anruf heran (Vorwahl HOLEN_CODE + Nummer)
@@ -1667,7 +1683,7 @@ def provisionierung_schreiben(c: dict) -> list[str]:
                 if not x['modell']:   # ohne Auswahl: das erkannte Modell (für die Firmware) – aus dem Abruf, sonst aus der Anmeldung
                     x = {**x, 'modell': modell_erkannt(x['mac']) or str(kontakt_details().get(x['nummer'], {}).get('modell') or '')}
                 text = snom_datei(x, c['tasten'] if x['tasten'] is None else x['tasten'], pv['schluessel'], pv['zeitserver'], c['klingelton'],
-                                  pv['firmware_direkt'])
+                                  pv['firmware_direkt'], weiterverbinden=pv['weiterverbinden'])
                 wanted[root / pv['schluessel'] / f'{x["mac"]}.xml'] = text
                 fw = firmware_datei(snom_datei(x, None, pv['schluessel'], firmware_direkt=pv['firmware_direkt'], nur_firmware=True))
                 if x['modell'] and fw:

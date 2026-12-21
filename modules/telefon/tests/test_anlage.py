@@ -495,7 +495,20 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertIn('<call_waiting perm="">on</call_waiting>', xml)   # Anklopfen an: Taste 9 (ROT) klingelt auch im Gespräch
         # Wählen vom PC: Telefon nimmt den Anruf der Anlage selbst an (Vorgabe an, je Telefon abschaltbar)
         self.assertIn('<intercom_enabled perm="">on</intercom_enabled>', xml)
-        self.assertIn('<answer_after_policy perm="">idle</answer_after_policy>', xml)
+        self.assertIn('<answer_after_policy perm="">always</answer_after_policy>', xml)
+        # Weiterverbinden: Vorgabe mit Ankündigung, einstellbar direkt
+        self.assertIn('<transfer_dialing_on_transfer perm="">attended</transfer_dialing_on_transfer>', xml)
+        self.assertIn('<quick_transfer perm="">attended</quick_transfer>', xml)
+        blind = self.a.snom_datei(c['nebenstellen'][0], [], '', '', c['klingelton'], weiterverbinden='direkt')
+        self.assertIn('<transfer_dialing_on_transfer perm="">blind</transfer_dialing_on_transfer>', blind)
+        self.assertIn('<quick_transfer perm="">blind</quick_transfer>', blind)
+        b2 = beispiel()
+        b2['provisionierung'] = {'weiterverbinden': 'direkt'}
+        self.assertEqual(self.a.check(b2)['provisionierung']['weiterverbinden'], 'direkt')
+        self.assertEqual(self.a.check(beispiel())['provisionierung']['weiterverbinden'], 'angekuendigt')
+        b2['provisionierung'] = {'weiterverbinden': 'egal'}
+        with self.assertRaises(self.a.Fehler):
+            self.a.check(b2)
         aus = self.a.snom_datei({**c['nebenstellen'][0], 'direkt': False}, [], '', '', c['klingelton'])
         self.assertIn('<intercom_enabled perm="">off</intercom_enabled>', aus)
         self.assertIn('<answer_after_policy perm="">off</answer_after_policy>', aus)
@@ -896,7 +909,7 @@ class EinrichtungTelefone(unittest.TestCase):
             cfg['nebenstellen'][1]['mac'] = '000413-a1b2c4'
             c = a.check(cfg)
             self.assertEqual([x['mac'] for x in c['nebenstellen']], ['000413a1b2c3', '000413a1b2c4', ''])
-            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False})
+            self.assertEqual(c['provisionierung'], {'aktiv': False, 'schluessel': '', 'zeitserver': 'de.pool.ntp.org', 'firmware_direkt': False, 'weiterverbinden': 'angekuendigt'})
             for schlecht, text in (('00:04:13', 'MAC-Adresse ungültig'), ('zz0413a1b2c3', 'MAC-Adresse ungültig')):
                 cfg = beispiel()
                 cfg['nebenstellen'][0]['mac'] = schlecht

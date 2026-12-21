@@ -28,6 +28,7 @@ $k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluess
 $cfg = Anlage::laden();
 check($cfg['kanaele']['gesamt'] === 4 && $cfg['leitungen'] === [] && !Anlage::eingerichtet(), 'Vorgaben');
 check($cfg['warteschlange']['rufversuch'] === 120 && Anlage::kanaeleSpeichern($cfg, ['rufversuch' => '45'])['warteschlange']['rufversuch'] === 45, 'Rufversuch: Vorgabe 120, einstellbar');
+check(Anlage::telefoneAlle($cfg, ['weiterverbinden' => 'direkt'])['provisionierung']['weiterverbinden'] === 'direkt' && Anlage::telefoneAlle($cfg, ['weiterverbinden' => 'x'])['provisionierung']['weiterverbinden'] === 'angekuendigt', 'Weiterverbinden einstellbar');
 check(Anlage::ueberblick()[0]['state'] === 'open', 'Überblick: Leitung fehlt');
 
 // Leitung: Passwort verschlüsselt gespeichert, leer behält das alte
@@ -432,17 +433,32 @@ check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (strin
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
 check(str_contains(Anrufe::waehlen($k, $cfgA, '+49 30 1234567'), 'Telefon 203 wählt'), 'Wählen');
+$gesendet = array_values(array_filter($gesendet, fn($g) => $g[0] !== 'CoreShowChannels'));
 check($gesendet[0][0] === 'Originate' && $gesendet[0][1]['Channel'] === 'PJSIP/203' && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Context'] === 'kfx-phone-local', 'Originate-Auftrag');
 // Wählen vom PC (Wunsch des Nutzers 20.12.2026): Das Telefon nimmt selbst an (Vermerk im Anruf der Anlage), je Telefon abschaltbar
 check(($gesendet[0][1]['Variable'] ?? null) === Anrufe::DIREKT && count(Anrufe::DIREKT) === 2, 'Wählen: Vermerk „selbst annehmen“');
 $cfgOhne = ['nebenstellen' => array_map(fn($n) => (string)$n['nummer'] === '203' ? ['direkt' => false] + $n : $n, $neb)];
 $gesendet = [];
-check(str_contains(Anrufe::waehlen($k, $cfgOhne, '0301234567'), 'klingelt gleich') && !isset($gesendet[0][1]['Variable']), 'Wählen ohne „selbst annehmen“: Telefon klingelt zuerst');
+check(str_contains(Anrufe::waehlen($k, $cfgOhne, '0301234567'), 'klingelt gleich') && !isset($gesendet[1][1]['Variable']), 'Wählen ohne „selbst annehmen“: Telefon klingelt zuerst');
+// Rauswählen, während die Warteschlange klingelt (Wunsch des Nutzers 21.12.2026): Klingeln hindert nicht, ein Gespräch schon
+$kanaele = [];
+$vorher = Anrufe::$ami;
+Anrufe::$ami = function (string $name, array $felder) use (&$gesendet, &$kanaele) { $gesendet[] = [$name, $felder]; return $name === 'CoreShowChannels' ? $kanaele : [['response' => 'Success']]; };
+$kanaele = [['event' => 'CoreShowChannel', 'channel' => 'PJSIP/203-0000001a', 'channelstatedesc' => 'Ringing']];
+$gesendet = [];
+check(str_contains(Anrufe::waehlen($k, $cfgA, '0301234567'), 'wählt') && $gesendet[1][0] === 'Originate', 'Wählen vom PC, während die Warteschlange am Telefon klingelt');
+$kanaele = [['event' => 'CoreShowChannel', 'channel' => 'PJSIP/203-0000001b', 'channelstatedesc' => 'Up'], ['event' => 'CoreShowChannel', 'channel' => 'PJSIP/2030-0000001c', 'channelstatedesc' => 'Up']];
+$gesendet = [];
+wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen vom PC im Gespräch', 'im Gespräch');
+check(count($gesendet) === 1, 'Im Gespräch kein Originate');
+$kanaele = [['event' => 'CoreShowChannel', 'channel' => 'PJSIP/2030-0000001c', 'channelstatedesc' => 'Up']];
+check(str_contains(Anrufe::waehlen($k, $cfgA, '0301234567'), 'wählt'), 'Gespräch an einem anderen Telefon hindert nicht');
+Anrufe::$ami = $vorher;
 // Link tel:… vom PC (Agent): Telefon des Arbeitsplatzes wählt; ohne Telefon am Platz nur der Link zur Seite, nie ein fremdes Telefon
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true);
 $gesendet = [];
 check(Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '+49 30 1234567', 'arbeitsplatz' => 'p1'], 'praxisherz.example.org') === ['ok' => true]
-    && $gesendet[0][1]['Channel'] === 'PJSIP/' . $andere && $gesendet[0][1]['Exten'] === '0301234567' && $gesendet[0][1]['Variable'] === Anrufe::DIREKT, 'tel-Link: Telefon des Arbeitsplatzes wählt direkt');
+    && $gesendet[1][1]['Channel'] === 'PJSIP/' . $andere && $gesendet[1][1]['Exten'] === '0301234567' && $gesendet[1][1]['Variable'] === Anrufe::DIREKT, 'tel-Link: Telefon des Arbeitsplatzes wählt direkt');
 $gesendet = [];
 $tl = Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '0301234567', 'arbeitsplatz' => 'p2'], 'praxisherz.example.org');
 check(!$gesendet && str_starts_with($tl['url'] ?? '', 'https://praxisherz.example.org/') && str_ends_with($tl['url'], '/?waehlen=0301234567'), 'tel-Link ohne Telefon am Platz: Seite mit der Nummer, nichts gewählt');

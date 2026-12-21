@@ -658,12 +658,17 @@ final class Anlage {
         $zeit = trim((string)($p['zeitserver'] ?? ($cfg['provisionierung']['zeitserver'] ?? '')));
         $cfg['provisionierung'] = ['aktiv' => $aktiv, 'schluessel' => $schluessel, 'zeitserver' => $zeit,
             'firmware_direkt' => isset($p['firmware_direkt_gesetzt']) ? !empty($p['firmware_direkt']) : (bool)($cfg['provisionierung']['firmware_direkt'] ?? false)];
+        $weiter = (string)($p['weiterverbinden'] ?? ($cfg['provisionierung']['weiterverbinden'] ?? 'angekuendigt'));
+        $cfg['provisionierung']['weiterverbinden'] = array_key_exists($weiter, self::WEITERVERBINDEN) ? $weiter : 'angekuendigt';
         foreach (['normal', 'rot'] as $g) {
             $ton = (string)($p['klingelton_' . $g] ?? ($cfg['klingelton'][$g] ?? 'standard'));
             $cfg['klingelton'][$g] = array_key_exists($ton, self::KLINGELTOENE) ? $ton : 'standard';
         }
         return $cfg;
     }
+
+    /** Weiterverbinden an den Snom-Telefonen (gleich WEITERVERBINDEN in lib/anlage.py). */
+    public const WEITERVERBINDEN = ['angekuendigt' => 'mit Ankündigung (erst mit dem Ziel sprechen, dann auflegen)', 'direkt' => 'direkt (sofort weiter, ohne Rückfrage)'];
 
     /** Klingeltöne der Snom-Telefone je Rufgruppe (gleich KLINGELTOENE in lib/anlage.py). */
     public const KLINGELTOENE = ['standard' => 'wie am Telefon eingestellt', 'Ringer1' => 'Klingelton 1', 'Ringer2' => 'Klingelton 2', 'Ringer3' => 'Klingelton 3',

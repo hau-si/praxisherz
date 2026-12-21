@@ -791,10 +791,11 @@ final class EinstAnsicht extends Ansicht {
                 // ---- Für alle Telefone: Tasten, Klingeltöne, Zeitserver ----
                 $form = self::auswahl('klingelton_normal', 'Klingelton bei Anrufen aus der Warteschlange (Normal)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['normal'] ?? 'standard'))
                     . self::auswahl('klingelton_rot', 'Klingelton bei Anrufen aus ROT (Fachpersonal, rotes Telefon)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['rot'] ?? 'standard'))
+                    . self::auswahl('weiterverbinden', 'Weiterverbinden (Taste „Transfer“ und Lampentaste im Gespräch)', Anlage::WEITERVERBINDEN, (string)($pv['weiterverbinden'] ?? 'angekuendigt'))
                     . self::feld('zeitserver', 'Zeitserver der Telefone', (string)($pv['zeitserver'] ?? ''), 'Leer = de.pool.ntp.org. Die Telefone stellen damit Uhrzeit und Datum (Anrufliste).', 'text', ' maxlength="253" placeholder="de.pool.ntp.org"');
                 $inhalt = '<h3>Tasten für alle Telefone</h3>' . $erkl . self::formular($csrf, 'tasten-speichern', $liste . $zeilen((array)($cfg['tasten'] ?? [])), 'Tasten speichern', 'tf-form tf-breit')
                     . '<p class="muted">Eigene Tasten für ein einzelnes Telefon stellen Sie unter „Geräte“ beim Telefon ein' . ($eigeneZahl ? ' (' . $eigeneZahl . ' mit eigenen Tasten)' : '') . '.</p>'
-                    . '<h3>Klingeltöne und Uhrzeit</h3>' . self::formular($csrf, 'telefone-alle', $form, 'Speichern', 'tf-form tf-schmal')
+                    . '<h3>Klingeltöne, Weiterverbinden und Uhrzeit</h3>' . self::formular($csrf, 'telefone-alle', $form, 'Speichern', 'tf-form tf-schmal')
                     . '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung. Interne Anrufe klingeln wie am Telefon eingestellt. Die Telefone übernehmen Änderungen beim nächsten Abruf oder sofort mit „Alle Telefone neu einrichten“ (unter Geräte).</p>';
             } elseif ($tab === 'firmware') {
             $fw = Anlage::firmwareListe();
