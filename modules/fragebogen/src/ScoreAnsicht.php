@@ -88,7 +88,7 @@ final class ScoreAnsicht {
         $alle = Scores::alle();
         $o .= self::reiter('scores') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'neu' => '1'])) . '">' . Ansicht::ico('plus') . 'Neuer Score</a>'
             . Ansicht::kiKnopf('score', 'Score', 'Welchen Score? z. B. „Punktesystem für das Risiko einer tiefen Beinvenenthrombose mit Einstufung niedrig/mittel/hoch“')
-            . '<label class="button secondary mit-icon fb-import">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
+            . '<label class="button secondary mit-icon fb-import" data-ablage title="Datei wählen oder hierher ziehen">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
             . ($alle ? '<a class="button secondary mit-icon" href="' . fb_h(Ansicht::u('/scores/export')) . '">' . Ansicht::ico('export') . 'Alle exportieren</a>' : '') . '</div>';
         if (!$alle) {
             return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '

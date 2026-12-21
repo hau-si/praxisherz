@@ -1663,5 +1663,11 @@
     ereignis.preventDefault();
     hilfe.classList.toggle('open');
   });
+  // Hier lassen sich keine Dateien ablegen: Ohne diesen Schutz öffnete der Browser eine daneben fallen gelassene Datei statt der Kasse.
+  ['dragover', 'drop'].forEach(name => window.addEventListener(name, ereignis => {
+    if (ereignis.defaultPrevented || !ereignis.dataTransfer || ![...ereignis.dataTransfer.types].includes('Files')) return;
+    ereignis.preventDefault();
+    if (name === 'dragover') ereignis.dataTransfer.dropEffect = 'none';
+  }));
   document.addEventListener('keydown', ereignis => { if (ereignis.key === 'Escape') hilfenSchliessen(null); });
 })();

@@ -482,7 +482,7 @@
     var ARTEN = [['n', 'Normal'], ['o', 'Neutral'], ['a', 'Auffällig']];
     var bloecke = function () { return Array.prototype.slice.call(kasten.querySelectorAll('[data-so-organ]')); };
     var teile = Array.prototype.slice.call(form.querySelectorAll('[data-so-teil]'));
-    var gewaehlt = null, geaendert = false, zieh = null, naechste = 0;
+    var gewaehlt = null, geaendert = false, naechste = 0;
     var marke = form.querySelector('[data-so-ungespeichert]');
     function schmutzig() { geaendert = true; if (marke) marke.hidden = false; }
     function lesen(text) {
@@ -536,27 +536,7 @@
         zeilen.forEach(function (z, i) {
           var letzte = i === zeilen.length - 1, tr = el('tr', letzte ? 'neu' : '');
           var td = function (inhalt, klasse) { var c = el('td', klasse || ''); if (inhalt) c.appendChild(inhalt); tr.appendChild(c); return c; };
-          var griff = el('span', 'so-griff'); griff.appendChild(sym('griff')); griff.title = 'Ziehen zum Verschieben';
-          if (!letzte) {
-            griff.draggable = true;
-            griff.addEventListener('dragstart', function (e) { zieh = {b: b, i: i}; tr.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'baustein'); if (e.dataTransfer.setDragImage) e.dataTransfer.setDragImage(tr, 10, 10); });
-            griff.addEventListener('dragend', function () { zieh = null; zeichnen(); });
-            tr.addEventListener('dragover', function (e) {
-              if (!zieh || zieh.b !== b) return;
-              e.preventDefault();
-              var r = tr.getBoundingClientRect(), unten = e.clientY > r.top + r.height / 2;
-              tr.classList.toggle('ziel-oben', !unten); tr.classList.toggle('ziel-unten', unten);
-            });
-            tr.addEventListener('dragleave', function () { tr.classList.remove('ziel-oben', 'ziel-unten'); });
-            tr.addEventListener('drop', function (e) {
-              if (!zieh || zieh.b !== b) return;
-              e.preventDefault();
-              var r = tr.getBoundingClientRect(), vor = i + (e.clientY > r.top + r.height / 2 ? 1 : 0), von = zieh.i;
-              zieh = null;
-              if (vor !== von && vor !== von + 1) { var x = zeilen.splice(von, 1)[0]; zeilen.splice(vor > von ? vor - 1 : vor, 0, x); zurueck(); }
-              zeichnen();
-            });
-          }
+          var griff = window.Praxisherz.griff();
           td(letzte ? null : griff, 'so-bs-g');
           var um = el('span', 'so-um'); um.setAttribute('role', 'group'); um.setAttribute('aria-label', 'Art');
           ARTEN.forEach(function (a) {
@@ -633,6 +613,13 @@
       b._name = function () { return name.value.trim() || '(ohne Namen)'; };
       b._fokus = function () { name.focus(); };
       if (schreib) b.appendChild(schreib);
+      // Zeilen ordnen am Griff (Maus oder Finger); Alt + Pfeil behandelt die Tabelle selbst, weil dabei das Feld gewählt bleibt
+      window.Praxisherz.ziehen(rumpf, {zeile: 'tr:not(.neu)', griff: '.zieh-griff', nurGriff: true, tastatur: false,
+        name: function (tr) { return tr.querySelector('[data-f="t"]').value; },
+        fertig: function (e) {
+          var alle = Array.prototype.slice.call(rumpf.children), von = alle.indexOf(e.zeile), vor = e.vor ? alle.indexOf(e.vor) : zeilen.length - 1;
+          zeilen.splice(vor > von ? vor - 1 : vor, 0, zeilen.splice(von, 1)[0]); zurueck(); zeichnen();
+        }});
       zeichnen();
     }
 
@@ -652,45 +639,17 @@
     function gliederung() {
       while (gl.firstChild) gl.removeChild(gl.firstChild);
       gl.appendChild(el('h3', '', 'Abschnitte'));
-      var liste = el('ol', 'so-gl');
+      var liste = el('ol', 'so-gl'); liste.setAttribute('data-so-abschnitte', '');
       var alle = bloecke();
       alle.forEach(function (b, i) {
         var li = el('li', b === gewaehlt ? 'an' : '');
-        var griff = el('span', 'so-griff'); griff.appendChild(sym('griff')); griff.title = 'Ziehen zum Sortieren';
+        var griff = window.Praxisherz.griff();
         var knopf = el('button', 'so-gl-knopf'); knopf.type = 'button';
         knopf.appendChild(el('span', 'so-gl-text', b._name()));
         var nw = b.querySelector('.so-bs-nur select'); if (nw && nw.value) knopf.appendChild(el('span', 'tag so-gl-nur', nw.value === 'm' ? 'nur m' : 'nur w'));
         knopf.appendChild(el('span', 'so-gl-zahl', String(b._zahl())));
         knopf.title = 'Anklicken zum Bearbeiten, ziehen oder Alt + ↑/↓ zum Sortieren';
         knopf.addEventListener('click', function () { waehlen(b); });
-        var versetzen = function (vor) {   // vor = Stelle, vor der eingefügt wird
-          if (vor === i || vor === i + 1) return;
-          kasten.insertBefore(b, alle[vor] || null); schmutzig(); gliederung();
-        };
-        knopf.addEventListener('keydown', function (e) {
-          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-          e.preventDefault();
-          versetzen(e.key === 'ArrowUp' ? Math.max(0, i - 1) : Math.min(alle.length, i + 2));
-          var k = gl.querySelectorAll('.so-gl-knopf')[bloecke().indexOf(b)]; if (k) k.focus();
-        });
-        li.draggable = true;
-        li.addEventListener('dragstart', function (e) { zieh = {gl: i}; li.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'abschnitt'); });
-        li.addEventListener('dragend', function () { zieh = null; gliederung(); });
-        li.addEventListener('dragover', function (e) {
-          if (!zieh || zieh.gl == null) return;
-          e.preventDefault();
-          var r = li.getBoundingClientRect(), unten = e.clientY > r.top + r.height / 2;
-          li.classList.toggle('ziel-oben', !unten); li.classList.toggle('ziel-unten', unten);
-        });
-        li.addEventListener('dragleave', function () { li.classList.remove('ziel-oben', 'ziel-unten'); });
-        li.addEventListener('drop', function (e) {
-          if (!zieh || zieh.gl == null) return;
-          e.preventDefault();
-          var r = li.getBoundingClientRect(), vor = i + (e.clientY > r.top + r.height / 2 ? 1 : 0), von = zieh.gl;
-          zieh = null;
-          if (vor !== von && vor !== von + 1) { kasten.insertBefore(alle[von], alle[vor] || null); schmutzig(); }
-          gliederung();
-        });
         li.appendChild(griff); li.appendChild(knopf);
         liste.appendChild(li);
       });
@@ -723,6 +682,12 @@
       gl.appendChild(rest);
     }
 
+    window.Praxisherz.ziehen(gl, {zeile: 'ol[data-so-abschnitte] > li', griff: '.zieh-griff', listen: 'ol[data-so-abschnitte]', name: function (li) { return li.querySelector('.so-gl-text').textContent; },
+      fertig: function (e) {
+        var lis = Array.prototype.slice.call(e.liste.children), alle = bloecke(), b = alle[lis.indexOf(e.zeile)];
+        kasten.insertBefore(b, e.vor ? alle[lis.indexOf(e.vor)] : null); schmutzig(); gliederung();
+        if (e.taste) { var k = gl.querySelectorAll('.so-gl-knopf')[bloecke().indexOf(b)]; if (k) k.focus(); }
+      }});
     form.classList.add('so-ed-js');
     gl.hidden = false;
     var start = bloecke()[0] || teile[0];

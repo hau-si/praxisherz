@@ -38,7 +38,7 @@ final class BewertungAnsicht {
         $o .= '</div>';
         if (Bewertung::anzahl() === 0) {
             fb_modul();
-            return $o . '<section class="card">' . \PraxisherzModul::leer('stern', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
+            return $o . '<section class="card">' . \PraxisherzModul::leer('stimmung', 'Noch keine Bewertung eingegangen. Hängen Sie den QR-Code im Wartezimmer aus oder richten Sie ein Tablet ein.',
                 '<a class="button secondary" href="' . fb_h(Ansicht::u('/bewertung', ['ansicht' => 'aushang'])) . '">QR-Code und Aushang</a>') . '</section>';
         }
         // Kacheln: Zufriedenheit mit Vergleich zum Zeitraum davor, Anzahl, Herkunft

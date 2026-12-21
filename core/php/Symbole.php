@@ -11,7 +11,7 @@ namespace Praxisherz\Core;
 final class Symbole {
     /** Gruppen nur für die Übersicht in der Doku; die Namen sind über alle Gruppen eindeutig. */
     public const GRUPPEN = [
-        'Allgemein' => ['start', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt'],
+        'Allgemein' => ['start', 'liste', 'suche', 'einstellungen', 'mehr', 'hilfe', 'info', 'person', 'team', 'kalender', 'uhr', 'verlauf', 'statistik', 'flagge', 'arzt', 'ki'],
         'Aktionen' => ['plus', 'minus', 'bearbeiten', 'loeschen', 'haken', 'schliessen', 'ansehen', 'aktualisieren', 'zurueck', 'weiter', 'hoch', 'runter', 'herunter', 'oeffnen', 'kopieren', 'archiv', 'senden', 'drucken', 'export', 'import', 'rueckgaengig', 'sortieren', 'filter', 'griff'],
         'Zahlung' => ['karte', 'bar', 'ueberweisung', 'euro', 'rechnung', 'storno', 'beleg'],
         'Nachrichten' => ['telefon', 'anruf', 'sms', 'mail', 'brief', 'fax', 'eingang', 'adressbuch', 'notiz', 'glocke', 'sprache', 'ansage', 'musik', 'tasten'],
@@ -105,6 +105,7 @@ final class Symbole {
         'unterschrift' => '<path d="M3 17c3-6 5-6 6-2s3 2 5-2 4 1 7 1M3 21h18"/>',
         'warenkorb' => '<path d="M3 4h2l2.5 11h10l2-8H6.5"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
         'vorrat' => '<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+        'ki' => '<path d="M4 20L14.5 9.5M12.5 7.5l4 4M18 3v4M16 5h4M7 4v3M5.5 5.5h3M20 14v3M18.5 15.5h3"/>',   // Zauberstab mit Funken: alles, was die KI macht (der Stern ist nur Favorit)
         'stern' => '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
         'stern-voll' => '<path fill="currentColor" d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
         'herz' => '<path d="M12 20s-7-4.4-9-8.6A4.8 4.8 0 0112 6a4.8 4.8 0 019 5.4C19 15.6 12 20 12 20z"/>',

@@ -64,8 +64,8 @@
     if (b.typ === 'seite') return '<span class="muted">— neue Seite am Pad —</span>';
     return '';
   }
-  var gezogen = null; // Index beim Verschieben einer Zeile, oder Typ aus der Palette ("neu:<typ>")
-  function dokument() {
+  var sym = function (name) { return window.Praxisherz.symbol(name); };
+  function dokument(fokus, art) {
     var d = $('ed-dokument');
     d.textContent = '';
     bloecke.forEach(function (b, i) {
@@ -73,44 +73,37 @@
       z.tabIndex = 0;
       z.setAttribute('role', 'button');
       z.setAttribute('aria-label', (D.typen[b.typ] || b.typ) + ', Zeile ' + (i + 1));
-      var griff = el('span', 'ed-griff', '⋮⋮'); griff.draggable = true; griff.title = 'Ziehen zum Verschieben';
-      griff.addEventListener('dragstart', function (e) { gezogen = i; e.dataTransfer.setData('text/plain', 'zeile'); });
+      var griff = window.Praxisherz.griff();
       var typ = el('span', 'ed-typ', D.typen[b.typ] || b.typ);
       var inhalt = el('div', 'ed-inhalt'); inhalt.innerHTML = kurz(b); // kurz() maskiert alle Eingaben
       var knoepfe = el('span', 'ed-zknoepfe');
-      [['↑', 'Nach oben', -1], ['↓', 'Nach unten', 1]].forEach(function (k) {
-        var bt = el('button', 'ed-mini', k[0]); bt.type = 'button'; bt.title = k[1]; bt.setAttribute('aria-label', k[1]);
-        bt.addEventListener('click', function (e) { e.stopPropagation(); verschieben(i, i + k[2]); });
-        knoepfe.appendChild(bt);
+      var knopf = function (symbol, titel, klasse, tun) {
+        var bt = el('button', 'ed-mini' + (klasse ? ' ' + klasse : '')); bt.type = 'button'; bt.title = titel; bt.setAttribute('aria-label', titel); bt.setAttribute('data-k', symbol); bt.appendChild(sym(symbol));
+        bt.addEventListener('click', function (e) { e.stopPropagation(); tun(); });
+        knoepfe.appendChild(bt); return bt;
+      };
+      knopf('hoch', 'Nach oben', '', function () { verschieben(i, i - 1, 'hoch'); }).disabled = i === 0;
+      knopf('runter', 'Nach unten', '', function () { verschieben(i, i + 1, 'runter'); }).disabled = i === bloecke.length - 1;
+      knopf('kopieren', 'Zeile kopieren', '', function () { var c = JSON.parse(JSON.stringify(b)); c.id = neueId(); bloecke.splice(i + 1, 0, c); gewaehlt = i + 1; aendern(); alles(); });
+      knopf('loeschen', 'Zeile entfernen', 'rot', function () {
+        if (bloecke.length < 2) { meldung('Die Vorlage braucht mindestens eine Zeile.', true); return; }
+        var weg = bloecke.splice(i, 1)[0]; gewaehlt = Math.min(gewaehlt, bloecke.length - 1); aendern(); alles();
+        window.Praxisherz.rueckgaengig('Zeile entfernt.', function () { bloecke.splice(Math.min(i, bloecke.length), 0, weg); gewaehlt = bloecke.indexOf(weg); aendern(); alles(); });
       });
-      var kopie = el('button', 'ed-mini', '⧉'); kopie.type = 'button'; kopie.title = 'Kopieren'; kopie.setAttribute('aria-label', 'Zeile kopieren');
-      kopie.addEventListener('click', function (e) { e.stopPropagation(); var c = JSON.parse(JSON.stringify(b)); c.id = neueId(); bloecke.splice(i + 1, 0, c); gewaehlt = i + 1; aendern(); alles(); });
-      var weg = el('button', 'ed-mini rot', '✕'); weg.type = 'button'; weg.title = 'Zeile entfernen'; weg.setAttribute('aria-label', 'Zeile entfernen');
-      weg.addEventListener('click', function (e) { e.stopPropagation(); if (bloecke.length < 2) { meldung('Die Vorlage braucht mindestens eine Zeile.', true); return; } bloecke.splice(i, 1); gewaehlt = Math.min(gewaehlt, bloecke.length - 1); aendern(); alles(); });
-      knoepfe.appendChild(kopie); knoepfe.appendChild(weg);
       z.appendChild(griff); z.appendChild(typ); z.appendChild(inhalt); z.appendChild(knoepfe);
-      z.addEventListener('click', function () { gewaehlt = i; alles(); });
-      z.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target === z) { gewaehlt = i; alles(); } });
-      z.addEventListener('dragover', function (e) { e.preventDefault(); z.classList.add('ziel'); });
-      z.addEventListener('dragleave', function () { z.classList.remove('ziel'); });
-      z.addEventListener('drop', function (e) { e.preventDefault(); z.classList.remove('ziel'); ablegen(i); });
+      z.addEventListener('click', function () { gewaehlt = i; alles(i); });
+      z.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target === z) { gewaehlt = i; alles(i); } });
       d.appendChild(z);
     });
-    var ende = el('div', 'ed-ende', 'Baustein hierher ziehen oder links anklicken');
-    ende.addEventListener('dragover', function (e) { e.preventDefault(); ende.classList.add('ziel'); });
-    ende.addEventListener('dragleave', function () { ende.classList.remove('ziel'); });
-    ende.addEventListener('drop', function (e) { e.preventDefault(); ende.classList.remove('ziel'); ablegen(bloecke.length); });
-    d.appendChild(ende);
+    d.appendChild(el('div', 'ed-ende', 'Baustein hierher ziehen oder anklicken'));
+    // Nach dem Neuzeichnen bleibt der Fokus auf der Zeile bzw. dem Pfeilknopf (sonst müsste man sie mit der Tastatur neu ansteuern)
+    if (typeof fokus === 'number') { var zf = d.children[fokus], kf = zf && art ? zf.querySelector('[data-k="' + art + '"]:not(:disabled)') : null; if (kf || zf) (kf || zf).focus({ preventScroll: true }); }
   }
-  function verschieben(von, nach) {
-    if (nach < 0 || nach >= bloecke.length || von === nach) return;
+  function verschieben(von, nach, art) {
+    if (nach < 0 || nach >= bloecke.length || von === nach) return false;
     var b = bloecke.splice(von, 1)[0];
-    bloecke.splice(nach, 0, b); gewaehlt = nach; aendern(); alles();
-  }
-  function ablegen(ziel) {
-    if (typeof gezogen === 'string' && gezogen.indexOf('neu:') === 0) { einfuegen(gezogen.slice(4), ziel); }
-    else if (typeof gezogen === 'number') { verschieben(gezogen, gezogen < ziel ? ziel - 1 : ziel); }
-    gezogen = null;
+    bloecke.splice(nach, 0, b); gewaehlt = nach; aendern(); alles(nach, art);
+    return true;
   }
   function einfuegen(typ, an) {
     if (bloecke.length >= 100) { meldung('Höchstens 100 Bausteine je Vorlage.', true); return; }
@@ -283,7 +276,7 @@
     v.innerHTML = o + '<div class="ed-pknoepfe"><span>Zurück</span><span class="h">Weiter</span></div>';
   }
 
-  function alles() { dokument(); eigenschaften(); vorschau(); }
+  function alles(fokus, art) { dokument(fokus, art); eigenschaften(); vorschau(); }
 
   // ---- Kopf: Titel, Art, aktiv, Fassung, Speichern ----
   var art = $('ed-art');
@@ -384,10 +377,19 @@
   });
   window.addEventListener('beforeunload', function (e) { if (geaendert) { e.preventDefault(); e.returnValue = ''; } });
 
-  // ---- Palette: anklicken (nach der gewählten Zeile) oder ziehen ----
+  // ---- Palette: anklicken (nach der gewählten Zeile) oder ziehen; Zeilen ordnen (Bauteil der Basis) ----
+  window.Praxisherz.ziehen(document.querySelector('.ed-grid'), {
+    zeile: '.ed-zeile, .ed-baustein', griff: '.zieh-griff', listen: '#ed-dokument', flaeche: '.ed-dokument',
+    name: function (z) { return z.classList.contains('ed-baustein') ? z.textContent.trim() : z.querySelector('.ed-typ').textContent; },
+    fertig: function (e) {
+      var alle = Array.prototype.slice.call(document.querySelectorAll('#ed-dokument .ed-zeile')), an = e.vor ? alle.indexOf(e.vor) : bloecke.length;
+      if (e.zeile.classList.contains('ed-baustein')) { einfuegen(e.zeile.getAttribute('data-typ'), an); return true; }
+      var von = alle.indexOf(e.zeile);
+      return verschieben(von, von < an ? an - 1 : an);
+    }
+  });
   Array.prototype.forEach.call(document.querySelectorAll('.ed-baustein'), function (bt) {
     bt.addEventListener('click', function () { einfuegen(bt.getAttribute('data-typ'), gewaehlt >= 0 ? gewaehlt + 1 : bloecke.length); });
-    bt.addEventListener('dragstart', function (e) { gezogen = 'neu:' + bt.getAttribute('data-typ'); e.dataTransfer.setData('text/plain', 'neu'); });
   });
   gewaehlt = bloecke.length ? 0 : -1;
   alles();

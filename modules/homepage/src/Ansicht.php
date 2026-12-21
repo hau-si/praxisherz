@@ -96,7 +96,7 @@ final class Ansicht {
             $o .= '<details class="card hp-neu" id="neu"' . ($neuOffen ? ' open' : '') . '><summary><h2>Neue Mitteilung</h2></summary>' . self::formular(null) . '</details>';
         }
         $o .= '<section class="card"><div class="hp-kartenkopf"><h2>Jetzt auf der Homepage</h2>' . (self::$r['mitteilungen'] ? '<span class="vg-kopf-knoepfe"><button type="button" class="ib" data-ki-entwurf="' . self::h(hp_basis() . '/ki-entwurf') . '" data-ki-csrf="' . self::h(self::$csrf) . '" data-ki-ziel=".hp-kartenkopf" data-ki-titel="Mitteilung" '
-            . 'data-ki-platz="Worum geht es? z. B. „Grippeimpfstoff ist da, Impfung ohne Termin in der offenen Sprechstunde“" title="Mitteilung mit KI erstellen" aria-label="Mitteilung mit KI erstellen">' . \PraxisherzModul::symbol('stern') . '</button> <a class="ib haupt" data-neu href="' . self::h(self::u('/', ['neu' => 1])) . '#neu" title="Neue Mitteilung" aria-label="Neue Mitteilung">' . \PraxisherzModul::symbol('plus') . '</a></span>' : '') . '</div>';
+            . 'data-ki-platz="Worum geht es? z. B. „Grippeimpfstoff ist da, Impfung ohne Termin in der offenen Sprechstunde“" title="Mitteilung mit KI erstellen" aria-label="Mitteilung mit KI erstellen">' . \PraxisherzModul::symbol('ki') . '</button> <a class="ib haupt" data-neu href="' . self::h(self::u('/', ['neu' => 1])) . '#neu" title="Neue Mitteilung" aria-label="Neue Mitteilung">' . \PraxisherzModul::symbol('plus') . '</a></span>' : '') . '</div>';
         if (!$jetzt) $o .= '<p class="leerstand">Gerade erscheint keine Mitteilung auf der Homepage.</p>';
         foreach ($jetzt as $m) $o .= self::zeile($m, (int)($get['id'] ?? 0));
         $o .= '</section><section class="card"><h2>Geplant und ausgeschaltet</h2>';

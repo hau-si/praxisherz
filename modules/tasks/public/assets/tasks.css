@@ -356,14 +356,10 @@ table.tk-plan select.tk-planfenster { display: block; margin-top: 4px; font-size
 .tk-rfenster .tag { align-self: flex-start; }
 .tk-rzelle { background: #f3faf7; border: 1px solid #dce5e2; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
 .tk-rzelle.aus { background: #f1f5f4; border-style: dashed; color: #8a9b96; font-size: 13px; align-items: center; justify-content: center; text-align: center; }
-.tk-rzelle.ziel, .tk-rzfrei.ziel { border-color: #2e9a6b; box-shadow: 0 0 0 3px #d5ebe4; }
 ul.tk-rzliste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 8px; }
 li.tk-rz { position: relative; display: flex; align-items: center; gap: 4px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 8px; padding: 4px 4px 4px 2px; font-size: 13px; cursor: grab; }
 li.tk-rz:focus-visible { outline: 2px solid #12695d; outline-offset: 1px; }
-li.tk-rz.zieht { opacity: .45; border-style: dashed; }
 li.tk-rz.opt .tk-rztext { color: #4f635e; }
-.tk-griff { color: #8a9b96; display: inline-flex; flex: none; }
-.tk-griff svg { width: 16px; height: 16px; stroke-width: 3; }
 .tk-rztext { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; line-height: 1.25; }
 .tk-rztext small { display: block; color: #5c6e69; font-size: 12px; }
 form.tk-pform { margin: 0; flex: none; }

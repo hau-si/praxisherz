@@ -309,48 +309,15 @@ document.addEventListener('change', function (e) {
     alle.map(function (e, i) { return { e: e, r: rang(e), i: i }; }).sort(function (a, b) { return a.r - b.r || a.i - b.i; })
       .forEach(function (x) { gruppe.appendChild(x.e); });
 
-    var gezogen = null;
-    function zeile(e) { var z = e.target.closest ? e.target.closest('.menu-app') : null; return z && z.parentNode === gruppe ? z : null; }
-    function marke() { zeilen().forEach(function (z) { z.classList.remove('davor', 'danach'); }); }
-    gruppe.addEventListener('dragstart', function (e) {
-      var z = zeile(e);
-      if (!z) return;
-      gezogen = z;
-      z.classList.add('zieht');
-      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', z.getAttribute('data-app')); } catch (x) { /* ältere Browser */ } }
-    });
-    gruppe.addEventListener('dragover', function (e) {
-      var z = zeile(e);
-      if (!gezogen || !z) return;   // nur innerhalb derselben Gruppe
-      e.preventDefault();
-      marke();
-      if (z === gezogen) return;
-      var r = z.getBoundingClientRect();
-      z.classList.add(e.clientY < r.top + r.height / 2 ? 'davor' : 'danach');
-    });
-    gruppe.addEventListener('drop', function (e) {
-      var z = zeile(e);
-      if (!gezogen || !z) return;
-      e.preventDefault();
-      if (z !== gezogen) {
-        var r = z.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) gruppe.insertBefore(gezogen, z); else gruppe.insertBefore(gezogen, z.nextSibling);
+    // Ziehen (Maus, am Finger nach kurzem Halten) und Alt + Pfeil: gemeinsames Bauteil am Ende dieser Datei
+    setTimeout(function () {
+      window.Praxisherz.ziehen(gruppe, {zeile: '.menu-app', darf: function (z) { return z.parentNode === gruppe; }, fertig: function (e) {
+        var letzte = zeilen().pop();
+        gruppe.insertBefore(e.zeile, e.vor && e.vor.parentNode === gruppe ? e.vor : letzte.nextSibling);
         speichereReihe();
-      }
-    });
-    gruppe.addEventListener('dragend', function () { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; marke(); });
-    // Tastatur: Alt + Pfeil nach oben/unten verschiebt den fokussierten Eintrag
-    gruppe.addEventListener('keydown', function (e) {
-      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-      var z = zeile(e);
-      if (!z) return;
-      var nachbar = e.key === 'ArrowUp' ? z.previousElementSibling : z.nextElementSibling;
-      if (!nachbar || !nachbar.classList.contains('menu-app')) return;
-      e.preventDefault();
-      if (e.key === 'ArrowUp') gruppe.insertBefore(z, nachbar); else gruppe.insertBefore(nachbar, z);
-      speichereReihe();
-      var a = z.querySelector('a'); if (a) a.focus();
-    });
+        if (e.taste) { var a = e.zeile.querySelector('a'); if (a) a.focus(); }
+      }});
+    }, 0);
   }
   gruppen.forEach(sortierbar);
   [].slice.call(document.querySelectorAll('nav.menu .menu-unter')).forEach(sortierbar);
@@ -2354,4 +2321,279 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     k.addEventListener('click', hilfeAuf);
     fuss.appendChild(k);
   }
+})();
+
+// ==== Ziehen und Ablegen – ein Bauteil für Basis und Module (docs/MODUL-GESTALTUNG.md, „Ziehen und Ablegen“) ====
+// Praxisherz.ziehen(behaelter, {zeile, …}): Zeilen mit Maus oder Finger (Pointer-Ereignisse) ordnen oder in eine andere Liste legen.
+//   zeile     CSS-Auswahl der Zeilen im Behälter (Pflicht); feste Zeilen lässt darf() stehen
+//   griff     CSS-Auswahl des Griffs: am Finger beginnt das Ziehen dort sofort, sonst nach 350 ms Halten
+//   listen    CSS-Auswahl der Listen, in die gelegt werden darf (Vorgabe: der Behälter selbst)
+//   zuListe   (element) => Liste oder null: größere Fläche um eine Liste herum (z. B. die ganze Zelle)
+//   ziele     [{auswahl, ablegen(zeile)}] weitere Flächen, auf die eine Zeile gelegt werden kann
+//   name      (zeile) => Text für die kleine Karte am Zeiger und die Ansage
+//   kopieren  true: mit gedrückter Strg- oder Alt-Taste kopieren (steht als „kopie“ in fertig)
+//   nachbar   (zeile, richtung -1|1) => Liste: Alt + Pfeil links/rechts
+//   tastatur  false: das Modul behandelt Alt + Pfeil selbst
+//   fertig    ({zeile, liste, vor, von, kopie, taste}) nach dem Ablegen; vor = Zeile, vor der eingefügt wird (null = ans Ende).
+//             Das Modul ändert seine Daten bzw. die Seite selbst; gibt es false zurück, blieb alles, wie es war.
+// Praxisherz.rueckgaengig(text, zurueck): Meldung unten mit „Rückgängig“ (20 Sekunden, auch Strg + Z außerhalb von Eingabefeldern).
+(function () {
+  'use strict';
+  window.Praxisherz = window.Praxisherz || {};
+  var ansage = null;
+  function sagen(text) {
+    if (!ansage) { ansage = document.createElement('div'); ansage.className = 'nur-ansage'; ansage.setAttribute('role', 'status'); document.body.appendChild(ansage); }
+    ansage.textContent = text;
+  }
+  var tippt = function (t) { return !!(t && t.closest && t.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')); };
+  // Geschwindigkeit des Mitrollens am Rand: je näher am Rand, desto schneller (höchstens 18 px je Bild)
+  function rand(y, oben, unten) {
+    var zone = Math.min(60, (unten - oben) / 4);
+    if (y < oben + zone) return -Math.ceil(18 * Math.min(1, (oben + zone - y) / zone));
+    if (y > unten - zone) return Math.ceil(18 * Math.min(1, (y - unten + zone) / zone));
+    return 0;
+  }
+  function rollbar(el, quer) {   // nächster Behälter, der selbst rollt (ohne das Fenster)
+    for (var x = el; x && x !== document.body && x !== document.documentElement; x = x.parentElement) {
+      var s = getComputedStyle(x), o = quer ? s.overflowX : s.overflowY;
+      if ((o === 'auto' || o === 'scroll') && (quer ? x.scrollWidth > x.clientWidth : x.scrollHeight > x.clientHeight)) return x;
+    }
+    return null;
+  }
+
+  window.Praxisherz.ziehen = function (behaelter, o) {
+    behaelter.classList.add('zieh-liste');
+    var name = o.name || function (z) { return (z.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60); };
+    var zeileVon = function (t) { var z = t && t.closest ? t.closest(o.zeile) : null; return z && behaelter.contains(z) && z.offsetParent !== null ? z : null; };
+    var listeVon = function (t) {
+      if (!t || !t.closest) return null;
+      var l = o.listen ? t.closest(o.listen) : (behaelter.contains(t) ? behaelter : null);
+      if (!l && o.zuListe) l = o.zuListe(t);
+      return l && behaelter.contains(l) ? l : null;
+    };
+    var zeilen = function (liste, ohne) {
+      return [].filter.call(liste.querySelectorAll(o.zeile), function (z) { return z !== ohne && z.offsetParent !== null; });
+    };
+    var darf = function (z, liste) { return o.darf ? o.darf(z, liste) : true; };
+    var lauf = null;   // laufendes Ziehen: {zeile, von, bild, linie, x, y, liste, vor, ziel, kopie}
+    var warten = null; // gedrückt, aber noch nicht gezogen
+
+    function stelle(l, y, ohne) {
+      var alle = zeilen(l, ohne);
+      for (var i = 0; i < alle.length; i++) { var r = alle[i].getBoundingClientRect(); if (y < r.top + r.height / 2) return {vor: alle[i], r: r, oben: true}; }
+      return alle.length ? {vor: null, r: alle[alle.length - 1].getBoundingClientRect(), oben: false} : {vor: null, r: null, oben: false};
+    }
+    function markeWeg() {
+      if (!lauf) return;
+      lauf.linie.hidden = true;
+      if (lauf.rahmen) lauf.rahmen.classList.remove('zieh-ziel', 'zieh-gesperrt');
+      lauf.rahmen = null; lauf.liste = null; lauf.vor = null; lauf.ziel = null; lauf.nein = '';
+    }
+    function rahmen(el, gesperrt) { lauf.rahmen = el; el.classList.add(gesperrt ? 'zieh-gesperrt' : 'zieh-ziel'); }
+    function zeigen() {
+      if (!lauf) return;
+      markeWeg();
+      var t = document.elementFromPoint(lauf.x, lauf.y);
+      (o.ziele || []).forEach(function (z) { var el = t && t.closest ? t.closest(z.auswahl) : null; if (el && !lauf.ziel) { lauf.ziel = z; rahmen(el, false); } });
+      if (!lauf.ziel) {
+        var l = listeVon(t);
+        if (l) {
+          var ok = darf(lauf.zeile, l);
+          if (ok !== true) { lauf.nein = typeof ok === 'string' ? ok : ''; if (l !== behaelter) rahmen(l, true); }
+          else {
+            var s = stelle(l, lauf.y, lauf.zeile);
+            lauf.liste = l; lauf.vor = s.vor;
+            if (o.listen) rahmen(o.flaeche ? (l.closest(o.flaeche) || l) : l, false);
+            if (s.r) {
+              lauf.linie.hidden = false;
+              lauf.linie.style.left = s.r.left + 'px'; lauf.linie.style.width = s.r.width + 'px';
+              lauf.linie.style.top = ((s.oben ? s.r.top : s.r.bottom) - 2) + 'px';
+            }
+          }
+        }
+      }
+      lauf.bild.classList.toggle('kopie', !!(lauf.kopie && o.kopieren));
+      lauf.bild.classList.toggle('nein', !lauf.liste && !lauf.ziel);
+      lauf.bild.lastChild.textContent = lauf.nein;
+      lauf.bild.style.left = Math.min(lauf.x + 14, window.innerWidth - lauf.bild.offsetWidth - 8) + 'px'; lauf.bild.style.top = (lauf.y + 12) + 'px';
+    }
+    function rollen() {
+      if (!lauf) return;
+      var t = document.elementFromPoint(lauf.x, lauf.y), hoch = rollbar(t, false), quer = rollbar(t, true), bewegt = 0, r, d;
+      if (hoch) { r = hoch.getBoundingClientRect(); d = rand(lauf.y, r.top, r.bottom); if (d) { var a = hoch.scrollTop; hoch.scrollTop += d; bewegt = hoch.scrollTop - a; } }
+      if (quer) { r = quer.getBoundingClientRect(); d = rand(lauf.x, r.left, r.right); if (d) { quer.scrollLeft += d; bewegt = bewegt || d; } }
+      if (!bewegt) { d = rand(lauf.y, 0, window.innerHeight); if (d) { window.scrollBy(0, d); bewegt = d; } }
+      if (bewegt) zeigen();
+      requestAnimationFrame(rollen);
+    }
+    function anfangen() {
+      var w = warten; warten = null;
+      clearTimeout(w.zeit);
+      var bild = document.createElement('div'); bild.className = 'zieh-bild'; bild.setAttribute('aria-hidden', 'true');
+      var b = document.createElement('b'); b.textContent = name(w.zeile); bild.appendChild(b); bild.appendChild(document.createElement('small'));
+      var linie = document.createElement('div'); linie.className = 'zieh-linie'; linie.hidden = true;
+      document.body.appendChild(linie); document.body.appendChild(bild);
+      lauf = {zeile: w.zeile, id: w.id, von: listeVon(w.zeile), bild: bild, linie: linie, x: w.x, y: w.y, kopie: w.strg};
+      w.zeile.classList.add('zieh-los');
+      document.documentElement.classList.add('zieh-an');
+      var auswahl = window.getSelection && window.getSelection(); if (auswahl) auswahl.removeAllRanges();
+      zeigen(); requestAnimationFrame(rollen);
+    }
+    function enden(ablegen) {
+      if (warten) { clearTimeout(warten.zeit); warten = null; }
+      if (!lauf) return;
+      var l = lauf, folge = ablegen ? {zeile: l.zeile, liste: l.liste, vor: l.vor, von: l.von, kopie: !!(l.kopie && o.kopieren), taste: false} : null, ziel = ablegen ? l.ziel : null, nein = l.nein;
+      markeWeg();
+      l.zeile.classList.remove('zieh-los'); l.bild.remove(); l.linie.remove();
+      document.documentElement.classList.remove('zieh-an');
+      lauf = null;
+      if (ziel) { ziel.ablegen(l.zeile); return; }
+      if (folge && folge.liste) {
+        // an derselben Stelle losgelassen: nichts tun
+        var nachbar = null, alle = zeilen(folge.von || behaelter); alle.forEach(function (z, i) { if (z === l.zeile) nachbar = alle[i + 1] || null; });
+        if (!folge.kopie && folge.liste === folge.von && (folge.vor === nachbar)) return;
+        o.fertig(folge);
+      } else if (nein && ablegen) window.Praxisherz.meldung(nein, false, l.zeile);
+    }
+    // Nach dem Loslassen darf der Klick auf Link oder Knopf unter dem Zeiger nicht mehr zählen.
+    function klickSchlucken() {
+      var weg = function (e) { e.preventDefault(); e.stopPropagation(); };
+      window.addEventListener('click', weg, {capture: true, once: true});
+      setTimeout(function () { window.removeEventListener('click', weg, true); }, 60);
+    }
+    behaelter.addEventListener('pointerdown', function (e) {
+      if (lauf || warten || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      var z = zeileVon(e.target);
+      if (!z || (tippt(e.target))) return;
+      var amGriff = !!(o.griff && e.target.closest(o.griff) && z.contains(e.target.closest(o.griff)));
+      if (o.nurGriff && !amGriff) return;
+      if (!amGriff && e.target.closest('summary, [data-zieh-nicht]')) return;
+      if (darf(z, null) !== true) return;
+      warten = {zeile: z, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, finger: e.pointerType !== 'mouse', griff: amGriff, strg: e.ctrlKey || e.altKey, zeit: 0};
+      if (warten.finger && !amGriff) warten.zeit = setTimeout(function () { if (warten) anfangen(); }, 350);
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (warten && e.pointerId === warten.id) {
+        var weit = Math.hypot(e.clientX - warten.sx, e.clientY - warten.sy);
+        warten.x = e.clientX; warten.y = e.clientY; warten.strg = e.ctrlKey || e.altKey;
+        if (warten.finger && !warten.griff) { if (weit > 8) { clearTimeout(warten.zeit); warten = null; } return; }   // wischen = rollen
+        if (weit >= 5) anfangen();
+        return;
+      }
+      if (lauf && e.pointerId === lauf.id) { lauf.x = e.clientX; lauf.y = e.clientY; lauf.kopie = e.ctrlKey || e.altKey; zeigen(); }
+    });
+    window.addEventListener('pointerup', function (e) {
+      if (lauf && e.pointerId === lauf.id) { klickSchlucken(); enden(true); } else if (warten && e.pointerId === warten.id) enden(false);
+    });
+    window.addEventListener('pointercancel', function (e) { if ((lauf && e.pointerId === lauf.id) || (warten && e.pointerId === warten.id)) enden(false); });
+    window.addEventListener('blur', function () { if (lauf) enden(false); });
+    // Während des Ziehens rollt der Finger die Seite nicht und es erscheint kein Kontextmenü; Browser-Ziehen von Links und Bildern aus.
+    document.addEventListener('touchmove', function (e) { if (lauf && e.cancelable) e.preventDefault(); }, {passive: false});
+    behaelter.addEventListener('contextmenu', function (e) { if (lauf) e.preventDefault(); });
+    behaelter.addEventListener('dragstart', function (e) { if (zeileVon(e.target)) e.preventDefault(); });
+    window.addEventListener('keydown', function (e) {
+      if (!lauf) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); enden(false); sagen('Abgebrochen'); }
+      else if (e.key === 'Control' || e.key === 'Alt') { e.preventDefault(); lauf.kopie = true; zeigen(); }
+    }, true);
+    window.addEventListener('keyup', function (e) { if (lauf && (e.key === 'Control' || e.key === 'Alt')) { lauf.kopie = false; zeigen(); } });
+
+    // Tastatur: Alt + Pfeil auf/ab ordnet, Alt + Pfeil links/rechts legt in die Nachbarliste (nur mit nachbar()).
+    if (o.tastatur !== false) behaelter.addEventListener('keydown', function (e) {
+      if (!e.altKey || e.ctrlKey || e.shiftKey || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
+      var z = zeileVon(e.target);
+      if (!z || darf(z, null) !== true) return;
+      var von = listeVon(z), liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (e.key === 'ArrowUp') { if (i < 1) return; vor = alle[i - 1]; } else { if (i > alle.length - 2) return; vor = alle[i + 2] || null; }
+        if (darf(z, von) !== true) return;
+      } else {
+        if (!o.nachbar) return;
+        e.preventDefault();
+        liste = o.nachbar(z, e.key === 'ArrowLeft' ? -1 : 1);
+        if (!liste || darf(z, liste) !== true) return;
+      }
+      var text = name(z), platz = liste === von ? (e.key === 'ArrowUp' ? i : i + 2) : zeilen(liste).length + 1, zahl = zeilen(liste).length + (liste === von ? 0 : 1);
+      if (o.fertig({zeile: z, liste: liste, vor: vor, von: von, kopie: false, taste: true}) !== false) sagen(text + ', Platz ' + platz + ' von ' + zahl);
+    });
+  };
+
+  // Griff links in einer Zeile: überall dasselbe Symbol, am Finger groß genug
+  window.Praxisherz.griff = function (titel) {
+    var g = document.createElement('span');
+    g.className = 'zieh-griff'; g.title = titel || 'Ziehen oder Alt + Pfeil'; g.setAttribute('aria-hidden', 'true');
+    g.appendChild(window.Praxisherz.symbol('griff'));
+    return g;
+  };
+
+  var leiste = null, uhr = 0, offen = null;
+  function zu() { clearTimeout(uhr); if (leiste) leiste.hidden = true; offen = null; }
+  window.Praxisherz.rueckgaengig = function (text, zurueck) {
+    if (!leiste) { leiste = document.createElement('div'); leiste.className = 'zieh-meldung'; leiste.setAttribute('role', 'status'); document.body.appendChild(leiste); }
+    while (leiste.firstChild) leiste.removeChild(leiste.firstChild);
+    clearTimeout(uhr); offen = null;
+    leiste.hidden = false;
+    var s = document.createElement('span'); s.textContent = text; leiste.appendChild(s);
+    if (zurueck) {
+      offen = zurueck;
+      var k = document.createElement('button'); k.type = 'button'; k.className = 'mit-icon'; k.appendChild(window.Praxisherz.symbol('rueckgaengig')); k.appendChild(document.createTextNode('Rückgängig'));
+      k.addEventListener('click', function () { var f = offen; zu(); if (f) f(); });
+      leiste.appendChild(k);
+    }
+    uhr = setTimeout(zu, zurueck ? 20000 : 4000);
+  };
+  document.addEventListener('keydown', function (e) {
+    if (!offen || !e.ctrlKey || e.altKey || e.shiftKey || (e.key || '').toLowerCase() !== 'z' || tippt(e.target)) return;
+    e.preventDefault(); var f = offen; zu(); f();
+  });
+})();
+
+// Dateien hineinziehen: Eine Datei, die neben der Ablagefläche landet, darf die Seite nie verlassen (der Browser öffnete sie sonst, Eingaben wären weg).
+// Gibt es auf der Seite genau eine Ablagefläche, nimmt die ganze Seite die Datei an. Jedes sichtbare Datei-Feld in [data-ablage] ist selbst Ablagefläche:
+// Die Datei kommt ins Feld, dann läuft dasselbe wie nach „auswählen“. Eigene Flächen mit eigenem Skript behalten den Vorrang (defaultPrevented).
+(function () {
+  'use strict';
+  var FLAECHEN = '[data-ablage], [data-hochladen], .vg-spalte:has(input[data-dk-hochladen])';
+  var datei = function (e) { return !!(e.dataTransfer && [].indexOf.call(e.dataTransfer.types || [], 'Files') >= 0); };
+  var sichtbar = function (f) { return f.getClientRects().length > 0 && !f.closest('[hidden]'); };
+  var flaechen = function () { return [].filter.call(document.querySelectorAll(FLAECHEN), function (f) { return sichtbar(f) && f.querySelector('input[type="file"]:not(:disabled)'); }); };
+  var an = false, aus = 0;
+  function zeigen(ja) {
+    if (ja === an) return;
+    an = ja;
+    [].forEach.call(document.querySelectorAll('.ablage-an'), function (f) { f.classList.remove('ablage-an'); });
+    if (ja) flaechen().forEach(function (f) { f.classList.add('ablage-an'); });
+  }
+  function hinein(f, liste) {
+    var feld = f.querySelector('input[type="file"]:not(:disabled)'), dt = new DataTransfer(), alle = [].slice.call(liste);
+    if (!feld) return;
+    if (!feld.multiple && alle.length > 1) { window.Praxisherz.meldung('Hier geht nur eine Datei auf einmal.', false, f); return; }
+    // Ein Ordner lässt sich so nicht lesen: klar sagen statt still scheitern
+    if (alle.some(function (d) { return d.size === 0 && d.type === ''; })) { window.Praxisherz.meldung('Ordner und leere Dateien gehen hier nicht. Bitte die Dateien selbst ziehen.', false, f); return; }
+    var arten = (feld.accept || '').toLowerCase().split(',').map(function (a) { return a.trim(); }).filter(Boolean);
+    var falsch = arten.length ? alle.filter(function (d) {
+      return !arten.some(function (a) { return a.charAt(0) === '.' ? d.name.toLowerCase().slice(-a.length) === a : (a.slice(-2) === '/*' ? d.type.indexOf(a.slice(0, -1)) === 0 : d.type === a); });
+    })[0] : null;
+    if (falsch) { window.Praxisherz.meldung('„' + falsch.name + '“ passt hier nicht. Möglich: ' + arten.join(', '), false, f); return; }
+    alle.forEach(function (d) { dt.items.add(d); });
+    feld.files = dt.files;
+    feld.dispatchEvent(new Event('change', {bubbles: true}));
+  }
+  window.addEventListener('dragover', function (e) {
+    if (!datei(e)) return;
+    clearTimeout(aus); aus = setTimeout(function () { zeigen(false); }, 300);
+    zeigen(true);
+    e.preventDefault();
+  });
+  window.addEventListener('drop', function (e) {
+    if (!datei(e)) return;
+    zeigen(false);
+    if (e.defaultPrevented) return;   // die Fläche hat die Datei selbst genommen
+    e.preventDefault();
+    var alle = flaechen(), f = e.target.closest && e.target.closest(FLAECHEN);
+    f = f || (alle.length === 1 ? alle[0] : null);
+    if (f) hinein(f, e.dataTransfer.files);
+    else window.Praxisherz.meldung(alle.length ? 'Bitte die Datei auf eines der markierten Felder ziehen.' : 'Hier lassen sich keine Dateien ablegen.', false);
+  });
 })();

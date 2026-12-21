@@ -8,25 +8,28 @@
     const stand = feld.querySelector('.tk-ablage-stand');
     const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
     const sagen = (text, fehler) => { stand.hidden = false; stand.textContent = text; stand.classList.toggle('fehler', !!fehler); };
-    const senden = (datei) => {
+    // Mehrere Dateien gehen nacheinander hoch; bricht eine ab, bleiben die davor gespeichert und die Meldung nennt die fehlende
+    const senden = (dateien, nr = 0) => {
+      const datei = dateien[nr];
       if (!datei) return;
-      if (datei.size > 7 * 1024 * 1024) { sagen('Die Datei ist zu groß (höchstens 7 MB).', true); return; }
-      sagen('„' + datei.name + '“ wird hochgeladen …');
+      if (datei.size > 7 * 1024 * 1024) { sagen('„' + datei.name + '“ ist zu groß (höchstens 7 MB).' + (nr ? ' Davor gespeichert: ' + nr + '.' : ''), true); return; }
+      sagen('„' + datei.name + '“ wird hochgeladen …' + (dateien.length > 1 ? ' (' + (nr + 1) + ' von ' + dateien.length + ')' : ''));
       fetch(feld.dataset.hochladen, { method: 'POST', credentials: 'same-origin', body: datei,
         headers: { 'Content-Type': 'application/octet-stream', 'X-Praxisherz-Csrf': csrf, 'X-Tasks-Datei': encodeURIComponent(datei.name) } })
         .then((r) => r.json().catch(() => ({ error: 'Hochladen nicht möglich.' })).then((d) => ({ ok: r.ok, d })))
         .then(({ ok, d }) => {
-          if (!ok || d.error) { sagen(d.error || 'Hochladen nicht möglich.', true); return; }
+          if (!ok || d.error) { sagen('„' + datei.name + '“: ' + (d.error || 'Hochladen nicht möglich.') + (nr ? ' Davor gespeichert: ' + nr + '.' : ''), true); return; }
+          if (nr + 1 < dateien.length) { senden(dateien, nr + 1); return; }
           window.location.href = feld.dataset.weiter + (feld.dataset.weiter.includes('?') ? '&' : '?') + 'ok=dok';
         })
         .catch(() => sagen('Hochladen nicht möglich. Bitte die Verbindung prüfen.', true));
     };
     feld.addEventListener('click', (e) => { if (e.target !== wahl) wahl.click(); });
     feld.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); wahl.click(); } });
-    wahl.addEventListener('change', () => senden(wahl.files[0]));
+    wahl.addEventListener('change', () => senden([...wahl.files]));
     ['dragenter', 'dragover'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.add('ziel'); }));
     ['dragleave', 'drop'].forEach((n) => feld.addEventListener(n, (e) => { e.preventDefault(); feld.classList.remove('ziel'); }));
-    feld.addEventListener('drop', (e) => senden(e.dataTransfer.files[0]));
+    feld.addEventListener('drop', (e) => senden([...e.dataTransfer.files]));
   });
 
   // Druckansicht der Listen
@@ -437,7 +440,8 @@
         .catch(() => zeigen('Keine Verbindung. Ablaufdatum und Charge werden beim Speichern aus dem Code gelesen.', 'warn'));
     });
   });
-  // Wochenraster (Entwurf B): Ziehen ordnet und verschiebt, mit Strg/Alt gezogen = kopieren; × nimmt aus dem Tag; Tastatur Alt + Pfeile.
+  // Wochenraster (Entwurf B): Ziehen (Bauteil der Basis, auch mit dem Finger am Griff) ordnet und verschiebt, mit Strg gezogen = kopieren;
+  // × nimmt aus dem Tag; Tastatur Alt + Pfeile; danach „Rückgängig“.
   // Nach jeder Änderung geht das ganze Raster des Arbeitsplatzes an den Server (POST /tasks/raster/speichern).
   document.querySelectorAll('[data-raster]').forEach((raster) => {
     const csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
@@ -464,96 +468,80 @@
       const tag = li.parentElement.dataset.zelle.split(':')[0];
       zellen().filter((ul) => ul.dataset.zelle.split(':')[0] === tag).forEach((ul) => ul.querySelectorAll('li[data-id="' + li.dataset.id + '"]').forEach((x) => { if (x !== li) x.remove(); }));
     };
-    const speichern = () => {
-      const zeilen = [];
-      zellen().forEach((ul) => {
-        const [t, f] = ul.dataset.zelle.split(':').map(Number);
-        ul.querySelectorAll('li[data-id]').forEach((li) => zeilen.push([Number(li.dataset.id), t, f]));
+    // Stand des Rasters als Zeilen [Aufgabe, Tag, Zeitfenster] – zum Speichern und zum Zurückholen
+    const lesen = () => zellen().flatMap((ul) => {
+      const [t, f] = ul.dataset.zelle.split(':').map(Number);
+      return [...ul.querySelectorAll('li[data-id]')].map((li) => [Number(li.dataset.id), t, f]);
+    });
+    const setzen = (zeilen) => {
+      zellen().forEach((ul) => ul.querySelectorAll('li[data-id]').forEach((li) => li.remove()));
+      zeilen.forEach(([id, t, f]) => {
+        const ul = raster.querySelector('ul[data-zelle="' + t + ':' + f + '"]');
+        if (ul && vorlage[id]) ul.appendChild(vorlage[id].cloneNode(true));
       });
+      aufraeumen();
+    };
+    let gesichert = lesen();
+    let lauf = 0;
+    // Speichert das ganze Raster; danach „Rückgängig“. Klappt es nicht, steht das Raster wieder so, wie es auf dem Server ist.
+    const speichern = (text) => {
+      const zeilen = lesen();
+      const vorher = gesichert;
+      const nr = ++lauf;
       zeigen('Wird gespeichert …');
-      fetch(raster.dataset.raster, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf },
+      return fetch(raster.dataset.raster, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf },
         body: JSON.stringify({ platz: Number(raster.dataset.platz), zeilen }) })
         .then((r) => r.json().catch(() => ({ error: 'Speichern nicht möglich.' })))
         .then((d) => {
           if (d.error) { zeigen(d.error + ' Die Seite wird neu geladen.', true); setTimeout(() => window.location.reload(), 3000); return; }
+          gesichert = zeilen;
+          if (nr !== lauf) return;
           zeigen('Gespeichert.');
+          if (text && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig(text, () => { setzen(vorher); speichern(''); });
         })
-        .catch(() => zeigen('Speichern nicht möglich. Bitte die Verbindung prüfen.', true));
+        .catch(() => {
+          if (nr !== lauf) return;
+          setzen(gesichert);
+          zeigen('Nicht gespeichert: keine Verbindung zum Server. Der alte Stand steht wieder da.', true);
+        });
     };
-    const zielListe = (el) => {
-      if (!el || !el.closest) return null;
-      const ul = el.closest('ul[data-zelle]');
-      if (ul) return ul;
-      const box = el.closest('.tk-rzelle:not(.aus), .tk-rzfrei');
-      return box ? box.querySelector('ul[data-zelle]') : null;
-    };
-    let gezogen = null;
-    let markiert = null;
-    const markieren = (box) => { if (markiert && markiert !== box) markiert.classList.remove('ziel'); markiert = box; if (box) box.classList.add('ziel'); };
-    raster.addEventListener('dragstart', (e) => {
-      const li = e.target.closest && e.target.closest('li[data-id]');
-      if (!li) return;
-      gezogen = li;
-      e.dataTransfer.effectAllowed = 'copyMove';
-      e.dataTransfer.setData('text/plain', li.dataset.id);
-      li.classList.add('zieht');
-    });
-    raster.addEventListener('dragend', () => { if (gezogen) gezogen.classList.remove('zieht'); gezogen = null; markieren(null); });
-    raster.addEventListener('dragover', (e) => {
-      const ul = gezogen && zielListe(e.target);
-      if (!ul) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = (e.ctrlKey || e.altKey) && ul !== frei ? 'copy' : 'move';
-      markieren(ul.closest('.tk-rzelle, .tk-rzfrei'));
-    });
-    raster.addEventListener('drop', (e) => {
-      const ul = gezogen && zielListe(e.target);
-      if (!ul) return;
-      e.preventDefault();
-      markieren(null);
-      const aus = gezogen.parentElement;
-      if (ul === frei) {
-        if (aus !== frei) gezogen.remove();   // aus diesem Tag nehmen
-      } else {
-        const vor = [...ul.children].find((x) => x !== gezogen && e.clientY < x.getBoundingClientRect().top + x.offsetHeight / 2) || null;
-        const el = (e.ctrlKey || e.altKey) && aus !== frei ? gezogen.cloneNode(true) : gezogen;
-        el.classList.remove('zieht');
-        ul.insertBefore(el, vor);
-        einmalJeTag(el);
-      }
-      aufraeumen();
-      speichern();
+    const TAGE = ['', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+    const nameVon = (li) => li.title || li.textContent.trim();
+    const ort = (ul) => (ul === frei ? '„Noch nicht eingeteilt“' : TAGE[Number(ul.dataset.zelle.split(':')[0])] || 'einen anderen Tag');
+    if (window.Praxisherz && window.Praxisherz.ziehen) window.Praxisherz.ziehen(raster, {
+      zeile: 'li[data-id]', griff: '.zieh-griff', listen: 'ul[data-zelle]', flaeche: '.tk-rzelle, .tk-rzfrei', kopieren: true, name: nameVon,
+      zuListe: (el) => { const box = el.closest('.tk-rzelle:not(.aus), .tk-rzfrei'); return box ? box.querySelector('ul[data-zelle]') : null; },
+      darf: (li, ul) => (ul && ul === frei && li.parentElement === frei ? 'Aufgaben ohne Tag haben keine Reihenfolge.' : true),
+      nachbar: (li, richtung) => {
+        const ul = li.parentElement;
+        if (ul === frei) return zellen().find((x) => x.dataset.zelle.endsWith(':0')) || null;
+        const f = ul.dataset.zelle.split(':')[1];
+        const reihe = zellen().filter((x) => x.dataset.zelle.split(':')[1] === f);
+        return reihe[reihe.indexOf(ul) + richtung] || null;
+      },
+      fertig: ({ zeile, liste, vor, von, kopie, taste }) => {
+        const name = nameVon(zeile);
+        let el = zeile;
+        if (liste === frei) zeile.remove();   // aus diesem Tag nehmen
+        else {
+          el = kopie && von !== frei ? zeile.cloneNode(true) : zeile;
+          el.classList.remove('zieh-los');
+          liste.insertBefore(el, vor);
+          einmalJeTag(el);
+        }
+        aufraeumen();
+        if (taste && el.isConnected) el.focus();
+        speichern('„' + name + '“ ' + (liste === von ? 'umgeordnet.' : liste === frei ? 'aus dem Tag genommen.' : (kopie ? 'kopiert auf ' : 'verschoben auf ') + ort(liste) + '.'));
+      },
     });
     raster.addEventListener('click', (e) => {
       const weg = e.target.closest('[data-rz-weg]');
       if (!weg) return;
-      weg.closest('li').remove();
+      const li = weg.closest('li');
+      const name = nameVon(li);
+      li.remove();
       aufraeumen();
-      speichern();
-    });
-    raster.addEventListener('keydown', (e) => {
-      const li = e.target.closest && e.target.closest('li[data-id]');
-      if (!li || li !== e.target || !e.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-      const ul = li.parentElement;
-      if (ul === frei && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;
-      e.preventDefault();
-      if (e.key === 'ArrowUp' && li.previousElementSibling) ul.insertBefore(li, li.previousElementSibling);
-      else if (e.key === 'ArrowDown' && li.nextElementSibling) ul.insertBefore(li.nextElementSibling, li);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        let ziel = null;
-        if (ul === frei) ziel = zellen().find((x) => x.dataset.zelle.endsWith(':0')) || null;
-        else {
-          const f = ul.dataset.zelle.split(':')[1];
-          const reihe = zellen().filter((x) => x.dataset.zelle.split(':')[1] === f);
-          ziel = reihe[reihe.indexOf(ul) + (e.key === 'ArrowLeft' ? -1 : 1)] || null;
-        }
-        if (!ziel) return;
-        ziel.appendChild(li);
-        einmalJeTag(li);
-      } else return;
-      li.focus();
-      aufraeumen();
-      speichern();
+      speichern('„' + name + '“ aus dem Tag genommen.');
     });
   });
 })();

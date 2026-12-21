@@ -452,7 +452,7 @@ final class Ansicht {
             if (!$dok) $o .= '<li class="muted leerstand">Noch keine Dokumente. ' . ($darf ? 'Bedienungsanleitung, Prüfprotokoll oder Einweisungsnachweis als PDF ablegen.' : '') . '</li>';
             $o .= '</ul>';
             if ($darf) $o .= '<div class="tk-ablage" data-hochladen="' . tk_h(tk_basis() . '/geraete/hochladen?geraet=' . $id) . '" data-weiter="' . tk_h($hier) . '" tabindex="0" role="button">' . self::ico('pdf')
-                . ' PDF hierher ziehen oder <u>auswählen</u> <small class="muted">(höchstens 7 MB)</small><input type="file" accept="application/pdf,.pdf" hidden><p class="tk-ablage-stand" role="status" hidden></p></div>';
+                . ' PDF hierher ziehen oder <u>auswählen</u> <small class="muted">(höchstens 7 MB je Datei)</small><input type="file" accept="application/pdf,.pdf" multiple hidden><p class="tk-ablage-stand" role="status" hidden></p></div>';
         } else {
             if ($darf) $o .= '<h3>Wartung eintragen</h3>' . self::form('wartung', ['id' => $id], 'tk-form', $hier) . '<div class="tk-felder">'
                 . self::feld('Datum', 'datum', date('Y-m-d'), 'date', ' required') . self::feld('Notiz (z. B. Prüfer, Ergebnis)', 'notiz', '', 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">Wartung eintragen</button></p></form>';
@@ -1550,8 +1550,8 @@ final class Ansicht {
         $karte = static function (array $a, bool $zeigeIv = true) use ($hier, $pid): string {
             $id = (int)$a['id'];
             $pf = (int)$a['pflicht'] === 1;
-            return '<li class="tk-rz' . ($pf ? '' : ' opt') . '" draggable="true" tabindex="0" data-id="' . $id . '" title="' . tk_h((string)$a['titel']) . '">'
-                . '<span class="tk-griff" aria-hidden="true">' . self::ico('griff') . '</span><span class="tk-rztext">' . tk_h((string)$a['titel'])
+            return '<li class="tk-rz' . ($pf ? '' : ' opt') . '" tabindex="0" data-id="' . $id . '" title="' . tk_h((string)$a['titel']) . '">'
+                . '<span class="zieh-griff" aria-hidden="true">' . self::ico('griff') . '</span><span class="tk-rztext">' . tk_h((string)$a['titel'])
                 . ($zeigeIv && $a['intervall'] !== 'tag' ? '<small>' . tk_h(Aufgaben::intervallText($a)) . '</small>' : '') . '</span>'
                 . self::form('pflicht', ['id' => $id], 'tk-pform', $hier) . '<button class="tk-pf' . ($pf ? ' p' : ' o') . '" title="' . ($pf ? 'Pflicht – klicken für optional' : 'Optional – klicken für Pflicht') . '" aria-label="' . tk_h(($pf ? 'Pflicht, umschalten: ' : 'Optional, umschalten: ') . $a['titel']) . '">' . ($pf ? 'P' : 'o') . '</button></form>'
                 . '<span class="tk-rzwerk"><a class="tk-rzib" href="' . tk_h(self::u('/aufgabe', ['id' => $id, 'von' => 'raster'])) . '" title="Aufgabe bearbeiten" aria-label="' . tk_h('Bearbeiten: ' . $a['titel']) . '">' . self::ico('stift') . '</a>'
@@ -1586,7 +1586,7 @@ final class Ansicht {
                 $o .= '</ul><a class="tk-rzplus" href="' . tk_h(self::u('/aufgabe', ['platz' => $pid, 'tag' => $t, 'fenster' => $r['id']])) . '" title="Neue Aufgabe hier anlegen" aria-label="' . tk_h('Neue Aufgabe: ' . $namen[$t] . ', ' . $r['name']) . '">' . self::ico('plus') . '</a></div>';
             }
         }
-        $o .= '</div></div><p class="muted tk-klein">Ziehen am Griff ordnet und verschiebt, mit gedrückter Strg- oder Alt-Taste wird kopiert. Tastatur: Alt + Pfeil hoch/runter ordnet, Alt + Pfeil links/rechts verschiebt auf den Nachbartag. '
+        $o .= '</div></div><p class="muted tk-klein">Ziehen am Griff ordnet und verschiebt.<span class="nur-maus"> Mit gedrückter Strg- oder Alt-Taste wird kopiert. Tastatur: Alt + Pfeil hoch/runter ordnet, Alt + Pfeil links/rechts verschiebt auf den Nachbartag.</span> '
             . 'P = Pflicht, o = optional (Klick schaltet um). Eingeteilte Aufgaben erscheinen nur an ihren Tagen.'
             . ($fl ? '' : ' Zeitfenster wie Vormittag und Nachmittag legen Sie unter <a href="' . tk_h(self::u('/listen')) . '#zeitfenster">Listen → Zeitfenster</a> an.') . '</p><p class="tk-rzstand" data-rz-stand role="status" hidden></p></section>';
         return $o . '</div>';
