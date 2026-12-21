@@ -1,5 +1,15 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.172
+
+- **Rufversuch der Warteschlange einstellbar, Vorgabe 120 Sekunden** (Meldung des Nutzers 21.12.2026: beim Abnehmen wurde manchmal
+  „aufgelegt“ und der Patient landete wieder in der Warteschlange). Die Warteschlange klingelt in Abschnitten: bisher 19 Sekunden,
+  dann 1 Sekunde Pause und von vorn. Nimmt jemand genau an dieser Grenze ab, hat die Anlage den Ruf schon abgebrochen. Neu unter
+  Einstellungen → Kanäle und Warteschlange: „Rufversuch in Sekunden“ (10–600, `warteschlange.rufversuch`, `RUFVERSUCH_VORGABE` 120)
+  → `timeout` der Warteschlange `praxis` (Kienzlefon teilt seine Rufversuche danach ein). Nachteil: Telefone, die frei werden oder sich
+  anmelden, und spätere Rufstufen kommen erst beim nächsten Rufversuch dazu. Gilt nicht bei „nacheinander klingeln“. Der falsche Satz
+  „alle 20 Sekunden kommt das nächste hinzu“ ist entfernt. Ursache nur aus dem Code abgeleitet, nicht am echten Telefon geprüft.
+
 ## 0.1.0-beta.171
 
 - **Snom-Telefone: dunkles Farbschema und Webmenü auf Deutsch** (Wunsch des Nutzers 21.12.2026): Die Einstellungsdatei setzt

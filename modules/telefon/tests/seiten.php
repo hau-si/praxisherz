@@ -444,6 +444,7 @@ check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange')
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=kanaele', 'nebenstellen', 'benutzer', ['aktion' => 'ws-abmelden', 'praxisherz-csrf' => $csrf, 'abmelden' => '1']), 'nur Admins'), 'Abmelden am PC einstellen nur Admin');
 $o = aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-abmelden', 'praxisherz-csrf' => $csrf, 'abmelden' => '1']);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'name="abmelden" value="1" checked'), 'Abmelden am PC eingeschaltet');
+check(str_contains($o, 'name="rufversuch"') && str_contains($o, 'value="120"'), 'Rufversuch mit Vorgabe 120 Sekunden einstellbar');
 check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange'), '"abmelden"'), 'Ohne eigenes Telefon kein Ziel fürs Abmelden');
 aufruf($dir, '/telefon/', 'vorgaenge,warteschlange', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => '201']);
 $o = aufruf($dir, '/telefon/hinweise', 'vorgaenge,warteschlange');

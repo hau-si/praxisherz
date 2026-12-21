@@ -288,7 +288,9 @@ def check(cfg: dict) -> dict:
     if kan['telefon'] > kan['gesamt'] or kan['fax'] > kan['gesamt']:
         raise Fehler('Kanäle: Telefon und Fax dürfen die Gesamtzahl nicht überschreiten.')
     out['kanaele'] = kan
-    out['warteschlange'] = {'max_wartend': _int((cfg.get('warteschlange') or {}).get('max_wartend'), 'Wartende Anrufer', 1, 50, 5)}
+    ws = cfg.get('warteschlange') or {}
+    out['warteschlange'] = {'max_wartend': _int(ws.get('max_wartend'), 'Wartende Anrufer', 1, 50, 5),
+                            'rufversuch': _int(ws.get('rufversuch'), 'Rufversuch', RUFVERSUCH[0], RUFVERSUCH[1], RUFVERSUCH_VORGABE)}
 
     seen = set()
     macs: dict[str, str] = {}
@@ -969,10 +971,16 @@ def klingeln_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
     return {**files, name: text.replace(KLINGELN_DIAL_ALT, KLINGELN_DIAL_NEU) + klingeln_dialplan(c)}
 
 
+# Länge eines Rufversuchs der Warteschlange (bei „gleichzeitig“): danach hört das Klingeln 1 Sekunde auf und beginnt neu. Wer genau
+# an dieser Grenze abnimmt, verliert den Anruf (die Anlage hat ihn schon abgebrochen), deshalb lang. Rufstufen wirken erst ab dem nächsten Rufversuch.
+RUFVERSUCH = (10, 600)
+RUFVERSUCH_VORGABE = 120
+
+
 def render_queues(c: dict) -> tuple[str, str]:
     members = [x for x in c['nebenstellen'] if x['warteschlange']]
     # Nacheinander: ein Rufversuch umfasst die ganze Reihe (Kienzlefon liest timeout/retry von hier und teilt den Rufversuch danach ein).
-    zyklus = sum(x['sekunden'] for x in c['kienzlefon']['klingeln']['reihe']) if klingeln_aktiv(c) else 19
+    zyklus = sum(x['sekunden'] for x in c['kienzlefon']['klingeln']['reihe']) if klingeln_aktiv(c) else c['warteschlange'].get('rufversuch', RUFVERSUCH_VORGABE)
     queues = ('; Erzeugt vom Modul telefon (Warteschlange aus Kienzlefax).\n\n[praxis]\nstrategy=ringall\n'
               'autofill=yes\nringinuse=no\njoinempty=yes\nleavewhenempty=no\n'
               f'; {zyklus} Sekunden Rufversuch + 1 Sekunde Pause, dann der nächste Rufversuch\ntimeout={zyklus}\nretry=1\ndefaultrule=kfx-phone-progressive\n'

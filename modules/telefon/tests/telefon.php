@@ -27,6 +27,7 @@ $k = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluess
 // Leer: Vorgaben
 $cfg = Anlage::laden();
 check($cfg['kanaele']['gesamt'] === 4 && $cfg['leitungen'] === [] && !Anlage::eingerichtet(), 'Vorgaben');
+check($cfg['warteschlange']['rufversuch'] === 120 && Anlage::kanaeleSpeichern($cfg, ['rufversuch' => '45'])['warteschlange']['rufversuch'] === 45, 'Rufversuch: Vorgabe 120, einstellbar');
 check(Anlage::ueberblick()[0]['state'] === 'open', 'Überblick: Leitung fehlt');
 
 // Leitung: Passwort verschlüsselt gespeichert, leer behält das alte

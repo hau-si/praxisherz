@@ -21,7 +21,7 @@ final class Anlage {
         return ['leitungen' => [], 'fax' => ['leitung' => '', 'nummer' => '', 'kennung' => '', 'name' => 'Fax'],
             'telefon' => ['leitung_ein' => '', 'nummer_ein' => '', 'leitung_aus' => '', 'kennung_aus' => '', 'aus_zaehlt' => true, 'ausland' => false, 'sonderrufnummern' => false],
             'ueberlauf' => ['leitung' => '', 'nummer' => ''], 'kanaele' => ['gesamt' => 4, 'telefon' => 3, 'fax' => 3, 'ueberlauf' => 2],
-            'warteschlange' => ['max_wartend' => 5], 'nebenstellen' => [], 'netz' => ['lokal' => '', 'erlaubt' => '', 'extern' => ''],
+            'warteschlange' => ['max_wartend' => 5, 'rufversuch' => 120], 'nebenstellen' => [], 'netz' => ['lokal' => '', 'erlaubt' => '', 'extern' => ''],
             'provisionierung' => ['aktiv' => false, 'schluessel' => ''], 'tasten' => [],
             'kienzlefon' => ['aktiv' => false, 'tts' => 'piper', 'google' => ['schluessel' => '', 'stimme' => '', 'tempo' => ''], 'wartemusik' => 'klingelzeichen', 'whisper_genau' => false, 'rufgruppen' => false,
                 'einfach' => ['an' => true, 'tasten' => Einfach::TASTEN, 'texte' => []]]];
@@ -286,6 +286,7 @@ final class Anlage {
     public static function kanaeleSpeichern(array $cfg, array $p): array {
         foreach (['gesamt', 'telefon', 'fax', 'ueberlauf'] as $f) $cfg['kanaele'][$f] = (int)($p['k_' . $f] ?? 0) ?: null;
         $cfg['warteschlange']['max_wartend'] = (int)($p['max_wartend'] ?? 0) ?: null;
+        $cfg['warteschlange']['rufversuch'] = (int)($p['rufversuch'] ?? 0) ?: null;
         return $cfg;
     }
 

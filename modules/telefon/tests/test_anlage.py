@@ -241,6 +241,14 @@ class Anlage(unittest.TestCase):
         self.assertIn('member => PJSIP/201,0,Empfang 1,PJSIP/201,no\nmember => PJSIP/202,1,Empfang 2,PJSIP/202,no\n', q)
         self.assertNotIn('PJSIP/203', q)
         self.assertIn('maxlen=6\n', q)
+        self.assertIn('timeout=120\nretry=1\n', q)
+        b = beispiel()
+        b['warteschlange']['rufversuch'] = 45
+        self.assertIn('timeout=45\n', self.a.render_queues(self.a.check(b))[0])
+        for falsch in (5, 601, 'x'):
+            b['warteschlange']['rufversuch'] = falsch
+            with self.assertRaises(self.a.Fehler):
+                self.a.check(b)
         self.assertEqual(r.splitlines()[-1], 'penaltychange => 20,,,1')
 
     def test_grunddateien_und_anwenden(self):
@@ -461,10 +469,10 @@ class KienzlefonBruecke(unittest.TestCase):
         self.assertIn('exten => 201,1,Gosub(ph-klingeln-fenster,s,1(10,25))', ivr)
         self.assertIn('kienzlefon-queue-dispatch,enter,--config,', ivr)
         self.assertIn('--ring,25,--retry,1', ivr)
-        # Gleichzeitig: wie bisher 19 Sekunden, kein Umweg.
+        # Gleichzeitig: Rufversuch aus der Einstellung (Vorgabe 120 Sekunden), kein Umweg.
         b['kienzlefon']['klingeln']['art'] = 'gleichzeitig'
         self.a.anwenden(b)
-        self.assertIn('timeout=19\n', (etc / 'queues-kfx.conf').read_text())
+        self.assertIn('timeout=120\n', (etc / 'queues-kfx.conf').read_text())
         self.assertNotIn('ph-klingeln', (etc / 'extensions-kienzlefon.conf').read_text())
 
     def test_klingelton_je_rufgruppe(self):
