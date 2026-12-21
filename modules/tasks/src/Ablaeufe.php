@@ -221,25 +221,27 @@ final class Ablaeufe {
         self::quelleEntfernen($ablauf, $id);
     }
 
-    /** Schritt eine Stelle nach oben (-1) oder unten (+1). Grundlagen, die danach hinter ihrer Rechnung stünden, fallen weg. */
-    public static function schrittSchieben(int $ablauf, int $id, int $richtung): void {
+    /** Schritt eine Stelle nach oben (-1) oder unten (+1). Grundlagen, die danach hinter ihrer Rechnung stünden, fallen weg. Liefert die Titel der betroffenen Rechnungen. @return list<string> */
+    public static function schrittSchieben(int $ablauf, int $id, int $richtung): array {
         $ids = array_map(fn($s) => (int)$s['id'], self::schritte($ablauf));
         $i = array_search($id, $ids, true);
         if ($i === false) throw new InvalidArgumentException('Diesen Schritt gibt es nicht mehr.');
         $j = $i + ($richtung < 0 ? -1 : 1);
-        if ($j < 0 || $j >= count($ids)) return;
+        if ($j < 0 || $j >= count($ids)) return [];
         [$ids[$i], $ids[$j]] = [$ids[$j], $ids[$i]];
         $st = self::pdo()->prepare('UPDATE ablauf_schritte SET pos = ? WHERE id = ?');
         foreach ($ids as $n => $s) $st->execute([$n + 1, $s]);
         // Rechnungen dürfen nur auf frühere Schritte zeigen
-        $davor = [];
+        $davor = $verloren = [];
         foreach (self::schritte($ablauf) as $s) {
             if ($s['art'] === 'rechnung') {
                 $q = array_values(array_filter(explode(',', (string)$s['quellen']), fn($x) => in_array((int)$x, $davor, true)));
+                if (implode(',', $q) !== (string)$s['quellen']) $verloren[] = (string)$s['titel'];
                 self::pdo()->prepare('UPDATE ablauf_schritte SET quellen = ? WHERE id = ?')->execute([implode(',', $q), (int)$s['id']]);
             }
             $davor[] = (int)$s['id'];
         }
+        return $verloren;
     }
 
     // ---- Mitgelieferte Abläufe ---------------------------------------------------------------------------------------

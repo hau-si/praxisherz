@@ -61,10 +61,10 @@ check(fehler(fn() => Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'D', 'art' =>
 $s5 = Ablaeufe::schrittSpeichern($a, 0, ['titel' => 'Portal', 'art' => 'link', 'link' => 'https://portal.example.org/meldung', 'faellig_art' => 'datum', 'faellig_datum' => '1.3.', 'faellig_jahr' => '1']);
 check(Ablaeufe::schritte($a)[4]['faellig'] === 'datum:03-01:1' && Ablaeufe::faelligText('datum:03-01:1') === 'ab 01.03. im Folgejahr' && Ablaeufe::faelligText('tage:3') === '3 Tage nach dem vorigen Schritt', 'festes Datum im Folgejahr');
 // Verschieben: Zählen B hinter die Rechnung ⇒ fällt aus deren Grundlage
-Ablaeufe::schrittSchieben($a, $s3, 1);
+check(Ablaeufe::schrittSchieben($a, $s3, 1) !== [], 'verlorene Grundlage einer Rechnung wird gemeldet');
 check(array_column(Ablaeufe::schritte($a), 'id') === array_map('strval', [$s1, $s2, $s4, $s3, $s5]) || array_map('intval', array_column(Ablaeufe::schritte($a), 'id')) === [$s1, $s2, $s4, $s3, $s5], 'verschoben');
 check(Ablaeufe::schritte($a)[2]['quellen'] === (string)$s1, 'Grundlage hinter der Rechnung entfernt');
-Ablaeufe::schrittSchieben($a, $s3, -1);
+check(Ablaeufe::schrittSchieben($a, $s3, -1) === [], 'ohne Verlust keine Meldung');
 Ablaeufe::schrittSpeichern($a, $s4, ['titel' => 'Menge', 'art' => 'rechnung', 'quellen' => [(string)$s1, (string)$s3], 'zusammen' => '1', 'vorschlaege' => '0; +10 %', 'runden' => '5', 'faellig_art' => 'tage', 'faellig_tage' => '3']);
 
 // Abarbeiten

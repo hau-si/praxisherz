@@ -208,7 +208,7 @@ for h in core/client/install-linux.sh core/client/install-macos.command; do bash
 
 step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 # Echter Browser (Chromium über Playwright für Python) gegen die Vorschau mit erfundenen Daten; ohne Playwright oder Browser übersprungen.
-if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
+if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 
 step 'Browser: Eingaben bleiben nach einer Fehlermeldung'
 python3 -B -m unittest tests/browser/test_eingaben.py

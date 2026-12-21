@@ -26,7 +26,7 @@ final class DienstAnsicht {
     }
 
     /** Geschätzte Breite eines Balkens in Pixeln: schmale Spalte bei 1280 px Fensterbreite; mit geöffneter Tageskarte noch schmaler. */
-    private static int $balkenBreite = 130;
+    private static int $balkenBreite = 104;
 
     /** Passt der Name in dieses Stück des Balkens (gut 6 px je Zeichen)? Sonst steht er in der Zeile darunter. */
     private static function passt(string $name, int $minuten, array $r): bool { return mb_strlen($name) * 6.2 + 8 <= $minuten * self::$balkenBreite / max(1, $r[1] - $r[0]); }
@@ -251,7 +251,7 @@ final class DienstAnsicht {
         if ($leitung && isset($get['ma'], $get['tag']) && is_string($get['ma']) && ctype_digit($get['ma']) && is_string($get['tag']) && in_array($get['tag'], $tage, true)
             && ($m = Personal::mitarbeiter((int)$get['ma'], $heute))) $karte = self::bearbeiten($m, $get['tag'], $hier, $dienste[(int)$m['id']][$get['tag']] ?? [], $bel[(int)$m['id']][$get['tag']] ?? null, array_values(array_filter($pruef[(int)$m['id']] ?? [], fn($w) => $w['tag'] === $get['tag'] || $w['tag'] === '')));
         $r = self::rahmen($dienste);
-        self::$balkenBreite = $karte !== '' ? 100 : 130;
+        self::$balkenBreite = $karte !== '' ? 84 : 104;
         $tabelle = $ansicht === 'plaetze' ? self::nachPlaetzen($team, $tage, $dienste, $bel, $ich) : self::nachPersonen($team, $tage, $dienste, $bel, $ich, $montag, $q, $pruef, $r, $karte !== '' ? (int)$m['id'] . '|' . $get['tag'] : '');
         $o .= $karte !== '' ? '<div class="pe-dp-zwei"><div>' . $tabelle . '</div>' . $karte . '</div>' : $tabelle;
         if (is_string($get['zeit'] ?? null) && in_array($get['zeit'], $tage, true)) $o .= self::tagesansicht($team, $get['zeit'], $tage, $dienste, $bel, $ich, $r, $q, $montag);

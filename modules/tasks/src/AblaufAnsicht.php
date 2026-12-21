@@ -9,6 +9,7 @@ namespace PraxisherzTasks;
 final class AblaufAnsicht {
     public const MELDUNGEN = [
         'ab-gespeichert' => 'Ablauf gespeichert.', 'ab-weg' => 'Ablauf gelöscht.', 'ab-schritt' => 'Schritt gespeichert.', 'ab-schritt-weg' => 'Schritt gelöscht.', 'ab-schritt-reihe' => 'Reihenfolge geändert.',
+        'ab-schritt-grundlage' => 'Reihenfolge geändert. Achtung: Eine Rechnung braucht einen Schritt, der jetzt erst nach ihr kommt – er zählt dort nicht mehr mit. Bitte die Rechnung öffnen und die Grundlagen prüfen oder zurückschieben und dort wieder anhaken.',
         'ab-an' => 'Ablauf eingeschaltet.', 'ab-aus' => 'Ablauf ausgeschaltet.', 'ab-muster' => 'Ablauf übernommen. Unter „Bearbeiten“ lässt er sich anpassen.',
         'ab-erledigt' => 'Schritt erledigt.', 'ab-fertig' => 'Alle Schritte erledigt – dieser Durchgang ist abgeschlossen.', 'ab-zurueck' => 'Schritt zurückgenommen.',
     ];

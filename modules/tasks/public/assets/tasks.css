@@ -66,6 +66,7 @@ table.tk-quote progress.progress { display: inline-block; width: 160px; vertical
 
 /* Messwert und Notiz beim Abhaken (Entwurf B) */
 ul.tk-liste li { flex-wrap: wrap; }
+ul.tk-liste li button.tk-box { flex: none; min-height: 0; }
 a.tk-box { width: 28px; height: 28px; border: 2px solid #b9c7c3; border-radius: 8px; background: #ffffff; display: inline-flex; flex: none; box-sizing: border-box; }
 a.tk-box:hover, li.auf a.tk-box { border-color: var(--teal); box-shadow: 0 0 0 3px #d5ebe4; }
 .tk-panel { flex-basis: 100%; margin: 2px 0 4px 40px; padding: 14px 16px; background: #f3faf7; border: 1px solid var(--line); border-radius: 12px; }
@@ -204,7 +205,7 @@ table.tk-vorrat small { color: var(--muted); }
 .tk-vaktionen { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 .tk-vaktionen form.inline { margin: 0; }
 ul.tk-liste li form.inline { margin: 0; flex: none; }
-@media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } table.tk-vorrat { min-width: 640px; } }
+@media (max-width: 760px) { .tk-vkacheln { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Suchfeld über langen Auswahlfeldern (tasks.js, select[data-suchwahl]) */
 label input.tk-suchwahl { margin-bottom: 4px; }
@@ -397,3 +398,15 @@ form.tk-kopieform label { margin: 0 0 8px; }
 @media (max-width: 760px) { .tk-andere-liste a { grid-template-columns: minmax(0, 1fr) auto; } .tk-andere-liste a > small, .tk-andere-liste a > svg { display: none; } }
 .tk-vorschlag { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: 8px; padding: 4px 10px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 14px; }
 .tk-vorschlag form { margin: 0; }
+
+/* Handy: Zeilen in Ruhe lesbar, breite Tabellen als Karten statt seitlich zu wischen */
+@media (max-width: 760px) {
+  ul.tk-liste li .tk-text { flex: 1 1 170px; }
+  ul.tk-liste li button.tk-box, a.tk-box { width: 40px; height: 40px; }
+  table.tk-karten, table.tk-karten tbody { display: block; width: 100%; }
+  table.tk-karten tr:first-child { display: none; }
+  table.tk-karten tr { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 0; border-bottom: 1px solid #eef4f1; }
+  table.tk-karten td { display: block; border: 0; padding: 0; text-align: left; }
+  table.tk-karten td:first-child, table.tk-karten td.tk-rechts { flex: 1 1 100%; }
+  table.tk-karten td:empty { display: none; }
+}

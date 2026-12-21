@@ -26,7 +26,8 @@ class Ziehen(unittest.TestCase):
         env = dict(os.environ, VORSCHAU_DATEN=cls.tmp)
         subprocess.run(['php', 'scripts/modul-vorschau/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.port = freier_port()
-        cls.server = subprocess.Popen(['php', '-S', f'127.0.0.1:{cls.port}', 'scripts/modul-vorschau/router.php'], cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cls.server = subprocess.Popen(['php', '-S', f'127.0.0.1:{cls.port}', 'scripts/modul-vorschau/router.php'], cwd=ROOT,
+                                      env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         warten_auf(cls.port)
         cls.pw = sync_playwright().start()
         cls.browser = None
@@ -191,6 +192,24 @@ class Ziehen(unittest.TestCase):
             pg = self.seite(pfad)
             self.assertEqual([True, True, ziele], pg.evaluate(DATEI, None), pfad)
             self.assertIn('keine Dateien ablegen', pg.locator('[data-ph-meldung]').inner_text())
+
+    def test_wege(self):
+        """Menüwege in Meldungen werden zu Links, aber nur, wenn die Person den Bereich in der Seitenleiste hat."""
+        pg = self.seite('/personal/dienstplan')
+        ziele = pg.evaluate("""async () => {
+          const p = document.createElement('p'); p.className = 'error';
+          p.textContent = 'SMS fehlt (Einrichtung → Verbindungen). Siehe Einstellungen → Zeiterfassung oder in T2med Einstellungen → Kalender.';
+          document.querySelector('main').append(p); await new Promise(r => setTimeout(r, 50));
+          const vorher = [...p.querySelectorAll('a')].map(a => a.getAttribute('href'));
+          document.querySelectorAll('aside.side a[href="/verwaltung/drucker"]').forEach(a => a.remove());
+          const q = document.createElement('p'); q.textContent = 'Bitte unter Praxis → Drucker zuordnen.';
+          document.querySelector('main').append(q); await new Promise(r => setTimeout(r, 50));
+          return [vorher, q.querySelectorAll('a').length, p.textContent];
+        }""")
+        self.assertEqual(ziele[0], ['/verwaltung/verbindungen?v=sms', '/personal/einstellungen#zeit'])
+        self.assertEqual(ziele[1], 0)
+        self.assertIn('Einstellungen → Kalender', ziele[2])
+        self.assertEqual(self.fehler, [])
 
 
 if __name__ == '__main__':

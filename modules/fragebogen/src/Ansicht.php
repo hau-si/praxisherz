@@ -438,12 +438,23 @@ final class Ansicht {
             . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
             . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
             . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm</button></div>'
+            . self::fehltNoch($n)
             . '<p class="muted klein">Ein Klick druckt bzw. verschickt sofort. Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal; im Link stehen keine Patientendaten.</p></aside>';
         $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
         $o .= str_replace('<form method="post"', '<form method="post" id="fb-einladen"', self::form('einladen', [], 'fb-einladen-form')) . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
             . '<script type="application/json" id="fb-auswahl">' . str_replace('</', '<\/', (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
             . '<div class="fb-ws" data-fb-ws>' . $mitte . $korb . '</div></form>';
         return $o . '</section>';
+    }
+
+    /** Warum ein Knopf grau ist, als lesbare Zeile mit dem Weg zur Einstellung (core.js macht die Wege für Berechtigte anklickbar). */
+    private static function fehltNoch(array $n): string {
+        $fehlt = [];
+        if (!self::$bon) $fehlt[] = 'QR-Code drucken: kein Bondrucker zugeordnet (Praxis → Drucker).';
+        if (!self::$pad) $fehlt[] = 'Am Pad: kein Unterschriftenpad eingerichtet (' . ((self::$r['admin'] ?? false) ? '<a href="/signatur/einstellungen#pads">Signatur → Einstellungen</a>' : 'Signatur → Einstellungen') . ').';
+        if (!$n['sms']) $fehlt[] = 'SMS noch nicht eingerichtet (Einrichtung → Verbindungen).';
+        if (!$n['mail']) $fehlt[] = 'E-Mail noch nicht eingerichtet (Einrichtung → Verbindungen).';
+        return $fehlt ? '<ul class="fb-fehlt muted klein"><li>' . implode('</li><li>', $fehlt) . '</li></ul>' : '';
     }
 
     /**
@@ -473,10 +484,10 @@ final class Ansicht {
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
         if (self::$r['einladen']) $rechts .= self::einladen($k);
-        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . self::verschluesselung();
+        return self::kopfzeile('/', self::$r['lesen'] ? $zaehler['ausgefuellt'] : 0, 'Einladungen') . $meldung . '<div class="fb-zw">' . self::spalte($e ? $eReiter : $reiter, $e ? $e['id'] : '', $zaehler) . '<div class="fb-rechts">' . $rechts . '</div></div>' . (Einladungen::verfahren()['hybrid'] ? '' : self::verschluesselung());
     }
 
-    /** Fußzeile der Startseite: ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */
+    /** Einstellungen → Briefkasten (auf der Startseite nur, wenn das Ersatzverfahren läuft): ob neue Einladungen mit dem hybriden (X25519 + ML-KEM-768) oder dem Ersatzverfahren (P-256) verschlüsselt werden. */
     private static function verschluesselung(): string {
         $v = Einladungen::verfahren();
         $alt = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE status IN ('neu', 'offen') AND LENGTH(schluessel) < 200")->fetchColumn();
@@ -713,7 +724,7 @@ final class Ansicht {
             . self::form('briefkasten-rechtliches', [], 'fb-raster')
             . '<label>Datenschutzerklärung<input name="datenschutz" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/datenschutz/" value="' . fb_h($r['datenschutz']) . '"></label>'
             . '<label>Impressum<input name="impressum" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/impressum/" value="' . fb_h($r['impressum']) . '"></label>'
-            . '<div><button class="primary">Speichern</button></div></form></details></section>';
+            . '<div><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
         $o .= self::tabletsKarte($k, $q);
         $o .= '<section class="card" id="schutz">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';
         foreach (Einladungen::FAKTOREN as $f => $t) $o .= '<label class="fb-check"><input type="radio" name="faktor" value="' . $f . '"' . ($e['faktor'] === $f ? ' checked' : '') . '> ' . fb_h($t) . '</label>';

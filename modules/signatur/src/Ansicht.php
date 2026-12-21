@@ -218,6 +218,7 @@ final class Ansicht {
                 foreach ($aktivePads as $p) $padOpt .= '<option value="' . (int)$p['id'] . '"' . (count($hier) === 1 && (int)$hier[0]['id'] === (int)$p['id'] ? ' selected' : '') . '>' . $h($p['name'] . ($p['arbeitsplatz'] !== '' ? ' (' . $p['arbeitsplatz'] . ')' : '')) . '</option>';
                 $padOpt .= '</select>';
             }
+            if (!$aktivePads) $padOpt = '<p class="notice warn">Es ist kein Unterschriftenpad eingerichtet; der Vorgang wartet dann nur in der Liste. ' . ($admin ? '<a href="' . $h(rtrim($route, '/')) . '/einstellungen#pads">Pad einrichten</a>' : 'Bitte den Admin fragen (Signatur → Einstellungen).') . '</p>';
             $rechts .= '<section class="card"><h2>Dokument wählen</h2>';
             if (!$aktive) {
                 $rechts .= '<p class="muted">Es gibt keine aktive Vorlage. Bitte unter Einstellungen eine Vorlage anlegen oder aktivieren.</p>';

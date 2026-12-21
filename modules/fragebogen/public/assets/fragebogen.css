@@ -282,6 +282,7 @@ ol.fb-gliederung > li.an button.fb-gl-knopf { font-weight: 700; }
 .fb-zuletzt-knopf { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: #ffffff; color: #1d2b27; font-size: 13px; font-weight: 500; cursor: pointer; }
 .fb-zuletzt-knopf .ico { width: 14px; height: 14px; color: #12695d; }
 .fb-korb { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfb; min-width: 0; }
+.fb-fehlt { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
 .fb-korb h3 { margin: 6px 0 4px; font-size: 15px; }
 .fb-korb [data-fb-korb-info] { margin: 4px 0; }
 .fb-korb-liste { list-style: none; margin: 0; padding: 0; counter-reset: korb; }
@@ -300,10 +301,14 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-gruppe-merken > summary .ico { width: 16px; height: 16px; }
 .fb-korb .fb-aktionen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { justify-content: center; margin: 0; padding: 8px 6px; min-width: 0; min-height: 0; font-size: 14px; white-space: nowrap; }
-.fb-korb .fb-aktionen > .primary { grid-column: 1 / -1; }
-@container (max-width: 640px) {
+.fb-korb .fb-aktionen > [value="qr"], .fb-korb .fb-aktionen > .primary { grid-column: 1 / -1; }
+/* Zweispaltig, solange es geht: die Versandknöpfe bleiben neben der Liste erreichbar (auch bei 1400 und 1000 px Fensterbreite) */
+@container (max-width: 680px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 248px; gap: 14px; } .fb-korb { padding: 12px 10px; } .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { font-size: 13px; } }
+@container (max-width: 545px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 200px; } .fb-korb .fb-aktionen { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 440px) {
   .fb-ws { grid-template-columns: minmax(0, 1fr); }
   .fb-korb { position: static; }
+  .fb-korb .fb-aktionen { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
 /* Patient nur oben: Kontaktfelder hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026) */
 .fb-pk { min-width: 0; }

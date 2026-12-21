@@ -75,3 +75,9 @@ details.tz-einr[open] > summary { margin-bottom: 10px; }
 .tz-schalter input:focus-visible + span { outline: 2px solid #a3d0c2; outline-offset: 2px; }
 .tz details.fold:has(> summary .tz-schalter input:not(:checked)) > summary h2 { color: var(--muted); }
 .seg span { padding: 2px 10px; }
+
+/* Handy: Text der Schritte in voller Breite, Knopf darunter */
+@media (max-width: 760px) {
+  .tz-schritt { flex-wrap: wrap; }
+  .tz-schritt > span:nth-child(2) { flex: 1 1 calc(100% - 50px); }
+}

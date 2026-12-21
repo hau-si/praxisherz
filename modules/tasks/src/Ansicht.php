@@ -489,7 +489,7 @@ final class Ansicht {
         $o .= '<section class="card"><h2>Geräte</h2>';
         if (!$liste) $o .= '<p class="muted leerstand">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
         else {
-            $o .= '<div class="tk-breit"><table class="tk-geraete"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+            $o .= '<div class="tk-breit"><table class="tk-geraete tk-karten"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
             foreach ($liste as $x) {
                 $kontakt = array_filter([(string)$x['kontakt'], (string)$x['telefon']], fn($t) => $t !== '');
                 $o .= '<tr><td><strong>' . tk_h($x['name']) . '</strong><br><small>' . tk_h(implode(' · ', array_filter([(string)$x['standort'], $x['seriennr'] !== '' ? 'SN ' . $x['seriennr'] : ''], fn($t) => $t !== ''))) . '</small>'
@@ -1091,7 +1091,7 @@ final class Ansicht {
             . ($liste ? '<a class="button secondary mit-icon" href="' . tk_h(tk_basis() . '/vorrat/druck?ort=' . $oid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Prüfliste drucken</a>' : '')
             . ($darf ? '<a class="button primary mit-icon" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'neu' => '1'])) . '#formular">' . self::ico('plus') . 'Artikel hinzufügen</a>' : '') . '</span></div>';
         if (!$liste) return $o . '<p class="muted leerstand">Hier ist noch nichts eingetragen.' . ($darf ? ' Oben den ersten Artikel mit Ablaufdatum hinzufügen.' : '') . '</p></section></div>';
-        $o .= '<div class="tk-breit"><table class="tk-vorrat"><tr><th>Artikel</th><th>Kennzeichen</th><th>Menge</th><th>Ablauf</th><th>Zustand</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+        $o .= '<div class="tk-breit"><table class="tk-vorrat tk-karten"><tr><th>Artikel</th><th>Kennzeichen</th><th>Menge</th><th>Ablauf</th><th>Zustand</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $p) {
             $id = (int)$p['id'];
             $klein = array_filter([(string)$p['fach'], $p['charge'] !== '' ? 'Charge ' . $p['charge'] : '', (int)$p['vorlauf'] > 0 ? 'Vorlauf ' . self::monateText((int)$p['vorlauf']) : '', (string)$p['notiz']], fn($t) => $t !== '');
@@ -1366,7 +1366,7 @@ final class Ansicht {
         $o = '<div class="tk">' . self::kopfzeile('/listen', self::zaehler($gruppen)) . $meldung;
 
         // Bereiche links, Inhalt rechts (Gerüst der Basis, core.js [data-einst]): Aufgaben | Zeitfenster | Arbeitsplätze | Funktionen | Wochenplan | Benachrichtigung.
-        $o .= '<div data-einst><section class="card" id="aufgaben"><div class="tk-kartenkopf"><h2>Aufgaben</h2><span><a class="button primary small mit-icon" href="' . tk_h(self::u('/aufgabe')) . '">' . self::ico('plus') . 'Neue Aufgabe</a> '
+        $o .= '<div data-einst><section class="card" id="aufgaben"><div class="tk-kartenkopf"><h2>Aufgaben</h2><span>'
             . '<a class="button secondary small" href="' . tk_h(self::u('/druck')) . '" target="_blank" rel="noopener">Listen drucken</a></span></div>'
             . '<p class="muted">Reihenfolge, Zeitfenster und Wochentage der Aufgaben eines Arbeitsplatzes: <a href="' . tk_h(self::u('/raster')) . '">Wochenraster</a>.</p>'
             . self::muster($plaetze, $funktionen) . '<h3>Angelegte Aufgaben</h3>';
@@ -1529,7 +1529,7 @@ final class Ansicht {
     public static function raster(string $meldung, array $get, array $gruppen): string {
         $plaetze = Aufgaben::plaetze();
         $o = '<div class="tk">' . self::kopfzeile('/raster', self::zaehler($gruppen)) . $meldung;
-        if (!$plaetze) return $o . '<section class="card"><p class="muted leerstand">Es gibt noch keine Arbeitsplätze. Bitte zuerst unter <a href="' . tk_h(self::u('/listen')) . '#arbeitsplaetze">Listen → Arbeitsplätze</a> anlegen.</p></section></div>';
+        if (!$plaetze) return $o . '<section class="card"><p class="muted leerstand">Es gibt noch keine Arbeitsplätze. Sie werden zentral angelegt: Einrichtung → Arbeitsplätze → Bereiche.</p></section></div>';
         $ids = array_map('intval', array_column($plaetze, 'id'));
         $pid = in_array((int)($get['platz'] ?? 0), $ids, true) ? (int)$get['platz'] : $ids[0];
         $hier = self::u('/raster', ['platz' => $pid]);

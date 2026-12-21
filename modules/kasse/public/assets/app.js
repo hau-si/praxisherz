@@ -1670,4 +1670,9 @@
     if (name === 'dragover') ereignis.dataTransfer.dropEffect = 'none';
   }));
   document.addEventListener('keydown', ereignis => { if (ereignis.key === 'Escape') hilfenSchliessen(null); });
+  // Menüwege in Meldungen anklickbar („Einrichtung → Praxisdaten“): das Bauteil liegt in core.js, eingebettet also in der Startseite der Kasse.
+  try {
+    const bauteil = window.Praxisherz?.wege ? null : window.parent !== window && window.parent.Praxisherz?.wege;
+    if (bauteil) bauteil(document.body, {ziel: '_top'});
+  } catch { /* Rahmen nicht erreichbar: Texte bleiben Text */ }
 })();
