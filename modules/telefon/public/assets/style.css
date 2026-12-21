@@ -487,11 +487,14 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-geraete td a { text-decoration: none; }
 
 /* E-Mail-Anliegen: Blasen nach Herkunft, Nachricht, Anhänge, Antwort per E-Mail */
-.tf-gruppen .vg-chip { display: inline-flex; align-items: center; gap: 4px; }
-.tf-gruppen .vg-chip svg { width: 14px; height: 14px; }
-.tf-gruppen .vg-chip .n { font-weight: 700; }
+/* eigener Name: .tf-gruppen ist das Raster der Rufgruppen (Spalten ab 280 px) – damit war jede Blase eine ganze Zeile breit */
+.tf-blasen { gap: 4px; }
+.tf-blasen .vg-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: 12px; white-space: nowrap; }
+/* ohne Symbol: vier Blasen passen so in eine Zeile der 380 px breiten Spalte */
+.tf-blasen .vg-chip svg { display: none; }
+.tf-blasen .vg-chip .n { font-weight: 700; }
 /* angewählt = gefüllt (.on der Basis), abgewählt = blass, nie durchgestrichen */
-.tf-gruppen .vg-chip:not(.on) { opacity: .55; }
+.tf-blasen .vg-chip:not(.on) { opacity: .55; }
 .tf-mail-text { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
 .tf-mail-text h3, .tf-mail-anh h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
 .tf-mail-text h3 svg, .tf-mail-anh h3 svg { width: 16px; height: 16px; flex: none; }

@@ -582,7 +582,7 @@ class Ansicht {
         $gruppen = [];
         foreach ($liste as $v) foreach (self::gruppen($v) as $g) $gruppen[$g] = ($gruppen[$g] ?? 0) + 1;
         if (count($gruppen) > 1) {
-            $o .= '<div class="vg-chips tf-gruppen" role="group" aria-label="Anliegen filtern">';
+            $o .= '<div class="vg-chips tf-blasen" role="group" aria-label="Anliegen filtern">';
             foreach (self::GRUPPEN as $g => [$titel, $symbol]) if (isset($gruppen[$g])) $o .= '<button type="button" class="vg-chip on" data-gruppe="' . $g . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
                 . self::sym($symbol) . ' ' . $h($titel) . ' <span class="n">' . $gruppen[$g] . '</span></button>';
             $o .= '</div>';
