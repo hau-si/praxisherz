@@ -962,7 +962,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             con.execute('VACUUM INTO ?', (str(stand / 'core' / 'core.sqlite'),))
         finally:
             con.close()
-    # Patientenverzeichnis der Basis (Praxis → Patienten): ebenfalls als stimmige Kopie, die laufende Datei nie.
+    # Verzeichnis der Basis (Praxis → Verzeichnis): ebenfalls als stimmige Kopie, die laufende Datei nie.
     vz = DATA / 'patienten' / 'patienten.sqlite'
     if vz.is_file() and not vz.is_symlink():
         (stand / 'patienten').mkdir(mode=0o700)
@@ -1226,7 +1226,7 @@ def _fix_owner(part: str) -> None:
 
 
 def _patienten_rechte() -> None:
-    """Patientenverzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
+    """Verzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
     base = DATA / 'patienten'
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1' or not base.is_dir() or base.is_symlink():
         return

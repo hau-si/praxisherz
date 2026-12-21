@@ -3,12 +3,12 @@ declare(strict_types=1);
 namespace PraxisherzFragebogen;
 
 /**
- * Patientenverzeichnis der Basis (Praxis → Patienten, Verbindung „patienten“): Was der Patient im Fragebogen zu Rechnungen, Dokumenten,
+ * Verzeichnis der Basis (Praxis → Verzeichnis, Verbindung „patienten“): Was der Patient im Fragebogen zu Rechnungen, Dokumenten,
  * Passwort, E-Mail-Adresse, Handynummer und Einwilligung in den Versand per E-Mail angibt, geht als Meldung an die Basis
  * (PraxisherzPatienten::melden). Eine Einwilligung aus dem Fragebogen gilt dort als schriftlich (ohne Rückfrage), deshalb nur mit
  * beantworteter Unterschrift und passendem Geburtsdatum (bzw. nach der Freigabe durch die Praxis).
  *
- * Dazu schickt der Abgleich jede Minute die Fragebögen „Versand und Einwilligung“, die jemand angefordert hat (Knopf in Praxis → Patienten
+ * Dazu schickt der Abgleich jede Minute die Fragebögen „Versand und Einwilligung“, die jemand angefordert hat (Knopf in Praxis → Verzeichnis
  * oder in Dokumente): zuerst per E-Mail, sonst per SMS (Wahl des Nutzers 17.12.2026), und meldet das Ergebnis zurück.
  */
 final class Zentral {
@@ -66,7 +66,7 @@ final class Zentral {
     }
 
     /**
-     * Handynummer und E-Mail aus dem Patientenverzeichnis der Basis, zum Vorbelegen beim Schicken (Wunsch des Nutzers 19.12.2026).
+     * Handynummer und E-Mail aus dem Verzeichnis der Basis, zum Vorbelegen beim Schicken (Wunsch des Nutzers 19.12.2026).
      * Gesucht wird über die Patientennummer, sonst über Name und Geburtsdatum (nur ein eindeutiger Treffer). Ohne eigenes Handyfeld
      * gilt die erste Handynummer unter den Telefonnummern. Leer, wenn es nichts gibt oder das Verzeichnis fehlt.
      * @return array{telefon: string, email: string}
@@ -167,7 +167,7 @@ final class Zentral {
             if ($grund === '') {
                 try {
                     $neu = Einladungen::anlegen($k, $bogen, ['name' => trim($p['vorname'] . ' ' . $p['nachname']), 'geburtsdatum' => (string)$p['geburt'], 'telefon' => $handy,
-                        'email' => $mail, 'nummer' => (string)$p['nummer']], false, 'Patientenverzeichnis', $jetzt);
+                        'email' => $mail, 'nummer' => (string)$p['nummer']], false, 'Verzeichnis', $jetzt);
                     Einladungen::verschicken($k, (array)Einladungen::eins($neu['id']), [$mail !== '' ? 'email' : 'sms'], $neu['code'], $praxis);
                     $n++;
                 } catch (\Throwable) {

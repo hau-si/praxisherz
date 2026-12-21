@@ -6,7 +6,6 @@
 .vg-liste { max-height: calc(100vh - 290px); }
 .vg-zeile a.vg-zeile-kopf { text-decoration: none; }
 .vg-zeile[hidden] { display: none; }
-.pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 0 14px; }
 .fb-detail-kopf { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .fb-detail-kopf h2 { margin: 8px 0 2px; }
 .fb-detail-kopf p.muted { margin: 0 0 10px; }

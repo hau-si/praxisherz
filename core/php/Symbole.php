@@ -209,10 +209,10 @@ final class Symbole {
         $o = '<section class="' . $h($klasse) . '"' . (($p['id'] ?? '') !== '' ? ' id="' . $h($p['id']) . '"' : '')
             . ($akte ? ' data-pk-nummer="' . $h($nr) . '" data-pk-modul="' . $h($modul) . '" data-pk-csrf="' . $h($csrf) . '"' : '')
             . ' aria-label="Patient">';
-        $etikett = $p['etikett'] ?? ($buch ? 'Telefonbuch' : (($p['quelle'] ?? '') === 'hand' ? 'Von Hand' : 'Patient'));
+        $etikett = $p['etikett'] ?? ($buch ? 'Verzeichnis' : (($p['quelle'] ?? '') === 'hand' ? 'Von Hand' : 'Patient'));
         $inhalt = $t2 ? self::svg('herz-voll', 'ico pk-herz') . '<span>T2med</span>' : self::svg($buch ? 'adressbuch' : 'person', 'ico pk-person') . '<span>' . $h($etikett) . '</span>';
         $o .= $akte ? '<button type="button" class="pk-marke pk-akte' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '" title="Patientenakte in T2med öffnen">' . $inhalt . '<small class="pk-akte-text">Akte öffnen</small></button>'
-            : '<div class="pk-marke' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '"' . ($t2 ? ' title="Patient aus T2med übergeben"' : ($buch ? ' title="Patient aus dem Telefonbuch"' : '')) . '>' . $inhalt . '</div>';
+            : '<div class="pk-marke' . ($t2 ? '' : ' neutral') . ($buch ? ' buch' : '') . '"' . ($t2 ? ' title="Patient aus T2med übergeben"' : ($buch ? ' title="Patient aus dem Verzeichnis"' : '')) . '>' . $inhalt . '</div>';
         $name = '<strong>' . $h($p['name'] ?? '') . '</strong>';
         $o .= '<div class="pk-text">' . ($akte ? '<button type="button" class="pk-name pk-akte" title="Patientenakte in T2med öffnen">' . $name . '</button>' : $name)
             . '<span class="pk-info">' . $h($p['info'] ?? '') . '</span></div>';

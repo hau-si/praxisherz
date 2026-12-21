@@ -134,6 +134,7 @@ final class PraxisherzModul {
         $file = dirname(__DIR__) . '/View.php';
         if (!is_file($file)) return $inhalt;
         require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
+        require_once dirname(__DIR__) . '/Ziele.php';
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
@@ -290,6 +291,28 @@ final class PraxisherzModul {
         if (!is_array($d) || !is_string($d['token'] ?? null) || $d['token'] === '' || (int)($d['bis'] ?? 0) <= time() + $puffer) return null;
         $nr = static fn($x) => is_string($x) && preg_match('/^\d{9}$/D', $x) ? $x : '';
         return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? ''), 'lanr' => $nr($v['lanr'] ?? ''), 'bsnr' => $nr($v['bsnr'] ?? '')];
+    }
+
+    /**
+     * Darf dieses Modul ohne Aufruf aus der Akte schreiben (Device Flow)? Geschaltet wird das nur in der Basis (Einrichtung → T2med → Zugang je
+     * Modul, mit Datum der Freigabe durch T2med); ist es an, bekommt das Modul die Verbindung „t2med_geraet“. Eigene Schalter in den Modulen gibt
+     * es nicht (Entscheidung des Nutzers 21.12.2026). Den Zugang selbst liefert t2medZugang() – null, solange die Anmeldung bei T2med fehlt.
+     */
+    public function ohneAufruf(): bool { return $this->verbindung('t2med_geraet') !== null; }
+
+    /** Zeile für die Einstellungen eines Moduls: Stand des Device Flows und direkter Link zu seiner Zeile in der Basis. $wozu = ein Satz, was dann geht. */
+    public function ohneAufrufZeile(string $wozu): string {
+        $an = $this->ohneAufruf();
+        return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: <span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span> ' . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
+    }
+
+    /** Direkter Link zu einer Einstellung der Basis (Ziele::ALLE); wer dort kein Recht hat, liest „Bitte den Admin fragen“. */
+    public function ziel(string $ziel, string $zusatz = '', ?string $text = null): string {
+        $file = dirname(__DIR__) . '/Ziele.php';
+        if (!is_file($file)) return '';
+        require_once $file;
+        $m = $this->menue();
+        return \Praxisherz\Core\Ziele::link($ziel, (bool)$m['admin'], (array)$m['basis'], $zusatz, $text);
     }
 
     /** Eigenes Geheimnis verschlüsseln (z. B. Letterxpress- oder SumUp-Schlüssel). Schlüssel nur für dieses Modul lesbar. */
@@ -1722,11 +1745,11 @@ final class PraxisherzDatei {
 }
 
 /**
- * Patientenverzeichnis der Basis (Praxis → Patienten) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
+ * Verzeichnis der Basis (Praxis → Verzeichnis) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
  * Telefonbuch (Patienten und feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente, Einwilligung in den Versand per E-Mail.
  * Lesen: verzeichnis() liefert die Klasse Praxisherz\Core\Verzeichnis der Basis, nur lesend (finden, nachPatientennummer, patientWahl, suchen,
  * nachNummer, eintrag, ohneRueckfrage, handyVon …). Ändern nur über melden(): eine Datei im Ordner der Meldungen, die Basis übernimmt sie
- * (Format in docs/MODUL-SCHNITTSTELLE.md, „Patientenverzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
+ * (Format in docs/MODUL-SCHNITTSTELLE.md, „Verzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
  */
 final class PraxisherzPatienten {
     /** Tests: anderer Ordner des Verzeichnisses bzw. der Meldungen (sonst die der Basis). */
@@ -1763,7 +1786,7 @@ final class PraxisherzPatienten {
         $dir = self::$meldungen ?? (getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN') ?: '/var/spool/praxisherz/patienten');
         if (!@is_dir($dir)) return false;
         $json = (string)json_encode(['format' => 1] + $m, JSON_UNESCAPED_UNICODE);
-        if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Patientenverzeichnis zu groß.');
+        if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Verzeichnis zu groß.');
         $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie

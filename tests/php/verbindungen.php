@@ -141,7 +141,7 @@ function test_zugang_je_modul(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
-    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="gdt_kasse" value="1" checked') && !str_contains($p->body, 'name="fhir_kasse" value="1" checked') && str_contains($p->body, '<tr id="zugang-kasse"'), 'Zugang: GDT der Kasse nicht gewählt');
     check(str_contains($p->body, '<span class="t2-ohne">') && str_contains($p->body, 'class="small t2-freigabe"') && str_contains($p->body, '<details class="how"><summary>Was geht womit?</summary>'), 'Zugang: Datum nur mit Haken, Erklärungen zugeklappt');
     check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
@@ -172,12 +172,20 @@ function test_zugang_je_modul(): void {
     }
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
-    check($r->status === 422 && str_contains($r->body, 'Freigabe') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
+    check($r->status === 422 && str_contains($r->body, 'freigegeben') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med?reiter=zugang', 'Rückweg Zugang');
     $a = req_v($env);
     check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
+    // Ein Weg hin: GDT und FHIR zugleich gibt es nicht; GDT mit Device Flow schon; alles aus = kein Aufruf und kein Zugang
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'fhir_kasse' => '1']);
+    check($r->status === 422 && anfragen_v($env) === [], 'GDT und FHIR zugleich angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    check(req_v($env)['daten']['kasse'] === ['weg' => 'gdt', 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 'GDT mit Device Flow');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang']);
+    $a = req_v($env)['daten']['kasse'];
+    check($a['weg'] === 'fhir' && $a['aufruf'] === false && $a['ohne'] === false, 'alles aus: ' . json_encode($a));
 }
 
 function test_t2med_geraet(): void {

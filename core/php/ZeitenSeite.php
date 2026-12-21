@@ -612,7 +612,7 @@ final class ZeitenSeite {
         else $teil = '';
         $markVon = $gewaehlt['von'] ?? ($von !== '' ? $von : null);
         $markBis = $gewaehlt['bis'] ?? ($von !== '' ? $bis : null);
-        return $this->kopf('') . V::error($fehler) . '<div class="zt-grid zt-kal' . ($zeit !== 'jahr' ? ' zt-weit' : '') . '"><div>' . $teil . $this->naechste($gewaehlt['id'] ?? null) . '</div><div>'
+        return $this->kopf('') . V::error($fehler) . '<div class="zt-grid zt-kal' . ($zeit !== 'jahr' ? ' zt-weit' : '') . ($teil !== '' ? ' zt-auf' : '') . '"><div>' . $teil . $this->naechste($gewaehlt['id'] ?? null) . '</div><div>'
             . ($zeit === 'monat' ? $this->monat($monat, $markVon, $markBis) : ($zeit === 'woche' ? $this->wocheRaster($montag, $markVon, $markBis) : $this->jahr($ab, $markVon, $markBis))) . '</div></div>';
     }
 

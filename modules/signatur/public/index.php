@@ -360,9 +360,6 @@ try {
                     $bearbeite = ['id' => (int)($_POST['id'] ?? 0), 'art' => (string)($_POST['art'] ?? 'sonstige'), 'titel' => (string)($_POST['titel'] ?? ''), 'text' => (string)($_POST['text'] ?? ''), 'aktiv' => !empty($_POST['aktiv']) ? 1 : 0, 'muster' => 0];
                     throw $e;
                 }
-            } elseif ($aktion === 'ohne-akte' && $k->istAdmin()) {
-                Seite::einstellungSetzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
-                $meldung = 'Gespeichert.';
             } elseif ($aktion === 'druck-vorwahl' && ($darfVorlage || $k->istAdmin())) {
                 Seite::einstellungSetzen('druck_nachher', ($_POST['druck_nachher'] ?? '') === '1' ? '1' : '');
                 $meldung = 'Gespeichert.';

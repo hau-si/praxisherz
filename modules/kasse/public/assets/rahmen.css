@@ -1,7 +1,7 @@
 /* Kasse-Einstellungen im Rahmen von Praxisherz: Seitenleiste, Hintergrund und Kopf kommen von core.css; hier nur Angleichungen an die Seitenstile der Kasse. */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 main.modul .settings-main, main.modul .settings-card { max-width: none; }
-.seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.seitenkopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 main.modul footer { text-align: left; padding: 8px 0 0; color: #5c6e69; font-size: 12px; }
 main.modul ul.checklist small, main.modul ol.checklist small, main.modul .checklist small { font-family: inherit; font-size: 13px; }
@@ -12,7 +12,7 @@ main.modul { max-width: 1400px; }
 .start-left-kopf { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .start-refresh { border: 1px solid #dce5e2; background: #ffffff; border-radius: 8px; width: 28px; height: 28px; line-height: 1; font-size: 16px; cursor: pointer; color: inherit; padding: 0; }
 .start-refresh:hover { background: #eef4f1; }
-.start-grid { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 14px; align-items: start; }
+.start-grid { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
 .start-left { height: calc(100vh - 190px); min-height: 520px; display: flex; flex-direction: column; box-sizing: border-box; }
 .start-right { min-width: 0; }
 .work-frame { width: 100%; height: calc(100vh - 190px); min-height: 520px; border: 0; background: transparent; display: block; }
@@ -90,18 +90,14 @@ main.modul #welcome { max-width: 780px; }
    Mülltonne zum Entfernen, Klick auf Name oder Etikett öffnet die Akte in T2med (GDT über den Praxisherz-Agent). */
 .patient-karte { flex-wrap: wrap; }
 .pk-text { flex: 1 0 auto; max-width: 100%; }
-button.pk-marke { border: 0; border-radius: 0; font: inherit; font-weight: 750; font-size: 13px; min-height: 0; cursor: default; }
-button.pk-name { display: block; width: auto; align-self: flex-start; border: 0; background: none; padding: 0; min-height: 0; text-align: left; font: inherit; color: inherit; cursor: default; max-width: 100%; }
-.patient-karte.mit-akte .pk-akte { cursor: pointer; }
-.patient-karte.mit-akte button.pk-name:hover strong { text-decoration: underline; }
-.patient-karte.mit-akte button.pk-marke:hover { filter: brightness(.96); }
 button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-tabs { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 14px; }
 .pk-tabs[hidden] { display: none; }
+/* Schmaler Bildschirm: Umschalter kleiner, damit die Karte einzeilig (und so hoch wie in den anderen Modulen) bleibt */
+@media (max-width: 1390px) { .pk-text { padding: 10px; } .pk-text strong { font-size: 20px; } .pk-tabs { padding: 8px 0; gap: 4px; } .pk-tabs .pk-tab { padding: 6px 8px; font-size: 13px; gap: 4px; } .pk-tabs .pk-tab[aria-pressed="true"] { padding: 5px 7px; } .patient-karte .pk-knoepfe { padding: 10px 8px; } }
 .pk-tab { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 12px; border-radius: 10px; border: 1px solid #cad8d2; background: #fbfcfb; color: #315f53; font-size: 14px; font-weight: 650; }
 .pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 11px; }
 .pk-tab[data-tab="rechnung"] svg { color: #c0392b; }
-.pk-symbol { padding: 8px 10px; }
 /* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
 .ks-zurueck { display: none; }
 @media (max-width: 760px) {

@@ -77,7 +77,7 @@
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
-    // Handynummer und E-Mail aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
+    // Handynummer und E-Mail aus dem Verzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
     // Die Antwort gilt nur, solange noch derselbe Patient gewählt ist.
     var kontaktHolen = function (wer) {
       var n = document.querySelector('[data-fb-feld="name"]');
@@ -133,7 +133,7 @@
     return PH.holen('fragebogen', eigen && eigen.ph).then(function (h) {
       if (!h) return;
       var kopf = document.querySelector('.seitenkopf');
-      if (h.fehler) { var f = el('p', 'error', h.fehler); f.setAttribute('role', 'alert'); if (kopf) kopf.after(f); return; }
+      if (h.fehler) { var f = el('p', h.ersatz ? 'notice' : 'error', h.fehler); f.setAttribute('role', h.ersatz ? 'status' : 'alert'); if (kopf) kopf.after(f); return; }
       var laden = el('p', 'notice', 'Patient ' + (h.name || '') + ' wird übernommen …');
       if (kopf) kopf.after(laden);
       var daten = new URLSearchParams();
@@ -602,8 +602,8 @@
               });
               mehr.appendChild(el('p', 'muted klein breit', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: Fragen Sie danach am besten gleich mit zwei Fragen, die nur bei der Antwort „E-Mail“ erscheinen. Soll der Patient seinen Wunsch unterschreiben, setzen Sie dahinter eine Frage „Unterschrift“, die nur bei dieser Antwort erscheint (so ist es im Muster „Aufnahmebogen Privatpatienten“).'));
             }
-            // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Patientenverzeichnis der Basis (Praxis → Patienten).
-            [['dokversand', ' Dokumentenversand: Die Antwort legt im Patientenverzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
+            // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Verzeichnis der Basis (Praxis → Verzeichnis).
+            [['dokversand', ' Dokumentenversand: Die Antwort legt im Verzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
              ['einwilligung', ' Einwilligung in den Versand per E-Mail (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
               var feldName = art[0];
               var an = el('input'); an.type = 'checkbox'; an.checked = Array.isArray(b[feldName]);

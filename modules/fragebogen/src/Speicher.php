@@ -171,7 +171,7 @@ final class Speicher {
             if (!in_array('vertretung', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN vertretung TEXT NOT NULL DEFAULT ''");
         }
         if ($v < 14) {
-            // Meldung ans Patientenverzeichnis offen (der Hintergrunddienst durfte bis Fragebogen beta.78 nicht in den Meldeordner schreiben):
+            // Meldung ans Verzeichnis offen (der Hintergrunddienst durfte bis Fragebogen beta.78 nicht in den Meldeordner schreiben):
             // ausgefüllte Bögen der letzten 60 Tage einmal nachmelden lassen (Zentral::nachholen prüft, ob es etwas zu melden gibt).
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('zentral_offen', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN zentral_offen INTEGER NOT NULL DEFAULT 0');

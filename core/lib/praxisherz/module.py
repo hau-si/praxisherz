@@ -350,7 +350,7 @@ def braucht_patienten(m: dict) -> bool:
 
 
 def patienten_zugang(m: dict) -> None:
-    """Patientenverzeichnis der Basis: Modul mit der Verbindung „patienten“ in die Gruppe ph-patienten (lesen, Meldungen ablegen), sonst
+    """Verzeichnis der Basis: Modul mit der Verbindung „patienten“ in die Gruppe ph-patienten (lesen, Meldungen ablegen), sonst
     heraus; das frühere Telefonbuch des Moduls Telefon einmal übernehmen (vor dessen Haken, der die alte Datei danach löscht)."""
     if OWNER or DATA != Path('/var/lib/praxisherz'):
         return                                          # Tests ohne root: nichts am System ändern
@@ -360,7 +360,7 @@ def patienten_zugang(m: dict) -> None:
         if hinweis:
             log(hinweis)
     except (OSError, RuntimeError, subprocess.SubprocessError, sqlite3.Error) as e:
-        log(f'Patientenverzeichnis: {type(e).__name__}')
+        log(f'Verzeichnis: {type(e).__name__}')
 
 
 def _write(path: Path, text: str, mode: int) -> None:

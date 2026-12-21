@@ -493,7 +493,7 @@
           titel: schon ? `Rechnung ${rechnung.number} wurde schon per E-Mail gesendet – wirklich noch einmal?` : echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: schon ? 'Ja, noch einmal senden' : 'Ja, senden',
           zeilen: [['Patient', Z.stand.patient.name], ['An', adresse], ['Passwort', mitSms ? 'per SMS an ' + handyFeld.value.trim() : 'Geburtsdatum (TTMMJJJJ)'],
             ['Folge', echt ? 'Die Rechnung geht verschlüsselt an diese Adresse.' : 'Im Testmodus wird nichts verschickt.']]
-            // Ohne schriftliche Einwilligung (Fragebogen oder Unterschrift am Pad): Warnung; mit „Ja“ gilt die Zustimmung als mündlich (Praxis → Patienten).
+            // Ohne schriftliche Einwilligung (Fragebogen oder Unterschrift am Pad): Warnung; mit „Ja“ gilt die Zustimmung als mündlich (Praxis → Verzeichnis).
             .concat(wahl.schriftlich ? [] : [['Achtung', wahl.abgelehnt ? 'Der Patient hat den Versand per E-Mail abgelehnt. Nur senden, wenn er jetzt mündlich zugestimmt hat.'
               : 'Keine schriftliche Einwilligung in den Versand per E-Mail. Nur senden, wenn der Patient mündlich zugestimmt hat – das wird mit Ihrem Namen vermerkt.']]),
           rot: !wahl.schriftlich,
@@ -1051,7 +1051,7 @@
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
       return [bezahltTitel(z), st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
-        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Telefonbuch auch die Patientennummer – dort eindeutig passen).'
+        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Verzeichnis auch die Patientennummer – dort eindeutig passen).'
         : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
     }

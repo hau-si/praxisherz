@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzSignatur;
 
 /**
- * Patientenverzeichnis der Basis (Praxis → Patienten, Verbindung „patienten“): Nach der Unterschrift am Pad gehen die Wünsche des Patienten
+ * Verzeichnis der Basis (Praxis → Verzeichnis, Verbindung „patienten“): Nach der Unterschrift am Pad gehen die Wünsche des Patienten
  * (Rechnungen, Dokumente, Passwort), E-Mail-Adresse und Handynummer aus den Patientendaten und seine Einwilligung in den Versand per E-Mail
  * als Meldung an die Basis. Eine Einwilligung von hier gilt dort als schriftlich (der Patient hat am Pad selbst gewählt und unterschrieben).
  * Bedeutung je Möglichkeit einer Einzelauswahl: versand (Rechnungsversand::VERSAND), dokversand, einwilligung.

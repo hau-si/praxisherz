@@ -10,6 +10,8 @@ namespace Praxisherz\Core;
  * Übernommen aus kienzle-suite-beta (src/Throttle.php); hinter nginx kommt REMOTE_ADDR über fastcgi_param.
  */
 final class Throttle {
+    public const HOECHSTENS = 3600;   // längste Sperre in Sekunden
+
     public function __construct(private Database $db, private string $client = '') {
         if ($this->client === '') $this->client = self::clientAddress();
     }
@@ -38,7 +40,7 @@ final class Throttle {
         if ($state['until'] > time()) return;
         $state['count']++;
         if ($state['count'] >= $limit) {
-            $state['lock'] = min(3600, max($lockSeconds, $state['lock'] * 2));
+            $state['lock'] = min(self::HOECHSTENS, max($lockSeconds, $state['lock'] * 2));
             $state['until'] = time() + $state['lock'];
             $state['count'] = 0;
         }
@@ -60,7 +62,13 @@ final class Throttle {
     private function state(string $scope): array {
         $row = $this->db->one('SELECT value FROM settings WHERE key=?', [$this->key($scope)]);
         $state = $row ? json_decode($row['value'], true) : null;
-        return is_array($state) ? $state + ['count' => 0, 'until' => 0, 'lock' => 0] : ['count' => 0, 'until' => 0, 'lock' => 0];
+        $state = (is_array($state) ? $state : []) + ['count' => 0, 'until' => 0, 'lock' => 0];
+        // Wurde die Uhr zurückgestellt, läge das Ende weit in der Zukunft: höchstens die Höchstdauer ab jetzt (und das auch merken).
+        if ($state['until'] > time() + self::HOECHSTENS) {
+            $state['until'] = time() + self::HOECHSTENS;
+            $this->store($scope, $state);
+        }
+        return $state;
     }
 
     private function store(string $scope, array $state): void {

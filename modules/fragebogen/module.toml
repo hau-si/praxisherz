@@ -111,7 +111,7 @@ required = false
 
 [[connections]]
 id = "patienten"
-purpose = "Versandwunsch und unterschriebene Einwilligung ins Patientenverzeichnis; angeforderte Einwilligungsbögen schicken"
+purpose = "Versandwunsch und unterschriebene Einwilligung ins Verzeichnis; angeforderte Einwilligungsbögen schicken"
 required = false
 
 [[connections]]

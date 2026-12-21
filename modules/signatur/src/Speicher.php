@@ -262,7 +262,7 @@ final class Speicher {
         foreach ([...Seite::muster(), Seite::TEAM_MUSTER] as [$art, $titel, $text]) $st->execute([$art, $titel, $text, time()]);
     }
 
-    /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Patientenverzeichnis). */
+    /** Muster „Versand und Einwilligung“ mit Bausteinen: Wahl von Rechnungen und Dokumenten, Einwilligung in den E-Mail-Versand (Verzeichnis). */
     public static function einwilligungsMuster(\PDO $pdo): void {
         $spalten = array_column($pdo->query('PRAGMA table_info(vorlagen)')->fetchAll(), 'name');
         if (!in_array('bloecke', $spalten, true)) return;

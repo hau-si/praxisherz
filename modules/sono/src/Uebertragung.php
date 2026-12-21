@@ -155,11 +155,11 @@ final class Uebertragung {
     }
 
     /**
-     * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der
-     * Basis, wenn eingeschaltet und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
+     * Ablegen ohne Aufruf aus der Akte (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): Zugang der
+     * Basis, wenn sie einen gibt und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
      */
     public static function ohneAkte(\PraxisherzModul $k, array $s): ?array {
-        if (Speicher::wert('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if (!method_exists(Fhir::class, 'kontextOhneAkte')) return null;
         if (trim((string)$s['nummer']) === '' || trim((string)$s['nachname']) === '' || Studien::datum((string)$s['geburtsdatum']) === null) return null;
         return $k->t2medZugang(60);
     }

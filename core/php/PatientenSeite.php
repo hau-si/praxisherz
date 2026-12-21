@@ -5,7 +5,7 @@ namespace Praxisherz\Core;
 use Praxisherz\Core\View as V;
 
 /**
- * Seite „Praxis → Patienten“ (Wahl des Nutzers 17.12.2026: Entwurf A = Liste links, Patient rechts mit Kontakt, Wünschen und Einwilligung).
+ * Seite „Praxis → Verzeichnis“ (Wahl des Nutzers 17.12.2026: Entwurf A = Liste links, Patient rechts mit Kontakt, Wünschen und Einwilligung).
  * Nur Ausgabe; Prüfen und Speichern in Verzeichnis, Routen und Aktionen in Web::patienten(). Reiter: Patienten | Feste Nummern |
  * Liste einlesen | Einstellungen.
  */
@@ -98,7 +98,7 @@ final class PatientenSeite {
         $o .= '</div></section><div class="vz-rechts">';
         if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
         elseif ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
-        else $o .= '<section class="card"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
+        else $o .= ($art === 'patient' ? '<div data-ph-angebot="' . self::PFAD . '"></div>' : '') . '<section class="card"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
             . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Liste aus T2med zuletzt eingelesen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
         return $o . '</div></div>';
     }
@@ -197,10 +197,14 @@ final class PatientenSeite {
         $o = '';
         if ($e) {
             $quelle = $e['quelle'] === 't2med' ? ['buch', 'T2med-Liste'] : ['neutral', 'Von Hand'];
-            $o .= '<div class="patient-karte"><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
+            // Einen Patienten im Verzeichnis öffnen wählt ihn für alle Module dieses Tabs (core.js, data-ph-oeffnet); die Mülltonne nimmt nur die Wahl zurück.
+            $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
+                'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
+            $o .= '<div class="patient-karte"' . $tab . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
                 . '<div class="pk-text"><strong>' . V::h(trim($e['vorname'] . ' ' . $e['nachname'])) . '</strong><span>' . V::h(implode(' · ', array_filter([
                     $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Patientennummer ' . $e['nummer'] : 'ohne Patientennummer',
-                    (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div></div>';
+                    (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
+                . '<div class="pk-knoepfe"><button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div>';
         }
         $t2 = $e && $e['quelle'] === 't2med';
         $nr = (string)($e['nummer'] ?? '');
@@ -321,8 +325,8 @@ final class PatientenSeite {
 
     /** Einstellungen: Ortsvorwahl, alle Patienten löschen (nur Admin). */
     public function einstellungen(array $st, array $nutzer): string {
-        $o = '<section class="card"><h3>Ortsvorwahl</h3>' . $this->form('einstellungen', '<label>Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
-            . '<input type="text" name="ortsvorwahl" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
+        $o = '<section class="card" id="ortsvorwahl"><h3>Ortsvorwahl</h3>' . $this->form('einstellungen', '<label>Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
+            . '<input type="text" name="ortsvorwahl" id="ortsvorwahl-feld" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
         $o .= '<section class="card"><h3>Wer das Verzeichnis nutzt</h3><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
         $o .= $this->regelnKarte();

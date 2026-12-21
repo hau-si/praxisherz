@@ -62,7 +62,7 @@ final class Database {
     }
 
     /**
-     * Version 8 (Basis 0.22.0-beta.358): Das Telefonbuch steht jetzt in der Basis (Praxis → Patienten, Recht „core:patienten“). Gespeicherte
+     * Version 8 (Basis 0.22.0-beta.358): Das Telefonbuch steht jetzt in der Basis (Praxis → Verzeichnis, Recht „core:patienten“). Gespeicherte
      * Gruppen und Einzelrechte, die im Telefon das Telefonbuch durchsuchen oder bearbeiten durften, bekommen das Recht der Basis dazu –
      * sonst fände z. B. eine angepasste MFA-Gruppe in keinem Modul mehr einen Patienten.
      */

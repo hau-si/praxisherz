@@ -162,7 +162,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   Schlüssel: Die Basis und Admins anderer Module können sie nicht lesen.
 - Die Zugangstoken je Patientenaufruf liefert T2med weiter beim Start des Moduls mit.
 - Ohne Aufruf aus T2med wählt man den Patienten in jedem Modul gleich (Patientenwahl der Basis in `core.js`): Suche im
-  **Patientenverzeichnis der Basis** (Praxis → Patienten) oder von Hand. So ein Patient hat keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
+  **Patientenverzeichnis der Basis** (Praxis → Verzeichnis) oder von Hand. So ein Patient hat keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
   Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
 - **Patientenverzeichnis der Basis** (seit Basis 0.22.0-beta.358, Wunsch des Nutzers 17.12.2026): Telefonbuch (Patienten aus der
   CSV-Liste der T2med-Patientensuche oder von Hand, feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die

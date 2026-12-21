@@ -1,6 +1,6 @@
 <?php
 declare(strict_types=1);
-// Praxis → Patienten: zentrales Verzeichnis der Basis (Telefonbuch, Kontakt, Wünsche, Einwilligung), Liste aus T2med (CSV), Meldungen der Module,
+// Praxis → Verzeichnis: zentrales Verzeichnis der Basis (Telefonbuch, Kontakt, Wünsche, Einwilligung), Liste aus T2med (CSV), Meldungen der Module,
 // Seite mit Recht „core:patienten“ (MFA). Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
@@ -274,7 +274,7 @@ Verzeichnis::$besitzerVon = null;
 Verzeichnis::entfernen($t2);
 check(Verzeichnis::verlauf($t2) === [], 'Verlauf mit dem Eintrag gelöscht');
 
-// ---- Seite Praxis → Patienten mit Recht „core:patienten“ (MFA) ---------------------------------------------------------------
+// ---- Seite Praxis → Verzeichnis mit Recht „core:patienten“ (MFA) ---------------------------------------------------------------
 $env = new Env();
 check(in_array('core:patienten', (new Groups($env->db, $env->modules))->get('MFA')['rechte'], true), 'MFA ohne Recht Patienten');
 [$cid] = $env->user('carla');

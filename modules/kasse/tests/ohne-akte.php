@@ -21,12 +21,12 @@ final class AkteHttp extends HttpClient {
         return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'type' => 'transaction-response', 'entry' => [['response' => ['status' => '201 Created', 'location' => 'Observation/obs-1/_history/1']]]]];
     }
 }
-function konfig(string $state, bool $ohneAkte): Config {
+function konfig(string $state): Config {
     $v = Config::parse(file_get_contents(dirname(__DIR__) . '/config/praxisherz-kasse.example.toml'));
     $v['app']['state_dir'] = $state; $v['app']['encryption_key'] = str_repeat('b', 64);
     $v['sumup'] = ['mode' => 'live', 'api_key' => 'k', 'affiliate_key' => 'a', 'app_id' => 'test.app', 'merchant_code' => 'MTEST', 'reader_id' => 'reader-test'];
     $v['fhir'] = ['mode' => 'live', 'base_url' => 'https://t2med.test/aps/fhir/api/r4', 'launch_urls' => ['https://t2med.test/aps/fhir/api/r4'], 'api_key' => 'f', 'entry_code' => 'ZAHLUNG', 'ca_file' => ''];
-    $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14, 'ohne_akte' => $ohneAkte];
+    $v['invoice_inbox'] = ['enabled' => true, 'key' => str_repeat('c', 64), 'max_age_days' => 14];
     $v['practice'] = ['name' => 'Praxis Beispiel', 'street' => 'Musterstraße 1', 'city' => '12345 Musterstadt'];
     return new Config($v);
 }
@@ -49,20 +49,20 @@ $dirs = [];
 try {
     check(App::namensTeile('Dr. med. Erika Maria Musterfrau') === [['Erika Maria', 'Musterfrau'], ['Erika', 'Maria Musterfrau']] && App::namensTeile('Musterfrau') === [], 'Namensteilung');
 
-    // 1. Einstellung aus: wie bisher nur abschließen, nichts an T2med.
+    // 1. Kein Zugang von der Basis (Einrichtung → T2med → Zugang je Modul): wie bisher nur abschließen, nichts an T2med.
     $dirs[] = $s = sys_get_temp_dir() . '/ks-oa-' . bin2hex(random_bytes(6)); mkdir($s, 0700);
-    $http = new AkteHttp(); $app = new App(konfig($s, false), $http); $app->db->migrate();
-    $app->zugangOhneAkte = fn() => ['token' => 'zugang-1', 'lanr' => '123456789'];
+    $http = new AkteHttp(); $app = new App(konfig($s), $http); $app->db->migrate();
+    $app->zugangOhneAkte = fn() => null;
     $app->kontextOhneAkte = fn() => throw new RuntimeException('darf nicht aufgerufen werden');
     [$v, $b, $z] = bar($app, 'RE2026-0101', 'Erika Musterfrau', '1980-04-12');
-    check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Einstellung kein Eintrag angekündigt');
-    check($app->state($v, $b)['auto_dokument'] === false, 'automatischer Eintrag ist ohne Einstellung aus');
+    check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Zugang kein Eintrag angekündigt');
+    check($app->state($v, $b)['auto_dokument'] === false, 'automatischer Eintrag ist ohne Zugang aus');
     $d = $app->document($v, $z['id']);
-    check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Einstellung nichts an T2med');
+    check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Zugang nichts an T2med');
 
-    // 2. Einstellung an: Suche nach Name und Geburtsdatum, Eintrag mit Zugangstoken und neuem Kontext.
+    // 2. Mit Zugang der Basis: Suche nach Name und Geburtsdatum, Eintrag mit Zugangstoken und neuem Kontext.
     $dirs[] = $s = sys_get_temp_dir() . '/ks-oa-' . bin2hex(random_bytes(6)); mkdir($s, 0700);
-    $http = new AkteHttp(); $app = new App(konfig($s, true), $http); $app->db->migrate();
+    $http = new AkteHttp(); $app = new App(konfig($s), $http); $app->db->migrate();
     $gesucht = [];
     $app->zugangOhneAkte = fn() => ['token' => 'zugang-1', 'lanr' => '123456789'];
     $app->kontextOhneAkte = function (array $zugang, array $p) use (&$gesucht): string {
@@ -75,7 +75,7 @@ try {
     [$v, $b, $z] = bar($app, 'RE2026-0102', 'Dr. Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === true, 'Eintrag ohne Aufruf nicht angekündigt');
     // Einstellung „Nach der Bezahlung automatisch in T2med eintragen“ kommt im Zustand an (app.js schreibt dann ohne Klick)
-    $werte = konfig($s, true)->values;
+    $werte = konfig($s)->values;
     $werte['fhir']['auto_document'] = true;
     check((new App(new Config($werte), $http))->state($v, $b)['auto_dokument'] === true, 'automatischer Eintrag nicht angekündigt');
     $werte['fhir']['auto_document'] = 'ja';

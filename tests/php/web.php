@@ -434,7 +434,7 @@ function test_weiterleitung_nur_auf_eigene_pfade(): void {
     $b = new Browser($env);
     $b->req('POST', '/anmelden?weiter=' . rawurlencode('/telefon/?bereich=neu&id=20261211_080000_a1'), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($b->last->header('Location') === '/telefon/?bereich=neu&id=20261211_080000_a1', 'Abfrage hinter dem Pfad nicht übernommen');
-    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#b', '/x??a'] as $bad) {
+    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#"b', '/x?a=1#a#b', '/x??a'] as $bad) {
         $b = new Browser($env);
         $b->req('POST', '/anmelden?weiter=' . rawurlencode($bad), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
         check($b->last->header('Location') === '/', "Weiterleitung auf $bad");
