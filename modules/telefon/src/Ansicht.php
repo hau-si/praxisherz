@@ -471,12 +471,15 @@ class Ansicht {
         $kiChips = '';
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h($t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
         $kiKnopf = $kiChips === '' && Ki::fuerAntwort($v) && in_array($bereich, ['neu', 'bearbeitung', 'offen'], true) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
+        $kiFolgt = $kiKnopf ? Ki::folgt(tf_modul(), 'kisms', (string)$v['id']) : '';
+        $kiKnopf = $kiKnopf && $kiFolgt === '';
         $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
         // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
@@ -1090,6 +1093,8 @@ class Ansicht {
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
         $kiAn = Ki::zustand()['antwort'];
         $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && $kiAn && Ki::teile($v, 'lokal');
+        $kiFolgt = $kiKnopf ? Ki::folgt(tf_modul(), 'kisms', (string)$v['id']) : '';
+        $kiKnopf = $kiKnopf && $kiFolgt === '';
         // Ohne eingeschaltete KI-Aufgabe gäbe es weder Knopf noch Vorschläge – dann sagen, wo man sie einschaltet
         $kiFehlt = $kiChips === '' && $offen && !$kiAn && self::$admin ? '<p class="tf-ki-vor muted">Antwortvorschläge der KI sind ausgeschaltet. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
@@ -1097,6 +1102,7 @@ class Ansicht {
             . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient)) . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . $kiFehlt
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
@@ -1194,7 +1200,8 @@ class Ansicht {
         $kiAn = !$nur && $v['typ'] !== 'kienzlefon_error' && $kiZustand['zusammen'];
         $ki = Akte::kiKommentar($v, 'ki');
         if (!$nur && $v['typ'] !== 'kienzlefon_error' && $kiZustand['umwandeln'] && Ki::aufnahmen($v, Ki::laden()["namen"]) && Akte::kiKommentar($v, 'kitext') === null) {
-            $links .= $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
+            $folgt = Ki::folgt(tf_modul(), 'kitext', (string)$v['id']);
+            $links .= $folgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Text der Aufnahme: ' . $h($folgt) . '</p>' : $formular('vorgang-ki-text', '<button class="small secondary" type="submit" data-wartet="KI wandelt um …">' . self::sym('dokument') . ' Mit KI in Text umwandeln</button>', 'tf-form tf-ki');
         }
         if ($ki === null && !$kiAn && !$nur && self::$admin && $mail === '' && !$kiZustand['umwandeln'] && Vorgaenge::aufnahmen($v)) {
             $links .= '<p class="tf-ki-vor muted">Die KI kann Aufnahmen in Text umwandeln und zusammenfassen. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>';
@@ -1206,8 +1213,9 @@ class Ansicht {
             if ($ki !== null) {
                 $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="tf-ki-text">' . Ki::alsHtml((string)$ki['text']) . '</p>';
             } elseif ($kiAn) {
-                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div><p class="muted">Noch keine Zusammenfassung.</p>'
-                    . $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>', 'tf-form tf-ki');
+                $folgt = Ki::folgt(tf_modul(), 'ki', (string)$v['id']);
+                $rechts .= '<div class="tf-ki-marke">' . self::sym('stern') . ' KI-Zusammenfassung</div>' . ($folgt !== '' ? '<p class="muted">' . $h($folgt) . ' Sie können schon damit arbeiten.</p>' : '<p class="muted">Noch keine Zusammenfassung.</p>'
+                    . $formular('vorgang-ki', '<button class="small secondary" type="submit" data-wartet="KI arbeitet …">' . self::sym('stern') . ' Mit KI zusammenfassen</button>', 'tf-form tf-ki'));
             }
             $rueckruf = self::wert($d['telefon'] ?? '');
             if ($rueckruf !== '' && $rueckruf !== 'unbekannt') $rechts .= '<p class="muted tf-ki-rueckruf">Rückruf: ' . $h($rueckruf) . '</p>';

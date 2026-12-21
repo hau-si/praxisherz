@@ -26,7 +26,15 @@ try {
     }
     if ($haken === 'ki') {
         // Dienst praxisherz-telefon-ki (jede Minute): neue Anliegen automatisch an die KI. Nur Zahlen ins Protokoll, nie Inhalte.
-        [$ok, $fehler] = PraxisherzTelefon\Ki::automatisch(tf_modul());
+        // Solange etwas wartet und die KI da ist, eine knappe Minute lang nachsehen; ist sie aus, bleibt alles in der Warteschlange der Basis.
+        $ende = time() + 50;
+        $ok = $fehler = 0;
+        while (true) {
+            $r = PraxisherzTelefon\Ki::automatisch(tf_modul());
+            [$ok, $fehler] = [$ok + $r[0], $fehler + $r[1]];
+            if (PraxisherzTelefon\Ki::$wartend === 0 || PraxisherzTelefon\Ki::ruht(tf_modul()) || time() >= $ende) break;
+            sleep(4);
+        }
         if ($ok || $fehler) echo "KI automatisch: $ok erledigt, $fehler fehlgeschlagen.\n";
         exit(0);
     }

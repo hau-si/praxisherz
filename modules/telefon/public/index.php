@@ -517,9 +517,9 @@ try {
                         if (!Verzeichnis::nummerMelden($v, $p, $k->name())) throw new InvalidArgumentException('Die Nummer steht schon beim Patienten oder es ist kein Patient zugeordnet.');
                         return 'Die Nummer wird beim Patienten gespeichert.';
                     })(),
-                    'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht beim Anliegen.'; })(),
-                    'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
-                    'vorgang-ki-antwort' => (function () use ($k, $id) { $n = count(Ki::vorschlagen($k, $id)); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
+                    'vorgang-ki' => (function () use ($k, $id) { return Ki::zusammenfassen($k, $id) !== null ? 'KI-Zusammenfassung steht beim Anliegen.' : 'Die KI-Zusammenfassung kommt nach. ' . Ki::folgt($k, 'ki', $id); })(),
+                    'vorgang-ki-text' => (function () use ($k, $id) { return Ki::inText($k, $id) !== null ? 'Der KI-Text steht bei den Aufnahmen.' : 'Der KI-Text kommt nach. ' . Ki::folgt($k, 'kitext', $id); })(),
+                    'vorgang-ki-antwort' => (function () use ($k, $id) { $r = Ki::vorschlagen($k, $id); if ($r === null) return 'Die Vorschläge kommen nach. ' . Ki::folgt($k, 'kisms', $id); $n = count($r); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
                     // E-Mail-Anliegen: Antwort als E-Mail (nie SMS), Anhänge in den Posteingang von Dokumente, Spam einordnen
                     'vorgang-mail' => (function () use ($k, $id) { Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null); return 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
                     'vorgang-anhaenge' => (function () use ($k, $id) {
