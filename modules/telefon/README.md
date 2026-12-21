@@ -39,27 +39,27 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Einstellungen → Antworttexte – von der Adresse, an die
   geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
   einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten.
-- **Telefonbuch:** steht in der Basis unter **Praxis → Patienten** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
+- **Telefonbuch:** steht in der Basis unter **Praxis → Verzeichnis** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
   Patientensuche von T2med, Ortsvorwahl). Das Telefon liest es: Namen erscheinen am Telefon, unter „Anrufe“ und in der Suche oben; klingelt das
   Telefon am Arbeitsplatz, bietet der PC die Akte an.
 - **Sprachmenü:** Ansagen per Sprachausgabe auf dem Server (wahlweise nachladbar), Wartemusik, Zeiten und Vertretung aus Praxis → Öffnungszeiten (auch stundenweise Schließungen: Ansage nur in diesen Stunden).
 - **Einfacher Ablauf (Vorgabe):** 1 = Rezept oder Überweisung, 2 = Terminwunsch (beide auch bei geschlossener Praxis), 3 = Praxis (Warteschlange, nur zu Telefonzeiten), 9 = medizinisches Fachpersonal. Steht die Nummer im Telefonbuch, fragt das Telefon nur den Namen, sonst Name und Geburtsdatum; danach das Anliegen als Aufnahme. Ist die Praxis zu, sagt es Vertretung bzw. Bereitschaftsdienst aus Praxis → Öffnungszeiten an und wann die Praxis wieder öffnet. Tasten und Texte im Sprachablauf grafisch einstellbar; umschaltbar auf das ausführliche Menü.
-- **Google-Stimme:** Unter Einstellungen → Sprachmenü und Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
+- **Google-Stimme:** Unter Einstellungen → Sprachmenü → Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
 - **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Die Anbieter (eigener KI-Server im Praxisnetz, IONOS AI Model Hub, OpenAI) richten Sie in der Basis ein (Einrichtung → Verbindungen → KI-Anbieter); im Telefon wählen Sie je Aufgabe (Zusammenfassen, Aufnahme in Text umwandeln) einen davon. Anweisung (Prompt) einstellbar. Externe Dienste erst nach Zustimmung zu den Datenschutz-Hinweisen (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
-- **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
+- **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → Sprachmenü → Gespräch mit der KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
 - **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den dafür gewählten KI-Anbieter in Text umgewandelt und steht als Kommentar „KI-Text“ da.
 - **Ansicht der Anliegen:** Aufnahmen mit Text als Kacheln, ein Klick spielt ab, ein Klick in die Kurve springt an die Stelle; KI-Zusammenfassung daneben (rot bei dringend). Akteneintrag mit Auswahl: Zusammenfassung, Transkription, „Erledigt von wem und wann“. Der einfache Ablauf fragt Vor- und Nachnamen in einer Aufnahme.
-- **Automatisch an die KI:** Unter Einstellungen → KI-Zusammenfassung wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren.
-- **Ohne Whisper:** Unter Einstellungen → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
+- **Automatisch an die KI:** Unter Einstellungen → KI-Hilfe wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren.
+- **Ohne Whisper:** Unter Einstellungen → Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
-  Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Bearbeitung, Rücksprache, Erledigt, Papierkorb; Suche, Arten), rechts das gewählte Anliegen:
+  Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Arbeit, Beim Arzt, Später, darunter die Ablage mit Erledigt, Papierkorb und Spam; Suche, Arten), rechts das gewählte Anliegen:
   Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
 - **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne
   Sprechzeiten werden übersprungen); über den Pfeil Tag, Ziel (alle, Arbeitsplatz aus Aufgaben, Person) und Notiz. Bis dahin Reiter „Später“; im Modul
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher.
-- **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Reiter „Rücksprache“, Hinweis in der Seitenleiste);
+- **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
@@ -100,18 +100,18 @@ Vergeben unter Praxis → Benutzer und Gruppen (je Gruppe, einzelne Benutzer abw
 - **Zeiten, Ansagetexte und Menütasten des Sprachmenüs ändern** (`sprachmenue`)
 - **Patienten im Telefonbuch suchen und Akte in T2med öffnen** (`patienten`)
 
-Das Telefonbuch selbst (Patienten, feste Nummern, Liste aus T2med einlesen, Ortsvorwahl) steht seit 0.1.0-beta.128 zentral unter **Praxis → Patienten** (Recht der Basis „Patienten“); das Telefon liest es nur.
+Das Telefonbuch selbst (Patienten, feste Nummern, Liste aus T2med einlesen, Ortsvorwahl) steht seit 0.1.0-beta.128 zentral unter **Praxis → Verzeichnis** (Recht der Basis „Patienten“); das Telefon liest es nur.
 - **Anrufstatistik sehen (ohne Nummern und Namen)** (`statistik`)
 
 ## Telefonnummer am PC anklicken
 
 Mit dem Praxisherz-Agent nimmt der PC Telefon-Links (`tel:`) an, zum Beispiel „Anrufen“ in T2med: Das Telefon, das dem PC zugeordnet
-ist (Anrufe → „Telefon am Arbeitsplatz“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
+ist (Einrichtung → Arbeitsplätze, Reiter „PCs“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
 Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
-(Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone → Gerät ab.
+(Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone ab.
 
 **Am Windows-PC ohne Link wählen:** Rechtsklick auf das Herz-Symbol neben der Uhr zeigt die Nummer aus der Zwischenablage und die
-Favoriten (Einstellungen → Wählen am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und
+Favoriten (Einstellungen → Telefone → Am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und
 Strg + Alt + W drücken. Ein eigener Eintrag im Rechtsklick-Menü anderer Programme ist unter Windows nicht möglich.
 
 **Antwort per E-Mail kam nicht an:** Kommt eine Antwort auf ein E-Mail-Anliegen als unzustellbar zurück, steht das rot am Anliegen und

@@ -76,7 +76,7 @@ check(!str_contains((string)file_get_contents("$dir/daten/live.json"), 'http') &
 Live::speichern($k, ['an' => '1', 'anbieter' => 'a1b2c3d4', 'anbieter_ton' => 'a1b2c3d4', 'runden' => '8']);
 Ansicht::$cfg = $cfg + Anlage::laden();
 Ansicht::$admin = true;
-Ansicht::$bereich = 'ki';
+Ansicht::$bereich = 'live';
 $html = EinstAnsicht::einstellungen(Ansicht::$cfg, [], 'c' . str_repeat('0', 31), true, null, null, 'telefon.example.org', null, null);
 check(str_contains($html, 'Gespräch mit der KI am Telefon') && str_contains($html, 'value="live-speichern"') && str_contains($html, 'name="anbieter_ton"') && str_contains($html, 'weiter wie bisher')
     && str_contains($html, 'KI-Server (im Praxisnetz), 2 Anfragen gleichzeitig') && str_contains($html, 'Nur Text (im Praxisnetz) – ohne Modell für Aufnahmen') && str_contains($html, '(zurzeit 2)')

@@ -2361,7 +2361,7 @@ def steuerung_grund(config, journal, prozess: str | None) -> str:
         wartet = bool(journal.pending())
     except (OSError, ValueError, sqlite3.Error):
         return 'Der Stand des Steuerungsdienstes der Rufgruppen ist nicht lesbar.'
-    dienst = ' Bleibt das länger als eine Minute, läuft der Dienst „praxisherz-telefon-steuerung“ nicht richtig (siehe Antwort an den Admin).'
+    dienst = ' Bleibt das länger als eine Minute, läuft der Dienst „praxisherz-telefon-steuerung“ nicht richtig.'
     if state is None or (prozess is not None and state.get('process') != prozess):
         return 'Der Steuerungsdienst hat die Telefonanlage seit ihrem letzten Start noch nicht übernommen.' + dienst
     if state.get('policy') != policy_for(config).export():
