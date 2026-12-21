@@ -112,6 +112,8 @@ $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['ak
 check(str_contains($o, 'automatisch (erkannt: D735)') && str_contains($o, '<dt>Firmware</dt><dd>10.1.184.14</dd>') && str_contains((string)file_get_contents($datei[0]), '/firmware/D735.xml</firmware_status>'), 'erkanntes Modell gilt für die Firmware');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'webmenue' => 'http://192.0.2.7:8080/']);
 check(str_contains($o, 'name="webmenue" value="192.0.2.7:8080"'), 'Adresse fürs Webmenü gespeichert');
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201', '', 'admin', ['aktion' => 'nebenstelle-geraet', 'praxisherz-csrf' => $csrf, 'nummer' => '201', 'name' => 'Empfang', 'modell' => '', 'mac' => '00:04:13:A1:B2:C3', 'port' => '5060', 'warteschlange' => '1', 'geraete' => '2']);
+check(str_contains($o, '<option value="2" selected>zwei Geräte') && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/pjsip-kfx-telefonie.conf"), "[201]\ntype=aor\nmax_contacts=2\n"), 'zwei Geräte je Nebenstelle');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone', '', 'admin');
 check(str_contains($o, 'tf-geraete') && str_contains($o, 'tel=201') && !str_contains($o, '10.1.184.14') && !str_contains($o, 'name="mac"') && substr_count($o, 'b=telefone&amp;t=') === 3, 'schlanke Liste mit vier Reitern');
 $o = aufruf($dir, '/telefon/einstellungen?b=telefone&t=firmware', '', 'admin');

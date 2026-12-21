@@ -680,3 +680,8 @@ file_put_contents("$dir/daten/probe.txt", 'a'); chmod("$dir/daten/probe.txt", 06
 Anlage::atomar("$dir/daten/probe.txt", 'b');
 check(file_get_contents("$dir/daten/probe.txt") === 'b' && (fileperms("$dir/daten/probe.txt") & 0777) === 0640, 'Ersetzen behält die Rechte');
 echo "telefon.php: alles in Ordnung\n";
+// Grund einer abgelehnten Anmeldung am Telefon (Wunsch des Nutzers 21.12.2026)
+$ab = new ReflectionMethod(EinstAnsicht::class, 'ablehnung');
+check(str_contains($ab->invoke(null, ['zeit' => 1766300000, 'grund' => 'Netz nicht erlaubt (Netz der Telefone)', 'adresse' => '198.51.100.7'], true), 'Netz nicht erlaubt')
+    && str_contains($ab->invoke(null, [], true), 'keine Anmeldung') && $ab->invoke(null, [], false) === '', 'Grund der Ablehnung bzw. Hinweis auf Firewall/VPN');
+echo "telefon.php: Ablehnung ok\n";

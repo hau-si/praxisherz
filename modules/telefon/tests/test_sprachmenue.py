@@ -34,7 +34,7 @@ class Sprachmenue(unittest.TestCase):
         env = {'PATH': '/usr/bin:/bin', 'PRAXISHERZ_DATEN': str(t), 'PRAXISHERZ_PROGRAMM': str(MODUL), 'PRAXISHERZ_ASTERISK': '/bin/false', 'LANG': 'C.UTF-8'}
         cfg = {'leitungen': [{'id': 'l1', 'name': 'Test', 'anbieter': 'andere', 'benutzer': '4930123456', 'passwort': 'nurtest', 'domain': 'sip.example.invalid'}],
                'telefon': {'leitung_ein': 'l1', 'nummer_ein': '4930123456'}, 'netz': {'lokal': '192.0.2.0/24'},
-               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'},
+               'nebenstellen': [{'nummer': '201', 'name': 'Empfang', 'passwort': 'A' * 24, 'geraete': 2}], 'kienzlefon': {'aktiv': True, 'tts': 'piper'},
                'durchwahlen': [{'leitung': 'l1', 'nummer': '4930123458', 'ziel': '201'}]}
         r = subprocess.run(['/usr/bin/python3', '-B', str(MODUL / 'lib/anlage.py'), 'anwenden'], input=json.dumps(cfg), capture_output=True, text=True, env=env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -51,7 +51,9 @@ class Sprachmenue(unittest.TestCase):
         self.assertIn('kienzlefon-entry', rx('dialplan show kienzlefon-entry'))
         # Direktdurchwahl auch mit Sprachmenü: Rufnummer → ph-durchwahl → Telefon 201
         self.assertIn('Goto(ph-durchwahl,201,1)', rx('dialplan show 4930123458@kfx-leitung-l1-in'))
-        self.assertIn('Dial(PJSIP/201)', rx('dialplan show 201@ph-durchwahl'))
+        self.assertIn('PJSIP_DIAL_CONTACTS(201)', rx('dialplan show 201@ph-durchwahl'))
+        # Zwei Geräte: die Nebenstelle nimmt zwei Anmeldungen an; ohne Anmeldung fällt der Ruf auf PJSIP/201 zurück
+        self.assertRegex(rx('pjsip show aor 201'), r'max_contacts\s*:\s*2')
         log = t / 'asterisk/log/messages.log'
         rx('channel originate Local/s@kfx-phone-in application Wait 20')
         deadline = time.time() + 30
@@ -59,6 +61,14 @@ class Sprachmenue(unittest.TestCase):
             time.sleep(0.5)
         self.assertIn(f'{t}/kienzlefon/ansagen/', log.read_text(), 'Das Sprachmenü hat keine Ansage aus dem Modul angefordert.')
         self.assertNotIn('ERROR', ''.join(line for line in log.read_text().splitlines(True) if 'res_pjsip_outbound_registration' not in line))
+        # Telefon mit zwei Geräten, keines angemeldet: der Ruf fällt auf PJSIP/201 zurück (Asterisk meldet das nicht erreichbare Gerät),
+        # nie ein leeres Dial
+        rx('channel originate Local/201@ph-durchwahl application Wait 1')
+        deadline = time.time() + 15
+        while time.time() < deadline and "Endpoint '201'" not in log.read_text():
+            time.sleep(0.5)
+        self.assertIn("Endpoint '201'", log.read_text())
+        self.assertNotIn('requires an argument', log.read_text())
         rx('core stop now')
 
 

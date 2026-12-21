@@ -281,6 +281,61 @@ class Anlage(unittest.TestCase):
             b2['durchwahlen'] = falsch
             self.fehler(b2, text)
 
+    def test_plus_nicht_doppelt(self):
+        # voip2gsm mit Sprachmenü: nur die eigene Regel „_+X.“ bleibt (Asterisk meldete die zweite als „already in use“)
+        t = ('; BEGIN voip2gsm\nexten => _+X.,1,Goto(00${EXTEN:1},1)\n; END voip2gsm\n'
+             'exten => _XXX.,1,NoOp(KienzleFax Telefonie ausgehend)\n same => n,Set(KZF_OUT_ENDPOINT=kfx-leitung-l1)\n same => n,Goto(kienzlefon-outbound,${EXTEN},1)\n'
+             'exten => _+X.,1,NoOp(KienzleFax Telefonie ausgehend)\n same => n,Set(KZF_OUT_ENDPOINT=kfx-leitung-l1)\n same => n,Set(KZF_OUT_CALLERID=4930123456)\n'
+             ' same => n,Goto(kienzlefon-outbound,${EXTEN},1)\n; kienzlefon outbound routes end\n same => n,Hangup()\n')
+        o = self.a.plus_doppelt_entfernen({'extensions-kfx-telefonie.conf': t})['extensions-kfx-telefonie.conf']
+        self.assertEqual(o.count('exten => _+X.'), 1)
+        bleibt = 'exten => _XXX.,1,NoOp(KienzleFax Telefonie ausgehend)\n same => n,Set(KZF_OUT_ENDPOINT=kfx-leitung-l1)\n'
+        self.assertIn(bleibt + ' same => n,Goto(kienzlefon-outbound,${EXTEN},1)\n', o)
+        self.assertIn('; kienzlefon outbound routes end\n same => n,Hangup()\n', o)
+        ohne = t.replace('; BEGIN voip2gsm\nexten => _+X.,1,Goto(00${EXTEN:1},1)\n; END voip2gsm\n', '')
+        self.assertEqual(self.a.plus_doppelt_entfernen({'extensions-kfx-telefonie.conf': ohne})['extensions-kfx-telefonie.conf'], ohne)
+
+    def test_zwei_geraete(self):
+        # Zwei Geräte je Nebenstelle (Wunsch des Nutzers 21.12.2026): zwei Anmeldungen, Dial ruft alle angemeldeten Geräte
+        b = beispiel()
+        b['nebenstellen'][0]['geraete'] = '2'
+        c = self.a.check(b)
+        self.assertEqual([x['geraete'] for x in c['nebenstellen']], [2, 1, 1])
+        _, phone = self.a.render_pjsip(c)
+        self.assertIn('[201]\ntype=aor\nmax_contacts=2\n', phone)
+        self.assertIn('[202]\ntype=aor\nmax_contacts=1\n', phone)
+        files = {'a.conf': 'Dial(PJSIP/201,120)\nDial(PJSIP/2011,120)\nDial(PJSIP/202,120)\nDial(PJSIP/201)\nDial(PJSIP/${EXTEN},${KF_QUEUE_RING_SECONDS})\n'
+                           'Dial(PJSIP/${EXTEN}@kfx-leitung-l1,120)\n', 'b.txt': 'Dial(PJSIP/201,1)'}
+        f = self.a.geraete_anwenden(files, c)['a.conf']
+        alle = '${IF($["${PJSIP_DIAL_CONTACTS(201)}"=""]?PJSIP/201:${PJSIP_DIAL_CONTACTS(201)})}'
+        self.assertIn(f'Dial({alle},120)\n', f)
+        self.assertIn(f'Dial({alle})\n', f)
+        self.assertIn('Dial(PJSIP/2011,120)', f)
+        self.assertIn('Dial(PJSIP/202,120)', f)
+        self.assertIn('Dial(${IF($["${PJSIP_DIAL_CONTACTS(${EXTEN})}"=""]?PJSIP/${EXTEN}:${PJSIP_DIAL_CONTACTS(${EXTEN})})},${KF_QUEUE_RING_SECONDS})', f)
+        self.assertIn('Dial(PJSIP/${EXTEN}@kfx-leitung-l1,120)', f)
+        self.assertEqual(self.a.geraete_anwenden(files, c)['b.txt'], files['b.txt'])
+        self.assertIs(self.a.geraete_anwenden(files, self.a.check(beispiel())), files)
+
+    def test_anmeldung_gruende(self):
+        log = self.tmp / 'anmeldung.log'
+        ev = ('[{z}] SECURITY[1] res_security_log.c: SecurityEvent="{a}",EventTV="x",Severity="Error",Service="PJSIP",EventVersion="1",'
+              'AccountID="{k}",SessionID="y",LocalAddress="IPV4/UDP/192.0.2.1/5060",RemoteAddress="IPV4/UDP/{ip}/5062",Challenge="z"\n')
+        log.write_text(ev.format(z='2026-12-21 10:00:00', a='ChallengeResponseFailed', k='201', ip='198.51.100.7')
+                       + ev.format(z='2026-12-21 10:01:00', a='FailedACL', k='202', ip='198.51.100.8')
+                       + ev.format(z='2026-12-21 10:02:00', a='InvalidAccountID', k='203', ip='198.51.100.9')
+                       + ev.format(z='2026-12-21 10:03:00', a='SuccessfulAuth', k='203', ip='198.51.100.9')
+                       + ev.format(z='2026-12-19 10:00:00', a='FailedACL', k='204', ip='198.51.100.10'))
+        import datetime
+        jetzt = datetime.datetime(2026, 12, 21, 12, 0).timestamp()
+        g = self.a.anmeldung_gruende(jetzt, log)
+        self.assertEqual(sorted(g), ['201', '202'])
+        self.assertEqual((g['201']['grund'], g['201']['adresse']), ('Passwort falsch', '198.51.100.7'))
+        self.assertIn('Netz nicht erlaubt', g['202']['grund'])
+        self.assertEqual(self.a.anmeldung_gruende(jetzt, self.tmp / 'fehlt.log'), {})
+        self.assertIn('anmeldung.log => security', self.a.base_files()['logger.conf'])
+        self.assertIn('res_security_log', self.a.MODULES)
+
     def test_warteschlange(self):
         q, r = self.a.render_queues(self.a.check(beispiel()))
         self.assertIn('member => PJSIP/201,0,Empfang 1,PJSIP/201,no\nmember => PJSIP/202,1,Empfang 2,PJSIP/202,no\n', q)
@@ -408,7 +463,7 @@ class Anlage(unittest.TestCase):
         try:
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (0, antworten[befehl]))[1]
             self.assertEqual(self.a.status(), {'laeuft': True, 'leitungen': {'l1': 'Registered'}, 'telefone': {'201': 'Avail'},
-                                               'adressen': {'201': '192.0.2.21:5060'}, 'gespraeche': 1, 'wartend': 3})
+                                               'adressen': {'201': '192.0.2.21:5060'}, 'gespraeche': 1, 'wartend': 3, 'abgelehnt': {}})
             self.assertEqual(len(aufrufe), 4)
             aufrufe.clear()
             self.a.rx = lambda befehl, timeout=8: (aufrufe.append(befehl), (1, 'Unable to connect to remote asterisk'))[1]

@@ -331,7 +331,8 @@ def check(cfg: dict) -> dict:
         out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
                                     'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
                                     'webmenue': webmenue,
-                                    'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False})
+                                    'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False,
+                                    'geraete': 2 if str(raw.get('geraete') or '1') == '2' else 1})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
     out['durchwahlen'] = durchwahlen_pruefen(cfg.get('durchwahlen'), out, pick)
@@ -587,7 +588,7 @@ def render_pjsip(c: dict) -> tuple[str, str]:
         acl = '' if '0.0.0.0/0' in allowed else ('deny=0.0.0.0/0.0.0.0\n' + ''.join(f'permit={a}\n' for a in allowed)
                                                   + 'contact_deny=0.0.0.0/0.0.0.0\n' + ''.join(f'contact_permit={a}\n' for a in allowed))
         phone += (f'\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
-                f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
+                f'\n[{n}]\ntype=aor\nmax_contacts={x.get("geraete", 1)}\nremove_existing=yes\nqualify_frequency=30\n'
                 f'\n[{n}]\ntype=endpoint\ntransport={phone_transport(x)}\ncontext=kfx-phone-local\ndisallow=all\nallow=g722,alaw,ulaw\n'
                 f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\n'
                 f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}')
@@ -1073,7 +1074,7 @@ def ami_secret(datei: str = 'ami.json', user: str = AMI_USER) -> str:
 
 # Module für SIP, Faxe, Warteschlange, AGI und Ansagen; Kienzlefon (Stufe 2) ergänzt hier, was es braucht.
 MODULES = (
-    'res_sorcery_config', 'res_sorcery_memory', 'res_sorcery_astdb', 'res_pjproject', 'res_timing_timerfd', 'res_rtp_asterisk', 'res_srtp', 'res_crypto',
+    'res_sorcery_config', 'res_sorcery_memory', 'res_sorcery_astdb', 'res_security_log', 'res_pjproject', 'res_timing_timerfd', 'res_rtp_asterisk', 'res_srtp', 'res_crypto',
     'res_pjsip', 'res_pjsip_session', 'res_pjsip_pubsub', 'res_pjsip_outbound_publish', 'res_pjsip_exten_state',
     'res_pjsip_dialog_info_body_generator', 'res_pjsip_pidf_body_generator', 'res_pjsip_xpidf_body_generator',
     'res_pjsip_authenticator_digest', 'res_pjsip_outbound_authenticator_digest',
@@ -1121,7 +1122,10 @@ def base_files() -> dict[str, str]:
         'modules.conf': ('; Nur die Module, die die Anlage braucht (keine automatische Ladung: weniger Angriffsfläche, keine Fehlermeldungen).\n'
                          '[modules]\nautoload=no\n' + ''.join(f'load => {m}.so\n' for m in MODULES)),
         'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen (anlage.py pflege).\n'
-                        '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'),
+                        '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'
+                        # Abgelehnte Anmeldungen der Telefone (falsches Passwort, unbekannte Nebenstelle, Netz nicht erlaubt): Sicherheitsereignisse
+                        # mit Nebenstelle und Adresse, ohne Rufnummern von Anrufern; die Einstellungen zeigen daraus den letzten Grund je Telefon.
+                        'anmeldung.log => security\n'),
         'cdr.conf': '[general]\nenable=no\n',
         # Knopf „Neu einrichten“: Snom holt die Einstellungsdatei neu und startet neu (SIP NOTIFY check-sync).
         # „Einstellungen neu laden“ (Normalfall, Wunsch des Nutzers 20.12.2026): dasselbe ohne Neustart.
@@ -1447,6 +1451,42 @@ def rot_anklopfen(files: dict[str, str]) -> dict[str, str]:
     if n != 1:
         raise Fehler('Vorrang-Warteschlange: Die Vorlage von Kienzlefon hat sich geändert (ringinuse). Bitte den Fehler melden.')
     return {**files, SONDER_DATEI: neu}
+
+
+# Zwei Geräte je Nebenstelle (Wunsch des Nutzers 21.12.2026): die Nebenstelle nimmt zwei Anmeldungen an (max_contacts=2). Dial(PJSIP/201)
+# riefe nur das zuerst angemeldete Gerät; PJSIP_DIAL_CONTACTS ruft alle. Ohne Anmeldung liefert die Funktion nichts – dann wie bisher
+# PJSIP/201 (DIALSTATUS bleibt CHANUNAVAIL). „${EXTEN}“ steht nur im Rufversuch der Warteschlange; dort ist die Form für Telefone mit
+# einem Gerät gleichwertig.
+def _alle_geraete(ziel: str) -> str:
+    return f'${{IF($["${{PJSIP_DIAL_CONTACTS({ziel})}}"=""]?PJSIP/{ziel}:${{PJSIP_DIAL_CONTACTS({ziel})}})}}'
+
+
+def geraete_anwenden(files: dict[str, str], c: dict) -> dict[str, str]:
+    zwei = {str(x['nummer']) for x in c['nebenstellen'] if x.get('geraete') == 2}
+    if not zwei:
+        return files
+    fest = re.compile(r'Dial\(PJSIP/(' + '|'.join(sorted(map(re.escape, zwei))) + r')(?=[,)])')
+    aus = {}
+    for name, text in files.items():
+        if name.endswith('.conf') and 'Dial(PJSIP/' in text:
+            text = fest.sub(lambda m: 'Dial(' + _alle_geraete(m[1]), text)
+            text = re.sub(r'Dial\(PJSIP/\$\{EXTEN\}(?=[,)])', lambda m: 'Dial(' + _alle_geraete('${EXTEN}'), text)
+        aus[name] = text
+    return aus
+
+
+# voip2gsm mit Sprachmenü: Die Anlage setzt „+…“ selbst auf 00… um (Block „BEGIN voip2gsm“ in kfx-phone-local), Kienzlefon legt dort
+# zusätzlich eine eigene Regel „_+X.“ an. Asterisk nahm immer die erste und meldete die zweite als „already in use“ (Protokoll des Nutzers
+# 21.12.2026). Die zweite wirkte nie; sie wird entfernt, damit das Protokoll still bleibt. Am Verhalten ändert das nichts.
+PLUS_KZF = re.compile(r'^exten => _\+X\.,1,NoOp\(KienzleFax Telefonie ausgehend\)\n(?: same => [^\n]*\n)*?(?= same => n,Goto\(kienzlefon-outbound)[^\n]*\n', re.M)
+
+
+def plus_doppelt_entfernen(files: dict[str, str]) -> dict[str, str]:
+    name = 'extensions-kfx-telefonie.conf'
+    text = files.get(name)
+    if not text or '; BEGIN voip2gsm\nexten => _+X.,1,' not in text:
+        return files
+    return {**files, name: PLUS_KZF.sub('', text)}
 
 
 # Rauswählen mit Namen (Wunsch des Nutzers 21.12.2026): Vor dem Dial nach draußen sucht anrufername.agi die gewählte Nummer im
@@ -1799,7 +1839,7 @@ def anwenden(cfg: dict) -> dict:
         from kienzlefon.config import load_config
         kc = load_config(KZF_CONFIG)
         sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
-    files = zielname_anwenden(pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial)))
+    files = geraete_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial)))), c)
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -1969,7 +2009,43 @@ def status() -> dict:
     m = re.search(r'(\d+) active call', chans)
     q = re.search(r'has (\d+) calls?', queue)
     return {'laeuft': True, 'leitungen': parse_registrations(reg), 'telefone': parse_contacts(con), 'adressen': parse_contact_addresses(con),
-            'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0}
+            'gespraeche': int(m.group(1)) if m else 0, 'wartend': int(q.group(1)) if q else 0, 'abgelehnt': anmeldung_gruende()}
+
+
+# Abgelehnte Anmeldungen (Wunsch des Nutzers 21.12.2026: „wo sehe ich, warum die Anmeldung scheitert?“). Asterisk meldet sie als
+# Sicherheitsereignis (logger.conf: anmeldung.log => security); je Nebenstelle zählt das letzte Ereignis der letzten 24 Stunden.
+ANMELDUNG_GRUND = {'ChallengeResponseFailed': 'Passwort falsch', 'InvalidPassword': 'Passwort falsch', 'InvalidAccountID': 'Nebenstelle unbekannt',
+                   'FailedACL': 'Netz nicht erlaubt (Netz der Telefone)', 'RequestNotAllowed': 'Netz nicht erlaubt (Netz der Telefone)',
+                   'SuccessfulAuth': ''}
+ANMELDUNG_ZEILE = re.compile(r'^\[(?P<zeit>\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\][^\n]*SecurityEvent="(?P<art>[A-Za-z]+)"[^\n]*?AccountID="(?P<konto>[0-9]{2,8})"'
+                             r'[^\n]*?RemoteAddress="IPV[46]/(?:UDP|TCP|TLS)/(?P<adresse>[0-9A-Fa-f:.]{3,45})/', re.M)
+
+
+def anmeldung_gruende(now: float | None = None, pfad: Path | None = None) -> dict:
+    """Letzter Grund je Nebenstelle: {nummer: {zeit, grund, adresse}}; eine spätere erfolgreiche Anmeldung löscht ihn."""
+    now = time.time() if now is None else now
+    pfad = pfad or AST / 'log' / 'anmeldung.log'
+    try:
+        with open(pfad, 'rb') as f:
+            f.seek(max(0, f.seek(0, 2) - 262144))
+            text = f.read().decode('utf-8', 'replace')
+    except OSError:
+        return {}
+    aus: dict = {}
+    for m in ANMELDUNG_ZEILE.finditer(text):
+        if m['art'] not in ANMELDUNG_GRUND:
+            continue
+        try:
+            zeit = datetime.datetime.strptime(m['zeit'], '%Y-%m-%d %H:%M:%S').timestamp()
+        except ValueError:
+            continue
+        if zeit < now - 86400:
+            continue
+        if not ANMELDUNG_GRUND[m['art']]:
+            aus.pop(m['konto'], None)
+        else:
+            aus[m['konto']] = {'zeit': int(zeit), 'grund': ANMELDUNG_GRUND[m['art']], 'adresse': m['adresse']}
+    return aus
 
 
 def protokoll_kuerzen(pfad: Path, now: float, tage: int = WAHLPROTOKOLL_TAGE, hoechstens: int = WAHLPROTOKOLL_ZEILEN) -> int:

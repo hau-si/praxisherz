@@ -644,6 +644,7 @@ final class Anlage {
             $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
             $cfg['nebenstellen'][$i]['webmenue'] = strtolower(trim((string)preg_replace('#^https?://|/+$#i', '', trim((string)($p['webmenue'] ?? '')))));
             $cfg['nebenstellen'][$i]['direkt'] = !empty($p['direkt']);   // beim Wählen vom PC selbst annehmen (Anrufe::DIREKT)
+            $cfg['nebenstellen'][$i]['geraete'] = (string)($p['geraete'] ?? '1') === '2' ? 2 : 1;   // zwei Geräte gleichzeitig angemeldet (lib/anlage.py geraete_anwenden)
         }
         return $cfg;
     }

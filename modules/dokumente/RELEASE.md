@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.59
+
+- **KIM: Löschen gleich nach dem Ablegen** (Meldung des Nutzers 21.12.2026: KIM-Nachrichten kamen trotz „Löschen“ in T2med an):
+  `Post::abruf` löscht vollständig übernommene Nachrichten (Stand ok) jetzt im selben Lauf mit einem zweiten kurzen Aufruf (`max` −1 = nichts
+  abrufen) statt erst beim nächsten Abruf eine Minute später – dazwischen holte T2med sie ab. Scheitert das Löschen, löscht der nächste Abruf
+  wie bisher. Weiterhin bleiben Nachrichten, die keine Befunde sind (eAU, Labor als LDT, DMP), für T2med stehen. Test mit nachgebautem POP3-Server;
+  nicht mit echtem Clientmodul.
+
 ## 0.1.0-beta.58
 
 - **Einfacher arbeiten mit Akte und Telefon** (Wünsche des Nutzers 21.12.2026, keine Entwürfe gezeigt):

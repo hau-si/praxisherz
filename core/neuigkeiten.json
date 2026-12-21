@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.22.0-beta.429",
+    "punkte": [
+      {
+        "titel": "Zwei Geräte unter einer Nummer",
+        "text": "Unter Telefon → Einstellungen → Telefone können sich je Nebenstelle zwei Geräte anmelden, zum Beispiel Tischtelefon und schnurloses Telefon. Beide klingeln gleichzeitig.",
+        "link": "/telefon/einstellungen?b=telefone",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Warum sich ein Telefon nicht anmeldet",
+        "text": "Beim Telefon unter Telefon → Einstellungen → Telefone steht jetzt der Grund einer abgelehnten Anmeldung, zum Beispiel „Passwort falsch“ oder „Netz nicht erlaubt“.",
+        "link": "/telefon/einstellungen?b=telefone",
+        "modul": "telefon",
+        "admin": true
+      },
+      {
+        "titel": "KIM-Nachrichten sofort aus dem Postfach",
+        "text": "Übernommene KIM-Befunde werden jetzt gleich gelöscht, damit sie nicht zusätzlich in T2med ankommen.",
+        "link": "/dokumente/einstellungen#post",
+        "modul": "dokumente",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.428",
     "punkte": [
       {

@@ -345,6 +345,22 @@ final class Post {
                 }
                 self::merken($p['id'], $n['kennung'], $stand);
             }
+            // Löschen gleich nach dem Ablegen (Meldung des Nutzers 21.12.2026: KIM-Nachrichten kamen trotz „Löschen“ in T2med an, weil erst der
+            // nächste Abruf eine Minute später löschte und T2med dazwischen abholte). Nur, was jetzt vollständig im Posteingang liegt (Stand ok).
+            if ($p['loeschen']) {
+                $jetzt = array_values(array_filter(array_map(fn($n) => is_array($n) && is_string($n['kennung'] ?? null) ? $n['kennung'] : '', (array)($a['nachrichten'] ?? [])), 'strlen'));
+                $ok = [];
+                if ($jetzt) {
+                    $s = $pdo->prepare('SELECT kennung FROM post_gesehen WHERE postfach = ? AND stand = ? AND kennung IN (' . implode(',', array_fill(0, count($jetzt), '?')) . ')');
+                    $s->execute([$p['id'], 'ok', ...$jetzt]);
+                    $ok = $s->fetchAll(\PDO::FETCH_COLUMN);
+                }
+                if ($ok) {
+                    $w = self::rufen(self::auftrag($p, $k, 'abruf') + ['kennt' => array_values(array_filter((array)($a['alle'] ?? []), 'is_string')), 'weg' => $ok, 'ziel' => $ziel, 'max' => -1, 'mit_text' => false], self::ZEIT);
+                    // Scheitert das sofortige Löschen, löscht der nächste Abruf wie bisher.
+                    if (!empty($w['ok'])) $a['geloescht'] = array_merge((array)($a['geloescht'] ?? []), (array)($w['geloescht'] ?? []));
+                }
+            }
             // Was es auf dem Server nicht mehr gibt, braucht keinen Merker mehr.
             $alle = array_flip(array_filter((array)($a['alle'] ?? []), 'is_string'));
             foreach ((array)($a['geloescht'] ?? []) as $g) if (is_string($g)) unset($alle[$g]);

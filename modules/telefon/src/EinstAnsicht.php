@@ -157,6 +157,19 @@ final class EinstAnsicht extends Ansicht {
      * Direktdurchwahlen (Wunsch des Nutzers 21.12.2026): eine Rufnummer oder ganze Leitung klingelt rund um die Uhr an einem Telefon,
      * ohne Sprachmenü, Warteschlange und Öffnungszeiten. Gespeicherte Zeilen und eine leere zum Ergänzen.
      */
+    /** Warum die letzte Anmeldung des Telefons abgelehnt wurde (Sicherheitsereignis der Anlage, letzte 24 Stunden). */
+    private static function ablehnung(array $a, bool $laeuft): string {
+        $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
+        if (!$laeuft) return '';
+        if (($a['grund'] ?? '') === '') return '<dt>Anmeldung</dt><dd><span class="muted">In den letzten 24 Stunden ist keine Anmeldung dieses Telefons an der Anlage angekommen. '
+            . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Einrichtung → Sicherheit, Port 5060 bzw. 5062 für das Netz des Telefons), VPN oder Router. '
+            . 'Steht das Telefon hinter einem VPN-Router, unter „Port“ 5062 wählen.</span></dd>';
+        $zeit = (new \DateTimeImmutable('@' . (int)($a['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
+        $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Erlaubtes Netz für Telefone“ (Einstellungen → Netz). Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
+            : (str_contains((string)$a['grund'], 'Passwort') ? ' – im Telefon das Passwort aus „Zugangsdaten“ eintragen oder das Telefon neu einrichten lassen.' : '');
+        return '<dt>Abgelehnt</dt><dd>' . self::tag('err', (string)$a['grund']) . ' ' . $h($zeit) . ' von ' . $h($a['adresse'] ?? '') . '<span class="muted">' . $h($tipp) . '</span></dd>';
+    }
+
     private static function durchwahlFeld(array $cfg, array $leitungen): string {
         $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
         $telefone = ['' => 'Telefon wählen'];
@@ -762,6 +775,7 @@ final class EinstAnsicht extends Ansicht {
                     . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)'], (string)(int)($n['port'] ?? 5060))
                     . self::feld('webmenue', 'Adresse fürs Webmenü (nur bei Bedarf)', (string)($n['webmenue'] ?? ''), 'Leer = die erkannte Adresse. Für Telefone hinter einem VPN-Router, wenn dort eine Weiterleitung eingerichtet ist, z. B. 192.0.2.7:8080.', 'text', ' maxlength="260"')
                     . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange'])
+                    . self::auswahl('geraete', 'Geräte unter dieser Nummer', ['1' => 'ein Gerät', '2' => 'zwei Geräte (z. B. Tischtelefon und schnurloses Telefon)'], (string)(int)($n['geraete'] ?? 1))
                     . self::haken('direkt', 'Wählt direkt, wenn am PC gewählt wird', ($n['direkt'] ?? true) !== false,
                         'Mit Haken geht das Telefon beim Wählen vom PC (Knopf „Zurückrufen“, Telefon-Link in T2med) sofort über Lautsprecher oder Headset an und wählt. Ohne Haken klingelt es zuerst, und Sie heben ab. Snom-Telefone bekommen die Einstellung dafür mit der automatischen Einrichtung.');
                 $eigene = is_array($n['tasten'] ?? null);
@@ -774,6 +788,7 @@ final class EinstAnsicht extends Ansicht {
                 $eigeneAdr = (string)($an['eigene'] ?? '');
                 $gesehen = (string)preg_replace('/:[0-9]+$/', '', (string)($status['adressen'][$nr] ?? ''));
                 $zustand = '<dl class="tf-zustand"><dt>Angemeldet</dt><dd>' . ($s === 'Avail' ? self::tag('ok', 'ja') . (($status['adressen'][$nr] ?? '') !== '' ? ' über ' . $h((string)$status['adressen'][$nr]) : '') : self::tag('warn', 'nein')) . '</dd>'
+                    . ($s !== 'Avail' ? self::ablehnung((array)($status['abgelehnt'][$nr] ?? []), !empty($status['laeuft'])) : '')
                     . ($eigeneAdr !== '' && $eigeneAdr !== $gesehen ? '<dt>Eigene Adresse</dt><dd>' . $h($eigeneAdr) . ' <span class="muted">(im Netz des Telefons, z. B. hinter einem VPN-Router)</span></dd>' : '')
                     . '<dt>Gerät</dt><dd>' . ($mdJetzt !== '' ? $h($mdJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
                     . '<dt>Firmware</dt><dd>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'

@@ -117,9 +117,13 @@ $stellen();
 check(Post::lauf($k) === [0, 0], 'Abruf mit Löschen');
 check($sagen('zahl') === ['alt1', 'n2', 'n3', 'n5'], 'gelöscht sind nur die vollständig übernommenen Nachrichten: ' . implode(' ', $sagen('zahl')));
 check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 4, 'Merker gelöschter Nachrichten sind weg');
+// Neue Nachricht wird gleich beim selben Abruf gelöscht, nicht erst beim nächsten (sonst holte T2med sie dazwischen ab)
+$sagen('brief2');
+$stellen();
+check(Post::lauf($k) === [1, 0] && !in_array('n6', $sagen('zahl'), true), 'neue Nachricht beim selben Abruf übernommen und gelöscht: ' . implode(' ', $sagen('zahl')));
 Post::unvollstaendigErledigt($id);
 $stellen();
-check(Post::unvollstaendig() === [] && Post::lauf($k) === [0, 0] && in_array('n5', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 13, '„Erledigt“ nimmt den Hinweis weg, gelöscht wird die Nachricht trotzdem nie, nichts kommt doppelt');
+check(Post::unvollstaendig() === [] && Post::lauf($k) === [0, 0] && in_array('n5', $sagen('zahl'), true) && count(Dokumente::liste('offen')) === 14, '„Erledigt“ nimmt den Hinweis weg, gelöscht wird die Nachricht trotzdem nie, nichts kommt doppelt');
 
 // ---- Fehler: Stand, Hinweis, kein Passwort in der Meldung ---------------------------------------------------------
 Post::speichern(['id' => $id, 'passwort' => 'falsch', 'loeschen' => ''] + $kim, $k);
@@ -159,6 +163,6 @@ check(str_contains(wirft(fn() => Post::speichern($mail, $k), 'sechstes Postfach'
 check(!str_contains(PostAnsicht::fold(''), 'hinzufügen</a>'), 'bei fünf Postfächern kein Hinzufügen');
 foreach (Post::alle() as $q) Post::entfernen($q['id']);
 check(Post::alle() === [] && !is_file(Post::marke()), 'ohne Postfach keine Marke (Dienst ruht)');
-check(count(Dokumente::liste('offen')) === 13, 'übernommene Dokumente bleiben');
+check(count(Dokumente::liste('offen')) === 14, 'übernommene Dokumente bleiben');
 
 echo "dokumente: Postfächer ok\n";

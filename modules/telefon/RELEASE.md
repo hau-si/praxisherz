@@ -1,5 +1,20 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.179
+
+- **Zwei Geräte je Nebenstelle** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): je Telefon Auswahl „Geräte unter dieser Nummer“
+  (ein | zwei, `nebenstellen[].geraete`, nur `nebenstelleGeraet` setzt es) ⇒ `max_contacts=2`; `geraete_anwenden` ersetzt zuletzt in allen
+  Dateien `Dial(PJSIP/<n>` dieser Telefone und den Rufversuch der Warteschlange `Dial(PJSIP/${EXTEN}` durch `PJSIP_DIAL_CONTACTS` mit Rückfall auf
+  `PJSIP/<n>` (ohne Anmeldung wie bisher). Wählen vom PC klingelt nur am zuletzt angemeldeten Gerät; die automatische Einrichtung kennt je Nummer
+  nur eine MAC – das zweite Gerät wird von Hand mit denselben Zugangsdaten eingerichtet.
+- **Warum sich ein Telefon nicht anmeldet** (Frage des Nutzers 21.12.2026): Asterisk protokolliert abgelehnte Anmeldungen als Sicherheitsereignis
+  (`res_security_log`, `logger.conf` `anmeldung.log => security`); `anmeldung_gruende()` liefert je Nebenstelle den letzten Grund der letzten
+  24 Stunden (Passwort falsch | Nebenstelle unbekannt | Netz nicht erlaubt; eine spätere erfolgreiche Anmeldung löscht ihn), `status()['abgelehnt']`,
+  Anzeige „Abgelehnt“ beim Telefon unter Einstellungen → Telefone; kam gar nichts an, ein Hinweis auf Firewall, VPN und Port 5062.
+- voip2gsm mit Sprachmenü: die doppelte Regel „_+X.“ von Kienzlefon in `kfx-phone-local` wird entfernt (`plus_doppelt_entfernen`; sie wirkte nie,
+  Asterisk meldete sie als „already in use“). Am Verhalten ändert sich nichts.
+- Mit echtem Asterisk 20 geprüft (Wählplan lädt, zwei Anmeldungen erlaubt, Rückfall ohne Anmeldung); **nicht mit zwei echten Telefonen, nicht über VPN, nicht auf der VM.**
+
 ## 0.1.0-beta.178
 
 - **Direktdurchwahl rund um die Uhr** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): Unter Einstellungen → Rufnummern
