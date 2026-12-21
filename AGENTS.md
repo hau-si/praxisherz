@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.433 (Agent 2.19.0), Dokumente (`dokumente`) 0.1.0-beta.60, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.146, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.182, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.45, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.434 (Agent 2.19.0), Dokumente (`dokumente`) 0.1.0-beta.60, Sono (`sono`) 0.1.0-beta.44, Personal (`personal`) 0.1.0-beta.62, Fragebogen (`fragebogen`) 0.1.0-beta.81, Briefkasten 0.1.0-beta.16, Lizenzserver 0.1.0-beta.20, Kasse (`kasse`) 2.3.4-beta.147, Terminzettel 1.3.0-beta.48, Signatur 0.1.0-beta.100, Telefon 0.1.0-beta.182, QM (`qm`) 0.1.0-beta.26, Aufgaben (`tasks`) 0.1.0-beta.45, Homepage (`homepage`) 0.1.0-beta.48, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Seite bleibt an ihrer Stelle, Hilfetexte als Sprechblase (Basis beta.434, Kasse beta.147; Meldungen des Nutzers 21.12.2026)
+
+- `core.js` `stelleHalten` (ersetzt `meldungNahe`): merkt beim Absenden jedes POST-Formulars Knopf und Höhe (`sessionStorage` `praxisherz.stelle`), stellt sie nach dem Laden wieder her, auch über `/bestaetigen` hinweg (10 Min, dann auch `eingabenBehalten`). Formulare werden an den versteckten Feldern `aktion|action|id|nummer|modul|punkt|art` erkannt – **gleichartige Formulare auf einer Seite brauchen eines davon**. Eigenes `#ziel` der Weiterleitung geht vor. Meldungen ohne Platz am Knopf schweben (`.schwebt`). Seiten ohne Formular: `Praxisherz.stelleMerken()` vor dem Sprung. **Nie `window.scrollTo(0…)` nach einer Meldung.** Module: nach der Bestätigung mit Reiter und Auswahl zurück (`bestaetigenAdresse`).
+- Basis: abgelehnte Formulare (`Problem` 400/403/409/422/429) gehen per Referer zurück auf ihre Seite (`Web::herkunft`, `flash(…, true)`); ohne Referer, bei JSON oder fremder Herkunft wie bisher die Seite „Hinweis“.
+- Hilfe (`.hilfe-knopf[data-hilfe]`, `.hilfe[data-tip]`, `.tip` mit `.tip-box`) = eine Sprechblase `.ph-blase` in der obersten Ebene (popover); Block gleichlautend in `core.js` und `modules/kasse/public/assets/tipfit.js` (Test). **Keine eigenen Tooltips in Modulen.**
 
 ### E-Mail und KIM zentral in der Basis (Basis beta.433, core_api 15, Dokumente beta.60; Wunsch des Nutzers 21.12.2026 „ja, email und kim so in die basis umziehen“)
 
