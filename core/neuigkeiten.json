@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.424",
+    "punkte": [
+      {
+        "titel": "Praxiskalender: mehrere Vertretungen dunkler",
+        "text": "Vertreten wir an einem Tag mehrere Praxen, ist der Tag im Kalender dunkler blau – je mehr Praxen, desto dunkler.",
+        "link": "/verwaltung/zeiten",
+        "modul": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.422",
     "punkte": [
       {

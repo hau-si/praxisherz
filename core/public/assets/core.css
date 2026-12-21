@@ -617,6 +617,10 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 .zt-jahr .zt-kal a.t { padding: 3px 0; border-radius: 4px; }
 .zt-kal a.v { background: var(--blau-1); color: var(--blau-5); box-shadow: inset 0 0 0 2px var(--blau-4); font-weight: 700; }
 .zt-kal a.u.v { background: var(--rot-3); color: var(--rot-10); } .zt-kal a.f.v { background: var(--gelb-2); color: var(--gelb-5); }
+/* Wir vertreten mehrere Praxen: je mehr, desto dunkler (v2 = zwei, v3 = drei und mehr) */
+.zt-kal a.v.v2:not(.u):not(.f) { background: var(--blau-2); color: var(--blau-6); box-shadow: inset 0 0 0 2px var(--blau-5); }
+.zt-kal a.v.v3:not(.u):not(.f) { background: var(--blau-5); color: var(--weiss); box-shadow: inset 0 0 0 2px var(--blau-6); }
+.zt-zs .d i.vt.v2 { background: var(--blau-2); box-shadow: inset 0 0 0 2px var(--blau-5); } .zt-zs .d i.vt.v3 { background: var(--blau-5); box-shadow: inset 0 0 0 2px var(--blau-6); }
 .zt-kal a.zieh { outline: 2px solid var(--teal); background: var(--gruen-2); color: var(--grau-12); }
 .zt-leg i.v { background: var(--blau-1); box-shadow: inset 0 0 0 2px var(--blau-4); }
 /* Praxiskalender: Umschalter Jahr | Monat | Woche, Monat als Zeitstrahl (Zeile je Ebene und Person), Woche als Zeitraster */

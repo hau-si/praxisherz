@@ -95,6 +95,11 @@ final class ZeitenSeite {
 
     // ---- Kalender ---------------------------------------------------------------------------------------------------
 
+    /** Klasse für die Zahl der Praxen, die wir an einem Tag vertreten: '' (eine), v2 (zwei), v3 (drei und mehr). */
+    public static function vStufe(int $zahl): string {
+        return $zahl >= 3 ? 'v3' : ($zahl === 2 ? 'v2' : '');
+    }
+
     /** @return array<string,list<string>> Datum → Klassen (u = geschlossen, f = Feiertag, s = Sonderöffnung, v = wir vertreten) */
     private function tage(int $jahr): array {
         $out = [];
@@ -105,8 +110,14 @@ final class ZeitenSeite {
                 else $out[$d] = ['u'];
             }
         }
+        // Wir vertreten: je mehr Praxen an einem Tag, desto dunkler (v = eine, v2 = zwei, v3 = drei und mehr; Wunsch des Nutzers 21.12.2026)
+        $praxen = [];
         foreach ($this->z->vertretungen() as $v) foreach ($v['zeitraeume'] as $z) {
-            for ($d = $z['von']; $d <= $z['bis']; $d = Zeiten::plus($d, 1)) $out[$d][] = 'v';
+            for ($d = $z['von']; $d <= $z['bis']; $d = Zeiten::plus($d, 1)) $praxen[$d][(string)$v['praxis']] = true;
+        }
+        foreach ($praxen as $d => $p) {
+            $out[$d][] = 'v';
+            if (($stufe = self::vStufe(count($p))) !== '') $out[$d][] = $stufe;
         }
         return $out;
     }
@@ -148,7 +159,7 @@ final class ZeitenSeite {
             }
             $o .= '</div></div>';
         }
-        return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span>'
+        return $o . '</div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span><span><i class="f"></i>Feiertag</span><span><i class="s"></i>Sonderöffnung</span>'
             . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Im Team abwesend (Farbe der Person)</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
             . '<p class="muted small">Tage mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
     }
@@ -219,7 +230,7 @@ final class ZeitenSeite {
         }
         $o .= '<span class="g">Praxis</span>'
             . $zeile('Geschlossen', fn($d) => $lage[$d]['zu'] ? $balken('zu', implode(', ', $lage[$d]['zu'])) : ($lage[$d]['f'] !== '' ? $balken('f', $lage[$d]['f']) : ''))
-            . $zeile('Wir vertreten', fn($d) => $lage[$d]['v'] ? $balken('vt', implode(', ', $lage[$d]['v'])) : '');
+            . $zeile('Wir vertreten', fn($d) => $lage[$d]['v'] ? $balken(trim('vt ' . self::vStufe(count($lage[$d]['v']))), implode(', ', $lage[$d]['v'])) : '');
         if (array_filter($lage, fn($l) => $l['s'] !== [])) $o .= $zeile('Sonderöffnung', fn($d) => $lage[$d]['s'] ? $balken('so', implode(', ', $lage[$d]['s'])) : '');
         if ($this->ebenen !== null) {
             $personen = [];
@@ -249,7 +260,7 @@ final class ZeitenSeite {
                 }, 'zt-e-lehr');
             }
         }
-        return $o . '</div></div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="f"></i>Feiertag</span><span><i class="v"></i>Wir vertreten</span>'
+        return $o . '</div></div><p class="zt-leg"><span><i class="u"></i>Praxis geschlossen</span><span><i class="f"></i>Feiertag</span><span><i class="v"></i>Wir vertreten (dunkler = mehrere Praxen)</span>'
             . ($this->ebenen !== null ? '<span class="zt-e-team"><i class="str"></i>Urlaub (Farbe der Person), blass = abwesend</span><span class="zt-e-lehr"><i class="lp"></i>Lehrpraxis</span>' : '') . '</p>'
             . '<p class="muted small">Tageszahlen mit der Maus überstreichen zum Eintragen; einen Tag anklicken öffnet seinen Eintrag.</p></section>';
     }

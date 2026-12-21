@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.424
+
+- **Praxiskalender: „Wir vertreten“ dunkler, je mehr Praxen** (Wunsch des Nutzers 21.12.2026): Vertreten wir an einem Tag zwei Praxen,
+  ist der Tag im Jahreskalender und der Balken in der Monatsansicht mittelblau (Klasse `v2`), ab drei Praxen dunkelblau mit weißer
+  Schrift (`v3`); eine Praxis bleibt hellblau. `ZeitenSeite::vStufe`, gezählt werden verschiedene Praxen je Tag. Geschlossene Tage und
+  Feiertage behalten ihre Farbe. Legende „dunkler = mehrere Praxen“. `core.css?v=114`. Nur Tests, nicht im Browser und nicht auf der VM.
+
 ## 0.22.0-beta.423
 
 - **Kopieren-Knöpfe (`data-copy`) mit Ersatzweg** (Meldung des Nutzers 21.12.2026: Webmenü-Passwort der Telefone ließ sich nicht

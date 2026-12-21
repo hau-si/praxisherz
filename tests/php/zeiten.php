@@ -5,7 +5,7 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Connections, Feiertage, Groups, Problem, Zeiten};
+use Praxisherz\Core\{Connections, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
 
 function test_feiertage(): void {
     check(Feiertage::ostern(2026) === '2026-04-05' && Feiertage::ostern(2027) === '2027-03-28' && Feiertage::ostern(2030) === '2030-04-21', 'Ostern falsch');
@@ -139,6 +139,10 @@ function test_seite_und_recht(): void {
     req_v($env);
     $vt = $m->follow()->body;
     check(str_contains($vt, 'Wir vertreten am 18.01.2027') && str_contains($vt, 'Praxis am Markt') && str_contains($vt, 'class="t v') && str_contains($vt, 'Vertretung für 2 Praxen eingetragen.'), 'Tag mit Vertretung');
+    // Mehrere Praxen am selben Tag: dunkler (Wunsch des Nutzers 21.12.2026)
+    check(str_contains($vt, 'class="t v v2') && !str_contains($vt, ' v3') && str_contains($vt, 'dunkler = mehrere Praxen'), 'Jahr: zwei Praxen dunkler');
+    check(str_contains($m->get('/verwaltung/zeiten?zeit=monat&ab=2027-01')->body, '<i class="vt v2"'), 'Monat: Balken für zwei Praxen dunkler');
+    check(ZeitenSeite::vStufe(1) === '' && ZeitenSeite::vStufe(2) === 'v2' && ZeitenSeite::vStufe(3) === 'v3' && ZeitenSeite::vStufe(5) === 'v3', 'Stufen je Zahl der Praxen');
     $start = $m->get('/')->body;
     check(str_contains($start, 'id="praxiskalender"') && str_contains($start, 'Vertretung für 2 Praxen: 5 Tage') && str_contains($start, 'ab 18.01.') && str_contains($start, 'Weihnachtsurlaub'), 'Startseite: Praxiskalender');
     $v = (new Zeiten($env->db))->vertretungen()[0];
