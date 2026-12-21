@@ -497,7 +497,11 @@ check(str_contains(Ansicht::anrufStand(), 'Noch kein Anruf von außen'), 'Anrufs
 file_put_contents(Anlage::$data . '/anruf-stand.json', json_encode([['zeit' => 1_766_300_000, 'telefon' => '201', 'plaetze' => 1, 'grund' => 'unbekannt'],
     ['zeit' => 1_766_299_000, 'telefon' => '202', 'plaetze' => 0, 'grund' => 'kein_platz'], ['zeit' => 1, 'telefon' => '<x>', 'grund' => 'angeboten'], ['zeit' => 2, 'telefon' => '203', 'grund' => 'erfunden']]));
 $as = Ansicht::anrufStand();
-check(str_contains($as, 'Nummer zu keinem Patienten') && str_contains($as, 'keinem Arbeitsplatz zugeordnet') && substr_count($as, '<tr><td>') === 2 && !str_contains($as, '&lt;x&gt;'), 'Anrufstand: Gründe, Ungültiges weggelassen');
+check(str_contains($as, 'Nummer zu keinem Patienten') && str_contains($as, 'gehört noch zu keinem PC') && substr_count($as, '<tr><td>') === 2 && !str_contains($as, '&lt;x&gt;'), 'Anrufstand: Gründe, Ungültiges weggelassen');
+$adm = Ansicht::$admin;
+Ansicht::$admin = true;
+check(str_contains(Ansicht::anrufStand(), 'href="/hilfe/arbeitsplatz#zuordnung">PC zuordnen</a>'), 'Anrufstand: direkter Weg zur Zuordnung');
+Ansicht::$admin = $adm;
 @unlink(Anlage::$data . '/anruf-stand.json');
 check(Anrufe::pcFavoriten() === ['kurztaste' => true, 'favoriten' => []], 'ohne Einstellung: keine Favoriten, Tastenkürzel an');
 Anrufe::pcFavoritenSpeichern([['Labor', '030 123456'], ['', '']], false);

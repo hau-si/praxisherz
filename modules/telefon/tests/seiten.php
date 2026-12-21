@@ -324,7 +324,8 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-n
 check(str_contains($o, 'Die Telefonanlage läuft nicht.') && str_contains($o, 'Alle Telefone neu starten') && str_contains($o, 'Einstellungen aller Telefone neu laden') && str_contains($o, 'name="neustart" value="0"') && str_contains($o, 'value="telefon-neu"'), 'Neu einrichten ohne laufende Anlage, Knöpfe sichtbar');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefon-neu', 'praxisherz-csrf' => $csrf, 'nummer' => '999']), 'Telefon unbekannt'), 'Neu einrichten: unbekanntes Telefon');
 check(str_contains(aufruf($dir, '/telefon/leiste', 'vorgaenge'), 'Die Telefonanlage läuft nicht'), 'Live-Leiste einzeln');
-check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für die Anliegen');
+check(str_contains(aufruf($dir, '/telefon/leiste', 'statistik'), '#CODE=403'), 'Live-Leiste nur mit Recht für Anliegen oder Anrufe');
+check(str_contains(aufruf($dir, '/telefon/leiste', 'anrufe'), 'Die Telefonanlage läuft nicht'), 'Live-Leiste auch für die Seite „Anrufe“ (nur Recht anrufe)');
 // Der Zustand der Anlage wird einige Sekunden gemerkt (jede frische Auskunft startet mehrere Prozesse): Leiste und Startseite nehmen die
 // gemeinsame Auskunft, die Seite „Zustand der Anlage“ nur eine fast frische, und eine Änderung an der Anlage verwirft sie.
 $gemerkt = json_decode((string)file_get_contents("$dir/daten/status-zwischen.json"), true);
@@ -496,7 +497,9 @@ aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'ws-a
 // Vorbelegung des Wählfelds aus einem anderen Modul: nur eine Nummer, nie anderer Text.
 $o = aufruf($dir, '/telefon/?waehlen=%2B4930123456', 'vorgaenge,anrufe,waehlen');
 check(str_contains($o, 'Nummer: +4930123456') && str_contains($o, 'Telefon auswählen, um anzurufen'), 'ohne eigenes Telefon: Nummer steht da, zuerst ein Telefon wählen');
-aufruf($dir, '/telefon/', 'vorgaenge,anrufe,waehlen', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => '201']);
+check(str_contains($o, 'action="/telefon/?bereich=neu&amp;waehlen=%2B4930123456"'), 'Telefon wählen behält Reiter und Nummer');
+$o = aufruf($dir, '/telefon/?waehlen=%2B4930123456', 'vorgaenge,anrufe,waehlen', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => '201']);
+check(str_contains($o, 'aria-label="Nummer" value="+4930123456"'), 'nach der Wahl des Telefons steht die Nummer im Wählfeld');
 $o = aufruf($dir, '/telefon/?waehlen=%2B4930123456', 'vorgaenge,anrufe,waehlen');
 check(str_contains($o, 'aria-label="Nummer" value="+4930123456"') && str_contains(aufruf($dir, '/telefon/?waehlen=%22%3E%3Cb%3E', 'vorgaenge,anrufe,waehlen'), 'aria-label="Nummer" value=""'), 'Wählfeld vorbelegt');
 check(str_contains(aufruf($dir, '/telefon/?waehlen=%2B4930123456', 'vorgaenge,anrufe,waehlen,patienten'), 'aria-label="Patient suchen oder Nummer anrufen" value="+4930123456"'), 'ein Feld zum Suchen und Wählen, vorbelegt');
@@ -587,10 +590,18 @@ $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge',
 check(($hin['hinweise'][0]['titel'] ?? '') === '1 Antwort vom Arzt', 'Hinweis „Antwort“ für die fragende Person');
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge', 'benutzer', [], 0, $personen);
 check(str_contains($o, '<strong>Antwort: </strong>Ja, gern vormittags') && str_contains($o, 'zurück zur Bearbeitung') && str_contains($o, '<strong>Frage: </strong>Impfung ohne Termin'), 'Frage und Antwort in den Kommentaren');
+check(str_contains($o, 'tf-gelesen" href="/telefon/?bereich=bearbeitung&amp;id=' . $id . '"'), 'von selbst geöffnetes Anliegen: Antwort mit „Gelesen“ bestätigen');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), 'Antwort vom Arzt'), 'nur die Liste geöffnet (Handy): Antwort gilt noch nicht als gesehen');
-aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . $id, 'vorgaenge', 'benutzer', [], 0, $personen);
+check(!str_contains(aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . $id, 'vorgaenge', 'benutzer', [], 0, $personen), 'tf-gelesen'), 'angeklickt: kein Knopf „Gelesen“ mehr');
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check($hin === ['hinweise' => []], 'Antwort gesehen');
+// Einstellungen am Handy: ohne Admin bleibt die Leiste (nur erlaubte Punkte), kein Verweis auf eine gesperrte Übersicht
+$o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge,sprachmenue,rufgruppen');
+check(str_contains($o, 'tf-einst-kurz') && !str_contains($o, 'Alle Einstellungen') && str_contains($o, 'data-b="zeiten"') && !str_contains($o, 'data-b="leitungen"'), 'Einstellungen ohne Admin: Leiste statt Übersicht');
+$o = aufruf($dir, '/telefon/antworttexte', '', 'admin');
+check(!str_contains($o, 'tf-einst-kurz') && str_contains($o, '/telefon/einstellungen?b=uebersicht">'), 'Einstellungen als Admin: Weg zur Übersicht');
+// Leeres Verzeichnis: Weg zum Einlesen nur für Admins
+check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge,patienten'), 'data-einlesen') && str_contains(aufruf($dir, '/telefon/', '', 'admin'), 'data-einlesen="/verwaltung/patienten?ansicht=einlesen"'), 'Einlesen nur für Admins verlinkt');
 // Telefonbuch: steht seit Telefon beta.128 in der Basis (Praxis → Patienten); das Telefon liest nur.
 $o = aufruf($dir, '/telefon/telefonbuch', 'patienten');
 check(str_contains($o, '#CODE=303') && !str_contains($o, 'buch-speichern'), 'Telefonbuch: Weiterleitung in die Basis');

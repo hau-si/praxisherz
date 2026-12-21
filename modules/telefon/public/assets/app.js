@@ -128,7 +128,13 @@ document.addEventListener('click', (e) => {
       liste.innerHTML = ''; aktiv = -1;
       const n = alsNummer(feld.value.trim());
       if (n) { liste.appendChild(wahlZeile(n)); if (!d.verzeichnis || !d.treffer.length) { liste.hidden = false; return; } }
-      if (!d.verzeichnis) { liste.innerHTML = '<p>Das Verzeichnis ist noch leer. <a href="/verwaltung/patienten?ansicht=einlesen">Liste aus T2med einlesen</a></p>'; liste.hidden = false; return; }
+      if (!d.verzeichnis) {
+        // Weg zur Liste nur für Admins (data-einlesen vom Server); alle anderen sollen nicht auf eine gesperrte Seite laufen
+        const p = document.createElement('p');
+        p.textContent = 'Das Verzeichnis ist noch leer. ' + (box.dataset.einlesen ? '' : 'Das richtet ein Admin ein.');
+        if (box.dataset.einlesen) { const a = document.createElement('a'); a.href = box.dataset.einlesen; a.textContent = 'Liste aus T2med einlesen'; p.appendChild(a); }
+        liste.appendChild(p); liste.hidden = false; return;
+      }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
         const z = document.createElement('div'); z.className = 'tf-treffer-zeile'; z.setAttribute('role', 'option');
@@ -269,6 +275,8 @@ document.addEventListener('click', (e) => {
   }));
   blasenZeigen();
   filtern();
+  // Aufgeklapptes („Wieder vorlegen“, „Arzt fragen“) ganz ins Bild holen, vor allem am Handy
+  document.querySelectorAll('.tf-aktionen details').forEach((d) => d.addEventListener('toggle', () => { if (d.open && d.lastElementChild) d.lastElementChild.scrollIntoView({block: 'nearest'}); }));
   const stand = document.getElementById('tf-leiste-stand');
   if (stand && window.fetch) setInterval(() => {
     if (document.hidden) return;

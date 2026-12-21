@@ -295,8 +295,8 @@ try {
         exit;
     }
     if ($rel === '/leiste') {
-        // Live-Leiste der Startseite (alle 10 s): nur Zustand, Zahl der Gespräche und der Wartenden, keine Nummern. Nur für die, die die Startseite sehen.
-        if (!$darfVorgaenge && !$darfRuecksprache) $k->verweigern();
+        // Live-Leiste auf „Anliegen“ und „Anrufe“ (alle 10 s): nur Zustand und Zahl der Wartenden, keine Nummern. Für alle, die eine der beiden Seiten sehen.
+        if (!$darfVorgaenge && !$darfRuecksprache && !$darfAnrufe) $k->verweigern();
         header('Content-Type: text/html; charset=utf-8');
         header('Cache-Control: no-store');
         echo Ansicht::leisteStand(Anlage::status());
@@ -740,9 +740,11 @@ try {
         // Akteneintrag ohne Aufruf aus der Akte: nur mit Einstellung, Anmeldung der Basis und eindeutigem (oder gewähltem) Patienten im Telefonbuch
         $ohneAkte = $akte === null && $darfVorgaenge && ($patienten || $gewaehlt !== null) && $auswahl !== null && (Akte::gdt($k) || Akte::ohneAkteAn($k))
             ? Akte::ohneAkteTreffer($auswahl, (array)$patienten, $gewaehlt) : null;
-        $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
+        $nummerVor = is_string($_GET['waehlen'] ?? null) && preg_match('/^\+?[0-9]{3,20}$/D', $_GET['waehlen']) ? $_GET['waehlen'] : '';
+        $hier = '?' . http_build_query(['bereich' => $bereich] + ($gewollt ? ['id' => (string)$auswahl['id']] : []) + ($nummerVor !== '' ? ['waehlen' => $nummerVor] : []));
+        $inhalt = Ansicht::start($liste, $bereich, Vorgaenge::anzahl(), $auswahl, ['csrf' => $k->csrf(), 'hier' => $hier, 'ich' => $k->benutzer(), 'admin' => $admin, 'ruecksprache' => $darfRuecksprache,
             // Vorbelegung des Wählfelds aus einem anderen Modul (z. B. „Absender anrufen“ in Dokumente): nur eine Nummer, gewählt wird erst auf Knopfdruck.
-            'nummer_vor' => is_string($_GET['waehlen'] ?? null) && preg_match('/^\+?[0-9]{3,20}$/D', $_GET['waehlen']) ? $_GET['waehlen'] : '',
+            'nummer_vor' => $nummerVor,
             'waehlen' => $darfWaehlen, 'mein' => $mein, 'mein_name' => $nameVon($mein), 'offen' => $gewollt, 'status' => $status,
             'anrufe' => $darfAnrufe, 'stand' => $darfAnrufe ? $standLive : [], 'schlange' => $schlangeVon($standLive, $mein), 'darf_schlange' => $darfSchlange, 'cfg' => $cfg, 'platz' => $k->arbeitsplatz(), 'platz_telefon' => Anrufe::platzTelefon($k, $cfg), 'nur_ruecksprache' => $nurRs, 'suche' => mb_substr((string)($_GET['suche'] ?? ''), 0, 100),
             'wv' => $darfVorgaenge && $auswahl !== null && ($auswahl['ort'] ?? '') === 'offen' && !isset($auswahl['fehler']) ? ['vorschlaege' => Wiedervorlage::vorschlaege($k), 'plaetze' => Wiedervorlage::plaetze(),

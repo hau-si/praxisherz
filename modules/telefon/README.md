@@ -106,7 +106,7 @@ Das Telefonbuch selbst (Patienten, feste Nummern, Liste aus T2med einlesen, Orts
 ## Telefonnummer am PC anklicken
 
 Mit dem Praxisherz-Agent nimmt der PC Telefon-Links (`tel:`) an, zum Beispiel „Anrufen“ in T2med: Das Telefon, das dem PC zugeordnet
-ist (Anrufe → „Telefon am Arbeitsplatz“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
+ist (Einrichtung → Arbeitsplätze, Reiter „PCs“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
 Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
 (Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone ab.
 

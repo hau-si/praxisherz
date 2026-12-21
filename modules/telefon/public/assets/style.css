@@ -601,7 +601,11 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 
 /* rechts antworten nur, wenn wirklich Platz ist (gemessen am Anliegen, nicht am Fenster) */
 @container (max-width: 620px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
-.tf-aktionen .tf-wv-pop { left: 0; right: auto; }
+/* in der schmalen Karte bricht der Name um, statt abgeschnitten zu werden */
+.tf-patient .pk-text strong { white-space: normal; overflow-wrap: anywhere; }
+/* „Wieder vorlegen“ klappt an der ganzen Knopfzeile auf, nicht am Knopf: so ragt es in keiner Breite aus der Karte */
+.tf-aktionen .tf-wv { position: static; }
+.tf-aktionen .tf-wv-pop { left: 0; right: auto; width: min(360px, 100%); max-width: 100%; box-sizing: border-box; }
 
 /* Liste zum Öffnen (Einstellungen): Zeile = Link */
 .tf-karten-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
@@ -631,18 +635,25 @@ a.tf-eintrag:hover { background: #fbfcfb; }
 }
 @media (max-width: 760px) {
   .tf-einst > .einst-inhalt > .tf-zurueck { display: inline-flex; }
-  .tf-einst:not(.tf-einst-liste) > .einst-nav { display: none; }
+  .tf-einst:not(.tf-einst-liste, .tf-einst-kurz) > .einst-nav { display: none; }
+  /* ohne Admin: alle erlaubten Punkte auf einen Blick, umbrechend statt seitlich versteckt */
+  .tf-einst-kurz > .einst-nav { flex-wrap: wrap; overflow: visible; }
+  .tf-einst-kurz > .einst-nav .einst-gruppe, .tf-einst-kurz > .einst-nav .tf-zust { display: none; }
   .tf-einst.tf-einst-liste { display: flex; flex-direction: column-reverse; gap: 12px; }
   .tf-einst.tf-einst-liste > * { width: 100%; box-sizing: border-box; }
   .tf-einst.tf-einst-liste > .einst-nav { flex-direction: column; overflow: visible; }
   .tf-einst.tf-einst-liste > .einst-nav .einst-gruppe { align-self: flex-start; padding: 10px 10px 2px; }
   .tf-einst.tf-einst-liste > .einst-nav a { padding: 12px 10px; }
   .tf-aktionen { gap: 6px; }
-  .tf-auf-pop, .tf-wv-pop { position: static !important; width: auto !important; margin-top: 6px; box-shadow: none; }
-  details.tf-auf[open], .tf-wv:has(details[open]) { flex: 1 1 100%; }
-  .tf-wv:has(details[open]) { flex-wrap: wrap; }
+  .tf-wv-pop, .tf-auf-pop { scroll-margin-bottom: 90px; }
+  .tf-auf-pop { position: static !important; width: auto !important; margin-top: 6px; box-shadow: none; }
+  details.tf-auf[open] { flex: 1 1 100%; }
   .tf-leiste-live > .tf-suche { flex-basis: 100%; }
+  /* Name in eigener Zeile, darunter Sekunden und beide Pfeile */
   .tf-klreihe li { flex-wrap: wrap; }
+  .tf-klreihe .tf-klreihe-name { flex: 1 0 calc(100% - 44px); }
+  .tf-klreihe .tf-klreihe-zeit { flex: 1 1 auto; }
+  .tf-klreihe .tf-klreihe-zeit input { width: 74px !important; flex: none; }
   .tf-tastentabelle, .tf-tastentabelle tbody { display: block; }
   .tf-tastentabelle tr { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid #e3ebe8; }
   .tf-tastentabelle tr:first-child { display: none; }

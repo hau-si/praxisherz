@@ -334,4 +334,16 @@ check(Ansicht::erkannteArten($ki('Überweisung zur Kardiologie. Nicht dringend.'
 check(Ansicht::erkannteArten($ki('**Rezept** für Ramipril und Überweisung zum Orthopäden.')) === ['rezeptbestellung', 'ueb_req'], 'KI: Rezept und Überweisung');
 check(Ansicht::erkannteArten(['typ' => 'termin', 'daten' => ['medikamente' => 'Ramipril 5 mg'], 'kommentare' => []]) === ['termin', 'rezeptbestellung'], 'Art und Feld');
 check(Ansicht::erkannteArten(['typ' => 'sonstiges', 'daten' => [], 'kommentare' => []]) === [], 'unbekannt');
+// Genau ein kräftiger Weg: Rückruf oder Termin ⇒ „Zurückrufen“ (auch neben einem Rezept), ohne Recht zum Wählen die SMS
+$wege = static function (array $daten, bool $waehlen) use ($v, $praxis): array {
+    $x = ['typ' => 'mehrere_anliegen', 'daten' => $daten + ['telefon' => '01701234567'] + $v['daten'], 'kommentare' => []] + $v;
+    $h = Ansicht::start([$x], 'neu', ['neu' => 1, 'bearbeitung' => 0], $x, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => $waehlen, 'akte' => [], 'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
+    $h = (string)strstr($h, '<aside class="tf-zw-wege"');
+    return [preg_match('/<button class="primary mit-icon" type="submit">(?:(?!<\/button>).)*Zurückrufen/s', $h), preg_match('/<button class="primary mit-icon" type="submit" data-handy/', $h),
+        str_contains($h, 'tf-weg-knopf') && strpos($h, 'tf-weg-knopf') < strpos($h, 'tf-weg tf-sms')];
+};
+$gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung'], ['typ' => 'termin']]];
+check($wege($gemischt, true) === [1, 0, true], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true)));
+check($wege($gemischt, false) === [0, 1, false], 'ohne Recht zum Wählen: SMS kräftig');
+check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === [0, 1, false], 'nur Rezept: SMS kräftig und vorn');
 echo "antworten.php: alles in Ordnung\n";
