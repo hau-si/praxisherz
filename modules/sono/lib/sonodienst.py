@@ -450,7 +450,8 @@ def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> Non
     neu = os.path.join(daten, '.dienst.json.neu')
     with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
         ports = {'warteliste': PORT_WL, 'bilder': PORT_BILD}
-        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports, 'stau': any(v > 1 for v, _ in STAU.values())}, f)
+        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports,
+                   'stau': any(v > 1 for v, _ in STAU.values())}, f)
     os.replace(neu, os.path.join(daten, 'dienst.json'))
 
 

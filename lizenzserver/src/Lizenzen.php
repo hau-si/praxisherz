@@ -144,6 +144,17 @@ final class Lizenzen {
         return ['daten' => base64_encode($daten), 'signatur' => base64_encode(sodium_crypto_sign_detached($daten, $this->signierschluessel))];
     }
 
+    /**
+     * Adresse für die Bremse: IPv6 auf das /64-Netz gekürzt (so viel hat jeder Anschluss; sonst wäre jede Adresse daraus ein neuer Absender),
+     * in IPv6 verpackte IPv4-Adressen (::ffff:…) wie die IPv4-Adresse selbst.
+     */
+    public static function netz(string $ip): string {
+        $b = str_contains($ip, ':') ? @inet_pton($ip) : false;
+        if ($b === false || strlen($b) !== 16) return $ip;
+        if (str_starts_with($b, str_repeat("\0", 10) . "\xff\xff")) return (string)inet_ntop(substr($b, 12));
+        return bin2hex(substr($b, 0, 8)) . '::/64';
+    }
+
     /** Bremse gegen Ausprobieren: höchstens $max Einträge je $wer in $sekunden. true = noch erlaubt. */
     public function erlaubt(string $wer, int $max, int $sekunden): bool {
         $this->db->prepare('DELETE FROM bremse WHERE zeit < ?')->execute([time() - 86400]);

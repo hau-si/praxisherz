@@ -42,6 +42,15 @@ for ($i = 0; $i < 4; $i++) $bk->oeffnen($b, '000000', $jetzt);
 check($code === 423, 'nach fünf falschen Codes gesperrt');
 [$code] = $bk->oeffnen($b, '123456', $jetzt);
 check($code === 423, 'auch der richtige Code hilft dann nicht mehr');
+// Viele Anfragen gleichzeitig teilen sich die fünf Versuche; der richtige Code zählt nicht als Fehlversuch
+$c = str_repeat('D', 22);
+$bk->abgleich(['neu' => [$einl($c, $jetzt + 100, password_hash('123456', PASSWORD_BCRYPT, ['cost' => 8]))]], $jetzt);
+for ($i = 0; $i < 7; $i++) { [$code] = $bk->oeffnen($c, '123456', $jetzt); check($code === 200, 'richtiger Code beliebig oft'); }
+$roh = 'require $argv[1]; $c = str_repeat("D", 22); $k = json_decode($argv[3], true); for ($i = 0; $i < 3; $i++) { [$h, $j] = (new Praxisherz\\Briefkasten\\Briefkasten($argv[2], $k))->oeffnen($c, "00000$i", (int)$argv[4]); echo isset($j["sms"]) ? "g" : "-"; }';
+$laeufe = []; $aus = '';
+for ($i = 0; $i < 6; $i++) { $laeufe[$i] = proc_open([PHP_BINARY, '-r', $roh, dirname(__DIR__) . '/src/Briefkasten.php', "$dir/daten/t.sqlite", json_encode($config), (string)$jetzt], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $rohre[$i]); }
+foreach ($laeufe as $i => $p) { $aus .= stream_get_contents($rohre[$i][1]); proc_close($p); }
+check(strlen($aus) === 18 && substr_count($aus, 'g') === Briefkasten::SMS_VERSUCHE, 'gleichzeitige Anfragen unterlaufen die Grenze: ' . $aus);
 [$code] = $bk->oeffnen(str_repeat('C', 22), '', $jetzt);
 check($code === 404, 'unbekannt');
 [$code] = $bk->oeffnen($a, '', $jetzt + 101);
@@ -62,6 +71,9 @@ check($bk->rechtliches() === ['datenschutz' => '', 'impressum' => ''], 'Links en
 check(Briefkasten::powOk('t', '0', 0) && !Briefkasten::powOk('t', 'x', 1), 'Rechenaufgabe');
 check(!$bk->erlaubt('n', 0, 10, $jetzt) && $bk->erlaubt('n', 1, 10, $jetzt), 'Bremse');
 check(strlen($bk->anschluss('192.0.2.10')) === 20 && $bk->anschluss('192.0.2.10') !== $bk->anschluss('192.0.2.11'), 'Anschluss nur als Prüfwert');
+check($bk->anschluss('2001:db8:1:2::1') === $bk->anschluss('2001:db8:1:2:ffff::9') && $bk->anschluss('2001:db8:1:2::1') !== $bk->anschluss('2001:db8:1:3::1')
+    && $bk->anschluss('::ffff:192.0.2.10') === $bk->anschluss('192.0.2.10') && $bk->anschluss('::ffff:192.0.2.10') !== $bk->anschluss('::ffff:192.0.2.11'), 'IPv6: ein /64 ist ein Anschluss');
+check($bk->zaehlen('z', 2, 60, $jetzt) && $bk->zaehlen('z', 2, 60, $jetzt) && !$bk->zaehlen('z', 2, 60, $jetzt) && $bk->zaehlen('z', 2, 60, $jetzt + 61) && $bk->zaehlen('y', 1, 60, $jetzt), 'prüfen und zählen in einem');
 
 // ---- Über den Webserver ----------------------------------------------------------------------------------------------------
 // Testserver auf einem freien Port: belegte Ports (Server endet sofort) oder fremde Dienste werden übersprungen; bis 15 s Anlauf (langsame CI).

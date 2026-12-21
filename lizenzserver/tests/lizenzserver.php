@@ -79,6 +79,8 @@ pruefe(str_starts_with($pem, "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA"), 'P
 // Bremse
 for ($i = 0; $i < 3; $i++) $l->merken('test');
 pruefe(!$l->erlaubt('test', 3, 600) && $l->erlaubt('test', 4, 600) && $l->erlaubt('anderer', 1, 600), 'Bremse falsch');
+pruefe(Lizenzen::netz('2001:db8:1:2::1') === Lizenzen::netz('2001:db8:1:2:9::1') && Lizenzen::netz('2001:db8:1:2::1') !== Lizenzen::netz('2001:db8:1:3::1')
+    && Lizenzen::netz('::ffff:192.0.2.7') === '192.0.2.7' && Lizenzen::netz('192.0.2.7') === '192.0.2.7', 'IPv6: ein /64 ist ein Absender');
 $l->loeschen($did);
 pruefe(count($l->liste()) === 1 && $l->stand($demo, SERVER_A)['status'] === 'unbekannt', 'Löschen');
 // Die Nummer einer gelöschten Lizenz wird nie neu vergeben (an ihr hängen Abo, Zahlungen und Empfehlungen) – auch nicht, wenn es die höchste war.
