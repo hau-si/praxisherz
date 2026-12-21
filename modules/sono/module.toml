@@ -105,6 +105,7 @@ required = false
 
 [backup]
 paths = ["/var/lib/praxisherz/sono"]
+exclude = ["/var/lib/praxisherz/sono/import"]
 
 [setup]
 overview = "bin/setup-overview"

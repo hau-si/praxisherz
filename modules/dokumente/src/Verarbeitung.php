@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Aufbereitung neuer Dokumente (Dienst praxisherz-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
+ * Aufbereitung neuer Dokumente (Dienste praxisherz-dokumente-verarbeiten und -aufbereiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
  * entfernen, Seiten richtig herum drehen, Text erkennen (nur wenn die PDF noch keinen hat), verkleinern. Dazu die Seitenbilder für
  * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
  *
@@ -222,6 +222,38 @@ final class Verarbeitung {
         if ($frei) flock($l, LOCK_UN);
         fclose($l);
         return $frei;
+    }
+
+    /** Marke für den Dienst praxisherz-dokumente-aufbereiten (.path): Es gibt neue Dokumente. Der Dienst entfernt sie beim Start. */
+    public static function markeSetzen(): bool {
+        if (!Speicher::pdo()->query("SELECT 1 FROM dokumente WHERE status = 'neu' AND quelle != 'mail' LIMIT 1")->fetchColumn()) return false;
+        return touch(Speicher::$data . '/aufbereiten.an');
+    }
+
+    /**
+     * Zwischendateien (Ordner arbeit) nach $alt Sekunden entfernen: Bricht systemd oder ein Stromausfall einen Lauf ab, bleiben Seitenbilder, Anhänge
+     * und PDFs von Patienten sonst für immer liegen. Bei Unterordnern zählt die jüngste Datei darin; Verweisen wird nie gefolgt. Liefert die Zahl.
+     */
+    public static function resteEntfernen(int $alt = 86400, ?int $jetzt = null): int {
+        $grenze = ($jetzt ?? time()) - $alt;
+        $zeit = static function (string $p) use (&$zeit): int {
+            $t = (int)(@lstat($p)['mtime'] ?? time());
+            if (is_dir($p) && !is_link($p)) foreach (array_diff(scandir($p) ?: [], ['.', '..']) as $n) $t = max($t, $zeit("$p/$n"));
+            return $t;
+        };
+        $weg = static function (string $p) use (&$weg): void {
+            if (is_link($p) || !is_dir($p)) { @unlink($p); return; }
+            foreach (array_diff(scandir($p) ?: [], ['.', '..']) as $n) $weg("$p/$n");
+            @rmdir($p);
+        };
+        $n = 0;
+        $ordner = Speicher::ordner('arbeit');
+        foreach (array_diff(scandir($ordner) ?: [], ['.', '..']) as $name) {
+            if ($zeit("$ordner/$name") >= $grenze) continue;
+            $weg("$ordner/$name");
+            $n++;
+        }
+        return $n;
     }
 
     /** Neue Dokumente aufbereiten (älteste zuerst), höchstens $max je Lauf oder bis $sekunden vorbei sind. Liefert die Anzahl. */

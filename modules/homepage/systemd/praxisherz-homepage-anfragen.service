@@ -4,6 +4,9 @@ Description=Praxisherz Modul homepage (Online-Anfragen abholen)
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-homepage
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/homepage
 ExecStart=/usr/bin/php /opt/praxisherz/homepage/current/lib/haken.php anfragen

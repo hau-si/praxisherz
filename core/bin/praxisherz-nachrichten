@@ -7,11 +7,14 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'lib'))
-from praxisherz import nachrichten  # noqa: E402
+from praxisherz import nachrichten_da  # noqa: E402
 
 if __name__ == '__main__':
     if sys.argv[1:] == ['abarbeiten']:
-        nachrichten.abarbeiten()
+        if nachrichten_da.noetig():        # ohne Auftrag endet der Lauf hier, ohne die Verbindungsverwaltung zu laden
+            from praxisherz import nachrichten
+            nachrichten.abarbeiten()
+            nachrichten_da.gelaufen()
         sys.exit(0)
     print(__doc__.strip(), file=sys.stderr)
     sys.exit(2)

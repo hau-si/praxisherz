@@ -11,7 +11,7 @@ description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbe
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "php-zip", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
-services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-aufbereiten.service", "praxisherz-dokumente-aufbereiten.path", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
 user = "ph-dokumente"
 data = "/var/lib/praxisherz/dokumente"
 

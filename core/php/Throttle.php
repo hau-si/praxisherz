@@ -16,9 +16,10 @@ final class Throttle {
 
     public static function clientAddress(): string { return self::normalize((string)($_SERVER['REMOTE_ADDR'] ?? 'lokal')); }
 
-    /** IPv6 auf das /64-Netz kürzen: ein Angreifer hat dort Milliarden Adressen. */
+    /** IPv6 auf das /64-Netz kürzen: ein Angreifer hat dort Milliarden Adressen. In IPv6 verpackte IPv4-Adressen (::ffff:…) gelten als IPv4. */
     public static function normalize(string $address): string {
         if (str_contains($address, ':') && ($packed = @inet_pton($address)) !== false && strlen($packed) === 16) {
+            if (str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) return (string)inet_ntop(substr($packed, 12));
             return bin2hex(substr($packed, 0, 8)) . '::/64';
         }
         return $address;

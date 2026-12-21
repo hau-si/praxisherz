@@ -947,4 +947,14 @@ file_put_contents(Speicher::ordner('vorschau') . '/alt.png', 'x'); touch(Speiche
 file_put_contents(Speicher::ordner('vorschau') . '/neu.png', 'x');
 check(Verarbeitung::vorschauAufraeumen() >= 1 && !is_file(Speicher::ordner('vorschau') . '/alt.png') && is_file(Speicher::ordner('vorschau') . '/neu.png'), 'nur alte Vorschaubilder weg');
 check(!array_key_exists('text', Dokumente::liste('', '', '')[0]), 'Listen ohne den erkannten Text');
+// Reste abgebrochener Läufe: nach einem Tag weg, auch mit Unterordnern; ein Ordner mit frischer Datei und Ziele von Verweisen bleiben
+$arbeit = Speicher::ordner('arbeit');
+foreach (glob("$arbeit/*") ?: [] as $f) is_dir($f) ? array_map('unlink', glob("$f/*") ?: []) && rmdir($f) : unlink($f);
+mkdir("$arbeit/alt/tief", 0700, true); mkdir("$arbeit/halb"); mkdir("$dir/fremd");
+foreach (["$arbeit/alt/tief/a.png", "$arbeit/halb/alt.png", "$arbeit/lose.pdf", "$dir/fremd/bleibt.pdf"] as $f) { file_put_contents($f, 'x'); touch($f, time() - 90000); }
+symlink("$dir/fremd", "$arbeit/alt/verweis");
+exec('touch -h -d "2 days ago" ' . escapeshellarg("$arbeit/alt/verweis"));
+file_put_contents("$arbeit/halb/neu.png", 'x');
+foreach (["$arbeit/alt/tief", "$arbeit/alt", "$arbeit/halb"] as $f) touch($f, time() - 90000);
+check(Verarbeitung::resteEntfernen() === 2 && array_values(array_diff(scandir($arbeit), ['.', '..'])) === ['halb'] && is_file("$dir/fremd/bleibt.pdf"), 'Reste entfernt: ' . json_encode(scandir($arbeit)));
 echo "dokumente: Fachlogik ok\n";

@@ -10,6 +10,9 @@ Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
 ExecStart=/opt/praxisherz/telefon/current/lib/ansagen-auftrag
 UMask=0077
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Nice=10
+CPUWeight=30
+OOMScoreAdjust=500
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

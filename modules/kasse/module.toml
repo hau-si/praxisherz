@@ -13,7 +13,7 @@ description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang üb
 packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "php-zip", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
 user = "ph-kasse"
 data = "/var/lib/praxisherz/kasse"
-services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-buchhaltung.service", "praxisherz-kasse-buchhaltung.timer", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
+services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
 
 [web]
 path = "/kasse"

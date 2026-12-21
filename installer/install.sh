@@ -205,6 +205,9 @@ if [ "$src" != "$here" ] && [ -d "$here/modules" ]; then
     [ -f "$m/module.toml" ] && cp -r -- "$m" "$tmp/modules/"
   done
 fi
+# Python-Teile vorab übersetzen (die Programme starten mit „-B“ und legen selbst nichts ab): Dienste im Minutentakt starten dann schneller.
+# Nur ein Zeitgewinn – scheitert es, geht alles wie bisher.
+python3 -m compileall -q -d "$release/lib/praxisherz" "$tmp/lib/praxisherz" || true
 chown -R root:root "$tmp"; chmod -R u=rwX,go=rX "$tmp"
 rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"
@@ -337,6 +340,7 @@ install -m 0644 "$vorlagen/praxisherz-zertifikat.service" "$vorlagen/praxisherz-
   "$vorlagen/praxisherz-t2med-geraet.service" "$vorlagen/praxisherz-t2med-geraet.timer" \
   "$vorlagen/praxisherz-google-beitraege.timer" "$vorlagen/praxisherz-google-beitraege.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.service" "$vorlagen/praxisherz-google-beitraege-auffrischen.timer" \
   "$vorlagen/praxisherz-guthaben.service" "$vorlagen/praxisherz-guthaben.timer" \
+  "$vorlagen/praxisherz-platz.service" "$vorlagen/praxisherz-platz.timer" \
   "$vorlagen/praxisherz-sicherung.path" "$vorlagen/praxisherz-sicherung-anwenden.service" "$vorlagen/praxisherz-sicherung.service" "$vorlagen/praxisherz-sicherung.timer" \
   "$vorlagen/praxisherz-ueberblick.path" "$vorlagen/praxisherz-ueberblick.service" "$vorlagen/praxisherz-ueberblick.timer" \
   "$vorlagen/praxisherz-drucker.path" "$vorlagen/praxisherz-drucker-anwenden.service" "$vorlagen/praxisherz-drucker.timer" \
@@ -368,7 +372,7 @@ if [ -z "$nosystemd" ]; then
   systemctl disable --now "php$phpv-fpm.service" >/dev/null 2>&1 || true
   systemctl enable --now praxisherz-core-php.service praxisherz-zertifikat.timer praxisherz-firewall.path
   systemctl enable praxisherz-firewall.service praxisherz-update-start.service
-  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer
+  systemctl enable --now praxisherz-update.path praxisherz-update-pruefen.timer praxisherz-lizenz.path praxisherz-lizenz.timer praxisherz-verbindungen.path praxisherz-ablage.timer praxisherz-ablage-lauschen.timer praxisherz-nachrichten.timer praxisherz-ki.service praxisherz-sicherung.path praxisherz-sicherung.timer praxisherz-ueberblick.path praxisherz-ueberblick.timer praxisherz-drucker.path praxisherz-drucker.timer praxisherz-servername.path praxisherz-neustart.path praxisherz-module.path praxisherz-module-pruefen.timer praxisherz-t2med-geraet.timer praxisherz-module-auto.timer praxisherz-aushang.timer praxisherz-patienten.path praxisherz-google-beitraege.timer praxisherz-google-beitraege-auffrischen.timer praxisherz-guthaben.timer praxisherz-platz.timer
   # Die frühere Pfad-Einheit der Google-Beiträge bemerkte Aufträge in den Unterordnern der Module nicht; jetzt sieht ein Zeitgeber jede Minute nach.
   systemctl disable --now praxisherz-google-beitraege.path >/dev/null 2>&1 || true
   rm -f /etc/systemd/system/praxisherz-google-beitraege.path

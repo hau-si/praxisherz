@@ -5,6 +5,9 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-ablage
 Group=ph-ablage
 ExecStart=/opt/praxisherz/core/current/bin/praxisherz-ablage lauschen

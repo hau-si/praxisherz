@@ -450,6 +450,7 @@ final class Studien {
         }
         if ($k->istAdmin()) {
             $d = Geraete::dienst();
+            if (!empty($d['stau'])) $aus[] = ['titel' => 'Sono', 'text' => 'Empfangene Bilder warten, der Server kann gerade nicht speichern (Festplatte voll?).', 'marke' => 'Speicher', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
             if (Geraete::liste(true) && empty($d['laeuft'])) $aus[] = ['titel' => 'Sono', 'text' => 'Der Empfang für die Sonogeräte läuft nicht.', 'marke' => 'Dienst', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
         }
         return $aus;

@@ -27,7 +27,7 @@ import re
 import time
 from pathlib import Path
 
-from . import grenzen
+from . import dateien, grenzen
 from . import verbindungen
 
 E = os.environ.get
@@ -140,7 +140,8 @@ def _schreiben(path: Path, data: dict, mode: int) -> None:
 
 
 def _ergebnis(ordner: Path, name: str, stand: str, meldung: str) -> None:
-    _schreiben(ordner / f'{name}.ergebnis', {'stand': stand, 'meldung': meldung[:300], 'zeit': int(time.time())}, 0o644)
+    antwort = json.dumps({'stand': stand, 'meldung': meldung[:300], 'zeit': int(time.time())}, ensure_ascii=False) + '\n'
+    dateien.schreiben(ordner, f'{name}.ergebnis', antwort.encode('utf-8'), 0o644)
     (ordner / f'{name}.anhang').unlink(missing_ok=True)   # Auftrag erledigt: Anhang (Dokument eines Patienten) nicht liegen lassen
 
 
@@ -148,11 +149,10 @@ def _anhang_lesen(ordner: Path, name: str, job: dict) -> None:
     """Inhalt des Anhangs zum Auftrag lesen (in job['anhang']['daten']); prüft Art und Größe."""
     if 'anhang' not in job:
         return
-    p = ordner / f'{name}.anhang'
-    if p.is_symlink() or not p.is_file():
-        raise Fehler('Anhang fehlt.')
-    with p.open('rb') as f:
-        daten = f.read(MAX_ANHANG + 1)
+    try:
+        daten = dateien.lesen(ordner / f'{name}.anhang', MAX_ANHANG)
+    except OSError:
+        raise Fehler('Anhang fehlt.') from None
     if len(daten) > MAX_ANHANG:
         raise Fehler(f'Anhang zu groß (höchstens {MAX_ANHANG // 1024 // 1024} MB).')
     if not daten.startswith(b'%PDF-' if job['anhang']['typ'] == 'application/pdf' else b'PK\x03\x04'):
@@ -180,9 +180,7 @@ def stand_merken(art: str, ok: bool, meldung: str = '', now: float | None = None
 
 
 def _lesen(path: Path) -> dict:
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd, 'rb') as f:
-        raw = f.read(MAX_AUFTRAG + 1)
+    raw = dateien.lesen(path, MAX_AUFTRAG)
     if len(raw) > MAX_AUFTRAG:
         raise Fehler('Auftrag zu groß.')
     try:
@@ -235,6 +233,79 @@ def warnen(cfg: dict, m: dict, now: float, send=None) -> bool:
     return False
 
 
+def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, zaehler: dict, monat: dict, out: dict) -> None:
+    """Aufträge eines Moduls verschicken und alte Ergebnisse entfernen; zählt in zaehler, monat und out mit."""
+    for p in sorted(ordner.glob('*.json')):
+        name = p.name[:-5]
+        if not JOB.match(name) or p.is_symlink() or p.is_dir():
+            continue
+        try:
+            alter = now - p.stat().st_mtime
+            job = pruefen(_lesen(p))
+            _anhang_lesen(ordner, name, job)
+        except (Fehler, OSError) as e:
+            _ergebnis(ordner, name, 'fehler', str(e))
+            p.unlink(missing_ok=True)
+            out['fehler'] += 1
+            log(f'{mid}: Auftrag abgelehnt.')
+            continue
+        if job['art'] == 'mail' and not job.get('von'):
+            job['von'] = verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['module'].get(str(mid), '')
+        if not cfg.get(job['art']):
+            meldung = 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).' if job['art'] == 'sms' else \
+                'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
+            _ergebnis(ordner, name, 'fehler', meldung)
+            p.unlink(missing_ok=True)
+            out['fehler'] += 1
+            continue
+        if job['art'] == 'sms' and grenzen.stufe(int(monat['sms']), grenze['sms'], grenze['warnung']) == 'voll':
+            _ergebnis(ordner, name, 'fehler', grenzen.voll_text('sms', grenze['sms']))
+            p.unlink(missing_ok=True)
+            out['fehler'] += 1
+            log(f'{mid}: sms nicht verschickt (Monatsgrenze).')
+            continue
+        schluessel = f'{mid}/{job["art"]}'
+        if zaehler['anzahl'].get(schluessel, 0) >= GRENZE[job['art']]:
+            if alter > WIEDERHOLEN:
+                _ergebnis(ordner, name, 'fehler', 'Zu viele Nachrichten in kurzer Zeit; nicht verschickt.')
+                p.unlink(missing_ok=True)
+                out['fehler'] += 1
+            else:
+                out['wartet'] += 1
+            continue
+        try:
+            send(cfg, job)
+        except Fehler as e:
+            stand_merken(job['art'], False, str(e), now)
+            if alter > WIEDERHOLEN:
+                _ergebnis(ordner, name, 'fehler', str(e))
+                p.unlink(missing_ok=True)
+                out['fehler'] += 1
+                log(f'{mid}: {job["art"]} nicht verschickt (aufgegeben).')
+            else:
+                out['wartet'] += 1
+                log(f'{mid}: {job["art"]} noch nicht verschickt, neuer Versuch folgt.')
+            continue
+        p.unlink(missing_ok=True)            # zuerst: scheitert danach das Schreiben (volle Platte), geht die Nachricht nie ein zweites Mal hinaus
+        stand_merken(job['art'], True, now=now)
+        zaehler['anzahl'][schluessel] = zaehler['anzahl'].get(schluessel, 0) + 1
+        _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
+        if job['art'] == 'sms':
+            monat['sms'] = int(monat['sms']) + 1
+            _schreiben(STATE / 'monat.json', monat, 0o644)
+        _ergebnis(ordner, name, 'gesendet', 'SMS verschickt.' if job['art'] == 'sms' else 'E-Mail verschickt.')
+        out['gesendet'] += 1
+        log(f'{mid}: {job["art"]} verschickt.')
+    for r in [*ordner.glob('*.ergebnis'), *ordner.glob('*.anhang')]:
+        try:
+            # Ergebnisse nach ERGEBNIS_TAGE; Anhänge ohne Auftrag (Modul brach vor der .json ab) nach einem Tag
+            frist = ERGEBNIS_TAGE * 86400 if r.suffix == '.ergebnis' else 86400
+            if not r.is_symlink() and r.stat().st_mtime < now - frist and not (r.suffix == '.anhang' and r.with_suffix('.json').exists()):
+                r.unlink()
+        except OSError:
+            pass
+
+
 def abarbeiten(now: float | None = None, send=senden) -> dict:
     """Alle Ausgänge der angemeldeten Module abarbeiten. Liefert Zähler {gesendet, fehler, wartet}."""
     now = now or time.time()
@@ -251,75 +322,10 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
         ordner = SPOOL / str(mid)
         if not MID.match(str(mid)) or not ordner.is_dir() or ordner.is_symlink():
             continue
-        for p in sorted(ordner.glob('*.json')):
-            name = p.name[:-5]
-            if not JOB.match(name) or p.is_symlink():
-                continue
-            try:
-                alter = now - p.stat().st_mtime
-                job = pruefen(_lesen(p))
-                _anhang_lesen(ordner, name, job)
-            except (Fehler, OSError) as e:
-                _ergebnis(ordner, name, 'fehler', str(e))
-                p.unlink(missing_ok=True)
-                out['fehler'] += 1
-                log(f'{mid}: Auftrag abgelehnt.')
-                continue
-            if job['art'] == 'mail' and not job.get('von'):
-                job['von'] = verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['module'].get(str(mid), '')
-            if not cfg.get(job['art']):
-                meldung = 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).' if job['art'] == 'sms' else \
-                    'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
-                _ergebnis(ordner, name, 'fehler', meldung)
-                p.unlink(missing_ok=True)
-                out['fehler'] += 1
-                continue
-            if job['art'] == 'sms' and grenzen.stufe(int(monat['sms']), grenze['sms'], grenze['warnung']) == 'voll':
-                _ergebnis(ordner, name, 'fehler', grenzen.voll_text('sms', grenze['sms']))
-                p.unlink(missing_ok=True)
-                out['fehler'] += 1
-                log(f'{mid}: sms nicht verschickt (Monatsgrenze).')
-                continue
-            schluessel = f'{mid}/{job["art"]}'
-            if zaehler['anzahl'].get(schluessel, 0) >= GRENZE[job['art']]:
-                if alter > WIEDERHOLEN:
-                    _ergebnis(ordner, name, 'fehler', 'Zu viele Nachrichten in kurzer Zeit; nicht verschickt.')
-                    p.unlink(missing_ok=True)
-                    out['fehler'] += 1
-                else:
-                    out['wartet'] += 1
-                continue
-            try:
-                send(cfg, job)
-            except Fehler as e:
-                stand_merken(job['art'], False, str(e), now)
-                if alter > WIEDERHOLEN:
-                    _ergebnis(ordner, name, 'fehler', str(e))
-                    p.unlink(missing_ok=True)
-                    out['fehler'] += 1
-                    log(f'{mid}: {job["art"]} nicht verschickt (aufgegeben).')
-                else:
-                    out['wartet'] += 1
-                    log(f'{mid}: {job["art"]} noch nicht verschickt, neuer Versuch folgt.')
-                continue
-            stand_merken(job['art'], True, now=now)
-            zaehler['anzahl'][schluessel] = zaehler['anzahl'].get(schluessel, 0) + 1
-            _schreiben(STATE / 'zaehler.json', zaehler, 0o600)
-            if job['art'] == 'sms':
-                monat['sms'] = int(monat['sms']) + 1
-                _schreiben(STATE / 'monat.json', monat, 0o644)
-            _ergebnis(ordner, name, 'gesendet', 'SMS verschickt.' if job['art'] == 'sms' else 'E-Mail verschickt.')
-            p.unlink(missing_ok=True)
-            out['gesendet'] += 1
-            log(f'{mid}: {job["art"]} verschickt.')
-        for r in [*ordner.glob('*.ergebnis'), *ordner.glob('*.anhang')]:
-            try:
-                # Ergebnisse nach ERGEBNIS_TAGE; Anhänge ohne Auftrag (Modul brach vor der .json ab) nach einem Tag
-                frist = ERGEBNIS_TAGE * 86400 if r.suffix == '.ergebnis' else 86400
-                if not r.is_symlink() and r.stat().st_mtime < now - frist and not (r.suffix == '.anhang' and r.with_suffix('.json').exists()):
-                    r.unlink()
-            except OSError:
-                pass
+        try:
+            _ausgang(str(mid), ordner, cfg, now, send, grenze, zaehler, monat, out)
+        except OSError as e:                 # z. B. unerwartete Ordner darin: hält nur dieses Modul auf, nie die Nachrichten der anderen
+            log(f'{mid}: Ausgang nicht vollständig bearbeitet ({e.strerror or type(e).__name__}).')
     if warnen(cfg, monat, now, send):
         _schreiben(STATE / 'monat.json', monat, 0o644)
     return out

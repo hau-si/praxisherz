@@ -64,7 +64,18 @@ final class Briefkasten {
 
     // ---- Bremse (Adressen nur als gekürzter Prüfwert mit geheimem Salz) ------------------------------------------------------
 
-    public function anschluss(string $ip): string { return substr(hash_hmac('sha256', $ip, (string)$this->config['salz']), 0, 20); }
+    /**
+     * Adresse für die Bremse: IPv6 auf das /64-Netz gekürzt (so viel hat jeder Anschluss; sonst wäre jede Adresse daraus ein neuer Absender),
+     * in IPv6 verpackte IPv4-Adressen (::ffff:…) wie die IPv4-Adresse selbst.
+     */
+    public static function netz(string $ip): string {
+        $b = str_contains($ip, ':') ? @inet_pton($ip) : false;
+        if ($b === false || strlen($b) !== 16) return $ip;
+        if (str_starts_with($b, str_repeat("\0", 10) . "\xff\xff")) return (string)inet_ntop(substr($b, 12));
+        return bin2hex(substr($b, 0, 8)) . '::/64';
+    }
+
+    public function anschluss(string $ip): string { return substr(hash_hmac('sha256', self::netz($ip), (string)$this->config['salz']), 0, 20); }
 
     public function erlaubt(string $name, int $max, int $dauer, int $jetzt): bool {
         $this->pdo->prepare('DELETE FROM zaehler WHERE zeit < ?')->execute([$jetzt - 86400]);
@@ -75,6 +86,14 @@ final class Briefkasten {
 
     public function merken(string $name, int $jetzt): void { $this->pdo->prepare('INSERT INTO zaehler (name, zeit) VALUES (?, ?)')->execute([$name, $jetzt]); }
 
+    /** Prüfen und zählen in einem Schritt: Gleichzeitige Anfragen können die Grenze nicht gemeinsam unterlaufen. false = Grenze erreicht. */
+    public function zaehlen(string $name, int $max, int $dauer, int $jetzt): bool {
+        $this->pdo->prepare('DELETE FROM zaehler WHERE zeit < ?')->execute([$jetzt - 86400]);
+        $s = $this->pdo->prepare('INSERT INTO zaehler (name, zeit) SELECT ?, CAST(? AS INTEGER) WHERE (SELECT COUNT(*) FROM zaehler WHERE name = ? AND zeit >= CAST(? AS INTEGER)) < CAST(? AS INTEGER)');
+        $s->execute([$name, $jetzt, $name, $jetzt - $dauer, $max]);
+        return $s->rowCount() === 1;
+    }
+
     // ---- Abgleich mit dem Praxisserver ---------------------------------------------------------------------------------------
 
     public static function signatur(string $geheim, int $zeit, string $koerper): string { return hash_hmac('sha256', $zeit . "\n" . $koerper, $geheim); }
@@ -84,8 +103,7 @@ final class Briefkasten {
         if (!preg_match('/^\d{9,11}$/D', $zeit) || abs($jetzt - (int)$zeit) > 300) throw new Fehler('Uhrzeit des Praxisservers weicht ab oder fehlt.');
         if (!preg_match('/^[0-9a-f]{64}$/D', $signatur) || !hash_equals(self::signatur((string)$this->config['geheim'], (int)$zeit, $koerper), $signatur)) throw new Fehler('Unterschrift stimmt nicht (Verbindungsschlüssel prüfen).');
         $merk = 'sig:' . substr($signatur, 0, 32);
-        if (!$this->erlaubt($merk, 1, 900, $jetzt)) throw new Fehler('Diese Anfrage wurde schon verarbeitet.');
-        $this->merken($merk, $jetzt);
+        if (!$this->zaehlen($merk, 1, 900, $jetzt)) throw new Fehler('Diese Anfrage wurde schon verarbeitet.');
         $d = json_decode($koerper, true);
         if (!is_array($d) || (int)($d['zeit'] ?? 0) !== (int)$zeit) throw new Fehler('Ungültige Anfrage.');
     }
@@ -360,10 +378,9 @@ final class Briefkasten {
         [$bremse, $stunde, $tag] = $tab !== null ? ['bw:t:' . $tab['id'], 60, 400] : ['bw:' . $anschluss, 20, 60];
         if (!$this->erlaubt($bremse, $stunde, 3600, $jetzt) || !$this->erlaubt($bremse, $tag, 86400, $jetzt)) return [429, ['fehler' => 'Von hier kamen gerade sehr viele Bewertungen. Bitte später erneut.']];
         $einmal = 'tk:' . substr($m[4], 0, 32);
-        if (!$this->erlaubt($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal zählen
         if ((int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() >= self::BEWERTUNGEN_MAX) return [503, ['fehler' => 'Die Bewertung ist gerade nicht möglich. Bitte später erneut.']];
+        if (!$this->zaehlen($einmal, 1, self::BEWERTUNG_DAUER, $jetzt)) return [200, ['ok' => true]];             // doppelt gesendet: nur einmal zählen
         $this->merken($bremse, $jetzt);
-        $this->merken($einmal, $jetzt);
         $this->pdo->prepare('INSERT INTO bewertungen (paket, tag) VALUES (?, ?)')
             ->execute([(string)json_encode($paket), $jetzt - $jetzt % 86400]);
         return [200, ['ok' => true]];
@@ -411,11 +428,17 @@ final class Briefkasten {
         if ((int)$e['eingegangen'] > 0) return [410, ['fehler' => 'Dieser Fragebogen wurde bereits ausgefüllt und an die Praxis geschickt. Vielen Dank!']];
         $inhalt = json_decode($e['inhalt'], true);
         if ($e['sms'] !== '') {
-            if ((int)$e['versuche'] >= self::SMS_VERSUCHE) return [423, ['fehler' => 'Der Code wurde zu oft falsch eingegeben. Bitte wenden Sie sich an Ihre Praxis.']];
+            $gesperrt = [423, ['fehler' => 'Der Code wurde zu oft falsch eingegeben. Bitte wenden Sie sich an Ihre Praxis.']];
+            if ((int)$e['versuche'] >= self::SMS_VERSUCHE) return $gesperrt;
             $code = preg_replace('/\D/', '', $code) ?? '';
             if ($code === '') return [403, ['sms' => true, 'praxis' => (string)($inhalt['praxis'] ?? '')]];
-            if (!password_verify($code, $e['sms'])) {
-                $this->pdo->prepare('UPDATE einladungen SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
+            // Zuerst den Versuch belegen, dann prüfen: Viele gleichzeitige Anfragen bekommen so zusammen nicht mehr als SMS_VERSUCHE Versuche.
+            $s = $this->pdo->prepare('UPDATE einladungen SET versuche = versuche + 1 WHERE id = ? AND versuche < ' . self::SMS_VERSUCHE);
+            $s->execute([$id]);
+            if ($s->rowCount() !== 1) return $gesperrt;
+            if (password_verify($code, $e['sms'])) {
+                $this->pdo->prepare('UPDATE einladungen SET versuche = versuche - 1 WHERE id = ? AND versuche > 0')->execute([$id]);   // richtig: kein Fehlversuch
+            } else {
                 $rest = self::SMS_VERSUCHE - (int)$e['versuche'] - 1;
                 return [$rest > 0 ? 403 : 423, ['sms' => true, 'praxis' => (string)($inhalt['praxis'] ?? ''),
                     'fehler' => $rest > 0 ? 'Der Code stimmt nicht. Noch ' . $rest . ($rest === 1 ? ' Versuch.' : ' Versuche.') : 'Der Code wurde zu oft falsch eingegeben. Bitte wenden Sie sich an Ihre Praxis.']];

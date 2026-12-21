@@ -30,6 +30,7 @@ def main(argv: list[str]) -> int:
         # Nächtlicher Lauf (praxisherz-module-auto.timer): eigener Dienst ohne Schreibschutz, weil Module Pakete, Einheiten und nginx brauchen.
         mo.check()
         mo.auto_update()
+        mo.aufraeumen()
         return 0
     if argv == ['liste']:
         s = mo.check()

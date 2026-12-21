@@ -341,6 +341,10 @@ für Steuerberatung oder Prüfung), nicht als Datensicherung.
 
 1. **Konsistenter Schnappschuss:** Jedes Modul liefert über seinen `backup.snapshot`-Haken eine stimmige Kopie
    seiner Daten (SQLite z. B. per `VACUUM INTO`). Gesichert werden Datenordner und Konfiguration, keine Programme.
+   Zusätzlich kopiert die Basis alle SQLite-Datenbanken der Module selbst (als Benutzer des Moduls, nach `stand/<modul>/`); die
+   laufende Datei bleibt dann außen vor. Gelingt eine Kopie nicht, wird die laufende Datei gesichert (mit Hinweis). Vor Sicherung, Modul-Schnappschuss, Update und
+   Wiederherstellen prüft die Basis den freien Platz und bricht **vor** dem Anhalten von Diensten ab. Unter 10 GB (oder unter
+   10 % und 100 GB) frei warnen Startseite und E-Mail (`praxisherz-platz.timer`).
 2. **Verschlüsselung auf dem Server:** Repository-Passwort wird bei der Einrichtung zufällig erzeugt (mindestens
    32 Zeichen), liegt nur für root lesbar auf dem Server und auf dem ausgedruckten **Wiederherstellungsblatt**
    (Praxistresor). Nie auf dem NAS, nie im Webinterface nach der Einrichtung.

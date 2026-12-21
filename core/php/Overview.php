@@ -9,6 +9,8 @@ namespace Praxisherz\Core;
  */
 final class Overview {
     public static string $state = '/var/lib/praxisherz/ueberblick';
+    /** Nur Tests: feste Werte ['frei' => …, 'gesamt' => …] statt der echten Festplatte. */
+    public static ?array $platte = null;
     public const MANUAL = ['ca' => 'Zertifizierungsstelle auf allen Arbeitsplätzen eingerichtet', 'codes' => 'Wiederherstellungscodes der Admins ausgedruckt und verwahrt',
         'name' => 'Servername auf den Arbeitsplätzen bekannt (Router/DNS oder hosts-Datei)',
         'anmeldung' => 'Praxisherz unter dem neuen Namen geöffnet und neu angemeldet', 'passkeys' => 'Passkeys unter dem neuen Namen neu angelegt (oder keine vorhanden)',
@@ -115,6 +117,9 @@ final class Overview {
         'Dienste mit Anmeldung' => ['web', false, 'name'],
         'Versand von E-Mail und SMS' => ['web', false, 'betrieb'],
         'Verträge zur Auftragsverarbeitung' => ['web', false, 'betrieb'],
+        'Festplatte des Servers fast voll' => ['web', false, 'betrieb'],
+        'Dateien liegen noch auf dem Server' => ['web', false, 'sicherung'],
+        'Unterbrochenes Wiederherstellen' => ['web', false, 'sicherung'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
         'Schlüsselblatt gedruckt' => ['web', false, 'sicherung'],
@@ -194,12 +199,27 @@ final class Overview {
             $out[] = self::item('Updates: kürzlich nach neuen Versionen gesehen', $u['checked_at'] > time() - 3 * 86400 && !$u['error'] ? 'done' : ($u['error'] ? 'error' : 'open'),
                 $u['error'] ? (string)$u['error'] : ($u['checked_at'] ? 'Zuletzt ' . View::date($u['checked_at']) : 'Noch nie'), '/verwaltung/updates');
         }
+        // Nur wenn es eng wird: Bei voller Platte speichert kein Modul mehr, Sicherung und Updates scheitern.
+        $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
+        if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {
+            $out[] = self::item('Festplatte des Servers fast voll', 'error', 'Nur noch ' . SystemStatus::bytes($platte['frei']) . ' von ' . SystemStatus::bytes($platte['gesamt'])
+                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/');
+        }
         if ($this->connections) {
             $c = $this->connections->status();
             // Nur bei einem Fehlschlag (z. B. abgelaufene Google-Anmeldung): sonst bliebe unbemerkt, dass Module nichts mehr verschicken.
             foreach ($this->connections->versandFehler() as $art => $f) {
                 $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert', 'error',
                     $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . $art);
+            }
+            // Seit über einem Tag nicht angekommen oder aufgegeben: Die Dateien fehlen auf dem Netzwerkspeicher und belegen Platz auf dem Server.
+            $liegt = $this->connections->ablageLiegt();
+            $alt = array_filter($liegt['wartend'], fn($x) => $x['seit'] > 0 && $x['seit'] < time() - 86400);
+            $zahl = array_sum(array_column($alt, 'zahl')) + array_sum(array_column($liegt['aufgegeben'], 'zahl'));
+            if ($zahl) {
+                $bytes = array_sum(array_column($alt, 'bytes')) + array_sum(array_column($liegt['aufgegeben'], 'bytes'));
+                $out[] = self::item('Dateien liegen noch auf dem Server statt auf dem Netzwerkspeicher', 'error', $zahl . ($zahl === 1 ? ' Datei' : ' Dateien') . ' (' . SystemStatus::bytes($bytes)
+                    . ') konnten nicht abgelegt werden – Verbindung zum Netzwerkspeicher prüfen', '/verwaltung/verbindungen?v=ablage');
             }
             $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
             // AVV: nur, wenn eine eingerichtete Verbindung einen braucht; „ignoriert“ zählt als erledigt (Wunsch des Nutzers).
@@ -218,6 +238,9 @@ final class Overview {
             $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');
+            if ($b['reste']) {
+                $out[] = self::item('Unterbrochenes Wiederherstellen', 'error', 'Die Daten von davor belegen noch ' . SystemStatus::bytes(array_sum(array_column($b['reste'], 'bytes'))) . ' – prüfen, danach löschen', '/verwaltung/sicherung#reste');
+            }
             $snap = !in_array('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).', $b['warnungen'], true) && $b['eingerichtet'];
             $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung#schutz');
             $probe = $b['letzte_probe'];

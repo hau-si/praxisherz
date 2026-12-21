@@ -1,17 +1,19 @@
-# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, empfangene Faxe), Fax-Ausgang abgleichen und aufbereiten (leere Seiten, Drehen, Texterkennung,
-# Verkleinern), Aufräumen. Ohne Netz, niedrige Priorität (siehe .timer).
+# Praxisherz, Modul dokumente: neue Dokumente holen (Scaneingang, empfangene Faxe), Fax-Ausgang und E-Mails an Patienten abgleichen, Aufräumen.
+# Nur schnelle Schritte, ohne Netz (siehe .timer); die Texterkennung läuft in praxisherz-dokumente-aufbereiten.
 [Unit]
-Description=Praxisherz Modul dokumente (Dokumente aufbereiten)
+Description=Praxisherz Modul dokumente (Ein- und Ausgang abgleichen)
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-dokumente
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
 ExecStart=/usr/bin/php /opt/praxisherz/dokumente/current/lib/haken.php verarbeiten
 UMask=0077
-Nice=15
-IOSchedulingClass=idle
-TimeoutStartSec=15min
+Nice=5
+TimeoutStartSec=10min
 RestrictAddressFamilies=AF_UNIX
 PrivateNetwork=yes
 NoNewPrivileges=yes

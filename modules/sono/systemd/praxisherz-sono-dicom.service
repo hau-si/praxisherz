@@ -14,6 +14,7 @@ Environment=SONO_PORT_BILDER=11113
 Restart=on-failure
 RestartSec=5
 UMask=0077
+CPUWeight=50
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

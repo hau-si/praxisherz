@@ -1,0 +1,10 @@
+# Praxisherz, Modul dokumente: aufbereiten, sobald neue Dokumente da sind (Marke setzt praxisherz-dokumente-verarbeiten).
+[Unit]
+Description=Praxisherz Modul dokumente (neue Dokumente da)
+
+[Path]
+PathExists=/var/lib/praxisherz/dokumente/aufbereiten.an
+Unit=praxisherz-dokumente-aufbereiten.service
+
+[Install]
+WantedBy=multi-user.target

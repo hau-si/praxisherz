@@ -78,6 +78,18 @@ def log(name):
         f.write(' '.join(rest) + '\n')
 
 
+def ls():
+    pfade = [a for a in rest if not a.startswith('--') and a not in ('praxisherz', 'praxisherz-suite')]
+    sid, found = pfade[0], all_snapshots()
+    meta = found[-1] if sid == 'latest' and found else next((m for m in found if m['id'].startswith(sid)), None)
+    if not meta:
+        fail('no matching ID found')
+    src = snaps / meta['id'] / 'daten'
+    for f in [x for x in src.rglob('*') if x.is_file()]:
+        if under('/' + str(f.relative_to(src)), pfade[1:]):
+            print(json.dumps({'struct_type': 'node', 'type': 'file', 'path': '/' + str(f.relative_to(src)), 'size': f.stat().st_size}))
+
+
 def restore():
     sid, found = rest[0], all_snapshots()
     meta = found[-1] if sid == 'latest' and found else next((m for m in found if m['id'].startswith(sid)), None)
@@ -103,7 +115,15 @@ if cfg['pw'] != pw:
     fail('wrong password or no key found', 12)
 if cmd == 'cat':
     print(json.dumps({'id': cfg['id'], 'version': 2}))
+elif cmd in ('backup', 'forget') and (repo / 'gesperrt').exists():
+    fail('unable to create lock in backend: repository is already locked by PID 1')
 elif cmd == 'backup':
+    if (repo / 'haengt').exists():
+        try:
+            time.sleep(60)
+        except KeyboardInterrupt:
+            log('sauber-beendet.log')
+            sys.exit(130)
     backup()
 elif cmd == 'snapshots':
     print(json.dumps(all_snapshots()))
@@ -114,6 +134,11 @@ elif cmd == 'check':
         fail('check: pack 1234 contains errors')
     log('check.log')
     print('no errors were found')
+elif cmd == 'unlock':
+    log('unlock.log')
+    (repo / 'gesperrt').unlink(missing_ok=True)
+elif cmd == 'ls':
+    ls()
 elif cmd == 'restore':
     restore()
 else:

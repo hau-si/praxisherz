@@ -23,6 +23,7 @@ import json
 import os
 import re
 import secrets
+import stat
 import threading
 import time
 import urllib.error
@@ -31,7 +32,7 @@ import urllib.request
 from pathlib import Path
 
 from . import grenzen as grenzen_mod
-from . import ki_rechner, ki_zeiten
+from . import dateien, ki_rechner, ki_zeiten
 
 E = os.environ.get
 CONFIG = Path(E('PRAXISHERZ_KI_KONFIG', '/etc/praxisherz/verbindungen/ki.json'))
@@ -473,9 +474,7 @@ def _schreiben(path: Path, data: dict, mode: int) -> None:
 
 
 def _lesen(path: Path, grenze: int) -> bytes:
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
-    with os.fdopen(fd, 'rb') as f:
-        raw = f.read(grenze + 1)
+    raw = dateien.lesen(path, grenze)
     if len(raw) > grenze:
         raise Fehler('Auftrag zu groß.')
     return raw
@@ -483,12 +482,21 @@ def _lesen(path: Path, grenze: int) -> bytes:
 
 def _ergebnis(ordner: Path, name: str, stand: str, text: str = '', meldung: str = '', dauer: float = 0.0) -> None:
     # 0644 genügt: In den Ordner (2770) kommen nur das Modul und dieser Dienst.
-    _schreiben(ordner / f'{name}.ergebnis', {'stand': stand, 'text': text, 'meldung': meldung[:300], 'zeit': int(time.time()), 'dauer': round(dauer, 1)}, 0o644)
+    antwort = {'stand': stand, 'text': text, 'meldung': meldung[:300], 'zeit': int(time.time()), 'dauer': round(dauer, 1)}
+    dateien.schreiben(ordner, f'{name}.ergebnis', (json.dumps(antwort, ensure_ascii=False) + '\n').encode('utf-8'), 0o644)
 
 
 def _weg(ordner: Path, name: str) -> None:
     for endung in ('.json', '.ton'):
         (ordner / (name + endung)).unlink(missing_ok=True)
+
+
+def _fertig(ordner: Path, name: str, stand: str, text: str = '', meldung: str = '', dauer: float = 0.0) -> None:
+    """Ergebnis schreiben und Auftrag entfernen – entfernt wird immer, damit eine Anfrage (z. B. bei voller Platte) nie endlos wiederholt wird."""
+    try:
+        _ergebnis(ordner, name, stand, text, meldung, dauer)
+    finally:
+        _weg(ordner, name)
 
 
 def _zaehler() -> dict:
@@ -528,10 +536,13 @@ def wartend(cfg: dict) -> list:
             continue
         for p in ordner.glob('*.json'):
             name = p.name[:-5]
-            if not JOB.match(name) or p.is_symlink():
+            if not JOB.match(name):
                 continue
             try:
-                out.append((not name.startswith(EIL), rang, p.stat().st_mtime, mid, ordner, name))
+                st = p.lstat()
+                if stat.S_ISLNK(st.st_mode) or stat.S_ISDIR(st.st_mode):
+                    continue
+                out.append((not name.startswith(EIL), rang, st.st_mtime, mid, ordner, name))
             except OSError:
                 pass
     return [(mid, ordner, name, now - zeit) for _, _, zeit, mid, ordner, name in sorted(out, key=lambda x: (x[0], x[1], x[2], x[5]))]
@@ -611,12 +622,10 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         if not (ordner / f'{name}.json').exists():      # das Modul hat den Auftrag zurückgezogen
             (ordner / f'{name}.ton').unlink(missing_ok=True)
             return
-        _ergebnis(ordner, name, 'fehler', meldung='Aufnahme fehlt.')
-        _weg(ordner, name)
+        _fertig(ordner, name, 'fehler', meldung='Aufnahme fehlt.')
         return
     except (Fehler, OSError, ValueError) as e:
-        _ergebnis(ordner, name, 'fehler', meldung=str(e) if isinstance(e, Fehler) else 'Auftrag unlesbar.')
-        _weg(ordner, name)
+        _fertig(ordner, name, 'fehler', meldung=str(e) if isinstance(e, Fehler) else 'Auftrag unlesbar.')
         log(f'{mid}: Auftrag abgelehnt.')
         return
     a = anbieter.get(job['anbieter'])
@@ -635,8 +644,7 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
     else:
         grund = ''
     if grund:
-        _ergebnis(ordner, name, 'fehler', meldung=grund)
-        _weg(ordner, name)
+        _fertig(ordner, name, 'fehler', meldung=grund)
         log(f'{mid}: {job["art"]} nicht bearbeitet.')
         return
     start = time.time()
@@ -647,16 +655,14 @@ def _einer(anbieter: dict, mid: str, ordner: Path, name: str, alter: float, http
         with _SPERRE:
             stand_merken(a['id'], False, str(e))
         WECKER.melden(a['id'], False)
-        _ergebnis(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
-        _weg(ordner, name)
+        _fertig(ordner, name, 'fehler', meldung=str(e), dauer=dauer)
         log(f'{mid}: {job["art"]} über {a["id"]} fehlgeschlagen ({dauer:.1f} s).')
         return
     dauer = time.time() - start
     with _SPERRE:
         stand_merken(a['id'], True)
     WECKER.melden(a['id'], True)
-    _ergebnis(ordner, name, 'fertig', text=text, dauer=dauer)
-    _weg(ordner, name)
+    _fertig(ordner, name, 'fertig', text=text, dauer=dauer)
     log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
 
 

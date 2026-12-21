@@ -155,4 +155,10 @@ function test_admin_rolle_ueber_gruppe_meldet_ab(): void {
     check(str_contains(implode("\n", $env->audit->recent()), 'sitzungen-beendet'), 'Abmelden nicht protokolliert');
 }
 
+function test_bremse_je_anschluss(): void {
+    $n = [Praxisherz\Core\Throttle::class, 'normalize'];
+    check($n('2001:db8:1:2::1') === $n('2001:db8:1:2:9::1') && $n('2001:db8:1:2::1') !== $n('2001:db8:1:3::1'), 'IPv6: ein /64 ist ein Absender');
+    check($n('::ffff:192.0.2.7') === '192.0.2.7' && $n('192.0.2.7') === '192.0.2.7', 'verpackte IPv4-Adresse: nicht alle ein Absender');
+}
+
 run_tests();

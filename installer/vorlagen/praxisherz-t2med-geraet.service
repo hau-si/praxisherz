@@ -6,10 +6,21 @@ After=network-online.target
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen t2med-geraet
 TimeoutStartSec=120
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
 ReadWritePaths=/etc/praxisherz/verbindungen /var/lib/praxisherz/verbindungen

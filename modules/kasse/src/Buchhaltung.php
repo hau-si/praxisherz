@@ -369,11 +369,12 @@ final class Buchhaltung {
         return false;
     }
 
-    // ---- Automatik (Dienst praxisherz-kasse-buchhaltung, jede Minute) -------------------------------------------------
+    // ---- Automatik (Dienst praxisherz-kasse-zahlungen, jede Minute nach dem Abgleich der Zahlungen) -------------------------------------------------
 
     /** DATEV: am Monatsanfang den Vormonat (ab dem Monat des Einschaltens) und Nachträge; Lexware Office: neue Posten senden. */
-    public function lauf(int $jetzt, ?Lexware $api = null, int $max = 30): array {
+    public function lauf(int $jetzt, ?Lexware $api = null, int $max = 30, int $sekunden = 240): array {
         $zeilen = [];
+        $bis = microtime(true) + $sekunden;
         if ($this->datev()) {
             $ab = $this->merker('datev_ab') ?? $jetzt;
             if ($this->merker('datev_ab') === null) $this->merken('datev_ab', $jetzt);
@@ -404,6 +405,7 @@ final class Buchhaltung {
             }
             $n = 0;
             foreach ($this->db->query("SELECT * FROM buch_lexware WHERE status='offen' AND naechster<=? ORDER BY rowid LIMIT " . (int)$max, [$jetzt])->fetchAll() as $r) {
+                if ($n && microtime(true) >= $bis) break;      // der Rest folgt im nächsten Lauf
                 if ($n++) $api->pause();
                 $zeilen[] = $this->lexwareSenden($r, $api, $jetzt);
             }

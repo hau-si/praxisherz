@@ -212,8 +212,10 @@ Zugang und Standort bleiben in der Basis (Einrichtung → Verbindungen → Googl
 ## Netzwerkspeicher
 
 Das Modul kennt die Zugangsdaten zum NAS nicht. Es legt einen Auftrag ab; der Dienst `ph-ablage` überträgt ihn per SMB oder
-SFTP, liest die Datei zur Kontrolle zurück und löscht den Auftrag erst danach. Fehlgeschlagene Aufträge werden alle
-5 Minuten erneut versucht, nach zwei Tagen in `fehlgeschlagen/` verschoben.
+SFTP, liest die Datei zur Kontrolle zurück und löscht den Auftrag erst danach. Ist das Ziel nicht erreichbar, bleibt
+der Auftrag liegen und wird ohne Frist weiter versucht (zuerst alle 5, später alle 15 bzw. 60 Minuten). Nur ungültige Aufträge (unbekanntes
+Ziel, unzulässiger Name, fehlende Datei) kommen nach zwei Tagen in `fehlgeschlagen/`. Beides zeigt die Basis unter Einrichtung → Verbindungen →
+Netzwerkspeicher und im Einrichtungs-Überblick.
 
 ```php
 $k->ablegen('steuerbuero', $pdf, '2026-03-15_RE-42_42,50EUR.pdf', 'Rechnungen/{jahr}/{monat}', $rechnungsdatum);

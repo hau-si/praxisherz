@@ -1,11 +1,15 @@
 # Praxisherz, Modul kasse: Kartenzahlungen ohne Ergebnis mit SumUp abgleichen (auch nach geschlossenem Fenster oder abgelaufenem Besuch),
-# damit bezahlte Zahlungen erfasst werden und das Terminal nicht belegt bleibt. Ohne laufende Zahlung endet der Lauf sofort.
+# damit bezahlte Zahlungen erfasst werden und das Terminal nicht belegt bleibt. Danach die Buchhaltung: am Monatsanfang die DATEV-Datei des
+# Vormonats (und Ablage im Netzwerkspeicher), neue Zahlungen an Lexware Office. Ohne laufende Zahlung und ohne Buchhaltung endet der Lauf sofort.
 # Ausgelöst von praxisherz-kasse-zahlungen.timer.
 [Unit]
-Description=Praxisherz Modul kasse (Abgleich laufender Kartenzahlungen)
+Description=Praxisherz Modul kasse (Abgleich laufender Kartenzahlungen, Buchhaltung)
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-kasse
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/kasse
 ExecStart=/usr/bin/php /opt/praxisherz/kasse/current/bin/praxisherz-kasse zahlungen
@@ -29,4 +33,4 @@ RestrictSUIDSGID=yes
 LockPersonality=yes
 SystemCallArchitectures=native
 CapabilityBoundingSet=
-ReadWritePaths=/var/lib/praxisherz/kasse -/var/spool/praxisherz/patienten
+ReadWritePaths=/var/lib/praxisherz/kasse -/var/spool/praxisherz/ablage/kasse -/var/spool/praxisherz/patienten

@@ -18,6 +18,11 @@ final class SystemStatus {
             'ram' => $this->ram(), 'cpu' => $this->cpu(), 'temp' => $this->temperatur(), 'laufzeit' => $this->laufzeit()];
     }
 
+    /** Festplatte bald voll? Unter 10 GB frei, oder unter 10 % und zugleich unter 100 GB (gleich halten mit core/lib/praxisherz/platz.py). */
+    public static function knapp(float $frei, float $gesamt): bool {
+        return $frei < 10 * 1073741824 || ($frei < $gesamt / 10 && $frei < 100 * 1073741824);
+    }
+
     private function ram(): ?array {
         $t = (string)@file_get_contents($this->proc . '/meminfo', false, null, 0, 8192);
         if (!preg_match('/^MemTotal:\s+(\d+) kB/m', $t, $a) || !preg_match('/^MemAvailable:\s+(\d+) kB/m', $t, $b) || (int)$a[1] <= 0) return null;
