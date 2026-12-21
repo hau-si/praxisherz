@@ -493,3 +493,89 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
   html.dk-lesen .dk-lk-zus { max-height: none; }
   html.dk-lesen .dk-lk-knoepfe { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; justify-content: space-between; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1px solid #dce5e2; }
 }
+
+/* ---- Faxen direkt am Dokument: Antworten auf dem Fax (Entwurf A, 21.12.2026), „Senden“, Aufgaben beim Vidieren ---- */
+.dk-af { position: absolute; z-index: 3; box-sizing: border-box; border-radius: 4px; outline: 2px solid #12695d; }
+.dk-af-satz { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.dk-af-satz text, .dk-af-kopfbild text { font-family: Helvetica, Arial, "Liberation Sans", sans-serif; fill: black; white-space: pre; }
+.dk-af .dk-af-text { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; border: 0; border-radius: 4px; box-sizing: border-box; background: transparent; box-shadow: none; resize: none; overflow: hidden;
+  font-family: Helvetica, Arial, "Liberation Sans", sans-serif; font-weight: 700; line-height: 1.25; color: transparent; caret-color: #12695d; text-rendering: geometricPrecision; letter-spacing: 0; }
+.dk-af .dk-af-text:focus { outline: none; }
+.dk-af:focus-within { outline-width: 3px; }
+.dk-af:not(.dk-af-gleich):focus-within .dk-af-text { color: black; }
+.dk-af:not(.dk-af-gleich):not(.dk-af-zeigt):focus-within .dk-af-t { visibility: hidden; }
+.dk-af-griff { position: absolute; left: 8px; bottom: 100%; z-index: 1; margin: 0 0 -4px; padding: 4px 10px; min-height: 28px; border: 0; border-radius: 999px; background: #12695d; color: #ffffff; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: move; touch-action: none; }
+.dk-af-ecke { position: absolute; right: -10px; bottom: -10px; z-index: 1; width: 24px; height: 24px; min-height: 0; padding: 0; border: 3px solid #ffffff; border-radius: 6px; background: #12695d; cursor: nwse-resize; touch-action: none; }
+.dk-af-griff[hidden], .dk-af-ecke[hidden] { display: none; }
+.dk-af-griff:focus-visible, .dk-af-ecke:focus-visible { outline: 3px solid #1f4f82; outline-offset: 2px; }
+.dk-af-voll { outline-color: #993d2b; }
+.dk-af-voll .dk-af-griff, .dk-af-voll .dk-af-ecke { background: #993d2b; }
+.dk-af-blatt { background: #ffffff; aspect-ratio: 595 / 842; border: 1px solid #cad8d2; box-sizing: border-box; }
+.dk-af-kopfbild { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dk-seite[hidden] { display: none; }
+.dk-af-karte { display: flex; flex-direction: column; margin: 0; }
+.dk-innen > .dk-af-karte { gap: 16px; }
+.dk-af-karte h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 16px; }
+.dk-af-karte section > .dk-klein { margin: 0 0 8px; }
+.dk-af-karte .vg-chips .vg-chip { text-align: left; }
+.dk-af-warnung { color: #993d2b; font-weight: 700; }
+.dk-af-ki { margin-top: 12px; padding: 10px; border-radius: 12px; background: #fbfcfb; border: 1px solid #dce5e2; }
+.dk-af-ki .dk-klein { margin: 0 0 6px; }
+.dk-af-ki .vg-chips:empty { display: none; }
+.dk-af-ki .vg-chips { margin-bottom: 6px; }
+.dk-af-wahl { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dk-af-wahl legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.dk-af-wahl .dk-klein, .dk-af-wahl .dk-grund { margin: 6px 0 0; }
+.dk-af-wahl .dk-haken { margin-top: 8px; }
+.dk-af-ab { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 12px; border-top: 1px solid #dce5e2; }
+.dk-af-ab .error { margin: 0; }
+.dk-af-ab .button.primary { justify-content: center; min-height: 44px; }
+.dk-wahl { display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; margin: 0; padding: 4px 12px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; cursor: pointer; position: relative; }
+.dk-wahl input { position: absolute; opacity: 0; width: 1px !important; height: 1px; min-height: 0; margin: 0; padding: 0; }
+.dk-wahl:has(input:checked) { background: #12695d; color: #ffffff; }
+.dk-wahl:has(input:focus-visible) { outline: 3px solid #1f4f82; outline-offset: 2px; }
+.dk-empf-wer { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
+.dk-empf-wer strong { font-size: 16px; overflow-wrap: anywhere; }
+.dk-empf-wer b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.dk-empf-wer[hidden], .dk-empf-felder[hidden], .dk-empf-liste[hidden] { display: none; }
+.dk-empf-felder { display: flex; flex-direction: column; gap: 8px; }
+.dk-empf-felder .dk-klein { margin: 0; }
+.dk-empf-liste { list-style: none; margin: -4px 0 0; padding: 4px; border: 1px solid #dce5e2; border-radius: 10px; background: #ffffff; }
+.dk-empf-liste button { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: #1d2b27; font-size: 14px; text-align: left; cursor: pointer; }
+.dk-empf-liste button:hover, .dk-empf-liste button:focus-visible { background: #eef4f1; }
+.dk-empf-liste small { color: #5c6e69; white-space: nowrap; }
+.dk-empf { width: 100%; }
+.dk-aktfeld .vg-chips { margin: 0; }
+.dk-faxweg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #e6eefb; border: 1px solid #b7d3ef; color: #1f4f82; }
+.dk-faxweg svg { flex: none; }
+.dk .dk-aktionen > a.button.secondary { border: 1px solid #cad8d2; background: #ffffff; }
+.dk-faxfehler { padding: 10px 12px; border-radius: 12px; background: #fbeeea; border: 1px solid #f3c9c3; }
+.dk-faxfehler > strong { display: flex; align-items: center; gap: 6px; color: #993d2b; }
+.dk-faxfehler p { margin: 4px 0 8px; }
+.dk-faxschritte { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dk-faxschritte form { margin: 0; }
+.dk-tun { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; flex-basis: 100%; }
+.dk-gesehen .dk-tun .vg-chips { flex-basis: auto; }
+.dk-tun .dk-haken { margin: 0; }
+.dk-lk-vermerk .dk-aktfeld { width: 360px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.dk-lk-knoepfe form { display: flex; gap: 8px; align-items: center; position: relative; }
+.dk-lk-knoepfe form > .button { margin: 0; }
+.dk-lk-knoepfe .dk-lk-vermerk { position: static; }
+.dk-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px; border-radius: 12px; background: #fbeeea; border: 1px solid #f3c9c3; color: #993d2b; font-size: 14px; font-weight: 700; }
+.dk-bausteine { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.dk-bausteine li { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 8px; align-items: start; }
+.dk-bausteine input, .dk-bausteine textarea { margin: 0; width: 100%; box-sizing: border-box; }
+@container (max-width: 699px) { .dk-innen > .dk-af-karte { display: flex; order: -1; } }
+/* Beim Antworten zählt das Fax: die Liste links tritt zurück, die Seite wird so groß, dass sich gut darauf schreiben lässt */
+@media (min-width: 761px) { .dk-raster:has(.dk-antwort) { grid-template-columns: minmax(0, 1fr); } .dk-raster:has(.dk-antwort) > .vg-spalte { display: none; } .dk-antwort .dk-innen > .dk-seiten { max-width: 1000px; } }
+/* Knopfleiste auch bei 1280 Punkt Breite in einer Zeile */
+@media (min-width: 761px) and (max-width: 1400px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } .dk .start-tools .zaehler { margin-left: 0; } }
+@media (max-width: 760px) {
+  .dk-antwort .dk-innen { display: flex; flex-direction: column; }
+  .dk-antwort .dk-innen > .dk-seiten { order: 1; width: 100%; }
+  .dk-antwort .dk-innen > .dk-af-karte { display: flex; order: 0; width: 100%; max-height: none; overflow: visible; position: static; }
+  .dk-af-text { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; }
+  .dk-wahl { min-height: 40px; padding: 8px 14px; }
+  .dk-bausteine li { grid-template-columns: minmax(0, 1fr); }
+  .dk-lk-vermerk > .dk-aktfeld { position: fixed; left: 16px; right: 16px; top: auto; bottom: 76px; width: auto; }
+}

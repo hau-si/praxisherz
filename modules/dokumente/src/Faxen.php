@@ -16,7 +16,8 @@ final class Faxen {
     public const MAX_DRUCKER = 9;                  // zusammen mit dem festen Drucker vPatient höchstens 10 (Basis)
     public const MAX_EMPFAENGER = 5;
     public const MAX_ANHAENGE = 10;
-    public const ENTWURF_TAGE = 14;                // nie gesendete Entwürfe verschwinden danach
+    public const ENTWURF_TAGE = 30;                // nie gesendete Entwürfe verschwinden danach
+    public const ENTWURF_ALT = 7200;               // ab zwei Stunden zählt ein Entwurf als vergessen (Zahl am Knopf „Ausgang“, Hinweis)
     public const VERLOREN_NACH = 900;              // Auftrag ist weder in der Warteschlange noch als Bericht da
     /** Vorwahlen hinter der 0, die nie angewählt werden (teure Sonderrufnummern, Auskunft). Gleiche Liste: FAX_GESPERRT in telefon/lib/anlage.py. */
     public const GESPERRT = ['900', '137', '138', '118', '19'];
@@ -295,6 +296,9 @@ final class Faxen {
     public static function zahlen(): array {
         $z = ['entwurf' => 0, 'wartet' => 0, 'fehler' => 0, 'gesendet' => 0, 'abgebrochen' => 0];
         foreach (Speicher::pdo()->query('SELECT status, COUNT(*) n FROM faxe GROUP BY status') as $r) if (isset($z[$r['status']])) $z[$r['status']] = (int)$r['n'];
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM faxe WHERE status = 'entwurf' AND erstellt < ? AND geaendert < ?");
+        $s->execute([time() - self::ENTWURF_ALT, time() - self::ENTWURF_ALT]);
+        $z['vergessen'] = (int)$s->fetchColumn();
         return $z + ['offen' => $z['entwurf'] + $z['wartet'] + $z['fehler'], 'fertig' => $z['gesendet'] + $z['abgebrochen'], 'buch' => self::zentralWege() !== null ? count(self::kontakte()) : (int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_kontakte')->fetchColumn()];
     }
 
@@ -347,6 +351,7 @@ final class Faxen {
         @unlink(self::berichtPfad($f));
         self::setzen((int)$f['id'], ['status' => 'wartet', 'job' => $job, 'auftrag_zeit' => time(), 'stand' => 'queued', 'naechster' => 0, 'versuche' => '', 'grund' => '', 'fertig' => 0, 'gesendet_seiten' => 0,
             'sofort' => 0, 'von' => mb_substr((string)$wer['name'], 0, 80), 'verlauf' => self::vermerken($f, (string)$wer['name'], $vermerk)]);
+        self::dokumentStand((int)$f['dokument']);
     }
 
     /** Mehrere PDFs hintereinander zu einem (Ghostscript). */
@@ -391,8 +396,8 @@ final class Faxen {
                 $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6)) . '.pdf';
                 copy(self::pfad($f), Speicher::ordner('ausgang') . '/' . $name);
                 chmod(Speicher::ordner('ausgang') . '/' . $name, 0600);
-                $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, geaendert) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                    ->execute(['entwurf', $name, $f['titel'], $f['seiten'], (int)filesize(self::pfad($f)), $f['quelle'], $f['herkunft'], $f['erstellt'], $f['von'], time()]);
+                $pdo->prepare('INSERT INTO faxe (status, datei, titel, seiten, groesse, quelle, herkunft, erstellt, von, geaendert, dokument) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute(['entwurf', $name, $f['titel'], $f['seiten'], (int)filesize(self::pfad($f)), $f['quelle'], $f['herkunft'], $f['erstellt'], $f['von'], time(), (int)$f['dokument']]);
                 $ziel = self::eins((int)$pdo->lastInsertId());
             }
             $ziel['name'] = $e['name']; $ziel['nummer'] = $e['nummer'];
@@ -403,6 +408,104 @@ final class Faxen {
             }
         }
         return count($empf);
+    }
+
+    // ---- Fax zu einem Dokument des Posteingangs (Entscheidungen des Nutzers 21.12.2026) ----------------------------
+    /** Kennung eines geöffneten Formulars: Mit ihr sendet ein Doppelklick nie zweimal. */
+    public static function neuerSchluessel(): string { return bin2hex(random_bytes(16)); }
+
+    public static function zumSchluessel(string $schluessel): ?array {
+        if ($schluessel === '') return null;
+        $s = Speicher::pdo()->prepare('SELECT * FROM faxe WHERE schluessel = ?');
+        $s->execute([$schluessel]);
+        return $s->fetch() ?: null;
+    }
+
+    /** Faxe zu einem Dokument, neueste zuerst. */
+    public static function zumDokument(int $dok): array {
+        if ($dok <= 0) return [];
+        $s = Speicher::pdo()->prepare('SELECT * FROM faxe WHERE dokument = ? ORDER BY id DESC');
+        $s->execute([$dok]);
+        return $s->fetchAll();
+    }
+
+    /**
+     * Eine PDF sofort zu einem Dokument faxen (Antwort oder Weiterleiten), an genau einen Empfänger. $o: titel, erledigt (nach der Übertragung),
+     * antwort (Text und Lage, nur bei einer Antwort), akte ('' | text | fax | beides), platz (PC für GDT). Liefert die Nummer des Faxes; derselbe
+     * $schluessel liefert das schon begonnene Fax. Scheitert die Übergabe an die Telefonanlage, bleibt kein Eintrag zurück.
+     * @param array{login:string,name:string} $wer
+     */
+    public static function dokumentSenden(int $dok, string $pdf, array $empfaenger, array $wer, string $schluessel, array $o = []): int {
+        if (!preg_match('/^[0-9a-f]{32}$/D', $schluessel)) throw new \InvalidArgumentException('Bitte die Seite neu laden und noch einmal senden.');
+        if (($da = self::zumSchluessel($schluessel)) !== null) return (int)$da['id'];
+        if (!self::bereit()) throw new \RuntimeException('Die Telefonanlage ist nicht erreichbar. Zum Faxen muss das Modul Telefon installiert sein (Einrichtung → Module).');
+        $e = self::empfaenger([$empfaenger])[0];
+        $antwort = (array)($o['antwort'] ?? []);
+        if ($antwort) foreach (self::zumDokument($dok) as $x) if ($x['status'] === 'wartet' && $x['antwort'] !== '') throw new \InvalidArgumentException('Eine Antwort auf dieses Fax ist schon unterwegs. Bitte das Ergebnis abwarten.');
+        $id = self::entwurf($pdf, 'dokument', (string)($o['titel'] ?? ''), $wer['name'], $e);
+        $akte = in_array($o['akte'] ?? '', ['text', 'fax', 'beides'], true) ? (string)$o['akte'] : '';
+        try {
+            self::setzen($id, ['dokument' => $dok, 'schluessel' => $schluessel, 'danach' => empty($o['erledigt']) ? '' : 'erledigt', 'antwort' => $antwort ? (string)json_encode($antwort, JSON_UNESCAPED_UNICODE) : '',
+                'akte' => $akte, 'akte_stand' => $akte !== '' ? 'wartet' : '', 'akte_platz' => empty($o['platz']) ? '' : (string)json_encode($o['platz'], JSON_UNESCAPED_UNICODE)]);
+        } catch (\PDOException $x) {
+            self::entfernen(['dokument' => 0] + (self::eins($id) ?? []));
+            if (($da = self::zumSchluessel($schluessel)) !== null) return (int)$da['id'];      // der zweite Klick war einen Augenblick später
+            throw $x;
+        }
+        try {
+            self::losschicken((array)self::eins($id), $wer, 'Gesendet an ' . $e['name']);
+        } catch (\Throwable $x) {
+            self::entfernen((array)self::eins($id));
+            throw $x;
+        }
+        Dokumente::vermerken($dok, $wer['name'], $antwort ? 'Antwort per Fax gesendet an ' . $e['name'] : 'Gefaxt an ' . $e['name']);
+        // Ein früherer Fehlversuch ist damit ersetzt (sonst bliebe das Dokument rot)
+        foreach (self::zumDokument($dok) as $x) if ((int)$x['id'] !== $id && in_array($x['status'], ['fehler', 'abgebrochen'], true) && ($antwort ? $x['antwort'] !== '' : $x['antwort'] === '' && $x['nummer'] === $e['nummer'])) self::entfernen($x);
+        return $id;
+    }
+
+    /** Stand aller Faxe eines Dokuments an ihm vermerken: Fehler vor unterwegs vor gesendet (Marke in der Liste). */
+    public static function dokumentStand(int $dok): void {
+        if ($dok <= 0) return;
+        $d = Dokumente::eins($dok);
+        if (!$d) return;
+        $da = array_column(self::zumDokument($dok), 'status');
+        $stand = '';
+        foreach (['fehler', 'wartet', 'gesendet'] as $s) if (in_array($s, $da, true)) { $stand = $s; break; }
+        if ($stand !== $d['fax_stand']) Dokumente::setzen($dok, ['fax_stand' => $stand]);
+    }
+
+    /** Nach dem Bericht der Telefonanlage: Ergebnis am Dokument vermerken; angekommen = Akte und „erledigt“, sonst bleibt bzw. kommt es offen. */
+    private static function ergebnis(int $id): void {
+        $f = self::eins($id);
+        $dok = (int)($f['dokument'] ?? 0);
+        $d = $dok > 0 ? Dokumente::eins($dok) : null;
+        if (!$f || !$d) return;
+        self::dokumentStand($dok);
+        $was = ($f['antwort'] !== '' ? 'Antwort per Fax' : 'Fax') . ' an ' . $f['name'];
+        if ($f['status'] !== 'gesendet') {
+            Dokumente::vermerken($dok, '', $was . ($f['status'] === 'abgebrochen' ? ' abgebrochen' : ' nicht angekommen: ' . (self::GRUND[$f['grund']] ?? 'unbekannter Fehler')));
+            if ($f['status'] === 'fehler' && $d['status'] === 'erledigt') Dokumente::oeffnen($dok, '');
+            return;
+        }
+        Dokumente::vermerken($dok, '', $was . ' angekommen');
+        if ($f['akte'] !== '' && $f['akte_stand'] === 'wartet') {
+            Speicher::pdo()->prepare("UPDATE faxe SET akte_stand = 'offen', akte_zeit = ?, geaendert = ? WHERE id = ? AND akte_stand = 'wartet'")->execute([time(), time(), $id]);
+            Akte::markeSetzen();
+        } elseif ($f['akte'] === '' || $f['akte_stand'] === 'fertig') self::abschliessen($id);
+    }
+
+    /** Felder zur Ablage der Antwort in der Akte setzen (Akte::antwortAblegen). */
+    public static function akteSetzen(int $id, array $felder): void { self::setzen($id, $felder); }
+
+    /** „Danach erledigt“: nur, wenn nichts mehr offen ist (kein weiteres Fax unterwegs oder gescheitert, keine offene Aufgabe). */
+    public static function abschliessen(int $id): void {
+        $f = self::eins($id);
+        $dok = (int)($f['dokument'] ?? 0);
+        $d = $dok > 0 ? Dokumente::eins($dok) : null;
+        if (!$f || $f['danach'] !== 'erledigt' || !$d || !in_array($d['status'], ['offen', 'vidiert'], true) || Dokumente::aufgabeOffen($dok)) return;
+        foreach (self::zumDokument($dok) as $x) if (in_array($x['status'], ['wartet', 'fehler'], true)) return;
+        if ((int)$d['mail_ordner'] > 0) Mailarchiv::verschieben($dok, 'erledigt', (string)$f['von']); else Dokumente::erledigen($dok, (string)$f['von']);
     }
 
     /** Ein fertiges Fax (gesendet, fehlgeschlagen, abgebrochen) noch einmal an denselben Empfänger senden. */
@@ -418,6 +521,7 @@ final class Faxen {
         $f = self::eins($id) ?? throw new \InvalidArgumentException('Fax nicht gefunden.');
         if (!in_array($f['status'], ['fehler', 'abgebrochen'], true) || !is_file(self::pfad($f)) || $f['weg'] !== 'fax') throw new \InvalidArgumentException('Dieses Fax lässt sich nicht mehr ändern.');
         self::setzen($id, ['status' => 'entwurf', 'job' => '', 'stand' => '', 'verlauf' => self::vermerken($f, $wer, 'Zurück zu den Entwürfen')]);
+        self::dokumentStand((int)$f['dokument']);
     }
 
     private static function jobDatei(string $job): string {
@@ -450,6 +554,7 @@ final class Faxen {
         @unlink(self::berichtPfad($f));
         self::vorschauWeg((int)$f['id']);
         Speicher::pdo()->prepare('DELETE FROM faxe WHERE id = ?')->execute([(int)$f['id']]);
+        self::dokumentStand((int)($f['dokument'] ?? 0));
     }
 
     public static function seitenbild(array $f, int $seite): string {
@@ -473,11 +578,17 @@ final class Faxen {
      * Versuche des laufenden Auftrags. Liefert die Anzahl der fertig gewordenen Faxe.
      */
     public static function abgleichen(?int $jetzt = null): int {
-        $jetzt ??= time();
+        // Dienst und Seite gleichzeitig: nur einer übernimmt die Berichte (sonst stünde das Ergebnis zweimal am Dokument)
+        $sperre = @fopen(Speicher::$data . '/.faxabgleich.lock', 'c');
+        if (!$sperre || !flock($sperre, LOCK_EX | LOCK_NB)) return 0;
+        try { return self::abgleichenGesperrt($jetzt ?? time()); } finally { flock($sperre, LOCK_UN); fclose($sperre); }
+    }
+
+    private static function abgleichenGesperrt(int $jetzt): int {
         $fertig = 0;
         foreach (Speicher::pdo()->query("SELECT * FROM faxe WHERE status = 'wartet' AND weg = 'fax'")->fetchAll() as $f) {
             $job = (string)$f['job'];
-            if (!preg_match('/^JOB-[0-9]{8}-[0-9]{6}-[a-z0-9]{6}$/D', $job)) { self::setzen((int)$f['id'], ['status' => 'fehler', 'grund' => 'VERLOREN', 'fertig' => $jetzt]); continue; }
+            if (!preg_match('/^JOB-[0-9]{8}-[0-9]{6}-[a-z0-9]{6}$/D', $job)) { self::setzen((int)$f['id'], ['status' => 'fehler', 'grund' => 'VERLOREN', 'fertig' => $jetzt]); self::ergebnis((int)$f['id']); continue; }
             $bericht = null;
             foreach (['sendeberichte' => 'OK', 'sendefehler/berichte' => 'FAILED'] as $o => $art) {
                 foreach (@glob(self::$austausch . "/$o/*__$job.json") ?: [] as $p) $bericht = [$p, $art, $o];
@@ -493,6 +604,7 @@ final class Faxen {
                 if (is_file($pdf) && !is_link($pdf) && filesize($pdf) <= Dokumente::MAX_PDF + 2_000_000) { @copy($pdf, self::berichtPfad($f)); @chmod(self::berichtPfad($f), 0600); }
                 self::setzen((int)$f['id'], ['status' => $status, 'grund' => $grund, 'fertig' => $jetzt, 'stand' => '', 'naechster' => 0, 'versuche' => self::versucheAus($j), 'gesendet_seiten' => (int)($r['faxpages_sent'] ?? 0),
                     'fehlertext' => self::zeile($r['faxerror'] ?? '', 120)]);
+                self::ergebnis((int)$f['id']);
                 @unlink($pdf); @unlink($p);
                 @unlink(self::$austausch . '/' . ($art === 'OK' ? 'sendeberichte/eingang/' : 'sendefehler/eingang/') . substr(basename($p), 0, -5) . '.pdf');
                 $fertig++;
@@ -507,6 +619,7 @@ final class Faxen {
                 if ($stand !== $f['stand'] || $versuche !== $f['versuche'] || $wann !== (int)$f['naechster']) self::setzen((int)$f['id'], ['stand' => $stand, 'versuche' => $versuche, 'naechster' => $stand === 'retry' ? $wann : 0]);
             } elseif ($jetzt - (int)$f['auftrag_zeit'] > self::VERLOREN_NACH && !is_dir(self::$austausch . '/staging/' . $job)) {
                 self::setzen((int)$f['id'], ['status' => 'fehler', 'grund' => 'VERLOREN', 'fertig' => $jetzt, 'stand' => '']);
+                self::ergebnis((int)$f['id']);
                 $fertig++;
             }
         }
@@ -562,7 +675,7 @@ final class Faxen {
         foreach ($s->fetchAll() as $f) { self::entfernen($f); $n++; }
         $tage = (int)Speicher::wert('fax_tage');
         if ($tage > 0) {
-            $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE status IN ('gesendet','abgebrochen','fehler') AND fertig > 0 AND fertig < ?");
+            $s = Speicher::pdo()->prepare("SELECT * FROM faxe WHERE status IN ('gesendet','abgebrochen','fehler') AND fertig > 0 AND fertig < ? AND akte_stand NOT IN ('offen','laeuft','hand')");
             $s->execute([$jetzt - $tage * 86400]);
             foreach ($s->fetchAll() as $f) { self::entfernen($f); $n++; }
         }
@@ -665,9 +778,12 @@ final class Faxen {
 
     public static function mailStand(\PraxisherzModul $k): ?array { return self::mailAdressen() ? $k->nachrichtGemerkt(Speicher::$data . '/fax-mail.json') : null; }
 
-    /** Hinweis für Startseite und Seitenleiste: nur fehlgeschlagene Faxe. */
+    /** Hinweise für Startseite und Seitenleiste: fehlgeschlagene Faxe und vergessene Entwürfe. */
     public static function hinweise(string $base): array {
-        $n = self::zahlen()['fehler'];
-        return $n > 0 ? [['titel' => $n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet', 'text' => 'Im Fax-Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang']] : [];
+        $z = self::zahlen();
+        $n = $z['fehler'];
+        $alt = $z['vergessen'];
+        $h = $alt > 0 ? [['titel' => $alt === 1 ? '1 Entwurf wartet im Ausgang' : $alt . ' Entwürfe warten im Ausgang', 'text' => 'Seit mehr als zwei Stunden nicht gesendet', 'marke' => '', 'stufe' => 'warn', 'zahl' => $alt, 'link' => $base . '/ausgang']] : [];
+        return $n > 0 ? [['titel' => $n === 1 ? '1 Fax nicht gesendet' : $n . ' Faxe nicht gesendet', 'text' => 'Im Fax-Ausgang erneut senden oder löschen', 'marke' => '', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/ausgang'], ...$h] : $h;
     }
 }

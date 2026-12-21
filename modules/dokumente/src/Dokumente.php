@@ -353,23 +353,44 @@ final class Dokumente {
     /**
      * Ärztlich gesehen. Ein vorgelegtes Dokument geht damit zurück an die Anmeldung; ein dringendes, das noch dort liegt, bleibt dort. War es schon
      * erledigt, öffnet ein Vermerk es wieder (sonst erführe die Anmeldung nichts davon). Dringendes darf jede Ärztin, jeder Arzt sehen, auch wenn es
-     * jemand anderem vorgelegt ist: ohne Vermerk bleibt es dort liegen, mit Vermerk geht es an die Anmeldung zurück.
+     * jemand anderem vorgelegt ist: ohne Vermerk bleibt es dort liegen, mit Vermerk geht es an die Anmeldung zurück. Eine Aufgabe ($mitAufgabe) wirkt wie ein Vermerk.
      */
-    public static function vidieren(int $id, string $notiz, array $wer): void {
+    public static function vidieren(int $id, string $notiz, array $wer, bool $mitAufgabe = false): void {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if (!in_array($d['status'], ['arzt', 'offen'], true) && !self::dringendOffen($d)) throw new \InvalidArgumentException('Dieses Dokument ist nicht (mehr) zu vidieren.');
         $fremd = $d['status'] === 'arzt' && !Vertretung::sieht($wer['login'], (string)$d['arzt']);
         if ($fremd && !self::dringendFuerAlle($d)) throw new \InvalidArgumentException('Dieses Dokument wurde einer anderen Person vorgelegt.');
         $notiz = self::zeile($notiz, 400);
+        $anAnmeldung = $mitAufgabe || $notiz !== '';
         $status = match (true) {
-            $d['status'] === 'arzt' => $fremd && $notiz === '' ? 'arzt' : 'vidiert',
-            $d['status'] === 'erledigt' && $notiz !== '' && !((int)$d['abgelegt'] && $notiz === 'Nur ablegen') => 'vidiert',
+            $d['status'] === 'arzt' => $fremd && !$anAnmeldung ? 'arzt' : 'vidiert',
+            $d['status'] === 'erledigt' && $anAnmeldung && !(!$mitAufgabe && (int)$d['abgelegt'] && $notiz === 'Nur ablegen') => 'vidiert',
             default => $d['status'],
         };
         self::setzen($id, ($d['status'] === 'erledigt' && $status === 'vidiert' ? ['erledigt' => 0, 'erledigt_von' => ''] : []) + ['status' => $status, 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
             'vidiert_notiz' => $notiz]);
         self::vermerken($id, $wer['name'], 'Vidiert' . ($fremd ? ' (dringend, vorgelegt war es ' . $d['arzt_name'] . ')' : ($d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== $wer['login'] ? ' (in Vertretung für ' . $d['arzt_name'] . ')' : ''))
-            . ($d['status'] === 'erledigt' && $status === 'vidiert' ? ' – mit Vermerk, deshalb wieder offen' : ''));
+            . ($d['status'] === 'erledigt' && $status === 'vidiert' ? ($mitAufgabe ? ' – mit Aufgabe, deshalb wieder offen' : ' – mit Vermerk, deshalb wieder offen') : ''));
+    }
+
+    /**
+     * „Gesehen“ und dabei gleich Aufgaben geben (Entscheidung des Nutzers 21.12.2026): angetippte Punkte aus „Zu tun“ ($punkte = ihre Nummern) und auf
+     * Wunsch der eigene Vermerk. Was es als Aufgabe schon gibt, kommt nicht doppelt. Liefert die Zahl neuer Aufgaben.
+     */
+    public static function vidierenMitAufgaben(int $id, string $notiz, array $punkte, bool $vermerkAlsAufgabe, array $wer, array $personen): int {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $notiz = self::zeile($notiz, 400);
+        $texte = [];
+        foreach (self::kern($d)['zu_tun'] as $nr => $text) if (in_array((string)$nr, array_map(static fn($p) => is_scalar($p) ? (string)$p : '', $punkte), true)) $texte[] = $text;
+        if ($vermerkAlsAufgabe) {
+            if ($notiz === '') throw new \InvalidArgumentException('Bitte zuerst den Vermerk schreiben, der zur Aufgabe werden soll.');
+            if (mb_strlen($notiz) > self::AUFGABE_MAX) throw new \InvalidArgumentException('Für eine Aufgabe ist der Vermerk zu lang (höchstens ' . self::AUFGABE_MAX . ' Zeichen).');
+            $texte[] = $notiz;
+        }
+        self::vidieren($id, $notiz, $wer, $texte !== []);
+        $n = 0;
+        foreach (array_unique($texte) as $t) if (!self::aufgabeGibtEs($id, $t)) { self::aufgabeNeu($id, $t, '', '', $wer, $personen); $n++; }
+        return $n;
     }
 
     /** Vorlage zurückholen (Anmeldung). */
@@ -423,6 +444,13 @@ final class Dokumente {
     public static function aufgabeGibtEs(int $id, string $text): bool {
         $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND text = ?');
         $s->execute([$id, self::zeile($text, self::AUFGABE_MAX)]);
+        return (bool)$s->fetchColumn();
+    }
+
+    /** Ist an dem Dokument noch eine Aufgabe offen (auch eine erst später fällige)? */
+    public static function aufgabeOffen(int $id): bool {
+        $s = Speicher::pdo()->prepare('SELECT 1 FROM aufgaben WHERE dokument = ? AND erledigt = 0');
+        $s->execute([$id]);
         return (bool)$s->fetchColumn();
     }
 
@@ -535,14 +563,18 @@ final class Dokumente {
         return $n;
     }
 
-    /** Mehrere Dokumente auf einmal erledigen oder in den Papierkorb legen (höchstens 100). Was gerade nicht geht, bleibt. Liefert die Anzahl. */
-    public static function stapel(array $ids, string $was, string $wer): int {
+    /**
+     * Mehrere Dokumente auf einmal erledigen oder in den Papierkorb legen (höchstens 100). Was gerade nicht geht, bleibt. Liefert die Anzahl; $offen nennt
+     * die Dokumente, die wegen einer offenen Aufgabe nicht erledigt wurden.
+     */
+    public static function stapel(array $ids, string $was, string $wer, array &$offen = []): int {
         if (!in_array($was, ['erledigen', 'papierkorb'], true)) throw new \InvalidArgumentException('Unbekannte Aktion.');
         $n = 0;
         foreach (array_slice(array_unique(array_map('intval', $ids)), 0, 100) as $id) {
+            if ($was === 'erledigen' && self::aufgabeOffen($id)) { $offen[] = $id; continue; }
             try { $was === 'erledigen' ? self::erledigen($id, $wer) : self::inPapierkorb($id, $wer); $n++; } catch (\InvalidArgumentException) { /* liegt z. B. beim Arzt */ }
         }
-        if ($n === 0) throw new \InvalidArgumentException('Keines der gewählten Dokumente ließ sich ' . ($was === 'erledigen' ? 'erledigen' : 'in den Papierkorb legen') . '.');
+        if ($n === 0 && !$offen) throw new \InvalidArgumentException('Keines der gewählten Dokumente ließ sich ' . ($was === 'erledigen' ? 'erledigen' : 'in den Papierkorb legen') . '.');
         return $n;
     }
 

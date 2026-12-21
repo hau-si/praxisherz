@@ -128,7 +128,7 @@ check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen'
 check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'data-dk-notiz="Termin vereinbaren"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
-    && substr_count($sa, '<details class="dk-akt') === 3 && preg_match('#dk-akt rechts"><summary class="dk-aktknopf">.*?Aufgabe</summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf">.*?Aufgabe</summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
 check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
 check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
@@ -296,7 +296,7 @@ check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf-zurueck', 
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'fax-loeschen', 'id' => '1', 'zurueck' => '/dokumente/ausgang?id=1'])), '/dokumente/ausgang?ok=fax-weg') && !glob("$dir/daten/ausgang/*.pdf"), 'Entwurf gelöscht');
 // Aus dem Posteingang faxen
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($s, 'Als Fax weiterleiten</button>'), 'Knopf „Als Fax senden“ am Dokument');
+check(str_contains($s, 'In den Ausgang legen</button>'), 'Knopf „In den Ausgang legen“ am Dokument');
 $o = ort(aktion($dir, 'anna', ['aktion' => 'fax-entwurf', 'id' => '1']));
 check(str_contains($o, '/dokumente/ausgang?id=2&ok=fax-entwurf') && str_contains(aufruf($dir, $o, 'anna'), 'Aus dem Posteingang'), 'Dokument aus dem Posteingang als Fax-Entwurf');
 // E-Mail an Patienten (Entwurf A): Umschalter, Patient, Senden
@@ -513,4 +513,69 @@ foreach (['verarbeiten'] as $h) dienst($dir, $h);
 foreach (['health', 'busy', 'update'] as $h) dienst($dir, $h);
 $u = json_decode((string)shell_exec('PRAXISHERZ_DATEN=' . escapeshellarg("$dir/daten") . ' PRAXISHERZ_SUITE_HILFE=' . escapeshellarg(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php') . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lib/ueberblick.php')), true);
 check(is_array($u['items'] ?? null) && count($u['items']) >= 3, 'Einrichtungs-Überblick');
+// --- Faxen direkt am Dokument (21.12.2026): Antworten, Senden, Textbausteine, Aufgaben beim Vidieren, Rückfrage beim Papierkorb ---
+putenv("PRAXISHERZ_DATEN=$dir/daten");
+$db = new PDO("sqlite:$dir/daten/dokumente.db");
+$db->exec('PRAGMA busy_timeout = 5000');
+$anlegen = static function (string $quelle, string $herkunft, string $merkmal, string $spalten = '') use ($dir, $db): int {
+    @mkdir("$dir/daten/scan", 0700, true);
+    file_put_contents("$dir/daten/scan/$merkmal.pdf", dk_text_pdf([['Seniorenheim Am Beispielpark', "Anfrage $merkmal", 'Bitte um Rückmeldung zur Medikation.']]));
+    touch("$dir/daten/scan/$merkmal.pdf", time() - 60);
+    dienst($dir, 'verarbeiten');
+    $id = (int)$db->query('SELECT MAX(id) FROM dokumente')->fetchColumn();
+    $db->exec("UPDATE dokumente SET quelle = '$quelle', herkunft = '$herkunft', status = 'offen', absender = 'Seniorenheim Am Beispielpark' $spalten WHERE id = $id");
+    return $id;
+};
+$jsonAus = static fn(string $aus): array => (array)json_decode((string)strstr($aus, "\n#CODE", true), true);
+$fx = $anlegen('fax', '0305550177', 'eins');
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, "href=\"/dokumente/?id=$fx&amp;antwort=1\"") && str_contains($s, 'value="dok-senden"') && preg_match('/name="schluessel" value="[0-9a-f]{32}"/', $s) === 1 && str_contains($s, '0305550177</b>'), 'Knöpfe „Antworten“ und „Senden“ mit dem Absender');
+$s = aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna');
+check(code($s) === 200 && str_contains($s, 'data-dk-af-form') && str_contains($s, 'Medikation wie bisher') && str_contains($s, 'Eigene Seite davor') && str_contains($s, 'Anna Muster') && !str_contains($s, 'data-dk-lesekopf') && !preg_match('/style="|onclick=|<style/i', $s), 'Antwortmodus ohne Inline-Stile');
+preg_match('#<script type="application/json" id="dk-antwort-daten">(.*?)</script>#s', $s, $m);
+$ad = json_decode($m[1] ?? '', true);
+check(($ad['seiten']['1']['feld']['h'] ?? 0) > 0.3 && preg_match('/^[0-9a-f]{32}$/D', (string)$ad['schluessel']) === 1 && $ad['alt'] === null, 'Daten für das Textfeld');
+check(!str_contains(aufruf($dir, "/dokumente/vidieren?id=$fx&antwort=1", 'erika'), 'data-dk-af-form'), 'ohne Recht „fax“ kein Antworten');
+$kj = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF];
+$ein = ['id' => $fx, 'schluessel' => $ad['schluessel'], 'text' => 'Wir kommen am … zum Hausbesuch.', 'name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550177', 'akte' => '', 'erledigt' => true] + ['seite' => 1] + $ad['seiten']['1']['feld'];
+$sende = static fn(array $e, string $wer = 'anna', array $k = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/dokumente/antwort/senden', $wer, null, $k, (string)json_encode($e));
+check(code($sende($ein, 'anna', ['HTTP_X_PRAXISHERZ_CSRF' => 'falsch'])) === 403 && code($sende($ein, 'erika')) === 403 && code($sende($ein, 'fred')) === 403 && code(aufruf($dir, '/dokumente/antwort/senden', 'anna')) === 405, 'Antworten nur mit Marke und Recht');
+$s = $sende($ein);
+check(code($s) === 422 && str_contains((string)($jsonAus($s)['error'] ?? ''), '…'), 'Lücke: der Server lehnt ab');
+$vorher = count(glob("$dir/austausch/queue/*") ?: []);
+$ein['text'] = 'Grüße, bitte wie bisher.';
+check($jsonAus($s = $sende($ein)) === ['ok' => true] && $jsonAus($sende($ein)) === ['ok' => true] && count(glob("$dir/austausch/queue/*") ?: []) === $vorher + 1, 'gesendet, der zweite Klick sendet nicht: ' . $s);
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'Fax unterwegs</span>') && str_contains($s, 'dk-faxweg') && !str_contains($s, 'data-dk-antworten'), 'Marke „Fax unterwegs“');
+$db->exec("UPDATE faxe SET status = 'fehler', grund = 'BUSY' WHERE dokument = $fx");
+$db->exec("UPDATE dokumente SET fax_stand = 'fehler' WHERE id = $fx");
+$s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
+check(str_contains($s, 'Antwort nicht angekommen') && str_contains($s, 'besetzt') && str_contains($s, 'Fax nicht angekommen</span>') && str_contains($s, 'Antwort ändern') && str_contains(aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna'), 'Grüße, bitte wie bisher.'), 'gescheitert: rot, Text bleibt');
+$fid = (int)$db->query("SELECT id FROM faxe WHERE dokument = $fx")->fetchColumn();
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'dok-fax-erneut', 'id' => '1', 'fax' => (string)$fid])), 'fehler=') && str_contains(ort(aktion($dir, 'anna', ['aktion' => 'dok-fax-weg', 'id' => (string)$fx, 'fax' => (string)$fid])), 'ok=dok-fax-weg'), 'nur Faxe dieses Dokuments; verwerfen');
+check((string)$db->query("SELECT fax_stand FROM dokumente WHERE id = $fx")->fetchColumn() === '', 'verworfen: Marke weg');
+// Senden am Dokument
+$sk = bin2hex(random_bytes(16));
+$felder = ['aktion' => 'dok-senden', 'id' => (string)$fx, 'schluessel' => $sk, 'name' => 'Labor Beispiel', 'nummer' => '030 9876543'];
+check(str_contains(ort(aktion($dir, 'erika', $felder)), 'fehler=') && str_contains(ort(aktion($dir, 'fred', $felder)), 'fehler=') && str_contains(ort(aktion($dir, 'anna', $felder)), 'ok=dok-gesendet') && str_contains(ort(aktion($dir, 'anna', $felder)), 'ok=dok-gesendet'), 'Senden am Dokument');
+check((int)$db->query("SELECT COUNT(*) FROM faxe WHERE dokument = $fx")->fetchColumn() === 1, 'nur ein Fax');
+$s = aufruf($dir, '/dokumente/kontakte', 'anna');
+check(is_array($jsonAus($s)['kontakte'] ?? null) && code(aufruf($dir, '/dokumente/kontakte', 'erika')) === 403, 'Telefonbuch zum Faxen nur mit Recht');
+// Textbausteine
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'antwort-bausteine', 'b' => []])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'antwort-bausteine', 'b' => [['titel' => 'Eigener Baustein', 'text' => 'Bitte melden.']]])), 'ok=bausteine#antworten')
+    && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'value="Eigener Baustein"') && str_contains(aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna') . aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Eigener Baustein'), 'Textbausteine ändert der Admin');
+// Vidieren mit Aufgabe, Mehrere erledigen nennt, was liegen bleibt
+$db->exec("INSERT OR REPLACE INTO werte (schluessel, wert) VALUES ('dringend_arzt', '1')");
+$vk = $anlegen('scan', '', 'zwei', ", dringend = 1, kern = '{\"zu_tun\":[\"Labor kontrollieren\"]}'");
+foreach (["/dokumente/vidieren?id=$vk", '/dokumente/vidieren?ansicht=uebersicht'] as $u) check(str_contains($s = aufruf($dir, $u, 'erika'), 'name="tun[]" value="0"') && str_contains($s, 'name="vermerk_aufgabe"'), "Aufgabe beim Vidieren: $u");
+check(substr_count(aufruf($dir, "/dokumente/vidieren?id=$vk", 'erika'), 'name="tun[]"') === 2, 'auch im Lesemodus');
+check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => (string)$vk, 'notiz' => 'Patient anrufen', 'tun' => ['0'], 'vermerk_aufgabe' => '1'])), 'ok=vidiert-aufgabe') && (int)$db->query("SELECT COUNT(*) FROM aufgaben WHERE dokument = $vk")->fetchColumn() === 2, 'mit „vidieren“ allein lassen sich Aufgaben geben');
+check(str_contains(aufruf($dir, "/dokumente/?id=$vk", 'anna'), 'data-frage="Aufgabe noch offen. Trotzdem?"'), '„Erledigt“ fragt nach');
+$o = ort(aktion($dir, 'anna', ['aktion' => 'stapel', 'was' => 'erledigen', 'ids' => [(string)$vk]]));
+check(str_contains($o, "uebrig=$vk") && !str_contains($o, 'ok=stapel') && str_contains(aufruf($dir, $o, 'anna'), 'Nicht erledigt, weil noch eine Aufgabe offen ist'), 'Mehrere erledigen: offene Aufgabe wird genannt: ' . $o);
+// Dringende, ungesehene E-Mail in den Papierkorb: Rückfrage
+$ml = $anlegen('mail', '', 'drei', ', dringend = 1, vidiert_zeit = 0, mail_ordner = (SELECT id FROM mail_ordner ORDER BY id LIMIT 1)');
+$weg = static fn(array $mehr = []): string => aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode(['ids' => [$ml], 'ziel' => 'papierkorb'] + $mehr));
+check(code($s = $weg()) === 409 && str_contains((string)($jsonAus($s)['frage'] ?? ''), 'nicht ärztlich gesehen') && $db->query("SELECT status FROM dokumente WHERE id = $ml")->fetchColumn() === 'offen', 'dringende E-Mail: erst fragen');
+check(code($weg(['trotzdem' => true])) === 200 && $db->query("SELECT status FROM dokumente WHERE id = $ml")->fetchColumn() === 'papierkorb', 'bestätigt: im Papierkorb');
 echo "dokumente: Seiten ok\n";

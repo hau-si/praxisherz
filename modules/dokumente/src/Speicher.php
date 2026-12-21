@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 15;
+    public const VERSION = 16;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -210,6 +210,20 @@ final class Speicher {
             $pdo->exec('DROP INDEX IF EXISTS dokumente_mail');
             // Dringendes bleibt bei den Ärztinnen und Ärzten, bis es gesehen ist – auch erledigt; gilt für alles, was ab jetzt erledigt wird
             $pdo->prepare('INSERT OR IGNORE INTO werte (schluessel, wert) VALUES (?, ?)')->execute(['dringend_ab', (string)time()]);
+        }
+        if ($v < 16) {
+            // Fax zum Dokument („Antworten“, „Senden“; 21.12.2026). dokument: Nummer im Posteingang (0 = keins); danach: '' | erledigt (nach der Übertragung);
+            // antwort (JSON): Text, Seite und Lage, damit sie sich nach einem Fehler ändern lässt; akte: '' | text | fax | beides;
+            // akte_stand: '' | wartet (Fax unterwegs) | offen (Dienst schreibt) | laeuft | fertig | hand (Knopf am Dokument); akte_platz (JSON): PC für GDT;
+            // akte_dok/akte_ein: schon geschrieben (nie doppelt); schluessel: je geöffnetem Formular einmal (Doppelklick sendet nicht zweimal).
+            $pdo->exec('ALTER TABLE faxe ADD COLUMN dokument INTEGER NOT NULL DEFAULT 0');
+            foreach (['danach', 'antwort', 'akte', 'akte_stand', 'akte_platz', 'akte_fehler', 'schluessel'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+            foreach (['akte_zeit', 'akte_dok', 'akte_ein'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
+            $pdo->exec('CREATE INDEX faxe_dokument ON faxe (dokument)');
+            $pdo->exec("CREATE UNIQUE INDEX faxe_schluessel ON faxe (schluessel) WHERE schluessel != ''");
+            // fax_stand: '' | wartet | gesendet | fehler (Faxe zu diesem Dokument); antworten (JSON): Vorschläge der KI für eine Antwort
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN fax_stand TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN antworten TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
