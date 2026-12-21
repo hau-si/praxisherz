@@ -198,3 +198,10 @@ button.ib[aria-busy="true"] { opacity: .6; }
 .invoice-line .dw { align-self: stretch; width: 100%; }
 .embed.rechnung .invoice-line .ks-frage strong { font-size: 16px; }
 .embed.rechnung .invoice-line .ks-frage { font-size: 14px; align-self: stretch; }
+
+/* Hilfetexte als Sprechblase über allem (tipfit.js; im Rahmen dieselbe Regel wie core.css) */
+.ph-blase { position: fixed; inset: auto; z-index: 90; box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 20px)); margin: 0; padding: 10px 13px; border: 0; border-radius: 10px; background: #203c43; color: #ffffff; font-size: 14px; font-style: normal; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; overflow-y: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+.ph-blase > span { display: block; }
+.ph-blase > span + span { margin-top: 6px; }
+.ph-tips .tip-box { display: none !important; }
+.ph-tips .hilfe::after { content: none !important; }

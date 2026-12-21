@@ -234,8 +234,8 @@ document.addEventListener('click', (e) => {
 (() => {
   const liste = document.getElementById('tf-liste');
   if (!liste) return;
-  const feld = document.getElementById('tf-filter');
-  const leer = document.getElementById('tf-filter-leer');
+  const feld = document.getElementById('tf-blasen');
+  const leer = document.getElementById('tf-blasen-leer');
   // Filterblasen (Rezepte, Überweisungen, Sonstiges, E-Mail): abgewählte Blasen blenden diese Anliegen aus; gemerkt im Browser.
   let aus = [];
   try { aus = JSON.parse(localStorage.getItem('tf-gruppen-aus') || '[]'); } catch (e) { aus = []; }

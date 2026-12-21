@@ -1069,7 +1069,11 @@ button[aria-busy="true"]::after, .button[aria-busy="true"]::after { content: "";
 .hilfe-knopf { display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0 0 0 6px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--teal); vertical-align: middle; cursor: pointer; }
 .hilfe-knopf:hover, .hilfe-knopf[aria-expanded="true"] { background: var(--teal); color: var(--weiss); filter: none; }
 .hilfe-knopf svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.hilfe-blase { margin: 6px 0 12px; padding: 10px 13px; border-radius: 10px; background: var(--grau-11); color: var(--weiss); font-size: 14px; font-weight: 400; line-height: 1.45; max-width: 620px; text-transform: none; letter-spacing: 0; }
+.ph-blase { position: fixed; inset: auto; z-index: 90; box-sizing: border-box; width: max-content; max-width: min(420px, calc(100vw - 20px)); margin: 0; padding: 10px 13px; border: 0; border-radius: 10px; background: var(--grau-11); color: var(--weiss); font-size: 14px; font-style: normal; font-weight: 400; line-height: 1.45; text-align: left; text-transform: none; letter-spacing: 0; white-space: pre-line; overflow-wrap: anywhere; overflow-y: auto; box-shadow: 0 8px 24px rgba(0, 0, 0, .2); }
+.ph-blase > span { display: block; }
+.ph-blase > span + span { margin-top: 6px; }
+.ph-tips .tip-box { display: none !important; }
+.ph-tips .hilfe::after { content: none !important; }
 /* Einstellungen der Module einheitlich (Entwurf C): Bereiche links mit Zustandspunkt, Inhalt rechts (core.js baut es aus [data-einst] > details.fold). */
 .einst-an { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 18px; align-items: start; }
 .einst-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); }
@@ -1337,3 +1341,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .mail-pruef p { margin: 2px 0; }
 .mail-zert code { overflow-wrap: anywhere; }
 .actions form.grp { flex-wrap: wrap; }
+
+/* Meldung ohne Platz am Knopf: schwebt kurz unten im Bild, damit die Seite nicht nach oben springt (core.js, stelleHalten) */
+.notice.schwebt, .error.schwebt { position: fixed; z-index: 60; left: 50%; bottom: 24px; transform: translateX(-50%); width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; box-shadow: 0 6px 24px rgba(0, 0, 0, .22); }
+@media (max-width: 760px) { .notice.schwebt, .error.schwebt { bottom: 84px; } }

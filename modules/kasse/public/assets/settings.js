@@ -60,19 +60,50 @@ document.addEventListener('click', event => { if (!event.target.closest('.tip'))
 document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); });
 
 async function api(action, data = {}) { return rawApi(action, data); }
+// Verlangt das Speichern erst Passwort und Code, bleiben die Eingaben im Tab liegen und stehen nach der Rückkehr wieder im Formular
+// (Wunsch des Nutzers 21.12.2026). Passwörter, Schlüssel und Zertifikate nie – die sind danach neu einzutragen.
+const EINGABEN = 'ks-einstellungen-eingaben';
+const eingabeFeld = (bereich, name) => document.querySelector('#s-' + CSS.escape(bereich) + ' [name="' + CSS.escape(name) + '"]');
+function eingabenMerken(action, data) {
+  if (action !== 'save' || !data.section || !data.values) return;
+  const werte = {}; let geheim = false;
+  for (const [k, w] of Object.entries(data.values)) {
+    const feld = eingabeFeld(data.section, k);
+    if (!feld || feld.type === 'password' || feld.placeholder && /CERTIFICATE|Zertifikat/.test(feld.placeholder)) { if (w) geheim = true; continue; }
+    werte[k] = w;
+  }
+  try { sessionStorage.setItem(EINGABEN, JSON.stringify({zeit: Date.now(), bereich: data.section, werte, geheim})); } catch (_) { /* ohne sessionStorage neu eintippen */ }
+}
+function eingabenZurueck() {
+  let m = null;
+  try { m = JSON.parse(sessionStorage.getItem(EINGABEN) || 'null'); sessionStorage.removeItem(EINGABEN); } catch (_) { return; }
+  if (!m || Date.now() - m.zeit > 600000) return;
+  let form = null;
+  for (const [k, w] of Object.entries(m.werte)) {
+    const feld = eingabeFeld(m.bereich, k); if (!feld) continue;
+    form = feld.form;
+    if (feld.type === 'checkbox') feld.checked = !!w; else feld.value = w;
+  }
+  if (!form) return;
+  form.dispatchEvent(new Event('change', {bubbles: true}));
+  location.hash = 's-' + m.bereich;
+  message('Bestätigt. Ihre Eingaben sind noch da – bitte noch einmal auf „Speichern“ klicken.' + (m.geheim ? ' Passwörter und Schlüssel bitte neu eintragen.' : ''));
+}
 async function rawApi(action, data = {}) {
   const response = await fetch(BASE + 'settings-api.php', {method: 'POST', credentials: 'same-origin',
     headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
   // Heikle Änderung: erst mit Passwort und Code bei Praxisherz bestätigen, danach kommt der Browser hierher zurück.
-  if (response.status === 403 && result.bestaetigen) { location.href = result.bestaetigen; throw new Error(result.error); }
+  if (response.status === 403 && result.bestaetigen) { eingabenMerken(action, data); if (window.Praxisherz && Praxisherz.stelleMerken) Praxisherz.stelleMerken(); location.href = result.bestaetigen; throw new Error(result.error); }
   if (response.status === 401) { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); throw new Error(result.error || 'Bitte anmelden.'); }
   if (!response.ok) throw new Error(result.error || 'Fehler ' + response.status);
   return result;
 }
 function message(text, error) {
   if (text && $('lade')) $('lade').hidden = true; const m = $('message'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('error', !!error);
-  if (text) window.scrollTo({top: 0, behavior: 'smooth'});
+  // Seite bleibt stehen: Ist die Meldung oben nicht im Bild, schwebt sie kurz unten (Stil .schwebt aus core.css)
+  clearTimeout(message.uhr); m.classList.remove('schwebt');
+  if (text && m.getBoundingClientRect().bottom < 0) { m.classList.add('schwebt'); message.uhr = setTimeout(() => m.classList.remove('schwebt'), error ? 20000 : 8000); }
 }
 function show(view) { if ($('lade')) $('lade').hidden = true; for (const id of ['settings']) if ($(id)) $(id).hidden = id !== view; }
 
@@ -417,7 +448,7 @@ async function loadSettings() {
   if (document.body.dataset.seite === 'igel') { show('settings'); loadCatalog(); return; }
   if (data.role === 'staff') { staffMode(data); return; }
   document.body.classList.remove('staff');
-  render(data); show('settings'); loadInbox();
+  render(data); show('settings'); loadInbox(); eingabenZurueck();
 }
 
 // Mitarbeiter-Zugang: nur die freigegebenen Bereiche, keine Einstellungen oder Schlüssel.

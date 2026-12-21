@@ -1,5 +1,11 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.147
+
+- Einstellungen: Nach einer Meldung und nach der Passwortabfrage bleibt die Seite an derselben Stelle; Meldungen schweben kurz unten im Bild,
+  wenn sie oben nicht zu sehen wären. Hilfetexte werden nie mehr abgeschnitten (`tipfit.js` gleichlautend mit `core.js`). Verlangt
+  das Speichern erst das Passwort, stehen die Eingaben danach wieder im Formular (Passwörter, Schlüssel und Zertifikate nie). Nur Tests.
+
 ## 2.3.4-beta.146
 
 - **Rechnung drucken mit einem Drucker-Knopf** (Wünsche des Nutzers 19.12.2026, in Kasse und Signatur gleich; Basis ab 0.22.0-beta.400): An der T2med-Rechnung

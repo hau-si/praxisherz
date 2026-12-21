@@ -34,6 +34,10 @@ final class Web {
         try {
             $response = $this->route($req);
         } catch (Problem $e) {
+            // Abgelehntes Formular: zurück auf die Seite mit dem Formular, die Meldung steht dort beim Knopf (core.js) – keine Sackgasse.
+            $zurueck = $req->method === 'POST' && ($this->session['stage'] ?? '') === 'full' && in_array($e->http, [400, 403, 409, 422, 429], true)
+                && !str_contains($req->header('accept'), 'application/json') && str_contains($req->header('accept'), 'text/html') ? $this->herkunft($req) : '';
+            if ($zurueck !== '') { $this->flash($e->getMessage(), true); return self::secure(Response::redirect($zurueck)); }
             $response = str_starts_with($req->path, '/_') || str_contains($req->header('accept'), 'application/json') || str_contains($req->path, '/passkey')
                 ? Response::json(['error' => $e->getMessage()], $e->http)
                 : Response::html(V::page('Hinweis', V::error($e->getMessage()) . '<p><a href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice), $e->http);
@@ -202,11 +206,11 @@ final class Web {
      * Rückmeldung nach „Absenden → Weiterleitung“: Der Server merkt sich den Text zur Sitzung und setzt ihn auf der nächsten Seite
      * oben in main (core.js rückt ihn dann direkt hinter den angeklickten Knopf). Ohne diese Meldung bliebe die Seite stumm.
      */
-    private function flash(string $text): void {
+    private function flash(string $text, bool $fehler = false): void {
         if (!$this->token) return;
         $key = 'flash:' . substr(hash('sha256', $this->token), 0, 24);
         $this->db->query("DELETE FROM settings WHERE key LIKE 'flash:%' AND updated_at < ?", [time() - 3600]);
-        $this->db->store($key, json_encode(['t' => mb_substr($text, 0, 300), 'at' => time()], JSON_UNESCAPED_UNICODE));
+        $this->db->store($key, json_encode(['t' => mb_substr($text, 0, $fehler ? 1000 : 300), 'f' => $fehler, 'at' => time()], JSON_UNESCAPED_UNICODE));
     }
 
     private function applyFlash(Request $req, Response $response): Response {
@@ -217,7 +221,7 @@ final class Web {
         $this->db->query('DELETE FROM settings WHERE key=?', [$key]);
         $f = json_decode($raw, true);
         if (!is_array($f) || time() - (int)($f['at'] ?? 0) > 120 || !is_string($f['t'] ?? null) || $f['t'] === '') return $response;
-        $meldung = V::notice($f['t']);
+        $meldung = !empty($f['f']) ? V::error($f['t']) : V::notice($f['t']);
         $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>)?#s', static fn(array $m): string => $m[0] . $meldung, $response->body, 1);
         return $response;
     }
@@ -2505,6 +2509,14 @@ final class Web {
     }
 
     // ---- Bestätigen heikler Aktionen ----------------------------------------------------------------------------
+    /** Seite, von der ein Formular kam (Referer, nur eigener Server und erlaubte Adressen), mit Abfrage; '' = unbekannt. */
+    private function herkunft(Request $r): string {
+        $u = parse_url($r->header('referer'));
+        if (!is_array($u) || ($u['scheme'] ?? '') !== 'https' || !$this->config->ownHost((string)($u['host'] ?? '') . (isset($u['port']) ? ':' . $u['port'] : ''))) return '';
+        $ziel = (string)($u['path'] ?? '') . (isset($u['query']) ? '?' . $u['query'] : '');
+        return $ziel !== '/' && !str_starts_with($ziel, '/bestaetigen') && $this->next($ziel) === $ziel ? $ziel : '';
+    }
+
     private function needConfirm(string $back): Response { return Response::redirect('/bestaetigen?weiter=' . rawurlencode($back)); }
 
     private function confirmPage(string $weiter, ?string $error = null): Response {
@@ -2542,7 +2554,11 @@ final class Web {
     private function admin(Request $r, bool $get): Response {
         if ((int)$this->session['user_admin'] !== 1) throw new Problem('Nur für Basis-Admins.', 403);
         // Verwaltung nur mit frischer Bestätigung (24 Stunden) – schon beim Öffnen, damit keine Eingaben verloren gehen.
-        if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm($get ? $r->path : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
+        if (!$this->auth->confirmedRecently($this->session)) {
+            // Nach der Bestätigung zurück genau dorthin, wo der Knopf stand (mit Reiter und Auswahl), nicht auf den Anfang des Bereichs.
+            $hier = $get ? $r->path . ($r->query ? '?' . http_build_query($r->query) : '') : $this->herkunft($r);
+            return $this->needConfirm($hier !== '' && $this->next($hier) === $hier ? $hier : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
+        }
         $admin = (string)$this->session['login'];
         // Änderungen an Konten und Gruppen können jemandem eine Admin-Rolle geben. Wer dadurch neu den zweiten Faktor braucht, wird
         // abgemeldet: Seine offene Sitzung wurde ohne Code eröffnet und gälte sonst sofort mit Admin-Rechten weiter.

@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.182
+
+- **Kleinere Filterblasen** (Meldung des Nutzers 21.12.2026: die Blasen Rezepte, Überweisungen, Sonstiges und E-Mail nahmen je eine ganze Zeile ein): Die Reihe trug denselben Klassennamen wie das Raster der Rufgruppen (Spalten ab 280 px). Sie heißt jetzt `tf-blasen`; die Blasen sind schmaler und ohne Symbol, damit alle vier in eine Zeile der linken Spalte passen. Die gemerkte Auswahl im Browser bleibt. Nur in Chromium geprüft.
+
 ## 0.1.0-beta.181
 
 - **Telefon je PC aus der Basis** (Wunsch des Nutzers 21.12.2026): Unter Einrichtung → Arbeitsplätze → PCs ordnen Admins jedem PC ein Telefon
