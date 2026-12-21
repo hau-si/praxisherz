@@ -244,10 +244,119 @@ class Modulverwaltung(unittest.TestCase):
             with self.assertRaises(self.mo.Fehler):
                 self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
         self.assertFalse(snaps.exists() and any(snaps.iterdir()))
-        with mock.patch.object(self.mo.shutil, 'copytree', side_effect=OSError(28, 'voll')):
+        with mock.patch.object(self.mo.dateien.shutil, 'copyfileobj', side_effect=OSError(28, 'voll')):
             with self.assertRaises(OSError):
                 self.mo.snapshot('test-kasse', '1.0.0')
         self.assertEqual(list(snaps.iterdir()), [])
+
+    def test_schnappschuss_in_zwei_durchgaengen(self):
+        """Große Dateien vorab, Datenbanken und Geändertes erst nach dem Anhalten: nichts zwischen Kopie und Anhalten geht verloren."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        d = self.data()
+        (d / 'pdf').mkdir()
+        for n in ('a.pdf', 'b.pdf', 'weg.pdf'):
+            (d / 'pdf' / n).write_text('alt')
+            os.utime(d / 'pdf' / n, (1000, 1000))
+        (d / 'kasse.sqlite').write_text('alt')
+        os.utime(d / 'kasse.sqlite', (1000, 1000))
+        gesehen = []
+
+        def anhalten():
+            snap = next((self.t / 'state' / 'schnappschuesse' / 'test-kasse').iterdir())
+            gesehen.append((snap / 'pdf' / 'a.pdf').is_file() and not (snap / 'kasse.sqlite').exists())
+            (d / 'kasse.sqlite').write_text('spät')
+            (d / 'pdf' / 'b.pdf').write_text('neu')
+            (d / 'pdf' / 'c.pdf').write_text('dazu')
+            (d / 'pdf' / 'weg.pdf').unlink()
+
+        snap = self.mo.snapshot('test-kasse', '1.0.0', anhalten)
+        self.assertEqual(gesehen, [True])
+        self.assertEqual((snap / 'kasse.sqlite').read_text(), 'spät')
+        self.assertEqual({p.name: p.read_text() for p in (snap / 'pdf').iterdir()}, {'a.pdf': 'alt', 'b.pdf': 'neu', 'c.pdf': 'dazu'})
+        self.assertEqual((snap / 'pdf' / 'a.pdf').stat().st_mtime, 1000)
+
+    def test_neu_ladbares_fehlt_im_schnappschuss_und_bleibt_beim_rueckweg(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        d = self.data()
+        for rel in ('piper/stimme', 'unter/modelle/m', 'unter/daten', 'studien/7/1.jpg'):
+            (d / rel).parent.mkdir(parents=True, exist_ok=True)
+            (d / rel).write_text('alt')
+        with mock.patch.dict(self.mo.NEU_LADBAR, {'test-kasse': ('piper', 'unter/modelle')}), \
+                mock.patch.dict(self.mo.UNVERAENDERLICH, {'test-kasse': self.mo.UNVERAENDERLICH['sono']}):
+            snap = self.mo.snapshot('test-kasse', '1.0.0')
+            self.assertFalse((snap / 'piper').exists() or (snap / 'unter/modelle').exists())
+            self.assertEqual((snap / 'studien/7/1.jpg').stat().st_ino, (d / 'studien/7/1.jpg').stat().st_ino)
+            (d / 'unter/daten').write_text('neu')
+            (d / 'piper/stimme').write_text('geladen')
+            (d / 'studien/7/1.jpg').unlink()
+            self.mo.restore('test-kasse', snap)
+        self.assertEqual([(d / r).read_text() for r in ('piper/stimme', 'unter/modelle/m', 'unter/daten', 'studien/7/1.jpg')], ['geladen', 'alt', 'alt', 'alt'])
+        # Schnappschuss einer älteren Fassung (mit allem darin) bleibt einspielbar.
+        with mock.patch.dict(self.mo.NEU_LADBAR, {'test-kasse': ('unter',)}):
+            shutil.copytree(d, snap.parent / '0.9.0-5')
+            self.mo.restore('test-kasse', snap.parent / '0.9.0-5')
+        self.assertEqual((d / 'unter/daten').read_text(), 'alt')
+
+    def test_rueckweg_bei_voller_platte_laesst_die_daten_stehen(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('alt')
+        snap = self.mo.snapshot('test-kasse', '1.0.0')
+        (self.data() / 'kasse.sqlite').write_text('jetzt')
+        with mock.patch.object(self.mo.dateien.shutil, 'copyfileobj', side_effect=OSError(28, 'voll')), self.assertRaises(OSError):
+            self.mo.restore('test-kasse', snap)
+        with mock.patch.object(self.mo.dateien, 'frei', return_value=10), self.assertRaisesRegex(self.mo.Fehler, 'zu wenig Platz'):
+            self.mo.restore('test-kasse', snap)
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'jetzt')
+        self.assertFalse((self.t / 'daten' / 'test-kasse.zurueck').exists())
+        # Abgebrochen genau zwischen den beiden Umbenennungen: der alte Ordner ist die einzige Fassung und geht nicht verloren.
+        os.rename(self.data(), self.t / 'daten' / 'test-kasse.vorher')
+        with mock.patch.object(self.mo.dateien, 'frei', return_value=10), self.assertRaises(self.mo.Fehler):
+            self.mo.restore('test-kasse', snap)
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'jetzt')
+
+    def test_update_ohne_platz_bricht_vor_dem_anhalten_ab(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        with mock.patch.object(self.mo.dateien, 'frei', return_value=10), mock.patch.object(self.mo, 'stop') as stop, \
+                self.assertRaisesRegex(self.mo.Fehler, 'zu wenig Platz.*läuft unverändert weiter'):
+            self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        stop.assert_not_called()
+        self.assertEqual((self.t / 'opt' / 'test-kasse' / 'current').resolve().parent.name, '1.0.0')
+
+    def test_alte_schnappschuesse_nach_frist(self):
+        import time
+        ordner = self.t / 'state' / 'schnappschuesse' / 'test-kasse'
+        tag = 86400 * 10 ** 9
+        for alter in (40, 30, 3):
+            (ordner / f'1.0.{alter}-{time.time_ns() - alter * tag}').mkdir(parents=True)
+        self.mo.aufraeumen()
+        self.assertEqual([p.name.split('-')[0] for p in ordner.iterdir()], ['1.0.3'])
+        shutil.rmtree(ordner)
+        (ordner / f'1.0.40-{time.time_ns() - 40 * tag}').mkdir(parents=True)
+        self.mo.aufraeumen()
+        self.assertEqual(len(list(ordner.iterdir())), 1, 'der neueste Schnappschuss bleibt immer')
+
+    @unittest.skipUnless(os.geteuid() == 0, 'braucht root')
+    def test_kopie_folgt_nie_einem_ausgetauschten_ordner(self):
+        """Ein Modul tauscht einen Verweis gegen einen echten Ordner (und umgekehrt): Besitz und Inhalt fremder Dateien bleiben unberührt."""
+        from praxisherz import dateien
+        fremd = self.t / 'fremd'
+        fremd.mkdir()
+        (fremd / 'shadow').write_text('geheim')
+        q, z = self.t / 'q', self.t / 'z'
+        (q / 'a').mkdir(parents=True)
+        (q / 'a' / 'shadow').write_text('eigen')
+        for p in (q, q / 'a', q / 'a' / 'shadow'):
+            os.chown(p, 65534, 65534)
+        os.symlink(fremd, q / 'b')
+        z.mkdir()
+        os.symlink(fremd, z / 'a')              # an der Stelle liegt in der Kopie schon ein Verweis
+        dateien.kopieren(q, z)
+        self.assertEqual((z / 'a' / 'shadow').read_text(), 'eigen')
+        self.assertTrue((z / 'b').is_symlink())
+        dateien.besitz_setzen(z, 1234, 1234)
+        self.assertEqual(((z / 'a' / 'shadow').stat().st_uid, (z / 'b').lstat().st_uid, z.stat().st_uid), (1234, 1234, 1234))
+        self.assertEqual(((fremd / 'shadow').stat().st_uid, (fremd / 'shadow').read_text(), fremd.stat().st_uid), (0, 'geheim', 0))
 
     def test_naechtlicher_lauf_hat_einen_dienst_ohne_schreibschutz(self):
         """Der stündliche Prüfdienst ist schreibgeschützt und installiert deshalb nie; das macht nachts ein eigener Dienst."""

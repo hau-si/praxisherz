@@ -21,7 +21,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
-from . import ki_zeiten
+from . import dateien, ki_zeiten
 
 NUTZER = 'ph-aus'
 NACHLAUF = 300          # Sekunden nach Praxisende, bevor automatisch ausgeschaltet wird
@@ -172,6 +172,5 @@ def befehl_schreiben(ordner: Path, host: str, tun: str, now: float | None = None
     """Vom root-Dienst: Auftrag an den KI-Dienst (der hat den SSH-Schlüssel)."""
     if tun not in ('ein', 'aus') or not host:
         raise ValueError('Befehl unbekannt.')
-    p = ordner / 'befehl.json'
-    p.write_text(json.dumps({'host': host, 'tun': tun, 'zeit': now or time.time()}), encoding='utf-8')
-    os.chmod(p, 0o644)
+    # Der Ordner gehört dem KI-Dienst: nie in eine dort untergeschobene Datei oder durch einen Verweis schreiben.
+    dateien.schreiben(ordner, 'befehl.json', json.dumps({'host': host, 'tun': tun, 'zeit': now or time.time()}).encode('utf-8'), 0o644)

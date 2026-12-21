@@ -344,9 +344,89 @@ class Ablage(Umgebung):
         self.assertIn('NT_STATUS_LOGON_FAILURE', j['meldung'])
         self.assertTrue((d / 'auftrag-0001.daten').exists())
         self.assertEqual(self.ab.process()['kasse/auftrag-0001']['versuche'], 2)
-        with mock.patch.object(self.ab, 'MAX_TRIES', 3):
-            self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'aufgegeben')
+        # Ist nur das Ziel nicht erreichbar, wird nie aufgegeben – auch nach Tagen nicht (früher: nach vier Stunden).
+        for f in d.iterdir():
+            os.utime(f, (1000, 1000))
+        with mock.patch.object(self.ab, 'PAUSEN', ((0, 0),)):
+            for _ in range(3):
+                self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'fehler')
+        stand = json.loads((self.t / 'state-ablage/status.json').read_text())
+        self.assertEqual(stand['wartend'], {'kasse': {'zahl': 1, 'bytes': 17, 'seit': 1000}})
+        self.assertEqual(stand['aufgegeben'], {})
+        self.targets(self.SMB)
+        self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
+
+    def test_wachsende_pause_und_ruhendes_ziel(self):
+        self.targets({**self.SMB, 'passwort': 'falsch'}, self.SFTP)
+        os.utime(self.t / 'etc/ablage.json', (1000, 1000))
+        for n in range(1, 5):
+            self.job(job=f'auftrag-000{n}')
+        self.job(job='auftrag-0009', ziel='sicherung')
+        with mock.patch.object(self.ab.Remote, 'put_verified', autospec=True, side_effect=self.ab.Remote.put_verified) as put:
+            jobs = self.ab.process()
+        self.assertEqual(put.call_count, 3, 'zwei Fehlschläge genügen, dann ruht das Ziel; andere Ziele laufen weiter')
+        self.assertEqual(jobs['kasse/auftrag-0009']['zustand'], 'abgelegt')
+        self.assertEqual([jobs[f'kasse/auftrag-000{n}']['versuche'] for n in (1, 2, 3, 4)], [1, 1, 0, 0])
+        self.assertIn('antwortet nicht', jobs['kasse/auftrag-0004']['meldung'])
+        self.assertEqual([self.ab._pause(n) for n in (1, 11, 12, 47, 48, 500)], [0, 0, 900, 900, 3600, 3600])
+        with mock.patch.object(self.ab, 'PAUSEN', ((1, 900), (0, 0))):
+            jobs = self.ab.process()
+            self.assertEqual([jobs[f'kasse/auftrag-000{n}']['versuche'] for n in (1, 2, 3, 4)], [1, 1, 1, 1])
+            self.targets(self.SMB)              # Zugang neu gespeichert: sofort wieder versuchen
+            os.utime(self.t / 'etc/ablage.json', (time.time() + 5, time.time() + 5))
+            self.assertEqual({j['zustand'] for k, j in self.ab.process().items() if k[-1] in '1234'}, {'abgelegt'})
+
+    def test_nur_ungueltiges_wird_aufgegeben(self):
+        self.targets(self.SMB)
+        d = self.job(ziel='geloescht')
+        self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'fehler')
+        for f in d.glob('auftrag*'):
+            os.utime(f, (time.time() - 3 * 86400,) * 2)
+        self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'aufgegeben')
         self.assertTrue((d / 'fehlgeschlagen' / 'auftrag-0001.daten').exists())
+        stand = json.loads((self.t / 'state-ablage/status.json').read_text())
+        self.assertEqual((stand['aufgegeben']['kasse']['zahl'], stand['aufgegeben']['kasse']['bytes'], stand['wartend']), (1, 17, {}))
+
+    def test_frueher_aufgegebenes_kommt_einmal_zurueck(self):
+        self.targets(self.SMB)
+        d = self.job()
+        (d / 'fehlgeschlagen').mkdir()
+        for f in list(d.glob('auftrag*')):
+            os.rename(f, d / 'fehlgeschlagen' / f.name)
+            os.utime(d / 'fehlgeschlagen' / f.name, (1000, 1000))
+        self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
+        self.assertEqual(list((d / 'fehlgeschlagen').iterdir()), [])
+        self.job(job='auftrag-0002')
+        os.rename(d / 'auftrag-0002.json', d / 'fehlgeschlagen' / 'auftrag-0002.json')
+        self.ab.process()
+        self.assertTrue((d / 'fehlgeschlagen' / 'auftrag-0002.json').exists(), 'nur einmal')
+
+    def test_ausgetauschte_datei_laedt_nie_den_schluessel_hoch(self):
+        """Das Modul ersetzt die Datei nach der Prüfung durch einen Verweis auf die Zugangsdaten des Dienstes, dazu Verweis und Pipe von Anfang an."""
+        self.targets(self.SMB)
+        geheim = self.t / 'schluessel-geheim'
+        geheim.write_text('GEHEIM')
+        d = self.job()
+        echt = self.ab.Remote.mkdirs
+
+        def mkdirs(r, folder):
+            (d / 'auftrag-0001.daten').unlink()
+            (d / 'auftrag-0001.daten').symlink_to(geheim)
+            return echt(r, folder)
+
+        with mock.patch.object(self.ab.Remote, 'mkdirs', mkdirs):
+            self.ab.process()
+        self.job(job='auftrag-0002')
+        (d / 'auftrag-0002.daten').unlink()
+        (d / 'auftrag-0002.daten').symlink_to(geheim)
+        self.job(job='auftrag-0003')
+        (d / 'auftrag-0003.daten').unlink()
+        os.mkfifo(d / 'auftrag-0003.daten')
+        jobs = self.ab.process()
+        self.assertEqual([jobs[f'kasse/auftrag-000{n}']['meldung'] for n in (2, 3)], ['Datei fehlt oder ist zu groß.'] * 2)
+        for p in (self.t / 'nas').rglob('*'):
+            if p.is_file():
+                self.assertNotIn(b'GEHEIM', p.read_bytes())
 
     def test_beschaedigt_beim_uebertragen(self):
         self.targets(self.SMB)

@@ -17,22 +17,27 @@
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import grp
 import json
 import os
+import pwd
 import re
 import secrets
 import shutil
+import signal
 import sqlite3
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
 
 from . import manifest
 from . import ablage
+from . import dateien
 
 # runuser liegt in /usr/sbin; der Dienst hat nicht immer sbin im PATH: absoluten Pfad bestimmen.
 RUNUSER_BIN = next((c for c in ('/usr/sbin/runuser', '/usr/bin/runuser', '/sbin/runuser') if os.path.exists(c)), 'runuser')
@@ -67,6 +72,7 @@ TRESOR = E('PRAXISHERZ_TRESOR', str(Path(__file__).resolve().parents[2] / 'bin' 
 EXPORT_HOURS = 24
 IDENTITY = Path(E('PRAXISHERZ_ABLAGE_SCHLUESSEL', '/var/lib/praxisherz/ablage/.ssh/id_ed25519'))
 HOST = 'praxisherz-suite'
+BEENDEN = 120                 # Sekunden, die restic nach einem Zeitablauf zum Aufräumen seiner Sperre bekommt
 KEEP_DEFAULT = {'daily': 7, 'weekly': 4, 'monthly': 12, 'yearly': 3}
 STALE_HOURS = 36
 REST = re.compile(r'^https://[A-Za-z0-9.-]{1,253}(?::\d{1,5})?(?:/[A-Za-z0-9._~-]+)*/?$')
@@ -344,7 +350,31 @@ class Repo:
         return False
 
     def run(self, *args: str, timeout: int = 6 * 3600) -> subprocess.CompletedProcess:
-        return subprocess.run([RESTIC, *self.extra, *args], env=self.env, capture_output=True, text=True, timeout=timeout)
+        """restic ausführen. Bei Zeitablauf zuerst freundlich beenden (SIGINT): restic nimmt dann seine Sperre am Ziel selbst zurück."""
+        cmd = [RESTIC, *self.extra, *args]
+        p = subprocess.Popen(cmd, env=self.env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            aus, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            p.send_signal(signal.SIGINT)
+            try:
+                p.communicate(timeout=BEENDEN)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.communicate()
+            raise Fehler(f'restic {args[0]}: Zeitüberschreitung nach {max(1, round(timeout / 60))} Minuten.') from None
+        except BaseException:
+            p.kill()
+            p.communicate()
+            raise
+        return subprocess.CompletedProcess(cmd, p.returncode, aus, err)
+
+    def entsperren(self) -> None:
+        """Veraltete Sperren am Ziel entfernen (von einem abgebrochenen Lauf). Laufende Vorgänge anderer behalten ihre Sperre; Fehler sind hier egal."""
+        try:
+            self.run('unlock', timeout=600)
+        except (Fehler, OSError):
+            pass
 
     def ok(self, *args: str, timeout: int = 6 * 3600) -> str:
         r = self.run(*args, timeout=timeout)
@@ -597,6 +627,7 @@ def _online_backup(s: dict, paths: list[str], excludes: list[str], notes: list[s
     exfile.write_text('\n'.join(eigene) + '\n')
     try:
         with Repo(o) as repo:
+            repo.entsperren()
             out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths, timeout=dauer)
             belegung = _belegung(repo)
         if belegung:
@@ -623,6 +654,7 @@ def online_care(read_subset: str | None = None) -> str:
     keep = {**KEEP_DEFAULT, **{k: v for k, v in s.get('aufbewahren', {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     try:
         with Repo(s['online']) as repo:
+            repo.entsperren()
             repo.ok('forget', *FILTER, '--prune', *[a for k, v in keep.items() for a in (f'--keep-{k}', str(v))])
             repo.ok('check', *(['--read-data-subset', read_subset] if read_subset else []))
     except (Fehler, OSError, subprocess.SubprocessError) as e:
@@ -922,11 +954,11 @@ def _groesse(pfade: list[str], ausschluss: list[str]) -> int:
     aus = tuple(ausschluss)
     n = 0
     for p in pfade:
-        for wurzel, ordner, dateien in os.walk(p):
+        for wurzel, ordner, namen in os.walk(p):
             if wurzel.startswith(aus):
                 ordner[:] = []
                 continue
-            for d in dateien:
+            for d in namen:
                 f = os.path.join(wurzel, d)
                 try:
                     st = os.lstat(f)
@@ -945,15 +977,91 @@ def teile_groesse(excludes: list[str]) -> dict:
     for m in _registry():
         b = m.get('backup')
         if b:
-            out[m['module']['id']] = _groesse([p for p in b.get('paths', []) if Path(p).exists()], excludes)
+            kopien = [str(stand / m['module']['id'])] if (stand / m['module']['id']).is_dir() else []      # stimmige Kopien der Datenbanken
+            out[m['module']['id']] = _groesse([p for p in b.get('paths', []) if Path(p).exists()] + kopien, excludes)
     return out
+
+
+# Läuft als Benutzer des Moduls: Kopie der Datenbank mit „VACUUM INTO“ (stimmig, auch während das Modul schreibt).
+KOPIE = ("import sqlite3, sys\n"
+         "c = sqlite3.connect('file:' + sys.argv[1].replace('%', '%25').replace('?', '%3f').replace('#', '%23') + '?mode=ro', uri=True, timeout=30)\n"
+         "c.execute('VACUUM INTO ?', (sys.argv[2],))\n")
+
+
+def _datenbanken(pfade: list[str], ausschluss: list[str]) -> list[Path]:
+    """SQLite-Datenbanken unter den Pfaden (Endung und Dateikopf), ohne Verweise und Ausschlüsse."""
+    out = []
+    for p in pfade:
+        for wurzel, ordner, namen in os.walk(p):
+            if _unter(wurzel, ausschluss):
+                ordner[:] = []
+                continue
+            for n in namen:
+                f = Path(wurzel) / n
+                if not dateien.SQLITE.search(n) or _unter(str(f), ausschluss):
+                    continue
+                try:
+                    fd = os.open(f, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                except OSError:
+                    continue
+                with open(fd, 'rb') as h:
+                    if stat.S_ISREG(os.fstat(fd).st_mode) and h.read(16) == dateien.SQLITE_KOPF:
+                        out.append(f)
+    return out
+
+
+def _unter(pfad: str, liste: list[str]) -> bool:
+    return any(pfad == a or pfad.startswith(a.rstrip('/') + '/') for a in liste)
+
+
+def _modul_datenbanken(mid: str, pfade: list[str], ausschluss: list[str], stand: Path, notes: list[str]) -> list[str]:
+    """Stimmige Kopien aller Datenbanken eines Moduls nach stand/<modul>/…; liefert die Dateien, die dafür nicht mehr mitmüssen.
+    Gelingt eine Kopie nicht, geht wie früher die laufende Datei in die Sicherung (mit Hinweis)."""
+    ersetzt: list[str] = []
+    basis = DATA / mid
+    als_modul = E('PRAXISHERZ_SICHERUNG_CHOWN', '1') == '1'
+    for db in _datenbanken(pfade, ausschluss):
+        try:
+            rel = db.relative_to(basis)
+        except ValueError:
+            continue
+        ziel = stand / mid / rel
+        ziel.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            st = os.lstat(db)
+            zu_wenig = dateien.platz_fehlt(stand, st.st_size)
+            if zu_wenig:                             # die Kopie darf die Platte nie füllen
+                raise Fehler(zu_wenig)
+            if als_modul:
+                # Der Ordner im Stand gehört so lange dem Modul; es kommt nur an ihn heran (stand selbst ist für andere nur durchquerbar).
+                for o in [ziel.parent, *ziel.parent.parents]:
+                    if o == stand:
+                        break
+                    shutil.chown(o, f'ph-{mid}', f'ph-{mid}')
+            cmd = [sys.executable or '/usr/bin/python3', '-I', '-B', '-c', KOPIE, str(db), str(ziel)]
+            r = subprocess.run(([RUNUSER_BIN, '-u', f'ph-{mid}', '--'] if als_modul else []) + cmd, capture_output=True, text=True, timeout=3600, cwd='/')
+            if r.returncode != 0 or ziel.is_symlink() or not ziel.is_file():
+                raise Fehler((r.stderr.strip().splitlines() or ['unbekannter Fehler'])[-1])
+            fd = os.open(ziel, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            try:
+                os.fchmod(fd, stat.S_IMODE(st.st_mode) & 0o777)      # Rechte wie das Original (die Kopie kommt beim Zurückspielen an dessen Platz)
+            finally:
+                os.close(fd)
+        except (Fehler, OSError, LookupError, subprocess.SubprocessError) as e:
+            ziel.unlink(missing_ok=True)
+            notes.append(f'{mid}: Von „{rel}“ gelang keine stimmige Kopie ({_clean(str(e))[:120]}); gesichert wird die laufende Datei.')
+            continue
+        ersetzt += [str(db)] + [str(db) + n for n in dateien.BEIWAGEN]
+    return ersetzt
 
 
 def prepare() -> tuple[list[str], list[str], list[str]]:
     """Stimmige Kopien anlegen. Liefert (Pfade, Ausschlüsse, Hinweise)."""
     stand = STATE / 'stand'
     shutil.rmtree(stand, ignore_errors=True)
-    (stand / 'core').mkdir(mode=0o700, parents=True)
+    stand.mkdir(mode=0o711, parents=True)
+    os.chmod(stand, 0o711)                    # die Modulbenutzer erreichen nur ihren eigenen Unterordner (die übrigen sind 0700)
+    (stand / 'core').mkdir(mode=0o700)
     notes = []
     db = DATA / 'core' / 'core.sqlite'
     if db.is_file():
@@ -989,8 +1097,10 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             r = subprocess.run([RUNUSER_BIN, '-u', f'ph-{mid}', '--', str(path)], capture_output=True, text=True, timeout=1800) if path.is_file() else None
             if r is None or r.returncode != 0:
                 notes.append(f'{mid}: Schnappschuss-Haken fehlgeschlagen; gesichert wird der aktuelle Stand der Dateien.')
-        paths += [p for p in b.get('paths', []) if Path(p).exists()]
-        excludes += b.get('exclude', []) + [p for o in b.get('optional', []) if not umfang_an(mid, o) for p in o['paths']]
+        eigene = [p for p in b.get('paths', []) if Path(p).exists()]
+        aus = b.get('exclude', []) + [p for o in b.get('optional', []) if not umfang_an(mid, o) for p in o['paths']]
+        paths += eigene
+        excludes += aus + _modul_datenbanken(mid, eigene, aus, stand, notes)
     return paths, excludes, notes
 
 
@@ -1016,6 +1126,7 @@ def backup() -> dict:
             dauer = 24 * 3600 if quellen.ordner else 6 * 3600   # der erste Lauf mit einem großen Netzwerkordner dauert
             try:
                 with Repo(s['ziel']) as repo:
+                    repo.entsperren()
                     out = repo.ok('backup', '--json', '--host', HOST, '--tag', TAG, '--exclude-file', str(exfile), *paths, *netz, timeout=dauer)
                     belegung = _belegung(repo)   # alle vorhandenen Sicherungen im Ziel
             except (Fehler, OSError, subprocess.SubprocessError) as e:
@@ -1040,6 +1151,7 @@ def forget() -> str:
     s = settings()
     keep = {**KEEP_DEFAULT, **{k: v for k, v in s.get('aufbewahren', {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     with Repo(s['ziel']) as repo:
+        repo.entsperren()
         repo.ok('forget', *FILTER, '--prune', *[a for k, v in keep.items() for a in (f'--keep-{k}', str(v))])
     set_status(letztes_aufraeumen={'ok': True, 'zeit': int(time.time())})
     return 'Alte Sicherungen nach den Aufbewahrungsregeln entfernt.'
@@ -1057,14 +1169,32 @@ def check(read_subset: str | None = None) -> str:
     return 'Sicherung geprüft: in Ordnung.'
 
 
+def _stand_datenbanken(stand: Path) -> list[Path]:
+    """Alle Datenbanken im zurückgeholten Stand (Basis, Patientenverzeichnis, Module); ohne den Systemstand und ohne Verweise."""
+    return sorted(p for p in stand.rglob('*') if dateien.SQLITE.search(p.name) and p.is_file() and not p.is_symlink() and p.relative_to(stand).parts[0] != SYSTEM)
+
+
+def _arbeitsordner(zweck: str) -> Path:
+    """Zwischenordner auf demselben Datenträger wie die Daten (nicht /tmp: das kann im Arbeitsspeicher liegen). Reste abgebrochener Läufe
+    verschwinden dabei – außer dem Ordner „alt“ einer abgebrochenen Wiederherstellung, in dem die bisherigen Daten stehen können."""
+    wurzel = STATE / 'arbeit'
+    wurzel.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(wurzel, 0o700)
+    for rest in wurzel.iterdir():
+        alt = rest / 'alt'
+        if rest.is_dir() and not (alt.is_dir() and any(alt.iterdir())) and rest.stat().st_mtime < time.time() - 86400:
+            shutil.rmtree(rest, ignore_errors=True)
+    return Path(tempfile.mkdtemp(prefix=zweck + '-', dir=wurzel))
+
+
 def probe() -> str:
     """Datenbanken der letzten Sicherung in einen Testordner zurückholen und auf Unversehrtheit prüfen."""
     s = settings()
-    tmp = Path(tempfile.mkdtemp(prefix='praxisherz-probe-'))
+    tmp = _arbeitsordner('probe')
     try:
         with Repo(s['ziel']) as repo:
             repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), *_includes([str(STATE / 'stand')]))
-        dbs = list((tmp / str(STATE / 'stand').lstrip('/')).rglob('*.sqlite'))
+        dbs = _stand_datenbanken(tmp / str(STATE / 'stand').lstrip('/'))
         if not dbs:
             raise Fehler('In der letzten Sicherung fehlt der Stand der Datenbanken.')
         for db in dbs:
@@ -1093,6 +1223,18 @@ def snapshots() -> list[dict]:
     return out
 
 
+UNERWARTET = (Fehler, ablage.Fehler, OSError, ValueError, sqlite3.Error, subprocess.SubprocessError)
+
+
+def _worte(e: BaseException) -> str:
+    """Grund eines Fehlers in Worten (Meldungen der Datenbank und des Systems kommen gekürzt mit)."""
+    if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+        return 'Der Datenträger ist voll.'
+    if isinstance(e, sqlite3.Error):
+        return 'Eine Datenbank ließ sich nicht lesen: ' + _clean(str(e))
+    return _clean(str(e)) or type(e).__name__
+
+
 def daily(now: float | None = None) -> list[str]:
     """Lauf nach Zeitplan (Timer): sichern; höchstens wöchentlich aufräumen und prüfen; höchstens monatlich
     zusätzlich 5 % der Daten lesen und die Datenbanken probeweise wiederherstellen. Fehler gehen per E-Mail raus."""
@@ -1102,9 +1244,12 @@ def daily(now: float | None = None) -> list[str]:
     try:
         backup()
         done.append('gesichert')
-    except Fehler as e:
-        notify([f'Sicherung fehlgeschlagen: {e}'] + online_problem())
-        raise
+    except UNERWARTET as e:                     # auch Zeitablauf, volle Platte oder beschädigte Datenbank: nie ohne Nachricht enden
+        grund = _worte(e)
+        if not isinstance(e, Fehler):
+            set_status(letzte_sicherung={'ok': False, 'zeit': int(time.time()), 'meldung': grund, 'hinweise': []})
+        notify([f'Sicherung fehlgeschlagen: {grund}'] + online_problem())
+        raise Fehler(grund) from None
     problems += online_problem()
     if settings().get('online') and not problems:
         done.append('Onlinespeicher gesichert')
@@ -1116,26 +1261,26 @@ def daily(now: float | None = None) -> list[str]:
             try:
                 fn()
                 done.append(step)
-            except Fehler as e:
+            except UNERWARTET as e:
                 done.append(step + ' (Fehler)')
-                problems.append(f'{step.capitalize()}: {e}')
+                problems.append(f'{step.capitalize()}: {_worte(e)}')
         if settings().get('online') and (read_status().get('online_sicherung') or {}).get('ok'):
             try:
                 online_care('5%' if month else None)
                 done.append('Onlinespeicher geprüft')
-            except Fehler as e:
+            except UNERWARTET as e:
                 done.append('Onlinespeicher geprüft (Fehler)')
-                problems.append(f'Onlinespeicher: {e}')
+                problems.append(f'Onlinespeicher: {_worte(e)}')
     if month:
         try:
             probe()
             done.append('Probe')
-        except Fehler as e:
+        except UNERWARTET as e:
             done.append('Probe (Fehler)')
-            problems.append(f'Probe-Wiederherstellung: {e}')
+            problems.append(f'Probe-Wiederherstellung: {_worte(e)}')
     try:
         snapshots()
-    except Fehler:
+    except UNERWARTET:
         pass
     notify(problems)
     return done
@@ -1147,56 +1292,145 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
     if not re.fullmatch(r'[0-9a-f]{8,64}|latest', snapshot):
         raise Fehler('Schnappschuss ungültig.')
     s = settings()
+    behalten: list[str] = []
     if part == 'core':
         includes = [str(STATE / 'stand' / 'core'), str(STATE / 'stand' / 'patienten'), str(DATA / 'core')]
-        mapping = [(STATE / 'stand' / 'core' / 'core.sqlite', DATA / 'core' / 'core.sqlite'),
-                   (STATE / 'stand' / 'patienten' / 'patienten.sqlite', DATA / 'patienten' / 'patienten.sqlite')]
     else:
         m = next((x for x in _registry() if x['module']['id'] == part and x.get('backup')), None)
         if not m:
             raise Fehler('Für dieses Modul gibt es keine Sicherung.')
-        includes, mapping = list(m['backup']['paths']), []
-    tmp = Path(tempfile.mkdtemp(prefix='praxisherz-zurueck-'))
+        includes = [str(STATE / 'stand' / part), *m['backup']['paths']]
+        behalten = m['backup'].get('exclude', []) + [p for o in m['backup'].get('optional', []) for p in o['paths']]
+    work = _arbeitsordner('zurueck')
+    tmp, alt = work / 'neu', work / 'alt'
+    fertig = False
+    angehalten: list[str] = []
+    gestoppt = False
     try:
         with Repo(s['ziel']) as repo:
+            zu_wenig = dateien.platz_fehlt(work, _umfang_zurueck(repo, snapshot, includes))
+            if zu_wenig:
+                raise Fehler(zu_wenig + ' Es wurde nichts verändert.')
             repo.ok('restore', snapshot, *FILTER, '--target', str(tmp), *_includes(includes))
+        # Stimmige Kopien der Datenbanken an ihren Platz neben die übrigen Dateien (Sicherungen vor dieser Fassung haben sie nur für die Basis).
+        stand = tmp / str(STATE / 'stand').lstrip('/')
+        quellen = {Path(p): tmp / p.lstrip('/') for p in includes if not p.startswith(str(STATE))}
+        if part == 'core':
+            quellen[DATA / 'patienten'] = tmp / str(DATA / 'patienten').lstrip('/')
+        for db in _stand_datenbanken(stand):
+            ziel = tmp / str(DATA / db.relative_to(stand)).lstrip('/')
+            ziel.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            for side in dateien.BEIWAGEN:
+                Path(str(ziel) + side).unlink(missing_ok=True)
+            os.replace(db, ziel)
+        gestoppt = True
         for cmd in stop:
             _quiet(cmd)
-        for inc in includes:
-            src = tmp / inc.lstrip('/')
-            if not src.exists() or inc.startswith(str(STATE)):
-                continue
-            dest = Path(inc)
-            for item in src.iterdir() if src.is_dir() else []:
-                target = dest / item.name
-                # Verweise auf oberster Ebene nie zurückspielen: Kopieren folgte ihnen und brächte fremde root-Dateien in den Datenordner.
-                # Das Modulverzeichnis beschreibt, was jetzt installiert ist: es bleibt, wie root es zuletzt geschrieben hat.
-                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm') or item.is_symlink() or (part == 'core' and target == MODULES):
-                    continue
-                if target.is_dir() and not target.is_symlink():
-                    shutil.rmtree(target)
-                elif target.exists() or target.is_symlink():
-                    target.unlink()
-                if item.is_dir():
-                    shutil.copytree(item, target, symlinks=True)
-                elif item.is_file():
-                    shutil.copy2(item, target, follow_symlinks=False)
-        for src, dest in mapping:
-            restored = tmp / str(src).lstrip('/')
-            if restored.is_file():
-                for side in ('-wal', '-shm', '-journal'):
-                    Path(str(dest) + side).unlink(missing_ok=True)
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(restored, dest)
+        if part != 'core':
+            angehalten = _anhalten(part)
+        _tauschen(quellen, alt, part, behalten)
         _fix_owner(part)
         if part == 'core':
             _patienten_rechte()
+        fertig = True
     finally:
-        shutil.rmtree(tmp, ignore_errors=True)
-        for cmd in start:
-            _quiet(cmd)
+        if fertig or not (alt.is_dir() and any(alt.iterdir())):
+            shutil.rmtree(work, ignore_errors=True)
+        if gestoppt:
+            for cmd in start:
+                _quiet(cmd)
+            _starten(angehalten)
     set_status(letzte_wiederherstellung={'ok': True, 'zeit': int(time.time()), 'teil': part, 'snapshot': snapshot[:16]})
     return f'{"Basis" if part == "core" else part}: Daten aus Sicherung {snapshot[:8]} wiederhergestellt.'
+
+
+def _umfang_zurueck(repo: Repo, snapshot: str, includes: list[str]) -> int:
+    """Bytes, die das Zurückholen braucht (Liste der Dateien im Schnappschuss). Unbekannt → 0: die Prüfung darf das Zurückholen nicht verhindern."""
+    try:
+        aus = repo.ok('ls', '--json', *FILTER, '--recursive', snapshot, *includes, timeout=1800)
+    except (Fehler, OSError):
+        return 0
+    summe = 0
+    for zeile in aus.splitlines():
+        try:
+            d = json.loads(zeile)
+        except ValueError:
+            continue
+        if isinstance(d, dict) and d.get('type') == 'file' and isinstance(d.get('size'), int):
+            summe += d['size']
+    return summe
+
+
+def _umbenennen(q: Path, z: Path) -> None:
+    """Verschieben; liegt ein Datenordner auf einem eigenen Datenträger, wird kopiert und danach entfernt."""
+    try:
+        os.rename(q, z)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        shutil.move(str(q), str(z))
+
+
+def _tauschen(quellen: dict[Path, Path], alt: Path, part: str, behalten: list[str]) -> None:
+    """Zurückgeholte Einträge an ihren Platz: Bisheriges nach „alt“ umbenennen, Neues hinein. Alles liegt auf demselben Datenträger, es wird
+    nichts kopiert. Scheitert ein Schritt, kommt alles Bisherige an seinen Platz zurück. behalten: Pfade, die nie in der Sicherung sind
+    (z. B. Aufnahmen); sie ziehen aus dem bisherigen Ordner um."""
+    alt.mkdir(mode=0o700)
+    getan: list[tuple[Path, Path | None]] = []          # (Ziel, bisheriger Stand)
+    try:
+        for n, (dest, src) in enumerate(quellen.items()):
+            if not src.is_dir() or src.is_symlink():
+                continue
+            if dest.is_symlink():
+                raise Fehler(f'„{dest}“ ist ein Verweis; es wurde nichts verändert.')
+            dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+            ablage_alt = alt / str(n)
+            ablage_alt.mkdir(mode=0o700)
+            namen = {i.name for i in src.iterdir()}
+            for item in sorted(src.iterdir()):
+                target = dest / item.name
+                # Verweise auf oberster Ebene nie zurückspielen: Kopieren folgte ihnen und brächte fremde root-Dateien in den Datenordner.
+                # Das Modulverzeichnis beschreibt, was jetzt installiert ist: es bleibt, wie root es zuletzt geschrieben hat.
+                if item.name in ('anfragen', 'core.sqlite-wal', 'core.sqlite-shm') or item.is_symlink() or (part == 'core' and target == MODULES) \
+                        or not (item.is_dir() or item.is_file()):
+                    continue
+                if os.path.lexists(target):
+                    _umbenennen(target, ablage_alt / item.name)
+                    getan.append((target, ablage_alt / item.name))
+                else:
+                    getan.append((target, None))
+                if dateien.SQLITE.search(item.name):          # Nebendateien der bisherigen Datenbank passen nicht zur zurückgeholten
+                    for side in dateien.BEIWAGEN:
+                        neben = dest / (item.name + side)
+                        if item.name + side not in namen and os.path.lexists(neben):
+                            _umbenennen(neben, ablage_alt / neben.name)
+                            getan.append((neben, ablage_alt / neben.name))
+                _umbenennen(item, target)
+            for pfad in behalten:
+                try:
+                    rel = Path(pfad).relative_to(dest)
+                except ValueError:
+                    continue
+                q, z = ablage_alt / rel, dest / rel
+                wege = [ablage_alt.joinpath(*rel.parts[:i]) for i in range(1, len(rel.parts))]
+                if len(rel.parts) > 1 and os.path.lexists(q) and not os.path.lexists(z) and z.parent.is_dir() and not any(w.is_symlink() for w in wege):
+                    _umbenennen(q, z)
+                    getan.append((z, q))
+    except BaseException:
+        try:
+            for target, frueher in reversed(getan):
+                if target.is_dir() and not target.is_symlink():
+                    shutil.rmtree(target)
+                elif os.path.lexists(target):
+                    target.unlink()
+                if frueher is not None:
+                    _umbenennen(frueher, target)
+        except OSError as e:
+            raise Fehler(f'Zurückspielen abgebrochen ({_worte(e)}) Die bisherigen Daten liegen noch unter {alt}.') from None
+        for n in alt.iterdir():
+            if not any(n.iterdir()):
+                n.rmdir()
+        raise
 
 
 def _quiet(cmd: str) -> None:
@@ -1207,18 +1441,38 @@ def _quiet(cmd: str) -> None:
 
 
 def _module_units(part: str) -> list[str]:
-    m = next((x for x in _registry() if x['module']['id'] == part), None)
-    return [u for u in ((m or {}).get('system') or {}).get('services', []) if re.fullmatch(rf'praxisherz-{re.escape(part)}[a-z0-9.-]*\.(service|timer|path|socket)', u)]
+    """Alle Einheiten eines Moduls, wie sie auf dem Server liegen: eigene Dienste, Weboberfläche und virtuelle Drucker."""
+    from . import module as mo
+    return mo.unit_names(part) + mo.drucker_names(part)
+
+
+def _systemctl(*args: str) -> subprocess.CompletedProcess | None:
+    try:
+        return subprocess.run([SYSTEMCTL, *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _anhalten(part: str) -> list[str]:
+    """Das Modul ganz anhalten. Liefert die Einheiten, die liefen: nur sie starten danach wieder."""
+    units = sorted(_module_units(part), key=lambda n: n.endswith('.service'))      # Zeitgeber und Pfad-Einheiten zuerst
+    liefen = [u for u in units if (r := _systemctl('is-active', u)) is not None and r.returncode == 0]
+    for u in units:
+        _systemctl('stop', u)
+    return liefen
+
+
+def _starten(units: list[str]) -> None:
+    for u in reversed(units):                                                     # Dienste vor den Zeitgebern
+        _systemctl('start', u)
 
 
 def _fix_owner(part: str) -> None:
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1':
         return
     user = 'ph-core' if part == 'core' else f'ph-{part}'
-    base = DATA / part
-    for p in [base, *base.rglob('*')]:
-        if not p.is_symlink():
-            shutil.chown(p, user, user)
+    p = pwd.getpwnam(user)
+    dateien.besitz_setzen(DATA / part, p.pw_uid, grp.getgrnam(user).gr_gid)
     # Das Modulverzeichnis gehört root (die Basis liest es nur über ihre Gruppe): root-Dienste lesen es sonst nicht mehr (manifest.registry_lesen).
     if part == 'core' and MODULES.is_file() and not MODULES.is_symlink():
         shutil.chown(MODULES, 'root', user)
@@ -1284,7 +1538,7 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
         install_ssh_key(ssh_key)
     pwfile = ETC / ('passwort-online' if z['art'] == 's3' or z.get('zweit') else 'passwort')
     _write(pwfile, password.strip() + '\n', 0o600)
-    tmp = Path(tempfile.mkdtemp(prefix='praxisherz-komplett-'))
+    tmp = _arbeitsordner('komplett')
     done = []
     try:
         with Repo(z) as repo:
@@ -1301,11 +1555,11 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
                     continue
                 shutil.copytree(item, dest_root / item.name, dirs_exist_ok=True, symlinks=True) if item.is_dir() else shutil.copy2(item, dest_root / item.name)
                 done.append(str(dest_root / item.name))
-        for db in stand.rglob('*.sqlite'):
-            if db.is_symlink() or db.relative_to(stand).parts[0] == SYSTEM:
-                continue
+        for db in _stand_datenbanken(stand):
             dest = DATA / db.relative_to(stand)        # Unterordner bleiben erhalten (stand/<teil>/a/b.sqlite → <teil>/a/b.sqlite)
             dest.parent.mkdir(parents=True, exist_ok=True)
+            for side in dateien.BEIWAGEN:
+                Path(str(dest) + side).unlink(missing_ok=True)
             shutil.copy2(db, dest)
         # Einstellungen der Sicherung (mit dem gewählten Ziel) und das eingegebene Passwort gelten weiter.
         old = tmp / str(ETC / 'einstellungen.json').lstrip('/')
@@ -1606,8 +1860,8 @@ def import_settings(path: Path, password: str, apply: bool, target: Path | None 
 
 
 # ---- Anfragen des Webinterfaces ----------------------------------------------------------------------------------
-STOP = {'core': ['systemctl stop praxisherz-core-php.service']}
-START = {'core': ['systemctl start praxisherz-core-php.service']}
+STOP = {'core': ['systemctl stop praxisherz-patienten.path praxisherz-core-php.service praxisherz-patienten.service']}
+START = {'core': ['systemctl start praxisherz-core-php.service praxisherz-patienten.path']}
 
 
 def handle() -> None:
@@ -1629,7 +1883,7 @@ def handle() -> None:
         set_status(laeuft=str(req.get('action'))[:20])
         msg = dispatch(req)
         set_status(laeuft='', letzte={'ok': True, 'meldung': msg, 'zeit': int(time.time())})
-    except (Fehler, ablage.Fehler, ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError) as e:
+    except (Fehler, ablage.Fehler, ValueError, TypeError, KeyError, OSError, sqlite3.Error, subprocess.SubprocessError) as e:
         msg = str(e) if isinstance(e, (Fehler, ablage.Fehler)) else 'Vorgang fehlgeschlagen.'
         set_status(laeuft='', letzte={'ok': False, 'meldung': _clean(msg), 'zeit': int(time.time())})
 
@@ -1693,9 +1947,7 @@ def dispatch(req: dict) -> str:
         part = str(req.get('teil', ''))
         if part != 'core' and not re.fullmatch(r'[a-z][a-z0-9-]{1,28}', part):
             raise Fehler('Teil ungültig.')
-        units = ' '.join(_module_units(part)) if part != 'core' else ''
-        return restore_part(str(req.get('snapshot', '')), part, STOP.get(part, [f'systemctl stop {units}'] if units else []),
-                            START.get(part, [f'systemctl start {units}'] if units else []))
+        return restore_part(str(req.get('snapshot', '')), part, STOP.get(part, []), START.get(part, []))
     if a == 'export':
         return export_settings(str(req.get('passwort', '')), req.get('mit_sicherungspasswort') is True, req.get('mit_benutzern', True) is not False)
     if a == 'export-loeschen':
