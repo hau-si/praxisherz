@@ -151,7 +151,15 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - Ziehen ist immer nur ein zweiter Weg: Es gibt daneben Knöpfe oder ein Formular. Danach `Praxisherz.rueckgaengig(text, zurueck)`; scheitert das Speichern, springt die Zeile
   zurück und eine Meldung nennt den Grund.
 - **Nie ziehen lassen**, was sich nicht gefahrlos zurücknehmen lässt: Zahlung, Akteneintrag, Versand, Löschen, Patientenwahl, Urlaub.
-- Dateien: Ablageflächen tragen `data-ablage` (mit einem Datei-Feld darin) oder das eigene Skript nimmt die Datei. Daneben abgelegte Dateien fängt `core.js` ab, die Seite geht nie verloren.
+- Dateien: Ablageflächen tragen `data-ablage` (mit einem Datei-Feld darin) oder das eigene Skript nimmt die Datei. Daneben abgelegte Dateien fängt `core.js` ab, die Seite geht nie verloren;
+  direkt auf einem gewöhnlichen Datei-Feld legt der Browser sie selbst hinein.
+
+### Formulare und lange Listen
+
+- **Enter löst immer den ersten Absendeknopf eines Formulars aus.** Zwei gegensätzliche Entscheidungen (Genehmigen, Ablehnen) nie in ein gemeinsames Formular mit einem Eingabefeld;
+  Auswahl mit Folgen (z. B. „Krank“) als Pflicht-Auswahl plus eigener Knopf, nicht als mehrere Absendeknöpfe neben einem Feld.
+- Listen ab etwa zehn Einträgen bekommen `<input type="search" data-filtert="#liste">`: `core.js` blendet beim Tippen aus, was nicht passt.
+- Unterseiten = `nav.unter-reiter`, Zeitraum = `nav.vg-reiter` mit `a.vg-tab`, Blasen (`vg-chip`) nur zum Filtern und Auswählen.
 
 ### Menüwege in Texten
 

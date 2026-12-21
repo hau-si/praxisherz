@@ -202,6 +202,7 @@ final class Personal {
         $p->prepare('DELETE FROM verlauf WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM werdegang WHERE mitarbeiter = ?')->execute([$id]);
         $p->prepare('DELETE FROM gemeldet WHERE schluessel LIKE ?')->execute(['%:' . $id . ':%']);
+        Dienst::personVergessen($id);
     }
 
     // ---- Verlauf ---------------------------------------------------------------------------------------------------------

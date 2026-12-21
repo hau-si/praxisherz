@@ -376,11 +376,11 @@ final class UrlaubAnsicht {
                 . ($unter ? '<p class="pe-klein pe-minus"><strong>Mindestbesetzung unterschritten</strong> (' . self::h(self::unterGruppen($unter)) . ') an ' . (count($unter) === 1 ? 'einem Tag' : count($unter) . ' Tagen') . ': ' . self::h(Urlaub::tageKurz(array_column($unter, 'tag')))
                     . '. Genehmigen bleibt möglich.</p>' : '')
                 . ($sperre ? '<p class="pe-klein pe-minus"><strong>Urlaubssperre</strong> ' . self::h(Urlaub::spanne((string)$sperre['von'], (string)$sperre['bis']) . ($sperre['grund'] !== '' ? ' (' . $sperre['grund'] . ')' : '')) . '. Der Antrag wurde vorher gestellt.</p>' : '')
-                . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id']], 'pe-antrag-form', $hier)
-                . '<a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
-                . '<button class="button primary mit-icon" type="submit" name="ja" value="1"' . ($frageText !== '' ? ' data-frage="' . $frageText . '" title="' . self::h(implode(' ', $frage)) . '"' : '') . '>' . Ansicht::ico('haken') . 'Genehmigen</button>'
-                . '<details class="pe-nein"><summary class="button secondary">Ablehnen</summary><div class="pe-zeile"><input type="text" name="antwort" maxlength="200" placeholder="Grund für ' . self::h((string)($m['vorname'] ?? '') !== '' ? (string)$m['vorname'] : $m['name']) . ' (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
-                . '<button class="secondary" type="submit" name="ja" value="0">Ablehnen</button></div></details></form></div>';
+                // Zwei Formulare: Enter im Grundfeld darf nie genehmigen
+                . '<div class="pe-antrag-form"><a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
+                . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id'], 'ja' => 1], 'inline', $hier) . '<button class="button primary mit-icon" type="submit"' . ($frageText !== '' ? ' data-frage="' . $frageText . '" title="' . self::h(implode(' ', $frage)) . '"' : '') . '>' . Ansicht::ico('haken') . 'Genehmigen</button></form>'
+                . '<details class="pe-nein"><summary class="button secondary">Ablehnen</summary>' . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id'], 'ja' => 0], 'pe-zeile', $hier) . '<input type="text" name="antwort" maxlength="200" placeholder="Grund für ' . self::h((string)($m['vorname'] ?? '') !== '' ? (string)$m['vorname'] : $m['name']) . ' (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
+                . '<button class="secondary" type="submit">Ablehnen</button></form></details></div></div>';
         }
         return $o;
     }

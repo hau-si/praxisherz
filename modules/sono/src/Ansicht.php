@@ -387,7 +387,7 @@ final class Ansicht {
             . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'
-                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('bearbeiten') . 'Wieder öffnen</button></form>';
+                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('rueckgaengig') . 'Wieder öffnen</button></form>';
         }
         return $o . '</span></div></section>';
     }

@@ -39,7 +39,7 @@ function tip(field) {
     const line = el('span', null, 'tip-option'); line.append(el('strong', (field.choices[value] || value) + ': '), document.createTextNode(text)); box.append(line);
   }
   if (field.example) { const line = el('span', null, 'tip-example'); line.append(el('strong', 'Beispiel: '), el('code', field.example)); box.append(line); }
-  const button = el('button', 'i', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
+  const button = el('button', '?', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
   button.onclick = event => { event.preventDefault(); const open = !button.classList.contains('open');
     document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); button.classList.toggle('open', open); };
   button.append(box);

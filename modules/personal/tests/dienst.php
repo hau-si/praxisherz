@@ -365,4 +365,30 @@ $antrag = (int)Speicher::pdo()->lastInsertId();
 Urlaub::entscheiden($antrag, true, '', $wer);
 check(Dienst::abwesenheit($a, $heuteMo, $heuteMo, $antrag, true) === 1 && Urlaub::zuruecknehmen($antrag, $wer) === 1 && Urlaub::eintrag($antrag)['status'] === 'beantragt', 'Genehmigung zurückgenommen: Antrag wieder offen');
 try { Urlaub::zuruecknehmen($antrag, $wer); check(false, 'zweimal zurückgenommen'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'nicht mehr'), 'zweites Zurücknehmen abgelehnt'); }
+// Tauschangebot am weggefallenen Dienst: kommt mit ihm zurück, unter derselben Kennung
+$d1 = (int)Dienst::betroffen($a, $heuteMo, $heuteMo)[0]['id'];
+Speicher::pdo()->prepare("INSERT INTO tausch (dienst, von, von_name, an, an_name, notiz, status, zeit) VALUES (?, ?, 'Anna Muster', 77, 'Ben Muster', 'Zahnarzt', 'angenommen', ?)")->execute([$d1, $a, time()]);
+$t1 = (int)Speicher::pdo()->lastInsertId();
+$k2 = Urlaub::beantragen($anna, ['art' => 'krank', 'von' => $heuteMo, 'bis' => $heuteMo], $wer, true);
+Dienst::abwesenheit($a, $heuteMo, $heuteMo, $k2);
+check(Dienst::tauschZu($d1) === null && Dienst::dienst($d1) === null, 'mit dem Dienst ist auch das Angebot weg');
+Urlaub::zuruecknehmen($k2, $wer);
+check((int)(Dienst::tauschZu($d1)['id'] ?? 0) === $t1 && Dienst::tauschZu($d1)['status'] === 'angenommen' && Dienst::tauschZu($d1)['an_name'] === 'Ben Muster', 'Tauschangebot wieder da');
+
+// Praxisurlaub aus den Öffnungszeiten: Dienste gemerkt, Hinweis für die Leitung, Rückkehr mit der Schließung
+Speicher::pdo()->prepare('DELETE FROM abwesenheiten WHERE bis >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM praxistage WHERE datum >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM dienste WHERE datum > ?')->execute([$bis]);
+Urlaub::vergessen();
+$vorher = array_column(Dienst::betroffen($a, $heuteMo, $bis), 'id');
+$schl = static fn(array $e): array => ['format' => 1, 'ereignisse' => $e];
+$pu = ['id' => 'aaaaaaaaaaaaaaaa', 'art' => 'urlaub', 'titel' => '', 'von' => $heuteMo, 'bis' => $bis, 'stunden' => [], 'personal' => true];
+Urlaub::abgleich($schl([$pu]));
+check(count($vorher) === 3 && count(Dienst::betroffen($a, $heuteMo, $bis)) === 1 && Dienst::praxisurlaubHinweis() === ['n' => 2, 'tag' => $heuteMo], 'Praxisurlaub: Mo und Di weg (Mi ist kein Arbeitstag), Leitung erfährt es: ' . json_encode(Dienst::praxisurlaubHinweis()));
+Urlaub::vergessen();
+Urlaub::abgleich($schl([['bis' => $heuteMo] + $pu]));
+check(count(Dienst::betroffen($a, $heuteMo, $bis)) === 2 && Dienst::praxisurlaubHinweis()['n'] === 1, 'Schließung gekürzt: Dienstag wieder da');
+Urlaub::vergessen();
+Urlaub::abgleich($schl([]));
+check(array_column(Dienst::betroffen($a, $heuteMo, $bis), 'id') === $vorher && Dienst::praxisurlaubHinweis() === null, 'Schließung gelöscht: alle Dienste zurück, kein Hinweis mehr');
 echo "personal: Dienstplan in Ordnung\n";

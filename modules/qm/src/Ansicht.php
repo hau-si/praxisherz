@@ -111,7 +111,7 @@ final class Ansicht {
         $o .= '</div></form></div>';
 
         $o .= '<div class="qm-zwei"><section class="card"><h2 id="mappe">Zur Kenntnisnahme vorgelegt</h2>';
-        if (!$mappe) $o .= '<p class="muted leerstand">Nichts zu lesen. ✓</p>';
+        if (!$mappe) $o .= '<p class="muted leerstand">Nichts zu lesen.</p>';
         foreach ($mappe as $m) {
             $spaet = $m['frist'] !== '' && $m['frist'] < $heute;
             $o .= '<div class="qm-eintrag"><div><a href="' . qm_h(self::u('/dokument/' . $m['id'])) . '"><strong>' . qm_h($m['titel']) . '</strong></a><br><span class="muted">Version ' . (int)$m['nummer']

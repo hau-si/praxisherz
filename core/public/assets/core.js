@@ -2503,7 +2503,9 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (!e.altKey || e.ctrlKey || e.shiftKey || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
       var z = zeileVon(e.target);
       if (!z || darf(z, null) !== true) return;
-      var von = listeVon(z), liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
+      var von = listeVon(z);
+      if (!von) return;   // Zeile außerhalb der Listen (z. B. Palette): hier gibt es nichts zu ordnen
+      var liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         if (e.key === 'ArrowUp') { if (i < 1) return; vor = alle[i - 1]; } else { if (i > alle.length - 2) return; vor = alle[i + 2] || null; }
@@ -2565,6 +2567,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     [].forEach.call(document.querySelectorAll('.ablage-an'), function (f) { f.classList.remove('ablage-an'); });
     if (ja) flaechen().forEach(function (f) { f.classList.add('ablage-an'); });
   }
+  // Direkt auf einem normalen Datei-Feld (auch „Ordner wählen“) legt der Browser die Datei selbst hinein.
+  var eigenesFeld = function (t) { return !!(t && t.matches && t.matches('input[type="file"]:not(:disabled)') && !t.closest(FLAECHEN)); };
   function hinein(f, liste) {
     var feld = f.querySelector('input[type="file"]:not(:disabled)'), dt = new DataTransfer(), alle = [].slice.call(liste);
     if (!feld) return;
@@ -2584,12 +2588,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!datei(e)) return;
     clearTimeout(aus); aus = setTimeout(function () { zeigen(false); }, 300);
     zeigen(true);
+    if (eigenesFeld(e.target)) return;
     e.preventDefault();
   });
   window.addEventListener('drop', function (e) {
     if (!datei(e)) return;
     zeigen(false);
-    if (e.defaultPrevented) return;   // die Fläche hat die Datei selbst genommen
+    if (e.defaultPrevented || eigenesFeld(e.target)) return;   // die Fläche hat die Datei selbst genommen
     e.preventDefault();
     var alle = flaechen(), f = e.target.closest && e.target.closest(FLAECHEN);
     f = f || (alle.length === 1 ? alle[0] : null);
@@ -2597,6 +2602,30 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     else window.Praxisherz.meldung(alle.length ? 'Bitte die Datei auf eines der markierten Felder ziehen.' : 'Hier lassen sich keine Dateien ablegen.', false);
   });
 })();
+
+// Lange Listen beim Tippen filtern: <input type="search" data-filtert="#liste"> blendet die Kinder des Behälters aus, in denen ein Wort fehlt
+// (Umlaute und Groß-/Kleinschreibung egal; Tabellenköpfe bleiben).
+document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
+  'use strict';
+  var liste = document.querySelector(feld.dataset.filtert);
+  if (!liste) return;
+  var norm = function (t) { return t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); };
+  var leer = document.createElement('p');
+  leer.className = 'filter-leer'; leer.hidden = true; leer.setAttribute('role', 'status'); leer.textContent = 'Nichts gefunden.';
+  (liste.closest('table') || liste).after(leer);
+  var filtern = function () {
+    var worte = norm(feld.value).split(/\s+/).filter(Boolean), da = 0;
+    [].forEach.call(liste.children, function (z) {
+      if (z.querySelector(':scope > th')) return;
+      var text = norm(z.textContent), passt = worte.every(function (w) { return text.indexOf(w) >= 0; });
+      z.classList.toggle('filter-weg', !passt);
+      if (passt) da++;
+    });
+    leer.hidden = da > 0;
+  };
+  feld.addEventListener('input', filtern);
+  filtern();   // nach „Zurück“ steht der Suchtext noch im Feld
+});
 
 // ---- Menüwege in Hinweisen und Meldungen werden zu Links („Einrichtung → T2med“, „Einstellungen → Zeiterfassung“) -------------------
 // Praxisherz.wege(element, {ziel: '_top'}): macht bekannte Wege im Text anklickbar, auch in später eingefügten Meldungen. Nur, wenn die Person

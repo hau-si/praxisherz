@@ -96,20 +96,25 @@ button.us-symbol svg, a.us-symbol svg { width: 16px; height: 16px; }
 
 /* Editor (Entwurf C): Bausteine | Dokument | Eigenschaften + Vorschau am Pad */
 .ed-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
-@media (max-width: 1340px) { .ed-grid { grid-template-columns: 230px minmax(0, 1fr); } .ed-rechts { grid-column: 2; } }
+@media (max-width: 1340px) { .ed-grid { grid-template-columns: 200px minmax(0, 1fr) 290px; gap: 14px; } }
+/* Zwei Spalten: Eigenschaften direkt unter dem Dokument, die linke Spalte läuft daneben durch */
+@media (max-width: 1100px) { .ed-grid { grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto 1fr; } .ed-links { grid-row: 1 / span 2; } .ed-rechts { grid-column: 2; } }
 /* Schmal: eine Spalte in der Reihenfolge Vorlagen, Dokument, Eigenschaften, Bausteine */
 @media (max-width: 900px) {
-  .ed-grid { grid-template-columns: minmax(0, 1fr); }
+  .ed-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
   .ed-links { display: contents; }
-  .ed-auswahl { order: 1; } .ed-mitte { order: 2; } .ed-rechts { order: 4; grid-column: 1; } .ed-baukasten { order: 3; }
+  .ed-auswahl { order: 1; } .ed-mitte { order: 2; } .ed-rechts { order: 3; grid-column: 1; } .ed-baukasten { order: 4; }
   .ed-auswahl .ed-vorlagen { max-height: 260px; overflow-y: auto; }
   .ed-palette { flex-direction: row; flex-wrap: wrap; }
   .ed-grid .card { margin: 0; }
 }
 .ed-links h2, .ed-rechts h2 { font-size: 16px; margin: 0 0 8px; }
+button.ed-zurueck { display: none; margin-top: 12px; }
+@media (max-width: 1100px) { button.ed-zurueck { display: inline-flex; } }
 .ed-abstand { margin-top: 20px !important; }
 .ed-palette { display: flex; flex-direction: column; gap: 6px; }
 button.ed-baustein { justify-content: flex-start; gap: 8px; min-height: 38px; background: #ffffff; color: #203c43; border: 1px solid var(--line); font-weight: 600; cursor: grab; }
+@media (min-width: 901px) and (max-width: 1340px) { .ed-links > .card { padding-left: 14px; padding-right: 14px; } button.ed-baustein { padding: 8px 6px; gap: 4px; font-size: 14px; } }
 button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-vorlagen { display: flex; flex-direction: column; gap: 4px; }
 .ed-vorlage { display: block; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; color: #203c43; text-decoration: none; font-weight: 600; font-size: 14px; }

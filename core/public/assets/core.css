@@ -1335,6 +1335,13 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .mail-zert code { overflow-wrap: anywhere; }
 .actions form.grp { flex-wrap: wrap; }
 
+/* Bereich der Einstellungen ist überall eine weiße Karte; Module mit eigener Regel behalten ihre Abstände */
+.einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--weiss); }
+.einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
+a.vg-chip { text-decoration: none; }
+.filter-weg { display: none !important; }
+.filter-leer { padding: 12px 0; color: var(--grau-9); }
+
 /* ==== Ziehen und Ablegen (core.js, Praxisherz.ziehen): Griff, blasse Zeile, Karte am Zeiger, Einfügelinie, erlaubtes und gesperrtes Ziel ==== */
 .nur-ansage { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .zieh-griff { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 20px; min-height: 24px; color: var(--grau-9); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }

@@ -211,6 +211,79 @@ class Ziehen(unittest.TestCase):
         self.assertIn('Einstellungen → Kalender', ziele[2])
         self.assertEqual(self.fehler, [])
 
+    def test_datei_feld(self):
+        """Direkt auf einem normalen Datei-Feld (Ordner wählen im QM) bleibt das Ablegen dem Browser überlassen; daneben greift der Schutz."""
+        pg = self.seite('/qm/import')
+        self.assertEqual(pg.evaluate(DATEI, 'input[name=ordnerwahl]')[:2], [False, False])
+        self.assertEqual(pg.evaluate(DATEI, 'h1')[:2], [True, True])
+
+    def test_palette_taste(self):
+        """Alt + Pfeil auf einer Zeile außerhalb der Listen (Palette der Signatur) tut nichts und wirft keinen Fehler."""
+        pg = self.seite('/signatur/editor')
+        pg.locator('.ed-baustein').first.focus()
+        pg.keyboard.press('Alt+ArrowDown')
+        pg.keyboard.press('Alt+ArrowUp')
+        self.assertEqual(self.fehler, [])
+
+    def gesendet(self, pg):
+        """Körper aller abgeschickten Formulare sammeln, ohne sie zum Server zu lassen."""
+        koerper = []
+
+        def weg(r):
+            if r.request.method != 'POST':
+                r.continue_()
+                return
+            koerper.append(r.request.post_data or '')
+            r.fulfill(status=204)
+        pg.route('**/*', weg)
+        return koerper
+
+    def test_enter_im_grund(self):
+        """Enter im Feld „Grund für …“ lehnt ab und genehmigt nie."""
+        pg = self.seite('/personal/urlaub?ansicht=antraege')
+        pg.locator('.pe-nein > summary').first.click()
+        koerper = self.gesendet(pg)
+        feld = pg.locator('.pe-nein[open] input[name=antwort]')
+        feld.fill('geht leider nicht')
+        feld.press('Enter')
+        pg.wait_for_timeout(300)
+        self.assertEqual(len(koerper), 1)
+        self.assertIn('ja=0', koerper[0])
+        self.assertNotIn('ja=1', koerper[0])
+
+    def test_enter_abwesend(self):
+        """Tageskarte: Enter im Datum trägt niemanden krank ein; erst Grund und „Eintragen“ senden."""
+        pg = self.seite('/personal/dienstplan')
+        pg.goto(pg.evaluate("""[...document.querySelectorAll('.pe-dp a[href*="tag="]')].pop().href"""), wait_until='load')
+        pg.locator('.pe-dp-abwesend > summary').click()
+        koerper = self.gesendet(pg)
+        pg.locator('.pe-dp-abwesend input[name=bis]').press('Enter')
+        pg.wait_for_timeout(300)
+        self.assertEqual(koerper, [])
+        pg.locator('.pe-dp-abwesend label', has_text='Fortbildung').click()
+        pg.locator('.pe-dp-abwesend button[type=submit]').click()
+        if pg.locator('.pe-dp-abwesend .frage-ja, .pe-dp-abwesend [data-ja]').count():
+            pg.locator('.pe-dp-abwesend .frage-ja, .pe-dp-abwesend [data-ja]').first.click()
+        pg.wait_for_timeout(300)
+        self.assertEqual([k.count('art=fortbildung') for k in koerper], [1])
+
+    def test_antragsfelder(self):
+        """Abwesenheit eintragen: Bescheinigung nur bei „Krank“ zu sehen, die Notiz nur sonst."""
+        pg = self.seite('/personal/urlaub?neu=1')
+        for art, krank in (('urlaub', False), ('krank', True)):
+            pg.locator('select[data-pe-art]').select_option(art)
+            self.assertEqual(pg.locator('[data-pe-nur-krank]').first.is_visible(), krank)
+            self.assertEqual(pg.locator('[data-pe-ohne-krank]').first.is_visible(), not krank)
+
+    def test_filtern(self):
+        """Lange Listen filtern beim Tippen (Vorlagen im Fragebogen)."""
+        pg = self.seite('/fragebogen/vorlagen')
+        alle = pg.locator('#fb-liste > li:visible').count()
+        pg.locator('[data-filtert]').fill('kopfschmerz')
+        self.assertTrue(0 < pg.locator('#fb-liste > li:visible').count() < alle)
+        pg.locator('[data-filtert]').fill('gibtesnicht')
+        self.assertTrue(pg.locator('.filter-leer').is_visible())
+
 
 if __name__ == '__main__':
     unittest.main()

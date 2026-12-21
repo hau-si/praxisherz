@@ -139,7 +139,7 @@
     const feld = document.createElement('input');
     feld.type = 'search';
     feld.className = 'tk-suchwahl';
-    feld.placeholder = 'Suchen …';
+    feld.placeholder = 'Eintrag suchen';
     feld.autocomplete = 'off';
     feld.setAttribute('aria-label', 'In der Liste suchen');
     const stand = document.createElement('span');

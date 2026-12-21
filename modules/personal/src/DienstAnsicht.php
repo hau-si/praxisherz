@@ -187,6 +187,7 @@ final class DienstAnsicht {
                     . ' (' . $t['von_name'] . ' → ' . $t['an_name'] . ') wurde ' . Dienst::TAUSCH[$t['status']] . ($t['e_name'] !== '' ? ' von ' . $t['e_name'] : '') . '.') . '</p>';
             }
         }
+        $o .= self::praxisurlaubMeldung(self::u(['ansicht' => $ansicht === 'plan' ? '' : $ansicht, 'woche' => $montag]));
         $offen = count(Dienst::tauschListe($leitung ? ['offen', 'angenommen'] : ['offen']));
         $wartet = $leitung ? count(Dienst::tauschListe(['angenommen'])) : 0;   // rot nur, was die Leitung bestätigen muss
         $o .= '<nav class="unter-reiter" aria-label="Ansichten">';
@@ -515,7 +516,7 @@ final class DienstAnsicht {
             if ($liste) $o .= '<details class="how pe-dp-weiterer"><summary>Weiterer Dienst an diesem Tag</summary>';
             if ($schichten) {
                 // Ein Klick trägt die Schicht mit ihren Pausen und Arbeitsplätzen ein
-                $o .= Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'pe-dp-chips', $hier) . '<span class="muted">Schicht eintragen:</span>';
+                $o .= Ansicht::form('dienst-speichern', ['ma' => $m['id'], 'id' => 0, 'datum' => $tag], 'vg-chips pe-dp-chips', $hier) . '<span class="muted">Schicht eintragen:</span>';
                 foreach ($schichten as $s) $o .= '<button class="vg-chip" type="submit" name="schicht" value="' . (int)$s['id'] . '" title="Sofort eintragen">' . self::h($s['name'] . ' ' . Dienst::spanne($s)) . '</button>';
                 $o .= '</form>';
             }
@@ -526,11 +527,12 @@ final class DienstAnsicht {
         if (!$ganz && Ansicht::$r['urlaub']) {
             // Jemand meldet sich krank: gleich hier, mit fester Person und festem Tag
             $o .= '<details class="how pe-dp-abwesend"><summary>Abwesend eintragen</summary>' . Ansicht::form('urlaub-antrag', ['ma' => $m['id'], 'von' => $tag], 'pe-form', $hier)
-                . Ansicht::feld('Bis einschließlich', 'bis', $tag, 'date', ' min="' . $tag . '" required') . '<div class="pe-dp-chips">';
+                . Ansicht::feld('Bis einschließlich', 'bis', $tag, 'date', ' min="' . $tag . '" required') . '<div class="vg-chips pe-dp-chips" role="radiogroup" aria-label="Grund">';
+            // Auswahl plus eigener Knopf: Enter im Datum trägt ohne gewählten Grund nichts ein
             foreach (['krank' => 'Krank', 'urlaub' => 'Urlaub', 'fortbildung' => 'Fortbildung', 'ausgleich' => 'FZA'] as $art => $text) {
-                $o .= '<button class="vg-chip" type="submit" name="art" value="' . $art . '"' . ($liste ? ' data-frage="' . (count($liste) === 1 ? 'Der Dienst fällt' : 'Die Dienste fallen') . ' damit weg. Eintragen?"' : '') . '>' . $text . '</button>';
+                $o .= '<label class="vg-chip"><input type="radio" name="art" value="' . $art . '" required>' . $text . '</label>';
             }
-            $o .= '</div></form></details>';
+            $o .= '</div><button class="secondary" type="submit"' . ($liste ? ' data-frage="' . (count($liste) === 1 ? 'Der Dienst fällt' : 'Die Dienste fallen') . ' damit weg. Eintragen?"' : '') . '>Eintragen</button></form></details>';
         }
         if (!$schichten) $o .= '<p class="muted">Tipp: Legen Sie <a href="' . self::h(Ansicht::u('/einstellungen')) . '#dienstplan">Schichten</a> an (z. B. „Früh 7:30–13:00“); dann genügt hier ein Klick.</p>';
         return $o . '</div>';
@@ -638,11 +640,27 @@ final class DienstAnsicht {
         return $o . '</details>';
     }
 
+    private static function praxisurlaubText(array $h): string {
+        $n = abs($h['n']);
+        return $h['n'] > 0 ? ($n === 1 ? 'Ein geplanter Dienst ist' : $n . ' geplante Dienste sind') . ' weggefallen, weil in den Öffnungszeiten ein Praxisurlaub eingetragen wurde.'
+            : ($n === 1 ? 'Ein Dienst steht' : $n . ' Dienste stehen') . ' wieder im Plan, weil ein Praxisurlaub in den Öffnungszeiten geändert wurde.';
+    }
+
+    /** Für die Praxisleitung, bis sie es gesehen hat: Praxisurlaub aus den Öffnungszeiten hat Dienste entfernt oder zurückgebracht. */
+    private static function praxisurlaubMeldung(string $hier): string {
+        if (!self::darf() || !($h = Dienst::praxisurlaubHinweis())) return '';
+        return '<div class="notice pe-wegmeldung" role="status"><p>' . self::h(self::praxisurlaubText($h)) . '</p><div class="pe-zeile"><a class="button secondary mit-icon" href="' . self::h(self::u(['woche' => Zeiten::montag($h['tag'])])) . '">' . Ansicht::ico('kalender')
+            . 'Woche ab ' . self::h(self::tagText(Zeiten::montag($h['tag']))) . ' ansehen</a>' . Ansicht::form('praxisurlaub-gesehen', [], 'inline', $hier) . '<button class="button secondary" type="submit">Verstanden</button></form></div></div>';
+    }
+
     /** @return list<array> Hinweise für „Mein Überblick“ */
     public static function hinweise(?array $ich): array {
         $out = [];
         if (self::darf() && ($n = count(Dienst::tauschListe(['angenommen']))) > 0) {
             $out[] = ['titel' => $n === 1 ? '1 Tausch wartet auf Bestätigung' : $n . ' Tausche warten auf Bestätigung', 'text' => 'Bitte bestätigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'tausch'])];
+        }
+        if (self::darf() && ($h = Dienst::praxisurlaubHinweis())) {
+            $out[] = ['titel' => 'Dienstplan durch Praxisurlaub geändert', 'text' => self::praxisurlaubText($h), 'marke' => 'geändert', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u(['woche' => Zeiten::montag($h['tag'])])];
         }
         if (!$ich) return $out;
         foreach (Dienst::ungesehen((int)$ich['id']) as $w) {

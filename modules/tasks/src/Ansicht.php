@@ -489,18 +489,19 @@ final class Ansicht {
         $o .= '<section class="card"><h2>Geräte</h2>';
         if (!$liste) $o .= '<p class="muted leerstand">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
         else {
+            if (count($liste) > 9) $o .= '<input type="search" class="tk-suchfeld" data-filtert=".tk-geraete tbody" placeholder="Gerät suchen" aria-label="Gerät suchen">';
             $o .= '<div class="tk-breit"><table class="tk-geraete tk-karten"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
             foreach ($liste as $x) {
                 $kontakt = array_filter([(string)$x['kontakt'], (string)$x['telefon']], fn($t) => $t !== '');
-                $o .= '<tr><td><strong>' . tk_h($x['name']) . '</strong><br><small>' . tk_h(implode(' · ', array_filter([(string)$x['standort'], $x['seriennr'] !== '' ? 'SN ' . $x['seriennr'] : ''], fn($t) => $t !== ''))) . '</small>'
+                $auf = tk_h(self::u('/geraete', ['geraet' => $x['id']] + ($darf ? [] : ['reiter' => 'dokumente'])));
+                $o .= '<tr><td><a href="' . $auf . '"><strong>' . tk_h($x['name']) . '</strong></a><br><small>' . tk_h(implode(' · ', array_filter([(string)$x['standort'], $x['seriennr'] !== '' ? 'SN ' . $x['seriennr'] : ''], fn($t) => $t !== ''))) . '</small>'
                     . ((int)$x['qm_dok'] > 0 ? '<br><small><a href="/qm/dokument/' . (int)$x['qm_dok'] . '">QM-Dokument</a></small>' : '') . '</td>'
                     . '<td>' . ((int)$x['monate'] > 0 ? ((int)$x['monate'] % 12 === 0 ? ((int)$x['monate'] === 12 ? 'jährlich' : 'alle ' . intdiv((int)$x['monate'], 12) . ' Jahre') : 'alle ' . (int)$x['monate'] . ' Monate') : '–')
                     . ($x['art'] !== '' ? '<br><small>' . tk_h($x['art']) . '</small>' : '') . '</td>'
                     . '<td>' . ($x['naechste'] !== '' ? self::d($x['naechste']) . ' ' : '') . self::tag($x['stufe_text'], $x['stufe']) . ($x['letzte'] !== '' ? '<br><small>zuletzt ' . self::d($x['letzte']) . '</small>' : '') . '</td>'
                     . '<td>' . tk_h($x['firma']) . ($kontakt ? '<br><small>' . tk_h(implode(' · ', $kontakt)) . '</small>' : '')
                     . ($x['email'] !== '' ? '<br><small><a href="mailto:' . tk_h($x['email']) . '">' . tk_h($x['email']) . '</a></small>' : '') . '</td>';
-                if ($darf) $o .= '<td class="tk-rechts"><a class="button primary small mit-icon" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id']])) . '">' . self::ico('stift') . 'Öffnen</a></td>';
-                else $o .= '<td class="tk-rechts"><a class="button secondary small" href="' . tk_h(self::u('/geraete', ['geraet' => $x['id'], 'reiter' => 'dokumente'])) . '">Akte</a></td>';
+                $o .= '<td class="tk-rechts"><a class="button secondary small" href="' . $auf . '">Öffnen</a></td>';
                 $o .= '</tr>';
             }
             $o .= '</table></div>';
@@ -1136,11 +1137,11 @@ final class Ansicht {
         $tage = in_array((int)($get['tage'] ?? 30), [7, 30, 90, 365], true) ? (int)($get['tage'] ?? 30) : 30;
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
-        $o = '<div class="tk">' . self::kopfzeile('/verlauf', self::zaehler($gruppen)) . '<p class="tk-filter">';
+        $o = '<div class="tk">' . self::kopfzeile('/verlauf', self::zaehler($gruppen)) . '<nav class="vg-reiter" aria-label="Zeitraum">';
         foreach ([7 => '7 Tage', 30 => '30 Tage', 90 => '90 Tage', 365 => '1 Jahr'] as $n => $text) {
-            $o .= '<a class="button small ' . ($n === $tage ? 'primary' : 'secondary') . '" href="' . tk_h(self::u('/verlauf', ['tage' => $n])) . '"' . ($n === $tage ? ' aria-current="true"' : '') . '>' . $text . '</a> ';
+            $o .= '<a class="vg-tab" href="' . tk_h(self::u('/verlauf', ['tage' => $n])) . '"' . ($n === $tage ? ' aria-current="page"' : '') . '>' . $text . '</a>';
         }
-        $o .= '</p>';
+        $o .= '</nav>';
         // Versäumtes zuerst (Rotes oben): abgelaufene Zeiträume ohne Haken; die Quote je Arbeitsplatz/Funktion sieht die Praxisleitung.
         $v = Aufgaben::versaeumt($tage);
         $o .= '<section class="card" id="versaeumt"><h2>Nicht erledigt ' . ($v['liste'] ? self::tag((string)count($v['liste']), 'err') : self::tag('✓ nichts versäumt', 'ok')) . '</h2>';
@@ -1438,7 +1439,7 @@ final class Ansicht {
         $plan = Aufgaben::plan();
         $o .= '<details class="fold" id="wochenplan"><summary><h2>Wochenplan der Arbeitsplätze' . self::hilfe('Hier legt die Praxisleitung fest, wer an welchem Wochentag wo arbeitet, auf Wunsch je Zeitfenster (z. B. vormittags Anmeldung, nachmittags Labor). Jede Person kann ihren Arbeitsplatz für einen einzelnen Tag auf der Startseite selbst ändern. Ein veröffentlichter Dienstplan (Modul Personal) geht dem Wochenplan vor.') . '</h2></summary>';
         if (Dienstplan::aktiv()) $o .= '<p>Den Plan führt der Dienstplan im Modul Personal: <a href="/personal/dienstplan">Personal → Dienstplan</a>. '
-            . 'Für einen einzelnen Tag wählt jede Person ihren Arbeitsplatz auf der Startseite selbst („Heute bin ich“).</p>';
+            . 'Wer dort eingeteilt ist, bekommt den Arbeitsplatz von dort. Alle anderen wählen ihn auf der Startseite selbst („Heute bin ich“).</p>';
         elseif (!$personen || !$plaetze) $o .= '<p class="muted">Dafür braucht es mindestens einen Arbeitsplatz und eine Person mit Zugang zu diesem Modul.</p>';
         else {
             // je Tag: ganzer Tag, darunter je Zeitfenster dieses Tages („wie ganzer Tag“ = kein eigener Eintrag)
@@ -1524,7 +1525,7 @@ final class Ansicht {
     /**
      * Wochenraster (Entwurf B, Wahl des Nutzers 16.12.2026): je Arbeitsplatz Wochentage nebeneinander, Ganztags und Zeitfenster untereinander.
      * Ziehen ordnet und verschiebt (tasks.js schickt das ganze Raster an /raster/speichern), mit Strg/Alt gezogen = kopieren; „+“ legt in der Zelle an;
-     * „Auf andere Tage übernehmen“ je Tag; P/o schaltet Pflicht/optional.
+     * „Auf andere Tage übernehmen“ je Tag; der kleine Knopf schaltet Pflicht/optional.
      */
     public static function raster(string $meldung, array $get, array $gruppen): string {
         $plaetze = Aufgaben::plaetze();
@@ -1553,7 +1554,7 @@ final class Ansicht {
             return '<li class="tk-rz' . ($pf ? '' : ' opt') . '" tabindex="0" data-id="' . $id . '" title="' . tk_h((string)$a['titel']) . '">'
                 . '<span class="zieh-griff" aria-hidden="true">' . self::ico('griff') . '</span><span class="tk-rztext">' . tk_h((string)$a['titel'])
                 . ($zeigeIv && $a['intervall'] !== 'tag' ? '<small>' . tk_h(Aufgaben::intervallText($a)) . '</small>' : '') . '</span>'
-                . self::form('pflicht', ['id' => $id], 'tk-pform', $hier) . '<button class="tk-pf' . ($pf ? ' p' : ' o') . '" title="' . ($pf ? 'Pflicht – klicken für optional' : 'Optional – klicken für Pflicht') . '" aria-label="' . tk_h(($pf ? 'Pflicht, umschalten: ' : 'Optional, umschalten: ') . $a['titel']) . '">' . ($pf ? 'P' : 'o') . '</button></form>'
+                . self::form('pflicht', ['id' => $id], 'tk-pform', $hier) . '<button class="tk-pf' . ($pf ? ' p' : ' o') . '" title="' . ($pf ? 'Pflicht – klicken für optional' : 'Optional – klicken für Pflicht') . '" aria-label="' . tk_h(($pf ? 'Pflicht, umschalten: ' : 'Optional, umschalten: ') . $a['titel']) . '">' . ($pf ? 'Pflicht' : 'optional') . '</button></form>'
                 . '<span class="tk-rzwerk"><a class="tk-rzib" href="' . tk_h(self::u('/aufgabe', ['id' => $id, 'von' => 'raster'])) . '" title="Aufgabe bearbeiten" aria-label="' . tk_h('Bearbeiten: ' . $a['titel']) . '">' . self::ico('stift') . '</a>'
                 . '<button type="button" class="tk-rzib" data-rz-weg title="Aus diesem Tag nehmen" aria-label="' . tk_h('Aus diesem Tag nehmen: ' . $a['titel']) . '">' . self::ico('schliessen') . '</button></span></li>';
         };
@@ -1587,7 +1588,7 @@ final class Ansicht {
             }
         }
         $o .= '</div></div><p class="muted tk-klein">Ziehen am Griff ordnet und verschiebt.<span class="nur-maus"> Mit gedrückter Strg- oder Alt-Taste wird kopiert. Tastatur: Alt + Pfeil hoch/runter ordnet, Alt + Pfeil links/rechts verschiebt auf den Nachbartag.</span> '
-            . 'P = Pflicht, o = optional (Klick schaltet um). Eingeteilte Aufgaben erscheinen nur an ihren Tagen.'
+            . 'Ein Klick auf „Pflicht“ oder „optional“ schaltet um. Eingeteilte Aufgaben erscheinen nur an ihren Tagen.'
             . ($fl ? '' : ' Zeitfenster wie Vormittag und Nachmittag legen Sie unter <a href="' . tk_h(self::u('/listen')) . '#zeitfenster">Listen → Zeitfenster</a> an.') . '</p><p class="tk-rzstand" data-rz-stand role="status" hidden></p></section>';
         return $o . '</div>';
     }

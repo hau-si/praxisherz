@@ -608,6 +608,10 @@ try {
                     $darf($r['dienstplan']);
                     Dienst::loeschen($id);
                     pe_weiter($hier, 'dienst-weg');
+                case 'praxisurlaub-gesehen':
+                    $darf($r['dienstplan']);
+                    Speicher::einstellen('praxisurlaub_dienste', '');
+                    pe_weiter($hier, '');
                 case 'dienst-veroeffentlichen':
                     $darf($r['dienstplan']);
                     Dienst::veroeffentlichen(Dienst::woche($_POST['woche'] ?? null), $wer);
