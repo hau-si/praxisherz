@@ -114,6 +114,22 @@ function test_sperre_nach_fehlversuchen(): void {
     check(!str_contains(implode("\n", $env->audit->recent()), 'falsch-falsch'), 'Passwort im Protokoll');
 }
 
+/** Das eigene Passwort zwischendurch setzt nur den Zähler des Absenders zurück, nicht den des fremden Kontos. */
+function test_eigene_anmeldung_loest_die_kontobremse_nicht(): void {
+    $env = new Env();
+    $env->user('anna');
+    $env->user('bert');
+    $b = new Browser($env, '192.0.2.20');
+    for ($i = 0; $i < 12; $i++) {
+        if ($i % 4 === 0) $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+        $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'Anna', 'password' => 'falsch-falsch-' . $i]);
+        check($i >= Praxisherz\Core\Auth::PASSWORT_KONTO_VERSUCHE || !str_contains($r->body, 'Zu viele'), 'zu früh gesperrt: ' . $i);
+    }
+    $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($r->status === 401 && str_contains($r->body, 'Zu viele'), 'fremdes Konto lässt sich mit eigenen Anmeldungen dazwischen weiter durchprobieren');
+    check((new Browser($env, '192.0.2.21'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7'])->status === 303, 'Person von einem anderen PC aus gesperrt');
+}
+
 function test_unbekanntes_konto_gleiche_meldung(): void {
     $env = new Env();
     $env->user('anna');
@@ -434,7 +450,7 @@ function test_weiterleitung_nur_auf_eigene_pfade(): void {
     $b = new Browser($env);
     $b->req('POST', '/anmelden?weiter=' . rawurlencode('/telefon/?bereich=neu&id=20261211_080000_a1'), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($b->last->header('Location') === '/telefon/?bereich=neu&id=20261211_080000_a1', 'Abfrage hinter dem Pfad nicht übernommen');
-    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#b', '/x??a'] as $bad) {
+    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#"b', '/x?a=1#a#b', '/x??a'] as $bad) {
         $b = new Browser($env);
         $b->req('POST', '/anmelden?weiter=' . rawurlencode($bad), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
         check($b->last->header('Location') === '/', "Weiterleitung auf $bad");
@@ -477,6 +493,22 @@ function test_sitzung_laeuft_ab(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $env->db->query('UPDATE sessions SET created_at=?', [time() - 13 * 3600]);
     check($b->get('/')->status === 303, 'Höchstdauer überschritten, Sitzung gültig');
+}
+
+/** Die gleitende Verlängerung schreibt nicht bei jeder Anfrage, verlängert aber weiter. */
+function test_sitzung_schreibt_selten(): void {
+    $env = new Env();
+    $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->get('/');
+    $ende = (int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'];
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 5]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] === $ende - 5, 'schreibt wegen weniger Sekunden');
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 120]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] >= $ende, 'Sitzung nicht verlängert');
 }
 
 function test_neuer_sitzungsschluessel_nach_code(): void {

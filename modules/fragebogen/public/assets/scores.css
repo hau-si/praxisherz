@@ -103,8 +103,13 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
   .sc-editor-zw { grid-template-columns: minmax(0, 1fr); }
   .sc-probe { position: static; max-height: none; }
 }
-@media (max-width: 760px) {
+/* Tablet hochkant: eine Spalte, der Patient steht über der Liste */
+@media (max-width: 1150px) {
   .sc-zw { grid-template-columns: minmax(0, 1fr); }
+  .sc-rechts { display: contents; }
+  .sc-rechts > .sc-pk { order: -1; }
+}
+@media (max-width: 760px) {
   .sc-feld, .sc-kommentar { flex-wrap: wrap; gap: 6px; }
   .sc-kommentar input { flex-basis: 100%; }
   .sc-eingabe, .sc-probe .sc-eingabe { max-width: 100%; }

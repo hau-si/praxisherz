@@ -83,7 +83,7 @@ final class FhirClient {
     /** Text für einen gescheiterten Patientenabruf: Status, vermutliche Ursache, Auskunft von T2med (ohne Patientendaten). */
     private static function kontextFehler(int $status, mixed $antwort): string {
         if ($status === 401 || $status === 403) {
-            $ursache = 'T2med verweigert den Zugriff. Bitte das Client Secret unter Einrichtung → T2med prüfen und ob der Drittanbieter-Zugriff in T2med noch dazu passt. Außerdem muss der Aufruf frisch sein: bitte erneut aus der Patientenakte öffnen.';
+            $ursache = 'T2med verweigert den Zugriff. Bitte das Client Secret prüfen (Einrichtung → T2med → API-Schlüssel) und ob der Drittanbieter-Zugriff in T2med noch dazu passt. Außerdem muss der Aufruf frisch sein: bitte erneut aus der Patientenakte öffnen.';
         } elseif ($status === 404) {
             $ursache = 'T2med kennt Adresse oder Kontext nicht. Bitte erneut aus der Patientenakte öffnen und die FHIR-Adresse prüfen.';
         } elseif ($status === 0) {

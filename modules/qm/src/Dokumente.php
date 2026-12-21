@@ -588,7 +588,9 @@ final class Dokumente {
      * @return list<array>
      */
     public static function liste(array $f, bool $mitEntwuerfen, ?string $heute = null): array {
-        $rows = self::alle('SELECT d.*, g.nummer AS g_nummer, g.vidiert_am, g.vidiert_kuerzel, g.text AS g_text, e.nummer AS e_nummer, e.status AS entwurf_status, e.text AS e_text,
+        // Die Texte aller Dokumente nur laden, wenn auch darin gesucht wird (Handbücher haben schnell mehrere MB).
+        $mitText = !empty($f['text']) && trim((string)($f['q'] ?? '')) !== '';
+        $rows = self::alle('SELECT d.*, g.nummer AS g_nummer, g.vidiert_am, g.vidiert_kuerzel, ' . ($mitText ? 'g.text' : "''") . ' AS g_text, e.nummer AS e_nummer, e.status AS entwurf_status, ' . ($mitText ? 'e.text' : "''") . ' AS e_text,
             (SELECT COUNT(*) FROM lesepflicht l WHERE l.version = d.gueltig) AS vorgelegt, (SELECT COUNT(*) FROM lesepflicht l WHERE l.version = d.gueltig AND l.gelesen > 0) AS gelesen
             FROM dokumente d LEFT JOIN versionen g ON g.id = d.gueltig LEFT JOIN versionen e ON e.id = d.entwurf ORDER BY d.titel COLLATE NOCASE');
         $ordner = isset($f['ordner']) && (int)$f['ordner'] > 0 ? self::ordnerMitUnterordnern((int)$f['ordner']) : null;
@@ -611,7 +613,7 @@ final class Dokumente {
             if ($q !== '') {
                 $kopf = mb_strtolower($r['titel'] . ' ' . str_replace(',', ' ', $r['tags']));
                 if (str_contains($kopf, $q)) $r['rang'] = str_starts_with(mb_strtolower($r['titel']), $q) ? 0 : 1;
-                elseif (!empty($f['text']) && ($stelle = self::fundstelle(($r['gueltig'] !== null || !$mitEntwuerfen) ? (string)$r['g_text'] : (string)$r['e_text'], $q)) !== null) {
+                elseif ($mitText && ($stelle = self::fundstelle(($r['gueltig'] !== null || !$mitEntwuerfen) ? (string)$r['g_text'] : (string)$r['e_text'], $q)) !== null) {
                     $r['rang'] = 2;
                     $r['treffer'] = $stelle;
                 } else {

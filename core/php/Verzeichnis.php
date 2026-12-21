@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace Praxisherz\Core;
 
 /**
- * Zentrales Telefon- und Patientenverzeichnis der Basis (Praxis → Patienten; Wunsch des Nutzers 17.12.2026: Telefonbuch, Kontaktdaten und
+ * Zentrales Telefon- und Patientenverzeichnis der Basis (Praxis → Verzeichnis; Wunsch des Nutzers 17.12.2026: Telefonbuch, Kontaktdaten und
  * Versandwunsch zentral statt in Telefon und Kasse). Patienten (aus der CSV-Liste der Patientensuche von T2med oder von Hand) und feste
  * Nummern (Apotheken, Labor …) mit Name, Geburtsdatum, Telefonnummern, Handy, E-Mail, Wünschen für Rechnungen und Dokumente und der
  * Einwilligung in den Versand per E-Mail.
@@ -149,6 +149,9 @@ final class Verzeichnis {
         $pdo->exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
         $pdo->exec('PRAGMA busy_timeout = 5000');
         self::schema($pdo);
+        // Nachgereichte Indizes (keine neue FASSUNG: Lesen geht auch ohne sie): Patient zur Patientennummer ohne führende Nullen und zur E-Mail-Adresse.
+        $pdo->exec("CREATE INDEX IF NOT EXISTS patienten_nr0 ON patienten(ltrim(nummer, '0'))");
+        $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_email ON patienten(email)');
         @chmod($datei, 0640);                                   // Gruppe ph-patienten: Module mit der Verbindung „patienten“ lesen
         return $pdo;
     }
@@ -281,7 +284,7 @@ final class Verzeichnis {
 
     /** Verbindung zum Schreiben; legt die Datei an, wenn es noch kein Telefonbuch gibt. */
     private static function schreiben(): \PDO {
-        if (self::$nurLesen) throw new \LogicException('Das Patientenverzeichnis ist hier nur lesbar (Änderungen über PraxisherzPatienten::melden).');
+        if (self::$nurLesen) throw new \LogicException('Das Verzeichnis ist hier nur lesbar (Änderungen über PraxisherzPatienten::melden).');
         return self::db() ?? (self::$lesen = self::neueDb(self::datei()));
     }
 
@@ -532,7 +535,7 @@ final class Verzeichnis {
         return array_map('intval', $db->query("SELECT gruppe, COUNT(*) FROM patienten WHERE art = 'fest' AND gruppe <> '' GROUP BY gruppe ORDER BY gruppe COLLATE NOCASE")->fetchAll(\PDO::FETCH_KEY_PAIR));
     }
 
-    /** Filter der Patientenliste (Seite Praxis → Patienten). */
+    /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
     public const FILTER = ['email' => ['mit E-Mail', "email <> ''"], 'wunsch' => ['E-Mail-Wunsch', "(rechnung = 'mail' OR dokumente = 'mail')"],
         'einw' => ['Einwilligung', "einw = 'ja'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
 
@@ -945,7 +948,7 @@ final class Verzeichnis {
     public const EINW_MODULE = ['fragebogen', 'signatur'];
 
     /**
-     * Eine Meldung eines Moduls übernehmen (Format in docs/MODUL-SCHNITTSTELLE.md, „Patientenverzeichnis“). Liefert 'ok', 'neu' oder den
+     * Eine Meldung eines Moduls übernehmen (Format in docs/MODUL-SCHNITTSTELLE.md, „Verzeichnis“). Liefert 'ok', 'neu' oder den
      * Grund, warum nichts geschah (ohne Patientendaten, fürs Protokoll).
      */
     public static function melden(array $m, string $modul, ?int $jetzt = null): string {

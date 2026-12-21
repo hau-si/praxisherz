@@ -28,7 +28,7 @@ final class VsMailer extends ReceiptMailer {
         $this->mails[] = ['an' => $email, 'pdf' => $pdf, 'nummer' => $nummer, 'hinweis' => $hinweis, 'zip' => $zip];
     }
 }
-// Patientenverzeichnis der Basis: Für die bisherigen Abläufe hat der Patient schriftlich eingewilligt, aber dort keinen Wunsch hinterlegt.
+// Verzeichnis der Basis: Für die bisherigen Abläufe hat der Patient schriftlich eingewilligt, aber dort keinen Wunsch hinterlegt.
 $schriftlich = ['einw' => 'ja', 'einw_quelle' => 'fragebogen', 'rechnung' => '', 'email' => '', 'handy' => ''];
 Versand::$verzeichnis = static fn(): array => $schriftlich;
 function werte(array $versand, string $modus = 'mock'): array {
@@ -333,7 +333,7 @@ try {
     $start = (string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js');
     check(str_contains($start, "['versandt', 'Versandt']") && str_contains($start, 'versandt(i) ? \'versandt\'') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), 'nochmal: schon'), 'Gruppe „Versandt“ oder Rückfrage beim zweiten Versand fehlt');
 
-    // Patientenverzeichnis der Basis: Wunsch und Kontakt von dort; ohne schriftliche Einwilligung nur nach Bestätigung (gilt dann als mündlich).
+    // Verzeichnis der Basis: Wunsch und Kontakt von dort; ohne schriftliche Einwilligung nur nach Bestätigung (gilt dann als mündlich).
     $app->db->query('DELETE FROM patient_versand');
     $mailer->mails = [];
     $zentral = ['einw' => '', 'einw_quelle' => '', 'rechnung' => 'mail', 'email' => 'verzeichnis@example.org', 'handy' => '', 'telefone' => ['0170 7654321'], 'passwort' => 'geb'];

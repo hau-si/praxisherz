@@ -270,7 +270,7 @@ final class Config {
         // Ziel ist ein Netzwerkspeicher der Basis (Verbindung „ablage“); dessen Zugangsdaten kennt nur die Basis.
         $ziel = $this->get('invoice_export', 'ziel', '');
         if (!is_string($ziel) || preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $ziel) !== 1) {
-            self::fehler('Für die Ablage zuerst unter Einrichtung → Verbindungen einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
+            self::fehler('Für die Ablage zuerst unter Einrichtung → Verbindungen → Netzwerkspeicher einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
         }
         $ordner = $this->get('invoice_export', 'directory', '');
         $ordnerOk = is_string($ordner) && preg_match('~^[A-Za-z0-9 _.{}/-]{0,200}$~D', $ordner) === 1

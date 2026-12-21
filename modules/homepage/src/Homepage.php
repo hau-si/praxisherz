@@ -199,7 +199,7 @@ final class Homepage {
      * das Modul rechnet ohnehin um. Nur wenn der Praxisserver selbst falsch geht, muss seine Uhr gestellt werden (Basis ab 0.22.0-beta.357).
      */
     public static function uhrText(int $homepage, int $jetzt): string {
-        $hilfe = 'Nur falls die Uhr des Praxisservers falsch geht: Einrichtung → Server → Zustand → Uhrzeit.';
+        $hilfe = 'Nur falls die Uhr des Praxisservers falsch geht: Einrichtung → Server → Uhrzeit.';
         if ($homepage <= 0) return 'Die Uhrzeit der Homepage war nicht zu lesen. ' . $hilfe;
         $d = $homepage - $jetzt;
         if (abs($d) <= 120) return 'Die Uhren stimmen jetzt etwa überein – bitte erneut übertragen.';

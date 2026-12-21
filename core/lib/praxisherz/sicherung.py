@@ -318,7 +318,7 @@ class Repo:
             base = '/'.join(p for p in (t['ordner'], z['ordner']) if p)
             if t['art'] == 'sftp':
                 if not t.get('hostkey'):
-                    raise Fehler('Schlüssel des SFTP-Servers noch nicht bestätigt (Einrichtung → Verbindungen).')
+                    raise Fehler('Schlüssel des SFTP-Servers noch nicht bestätigt (Einrichtung → Verbindungen → Netzwerkspeicher).')
                 known = self.work / 'known_hosts'
                 known.write_text(t['hostkey'].replace(t['hostkey'].split(' ', 1)[0], t['host'] if t['port'] == 22 else f'[{t["host"]}]:{t["port"]}', 1) + '\n')
                 ssh = (f'ssh -F /dev/null -i {IDENTITY} -p {t["port"]} -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes '
@@ -387,7 +387,7 @@ class Repo:
 # Häufige Fehler von restic in Worten, die man in der Praxis versteht (Rest der Meldung bleibt dahinter stehen).
 RESTIC_GRUENDE = (
     (('repository does not exist', 'Is there a repository at the following location', 'unable to open config file'),
-     'Am Ziel liegt keine Sicherung (Ordner leer, umbenannt, verschoben oder anderer Basisordner). Ordner unter Einrichtung → Verbindungen prüfen.'),
+     'Am Ziel liegt keine Sicherung (Ordner leer, umbenannt, verschoben oder anderer Basisordner). Ordner prüfen (Einrichtung → Verbindungen → Netzwerkspeicher).'),
     (('already locked',), 'Die Sicherung ist gesperrt: Ein anderer Vorgang läuft noch oder eine alte Sperre liegt dort. Später erneut versuchen.'),
     (('wrong password', 'no key found'), 'Das Passwort passt nicht zu dieser Sicherung.'),
     (('permission denied',), 'Keine Berechtigung am Ziel (Rechte des Benutzers auf dem Speicher prüfen).'),
@@ -805,7 +805,7 @@ def _einhaengen(t: dict, mnt: Path, work: Path, schreiben: bool = False) -> Path
         daten = mnt / t['ordner'] if t['ordner'] else mnt
     else:
         if not t.get('hostkey'):
-            raise Fehler('Schlüssel des SFTP-Servers noch nicht bestätigt (Einrichtung → Verbindungen).')
+            raise Fehler('Schlüssel des SFTP-Servers noch nicht bestätigt (Einrichtung → Verbindungen → Netzwerkspeicher).')
         if not os.access(SSHFS, os.X_OK):
             raise Fehler('Das Hilfsprogramm sshfs fehlt (Sicherung → Umfang noch einmal speichern).')
         known = work / ('known-' + t['id'])
@@ -1071,7 +1071,7 @@ def prepare() -> tuple[list[str], list[str], list[str]]:
             con.execute('VACUUM INTO ?', (str(stand / 'core' / 'core.sqlite'),))
         finally:
             con.close()
-    # Patientenverzeichnis der Basis (Praxis → Patienten): ebenfalls als stimmige Kopie, die laufende Datei nie.
+    # Verzeichnis der Basis (Praxis → Verzeichnis): ebenfalls als stimmige Kopie, die laufende Datei nie.
     vz = DATA / 'patienten' / 'patienten.sqlite'
     if vz.is_file() and not vz.is_symlink():
         (stand / 'patienten').mkdir(mode=0o700)
@@ -1521,7 +1521,7 @@ def _fix_owner(part: str, wurzel: Path | None = None) -> None:
 
 
 def _patienten_rechte(wurzel: Path | None = None) -> None:
-    """Patientenverzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
+    """Verzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
     base = (wurzel or DATA) / 'patienten'
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1' or not base.is_dir() or base.is_symlink():
         return

@@ -1,6 +1,6 @@
 /* Signatur im Rahmen von Praxisherz: Seitenleiste, Karten und Knöpfe kommen von core.css; hier nur die Teile dieser Seite. */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
-.seitenkopf { margin-bottom: 8px; }
+.seitenkopf { margin-bottom: 14px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 .us-form { display: grid; gap: 6px; max-width: none; }
 .us-form label { font-weight: 600; margin-top: 6px; }
@@ -209,8 +209,10 @@ button.us-symbol.rot { background: #ffffff; color: #993d2b; }
 button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
 
 /* Vorgangsspalte wie in der Kasse (Bauteil vg-* aus core.css): 380 px links */
-.us-grid { grid-template-columns: 380px minmax(0, 1fr); }
+.us-grid { grid-template-columns: 380px minmax(0, 1fr); gap: 16px; }
 @media (max-width: 900px) { .us-grid { grid-template-columns: 1fr; } }
+/* Eine Spalte (Tablet, Handy): der Patient steht über der Liste */
+@media (max-width: 1100px) { .us-grid { grid-template-columns: minmax(0, 1fr); } .us-rechts { display: contents; } .us-rechts > .us-phwahl, .us-rechts > .patient-karte { order: -1; } }
 .vg-spalte .us-vz { padding: 8px 8px 8px 10px; border-bottom: 0; margin: 0; }
 .vg-spalte .us-vz.am-pad { margin: 0; padding: 8px 8px 8px 10px; background: #e5f3ed; }
 .vg-spalte .us-status { font-size: 12px; white-space: nowrap; }

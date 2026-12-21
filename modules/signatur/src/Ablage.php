@@ -21,7 +21,7 @@ class Ablage {
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
      * @param callable():Fhir $fhir liefert den T2med-Zugang (erst bei Bedarf)
-     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur mit Einstellung „ohne_akte“
+     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur, wenn die Basis den Device Flow für die Signatur eingeschaltet hat
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
     public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null, ?\PraxisherzModul $k = null): array {
@@ -49,7 +49,7 @@ class Ablage {
             }
             Seite::einwilligungMerken($v, $jetzt);
             if (Rechnungsversand::melden($v)) $log[] = "Vorgang $vid: Rechnungsversand an die Kasse gemeldet";
-            if (Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Patientenverzeichnis gemeldet";
+            if (Zentral::melden($v)) $log[] = "Vorgang $vid: Wünsche und Einwilligung an das Verzeichnis gemeldet";
             try {
                 if ($v['quelle'] === 'kasse') {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
@@ -104,11 +104,11 @@ class Ablage {
     }
 
     /**
-     * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang, wenn
-     * eingeschaltet und der Patient bekannt ist (T2med-ID aus einem Aufruf oder Patientennummer aus dem Telefonbuch, dazu das Geburtsdatum); sonst null.
+     * Ablegen ohne Aufruf aus der Akte (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): Zugang, wenn
+     * die Basis einen gibt und der Patient bekannt ist (T2med-ID aus einem Aufruf oder Patientennummer aus dem Telefonbuch, dazu das Geburtsdatum); sonst null.
      */
     public static function ohneAkte(array $v, ?callable $zugang): ?array {
-        if ($zugang === null || Seite::einstellung('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if ($zugang === null || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
         if (((string)($v['patient_id'] ?? '') === '' && (string)($v['nummer'] ?? '') === '') || (string)($v['geburtsdatum'] ?? '') === '') return null;
         $z = $zugang();
         return is_array($z) ? $z : null;

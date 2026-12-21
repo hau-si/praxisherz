@@ -52,46 +52,7 @@ ol.steps { padding-left: 22px; } ol.steps li { margin: 6px 0; }
 /* ---- Mobile Ansicht (Entwurf B „Leiste unten“, 29.11.2026): bis 760 px Breite. Am PC unsichtbar. -------------------------------------- */
 .mnav, .ansicht-wahl { display: none; }
 .ansicht-wahl:not([hidden]) { display: block; margin: 10px 0 0; padding: 8px 4px; color: var(--grau-9); font-size: 13px; text-align: left; }
-@media (max-width: 760px) {
-  html { -webkit-text-size-adjust: 100%; }
-  .layout { display: block; }
-  aside.side { display: none; }
-  main, main.breit, main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)); max-width: none; min-width: 0; }
-  .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--weiss); border-top: 1px solid var(--line); padding: 4px 2px calc(6px + env(safe-area-inset-bottom)); }
-  .mnav a, .mnav button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; border: 0; border-radius: 12px; background: none;
-    color: var(--grau-9); text-decoration: none; padding: 4px 2px; font: inherit; cursor: pointer; }
-  .mnav .ico, .mnav svg { width: 24px; height: 24px; }
-  .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .mnav .an { color: var(--teal); }
-  .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
-  /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
-  body.menu-auf { overflow: hidden; }
-  body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, var(--grau-2)); }
-  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .side-foot a { min-height: 46px; font-size: 16px; }
-  body.menu-auf aside.side .menu-suche kbd { display: none; }
-  /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
-  h1 { font-size: 24px; margin: 2px 0 10px; }
-  header.seitenkopf, header.hp-kopf, header.qm-kopf, main .seitenkopf { display: block !important; margin-bottom: 10px; }
-  main .start-tools, .hp-werkzeuge, .qm-werkzeuge { display: flex !important; flex-wrap: nowrap !important; justify-content: flex-start !important; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
-    margin: 0 -12px !important; padding: 2px 12px 6px; }
-  main .start-tools::-webkit-scrollbar, .hp-werkzeuge::-webkit-scrollbar, .qm-werkzeuge::-webkit-scrollbar { display: none; }
-  main .start-tools > *, .hp-werkzeuge > *, .qm-werkzeuge > * { flex: none; white-space: nowrap; }
-  /* Inhalte: eine Spalte, breite Tabellen wischen in ihrer Karte, Bedienelemente fingergroß */
-  .card { padding: 14px 14px; border-radius: 16px; }
-  /* Tabellen wischen in sich selbst (position: relative hält unsichtbare Hilfstexte im Rahmen, sonst wird die ganze Seite breiter) */
-  main table { display: block; overflow-x: auto; max-width: 100%; position: relative; -webkit-overflow-scrolling: touch; }
-  main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)) !important; }
-  input, select, textarea { font-size: 16px; max-width: 100%; }
-  button, .button, a.button { min-height: 42px; }
-  button.small, .button.small { min-height: 38px; }
-  .ib { width: 40px; height: 40px; }
-  .tiles { grid-template-columns: 1fr 1fr; }
-  .start-oben, .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
-  .neu-kopf { flex-wrap: wrap; }
-  ul.es-liste li, ul.rv-liste li { flex-wrap: wrap; }
-  ol.as-schritte li { min-width: 0; flex: 1 1 30%; } ol.as-schritte a { padding: 8px; font-size: 13px; }
-  .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
-}
+/* Der Block für das Handy steht am Ende der Datei, damit er über die Regeln der einzelnen Seiten geht. */
 
 h1 { font-size: 28px; letter-spacing: -.7px; margin: 6px 0 18px; }
 h2 { font-size: 18px; letter-spacing: -.3px; margin: 0 0 12px; }
@@ -536,7 +497,9 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 .pk-symbol { padding: 8px 10px; }
 .pk-symbol svg.ico { color: var(--rot-10); }
 .pk-knoepfe form { margin: 0; display: inline-flex; }
-@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } }
+/* Leer, gefüllt und mit Akte gleich hoch: Die Arbeitsfläche darunter springt nicht, wenn ein Patient gewählt oder entfernt wird. */
+@media (min-width: 641px) { .patient-karte { min-height: 94px; } .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
 /* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
 .ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .ph-wahl .ph-suche > svg.ico { width: 22px; height: 22px; color: var(--grau-9); flex: none; }
@@ -558,7 +521,7 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 /* Praxis → Öffnungszeiten (Basis beta.55, Entwurf B mit Feiertagsteil aus A) */
 .zt-kopf { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
 .zt-kopf a.button:last-child { margin-left: auto; }
-.zt-grid { display: grid; grid-template-columns: minmax(280px, 340px) 1fr; gap: 18px; align-items: start; }
+.zt-grid { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 18px; align-items: start; }
 .zt-grid.zt-breit { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 .zt-monat { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .zt-monat h2 { flex: 1; text-align: center; margin: 0; }
@@ -586,8 +549,9 @@ ul.pk-zeilen a:hover span { text-decoration: underline; }
 /* Jahresplaner (Entwurf C, 17.12.2026): zwölf Monate, Tage überstreichen (core.js), rechts „Praxis geschlossen | Wir vertreten“ */
 .zt-grid.zt-planer { grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); }
 /* Kalender (19.12.2026): links die nächsten Schließungen mit Abdeckung, rechts das Jahr; „+“ mit Auswahl */
-.zt-grid.zt-kal { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); }
-@media (max-width: 1000px) { .zt-grid.zt-kal { grid-template-columns: 1fr; } }
+.zt-grid > *, .zt-reihe > *, .zt-grid label { min-width: 0; }
+.zt-grid.zt-kal { grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 18px; text-align: left; font-size: inherit; }
+@media (max-width: 1000px) { .zt-grid.zt-kal { grid-template-columns: minmax(0, 1fr); } .zt-grid.zt-kal:not(.zt-auf) > :last-child { order: -1; } }
 .zt-urlaub { border: 1px solid var(--grau-4); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; background: var(--weiss); }
 .zt-urlaub.aktiv, .zt-urlaub:target { border-color: var(--teal); box-shadow: 0 0 0 2px var(--gruen-2); }
 .zt-urlaub h3 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; font-size: 15px; }
@@ -625,7 +589,7 @@ details.plus-menue > summary { list-style: none; cursor: pointer; } details.plus
 /* Praxiskalender: Umschalter Jahr | Monat | Woche, Monat als Zeitstrahl (Zeile je Ebene und Person), Woche als Zeitraster */
 /* Monat und Woche brauchen Breite: die linke Spalte wird schmaler */
 .zt-grid.zt-kal.zt-weit { grid-template-columns: minmax(280px, 330px) minmax(0, 1fr); }
-@media (max-width: 1000px) { .zt-grid.zt-kal.zt-weit { grid-template-columns: 1fr; } }
+@media (max-width: 1000px) { .zt-grid.zt-kal.zt-weit { grid-template-columns: minmax(0, 1fr); } }
 .zt-zeitwahl { display: inline-flex; margin: 0 0 0 4px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .zt-zeitwahl a { padding: 5px 12px; font-size: 12px; font-weight: 700; color: var(--gruen-9); text-decoration: none; background: var(--weiss); }
 .zt-zeitwahl a.on { background: var(--teal); color: var(--weiss); }
@@ -704,7 +668,7 @@ pre.zt-brief { white-space: pre-wrap; font-family: inherit; font-size: 14px; bac
 .zt-antwort:has(#zt-st-teil:not(:checked)) .zt-nur-teil { display: none; }
 li.zt-zr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 @media (max-width: 1300px) { .zt-jahr { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 1000px) { .zt-grid.zt-planer { grid-template-columns: 1fr; } .zt-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1000px) { .zt-grid.zt-planer { grid-template-columns: minmax(0, 1fr); } .zt-jahr { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .tabelle-scroll { overflow-x: auto; position: relative; }
 nav.zt-unter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 14px; }
 nav.zt-unter a { border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--gruen-9); text-decoration: none; background: var(--weiss); }
@@ -731,7 +695,7 @@ ul.zt-feiertage label.check { margin: 6px 0; }
 ul.zt-feiertage .d { color: var(--muted); min-width: 88px; display: inline-block; }
 ul.zt-feiertage li.aus .n { color: var(--grau-8); text-decoration: line-through; }
 .zt-jahre { display: flex; gap: 8px; }
-@media (max-width: 900px) { .zt-grid, .zt-reihe { grid-template-columns: 1fr; } ul.zt-feiertage { columns: 1; } .zt-kopf a.button:last-child { margin-left: 0; } }
+@media (max-width: 900px) { .zt-grid, .zt-reihe { grid-template-columns: minmax(0, 1fr); } ul.zt-feiertage { columns: 1; } .zt-kopf a.button:last-child { margin-left: 0; } }
 /* Seitenkopf mit Knopfleiste (docs/MODUL-GESTALTUNG.md) – für Basis-Seiten mit V::page(…, ['werkzeuge' => …]); Module haben dieselben Klassen. */
 main.breit { max-width: 1400px; }
 main > .seitenkopf { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -942,6 +906,11 @@ ul.ueberblick .tag.err { background: var(--rot-3); color: var(--rot-10); }
 /* T2med → Zugang je Modul: Datum der Freigabe nur bei gesetztem Haken „Ohne Aufruf“ */
 .t2-ohne:not(:has(input[type=checkbox]:checked)) .t2-freigabe { display: none; }
 .t2-ohne .t2-freigabe { display: block; margin-top: 4px; }
+label.t2-stufe { white-space: nowrap; margin: 0; } table.t2-zugang .tag { white-space: nowrap; } table.t2-zugang ul { margin: 4px 0 0; padding-left: 18px; } .t2-stufe .an { font-weight: 700; color: var(--teal); } .t2-stufe .aus { color: var(--muted); }
+.t2-stufe:has(input:checked) .aus, .t2-stufe:not(:has(input:checked)) .an { display: none; }
+/* Hinweis auf eine fehlende Einstellung: Link genau zum Feld (Ziele.php); nach dem Sprung leuchtet das Feld kurz auf */
+a.ziel { font-weight: 650; text-underline-offset: 2px; } .ziel-fragen { color: var(--muted); }
+.ziel-da { outline: 3px solid var(--gelb-5); outline-offset: 3px; border-radius: 8px; scroll-margin-top: 80px; }
 .hilfe-zeile { display: flex; align-items: center; gap: 4px; }
 .sich-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 0; }
 .t2-form { max-width: none; }
@@ -973,6 +942,7 @@ nav.unter-reiter a[aria-current], nav.unter-reiter button[aria-current] { backgr
 nav.unter-reiter .n { font-weight: 600; margin-left: 2px; }
 .vg-spalte input[type="search"] { width: 100%; margin: 0; padding: 8px 10px; box-sizing: border-box; }
 .vg-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.vg-chips a.vg-chip { text-decoration: none; }
 .vg-chips .vg-chip { min-height: 0; padding: 3px 10px; border-radius: 999px; border: 0; background: var(--soft); color: var(--gruen-9); font-size: 12px; font-weight: 700; cursor: pointer; }
 .vg-chips .vg-chip.on { background: var(--teal); color: var(--weiss); }
 .vg-liste { display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; }
@@ -1384,3 +1354,62 @@ a.vg-chip { text-decoration: none; }
 .ablage-feld > .ico, .ablage-feld > svg { flex: none; color: var(--gruen-8); }
 .ablage-feld input[type=file] { max-width: 100%; margin: 0; }
 .ablage-an { outline: 3px dashed var(--gruen-8); outline-offset: 2px; background: var(--gruen-1); }
+/* ---- Handy (bis 760 px): letzter Block der Datei ---- */
+@media (max-width: 760px) {
+  html { -webkit-text-size-adjust: 100%; }
+  .layout { display: block; }
+  aside.side { display: none; }
+  main, main.breit, main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)); max-width: none; min-width: 0; }
+  .mnav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 60; background: var(--weiss); border-top: 1px solid var(--line); padding: 4px 2px calc(6px + env(safe-area-inset-bottom)); }
+  .mnav a, .mnav button { flex: 1 1 0; min-width: 0; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; border: 0; border-radius: 12px; background: none;
+    color: var(--grau-9); text-decoration: none; padding: 4px 2px; font: inherit; cursor: pointer; }
+  .mnav .ico, .mnav svg { width: 24px; height: 24px; }
+  .mnav small { font-size: 11px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mnav .an { color: var(--teal); }
+  .mnav .badge { position: absolute; top: 2px; left: 54%; margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
+  /* „Mehr“: die Seitenleiste als ganze Seite über dem Inhalt */
+  body.menu-auf { overflow: hidden; }
+  body.menu-auf aside.side { display: flex; position: fixed; inset: 0 0 calc(62px + env(safe-area-inset-bottom)) 0; z-index: 55; width: auto; max-width: none; height: auto; overflow-y: auto; border: 0; padding: 16px 14px 20px; gap: 10px; background: var(--bg, var(--grau-2)); }
+  body.menu-auf aside.side nav.menu a, body.menu-auf aside.side .side-foot a { min-height: 46px; font-size: 16px; }
+  body.menu-auf aside.side .menu-suche kbd { display: none; }
+  /* Seitenkopf: Titel oben, Knopfleiste darunter zum Wischen */
+  h1 { font-size: 24px; margin: 2px 0 10px; }
+  header.seitenkopf, header.hp-kopf, header.qm-kopf, main .seitenkopf { display: block !important; margin-bottom: 10px; }
+  main .start-tools, .hp-werkzeuge, .qm-werkzeuge { display: flex !important; flex-wrap: nowrap !important; justify-content: flex-start !important; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    margin: 0 -12px !important; padding: 2px 12px 6px; }
+  main .start-tools::-webkit-scrollbar, .hp-werkzeuge::-webkit-scrollbar, .qm-werkzeuge::-webkit-scrollbar { display: none; }
+  main .start-tools > *, .hp-werkzeuge > *, .qm-werkzeuge > * { flex: none; white-space: nowrap; }
+  /* Inhalte: eine Spalte, breite Tabellen wischen in ihrer Karte, Bedienelemente fingergroß */
+  .card { padding: 14px 14px; border-radius: 16px; }
+  /* Tabellen wischen in sich selbst (position: relative hält unsichtbare Hilfstexte im Rahmen, sonst wird die ganze Seite breiter) */
+  main table { display: block; overflow-x: auto; max-width: 100%; position: relative; -webkit-overflow-scrolling: touch; }
+  main.modul { padding: 14px 12px calc(84px + env(safe-area-inset-bottom)) !important; }
+  input, select, textarea { font-size: 16px; max-width: 100%; }
+  button, .button, a.button { min-height: 42px; }
+  button.small, .button.small { min-height: 38px; }
+  .ib { width: 40px; height: 40px; }
+  .tiles { grid-template-columns: 1fr 1fr; }
+  .start-oben, .konto-raster, .gruppen-raster { grid-template-columns: 1fr; }
+  .neu-kopf { flex-wrap: wrap; }
+  ul.es-liste li, ul.rv-liste li { flex-wrap: wrap; }
+  ol.as-schritte li { min-width: 0; flex: 1 1 30%; } ol.as-schritte a { padding: 8px; font-size: 13px; }
+  /* Felder unter 16 px vergrößern auf dem iPhone beim Antippen die ganze Seite */
+  main input:not([type=checkbox]):not([type=radio]):not([type=hidden]), main select, main textarea { font-size: 16px !important; }
+  main .ib:not(.klein) { width: 40px; height: 40px; }
+  /* Reiter der Listen wischen, statt umzubrechen */
+  main .vg-reiter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  main .vg-reiter .vg-tab { flex: none; white-space: nowrap; min-height: 42px; display: inline-flex; align-items: center; }
+  main .vg-chips .vg-chip:not([hidden]) { min-height: 36px; padding: 6px 12px; font-size: 13px; display: inline-flex; align-items: center; }
+  /* Einrichtungslisten: der Text bekommt die Breite, Marken und Knöpfe stehen darunter */
+  ol.checklist li { flex-wrap: wrap; } ol.checklist li > .text { flex: 1 1 calc(100% - 90px); min-width: 0; } ol.checklist li > .text ~ * { margin-left: 34px; }
+  .offen-zeile { grid-template-columns: minmax(0, 1fr); }
+  .zt-monat { flex-wrap: wrap; } .zt-monat h2 { flex: 1 1 60%; font-size: 16px; }
+  .zt-monat .zt-zeitwahl { margin: 0 auto; order: 5; } .zt-monat .zt-zeitwahl a { padding: 10px 16px; }
+  .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
+  /* Zugang je Modul: je Modul ein Block, jede Stufe mit ihrem Namen davor (sonst lägen Device Flow und Zustand außerhalb des Bildes) */
+  main table.t2-zugang, table.t2-zugang tbody { display: block; overflow: visible; } table.t2-zugang thead { display: none; }
+  table.t2-zugang tr { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
+  table.t2-zugang td { display: block; border: 0; padding: 6px 0; }
+  table.t2-zugang td[data-t]::before { content: attr(data-t); display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  table.t2-zugang label.t2-stufe { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+}

@@ -914,7 +914,7 @@ try {
                                     pe_weiter($lehr . '&zusage=' . $id . '#lp-zusage', 'lehr-vorlage');
                                 }
                                 if ($pn['email'] === '') throw new InvalidArgumentException('Für diese Person ist keine E-Mail-Adresse eingetragen.');
-                                if (!$k->nachrichtenBereit()['mail']) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen).');
+                                if (!$k->nachrichtenBereit()['mail']) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
                                 $k->mailSenden((string)$pn['email'], is_string($_POST['betreff'] ?? null) ? trim($_POST['betreff']) : '', is_string($_POST['text'] ?? null) ? trim(str_replace("\r", '', $_POST['text'])) : '');
                                 Lehrpraxis::zusageGemerkt($id, $wer);
                                 pe_weiter($zur($id), 'lehr-zusage');

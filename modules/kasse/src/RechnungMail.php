@@ -148,7 +148,7 @@ final class RechnungMail {
         if ($row['pdf'] === null || !str_starts_with((string)$row['pdf'], '%PDF-')) return 'Original-PDF liegt nicht mehr vor (in T2med erneut auf „vKasse“ drucken).';
         if ($this->wegFuer($wunsch) === 'birthdate') return preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$row['patient_birthdate']) ? '' : 'Geburtsdatum fehlt auf der Rechnung.';
         if (!self::mobil($handy)) return 'Handynummer für das Passwort per SMS fehlt oder ist ungültig.';
-        if ($this->live() && !$this->smsBereit()) return 'SMS ist in Praxisherz nicht eingerichtet (Einrichtung → Verbindungen).';
+        if ($this->live() && !$this->smsBereit()) return 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).';
         return '';
     }
 

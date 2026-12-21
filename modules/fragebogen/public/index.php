@@ -226,7 +226,7 @@ try {
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
     if ($rel === '/kontakt') {
-        // Handynummer und E-Mail des gewählten Patienten aus dem Patientenverzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
+        // Handynummer und E-Mail des gewählten Patienten aus dem Verzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
@@ -316,13 +316,6 @@ try {
                 case 'loeschen':
                     Mappe::loeschen($p['schluessel'], (int)($d['id'] ?? 0), $wer, $r['loeschen']);
                     $json(['ok' => true] + $stand($p));
-                case 'versand-melden':
-                    $darf($r['lesen']);
-                    $e = Einladungen::eins($id);
-                    if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
-                    $zentral = \PraxisherzFragebogen\Zentral::melden($e, Einladungen::antworten($k, $e));
-                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Patientenverzeichnis sind nicht erreichbar.');
-                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
                     $json(['ok' => true, 'abgelegt' => $n] + $stand($p));
@@ -457,6 +450,14 @@ try {
                     $e = Einladungen::eins($id);
                     Einladungen::archivieren($id, $aktion === 'archivieren');
                     fb_weiter($base . '/?reiter=' . ($aktion === 'archivieren' ? 'archiv' : Einladungen::reiter((string)($e['status'] ?? ''))), $aktion === 'archivieren' ? 'archiviert' : 'zurueckgeholt');
+                case 'versand-melden':
+                    $darf($r['lesen']);
+                    $e = Einladungen::eins($id);
+                    if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
+                    $antworten = Einladungen::antworten($k, $e);
+                    $zentral = \PraxisherzFragebogen\Zentral::meldenMerken($e, $antworten);
+                    if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, $antworten) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Verzeichnis sind nicht erreichbar.');
+                    fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);

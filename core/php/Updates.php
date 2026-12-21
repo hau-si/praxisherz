@@ -69,7 +69,7 @@ final class Updates {
     private function request(): string { return $this->db->directory . '/anfragen/update.json'; }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         $st = $this->status();
         if (in_array($st['state'], ['running', 'requested'], true)) throw new Problem('Der Updater ist gerade beschäftigt.', 409);
         $dir = dirname($this->request());

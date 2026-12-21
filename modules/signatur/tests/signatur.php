@@ -741,7 +741,7 @@ Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsda
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $rvD = glob("$dir/austausch/versand/*.json") ?: [];
 check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
-// Patientenverzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
+// Verzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
 $ewB = Bausteine::pruefen(\PraxisherzSignatur\Zentral::musterBloecke());
 $ewIds = array_column($ewB, 'id');
 check(in_array('einw', $ewIds, true) && $ewB[array_search('einw', $ewIds, true)]['einwilligung'] === ['ja', 'nein'] && $ewB[array_search('dokversand', $ewIds, true)]['dokversand'] === ['mail', 'nein'], 'Muster: Bedeutungen bleiben beim Prüfen');
@@ -810,18 +810,14 @@ $ga = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = ['eintrag', $kontext, $token]; }
 };
 Speicher::pdo()->prepare("UPDATE vorgaenge SET patient_id = 'p1', geburtsdatum = '1970-04-01', ablage = '', status = 'unterschrieben' WHERE id = ?")->execute([$alt]);
-\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
-check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Einstellung bleibt es beim Hinweis');
-Seite::einstellungSetzen('ohne_akte', '1');
-Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
-check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeldung der Basis ebenso');
+check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Zugang der Basis bleibt es beim Hinweis');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 $av = Seite::vorgang($alt);
 check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0][0] === 'zugang-sg' && $ga->r[0][1]['pid'] === 'p1' && $ga->r[0][1]['geburtsdatum'] === '1970-04-01' && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
     'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
-check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'value="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'value="ohne-akte"'), 'Einstellung nur für Admins');
+check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'id="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'id="ohne-akte"'), 'Stand nur für Admins');
 // Patient aus dem Telefonbuch (ohne Aufruf aus T2med): Patientennummer, Name und Geburtsdatum gehen an die Anmeldung der Basis
 $tb = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '12.04.1970', 'nummer' => '04711'], 'x', $praxis, '');
 check(Seite::vorgang($tb)['nummer'] === '4711', 'Patientennummer ohne führende Null gespeichert');
@@ -832,10 +828,9 @@ $ga->r = [];
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) === ['pid' => '', 'nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-12'],
     'Telefonbuch-Patient ohne Aufruf abgelegt: ' . json_encode([Seite::vorgang($tb)['ablage'], Seite::vorgang($tb)['meldung'], $ga->r]));
-Seite::einstellungSetzen('ohne_akte', '');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
-\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
-check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Einstellung bleibt der Telefonbuch-Patient bei „manuell“');
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
+check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Zugang bleibt der Telefonbuch-Patient bei „manuell“');
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');

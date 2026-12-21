@@ -123,7 +123,7 @@ required = false
 
 [[connections]]
 id = "patienten"
-purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Patientenverzeichnis lesen; Wünsche und mündliche Zustimmung melden"
+purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Verzeichnis lesen; Wünsche und mündliche Zustimmung melden"
 required = false
 
 [[connections]]

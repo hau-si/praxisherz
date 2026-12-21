@@ -42,7 +42,7 @@ try {
         if (!$an) exit(0);
         $k = pe_modul();
         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/erinnerung-letzte.json', $job, $fehler) : null;
-        if (!$k->nachrichtenBereit()['mail']) { $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'); exit(0); }
+        if (!$k->nachrichtenBereit()['mail']) { $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).'); exit(0); }
         $p = Speicher::pdo();
         $p->beginTransaction();   // scheitert das Ablegen, bleiben die Fristen ungemeldet
         $mail = Fristen::mail((string)($k->verbindung('nachrichten')['praxis'] ?? ''));

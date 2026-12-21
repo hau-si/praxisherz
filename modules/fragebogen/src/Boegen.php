@@ -36,9 +36,9 @@ final class Boegen {
     public const VON_PATIENT = 'Pat: ';
     public const VERSAND = ['post' => 'Brief', 'postdup' => 'Brief mit Duplikat', 'emailsms' => 'E-Mail, Passwort per SMS', 'emailgeb' => 'E-Mail, Passwort ist das Geburtsdatum',
         'email' => 'E-Mail, Passwort wie in der Kasse eingestellt'];
-    /** Bedeutung einer Antwort für den Versand von Dokumenten (Befunde, Atteste; Feld dokversand = Liste je Antwort), geht ins Patientenverzeichnis. */
+    /** Bedeutung einer Antwort für den Versand von Dokumenten (Befunde, Atteste; Feld dokversand = Liste je Antwort), geht ins Verzeichnis. */
     public const DOKVERSAND = ['mail' => 'Dokumente per E-Mail', 'nein' => 'Dokumente nur in der Praxis'];
-    /** Bedeutung einer Antwort für die Einwilligung in den Versand per E-Mail (Feld einwilligung = Liste je Antwort), geht ins Patientenverzeichnis. */
+    /** Bedeutung einer Antwort für die Einwilligung in den Versand per E-Mail (Feld einwilligung = Liste je Antwort), geht ins Verzeichnis. */
     public const EINWILLIGUNG = ['ja' => 'Willigt ein', 'nein' => 'Willigt nicht ein'];
 
     private static function text(mixed $w, int $max, bool $zeilen = false): string {
@@ -120,7 +120,7 @@ final class Boegen {
                     foreach (array_keys($opt) as $oi) $vs[] = isset(self::VERSAND[(string)($b['versand'][$oi] ?? '')]) ? (string)$b['versand'][$oi] : '';
                     if (array_filter($vs)) $n['versand'] = $vs;
                 }
-                // Dokumentenversand und Einwilligung in den Versand per E-Mail: je Antwort eine Bedeutung, geht ins Patientenverzeichnis der Basis.
+                // Dokumentenversand und Einwilligung in den Versand per E-Mail: je Antwort eine Bedeutung, geht ins Verzeichnis der Basis.
                 foreach (['dokversand' => self::DOKVERSAND, 'einwilligung' => self::EINWILLIGUNG] as $feld => $erlaubt) {
                     if ($typ !== 'auswahl' || !is_array($b[$feld] ?? null)) continue;
                     $vs = [];

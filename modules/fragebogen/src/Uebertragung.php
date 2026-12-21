@@ -16,11 +16,11 @@ final class Uebertragung {
     public const UNTERBROCHEN = 'Die automatische Ablage wurde bei diesem Bogen unterbrochen. Sie wird später erneut versucht; sonst bitte von Hand ablegen.';
 
     /**
-     * Ablegen ohne geöffnete Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der Basis, wenn
-     * eingeschaltet und die Einladung die T2med-ID des Patienten (aus einem Aufruf aus der Akte) und ein Geburtsdatum hat; sonst null.
+     * Ablegen ohne geöffnete Akte (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): Zugang der Basis, wenn
+     * sie einen gibt und die Einladung die T2med-ID des Patienten (aus einem Aufruf aus der Akte) und ein Geburtsdatum hat; sonst null.
      */
     public static function ohneAkte(\PraxisherzModul $k, array $e): ?array {
-        if (!Einladungen::einstellungen()['ohne_akte'] || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if (!method_exists(Fhir::class, 'kontextOhneAkte')) return null;
         if (($e['pid'] === '' && (string)($e['nummer'] ?? '') === '') || $e['geburtsdatum'] === '') return null;
         return $k->t2medZugang(60);
     }

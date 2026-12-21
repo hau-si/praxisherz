@@ -70,8 +70,8 @@ final class Starter {
         if (!$kontexte) throw new Problem('Kein installiertes Modul wird aus T2med aufgerufen.', 404);
         $pem = @file_get_contents($this->certificate);
         $ca = (string)@file_get_contents(dirname($this->certificate) . '/ca.crt');
-        if (!str_contains($ca, 'BEGIN CERTIFICATE') || str_contains($ca, 'PRIVATE KEY')) throw new Problem('Zertifizierungsstelle von Praxisherz nicht lesbar. Bitte den Installer der Basis ausführen.', 503);
-        if (!$pem || str_contains($pem, 'PRIVATE KEY') || $this->certificateHash() === '') throw new Problem('Serverzertifikat von Praxisherz nicht lesbar. Bitte den Installer der Basis ausführen.', 503);
+        if (!str_contains($ca, 'BEGIN CERTIFICATE') || str_contains($ca, 'PRIVATE KEY')) throw new Problem('Zertifizierungsstelle von Praxisherz nicht lesbar. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
+        if (!$pem || str_contains($pem, 'PRIVATE KEY') || $this->certificateHash() === '') throw new Problem('Serverzertifikat von Praxisherz nicht lesbar. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         ksort($kontexte);
         $client = ['server_url' => rtrim($serverUrl, '/'), 'launcher_key' => $this->key(), 'certificate_sha256' => $this->certificateHash(), 'aktionen' => $kontexte];
         $ips = array_values(array_filter($ips, fn($ip) => filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false));

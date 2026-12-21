@@ -78,7 +78,7 @@ final class Vertretung {
             $erledigt[$a['kennung']] = time();
             Speicher::setzen('vt_erledigt', (string)json_encode($erledigt));
             try {
-                if (!$k->nachrichtenBereit()['mail']) throw new \RuntimeException('E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+                if (!$k->nachrichtenBereit()['mail']) throw new \RuntimeException('E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
                 $online = Postfach::eingerichtet() && $a['text_online'] !== '';
                 $text = $a['text'];
                 if ($online) {

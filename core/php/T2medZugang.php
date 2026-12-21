@@ -6,8 +6,10 @@ namespace Praxisherz\Core;
 /**
  * Zugang je Modul zu T2med (Einrichtung → T2med → Zugang je Modul).
  *
- * Je Modul ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent). „Ohne Aufruf“ (Device Flow,
- * nur mit Freigabe) geht seit Basis beta.361 auch zusätzlich zu GDT: dann zuerst ohne Aufruf zurück, GDT als Grundstufe.
+ * Drei Stufen je Modul, geschaltet nur hier (Entscheidung des Nutzers 21.12.2026; die früheren Schalter „ohne_akte“ in den Modulen gibt es nicht mehr):
+ *  1. GDT – Grundlage, Dateien über den Agent, keine Freigabe nötig (weg = gdt).
+ *  2. FHIR mit Aufruf aus der Akte – an oder aus (weg = fhir, aufruf = true); ersetzt GDT als Weg hin und zurück.
+ *  3. Device Flow ohne Aufruf – nur mit dem Datum der Freigabe (ohne = true); zusätzlich zu Stufe 1 oder 2.
  * „Ohne Aufruf“ gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med, 15.12.2026).
  * Gespeichert und an die Module verteilt wird im root-Dienst (verbindungen.py, Aktion „t2med-zugang“); hier stehen Anzeige,
  * Formular-Auswertung und die Gerätedateien für den GDT-Import in T2med.
@@ -57,17 +59,21 @@ final class T2medZugang {
         return $z;
     }
 
-    /** Formular auswerten (Felder weg_<id>, aufruf_<id>, ohne_<id>, freigabe_<id>). Prüft wie der root-Dienst. */
+    /**
+     * Formular auswerten (Felder gdt_<id>, fhir_<id>, ohne_<id>, freigabe_<id>; Wahl des Nutzers 21.12.2026: drei Stufen). Prüft wie der
+     * root-Dienst. GDT und FHIR mit Aufruf schließen sich aus (ein Weg hin und zurück); keines von beiden = kein Aufruf aus T2med.
+     */
     public static function ausFormular(array $post, array $module): array {
         $out = [];
         foreach (array_keys($module) as $mid) {
-            $weg = (string)($post['weg_' . $mid] ?? 'fhir');
-            if (!in_array($weg, ['fhir', 'gdt'], true)) throw new Problem('Weg ist FHIR oder GDT.', 422);
+            $gdt = ($post['gdt_' . $mid] ?? '') === '1';
+            $fhir = ($post['fhir_' . $mid] ?? '') === '1';
+            if ($gdt && $fhir) throw new Problem($module[$mid] . ': bitte entweder „GDT“ oder „FHIR mit Aufruf“ einschalten, nicht beides.', 422);
             $frei = trim((string)($post['freigabe_' . $mid] ?? ''));
             if ($frei !== '' && !self::datumGueltig($frei)) throw new Problem('Datum der Freigabe (' . $module[$mid] . ') bitte als Datum eintragen.', 422);
             $ohne = ($post['ohne_' . $mid] ?? '') === '1';
-            if ($ohne && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
-            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne, 'freigabe' => $frei];
+            if ($ohne && $frei === '') throw new Problem($module[$mid] . ': Bitte tragen Sie ein, wann T2med den Device Flow für dieses Modul freigegeben hat.', 422);
+            $out[$mid] = ['weg' => $gdt ? 'gdt' : 'fhir', 'aufruf' => $fhir, 'ohne' => $ohne, 'freigabe' => $frei];
         }
         return $out;
     }

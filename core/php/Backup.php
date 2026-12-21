@@ -114,7 +114,7 @@ final class Backup {
             if (!preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $ort)) throw new Problem('Bitte einen Speicher wählen.', 422);
             $ordner = trim((string)($in['ordner'] ?? ''));
             if (strlen($ordner) > 200 || preg_match('/[\x00-\x1f]/', $ordner)) throw new Problem('Ordner ungültig.', 422);
-            if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten.', 422);
+            if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung → Ziel der Sicherung).', 422);
             $this->write(['action' => 'online-einrichten', 'online' => ['art' => 'ziel', 'id' => $ort, 'ordner' => $ordner === '' || $ordner === 'praxisherz' ? 'praxisherz-sicherung' : $ordner], 'praxis' => $practice]);
             return;
         }
@@ -126,7 +126,7 @@ final class Backup {
             'ordner' => trim((string)($in['ordner'] ?? '')) ?: 'praxisherz', 'kennung' => trim((string)($in['kennung'] ?? '')), 'geheim' => trim((string)($in['geheim'] ?? ''))];
         if ($o['bucket'] === '' || $o['kennung'] === '' || $o['geheim'] === '') throw new Problem('Bitte Bucket, Zugangsschlüssel und geheimen Schlüssel eintragen.', 422);
         foreach ($o as $v) if (strlen($v) > 260 || preg_match('/[\x00-\x1f]/', $v)) throw new Problem('Angaben zum Onlinespeicher ungültig.', 422);
-        if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten.', 422);
+        if (!$this->status()['eingerichtet']) throw new Problem('Bitte zuerst die Datensicherung einrichten (Einrichtung → Sicherung → Ziel der Sicherung).', 422);
         $this->write(['action' => 'online-einrichten', 'online' => $o, 'praxis' => $practice]);
     }
 
@@ -207,7 +207,7 @@ final class Backup {
     private function request(): string { return $this->db->directory . '/anfragen/sicherung.json'; }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         if (is_file($this->request()) || $this->status()['laeuft'] !== '') throw new Problem('Es läuft gerade ein Vorgang der Sicherung. Bitte warten.', 409);
         $dir = dirname($this->request());
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);

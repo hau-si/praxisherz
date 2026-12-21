@@ -141,7 +141,7 @@ function test_zugang_je_modul(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $p = $b->get('/verwaltung/t2med?reiter=zugang');
-    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="weg_kasse" value="gdt" checked'), 'Zugang: GDT der Kasse nicht gewählt');
+    check($p->status === 200 && str_contains($p->body, 'Zugang je Modul') && str_contains($p->body, 'name="gdt_kasse" value="1" checked') && !str_contains($p->body, 'name="fhir_kasse" value="1" checked') && str_contains($p->body, '<tr id="zugang-kasse"'), 'Zugang: GDT der Kasse nicht gewählt');
     check(str_contains($p->body, '<span class="t2-ohne">') && str_contains($p->body, 'class="small t2-freigabe"') && str_contains($p->body, '<details class="how"><summary>Was geht womit?</summary>'), 'Zugang: Datum nur mit Haken, Erklärungen zugeklappt');
     check(str_contains($p->body, 'href="/verwaltung/t2med/gdt/kasse.json"') && str_contains($p->body, 'PHKAT2MD.gdt'), 'Zugang: Gerätedatei fehlt');
     $p = $b->get('/verwaltung/t2med?reiter=gdt');
@@ -172,12 +172,20 @@ function test_zugang_je_modul(): void {
     }
     // Speichern: ohne Aufruf ohne Datum abgelehnt, mit Datum als Auftrag an den root-Dienst
     anfragen_v_leeren($env);
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
-    check($r->status === 422 && str_contains($r->body, 'Freigabe') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'weg_kasse' => 'fhir', 'aufruf_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '']);
+    check($r->status === 422 && str_contains($r->body, 'freigegeben') && anfragen_v($env) === [], 'ohne Aufruf ohne Freigabe angenommen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med?reiter=zugang', 'Rückweg Zugang');
     $a = req_v($env);
     check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
+    // Ein Weg hin: GDT und FHIR zugleich gibt es nicht; GDT mit Device Flow schon; alles aus = kein Aufruf und kein Zugang
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'fhir_kasse' => '1']);
+    check($r->status === 422 && anfragen_v($env) === [], 'GDT und FHIR zugleich angenommen');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
+    check(req_v($env)['daten']['kasse'] === ['weg' => 'gdt', 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 'GDT mit Device Flow');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang']);
+    $a = req_v($env)['daten']['kasse'];
+    check($a['weg'] === 'fhir' && $a['aufruf'] === false && $a['ohne'] === false, 'alles aus: ' . json_encode($a));
 }
 
 function test_t2med_geraet(): void {
@@ -223,8 +231,11 @@ function test_t2med_geraet(): void {
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz']]));
     $k = new PraxisherzModul('zeit', ['X' => '1'], "$dir/verb", $dir);
     check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
+    check($k->ohneAufruf() && !$k->ohneAufrufBereit() && str_contains($k->ohneAufrufMarke(), 'Anmeldung bei T2med fehlt'), 'eingeschaltet ohne Anmeldung: nicht als bereit melden');
+    check(!(new PraxisherzModul('anderes', ['X' => '1'], "$dir/verb", $dir))->ohneAufruf() && str_contains((new PraxisherzModul('anderes', ['X' => '1'], "$dir/verb", $dir))->ohneAufrufZeile('Satz.'), '>aus<'), 'nicht eingeschaltet: aus');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
     check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir', 'lanr' => '', 'bsnr' => ''], 'Zugang gelesen');
+    check($k->ohneAufrufBereit() && str_contains($k->ohneAufrufMarke(), 'tag ok">an<') && !str_contains($k->ohneAufrufZeile('Satz.'), 'fehlt'), 'eingeschaltet und angemeldet');
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz', 'lanr' => '123456789', 'bsnr' => '12345678x']]));
     check(($k->t2medZugang()['lanr'] ?? '') === '123456789' && ($k->t2medZugang()['bsnr'] ?? 'x') === '', 'LANR aus der Basis, ungültige BSNR verworfen');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 10]));
@@ -311,7 +322,7 @@ function test_nachrichten(): void {
     foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+49301234567', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
-    try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
+    try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail)'), 'Meldung'); }
     try { (new PraxisherzModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
     // E-Mail mit Anhang (core_api 10): Anhang liegt vor dem Auftrag als <auftrag>.anhang; Grenze gleich der des Dienstes
     check(preg_match('/^MAX_ANHANG = (\\d+) \\* 1024 \\* 1024/m', (string)file_get_contents(dirname(__DIR__, 2) . '/core/lib/praxisherz/nachrichten.py'), $m) === 1 && (int)$m[1] * 1048576 === PraxisherzModul::ANHANG_MAX, 'ANHANG_MAX gleich MAX_ANHANG');
@@ -621,7 +632,7 @@ function test_guthaben_schwelle(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $s = $b->get('/verwaltung/verbindungen?v=sms')->body;
-    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen"'), 'Hinweis bei der SMS-Verbindung fehlt');
+    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen#guthaben"'), 'Hinweis bei der SMS-Verbindung fehlt');
     check(!str_contains($b->get('/verwaltung/verbindungen?v=letterxpress')->body, 'unter der Schwelle'), 'Letterxpress über der Schwelle gewarnt');
     $alle = $b->get('/verwaltung/verbindungen')->body;
     check(str_contains($alle, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=sms"') || str_contains($alle, 'fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"'), 'Kachel SMS nicht rot');

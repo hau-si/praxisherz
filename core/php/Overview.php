@@ -165,10 +165,10 @@ final class Overview {
         $out[] = self::item('Admin mit Authenticator-App', $admins && count($withOtp) === count($admins) ? 'done' : ($admins ? 'error' : 'open'),
             $admins ? count($withOtp) . ' von ' . count($admins) . ' Admins mit Zwei-Faktor-Anmeldung' . (count($withOtp) < count($admins) ? ' – dringend empfohlen: unter Mein Konto → Authenticator-App einrichten' : '') : 'Noch kein Admin', '/verwaltung/benutzer');
         $out[] = self::item('Mindestens zwei Admins (Vertretung)', count($admins) >= 2 ? 'done' : 'open', 'Fällt ein Admin aus, kommt sonst nur noch die Konsole weiter.', '/verwaltung/benutzer');
-        $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Unter „Mein Konto“ neu erzeugen', '/konto');
+        $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Jeder Admin unter Mein Konto → Authenticator-App neu erzeugen', '/konto#k-otp');
         $out[] = self::item(self::MANUAL['codes'], isset($manual['codes']) ? 'done' : 'open', 'Auf Papier ausdrucken und sicher verwahren; danach hier bestätigen', '/verwaltung/einrichtung', 'codes');
         $out[] = self::item(self::MANUAL['anmeldung'], isset($manual['anmeldung']) ? 'done' : 'open', 'Praxisherz unter dem Namen aus „Server“ öffnen, dort neu anmelden', '/verwaltung/server', 'anmeldung');
-        $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto', 'passkeys');
+        $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto#k-passkeys', 'passkeys');
         $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['name'], isset($manual['name']) ? 'done' : 'open', 'Einmal im Router bzw. DNS eintragen – oder auf jedem PC in der Datei hosts', '/hilfe/arbeitsplatz#name', 'name');
         // Mit Modulen, die aus T2med starten, bringt das Paket je PC (Praxisherz-Agent) Zertifikat, Starter und Drucker mit; sonst bleibt nur das Zertifikat von Hand.
         // Die Zahl der angemeldeten Agenten hilft beim Bestätigen.
@@ -190,12 +190,12 @@ final class Overview {
         }
         $liz = (new Lizenz($this->db))->stand();
         if ($liz['zustand'] !== 'aus') {
-            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz');
+            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz#schluessel');
         }
         if ($this->updates) {
             $u = $this->updates->status();
             $out[] = self::item('Updates: Signaturprüfung (optional)', $u['signatur'] === 'pflicht' ? 'done' : 'info',
-                $u['signatur'] === 'pflicht' ? 'Nur signierte Versionen' : 'Derzeit ohne Signaturprüfung – einschalten, sobald Releases signiert werden', '/verwaltung/updates');
+                $u['signatur'] === 'pflicht' ? 'Nur signierte Versionen' : 'Derzeit ohne Signaturprüfung – einschalten, sobald Releases signiert werden', '/verwaltung/updates#signatur');
             $out[] = self::item('Updates: kürzlich nach neuen Versionen gesehen', $u['checked_at'] > time() - 3 * 86400 && !$u['error'] ? 'done' : ($u['error'] ? 'error' : 'open'),
                 $u['error'] ? (string)$u['error'] : ($u['checked_at'] ? 'Zuletzt ' . View::date($u['checked_at']) : 'Noch nie'), '/verwaltung/updates');
         }
@@ -228,13 +228,13 @@ final class Overview {
                 $namen = ['mail' => 'E-Mail', 'sms' => 'SMS', 'letterxpress' => 'Letterxpress', 'uebersetzung' => 'DeepL', 'ki' => 'KI', 'ablage' => 'Netzwerkspeicher'];
                 $out[] = self::item('Verträge zur Auftragsverarbeitung (AVV)', $offen ? 'open' : 'done',
                     $offen ? 'Noch offen: ' . implode(', ', array_map(fn($k) => $namen[$k] ?? $k, $offen)) . ' – an der Kachel hochladen, als erledigt markieren oder ignorieren' : 'Für alle Verbindungen vermerkt',
-                    '/verwaltung/verbindungen');
+                    '/verwaltung/verbindungen' . ($offen ? '?v=' . rawurlencode((string)reset($offen)) : ''));
             }
         }
         if ($this->backup) {
             $b = $this->backup->status();
             $last = $b['letzte_sicherung'];
-            $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', '/verwaltung/sicherung');
+            $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', $b['eingerichtet'] ? '/verwaltung/sicherung' : '/verwaltung/sicherung#ziel');
             $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');

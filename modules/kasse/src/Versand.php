@@ -115,11 +115,11 @@ final class Versand {
         return $this->db->one('SELECT * FROM invoice_inbox WHERE id=?', [$id]) ?? throw new Problem('Diese Rechnung gibt es nicht (mehr).', 404);
     }
 
-    /** Tests: Ersatz für das Patientenverzeichnis der Basis (Name, Geburtsdatum → Eintrag oder null). */
+    /** Tests: Ersatz für das Verzeichnis der Basis (Name, Geburtsdatum → Eintrag oder null). */
     public static ?\Closure $verzeichnis = null;
 
     /**
-     * Eintrag im Patientenverzeichnis der Basis (Praxis → Patienten) zum Patienten dieser Rechnung (Name und Geburtsdatum), sonst null.
+     * Eintrag im Verzeichnis der Basis (Praxis → Verzeichnis) zum Patienten dieser Rechnung (Name und Geburtsdatum), sonst null.
      * Nur lesen; Änderungen gehen als Meldung an die Basis (melden()).
      */
     public function zentral(array $row): ?array {
@@ -139,7 +139,7 @@ final class Versand {
         return $z !== null && ($z['einw'] ?? '') === 'ja' && in_array($z['einw_quelle'] ?? '', ['fragebogen', 'signatur'], true);
     }
 
-    /** Änderung an das Patientenverzeichnis der Basis melden (Wunsch, Kontakt, mündliche Einwilligung). Wirft nie. */
+    /** Änderung an das Verzeichnis der Basis melden (Wunsch, Kontakt, mündliche Einwilligung). Wirft nie. */
     private function melden(array $row, array $m): void {
         $name = trim((string)$row['patient_name']);
         $geb = (string)$row['patient_birthdate'];
@@ -149,7 +149,7 @@ final class Versand {
     }
 
     /**
-     * Versandweg des Patienten dieser Rechnung: zuerst sein Wunsch im Patientenverzeichnis der Basis, sonst der hier gespeicherte, sonst die
+     * Versandweg des Patienten dieser Rechnung: zuerst sein Wunsch im Verzeichnis der Basis, sonst der hier gespeicherte, sonst die
      * Vorgabe aus den Einstellungen. E-Mail und Handy fehlen hier, kommen sie aus dem Verzeichnis. schriftlich = Versand per E-Mail ohne
      * Rückfrage (Einwilligung aus Fragebogen oder Signatur; auch ein hier aus Fragebogen oder Signatur übernommener Wunsch „E-Mail“).
      * @return array{weg:string,duplikat:bool,email:string,handy:string,passwort:string,gespeichert:bool,quelle:string,schriftlich:bool,abgelehnt:bool}
@@ -196,7 +196,7 @@ final class Versand {
         if ($weg === 'mail' && array_key_exists('passwort', $eingabe)) $wunsch = isset(RechnungMail::WEGE[(string)$eingabe['passwort']]) ? (string)$eingabe['passwort'] : '';   // von Hand gewählt (leer = Einstellung der Kasse)
         if ($weg === 'mail' && $this->mail->wegFuer($wunsch) === 'sms' && $handy === '') throw new Problem('Für das Passwort per SMS fehlt die Handynummer.', 422);
         $this->speichern((string)$row['patient_name'], (string)$row['patient_birthdate'], $weg, !empty($eingabe['duplikat']), $email, $handy, '', $wunsch);
-        // Auch ins Patientenverzeichnis der Basis (gilt dann für alle Module); ohne Weg nur der Kontakt.
+        // Auch ins Verzeichnis der Basis (gilt dann für alle Module); ohne Weg nur der Kontakt.
         $this->melden($row, array_filter(['rechnung' => $weg === 'mail' ? 'mail' : ($weg === 'post' ? (!empty($eingabe['duplikat']) ? 'postdup' : 'post') : ''), 'email' => $email,
             'handy' => $handy, 'passwort' => ['sms' => 'sms', 'birthdate' => 'geb'][$wunsch] ?? '', 'wer' => (string)($eingabe['wer'] ?? '')], 'strlen'));
         return $this->wahl($row);
@@ -248,7 +248,7 @@ final class Versand {
 
     /**
      * Eine Rechnung nach Plan versenden. Per E-Mail ohne schriftliche Einwilligung nur mit $muendlich (die Person am Bildschirm hat die Warnung
-     * bestätigt); das wird mit ihrem Namen als mündliche Einwilligung ins Patientenverzeichnis gemeldet.
+     * bestätigt); das wird mit ihrem Namen als mündliche Einwilligung ins Verzeichnis gemeldet.
      */
     public function senden(string $id, bool $muendlich = false, string $wer = ''): array {
         $row = $this->rechnung($id);
@@ -262,7 +262,7 @@ final class Versand {
         return $e;
     }
 
-    /** Versand per E-Mail ohne schriftliche Einwilligung bestätigt: als mündliche Einwilligung ins Patientenverzeichnis (mit Person und Zeit). */
+    /** Versand per E-Mail ohne schriftliche Einwilligung bestätigt: als mündliche Einwilligung ins Verzeichnis (mit Person und Zeit). */
     public function muendlich(array $row, string $wer): void {
         $this->melden($row, ['einwilligung' => 'ja', 'einw_quelle' => 'muendlich', 'wer' => $wer !== '' ? $wer : 'Kasse']);
     }

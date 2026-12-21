@@ -376,7 +376,6 @@ try {
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
                     $bilderArt = (string)($_POST['akte_bilder'] ?? '');
                     Speicher::setzen('akte_bilder', isset(Uebertragung::BILDER[$bilderArt]) ? $bilderArt : '');
-                    Speicher::setzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');
                 default:
@@ -462,7 +461,10 @@ try {
             $mitte = '<section class="card">' . PraxisherzModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $zurueck = $s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '';
-        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+        // Ausdrücklich geöffnete Untersuchung: ihr Patient gilt ab jetzt im Tab (core.js, Praxisherz.patient.oeffnen); Nummern von Hand oder aus Ordnernamen zählen nicht als geprüft.
+        $offen = $s && $s['nachname'] !== '' ? ' data-ph-oeffnet="' . sono_h((string)json_encode(['quelle' => in_array($s['quelle'], ['hand', 'geraet', 'import'], true) ? 'hand' : 'telefonbuch', 'vorname' => $s['vorname'], 'nachname' => $s['nachname'],
+            'geburtsdatum' => $s['geburtsdatum'], 'nummer' => $s['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div' . $offen . ' class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
             . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
             . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();
     }

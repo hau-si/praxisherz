@@ -486,7 +486,7 @@ final class Connections {
     }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         $dir = $this->db->directory . '/anfragen';
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         if (count($this->wartend()) >= self::MAX_WARTEND) throw new Problem('Es warten noch zu viele Aufträge. Bitte kurz warten und erneut versuchen.', 503);

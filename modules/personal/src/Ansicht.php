@@ -1256,7 +1256,7 @@ final class Ansicht {
             $m = self::$melden;
             $zustand = !Fristen::mailAdressen() ? self::tag('keine E-Mail', 'opt') : (!self::$mailBereit ? self::tag('E-Mail nicht eingerichtet', 'warn') : ($m && $m['stand'] === 'fehler' ? self::tag('Versand gescheitert', 'err') : self::tag('E-Mail an', 'ok')));
             $o .= '<details class="fold" id="erinnerungen"><summary><strong>Erinnerungen</strong> ' . $zustand . '</summary>'
-                . (!self::$mailBereit && Fristen::mailAdressen() ? '<p class="notice warn">E-Mail ist in der Basis noch nicht eingerichtet (Einrichtung → Verbindungen). Bis dahin erscheinen Fristen nur in Praxisherz.</p>' : '')
+                . (!self::$mailBereit && Fristen::mailAdressen() ? '<p class="notice warn">E-Mail ist in der Basis noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin erscheinen Fristen nur in Praxisherz.</p>' : '')
                 . ($m && $m['stand'] === 'fehler' ? '<p class="error" role="alert">Die letzte Erinnerung ging nicht raus: ' . pe_h(mb_substr((string)$m['meldung'], 0, 200)) . '</p>' : '')
                 . self::form('erinnerung-speichern', [], 'pe-form', $hier . '#erinnerungen') . '<div class="pe-felder">'
                 . self::feld('Vorschau unter „Fristen“ in Tagen', 'vorschau_tage', Fristen::einstellung('vorschau_tage'), 'number', ' min="14" max="730" required')

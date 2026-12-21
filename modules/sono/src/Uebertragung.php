@@ -155,11 +155,11 @@ final class Uebertragung {
     }
 
     /**
-     * Ablegen ohne Aufruf aus der Akte (Device Flow der Basis, Einstellung „ohne_akte“, nur nach Freigabe durch T2med): Zugang der
-     * Basis, wenn eingeschaltet und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
+     * Ablegen ohne Aufruf aus der Akte (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): Zugang der
+     * Basis, wenn sie einen gibt und die Untersuchung Patientennummer, Nachname und Geburtsdatum hat; sonst null.
      */
     public static function ohneAkte(\PraxisherzModul $k, array $s): ?array {
-        if (Speicher::wert('ohne_akte') !== '1' || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
+        if (!method_exists(Fhir::class, 'kontextOhneAkte')) return null;
         if (trim((string)$s['nummer']) === '' || trim((string)$s['nachname']) === '' || Studien::datum((string)$s['geburtsdatum']) === null) return null;
         return $k->t2medZugang(60);
     }
@@ -379,7 +379,7 @@ final class Uebertragung {
         $q->execute([$studie]);
         $offen = $q->fetchAll();
         if (!$offen) return 0;
-        if (!method_exists($k, 'holenMoeglich') || !$k->holenMoeglich()) throw new \InvalidArgumentException('Die Bilder liegen im Netzwerkordner. Zum Zurückholen bitte zuerst die Basis aktualisieren (Einrichtung → Updates) und den Netzwerkordner unter Einrichtung → Verbindungen prüfen.');
+        if (!method_exists($k, 'holenMoeglich') || !$k->holenMoeglich()) throw new \InvalidArgumentException('Die Bilder liegen im Netzwerkordner. Zum Zurückholen bitte zuerst die Basis aktualisieren (Einrichtung → Updates) und den Netzwerkordner prüfen (Einrichtung → Verbindungen → Netzwerkspeicher).');
         $n = 0;
         foreach ($offen as $b) {
             $ort = json_decode((string)$b['nas'], true);

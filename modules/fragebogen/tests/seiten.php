@@ -105,7 +105,7 @@ check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'fb-pk-kontakt') && str_contains($o, 'form="fb-einladen" data-fb-feld="email"') && str_contains($o, 'id="fb-einladen"')
     && substr_count($o, 'name="name"') === 1 && !str_contains($o, 'von Hand – oder in T2med') && str_contains($o, 'vg-kopf-knoepfe') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
-// Vorbelegung von Handynummer und E-Mail aus dem Patientenverzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
+// Vorbelegung von Handynummer und E-Mail aus dem Verzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
 $kontaktApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/kontakt', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
 $o = $kontaktApi(['nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']);
 check(str_contains($o, '#CODE=200') && str_contains($o, '"telefon":""') && str_contains($o, '"email":""'), 'Kontakt-Abfrage ohne Verzeichnis: leer');
@@ -180,6 +180,9 @@ check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen d
 // freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id, 'und' => 'ablegen', 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen') && (int)$pdo->query("SELECT geb_ok FROM einladungen WHERE id = " . $pdo->quote($id))->fetchColumn() === 1, 'Freigeben und ablegen: freigegeben, Ablage verlangt Kontext');
+// „Erneut an die Kasse geben“ kommt im Verteiler an (vorher: unbekannte Aktion)
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'versand-melden', 'id' => $id]));
+check(str_contains(urldecode(ort($o)), 'Nicht weitergegeben') || str_contains(ort($o), 'versand-gemeldet'), 'Rechnungsversand erneut melden: ' . ort($o));
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
