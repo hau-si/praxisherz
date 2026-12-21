@@ -351,7 +351,8 @@ class Ablage(Umgebung):
             for _ in range(3):
                 self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'fehler')
         stand = json.loads((self.t / 'state-ablage/status.json').read_text())
-        self.assertEqual(stand['wartend'], {'kasse': {'zahl': 1, 'bytes': 17, 'seit': 1000}})
+        self.assertEqual(stand['wartend'], {'kasse': {'zahl': 1, 'bytes': 17, 'seit': 1000, 'meldung': stand['auftraege']['kasse/auftrag-0001']['meldung']}})
+        self.assertIn('NT_STATUS_LOGON_FAILURE', stand['wartend']['kasse']['meldung'])
         self.assertEqual(stand['aufgegeben'], {})
         self.targets(self.SMB)
         self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
@@ -420,6 +421,27 @@ class Ablage(Umgebung):
         for falsch in ('../x', 'Kasse', ''):
             with self.assertRaises(self.vb.Fehler):
                 self.vb.dispatch({}, {'action': 'ablage-aufgegeben', 'tun': 'loeschen', 'modul': falsch})
+
+    def test_wartendes_sofort_versuchen_oder_verwerfen(self):
+        self.targets({**self.SMB, 'passwort': 'falsch'})
+        os.utime(self.t / 'etc/ablage.json', (1000, 1000))
+        d = self.job()
+        self.job(job='auftrag-0002')
+        for f in d.glob('auftrag-0001*'):
+            os.utime(f, (time.time() - 90000,) * 2)
+        with mock.patch.object(self.ab, 'PAUSEN', ((1, 900), (0, 0))):
+            self.ab.process()
+            self.assertEqual(self.ab.process()['kasse/auftrag-0001']['versuche'], 1, 'in der Pause')
+            self.vb.dispatch({}, {'action': 'ablage-aufgegeben', 'tun': 'jetzt', 'modul': 'kasse'})
+            self.ab.lauschen_nur()
+            with mock.patch.object(self.ab.Remote, 'put_verified', autospec=True, side_effect=self.ab.Fehler('Kontingent voll')) as put:
+                self.ab.process()
+            self.assertEqual(put.call_count, 2, 'ohne Pause versucht')
+        self.assertEqual(json.loads((self.t / 'state-ablage/status.json').read_text())['wartend']['kasse']['meldung'], 'Kontingent voll')
+        self.vb.dispatch({}, {'action': 'ablage-aufgegeben', 'tun': 'verwerfen', 'modul': 'kasse'})
+        self.ab.lauschen_nur()
+        self.assertEqual(sorted(p.name for p in d.glob('auftrag*')), ['auftrag-0002.daten', 'auftrag-0002.json'], 'nur was über einen Tag wartet')
+        self.assertEqual(json.loads((self.t / 'state-ablage/status.json').read_text())['wartend']['kasse']['zahl'], 1)
 
     def test_ausgetauschte_datei_laedt_nie_den_schluessel_hoch(self):
         """Das Modul ersetzt die Datei nach der Prüfung durch einen Verweis auf die Zugangsdaten des Dienstes, dazu Verweis und Pipe von Anfang an."""

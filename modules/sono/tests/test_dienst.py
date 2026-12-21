@@ -256,7 +256,7 @@ class Dienst(Grund):
             os.utime(p, (time.time() - 5000, time.time() - 5000))
         uhr = [time.time()]
         fehler = [OSError(errno.ENOSPC, 'voll'), sqlite3.OperationalError('database or disk is full'), sqlite3.OperationalError('database is locked'),
-                  FileNotFoundError(2, 'fehlt', '/usr/bin/ffmpeg')]
+                  FileNotFoundError(2, 'fehlt', '/usr/bin/dcmdjpeg')]
         for ordner, p in (('eingang', pfad), ('import', alt)):
             pausen = []
             for f in fehler:
@@ -278,6 +278,25 @@ class Dienst(Grund):
             self.assertEqual(sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0], ordner)['bild'], 1)
             self.assertNotIn(ordner, sonodienst.STAU)
             self.assertFalse(os.path.exists(p))
+
+    def test_wandelprogramm_fehlt_oder_wird_beendet(self) -> None:
+        """ffmpeg läuft über nice: Ein fehlendes Programm zeigt sich nur am Rückgabewert."""
+        with mock.patch.object(sonobild, 'FFMPEG', '/usr/bin/gibt-es-nicht'), self.assertRaises(subprocess.CalledProcessError) as e:
+            subprocess.run([*sonobild.NICE, sonobild.FFMPEG], check=True, capture_output=True)
+        self.assertTrue(sonodienst._serverfehler(e.exception, self.dir))
+        kill = subprocess.CalledProcessError(-9, 'ffmpeg')
+        self.assertEqual([sonodienst._serverfehler(kill, self.dir, n) for n in (0, 4, 5)], [True, True, False])
+        self.assertFalse(sonodienst._serverfehler(subprocess.CalledProcessError(1, 'ffmpeg'), self.dir))
+        # Eine Datei, an der der Speicher jedes Mal ausgeht, hält die übrigen nicht für immer auf.
+        p = self.ablegen(bild(self.uid), 'gross.dcm')
+        os.utime(p, (time.time() - 5000,) * 2)
+        uhr = [time.time()]
+        with mock.patch.object(sonobild, 'verarbeiten', side_effect=kill):
+            for _ in range(5):
+                self.assertEqual(sum(sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0]).values()), 0)
+                uhr[0] += 301
+            self.assertEqual(sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0])['fehler'], 1)
+        self.assertEqual(len(os.listdir(os.path.join(self.dir, 'fehler'))), 1)
 
     def test_reste_nach_abbruch(self) -> None:
         for o in ('import', 'fehler', 'eingang/tmpalt', 'eingang/tmpneu'):

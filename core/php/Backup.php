@@ -32,7 +32,7 @@ final class Backup {
             'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null, 'laeuft' => (string)($s['laeuft'] ?? ''),
             'schnappschuesse' => array_values(array_filter((array)($s['schnappschuesse'] ?? []), fn($x) => is_array($x) && preg_match('/^[0-9a-f]{8,16}$/', (string)($x['id'] ?? '')))),
             'blatt' => is_file(self::$state . '/blatt.html'), 'zeitplan' => self::schedule($s['zeitplan'] ?? null), 'aufbewahren' => self::aufbewahren($s['aufbewahren'] ?? null), 'umfang' => $this->umfang($s['umfang'] ?? null), 'netzordner' => self::netzordner($s['netzordner'] ?? null),
-            'platz' => self::platz($s['platz'] ?? null),
+            'platz' => self::platz($s['platz'] ?? null), 'reste' => self::reste($s['reste'] ?? null),
             'mail_an' => array_values(array_filter((array)($s['mail_an'] ?? []), fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL))),
             'online' => self::onlineInfo($s['online'] ?? null), 'online_sicherung' => is_array($s['online_sicherung'] ?? null) ? $s['online_sicherung'] : null,
             'online_pruefung' => is_array($s['online_pruefung'] ?? null) ? $s['online_pruefung'] : null,
@@ -52,6 +52,15 @@ final class Backup {
             return ['belegt' => max(0, $z['belegt']), 'voll' => is_int($z['voll'] ?? null) ? max(0, $z['voll']) : 0, 'anzahl' => is_int($z['anzahl'] ?? null) ? max(0, $z['anzahl']) : 0];
         };
         return ['teile' => $teile, 'zeit' => (int)($p['zeit'] ?? 0), 'ziel' => $ziel($p['ziel'] ?? null), 'online' => $ziel($p['online'] ?? null)];
+    }
+
+    /** Bisherige Daten eines unterbrochenen Wiederherstellens, die noch im Zwischenordner liegen: [['pfad', 'bytes', 'zeit']]. */
+    private static function reste(mixed $liste): array {
+        $out = [];
+        foreach (is_array($liste) ? $liste : [] as $r) {
+            if (is_array($r) && is_string($r['pfad'] ?? null) && $r['pfad'] !== '') $out[] = ['pfad' => $r['pfad'], 'bytes' => (float)($r['bytes'] ?? 0), 'zeit' => (int)($r['zeit'] ?? 0)];
+        }
+        return $out;
     }
 
     /** Netzwerkordner aus Einrichtung → Verbindungen, die mit in die Sicherung können: [id => ['name', 'art', 'an', 'erstes', 'online']]. */
@@ -184,7 +193,7 @@ final class Backup {
     }
 
     public function action(string $action, array $extra = []): void {
-        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'umfang', 'netz-zurueck', 'wiederherstellen', 'schnappschuesse', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
+        if (!in_array($action, ['jetzt', 'pruefen', 'probe', 'aufraeumen', 'blatt-gedruckt', 'nas-schnappschuesse', 'aufbewahren', 'umfang', 'netz-zurueck', 'wiederherstellen', 'schnappschuesse', 'reste-loeschen', 'export-loeschen', 'zeitplan', 'mail-an', 'blatt-neu', 'online-entfernen', 'online-pruefen'], true)) {
             throw new Problem('Unbekannte Aktion.', 422);
         }
         if ($action === 'netz-zurueck' && empty($this->status()['netzordner'][(string)($extra['id'] ?? '')]['an'])) throw new Problem('Unbekannter Netzwerkordner.', 422);

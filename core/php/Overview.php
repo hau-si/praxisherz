@@ -119,6 +119,7 @@ final class Overview {
         'Verträge zur Auftragsverarbeitung' => ['web', false, 'betrieb'],
         'Festplatte des Servers fast voll' => ['web', false, 'betrieb'],
         'Dateien liegen noch auf dem Server' => ['web', false, 'sicherung'],
+        'Unterbrochenes Wiederherstellen' => ['web', false, 'sicherung'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
         'Schlüsselblatt gedruckt' => ['web', false, 'sicherung'],
@@ -237,6 +238,9 @@ final class Overview {
             $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');
+            if ($b['reste']) {
+                $out[] = self::item('Unterbrochenes Wiederherstellen', 'error', 'Die Daten von davor belegen noch ' . SystemStatus::bytes(array_sum(array_column($b['reste'], 'bytes'))) . ' – prüfen, danach löschen', '/verwaltung/sicherung#reste');
+            }
             $snap = !in_array('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).', $b['warnungen'], true) && $b['eingerichtet'];
             $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung#schutz');
             $probe = $b['letzte_probe'];

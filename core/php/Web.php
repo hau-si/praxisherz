@@ -3949,8 +3949,14 @@ final class Web {
         $zeile = static fn(array $x): string => $x['zahl'] . ($x['zahl'] === 1 ? ' Datei' : ' Dateien') . ' (' . SystemStatus::bytes($x['bytes']) . ')' . ($x['seit'] ? ' seit ' . View::date($x['seit']) : '');
         foreach ($this->con()->ablageLiegt() as $art => $je) foreach ($je as $modul => $x) {
             $name = V::h($this->modules->name($modul));
-            if ($art === 'wartend') { $o .= '<li><strong>' . $name . '</strong>: ' . V::h($zeile($x)) . ' <span class="tag warn">wartet</span> <span class="muted">– Praxisherz versucht es weiter</span></li>'; continue; }
             $knopf = fn(string $tun, string $attr, string $text) => '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ablage-aufgegeben', ['tun' => $tun, 'modul' => $modul]) . '<button ' . $attr . '>' . $text . '</button></form> ';
+            if ($art === 'wartend') {
+                // Seit über einem Tag (roter Punkt in der Einrichtung): Grund und ein Weg, es zu beenden
+                $o .= '<li><strong>' . $name . '</strong>: ' . V::h($zeile($x)) . ' <span class="tag warn">wartet</span> <span class="muted">– Praxisherz versucht es weiter' . ($x['meldung'] !== '' ? '. Zuletzt: ' . V::h($x['meldung']) : '') . '</span> '
+                    . ($x['seit'] > 0 && $x['seit'] < time() - 86400 ? $knopf('jetzt', 'class="secondary"', 'Jetzt versuchen')
+                        . $knopf('verwerfen', 'class="danger" data-loeschen="Wartende Dateien löschen?" title="Gelöscht wird, was seit über einem Tag wartet. Auf dem Netzwerkspeicher liegen diese Dateien nicht."', 'Löschen') : '') . '</li>';
+                continue;
+            }
             $o .= '<li><strong>' . $name . '</strong>: ' . V::h($zeile($x)) . ' <span class="tag err">aufgegeben</span> ' . $knopf('erneut', 'class="secondary"', 'Erneut versuchen')
                 . $knopf('loeschen', 'class="danger" data-loeschen="Diese Dateien löschen?" title="Die Dateien werden vom Server gelöscht. Auf dem Netzwerkspeicher liegen sie nicht."', 'Löschen') . '</li>';
         }
@@ -5387,6 +5393,12 @@ final class Web {
             . $form('pruefen', 'Prüfen', 'secondary') . $form('pruefen', 'Prüfen und 5 % lesen', 'secondary', ['lesen' => '1'])
             . $form('probe', 'Probe-Wiederherstellung', 'secondary') . $form('aufraeumen', 'Aufräumen', 'secondary')
             . V::hilfe('Nachts sichern, sonntags aufräumen und prüfen, am ersten Sonntag im Monat zusätzlich lesen und probeweise wiederherstellen.') . '</p></section>';
+        if ($st['reste']) {
+            $body .= '<section class="card" id="reste"><h2>Unterbrochenes Wiederherstellen</h2><p>Ein Wiederherstellen wurde nicht zu Ende geführt. Die Daten von davor liegen noch auf dem Server. Bitte prüfen Sie den betroffenen Teil und stellen Sie ihn '
+                . 'bei Bedarf unten noch einmal wieder her. Danach können Sie die alten Daten löschen.</p><ul>'
+                . implode('', array_map(fn($x) => '<li><code>' . V::h($x['pfad']) . '</code> (' . SystemStatus::bytes($x['bytes']) . ', ' . V::date($x['zeit']) . ')</li>', $st['reste']))
+                . '</ul><form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('reste-loeschen') . '<button class="danger" data-loeschen="Alte Daten löschen?" title="Die Daten von vor dem Wiederherstellen werden endgültig gelöscht."' . $dis . '>Alte Daten löschen</button></form></section>';
+        }
         $sel = fn(string $v, string $cur) => $v === $cur ? ' selected' : '';
         $days = '';
         foreach (['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] as $i => $d) $days .= '<option value="' . $i . '"' . $sel((string)$i, (string)$z['wochentag']) . '>' . $d . '</option>';

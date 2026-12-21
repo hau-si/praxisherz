@@ -151,6 +151,7 @@ def set_status(**changes) -> dict:
     s['umfang'] = {mid: {k: v for k, v in w.items() if isinstance(v, bool)} for mid, w in (settings().get('umfang') or {}).items() if isinstance(w, dict)}
     s['aufbewahren'] = {**KEEP_DEFAULT, **{k: v for k, v in (settings().get('aufbewahren') or {}).items() if k in KEEP_DEFAULT and isinstance(v, int) and 0 <= v <= 1000}}
     s['online'] = online_public()                                               # ohne Zugangsdaten
+    s['reste'] = _reste()
     _write(STATE / 'status.json', s, 0o644)
     return s
 
@@ -1182,9 +1183,30 @@ def _arbeitsordner(zweck: str) -> Path:
     os.chmod(wurzel, 0o700)
     for rest in wurzel.iterdir():
         alt = rest / 'alt'
-        if rest.is_dir() and not (alt.is_dir() and any(alt.iterdir())) and rest.stat().st_mtime < time.time() - 86400:
-            shutil.rmtree(rest, ignore_errors=True)
+        if rest.is_dir() and rest.stat().st_mtime < time.time() - 86400:
+            shutil.rmtree(rest / 'neu' if alt.is_dir() and any(alt.iterdir()) else rest, ignore_errors=True)      # „neu“ steht auch in der Sicherung
     return Path(tempfile.mkdtemp(prefix=zweck + '-', dir=wurzel))
+
+
+def _reste() -> list[dict]:
+    """Bisherige Daten, die nach einem unterbrochenen Wiederherstellen (Stromausfall, gescheiterter Rückweg) noch im Zwischenordner liegen."""
+    out = []
+    try:
+        for alt in sorted((STATE / 'arbeit').glob('zurueck-*/alt')):
+            if not alt.is_symlink() and any(any(n.iterdir()) for n in alt.iterdir()):
+                out.append({'pfad': str(alt), 'bytes': dateien.groesse(alt), 'zeit': int(alt.stat().st_mtime)})
+    except OSError:
+        pass
+    return out
+
+
+def reste_loeschen() -> str:
+    """Auf Knopfdruck: das von _reste() Gemeldete entfernen."""
+    da = _reste()
+    for r in da:
+        shutil.rmtree(Path(r['pfad']).parent, ignore_errors=True)
+    set_status()
+    return 'Die bisherigen Daten des unterbrochenen Wiederherstellens sind gelöscht.' if da else 'Es lag nichts mehr da.'
 
 
 def probe() -> str:
@@ -1193,7 +1215,11 @@ def probe() -> str:
     tmp = _arbeitsordner('probe')
     try:
         with Repo(s['ziel']) as repo:
-            repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), *_includes([str(STATE / 'stand')]))
+            stand = [str(STATE / 'stand')]
+            zu_wenig = dateien.platz_fehlt(tmp, _umfang_zurueck(repo, 'latest', stand))
+            if zu_wenig:
+                raise Fehler(zu_wenig + ' Die Probe lief deshalb nicht; die Sicherung selbst ist davon nicht betroffen.')
+            repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), *_includes(stand))
         dbs = _stand_datenbanken(tmp / str(STATE / 'stand').lstrip('/'))
         if not dbs:
             raise Fehler('In der letzten Sicherung fehlt der Stand der Datenbanken.')
@@ -1323,19 +1349,23 @@ def restore_part(snapshot: str, part: str, stop: list[str], start: list[str]) ->
             for side in dateien.BEIWAGEN:
                 Path(str(ziel) + side).unlink(missing_ok=True)
             os.replace(db, ziel)
+        # Besitz und Rechte schon hier: Scheitert das, ist noch nichts angehalten und nichts getauscht.
+        neue_daten = tmp / str(DATA).lstrip('/')
+        _fix_owner(part, neue_daten)
+        if part == 'core':
+            _patienten_rechte(neue_daten)
         gestoppt = True
         for cmd in stop:
             _quiet(cmd)
         if part != 'core':
             angehalten = _anhalten(part)
         _tauschen(quellen, alt, part, behalten)
-        _fix_owner(part)
-        if part == 'core':
-            _patienten_rechte()
         fertig = True
     finally:
         if fertig or not (alt.is_dir() and any(alt.iterdir())):
             shutil.rmtree(work, ignore_errors=True)
+        else:
+            shutil.rmtree(tmp, ignore_errors=True)      # „alt“ bleibt und wird gemeldet (_reste)
         if gestoppt:
             for cmd in start:
                 _quiet(cmd)
@@ -1376,14 +1406,18 @@ def _tauschen(quellen: dict[Path, Path], alt: Path, part: str, behalten: list[st
     nichts kopiert. Scheitert ein Schritt, kommt alles Bisherige an seinen Platz zurück. behalten: Pfade, die nie in der Sicherung sind
     (z. B. Aufnahmen); sie ziehen aus dem bisherigen Ordner um."""
     alt.mkdir(mode=0o700)
-    getan: list[tuple[Path, Path | None]] = []          # (Ziel, bisheriger Stand)
+    getan: list[tuple[Path, Path | None, bool]] = []    # (Ziel, bisheriger Stand, umgezogen = am Ziel liegt das einzige Exemplar)
     try:
         for n, (dest, src) in enumerate(quellen.items()):
             if not src.is_dir() or src.is_symlink():
                 continue
             if dest.is_symlink():
                 raise Fehler(f'„{dest}“ ist ein Verweis; es wurde nichts verändert.')
-            dest.mkdir(mode=0o700, parents=True, exist_ok=True)
+            if not dest.exists():
+                dest.mkdir(mode=0o700, parents=True)
+                st = src.stat()
+                os.chown(dest, st.st_uid, st.st_gid)
+                os.chmod(dest, stat.S_IMODE(st.st_mode))
             ablage_alt = alt / str(n)
             ablage_alt.mkdir(mode=0o700)
             namen = {i.name for i in src.iterdir()}
@@ -1396,15 +1430,15 @@ def _tauschen(quellen: dict[Path, Path], alt: Path, part: str, behalten: list[st
                     continue
                 if os.path.lexists(target):
                     _umbenennen(target, ablage_alt / item.name)
-                    getan.append((target, ablage_alt / item.name))
+                    getan.append((target, ablage_alt / item.name, False))
                 else:
-                    getan.append((target, None))
+                    getan.append((target, None, False))
                 if dateien.SQLITE.search(item.name):          # Nebendateien der bisherigen Datenbank passen nicht zur zurückgeholten
                     for side in dateien.BEIWAGEN:
                         neben = dest / (item.name + side)
                         if item.name + side not in namen and os.path.lexists(neben):
                             _umbenennen(neben, ablage_alt / neben.name)
-                            getan.append((neben, ablage_alt / neben.name))
+                            getan.append((neben, ablage_alt / neben.name, False))
                 _umbenennen(item, target)
             for pfad in behalten:
                 try:
@@ -1415,10 +1449,15 @@ def _tauschen(quellen: dict[Path, Path], alt: Path, part: str, behalten: list[st
                 wege = [ablage_alt.joinpath(*rel.parts[:i]) for i in range(1, len(rel.parts))]
                 if len(rel.parts) > 1 and os.path.lexists(q) and not os.path.lexists(z) and z.parent.is_dir() and not any(w.is_symlink() for w in wege):
                     _umbenennen(q, z)
-                    getan.append((z, q))
+                    getan.append((z, q, True))
     except BaseException:
         try:
-            for target, frueher in reversed(getan):
+            # Rückwärts: Umgezogenes geht zuerst zurück in den bisherigen Ordner, erst danach verschwindet der neue. Scheitert ein Schritt, wird
+            # nichts Weiteres gelöscht.
+            for target, frueher, umgezogen in reversed(getan):
+                if umgezogen:
+                    _umbenennen(target, frueher)
+                    continue
                 if target.is_dir() and not target.is_symlink():
                     shutil.rmtree(target)
                 elif os.path.lexists(target):
@@ -1426,7 +1465,7 @@ def _tauschen(quellen: dict[Path, Path], alt: Path, part: str, behalten: list[st
                 if frueher is not None:
                     _umbenennen(frueher, target)
         except OSError as e:
-            raise Fehler(f'Zurückspielen abgebrochen ({_worte(e)}) Die bisherigen Daten liegen noch unter {alt}.') from None
+            raise Fehler(f'Zurückspielen abgebrochen: {_worte(e).rstrip(".")}. Die bisherigen Daten liegen zum Teil noch unter {alt}.') from None
         for n in alt.iterdir():
             if not any(n.iterdir()):
                 n.rmdir()
@@ -1467,21 +1506,23 @@ def _starten(units: list[str]) -> None:
         _systemctl('start', u)
 
 
-def _fix_owner(part: str) -> None:
+def _fix_owner(part: str, wurzel: Path | None = None) -> None:
+    """Besitzer der Daten eines Teils; wurzel: noch nicht eingesetzte Daten im Zwischenordner statt des Datenordners."""
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1':
         return
     user = 'ph-core' if part == 'core' else f'ph-{part}'
     p = pwd.getpwnam(user)
-    dateien.besitz_setzen(DATA / part, p.pw_uid, grp.getgrnam(user).gr_gid)
+    if wurzel is None or (wurzel / part).is_dir():
+        dateien.besitz_setzen((wurzel or DATA) / part, p.pw_uid, grp.getgrnam(user).gr_gid)
     # Das Modulverzeichnis gehört root (die Basis liest es nur über ihre Gruppe): root-Dienste lesen es sonst nicht mehr (manifest.registry_lesen).
-    if part == 'core' and MODULES.is_file() and not MODULES.is_symlink():
+    if part == 'core' and wurzel is None and MODULES.is_file() and not MODULES.is_symlink():
         shutil.chown(MODULES, 'root', user)
         os.chmod(MODULES, 0o640)
 
 
-def _patienten_rechte() -> None:
+def _patienten_rechte(wurzel: Path | None = None) -> None:
     """Patientenverzeichnis nach dem Zurückspielen: Ordner 2750, Datei 0640, ph-core:ph-patienten (Module der Gruppe lesen es)."""
-    base = DATA / 'patienten'
+    base = (wurzel or DATA) / 'patienten'
     if E('PRAXISHERZ_SICHERUNG_CHOWN', '1') != '1' or not base.is_dir() or base.is_symlink():
         return
     try:
@@ -1543,6 +1584,10 @@ def full_restore(ziel: dict, password: str, ssh_key: str | None = None) -> list[
     try:
         with Repo(z) as repo:
             repo.ok('snapshots', '--json', timeout=600)
+            # Doppelt: Die Daten liegen eine Zeit lang im Zwischenordner und an ihrem Platz.
+            zu_wenig = dateien.platz_fehlt(tmp, 2 * _umfang_zurueck(repo, 'latest', [str(PRAXISHERZ_ETC), str(DATA)]))
+            if zu_wenig:
+                raise Fehler(zu_wenig + ' Bitte die Festplatte dieses Servers vergrößern und erneut versuchen; es wurde noch nichts zurückgeholt.')
             repo.ok('restore', 'latest', *FILTER, '--target', str(tmp), '--exclude', str(QUELLEN))   # Netzwerkordner bleiben draußen (zu groß für den Server)
         stand = tmp / str(STATE / 'stand').lstrip('/')
         if not (stand / 'core' / 'core.sqlite').is_file():
@@ -1948,6 +1993,8 @@ def dispatch(req: dict) -> str:
         if part != 'core' and not re.fullmatch(r'[a-z][a-z0-9-]{1,28}', part):
             raise Fehler('Teil ungültig.')
         return restore_part(str(req.get('snapshot', '')), part, STOP.get(part, []), START.get(part, []))
+    if a == 'reste-loeschen':
+        return reste_loeschen()
     if a == 'export':
         return export_settings(str(req.get('passwort', '')), req.get('mit_sicherungspasswort') is True, req.get('mit_benutzern', True) is not False)
     if a == 'export-loeschen':

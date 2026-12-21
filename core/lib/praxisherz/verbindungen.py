@@ -1861,7 +1861,7 @@ def dispatch(config: dict, req: dict) -> str:
             ablage.befehl_schreiben(str(req.get('tun') or ''), str(req.get('modul') or ''))
         except ValueError as e:
             raise Fehler(str(e)) from None
-        return 'Die Dateien werden erneut übertragen.' if req.get('tun') == 'erneut' else 'Die Dateien werden gelöscht.'
+        return 'Die Dateien werden in den nächsten Minuten erneut übertragen.' if req.get('tun') in ('erneut', 'jetzt') else 'Die Dateien werden gelöscht.'
     if action == 'ziel-loeschen':
         before = len(config['ablage'])
         config['ablage'] = [t for t in config['ablage'] if t['id'] != req.get('id')]

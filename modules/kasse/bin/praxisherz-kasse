@@ -68,13 +68,18 @@ try {
             if (!is_file(Suite::$data . '/payments.sqlite')) exit(0);
             $app = ks_app();
             $app->db->migrate();
+            $code = 0;
             try {
                 foreach ($app->db->locked('zahlungen-lauf', fn() => $app->zahlungenAbgleichen()) as $zeile) echo $zeile, "\n";
             } catch (PraxisherzKasse\Problem) {
                 // Der vorige Lauf ist noch nicht fertig.
+            } catch (\Throwable $e) {
+                // Eine Zahlung, die den Abgleich stört, hält die Buchhaltung nicht auf; der Dienst endet trotzdem mit Fehler.
+                fwrite(STDERR, 'Fehler beim Abgleich der Zahlungen: ' . ($e instanceof RuntimeException ? $e->getMessage() : get_class($e)) . "\n");
+                $code = 1;
             }
             ks_buchhaltung($app, 20);       // danach und zeitlich begrenzt: Der nächste Abgleich der Zahlungen soll nicht warten
-            exit(0);
+            exit($code);
         default:
             fwrite(STDERR, "Aufruf: praxisherz-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung|zahlungen\n");
             exit(2);

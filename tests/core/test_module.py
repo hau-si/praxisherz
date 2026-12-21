@@ -302,6 +302,9 @@ class Modulverwaltung(unittest.TestCase):
         (self.data() / 'kasse.sqlite').write_text('alt')
         snap = self.mo.snapshot('test-kasse', '1.0.0')
         (self.data() / 'kasse.sqlite').write_text('jetzt')
+        fremd = mock.patch.object(self.mo, '_ein_datentraeger', return_value=False)        # Schnappschuss auf anderem Datenträger: kopieren
+        fremd.start()
+        self.addCleanup(fremd.stop)
         with mock.patch.object(self.mo.dateien.shutil, 'copyfileobj', side_effect=OSError(28, 'voll')), self.assertRaises(OSError):
             self.mo.restore('test-kasse', snap)
         with mock.patch.object(self.mo.dateien, 'frei', return_value=10), self.assertRaisesRegex(self.mo.Fehler, 'zu wenig Platz'):
@@ -313,6 +316,45 @@ class Modulverwaltung(unittest.TestCase):
         with mock.patch.object(self.mo.dateien, 'frei', return_value=10), self.assertRaises(self.mo.Fehler):
             self.mo.restore('test-kasse', snap)
         self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'jetzt')
+
+    def test_ruecksprung_braucht_keinen_platz(self):
+        """Reicht der Platz gerade für den Schnappschuss, kommen die Daten nach einem gescheiterten Haken trotzdem zurück."""
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('alt')
+        echt = self.mo.snapshot
+
+        def snapshot(*a):
+            snap = echt(*a)
+            (self.data() / 'kasse.sqlite').write_text('umgestellt')
+            frei = mock.patch.object(self.mo.dateien, 'frei', return_value=10)
+            frei.start()
+            self.addCleanup(frei.stop)
+            return snap
+
+        self.bundle('1.1.0')
+        with mock.patch.object(self.mo, 'snapshot', snapshot), mock.patch.object(self.mo, 'healthy', return_value=False), \
+                self.assertRaisesRegex(self.mo.Fehler, 'Zurück auf 1.0.0.$'):
+            self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'alt')
+
+    def test_daten_nicht_zurueckgeholt_steht_in_der_meldung(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        self.bundle('1.1.0')
+        with mock.patch.object(self.mo, 'healthy', return_value=False), mock.patch.object(self.mo, 'restore', side_effect=OSError(5, 'x')), \
+                self.assertRaisesRegex(self.mo.Fehler, 'Zurück auf 1.0.0. Achtung: Die Daten .* ließen sich nicht zurückholen') as e:
+            self.mo.dispatch({'action': 'aktualisieren', 'id': 'test-kasse'})
+        self.assertLess(len(str(e.exception)), 400)
+
+    def test_umzug_gescheitert_laesst_die_daten_stehen(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        (self.data() / 'kasse.sqlite').write_text('alt')
+        snap = self.mo.snapshot('test-kasse', '1.0.0')
+        (self.data() / 'kasse.sqlite').write_text('jetzt')
+        echt = os.rename
+        with mock.patch.object(self.mo.os, 'rename', lambda q, z: (_ for _ in ()).throw(OSError(5, 'x')) if q == snap else echt(q, z)), self.assertRaises(OSError):
+            self.mo.restore('test-kasse', snap)
+        self.assertEqual((self.data() / 'kasse.sqlite').read_text(), 'jetzt')
+        self.assertTrue((snap / 'kasse.sqlite').is_file())
 
     def test_update_ohne_platz_bricht_vor_dem_anhalten_ab(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})

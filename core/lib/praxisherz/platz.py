@@ -31,7 +31,7 @@ def mail_text(frei: float, gesamt: float, host: str) -> tuple[str, str]:
 
 
 def lauf(mail=None, werte=None) -> str:
-    """Freien Platz prüfen; liefert '' | 'knapp' | 'gewarnt'. Je Unterschreitung eine E-Mail, danach wieder, sobald der Platz einmal gereicht hat."""
+    """Freien Platz prüfen; liefert '' | 'knapp' | 'gewarnt'. Je Unterschreitung eine E-Mail, danach wieder, sobald einmal deutlich mehr frei war."""
     from . import grenzen, sicherung, verbindungen
     if werte is None:
         s = os.statvfs(ORT)
@@ -39,7 +39,8 @@ def lauf(mail=None, werte=None) -> str:
     frei, gesamt = werte
     marke = verbindungen.STATE / 'platz-gewarnt'
     if not knapp(frei, gesamt):
-        marke.unlink(missing_ok=True)
+        if not knapp(frei / 1.2, gesamt):      # erst mit Abstand (ein Fünftel): Schwankt der Platz um die Schwelle, kommt nicht jedes Mal eine E-Mail
+            marke.unlink(missing_ok=True)
         return ''
     if marke.exists():
         return 'knapp'

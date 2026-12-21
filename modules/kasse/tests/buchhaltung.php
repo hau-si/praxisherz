@@ -293,6 +293,17 @@ try {
     $dirs[] = suite(staff_server(['export', 'inbox']), [], [], $state);
     problem(fn() => (new SettingsPage($base))->handle('buchhaltung', [], TEST_CSRF), 'Mitarbeiter sieht die Buchhaltung', 403);
 
+    // Dienst „zahlungen“: Scheitert der Abgleich unerwartet (hier: fehlende Spalte), läuft die Buchhaltung trotzdem; der Dienst endet mit Fehler.
+    $app->db->query("DELETE FROM settings WHERE key='buchhaltung.datev_ab'");
+    $app->db->query('ALTER TABLE payments RENAME COLUMN geklaert TO geklaert_weg');
+    $echt = Settings::read($base); $echt['sumup'] = ['mode' => 'live', 'api_key' => 'x', 'merchant_code' => 'MC0', 'reader_id' => 'rdr_x', 'affiliate_key' => 'x', 'app_id' => 'org.example.kasse'];
+    $app->db->query('UPDATE settings SET value=? WHERE key=?', [(new ReflectionMethod(Settings::class, 'encrypt'))->invoke(null, $echt, $base), 'config_overrides']);
+    file_put_contents($state . '/grundwerte.json', json_encode(['encryption_key' => str_repeat('b', 64), 'invoice_key' => str_repeat('c', 64)]));
+    file_put_contents($state . '/vorab.php', '<?php require_once ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; PraxisherzKasse\Suite::$data = ' . var_export($state, true) . '; PraxisherzKasse\Suite::$helper = ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';');
+    exec('php -d auto_prepend_file=' . escapeshellarg($state . '/vorab.php') . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/praxisherz-kasse') . ' zahlungen 2>&1', $aus, $code);
+    check($code === 1 && str_contains(implode("\n", $aus), 'Fehler beim Abgleich der Zahlungen'), 'Fehler im Abgleich nicht gemeldet: ' . $code . ' ' . implode(' | ', $aus));
+    check((bool)$app->db->one("SELECT 1 FROM settings WHERE key='buchhaltung.datev_ab'"), 'Buchhaltung lief nach dem Fehler im Abgleich nicht');
+
     echo "Buchhaltung: OK\n";
 } finally {
     foreach ($dirs as $d) rmtree($d);

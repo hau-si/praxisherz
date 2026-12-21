@@ -317,7 +317,7 @@ def load_targets() -> dict[str, dict]:
 def _status(jobs: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     tmp = STATE / '.status.neu'
-    tmp.write_text(json.dumps({'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben()}, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps({'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben(jobs)}, ensure_ascii=False, indent=1))
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATE / 'status.json')
 
@@ -326,9 +326,9 @@ def _modulordner() -> list[Path]:
     return [p for p in sorted(SPOOL.iterdir()) if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and p.is_dir() and not p.is_symlink()] if SPOOL.is_dir() else []
 
 
-def liegengeblieben() -> dict:
+def liegengeblieben(jobs: dict | None = None) -> dict:
     """Für die Anzeige der Basis, je Modul Zahl, Bytes und Zeit der ältesten Datei: „wartend“ (im Ausgang, wird weiter versucht) und
-    „aufgegeben“ (Ordner fehlgeschlagen; dort holt sie niemand mehr von selbst ab)."""
+    „aufgegeben“ (Ordner fehlgeschlagen; dort holt sie niemand mehr von selbst ab). Bei Wartendem steht der letzte Fehlergrund dabei (aus den Ständen der Aufträge)."""
     out: dict = {'wartend': {}, 'aufgegeben': {}}
     for d in _modulordner():
         for art, ordner in (('wartend', d), ('aufgegeben', d / 'fehlgeschlagen')):
@@ -350,6 +350,10 @@ def liegengeblieben() -> dict:
                     seit = min(seit or int(st.st_mtime), int(st.st_mtime))
             if zahl or (summe and art == 'aufgegeben'):
                 out[art][d.name] = {'zahl': zahl, 'bytes': summe, 'seit': seit}
+        fehler = [j for k, j in (jobs or {}).items() if k.startswith(d.name + '/') and not k.endswith('/lauschen') and isinstance(j, dict)
+                  and j.get('zustand') == 'fehler' and j.get('meldung')]
+        if d.name in out['wartend'] and fehler:
+            out['wartend'][d.name]['meldung'] = str(max(fehler, key=lambda j: (int(j.get('versuche') or 0) > 0, int(j.get('zeit') or 0)))['meldung'])[:200]
     return out
 
 
@@ -365,19 +369,21 @@ def _anfrage(pfad: Path, grenze: int, fehler: str) -> dict:
     return d
 
 
-BEFEHLE = ('erneut', 'loeschen')
+BEFEHLE = ('erneut', 'loeschen', 'jetzt', 'verwerfen')       # die letzten beiden gelten Wartendem: ohne Pause versuchen bzw. nach WARTET_LANGE löschen
+WARTET_LANGE = 86400
 MODUL = re.compile(r'[a-z][a-z0-9-]{1,28}')
 
 
 def befehl_schreiben(tun: str, modul: str) -> None:
-    """Vom root-Dienst der Verbindungen: Aufgegebenes eines Moduls noch einmal versuchen oder löschen (praxisherz-ablage-lauschen führt aus)."""
+    """Vom root-Dienst der Verbindungen: Liegengebliebenes eines Moduls noch einmal versuchen oder löschen (praxisherz-ablage-lauschen führt aus)."""
     if tun not in BEFEHLE or not MODUL.fullmatch(modul):
         raise ValueError('Unbekannte Auswahl.')
     dateien.schreiben(STATE, f'befehl-{modul}.json', json.dumps({'tun': tun, 'modul': modul}).encode('utf-8'), 0o644)
 
 
-def _befehle() -> bool:
-    """Wartende Befehle ausführen (nur unter der Sperre aufrufen); True, wenn es welche gab."""
+def _befehle() -> tuple[bool, set[str]]:
+    """Wartende Befehle ausführen (nur unter der Sperre aufrufen); liefert, ob es welche gab, und die Module, deren Wartendes sofort dran ist."""
+    jetzt: set[str] = set()
     da = sorted(STATE.glob('befehl-*.json')) if STATE.is_dir() else []
     for p in da:
         try:
@@ -386,6 +392,15 @@ def _befehle() -> bool:
             d = {}
         p.unlink(missing_ok=True)
         ordner = SPOOL / str(d.get('modul')) / 'fehlgeschlagen'
+        if d.get('tun') == 'jetzt' and MODUL.fullmatch(str(d.get('modul'))):
+            jetzt.add(d['modul'])
+            continue
+        if d.get('tun') == 'verwerfen' and MODUL.fullmatch(str(d.get('modul'))) and ordner.parent in _modulordner():
+            for meta in ordner.parent.glob('*.json'):
+                if _alter(meta) >= WARTET_LANGE:
+                    meta.unlink(missing_ok=True)
+                    meta.with_suffix('.daten').unlink(missing_ok=True)
+            continue
         if d.get('tun') not in BEFEHLE or not MODUL.fullmatch(str(d.get('modul'))) or ordner.parent.is_symlink() or ordner.is_symlink() or not ordner.is_dir():
             continue
         if d['tun'] == 'erneut':
@@ -394,7 +409,7 @@ def _befehle() -> bool:
         for f in list(ordner.iterdir()):
             if f.suffix in ('.daten', '.json') and (f.is_symlink() or not f.is_dir()):
                 f.unlink(missing_ok=True)
-    return bool(da)
+    return bool(da), jetzt
 
 
 def _zurueck(ordner: Path) -> None:
@@ -570,9 +585,14 @@ def lauschen_nur() -> dict:
     if sperre is None:
         return {}
     try:
-        if befehle and _befehle():
+        gab_es, jetzt = _befehle() if befehle else (False, set())
+        if gab_es:
             try:
-                _status(json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {}))
+                jobs = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
+                for k, j in jobs.items():        # keine Pause mehr: Der nächste Durchlauf (alle fünf Minuten, ohne die kurze Frist dieses Laufs) versucht es
+                    if k.split('/')[0] in jetzt and j.get('zustand') == 'fehler':
+                        j['versuche'] = 0
+                _status(jobs)
             except (OSError, ValueError):
                 pass
         targets = load_targets()
@@ -691,7 +711,7 @@ def _abarbeiten() -> dict:
     except (OSError, ValueError):
         old = {}
     _aufgegebenes_zurueck()
-    _befehle()
+    jetzt = _befehle()[1]
     jobs: dict = {}
     tot: dict = {}
     now = int(time.time())
@@ -703,7 +723,7 @@ def _abarbeiten() -> dict:
             vorher = old.get(key) if isinstance(old.get(key), dict) and old[key].get('zustand') == 'fehler' else {}
             versuche = int(vorher.get('versuche') or 0)
             info = {'modul': module, 'versuche': versuche + 1, 'zeit': int(time.time())}
-            if versuche and int(vorher.get('zeit') or 0) > geaendert and 0 <= now - int(vorher['zeit']) < _pause(versuche):
+            if module not in jetzt and versuche and int(vorher.get('zeit') or 0) > geaendert and 0 <= now - int(vorher['zeit']) < _pause(versuche):
                 jobs[key] = vorher
                 continue
             try:

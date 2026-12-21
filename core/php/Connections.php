@@ -415,19 +415,20 @@ final class Connections {
         $this->write(['action' => 'ziel', 'daten' => $d]);
     }
 
-    /** Aufgegebene Dateien eines Moduls (Ordner fehlgeschlagen) noch einmal in den Ausgang stellen oder löschen. */
+    /** Liegengebliebenes eines Moduls: Aufgegebenes (erneut, loeschen) bzw. Wartendes (jetzt = ohne Pause versuchen, verwerfen = löschen, was über einen Tag wartet). */
     public function ablageAufgegeben(string $tun, string $modul): void {
-        if (!in_array($tun, ['erneut', 'loeschen'], true) || !preg_match('/^[a-z][a-z0-9-]{1,28}$/', $modul)) throw new Problem('Unbekannte Auswahl.', 422);
+        if (!in_array($tun, ['erneut', 'loeschen', 'jetzt', 'verwerfen'], true) || !preg_match('/^[a-z][a-z0-9-]{1,28}$/', $modul)) throw new Problem('Unbekannte Auswahl.', 422);
         $this->write(['action' => 'ablage-aufgegeben', 'tun' => $tun, 'modul' => $modul]);
     }
 
-    /** Was noch auf dem Server liegt: ['wartend' => [Modul => ['zahl', 'bytes', 'seit']], 'aufgegeben' => …] (Stand des Dienstes ph-ablage). */
+    /** Was noch auf dem Server liegt: ['wartend' => [Modul => ['zahl', 'bytes', 'seit', 'meldung']], 'aufgegeben' => …] (Stand des Dienstes ph-ablage). */
     public function ablageLiegt(): array {
         $d = json_decode((string)@file_get_contents(self::$ablageStand), true);
         $out = ['wartend' => [], 'aufgegeben' => []];
         foreach ($out as $art => $_) foreach (is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : [] as $modul => $x) {
             if (is_array($x) && preg_match('/^[a-z][a-z0-9-]{1,28}$/', (string)$modul)) {
-                $out[$art][(string)$modul] = ['zahl' => (int)($x['zahl'] ?? 0), 'bytes' => (float)($x['bytes'] ?? 0), 'seit' => (int)($x['seit'] ?? 0)];
+                $out[$art][(string)$modul] = ['zahl' => (int)($x['zahl'] ?? 0), 'bytes' => (float)($x['bytes'] ?? 0), 'seit' => (int)($x['seit'] ?? 0),
+                    'meldung' => is_string($x['meldung'] ?? null) ? mb_substr($x['meldung'], 0, 200) : ''];
             }
         }
         return $out;

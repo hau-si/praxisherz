@@ -287,8 +287,13 @@ def datei_verarbeiten(c, pfad: str, daten: str = DATEN, jetzt=time.time, ueberna
     return 'bild'
 
 
-def _serverfehler(exc: Exception, daten: str) -> bool:
+def _serverfehler(exc: Exception, daten: str, versuche: int = 0) -> bool:
     """Liegt es am Server (Platte voll, Datenbank gesperrt …) statt an der Datei? Dann darf die Datei auf keinen Fall weg."""
+    if isinstance(exc, subprocess.CalledProcessError):
+        if exc.returncode in (126, 127):                                 # /usr/bin/nice findet das Wandelprogramm nicht
+            return True
+        if exc.returncode in (-9, 137) and versuche < 5:                 # vom System beendet (Speichermangel); danach liegt es an dieser Datei
+            return True
     if isinstance(exc, (sqlite3.OperationalError, MemoryError)) or (isinstance(exc, OSError) and exc.errno in SERVERFEHLER):
         return True
     if isinstance(exc, FileNotFoundError) and str(exc.filename or '').startswith('/usr/bin/'):       # Wandelprogramm fehlt
@@ -339,7 +344,7 @@ def eingang_verarbeiten(c, daten: str = DATEN, jetzt=time.time, ordner: str = 'e
         except Exception as exc:                                   # kaputte oder noch unvollständige Datei
             if c.in_transaction:
                 c.execute('ROLLBACK')
-            if _serverfehler(exc, daten):
+            if _serverfehler(exc, daten, versuche):
                 pause = min(300, 10 * 2 ** min(versuche, 5))
                 STAU[ordner] = (versuche + 1, jetzt() + pause)
                 log(f'Empfangene Dateien warten, der Server kann gerade nicht speichern ({type(exc).__name__}); nächster Versuch in {pause} s.')

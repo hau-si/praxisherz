@@ -797,9 +797,14 @@ def _ohne_verweis(wurzel: Path, rel: str) -> bool:
     return True
 
 
+def _ein_datentraeger(a: Path, b: Path) -> bool:
+    return a.stat().st_dev == b.stat().st_dev
+
+
 def restore(mid: str, snap: Path) -> None:
-    """Datenordner aus dem Schnappschuss zurückholen. Der bisherige Ordner verschwindet erst, wenn die Kopie vollständig da ist; neu ladbare
-    Teile, die im Schnappschuss fehlen (NEU_LADBAR), ziehen aus ihm um."""
+    """Datenordner aus dem Schnappschuss zurückholen. Auf demselben Datenträger zieht der Schnappschuss selbst um (braucht keinen Platz, er ist
+    damit verbraucht), sonst wird er kopiert. Der bisherige Ordner verschwindet erst danach; neu ladbare Teile, die im Schnappschuss fehlen
+    (NEU_LADBAR), ziehen aus ihm um."""
     data = DATA / mid
     if not snap.is_dir():
         raise Fehler('Der Schnappschuss der Daten fehlt; die Daten bleiben unverändert.')
@@ -809,22 +814,30 @@ def restore(mid: str, snap: Path) -> None:
         os.rename(alt, data)        # ein früherer Rückweg brach genau zwischen den beiden Umbenennungen ab
     shutil.rmtree(neu, ignore_errors=True)
     shutil.rmtree(alt, ignore_errors=True)
-    zu_wenig = dateien.platz_fehlt(DATA, dateien.groesse(snap, (), _hart(mid)), dateien.GB // 20)
-    if zu_wenig:
-        raise Fehler(zu_wenig + ' Die Daten bleiben unverändert.')
+    umziehen = _ein_datentraeger(snap, DATA)
+    quelle = snap if umziehen else neu
     try:
-        dateien.kopieren(snap, neu, (), _hart(mid))
+        if not umziehen:
+            zu_wenig = dateien.platz_fehlt(DATA, dateien.groesse(snap), dateien.GB // 20)
+            if zu_wenig:
+                raise Fehler(zu_wenig + ' Die Daten bleiben unverändert.')
+            dateien.kopieren(snap, neu)
         if os.geteuid() == 0 and not OWNER:
             # Schnappschüsse älterer Fassungen gehören ganz root: Was root gehört, bekommt wieder der Modulbenutzer.
             user = pwd.getpwnam(owner(mid))
-            dateien.besitz_setzen(neu, user.pw_uid, user.pw_gid, nur_von=0)
+            dateien.besitz_setzen(quelle, user.pw_uid, user.pw_gid, nur_von=0)
     except BaseException:
         shutil.rmtree(neu, ignore_errors=True)
         raise
     had = data.exists()
     if had:
         os.rename(data, alt)
-    os.rename(neu, data)
+    try:
+        os.rename(quelle, data)
+    except OSError:
+        if had:
+            os.rename(alt, data)
+        raise
     if had:
         for rel in NEU_LADBAR.get(mid, ()):
             q, z = alt / rel, data / rel
@@ -904,11 +917,14 @@ def install(mid: str, version: str | None = None) -> str:
         if have and previous is not None and previous != (PROGRAMS / mid / 'current').resolve():
             stop(mid)
             _switch(mid, previous)
+            daten = ''
             if snap is not None:
                 try:
                     restore(mid, snap)
                 except (Fehler, OSError) as e3:
-                    log(f'{mid}: Daten nicht zurückgeholt: {e3 if isinstance(e3, Fehler) else type(e3).__name__}')
+                    grund = str(e3) if isinstance(e3, Fehler) else f'Fehler beim Zurückholen ({type(e3).__name__}).'
+                    log(f'{mid}: Daten nicht zurückgeholt: {grund} Schnappschuss: {snap}')
+                    daten = f' Achtung: Die Daten von vor dem Update ließen sich nicht zurückholen: {grund} Bitte unter Einrichtung → Sicherung wiederherstellen.'
             try:
                 old = validate(PROGRAMS / mid / 'current', mid)
                 start(units(PROGRAMS / mid / 'current', old))
@@ -916,7 +932,7 @@ def install(mid: str, version: str | None = None) -> str:
             except Fehler as e2:
                 log(f'{mid}: Rücksprung unvollständig: {e2}')
             log(f'{mid}: auf {current} zurückgesprungen.')
-            raise Fehler(f'{e} Zurück auf {current}.') from None
+            raise Fehler(f'{str(e)[:100] if daten else e} Zurück auf {current}.{daten}') from None
         _remove(mid, m, delete_data=False, run_hook=False)
         raise e from None
     finally:

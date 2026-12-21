@@ -55,6 +55,13 @@ class Platz(unittest.TestCase):
         self.assertEqual([a for a, _, _ in self.weg], [['technik@example.org'], ['leitung@example.org']])
         self.assertIn('4', self.weg[0][2])
 
+    def test_schwankung_um_die_schwelle_eine_mail(self):
+        for frei in (9.9, 10.1, 9.9, 11.9, 9.5):
+            self.p.lauf(self.mail, (int(frei * GB), 100 * GB))
+        self.assertEqual(len(self.weg), 1)
+        self.p.lauf(self.mail, (int(12.1 * GB), 100 * GB))
+        self.assertEqual(self.p.lauf(self.mail, (9 * GB, 100 * GB)), 'gewarnt')
+
     def test_ohne_empfaenger_oder_versand_spaeter_erneut(self):
         def kaputt(*a):
             raise self.vb.Fehler('x')
