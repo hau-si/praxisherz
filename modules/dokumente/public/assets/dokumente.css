@@ -530,10 +530,10 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-af-ab { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding-top: 12px; border-top: 1px solid #dce5e2; }
 .dk-af-ab .error { margin: 0; }
 .dk-af-ab .button.primary { justify-content: center; min-height: 44px; }
-.dk-wahl { display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; margin: 0; padding: 4px 12px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; cursor: pointer; position: relative; }
-.dk-wahl input { position: absolute; opacity: 0; width: 1px !important; height: 1px; min-height: 0; margin: 0; padding: 0; }
-.dk-wahl:has(input:checked) { background: #12695d; color: #ffffff; }
-.dk-wahl:has(input:focus-visible) { outline: 3px solid #1f4f82; outline-offset: 2px; }
+.dk-chipwahl { display: inline-flex; align-items: center; min-height: 28px; box-sizing: border-box; margin: 0; padding: 4px 12px; border-radius: 999px; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; cursor: pointer; position: relative; }
+.dk-chipwahl input { position: absolute; opacity: 0; width: 1px !important; height: 1px; min-height: 0; margin: 0; padding: 0; }
+.dk-chipwahl:has(input:checked) { background: #12695d; color: #ffffff; }
+.dk-chipwahl:has(input:focus-visible) { outline: 3px solid #1f4f82; outline-offset: 2px; }
 .dk-empf-wer { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
 .dk-empf-wer strong { font-size: 16px; overflow-wrap: anywhere; }
 .dk-empf-wer b { font-size: 18px; font-variant-numeric: tabular-nums; }
@@ -544,7 +544,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-empf-liste button { display: flex; justify-content: space-between; gap: 10px; width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: #1d2b27; font-size: 14px; text-align: left; cursor: pointer; }
 .dk-empf-liste button:hover, .dk-empf-liste button:focus-visible { background: #eef4f1; }
 .dk-empf-liste small { color: #5c6e69; white-space: nowrap; }
-.dk-empf { width: 100%; }
+.dk-empf[data-dk-empf] { width: 100%; }
 .dk-aktfeld .vg-chips { margin: 0; }
 .dk-faxweg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #e6eefb; border: 1px solid #b7d3ef; color: #1f4f82; }
 .dk-faxweg svg { flex: none; }
@@ -562,6 +562,8 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-lk-knoepfe form > .button { margin: 0; }
 .dk-lk-knoepfe .dk-lk-vermerk { position: static; }
 .dk-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px; border-radius: 12px; background: #fbeeea; border: 1px solid #f3c9c3; color: #993d2b; font-size: 14px; font-weight: 700; }
+.dk-einstform:has(.dk-bausteine) { align-items: stretch; max-width: 900px; }
+.dk-einstform:has(.dk-bausteine) > .button { align-self: flex-start; }
 .dk-bausteine { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .dk-bausteine li { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 8px; align-items: start; }
 .dk-bausteine input, .dk-bausteine textarea { margin: 0; width: 100%; box-sizing: border-box; }
@@ -575,7 +577,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
   .dk-antwort .dk-innen > .dk-seiten { order: 1; width: 100%; }
   .dk-antwort .dk-innen > .dk-af-karte { display: flex; order: 0; width: 100%; max-height: none; overflow: visible; position: static; }
   .dk-af-text { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; }
-  .dk-wahl { min-height: 40px; padding: 8px 14px; }
+  .dk-chipwahl { min-height: 40px; padding: 8px 14px; }
   .dk-bausteine li { grid-template-columns: minmax(0, 1fr); }
   .dk-lk-vermerk > .dk-aktfeld { position: fixed; left: 16px; right: 16px; top: auto; bottom: 76px; width: auto; }
 }

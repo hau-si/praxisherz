@@ -366,7 +366,7 @@ class Ansicht {
     /** Beim Vidieren gleich eine Aufgabe geben (Entscheidung des Nutzers 21.12.2026): Punkte aus „Zu tun“ antippen, eigener Vermerk per Haken. Nichts ist vorgewählt. */
     private static function aufgabenWahl(array $d): string {
         $chips = '';
-        foreach (Dokumente::kern($d)['zu_tun'] as $nr => $t) if (!Dokumente::aufgabeGibtEs((int)$d['id'], $t)) $chips .= '<label class="dk-wahl"><input type="checkbox" name="tun[]" value="' . (int)$nr . '" data-dk-tun> ' . dk_h($t) . '</label>';
+        foreach (Dokumente::kern($d)['zu_tun'] as $nr => $t) if (!Dokumente::aufgabeGibtEs((int)$d['id'], $t)) $chips .= '<label class="dk-chipwahl"><input type="checkbox" name="tun[]" value="' . (int)$nr . '" data-dk-tun> ' . dk_h($t) . '</label>';
         return '<div class="dk-tun">' . ($chips !== '' ? '<span class="dk-klein">Als Aufgabe geben:</span><div class="vg-chips">' . $chips . '</div>' : '')
             . '<label class="dk-haken" title="Der Vermerk wird eine Aufgabe für alle an der Anmeldung"><input type="checkbox" name="vermerk_aufgabe" value="1" data-dk-tun> Vermerk als Aufgabe</label></div>';
     }

@@ -120,7 +120,7 @@ final class AntwortAnsicht extends Ansicht {
         $o .= '</div><form class="dk-rechts dk-af-karte" data-dk-af-form novalidate>';
         $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3><div data-dk-af-handfeld></div>'
             . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen:</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . self::ki($d, $k) . '</section>';
-        $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-wahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-wahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
+        $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-chipwahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-chipwahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
             . '<label class="dk-haken" data-dk-af-nur' . ($n > 1 ? '' : ' hidden') . '><input type="checkbox" name="nur" value="1"> <span data-dk-af-nurtext>Nur die beantwortete Seite senden</span></label></fieldset>';
         $o .= self::akteWahl($d, $k, $alt);
         $e = Antwort::absender($d);
@@ -147,7 +147,7 @@ final class AntwortAnsicht extends Ansicht {
         if (!Akte::an()) return '';
         $wahl = $alt !== null && isset(Antwort::AKTE[(string)($alt['akte'] ?? '')]) ? (string)$alt['akte'] : 'text';
         $o = '<fieldset class="dk-af-wahl" data-dk-af-akte><legend>Danach in die Akte</legend><div class="vg-chips">';
-        foreach (Antwort::AKTE as $w => $text) $o .= '<label class="dk-wahl"><input type="radio" name="akte" value="' . $w . '"' . ($w === $wahl ? ' checked' : '') . '> ' . $text . '</label>';
+        foreach (Antwort::AKTE as $w => $text) $o .= '<label class="dk-chipwahl"><input type="radio" name="akte" value="' . $w . '"' . ($w === $wahl ? ' checked' : '') . '> ' . $text . '</label>';
         $o .= '</div>';
         $passt = $d['p_stand'] === 'gefunden' ? Wissen::patientPasst($d) : '';
         $grund = Akte::antwortHindernis($k, $d, true);
