@@ -44,7 +44,7 @@ final class Aushang {
         $tage = (int)($in['tage'] ?? 0);
         if ($tage < 0 || $tage > self::MAX_TAGE) throw new Problem('Automatischer Druck: 1 bis 14 Praxisöffnungstage vorher oder aus.', 422);
         $name = (string)($in['drucker'] ?? '');
-        if ($tage > 0 && !in_array($name, $drucker, true)) throw new Problem('Automatischer Druck: bitte einen Drucker wählen (Praxis → Drucker).', 422);
+        if ($tage > 0 && !in_array($name, $drucker, true)) throw new Problem('Automatischer Druck: bitte einen Drucker wählen; fehlt er, zuerst eintragen (Praxis → Drucker → Drucker hinzufügen).', 422);
         $this->schreiben(['vorlage' => $vorlage === '' ? self::VORGABE : $vorlage, 'gross' => ($in['gross'] ?? '') === '1', 'tage' => $tage, 'drucker' => $tage > 0 ? $name : '',
             'gedruckt' => $e['gedruckt']]);
     }

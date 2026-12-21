@@ -178,6 +178,9 @@ check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen d
 // freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id, 'und' => 'ablegen', 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen') && (int)$pdo->query("SELECT geb_ok FROM einladungen WHERE id = " . $pdo->quote($id))->fetchColumn() === 1, 'Freigeben und ablegen: freigegeben, Ablage verlangt Kontext');
+// „Erneut an die Kasse geben“ kommt im Verteiler an (vorher: unbekannte Aktion)
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'versand-melden', 'id' => $id]));
+check(str_contains(urldecode(ort($o)), 'Nicht weitergegeben') || str_contains(ort($o), 'versand-gemeldet'), 'Rechnungsversand erneut melden: ' . ort($o));
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');

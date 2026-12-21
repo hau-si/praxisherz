@@ -101,7 +101,7 @@ function test_einrichtungsformular(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
     $p = $b->get('/verwaltung/sicherung');
-    check($p->status === 200 && str_contains($p->body, 'Sicherung einrichten') && str_contains($p->body, 'Noch kein Ziel'), 'Einrichtungsformular');
+    check($p->status === 200 && str_contains($p->body, 'Sicherung einrichten') && str_contains($p->body, 'Bitte zuerst den Netzwerkspeicher'), 'Einrichtungsformular');
     $r = $b->post('/verwaltung/sicherung', ['aktion' => 'einrichten', 'art' => 'lokal', 'pfad' => '/media/sicherung']);
     check($r->status === 303 && req_b($env)['ziel'] === ['art' => 'lokal', 'pfad' => '/media/sicherung'], 'Einrichten über die Seite');
 }

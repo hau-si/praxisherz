@@ -162,7 +162,7 @@ final class Lizenz {
 
     private function write(array $request): void {
         if (!$this->aktiv()) throw new Problem('Auf diesem Server ist keine Lizenzprüfung eingerichtet.', 409);
-        if (!is_file(self::$unit)) throw new Problem('Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         if (is_file($this->request())) throw new Problem('Die letzte Anfrage wird noch bearbeitet. Bitte kurz warten.', 409);
         $dir = dirname($this->request());
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);

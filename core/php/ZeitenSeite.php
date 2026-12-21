@@ -499,9 +499,9 @@ final class ZeitenSeite {
             . (count($praxen) ? '' : '<strong>Noch keine Vertretungspraxis angelegt.</strong> ') . '<a href="' . self::PFAD . '?ansicht=praxen">Liste der Vertretungspraxen</a></p>';
         $hp = isset($this->nutzer['homepage']); $tel = isset($this->nutzer['telefon']);
         $wo = '<h3>Wo erscheint es?</h3>'
-            . V::checkbox('homepage', '1', 'Homepage (Mitteilung; Ort, Farbe und Symbol stellt man im Modul Homepage ein)' . ($hp ? '' : ' – Modul nicht installiert'), $e['homepage'])
-            . V::checkbox('google', '1', 'Google-Unternehmensprofil (Schließ- bzw. Sondertage)' . ($this->google ? '' : ' – nicht verbunden (Einrichtung → Verbindungen)'), (bool)($e['google'] ?? false))
-            . V::checkbox('telefon', '1', 'Telefonansage statt Begrüßung' . ($e['art'] === 'sonder' ? '' : ', Anrufer werden nicht durchgestellt') . ($tel ? '' : ' – Modul nicht installiert'), $e['telefon']);
+            . V::checkbox('homepage', '1', 'Homepage (Mitteilung; Ort, Farbe und Symbol stellt man im Modul Homepage ein)' . ($hp ? '' : ' – dafür braucht es das Modul Homepage (Einrichtung → Module)'), $e['homepage'])
+            . V::checkbox('google', '1', 'Google-Unternehmensprofil (Schließ- bzw. Sondertage)' . ($this->google ? '' : ' – nicht verbunden (Einrichtung → Verbindungen → Google)'), (bool)($e['google'] ?? false))
+            . V::checkbox('telefon', '1', 'Telefonansage statt Begrüßung' . ($e['art'] === 'sonder' ? '' : ', Anrufer werden nicht durchgestellt') . ($tel ? '' : ' – dafür braucht es das Modul Telefon (Einrichtung → Module)'), $e['telefon']);
         $titel = $neu ? 'Neue Schließung' : Zeiten::titel($e);
         $o = '<section class="card"><div class="zt-titel"><h2>' . V::h($titel) . '</h2>' . ($neu ? '' : self::artTag($e['art'])) . '</div>'
             . $this->form('ereignis', ($neu ? '' : '<input type="hidden" name="id" value="' . V::h($e['id']) . '">')
@@ -513,7 +513,7 @@ final class ZeitenSeite {
                 . V::input('hinweis', 'Zusätzlicher Hinweis für Homepage und Ansage (optional)', 'text', $e['hinweis'], 'maxlength="200"')
                 . $wo
                 . '<h3>Urlaub der Mitarbeiter' . V::hilfe('Mit dem Haken trägt das Modul Personal diesen Zeitraum bei allen Mitarbeitern als genehmigten Urlaub ein und zieht die Tage vom Urlaubskonto ab. Gezählt werden nur die Arbeitstage laut Vertrag, bei Teilzeit also nur die Tage, an denen die Person arbeitet. Wer in dieser Zeit schon etwas eingetragen hat (zum Beispiel krank oder Fortbildung), behält das. Ändern oder löschen Sie den Eintrag, zieht Personal nach; vergangene Tage bleiben stehen. Für einzelne Personen streichen Sie den Urlaub unter Personal → Urlaub.') . '</h3>'
-                . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – Modul Personal nicht installiert'), (bool)($e['personal'] ?? false))
+                . V::checkbox('personal', '1', 'Bei allen Mitarbeitern in diesem Zeitraum Urlaub eintragen (nur Art „Urlaub“, ganztags; bei Teilzeit nur an den Arbeitstagen)' . (isset($this->nutzer['personal']) ? '' : ' – dafür braucht es das Modul Personal (Einrichtung → Module)'), (bool)($e['personal'] ?? false))
                 . $this->aushangFeld($e, $neu) . '<p><button>Speichern</button></p>');
         // Vorschau: aktualisiert sich beim Tippen (core.js fragt mit aktion=vorschau, nichts wird gespeichert).
         $ve = $e + ['von' => '', 'bis' => ''];
@@ -565,7 +565,7 @@ final class ZeitenSeite {
             . $this->form('aushang', '<p class="zt-chips">' . $chips . '</p><textarea name="vorlage" rows="14" maxlength="3000" data-platzhalter-ziel>' . V::h($s['vorlage']) . '</textarea>'
                 . V::checkbox('gross', '1', 'Große Schrift (gut lesbar aus der Ferne)', (bool)$s['gross'])
                 . '<h3>Automatisch drucken' . V::hilfe('Gezählt werden nur Tage mit Sprechzeiten (ohne Feiertage und Schließungen). Gedruckt wird morgens am Drucktag; ein später eingetragener Urlaub am nächsten Morgen. Ändern sich Zeitraum oder Text, wird erneut gedruckt.') . '</h3><div class="zt-reihe"><label>Wann<select name="tage">' . $tage . '</select></label><label>Drucker<select name="drucker">' . $dr . '</select></label></div>'
-                . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Praxis → Drucker).</p>')
+                . ($this->drucker ? '' : '<p class="muted small"><strong>Noch kein Drucker eingerichtet</strong> (Praxis → Drucker → Drucker hinzufügen).</p>')
                 . '<p><button>Speichern</button></p>')
             . (($l = $this->aushang->letzte()) ? '<p class="muted small">Zuletzt automatisch: ' . ($l['ok'] ? '<span class="tag ok">✓</span> ' : '<span class="tag err">Fehler</span> ') . V::h($l['meldung']) . ' (' . V::h(V::date($l['zeit'])) . ')</p>' : '')
             . '</section><section class="card"><h2>Vorschau</h2>'
@@ -632,7 +632,7 @@ final class ZeitenSeite {
         foreach ($e['vertretung'] as $v) if (in_array($p['id'], $v['praxen'], true)) $zr[] = Zeiten::spanne($v['von'], $v['bis']);
         if ($a === null) {
             if ($zr) return '<span class="tag ok">' . V::h(implode(', ', $zr)) . '</span> ' . $antwort . 'ändern</a>';
-            if (!$erreichbar) return '<span class="muted small" title="' . ($p['email'] !== '' ? 'Der E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen).' : 'Für diese Praxis ist weder E-Mail noch Fax eingetragen.') . '">'
+            if (!$erreichbar) return '<span class="muted small" title="' . ($p['email'] !== '' ? 'Der E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).' : 'Für diese Praxis ist weder E-Mail noch Fax eingetragen.') . '">'
                 . ($p['email'] !== '' ? 'E-Mail-Versand fehlt' : 'ohne E-Mail/Fax') . '</span> ' . $antwort . 'Antwort eintragen</a>';
             return $haken('anfragen') . ' ' . $antwort . 'Antwort eintragen</a>';
         }
@@ -703,7 +703,7 @@ final class ZeitenSeite {
                     . ($faxModul ? '<button type="button" class="small" data-zt-fax="' . V::h($pdf) . '" data-nummer="' . V::h($p['fax']) . '" data-name="' . V::h($p['name']) . '" data-csrf="' . V::h($this->csrf) . '">In den Fax-Ausgang</button>' : '')
                     . '</span></li>';
             }
-            $o .= '</ul>' . ($faxModul ? '' : '<p class="muted small">Zum Faxen aus Praxisherz braucht es das Modul Dokumente; sonst den Bogen drucken und faxen.</p>') . '</section>';
+            $o .= '</ul>' . ($faxModul ? '' : '<p class="muted small">Zum Faxen aus Praxisherz braucht es das Modul Dokumente (Einrichtung → Module); sonst den Bogen drucken und faxen.</p>') . '</section>';
         }
         if (($q['a'] ?? '') !== '' && ($e = $this->z->ereignis((string)$q['a'])) !== null && ($p = $this->z->praxis((string)($q['p'] ?? ''))) !== null) $o .= $this->antwortKarte($e, $p);
         $o .= '<section class="card"><h2>Vertretung für unsere Urlaube anfragen</h2>';
@@ -728,7 +728,7 @@ final class ZeitenSeite {
             . '<label>Antwort per Fax an (unsere Nummer)<input type="tel" name="fax" maxlength="40" value="' . V::h($ein['fax']) . '" placeholder="030 1234567"></label>'
             . '<label>Antwort erbeten in<select name="tage">' . implode('', array_map(fn($t) => '<option value="' . $t . '"' . ($ein['tage'] === $t ? ' selected' : '') . '>' . $t . ' Tagen</option>', [7, 14, 21, 28])) . '</select></label></div>'
             . '<p class="zt-senden"><button class="mit-icon" data-zt-senden>' . V::icon('senden') . '<span>Gewählte anfragen</span></button> '
-            . '<span class="muted">Jede Praxis bekommt eine Anfrage mit allen ihren Urlauben – per E-Mail, wenn eingetragen' . ($mailBereit ? '' : ' (E-Mail-Versand ist noch nicht eingerichtet: Einrichtung → Verbindungen)') . ', sonst einen Fax-Bogen zum Ankreuzen. Kein Stempel nötig, nur der Name.</span></p>'
+            . '<span class="muted">Jede Praxis bekommt eine Anfrage mit allen ihren Urlauben – per E-Mail, wenn eingetragen' . ($mailBereit ? '' : ' (E-Mail-Versand ist noch nicht eingerichtet: Einrichtung → Verbindungen → E-Mail)') . ', sonst einen Fax-Bogen zum Ankreuzen. Kein Stempel nötig, nur der Name.</span></p>'
             . '<p class="muted small">Nur die Notizen speichern: ohne Haken auf „Gewählte anfragen“ klicken.'
             . ($ohne ? ' ' . $ohne . ($ohne === 1 ? ' Vertretungspraxis ohne E-Mail und Fax ist' : ' Vertretungspraxen ohne E-Mail und Fax sind') . ' ausgeblendet (<a href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxen</a>).' : '') . '</p>');
         $o .= '</section>';
@@ -739,7 +739,7 @@ final class ZeitenSeite {
             $b = $va->brief($p, $urlaube, $p['email'] !== '' ? 'mail' : 'fax', $ein['absender'] !== '' ? $ein['absender'] : $ich, Zeiten::plus(Zeiten::heute(), $ein['tage']), '(Ihre Praxis)', $ein['fax']);
             $o .= '<h3>' . V::h($p['name']) . ' <span class="muted small">' . V::h(Zeiten::STILE[$p['stil']] ?? '') . '</span></h3><pre class="zt-brief">' . V::h($b['betreff'] . "\n\n" . $b['text']) . '</pre>';
         }
-        return $o . '<p class="muted small">Den Ton ändern Sie je Praxis unter Einstellungen → Vertretungspraxen. Die Liste zeigt alle kommenden Urlaube; gesendet werden nur die angekreuzten.</p></details>';
+        return $o . '<p class="muted small">Den Ton ändern Sie bei der jeweiligen Praxis (Praxis → Öffnungszeiten → Vertretungspraxen). Die Liste zeigt alle kommenden Urlaube; gesendet werden nur die angekreuzten.</p></details>';
     }
 
     // ---- Urlaube (Liste aller Schließungen) ---------------------------------------------------------------------------

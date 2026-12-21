@@ -974,6 +974,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     while ((n = w.nextNode())) if (n.nodeValue.indexOf('→') >= 0 && n.parentElement && !n.parentElement.closest(AUS)) knoten.push(n);
     knoten.forEach(function (t) {
       var f, fremd = false, vater = t.parentElement;
+      // In Flex-Zeilen (Haken mit Text) würde der Link den Satz in Spalten zerlegen: Text vorher zusammenhalten.
+      if (finde(t.nodeValue) && /flex|grid/.test(vater.ownerDocument.defaultView.getComputedStyle(vater).display)) {
+        var halt = vater.ownerDocument.createElement('span');
+        vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
+      }
       while (t && (f = finde(t.nodeValue))) {
         var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), adresse = wege[f.name];
         if (adresse && !hier(adresse)) {

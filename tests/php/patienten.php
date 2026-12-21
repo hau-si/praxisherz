@@ -311,6 +311,10 @@ check(str_contains($p->body, 'Noch ist nichts geändert') && str_contains($p->bo
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'import-anwenden', 'wahl' => 't2med']);
 check($r->status === 303 && Verzeichnis::eintrag($mia)['quelle'] === 't2med' && Verzeichnis::suchen('tom')[0]['nummer'] === '6002', 'eingelesen über die Seite');
 $p = $b->get('/verwaltung/patienten?id=' . $mia);
+check(str_contains($p->body, 'data-ph-oeffnet="') && str_contains($p->body, '6001'), 'geöffneter Patient wird im Tab gewählt');
+check(($nr = $b->get('/verwaltung/patienten?nr=6002')) && in_array($nr->status, [200, 303], true) && str_contains($nr->body . $nr->header('Location'), $nr->status === 303 ? 'id=' : 'Tom'), 'Öffnen über die Patientennummer');
+$plan = static fn(string $sql): string => implode(' ', array_column((new PDO('sqlite:' . Verzeichnis::datei()))->query('EXPLAIN QUERY PLAN ' . $sql)->fetchAll(PDO::FETCH_ASSOC), 'detail'));
+check(str_contains($plan("SELECT 1 FROM patienten WHERE ltrim(nummer, '0')='6001'"), 'patienten_nr0') && str_contains($plan("SELECT 1 FROM patienten WHERE email='a@example.org'"), 'patienten_email'), 'Suche nach Nummer oder E-Mail ohne Index');
 check(str_contains($p->body, 'data-vz-nr') && str_contains($p->body, 'name="nummer_aendern"'), 'Nummer aus T2med nur nach Warnung');
 check($b->post('/verwaltung/patienten', ['aktion' => 'alle-loeschen'])->status === 403 && Verzeichnis::stand()['patienten'] > 0, 'alle löschen nur Admin');
 // ohne Recht

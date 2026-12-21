@@ -271,7 +271,7 @@ final class Ansicht {
                 $o .= self::form('uebersetzen', ['id' => $e['id']], 'fb-uebersetzen') . '<button class="secondary mit-icon">' . self::ico('sprache') . (isset($inhalt['uebersetzt']) ? 'Erneut übersetzen' : 'Freitexte übersetzen')
                     . '</button> <small class="muted">auf diesem Server, die Texte verlassen ihn nicht</small></form>';
             } elseif ($freitexte && $sprache !== 'de') {
-                $o .= '<p class="muted klein">Freitexte übersetzen: Dafür unter Einrichtung → Verbindungen „Übersetzung auf diesem Server“ einrichten (Admin).</p>';
+                $o .= '<p class="muted klein">Freitexte übersetzen: Dafür unter Einrichtung → Verbindungen → Übersetzung „Übersetzung auf diesem Server“ einrichten (Admin).</p>';
             }
             $mess = Boegen::messwerte($e['bogen'], (array)($inhalt['antworten'] ?? []));
             if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
@@ -328,7 +328,7 @@ final class Ansicht {
                 $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Fragebogen"') . '</div><div><p>Der Patient kann den Code auch direkt vom Bildschirm scannen.</p>'
                     . '<p class="fb-link"><code>' . fb_h($link) . '</code></p>';
                 if (self::$r['einladen']) {
-                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="primary mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker)"') . '>'
+                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="primary mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>'
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
@@ -435,7 +435,7 @@ final class Ansicht {
             . '<label>Name der Gruppe<input maxlength="' . Auswahl::GRUPPE_NAME_MAX . '" placeholder="z. B. Neupatient privat" data-fb-gruppe-name></label>'
             . '<button type="button" class="secondary mit-icon" data-fb-gruppe-speichern>' . self::ico('haken') . 'Gruppe speichern</button>'
             . '<p class="muted klein">Gruppen gelten für alle im Team. Gleicher Name ersetzt die Gruppe.</p></details></div>'
-            . '<div class="fb-aktionen"><button class="primary mit-icon" name="weg" value="druck"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker)"') . '>' . self::ico('druck') . 'QR-Code drucken</button>'
+            . '<div class="fb-aktionen"><button class="primary mit-icon" name="weg" value="druck"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>' . self::ico('druck') . 'QR-Code drucken</button>'
             . '<button class="secondary mit-icon" name="weg" value="pad"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>' . self::ico('pad') . 'Am Pad</button>'
             . self::tabletKnoepfe(null)
             . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
@@ -598,7 +598,7 @@ final class Ansicht {
                 . '</li>';
         }
         $o .= '</ul>';
-        if (!self::$deepl) $o .= '<p class="muted klein">Für die Übersetzung mit DeepL unter Einrichtung → Verbindungen „Übersetzung (DeepL)“ einrichten (Admin). Es gehen nur Texte der Vorlage an DeepL, nie Antworten.</p>';
+        if (!self::$deepl) $o .= '<p class="muted klein">Für die Übersetzung mit DeepL unter Einrichtung → Verbindungen → Übersetzung „Übersetzung (DeepL)“ einrichten (Admin). Es gehen nur Texte der Vorlage an DeepL, nie Antworten.</p>';
         return $o . '</section>';
     }
 

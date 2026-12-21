@@ -60,7 +60,7 @@ final class KartenSeite {
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
             . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $this->k->stempel())
             . '</div></div><button>Speichern</button></form>';
-        if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
+        if (!$plaetze) return $o . '<p class="muted leerstand" id="karten-t2med">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst einen PC einrichten (Einrichtung → Arbeitsplätze → PC einrichten).</p>';
 
         // Angelernte Karten
         $o .= '<h3 id="karten-liste">Karten</h3>';

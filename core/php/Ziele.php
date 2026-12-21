@@ -24,6 +24,7 @@ final class Ziele {
         'zeiten' => ['Praxis → Öffnungszeiten', '/verwaltung/zeiten', 'zeiten', 'Öffnungszeiten öffnen'],
         'zeiten-woche' => ['Praxis → Öffnungszeiten → Zeiten', '/verwaltung/zeiten?ansicht=woche', 'zeiten', 'Öffnungszeiten eintragen'],
         'zeiten-praxen' => ['Praxis → Öffnungszeiten → Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'zeiten', 'Vertretungspraxen öffnen'],
+        'zeiten-dienst' => ['Praxis → Öffnungszeiten → Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'zeiten', 'Bereitschaftsdienst öffnen'],
         'verzeichnis' => ['Praxis → Verzeichnis', '/verwaltung/patienten', 'patienten', 'Verzeichnis öffnen'],
         'verzeichnis-einlesen' => ['Praxis → Verzeichnis → Liste einlesen', '/verwaltung/patienten?ansicht=einlesen', 'patienten', 'Patienten einlesen'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
@@ -63,6 +64,8 @@ final class Ziele {
         'dienste' => ['Einrichtung → Dienste', '/verwaltung/sso', 'admin', 'Dienste öffnen'],
         // System
         'sicherung' => ['Einrichtung → Sicherung', '/verwaltung/sicherung', 'admin', 'Sicherung öffnen'],
+        'sicherung-ziel' => ['Einrichtung → Sicherung → Ziel der Sicherung', '/verwaltung/sicherung#ziel', 'admin', 'Ziel wählen'],
+        'sicherung-online' => ['Einrichtung → Sicherung → Onlinespeicher', '/verwaltung/sicherung#online', 'admin', 'Onlinespeicher einrichten'],
         'updates' => ['Einrichtung → Updates', '/verwaltung/updates', 'admin', 'Updates öffnen'],
         'signatur' => ['Einrichtung → Updates → Signaturprüfung', '/verwaltung/updates#signatur', 'admin', 'Signaturprüfung öffnen'],
         'lizenz' => ['Einrichtung → Updates → Lizenz', '/verwaltung/lizenz#schluessel', 'admin', 'Lizenzschlüssel eintragen'],
@@ -70,6 +73,7 @@ final class Ziele {
         'modul' => ['Einrichtung → Module → %s', '/verwaltung/module#m-%s', 'admin', 'Modul installieren'],
         'sicherheit' => ['Einrichtung → Sicherheit', '/verwaltung/sicherheit', 'admin', 'Sicherheit öffnen'],
         'firewall' => ['Einrichtung → Sicherheit → Firewall', '/verwaltung/sicherheit?bereich=firewall', 'admin', 'Firewall öffnen'],
+        'karten-t2med' => ['Einrichtung → Sicherheit → Karten → Anmeldung in T2med', '/verwaltung/sicherheit?bereich=karte#karten-t2med', 'admin', 'Anmeldung in T2med einschalten'],
         'karten' => ['Einrichtung → Sicherheit → Karten', '/verwaltung/sicherheit?bereich=karte#karten-an', 'admin', 'Karte einschalten'],
         // eigenes Konto (alle)
         'handy' => ['Mein Konto → Handynummer', '/konto#k-handy', '', 'Handynummer eintragen'],

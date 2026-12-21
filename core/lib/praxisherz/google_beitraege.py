@@ -105,7 +105,7 @@ def _konto(config: dict) -> str:
         v.save(config)
     konto = str(g.get('konto', ''))
     if not v.GBP_KONTO.match(konto):
-        raise v.Fehler('Der gewählte Standort wurde im Google-Konto nicht gefunden. Bitte unter Einrichtung → Verbindungen den Standort neu wählen.')
+        raise v.Fehler('Der gewählte Standort wurde im Google-Konto nicht gefunden. Bitte den Standort neu wählen (Einrichtung → Verbindungen → Google).')
     return konto
 
 
@@ -121,7 +121,7 @@ def abgleichen(config: dict, mid: str, wunsch: list[dict] | None) -> dict:
     stand = {'zeit': int(time.time()), 'ok': True, 'meldung': '', 'titel': g.get('titel', ''), 'beitraege': {}}
     try:
         if not g.get('ort'):
-            raise v.Fehler('Das Google-Unternehmensprofil ist nicht verbunden (Einrichtung → Verbindungen).')
+            raise v.Fehler('Das Google-Unternehmensprofil ist nicht verbunden (Einrichtung → Verbindungen → Google).')
         token = v._google_access(g)
         basis = _konto(config) + '/' + g['ort']
         # Standort gewechselt: Beiträge am bisherigen Standort entfernen (Fehler dabei nicht weiter beachten).

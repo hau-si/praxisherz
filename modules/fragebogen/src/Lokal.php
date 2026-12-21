@@ -21,7 +21,7 @@ class Lokal {
     public function texte(array $texte, string $von, string $nach = 'de'): array {
         if (!$this->bereit()) throw new \RuntimeException('Die lokale Übersetzung ist nicht eingerichtet (Einrichtung → Verbindungen → Übersetzung auf diesem Server).');
         if (!preg_match('/^(auto|[a-z]{2,3})$/D', $von) || !preg_match('/^[a-z]{2,3}$/D', $nach)) throw new \InvalidArgumentException('Unbekannte Sprache.');
-        if ($von !== 'auto' && ($l = $this->sprachen()) && !in_array($von, $l, true)) throw new \InvalidArgumentException('Diese Sprache ist in der lokalen Übersetzung nicht geladen (Einrichtung → Verbindungen).');
+        if ($von !== 'auto' && ($l = $this->sprachen()) && !in_array($von, $l, true)) throw new \InvalidArgumentException('Diese Sprache ist in der lokalen Übersetzung nicht geladen (Einrichtung → Verbindungen → Übersetzung).');
         if (!$texte) return [];
         $a = $this->anfrage(['q' => array_values($texte), 'source' => $von, 'target' => $nach, 'format' => 'text']);
         $liste = $a['body']['translatedText'] ?? null;
@@ -43,7 +43,7 @@ class Lokal {
         $fehler = curl_errno($c);
         $status = (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         $c = null;
-        if ($fehler) throw new \RuntimeException('Die lokale Übersetzung ist nicht erreichbar (läuft der Dienst? Einrichtung → Verbindungen).');
+        if ($fehler) throw new \RuntimeException('Die lokale Übersetzung ist nicht erreichbar (läuft der Dienst? Einrichtung → Verbindungen → Übersetzung).');
         return ['status' => $status, 'body' => json_decode($roh, true)];
     }
 }

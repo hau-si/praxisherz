@@ -54,6 +54,8 @@
     const ziel = feld('message');
     Object.assign(ziel, {textContent: satz, hidden: !satz, title: technisch.length ? 'Technische Angabe für den Admin: ' + technisch.join(', ') : ''});
     ziel.classList.toggle('ok', !!ok);
+    // Eingebettet kennt nur die Startseite die Wege zu den Einstellungen („Einrichtung → …“ wird dort zum Link).
+    try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(ziel); } catch (e) { /* ohne Link lesbar */ }
   }
 
   /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht). */

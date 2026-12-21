@@ -309,7 +309,7 @@ final class PatientenSeite {
         if ($v['ohne_nummer'] > 0) $neben[] = self::zahl($v['ohne_nummer']) . ' Zeilen ohne Patientennummer werden ausgelassen';
         if ($v['doppelt'] > 0) $neben[] = self::zahl($v['doppelt']) . ' Patientennummern stehen doppelt in der Datei (die letzte Zeile gilt)';
         if ($v['ohne_telefon'] > 0) $neben[] = self::zahl($v['ohne_telefon']) . ' Patienten haben keine Telefonnummer';
-        if ($v['unklar'] > 0) $neben[] = 'Nummern ohne Vorwahl: ' . self::zahl($v['unklar']) . ' – sie lassen sich keinem Anrufer zuordnen (Ortsvorwahl unter Einstellungen eintragen)';
+        if ($v['unklar'] > 0) $neben[] = 'Nummern ohne Vorwahl: ' . self::zahl($v['unklar']) . ' – sie lassen sich keinem Anrufer zuordnen (bitte eintragen: Praxis → Verzeichnis → Ortsvorwahl)';
         if ($neben) $t .= '<p class="muted">' . V::h(implode('. ', $neben)) . '.</p>';
         if ($v['beispiele']) {
             $fassung = static fn(array $f) => V::h(trim($f['nachname'] . ', ' . $f['vorname'], ', ')) . ($f['geburt'] !== '' ? ' · * ' . self::datum((string)$f['geburt']) : '') . '<br><span class="muted">'

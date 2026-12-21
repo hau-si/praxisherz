@@ -125,7 +125,7 @@ class Steuerung:
         if d.get('tun') == 'ein':
             m = mac(g[host])
             if not m:
-                self._merken(host, 'ein', False, 'Keine MAC-Adresse eingetragen.', now, log)
+                self._merken(host, 'ein', False, 'Zum Einschalten fehlt die MAC-Adresse des Rechners (Einrichtung → Verbindungen → KI, beim Anbieter).', now, log)
                 return
             try:
                 ki_zeiten.wecken(m, self.sende)

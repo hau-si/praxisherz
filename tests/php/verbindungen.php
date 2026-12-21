@@ -319,7 +319,7 @@ function test_nachrichten(): void {
     foreach ([fn() => $k->smsSenden('0170123', 'x'), fn() => $k->smsSenden('+49301234567', 'x'), fn() => $k->smsSenden('+491701234567', str_repeat('x', 321)), fn() => $k->mailSenden('keine', 'a', 'b')] as $f) {
         try { $f(); throw new LogicException('ungültig angenommen'); } catch (InvalidArgumentException) {}
     }
-    try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist in der Basis nicht eingerichtet'), 'Meldung'); }
+    try { $k->mailSenden('fax@example.org', 'Neues Fax', 'Text'); throw new LogicException('Mail ohne Zugang angenommen'); } catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail)'), 'Meldung'); }
     try { (new PraxisherzModul('fax', ['X' => '1'], $dir, $dir))->smsSenden('+491701234567', 'x'); throw new LogicException('ohne Verbindung angenommen'); } catch (RuntimeException) {}
     // E-Mail mit Anhang (core_api 10): Anhang liegt vor dem Auftrag als <auftrag>.anhang; Grenze gleich der des Dienstes
     check(preg_match('/^MAX_ANHANG = (\\d+) \\* 1024 \\* 1024/m', (string)file_get_contents(dirname(__DIR__, 2) . '/core/lib/praxisherz/nachrichten.py'), $m) === 1 && (int)$m[1] * 1048576 === PraxisherzModul::ANHANG_MAX, 'ANHANG_MAX gleich MAX_ANHANG');
@@ -629,7 +629,7 @@ function test_guthaben_schwelle(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, $c);
     $s = $b->get('/verwaltung/verbindungen?v=sms')->body;
-    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen"'), 'Hinweis bei der SMS-Verbindung fehlt');
+    check(str_contains($s, 'Guthaben bei seven.io: 12,50 € – unter der Schwelle von 20 €') && str_contains($s, 'href="/verwaltung/verbindungen?v=grenzen#guthaben"'), 'Hinweis bei der SMS-Verbindung fehlt');
     check(!str_contains($b->get('/verwaltung/verbindungen?v=letterxpress')->body, 'unter der Schwelle'), 'Letterxpress über der Schwelle gewarnt');
     $alle = $b->get('/verwaltung/verbindungen')->body;
     check(str_contains($alle, 'verb-kachel fehler" href="/verwaltung/verbindungen?v=sms"') || str_contains($alle, 'fehler"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"'), 'Kachel SMS nicht rot');

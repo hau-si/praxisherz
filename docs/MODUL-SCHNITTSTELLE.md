@@ -143,20 +143,21 @@ freigegeben hat.**
   Patienten direkt und verlangt dasselbe Geburtsdatum; sonst sucht es nach Name und Geburtsdatum und nimmt nur genau einen Treffer mit
   derselben Patientennummer (ohne Nummer kein Kontext). Dann Arztrolle (LANR), Behandlungsort (bei mehreren nach BSNR), `POST /Encounter`
   und zur Kontrolle `GET /Patient?identifier=<kontext>`. Liefert `['kontext', 'patient']`; das Token zum Schreiben ist `$zugang['token']`.
-  Module prüfen `method_exists(…, 'kontextOhneAkte')` (ältere Basis) und bieten es nur als Einstellung an (Vorgabe aus). Von Hand geht es
-  so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  **Ob ein Modul ohne Aufruf schreiben darf, entscheidet allein die Basis** (seit 21.12.2026, keine eigene Einstellung im Modul mehr):
+  `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
+  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
-- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul genau einen Weg zu
-  T2med, hin und zurück: FHIR (mit Aufruf aus der Akte und/oder ohne Aufruf) oder GDT. Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
+- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul schaltet die Praxis je Modul drei Stufen:
+  GDT (Grundlage, keine Freigabe nötig), FHIR mit Aufruf aus der Akte (an/aus) und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med). Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
   `t2med_zugang` = `{weg: fhir|gdt, aufruf, ohne}`. Bei `weg = gdt` fehlen `t2med` und `t2med_geraet` ganz; `t2med_geraet` (und die
   Zugangsdatei) gibt es nur noch mit `ohne = true`, und das setzt die Basis erst mit eingetragenem Datum der Freigabe durch T2med für genau dieses
   Modul (Vorgabe von T2med, 15.12.2026). Mit `aufruf = false` lehnt die Basis `/starter/<modul>` ab (403) und der Agent bekommt die Aktionen des
   Moduls nicht. Die Gerätedateien für den GDT-Import in T2med baut die Basis (`T2medZugang::geraetDatei`, je Einstieg ein Gerät, Kürzel `PH<xx>`,
   Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`); den GDT-Weg in den Modulen gibt es noch nicht.
 - Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
-- Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
+- Genutzt von Sono, Fragebogen, Signatur und Kasse (sobald die Basis den Zugang gibt). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.
 
 ## Nachrichten-Ausgang (SMS und E-Mail)
@@ -796,7 +797,7 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   so einen Patienten nie. Die Suche fragt seit Basis 0.22.0-beta.358 die Basis: `GET /patienten/wahl?q=<Text>` (Recht der Basis „Patienten“, sonst 403 mit `fehler`)
   → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
   gibt, sagt `body[data-verzeichnis]`. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
-  (`einladungen.nummer`, DB 12) bei eingeschalteter Einstellung „ohne Akte“ über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
+  (`einladungen.nummer`, DB 12) mit einem Zugang ohne Aufruf über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
 
 ## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)

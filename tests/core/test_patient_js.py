@@ -88,13 +88,15 @@ class TabPatient(unittest.TestCase):
         self.assertIn('kontext=ctx-1', o['signaturAnfrage']['body'])
         self.assertIn('ziel=sono', o['signaturAnfrage']['body'])
         self.assertIn('T2med-Zugang ist abgelaufen', o['fehler']['fehler'])
-        self.assertEqual([o['nachFehler']['name'], o['nachFehler']['quelle'], o['nachFehler']['pfad']], ['Erika Musterfrau', 'hand', ''], 'nach einem Fehler bleibt der Patient gewählt, aber ohne T2med-Zugang')
+        self.assertEqual([o['nachFehler']['name'], o['nachFehler']['quelle'], o['nachFehler']['pfad']], ['Erika Musterfrau', 'hand', ''],
+                         'nach einem Fehler bleibt der Patient gewählt, aber ohne T2med-Zugang')
         self.assertTrue(o['fehler']['ersatz'])
         self.assertEqual(o['gemeldet'], [['ph-gewaehlt', 'Erika Musterfrau']], 'die Karten der Seite erfahren davon')
         self.assertIsNone(o['holenOhneZugang'], 'ohne Zugang gibt es nichts zu holen')
         self.assertIsNone(o['vergessen'], '„Entfernen“ vergisst den Patienten für alle Module')
         self.assertIsNone(o['abgelaufen'], 'nach 4 Stunden ohne Namen: vergessen')
-        self.assertEqual([o['nachVier'][k] for k in ('quelle', 'vorname', 'nachname', 'geburtsdatum', 'nummer', 'ref')], ['telefonbuch', 'Anna Lena', 'Beispiel', '1970-04-01', '4711', ''],
+        self.assertEqual([o['nachVier'][k] for k in ('quelle', 'vorname', 'nachname', 'geburtsdatum', 'nummer', 'ref')],
+                         ['telefonbuch', 'Anna Lena', 'Beispiel', '1970-04-01', '4711', ''],
                          'nach 4 Stunden derselbe Patient ohne T2med-Zugang')
         self.assertTrue(o['stabil'], 'der Ersatz behält danach seine Kennung')
         self.assertIsNone(o['nachZwoelf'], 'nach 12 Stunden vergessen')

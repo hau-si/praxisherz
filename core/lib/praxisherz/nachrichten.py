@@ -268,8 +268,8 @@ def abarbeiten(now: float | None = None, send=senden) -> dict:
             if job['art'] == 'mail' and not job.get('von'):
                 job['von'] = verbindungen.mail_wahl_normal(cfg.get('mail_wahl'))['module'].get(str(mid), '')
             if not cfg.get(job['art']):
-                meldung = 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).' if job['art'] == 'sms' else \
-                    'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
+                meldung = 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).' if job['art'] == 'sms' else \
+                    'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).'
                 _ergebnis(ordner, name, 'fehler', meldung)
                 p.unlink(missing_ok=True)
                 out['fehler'] += 1

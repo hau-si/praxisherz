@@ -82,7 +82,7 @@ final class ModuleAdmin {
     private function request(): string { return $this->db->directory . '/anfragen/module.json'; }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         $st = $this->status();
         if ($st['pending'] || $st['running']) throw new Problem('Es läuft gerade ein Vorgang der Modulverwaltung. Bitte warten.', 409);
         $dir = dirname($this->request());

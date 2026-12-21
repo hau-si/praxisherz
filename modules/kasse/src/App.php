@@ -266,7 +266,7 @@ final class App {
             'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
             'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
             'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
-            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+            'Bitte unter Einrichtung → T2med → FHIR-Adresse bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
         ]));
     }
 

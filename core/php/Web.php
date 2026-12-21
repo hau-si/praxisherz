@@ -87,7 +87,7 @@ final class Web {
         $zeilen[] = 'Zuletzt geprüft: ' . ($s['geprueft'] ? V::date($s['geprueft']) : 'noch nie');
         $body = ($s['wartet'] ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Die Lizenz wird geprüft …</strong><p>Die Seite lädt sich gleich selbst neu.</p></div></div>' : '')
             . V::error($error)
-            . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($s['zustand'] === 'ok' ? '✓' : '!') . '</span><div><strong>' . $kopf . '</strong>'
             . '<span class="muted">' . implode(' · ', $zeilen) . '</span></div></div>'
             . ($s['zustand'] !== 'ok' ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ($s['bald'] ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ''))
@@ -397,12 +397,12 @@ final class Web {
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
                     case 'regeln':
-                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         Verzeichnis::regelnSpeichern($r->post);
                         $this->flash('Regeln gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen#regeln');
                     case 'alle-loeschen':
-                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
@@ -1110,7 +1110,7 @@ final class Web {
     }
 
     private function sso(): Oidc {
-        if (!$this->oidc) throw new Problem('Anmeldung für Dienste ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->oidc) throw new Problem('Anmeldung für Dienste ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->oidc;
     }
 
@@ -1484,7 +1484,7 @@ final class Web {
                     $this->flash('Gespeichert.');
                     break;
                 case 'anlernen':
-                    if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten.', 409);
+                    if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten (Einrichtung → Sicherheit → Karten).', 409);
                     $k->anlernenStarten((int)$r->field('person', 9), $r->field('platz', 20), $r->field('name', 60));
                     break;
                 case 'anlernen-abbrechen':
@@ -1624,7 +1624,7 @@ final class Web {
         if (!$e instanceof ClockProblem || !$this->session) return '';
         // Die Uhr stellt nur ein Basis-Admin: Wer seine App selbst einrichtet, könnte sonst mit einem passend gewählten Code die Server-Uhr
         // (und damit Stempelzeiten, Fristen, Protokolle) um Stunden verschieben.
-        if ((int)$this->session['user_admin'] !== 1) return V::notice('Der Code passt zu einer anderen Uhrzeit: Die Uhr des Servers oder Ihres Telefons geht falsch. Bitte die Uhr des Telefons prüfen oder einen Admin bitten, die Uhr des Servers zu stellen (Einrichtung → Server).');
+        if ((int)$this->session['user_admin'] !== 1) return V::notice('Der Code passt zu einer anderen Uhrzeit: Die Uhr des Servers oder Ihres Telefons geht falsch. Bitte die Uhr des Telefons prüfen oder einen Admin bitten, die Uhr des Servers zu stellen (Einrichtung → Server → Uhrzeit).');
         return '<form method="post" action="/uhrzeit/korrigieren" class="box notice">' . V::csrf($this->session['csrf'])
             . '<p>Server-Zeit jetzt: <strong>' . date('d.m.Y H:i:s') . '</strong>, laut Ihrem Telefon etwa <strong>' . date('d.m.Y H:i:s', time() + $e->skew) . '</strong>.</p>'
             . '<button>Uhrzeit des Servers korrigieren</button></form>';
@@ -1719,7 +1719,8 @@ final class Web {
     private function smsCodeSend(): Response {
         $uid = (int)$this->session['user_id'];
         try {
-            if (!$this->smsReady($uid)) throw new Problem('SMS-Codes sind nicht eingerichtet.', 409);
+            if (!$this->smsReady($uid)) throw new Problem($this->smsDa() ? 'Ein Code per SMS geht noch nicht: Es fehlt Ihre Handynummer. Sie tragen sie nach der Anmeldung ein (Mein Konto → Handynummer).'
+                : 'Ein Code per SMS geht noch nicht: Der SMS-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).', 409);
             $code = $this->auth->smsCodeIssue($this->session);
             $this->con()->sendSms($this->phoneOf($uid), 'Praxisherz: Ihr Code lautet ' . $code . ' (10 Minuten gültig). Niemandem weitergeben.');
         } catch (Problem $e) {
@@ -2229,7 +2230,7 @@ final class Web {
                 $this->users->emailRemove($uid);
                 $notice = 'E-Mail-Adresse entfernt.';
             } else {
-                if (!$this->mailReady()) throw new Problem('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen). Ohne ihn lässt sich die Adresse nicht bestätigen.', 409);
+                if (!$this->mailReady()) throw new Problem('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Ohne ihn lässt sich die Adresse nicht bestätigen.', 409);
                 $code = $this->users->emailStart($uid, $address);
                 $this->con()->sendMail($address, 'Praxisherz: E-Mail-Adresse bestätigen', "Guten Tag " . ($user['display'] ?: $user['login']) . ",\n\nIhr Bestätigungscode für diese Adresse (1 Stunde gültig):\n\n" . $code
                     . "\n\nGib ihn in Praxisherz unter „Mein Konto → E-Mail-Adresse“ ein. Sie müssen dazu angemeldet sein.\n\nWar das nicht Ihre Anfrage, können Sie diese Nachricht ignorieren.\n");
@@ -2314,7 +2315,7 @@ final class Web {
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
             '<p class="muted">Mit einer bestätigten Adresse können Sie sich auf der Anmeldeseite selbst einen Link zum Neusetzen des Passworts schicken lassen'
             . ($needsOtp ? ' (für Admin-Konten mit Authenticator-App gilt das nicht: sie werden an der Server-Konsole zurückgesetzt)' : '') . '.'
-            . ($this->mailReady() ? '' : ' <strong>Der E-Mail-Versand ist noch nicht eingerichtet</strong> (Einrichtung → Verbindungen).') . '</p>'
+            . ($this->mailReady() ? '' : ' <strong>Der E-Mail-Versand ist noch nicht eingerichtet</strong> (Einrichtung → Verbindungen → E-Mail).') . '</p>'
             . ($pending !== '' ? '<p class="notice">Wartet auf Bestätigung: ' . V::h($pending) . '. Den Code aus der E-Mail hier eingeben.</p><form method="post" action="/konto/email-code" class="box">' . $csrf
                 . V::input('code', 'Bestätigungscode (z. B. 1234-5678-9012-3456)', 'text', '', 'inputmode="numeric" autocomplete="one-time-code" maxlength="24" required placeholder="0000-0000-0000-0000"') . '<button>Code bestätigen</button></form>' : '')
             . '<form method="post" action="/konto/email" class="box">' . $csrf . V::input('email', 'E-Mail-Adresse (leer lassen zum Entfernen)', 'email', $mail !== '' ? $mail : $pending, 'maxlength="254" autocomplete="email" placeholder="name@praxis.de"')
@@ -2322,7 +2323,7 @@ final class Web {
         $handy = $this->users->handy($uid);
         $folds .= $fold('Handynummer', $ok($handy !== '', 'hinterlegt', 'nicht hinterlegt'),
             '<p class="muted">Unter dieser Nummer erreicht Sie die Praxis. E-Mail-Adresse und Handynummer pflegen Sie nur hier; Ihre Personalakte (Modul Personal) übernimmt beide von selbst.</p>'
-            . ($needsOtp ? '<p class="muted">An diese Nummer geht auch der SMS-Code, wenn Sie die Authenticator-App nicht dabeihaben (nur wenn unter Einrichtung → Verbindungen SMS eingerichtet ist).'
+            . ($needsOtp ? '<p class="muted">An diese Nummer geht auch der SMS-Code, wenn Sie die Authenticator-App nicht dabeihaben (nur wenn SMS eingerichtet ist: Einrichtung → Verbindungen → SMS).'
                 . ($handy !== '' && $phone === '' ? ' <strong>Für den SMS-Code bitte eine Handynummer in der Form 01701234567 oder +491701234567 eintragen.</strong>' : '') . '</p>' : '')
             . '<form method="post" action="/konto/handy" class="box">' . $csrf . V::input('handy', 'Handynummer (leer lassen zum Entfernen)', 'tel', $handy, 'maxlength="40" autocomplete="tel" placeholder="0151 23456789"')
             . '<button>Speichern</button></form>');
@@ -2407,7 +2408,7 @@ final class Web {
                 $this->audit->write((string)$user['login'], 't2med-anmeldung-entfernt');
                 return $this->account(null, 'T2med-Anmeldung entfernt.');
             }
-            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit Karte ist ausgeschaltet.', 409);
+            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit der Karte ist noch ausgeschaltet (Einrichtung → Sicherheit → Karten → Anmeldung in T2med).', 409);
             $this->auth->throttle->check('login');
             if (!$this->users->verifyPassword($user, $r->field('eigenes'))) {
                 $this->auth->throttle->fail('login');
@@ -2446,7 +2447,7 @@ final class Web {
     private function newCodes(): Response {
         if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm('/konto');
         $uid = (int)$this->session['user_id'];
-        if (!$this->users->hasOtp($this->users->find($uid))) throw new Problem('Zuerst die Authenticator-App einrichten.', 409);
+        if (!$this->users->hasOtp($this->users->find($uid))) throw new Problem('Bitte zuerst die Authenticator-App einrichten (Mein Konto → Authenticator-App).', 409);
         $codes = $this->users->newRecoveryCodes($uid);
         $this->audit->write((string)$this->session['login'], 'wiederherstellungscodes-erneuert');
         return Response::html(V::page('Wiederherstellungscodes', V::notice('Die bisherigen Codes gelten nicht mehr.') . V::codes($codes) . '<p><a class="button" href="/konto">Weiter</a></p>', $this->nav(), $this->config->practice));
@@ -2460,9 +2461,9 @@ final class Web {
 
     // ---- Passkeys -----------------------------------------------------------------------------------------------
     private function passkeysOn(): Passkeys {
-        if (!$this->passkeys) throw new Problem('Passkeys sind nicht verfügbar: Praxisherz hat keinen Servernamen (nur IP-Adressen).', 409);
+        if (!$this->passkeys) throw new Problem('Passkeys gehen erst, wenn der Server einen Namen hat (Einrichtung → Server).', 409);
         if (!hash_equals($this->passkeys->rpId, strtolower((string)preg_replace('/:443$/', '', $this->req->header('host'))))) {
-            throw new Problem('Passkeys funktionieren nur unter ' . $this->passkeys->origin() . '.', 409);
+            throw new Problem('Passkeys gehen nur, wenn Sie Praxisherz unter seinem Namen öffnen: ' . $this->passkeys->origin(), 409);
         }
         return $this->passkeys;
     }
@@ -2558,7 +2559,7 @@ final class Web {
     }
 
     private function admin(Request $r, bool $get): Response {
-        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Nur für Basis-Admins.', 403);
+        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
         // Verwaltung nur mit frischer Bestätigung (24 Stunden) – schon beim Öffnen, damit keine Eingaben verloren gehen.
         if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm($get ? $this->mitAbfrage($r) : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
         $admin = (string)$this->session['login'];
@@ -2889,7 +2890,7 @@ final class Web {
     private function userLink(int $id, string $admin): Response {
         $user = $this->users->find($id);
         if (!$user) throw new Problem('Benutzer nicht gefunden.', 404);
-        if ($id === (int)$this->session['user_id']) throw new Problem('Das eigene Passwort bitte unter „Mein Konto“ ändern.', 409);
+        if ($id === (int)$this->session['user_id']) throw new Problem('Ihr eigenes Passwort ändern Sie in Ihrem Konto (Mein Konto → Passwort).', 409);
         if ($this->users->needsOtp($user)) throw new Problem('Admin-Konten werden nur an der Server-Konsole zurückgesetzt.', 403);
         $this->users->resetCredentials($id);
         $this->audit->write($admin, 'einrichtungslink-erzeugt', $user['login']);
@@ -3171,7 +3172,7 @@ final class Web {
             if ($wartet) $refresh = '5; url=/verwaltung/assistent?schritt=3';
             $inhalt = '<h2>Schritt 3 von 5: Welche Module möchten Sie nutzen?</h2><p class="muted">Sie können später jederzeit weitere hinzufügen oder entfernen (Einrichtung → Module).</p>'
                 . ($wartet ? '<p class="notice" role="status">Es wird installiert: noch ' . count($wartet) . (count($wartet) === 1 ? ' Modul' : ' Module') . '. Die Seite lädt von selbst neu; Sie können schon weitergehen.</p>' : '')
-                . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+                . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
                 . ($karten === '' ? '<p class="muted leerstand">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
         } elseif ($schritt === 4) {
             $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus. Kennt der PC den Namen des Servers noch nicht, öffnen Sie Praxisherz dort über die IP-Adresse des Servers – den Namen trägt das Paket dann selbst ein.</p>'
@@ -3257,7 +3258,7 @@ final class Web {
 
     // ---- Firewall -----------------------------------------------------------------------------------------------
     private function fw(): Firewall {
-        if (!$this->firewall) throw new Problem('Die Firewall ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->firewall) throw new Problem('Die Firewall ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->firewall;
     }
 
@@ -3276,7 +3277,7 @@ final class Web {
                 . '<p><strong>Diese Seite ist mit den neuen Regeln erreichbar?</strong> Dann jetzt bestätigen – sonst werden die vorherigen Regeln um '
                 . V::h(date('H:i:s', (int)$st['deadline'])) . ' Uhr wiederhergestellt.</p><button>Firewall bestätigen</button></form>';
         }
-        if (!$o['service']) $body .= '<p class="error">Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
+        if (!$o['service']) $body .= '<p class="error">Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
         $nets = [];
         foreach ($o['network']['interfaces'] as $i) foreach ($i['addresses'] as $a) if ($a['private']) $nets[$a['network']] = $i['name'];
         foreach ($c['cidrs'] as $n) $nets[$n] ??= 'gespeichert';
@@ -3352,7 +3353,7 @@ final class Web {
 
     // ---- Module -------------------------------------------------------------------------------------------------
     private function store(): ModuleAdmin {
-        if (!$this->store) throw new Problem('Die Modulverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->store) throw new Problem('Die Modulverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->store;
     }
 
@@ -3376,7 +3377,7 @@ final class Web {
         } elseif ($st['last']) {
             $body .= $st['last']['ok'] ? V::notice($st['last']['message']) : V::error('Nicht erfolgreich: ' . $st['last']['message']);
         }
-        if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
+        if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
             $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
@@ -3388,6 +3389,7 @@ final class Web {
         foreach ([...$st['installed'], ...$st['available']] as $x) $namen[(string)$x['id']] = (string)$x['name'];
         $da = array_map(fn($x) => (string)$x['id'], $st['installed']);
         $nameVon = fn(array $ids) => implode(', ', array_map(fn($i) => $namen[$i] ?? $i, $ids));
+        $modulLinks = fn(array $ids) => implode(', ', array_map(fn($i) => '<a class="ziel" href="#m-' . V::h((string)$i) . '">' . V::h((string)($namen[$i] ?? $i)) . '</a>', $ids));
         $zeilen = '';
         foreach ($st['installed'] as $m) {
             $hidden = '<input type="hidden" name="id" value="' . V::h($m['id']) . '">';
@@ -3415,7 +3417,7 @@ final class Web {
                 . '<small><strong>' . V::h($m['name']) . ' entfernen.</strong> Ohne Häkchen bleiben die Daten erhalten; eine spätere Installation übernimmt sie.</small>'
                 . '<label class="check"><input type="checkbox" name="daten" value="1"> Auch alle Daten löschen (nicht rückgängig zu machen)</label>'
                 . '<label class="muted">Zur Bestätigung den Namen „' . V::h($m['name']) . '“ eintippen<input name="bestaetigung" autocomplete="off" required maxlength="80" placeholder="' . V::h($m['name']) . '"></label>'
-                . ($nutzer ? '<small class="error">Wird noch gebraucht von: ' . V::h($nameVon($nutzer)) . '. Erst dieses Modul entfernen.</small>' : '')
+                . ($nutzer ? '<small class="error">Wird noch gebraucht von: ' . $modulLinks($nutzer) . '. Erst dieses Modul entfernen.</small>' : '')
                 . '<button class="danger"' . ($nutzer ? ' disabled' : $off) . '>' . V::icon('st:papierkorb') . ' Modul entfernen</button></form></details></div></details>';
             // Eine Pille für beides: „↑ Auf x.y“ spielt das Update ein, „✓ aktuell ⟳“ sieht nach einem Update.
             $pille = $m['update']
@@ -3432,7 +3434,7 @@ final class Web {
             $fehlt = array_values(array_filter((array)($m['requires'] ?? []), fn($r) => !in_array($r, $da, true)));
             $weitere .= '<div class="mod-zeile available" id="m-' . V::h($m['id']) . '"><span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span><div><p class="mod-name">' . V::h($m['name']) . '</p>'
                 . '<p class="muted mod-desc">' . ($m['description'] !== '' ? V::h($m['description']) . ' · ' : '') . ($m['source'] === 'github' ? 'von GitHub' : 'mit der Basis geliefert') . ($m['path'] ? ' · Adresse ' . V::h($m['path']) : '') . '</p>'
-                . ($fehlt ? '<p class="muted mod-desc">Braucht zuerst: <strong>' . V::h($nameVon($fehlt)) . '</strong></p>' : '') . '</div>'
+                . ($fehlt ? '<p class="muted mod-desc">Braucht zuerst: <strong>' . $modulLinks($fehlt) . '</strong></p>' : '') . '</div>'
                 . '<p class="muted mod-ver">' . V::h($m['version']) . ($m['signed'] === false ? ' <span class="tag warn">nicht signiert</span>' : '') . '</p><span class="mod-zustand"><span class="tag">verfügbar</span></span>'
                 . '<div class="mod-rechts"><form method="post" action="/verwaltung/module">' . $csrf . '<input type="hidden" name="aktion" value="installieren"><input type="hidden" name="id" value="' . V::h($m['id']) . '">'
                 . '<button' . ($fehlt ? ' disabled title="Erst ' . V::h($nameVon($fehlt)) . ' installieren"' : $off) . '>' . V::icon('st:herunter') . ' Installieren</button></form></div><span></span></div>';
@@ -3492,7 +3494,7 @@ final class Web {
 
     // ---- Updates ------------------------------------------------------------------------------------------------
     private function up(): Updates {
-        if (!$this->updates) throw new Problem('Updates sind auf diesem Server nicht verfügbar.', 503);
+        if (!$this->updates) throw new Problem('Updates sind auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->updates;
     }
 
@@ -3529,7 +3531,7 @@ final class Web {
         $kind = $failed ? 'err' : ($st['available'] ? 'new' : 'ok');
         $head = $failed ? 'Nicht erfolgreich' : ($st['available'] ? 'Neue Version verfügbar: Basis ' . $st['available'][0]['version'] : 'Aktuell – keine neuere Version');
         $body = $working . V::error($error) . V::notice($notice)
-            . (!$st['service'] ? '<p class="error">Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$st['service'] ? '<p class="error">Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($failed ? '!' : ($st['available'] ? '↑' : '✓')) . '</span><div><strong>' . V::h($head) . '</strong>'
             . '<span class="muted">Installiert: Basis ' . V::h($st['installed']) . ' · Zustand: ' . V::h($labels[$st['state']] ?? $st['state'])
             . ($st['message'] !== '' ? ' (' . V::h($st['message']) . ')' : '') . ' · Zuletzt geprüft: ' . V::date($st['checked_at']) . '</span></div></div>'
@@ -3594,7 +3596,7 @@ final class Web {
 
     // ---- Verbindungen -------------------------------------------------------------------------------------------
     private function con(): Connections {
-        if (!$this->connections) throw new Problem('Verbindungen sind auf diesem Server nicht verfügbar.', 503);
+        if (!$this->connections) throw new Problem('Verbindungen sind auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->connections;
     }
 
@@ -3671,7 +3673,7 @@ final class Web {
             . ($st['pending'] ? '<p class="notice" role="status">Wird übernommen … Die Seite aktualisiert sich gleich von selbst.</p>'
                 : ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : ''))
             . implode('', array_map(fn($n) => '<p class="error">' . V::h($n) . '</p>', $st['hinweise']))
-            . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<p class="muted hilfe-zeile verb-intro">Zugänge, die mehrere Module brauchen – einmal eintragen.'
             . V::hilfe('Ein Modul bekommt nur die Verbindungen, die es anmeldet. Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter Einrichtung → T2med.') . '</p>';
         // E-Mail und KIM (MailSeite)
@@ -3713,7 +3715,7 @@ final class Web {
         $sms = $st['sms'] ?? [];
         $niedrig = $this->con()->guthabenNiedrig($st);
         $guthabenZeile = fn(string $key) => isset($niedrig[$key]) ? '<p class="error">Guthaben bei ' . V::h($niedrig[$key]['name']) . ': ' . number_format($niedrig[$key]['wert'], 2, ',', '.') . ' € – unter der Schwelle von '
-            . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen">Schwelle ändern</a></p>' : '';
+            . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen#guthaben">Schwelle ändern</a></p>' : '';
         $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . $guthabenZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
@@ -3870,7 +3872,8 @@ final class Web {
             . V::input('warnung', 'Warnung per E-Mail ab (Prozent der Grenze)', 'number', (string)(int)$g['warnung'], 'min="50" max="99" required')
             . V::input('mail', 'E-Mail-Adresse für die Warnung', 'email', (string)$g['mail'], 'maxlength="200" placeholder="praxis@example.org"')
             . '<p class="hint">Die Warnung kommt einmal, wenn der eingestellte Anteil erreicht ist, und noch einmal, wenn die Grenze erreicht ist. '
-            . 'Dafür muss der E-Mail-Versand eingerichtet sein. Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . 'Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . ($this->mailReady() ? '' : '<p class="error">Warnungen kommen erst an, wenn der E-Mail-Versand eingerichtet ist (Einrichtung → Verbindungen → E-Mail).</p>')
             . '<h3 id="guthaben">Guthaben beim Anbieter</h3><div class="form-zwei">'
             . V::input('guthaben_sms', 'seven.io: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_sms'] ?? 0), 'min="0" max="10000"')
             . V::input('guthaben_briefe', 'Letterxpress: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_briefe'] ?? 0), 'min="0" max="10000"')
@@ -3895,7 +3898,7 @@ final class Web {
         elseif ($zustand === 'wird_entfernt') $o .= '<p class="notice">Wird deinstalliert … (bitte später neu laden).</p>';
         elseif ($zustand === 'aus' && (string)($l['meldung'] ?? '') !== '') $o .= '<p class="muted">' . V::h((string)$l['meldung']) . '</p>';
         elseif ($zustand === 'bereit') $o .= '<div class="status-ok">Bereit. Sprachen: ' . V::h(implode(', ', array_map(static fn($c) => $auswahl[$c] ?? strtoupper($c), array_diff($an, ['de', 'en'])) ?: ['nur Deutsch und Englisch'])) . '</div>';
-        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen.</p></section>';
+        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p></section>';
         $o .= '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('uebersetzung-lokal') . '<fieldset><legend>Sprachen</legend><div class="sprach-raster">';
         foreach ($auswahl as $code => $name) $o .= '<label class="check"><input type="checkbox" name="sprachen[]" value="' . V::h((string)$code) . '"' . (in_array($code, $an, true) ? ' checked' : '') . '> ' . V::h((string)$name) . '</label>';
         $o .= '</div></fieldset><button' . ($zustand === 'laeuft_einrichtung' ? ' disabled' : '') . '>' . ($zustand === 'bereit' ? 'Sprachen übernehmen' : 'Einrichten') . '</button></form>';
@@ -4142,7 +4145,7 @@ final class Web {
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
-            $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
                 . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
                 . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'id="t2-adresse" placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
@@ -4228,7 +4231,7 @@ final class Web {
         $art = $r->field('art', 10);
         try {
             if (!in_array($art, ['dienste', 'server'], true)) throw new Problem('Unbekannte Art des Neustarts.', 422);
-            if (!is_file(self::$restartUnit)) throw new Problem('Der Neustart-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+            if (!is_file(self::$restartUnit)) throw new Problem('Der Neustart-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
             $file = $this->db->directory . '/anfragen/neustart.json';
             if (is_file($file)) throw new Problem('Ein Neustart wurde schon angefordert.', 409);
             $dir = dirname($file);
@@ -4245,7 +4248,7 @@ final class Web {
 
     // ---- Drucker ------------------------------------------------------------------------------------------------
     private function pr(): Printers {
-        if (!$this->printers) throw new Problem('Die Druckerverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->printers) throw new Problem('Die Druckerverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->printers;
     }
 
@@ -4304,7 +4307,7 @@ final class Web {
     // --- Arbeitsplatz-Starter (zentral für alle Module) ---------------------------------------------------------
 
     private function st(): Starter {
-        if (!$this->starter) throw new Problem('Die Starterverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->starter) throw new Problem('Die Starterverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->starter;
     }
 
@@ -4604,7 +4607,7 @@ final class Web {
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“.', 'waehlen' => '/konto#arbeitsplatz'], 409);
-        if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
+        if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ antwortet gerade nicht. Bitte den PC einschalten oder neu starten (Einrichtung → Arbeitsplätze zeigt den Stand).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
         $this->audit->write((string)$this->session['login'], 'akte-oeffnen', $modul . ' → ' . $platz['name']);
@@ -4932,7 +4935,7 @@ final class Web {
                 $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
             }
         }
-        if (!$files) return Response::html(V::page('T2med', V::error('Kein Modul ist auf GDT eingestellt.'), $this->nav()), 404);
+        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst eines umstellen (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
         $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
@@ -5043,7 +5046,7 @@ final class Web {
         $werkzeuge .= V::drehpfeil('/verwaltung/drucker', 'suchen', 'Netzwerk und USB nach Druckern durchsuchen', V::csrf($this->session['csrf']), $busy);
         $body = V::error($error) . ($st['last'] ? '<p class="' . (($st['last']['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h((string)($st['last']['meldung'] ?? '')) . '</p>' : '')
             . ($busy ? '<p class="notice">Vorgang läuft …</p>' : '') . ($st['error'] !== '' ? '<p class="error">' . V::h($st['error']) . '</p>' : '')
-            . (!$st['service'] ? '<p class="error">Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '');
+            . (!$st['service'] ? '<p class="error">Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '');
         $host = $this->printerHost();
         $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
         if ($bereich === 'drucker') {
@@ -5086,7 +5089,7 @@ final class Web {
             if ($st['fileshares']) {
                 $fs = '<p>Module können einen Ordner anbieten, in den Arbeitsplätze Dateien ziehen. Die Anmeldung in Windows '
                     . 'erfolgt mit dem angezeigten Benutzer und einem Kennwort, das Sie hier vergeben (8 bis 64 Zeichen). Erreichbar nur, wenn die Firewall '
-                    . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist.</p>';
+                    . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist (Einrichtung → Sicherheit → Firewall).</p>';
                 foreach ($st['fileshares'] as $f) {
                     $user = 'ph-' . $f['modul'];
                     $fs .= '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('dateifreigabe', ['key' => $f['key']])
@@ -5109,13 +5112,14 @@ final class Web {
             $virtualRows = '';
             foreach ($st['queues'] as $q) if ($q['modul'] !== '') $virtualRows .= $this->virtualPrinterCard($q, $host, $dis);
             $body .= '<section class="card"><h2>Virtuelle Drucker</h2><p class="muted">Legen Module an (z. B. „vKasse“, „vTermine“): In T2med oder anderen Programmen drucken, das Modul verarbeitet den Auftrag. Sie werden nicht von Hand angelegt. '
-                . 'Virtuelle Drucker sind immer per IPP freigegeben; das wirkt erst, wenn die <a href="/verwaltung/firewall">Firewall</a> Drucken (IPP, Port 631) aus den Praxisnetzen zulässt.</p>'
+                . 'Virtuelle Drucker sind immer per IPP freigegeben; das wirkt erst, wenn die <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> Drucken (IPP, Port 631) aus den Praxisnetzen zulässt.</p>'
                 . ($virtualRows !== '' ? '<div class="vp-liste">' . $virtualRows . '</div>' : '<p>Noch keine.</p>')
                 . $this->virtualPrinterHelp($st['queues'])
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('abgleichen') . '<button class="secondary"' . $dis . '>Virtuelle Drucker der Module abgleichen</button></form></section>';
         } elseif ($bereich === 'zuordnung') {
             $roles = $this->printerRoles();
             $pick = '';
+            $keiner = !array_filter($st['queues'], static fn($q) => $q['modul'] === '');
             foreach (self::PRINTER_ROLES as $k => $label) {
                 $opts = '<option value="">– keiner –</option>';
                 foreach ($st['queues'] as $q) if ($q['modul'] === '') $opts .= '<option value="' . V::h($q['name']) . '"' . ($roles[$k] === $q['name'] ? ' selected' : '') . '>' . V::h($q['name']) . '</option>';
@@ -5129,6 +5133,7 @@ final class Web {
                 . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
                 . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
             $body .= '<section class="card"><div class="kartenkopf"><h2>Wofür welcher Drucker?</h2>' . V::hilfe('Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.') . '</div>'
+                . ($keiner ? '<p class="error">Es gibt noch keinen Drucker zur Auswahl. Bitte zuerst einen eintragen (Praxis → Drucker → Drucker hinzufügen).</p>' : '')
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form></section>';
         } else {
             $jobRows = '';
@@ -5182,7 +5187,7 @@ final class Web {
         if ($blocks === '') return '';
         return ($inline ? '<div class="box">' : '<details class="box"><summary><strong>Anleitung: virtuelle Drucker an den Arbeitsplätzen einrichten</strong></summary>')
             . '<p>Nur die virtuellen Drucker der Module werden an den Arbeitsplätzen (T2med-PC) eingerichtet. Echte Drucker und der Bondrucker brauchen keine Freigabe und keine Einrichtung am Arbeitsplatz: die Module drucken von hier aus.</p>'
-            . '<p><strong>Voraussetzung:</strong> In der <a href="/verwaltung/firewall">Firewall</a> Drucken (IPP, Port 631) aus dem Praxisnetz erlauben. IPP ist bei jedem virtuellen Drucker immer freigegeben und der Standardweg für Windows, Mac und alle anderen. '
+            . '<p><strong>Voraussetzung:</strong> In der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> Drucken (IPP, Port 631) aus dem Praxisnetz erlauben. IPP ist bei jedem virtuellen Drucker immer freigegeben und der Standardweg für Windows, Mac und alle anderen. '
             . 'Die Windows-Freigabe (Samba) ist optional und standardmäßig aus; neues Windows (ab 11 24H2) unterstützt sie nicht mehr.</p>'
             . $blocks
             . '<h3>In T2med</h3><ul><li>„vTermine“: Einstellungen → Kalender → Terminliste (DIN A6), Drucker „vTermine“ wählen.</li>'
@@ -5319,7 +5324,7 @@ final class Web {
 
     // ---- Sicherung ----------------------------------------------------------------------------------------------
     private function bk(): Backup {
-        if (!$this->backup) throw new Problem('Die Sicherung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->backup) throw new Problem('Die Sicherung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->backup;
     }
 
@@ -5346,7 +5351,7 @@ final class Web {
         $body = V::error($error)
             . ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '')
             . ($busy ? '<p class="notice">Vorgang läuft: ' . V::h($st['laeuft'] ?: 'wird übernommen') . ' …</p>' : '')
-            . (!$st['service'] ? '<p class="error">Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '');
+            . (!$st['service'] ? '<p class="error">Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '');
         if ($protokoll) {
             $zeilen = array_values(array_filter($this->audit->recent(500), fn($l) => str_contains($l, 'sicherung') || str_contains($l, 'einstellungen-export')));
             $body .= '<section class="card"><h2>Protokoll</h2><p class="muted">Aufträge an die Sicherung und Exporte, neueste zuerst.</p>'
@@ -5362,11 +5367,12 @@ final class Web {
             $zopts = implode('', array_map(fn($t) => '<option value="' . V::h((string)$t['id']) . '">' . V::h((string)$t['name']) . ' (' . V::h(strtoupper((string)$t['art'])) . ')</option>', $targets));
             $body .= '<section class="card"><div class="update-state err"><span class="big" aria-hidden="true">!</span><div><strong>Die Datensicherung ist noch nicht eingerichtet</strong>'
                 . '<span class="muted">Ohne Sicherung gehen Daten bei einem Ausfall verloren.</span></div></div></section>';
+            $body .= '<p class="muted" id="online">Ein Onlinespeicher kommt als zweite Sicherung dazu, sobald das Ziel hier eingerichtet ist.</p>';
             $body .= $fold('ziel', 'Ziel der Sicherung', '<p>Die Sicherung wird auf dem Server verschlüsselt (restic). Das Passwort wird zufällig erzeugt und einmal auf einem Schlüsselblatt '
                 . 'ausgegeben – ohne dieses Blatt lässt sich die Sicherung nach einem Totalausfall nicht lesen.</p>'
                 . '<form method="post" action="/verwaltung/sicherung" class="box wide">' . $this->hidden('einrichten')
                 . '<label class="check"><input type="radio" name="art" value="ziel" checked> Netzwerkspeicher aus „Verbindungen“ (SFTP empfohlen)</label>'
-                . ($zopts !== '' ? '<label>Ziel<select name="id">' . $zopts . '</select></label>' : '<p class="error">Noch kein Ziel unter <a href="/verwaltung/verbindungen">Verbindungen</a> eingetragen.</p>')
+                . ($zopts !== '' ? '<label>Ziel<select name="id">' . $zopts . '</select></label>' : '<p class="error">Bitte zuerst den Netzwerkspeicher (NAS) eintragen (Einrichtung → Verbindungen → Netzwerkspeicher).</p>')
                 . V::input('ordner', 'Unterordner auf dem Ziel', 'text', 'praxisherz-sicherung')
                 . '<label class="check"><input type="radio" name="art" value="rest"> restic-REST-Server (z. B. im Nur-Anfügen-Modus auf dem NAS)</label>'
                 . V::input('url', 'Adresse', 'url', '', 'placeholder="https://nas.example.org:8000/praxisherz"') . V::input('benutzer', 'Benutzer (REST)', 'text')
@@ -5411,7 +5417,8 @@ final class Web {
                 : (($st['online_sicherung']['ok'] ?? false) ? '<span class="tag ok">in Ordnung</span>' : '<span class="tag err">Fehler</span>')), $st['online'] && !($st['online_sicherung']['ok'] ?? true));
         $body .= $fold('benachrichtigung', 'Benachrichtigung bei Fehlern', '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('mail-an')
             . V::input('an', 'E-Mail-Empfänger (bis zu 5, durch Komma getrennt; leer = keine)', 'text', implode(', ', $st['mail_an']), 'maxlength="1300"')
-            . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
+            . '<p>Verschickt über die <a href="/verwaltung/verbindungen?v=mail">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
+            . ($this->mailReady() ? '' : '<p class="error">Es kommt noch keine Warnung an: Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).</p>')
             . ($st['letzte_mail'] && !($st['letzte_mail']['ok'] ?? false) ? '<p class="error">Letzter Versand fehlgeschlagen: ' . V::h((string)($st['letzte_mail']['meldung'] ?? '')) . '</p>' : '')
             . '<button' . $dis . '>Speichern</button></form>', !empty($st['mail_an']) ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>');
         $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile'] + array_combine(array_map(static fn($i) => 'netz-' . $i, array_keys($st['netzordner'])), array_map(static fn($n) => 'Netzwerkordner ' . $n['name'], $st['netzordner']))), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
@@ -5528,14 +5535,14 @@ final class Web {
             . '<h3>Netzwerkordner ' . V::hilfe('Ordner auf dem Netzwerkspeicher, in die Module ablegen – zum Beispiel exportierte Sonobilder, Befunde oder Dokumente. '
                 . 'Mit Haken holt die Sicherung sie nur lesend dazu. Ein Ordner kommt nie in eine Sicherung auf demselben Gerät (das brächte keine Sicherheit), '
                 . 'sondern in die Sicherung auf einem anderen Gerät oder im Onlinespeicher. Der erste Lauf kann je nach Menge viele Stunden dauern, danach gehen nur Änderungen durch.') . '</h3>';
-        if (!$netz) $o .= '<p class="muted">Kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen).</p>';
+        if (!$netz) $o .= '<p class="muted">Noch kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).</p>';
         else {
             $o .= '<ul class="umfang-liste">';
             foreach ($netz as $id => $n) {
                 $wohin = array_keys(array_filter(['erste Sicherung' => $n['erstes'], 'Onlinespeicher' => $n['online']]));
                 $o .= '<li><label class="check"><input type="checkbox" name="netz[' . V::h((string)$id) . ']" value="1"' . ($n['an'] ? ' checked' : '') . ($wohin ? '' : ' disabled') . '> <strong>' . V::h($n['name']) . '</strong></label> '
                     . ($wohin ? '<span class="tag ' . ($n['an'] ? 'ok' : 'opt') . '">' . ($n['an'] ? 'wird gesichert in: ' : 'möglich in: ') . V::h(implode(' und ', $wohin)) . '</span>'
-                        : '<span class="tag warn">liegt auf dem Gerät der Sicherung</span><span class="muted">Dafür braucht es den Onlinespeicher oder ein Sicherungsziel auf einem anderen Gerät.</span>')
+                        : '<span class="tag warn">liegt auf dem Gerät der Sicherung</span><span class="muted">Dafür braucht es einen Onlinespeicher (Einrichtung → Sicherung → Onlinespeicher) oder ein Sicherungsziel auf einem anderen Gerät.</span>')
                     . '</li>';
             }
             $o .= '</ul>';
@@ -5587,7 +5594,7 @@ final class Web {
             . '<li>Den dort angezeigten öffentlichen Schlüssel beim Anbieter hinterlegen (Datei <code>.ssh/authorized_keys</code> auf dem Speicher) und den Fingerabdruck des Servers bestätigen.</li>'
             . '<li>Danach erscheint der Speicher unten in der Auswahl „Anbieter und Standort“. Bucket und Schlüssel bleiben dann leer.</li></ol>'
             . '<p class="muted">Hetzner betreibt Storage Boxen in Deutschland und in Finnland – bitte beim Bestellen einen Standort in Deutschland wählen.'
-            . ($sftp ? '' : ' Bisher ist unter „Verbindungen“ kein SFTP-Speicher eingetragen.') . '</p></details>';
+            . ($sftp ? '' : ' Bisher ist noch kein SFTP-Speicher eingetragen (Einrichtung → Verbindungen → Netzwerkspeicher).') . '</p></details>';
         return $text . '<details class="how"><summary>So bereiten Sie den Speicher beim Anbieter vor</summary><ol>'
             . '<li>Beim Anbieter ein Konto anlegen und den Vertrag zur Auftragsverarbeitung (AV-Vertrag) abschließen.</li>'
             . '<li>Einen Speicher („Bucket“) an einem Standort in Deutschland anlegen, nicht öffentlich. Den Namen notieren.</li>'

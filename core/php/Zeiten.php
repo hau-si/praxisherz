@@ -239,7 +239,7 @@ final class Zeiten {
 
     public function praxisLoeschen(string $id): void {
         foreach ($this->dienste() as $d) {
-            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern.', 409);
+            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern (Praxis → Öffnungszeiten → Bereitschaftsdienst).', 409);
         }
         foreach ($this->ereignisse() as $e) {
             if ($e['bis'] < self::heute()) continue;

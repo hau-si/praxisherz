@@ -8,7 +8,7 @@ namespace PraxisherzKasse;
  */
 final class Settings {
     /** Fehlt der T2med-API-Schlüssel, gibt es keinen Ersatz (der Schlüssel gehört der Praxis und steht nie im Quelltext). */
-    public const T2MED_OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte unter Einrichtung → T2med von Praxisherz den API-Schlüssel der Praxis eintragen.';
+    public const T2MED_OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte den Schlüssel der Praxis eintragen (Einrichtung → T2med → API-Schlüssel).';
     private const ROW = 'config_overrides';
 
     /** Felder je Abschnitt: Typ, Beschriftung, Auswahl, Hilfetext. */
@@ -82,7 +82,7 @@ final class Settings {
             'label_patient' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor Patient und Geburtsdatum', 'optional' => true],
         ]],
         'letterxpress' => ['label' => 'Letterxpress (Rechnung per Post)', 'fields' => [
-            'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen zentral unter Einrichtung → Verbindungen von Praxisherz (Letterxpress).'],
+            'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen zentral unter Einrichtung → Verbindungen → Letterxpress.'],
             'color' => ['type' => 'choice', 'label' => 'Druck', 'default' => '1', 'choices' => ['1' => 'Schwarz-Weiß', '4' => 'Farbe']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken', 'default' => false],
             'shipping' => ['type' => 'choice', 'label' => 'Versandart', 'default' => 'auto', 'choices' => ['auto' => 'Automatisch (Inland oder Ausland) – fehleranfällig', 'national' => 'Nur Inland (empfohlen)', 'international' => 'Ausland']],
@@ -208,7 +208,7 @@ final class Settings {
                 'money' => is_numeric($raw) && (int)$raw > 0 ? (int)round((float)$raw * 100) : throw new Problem($field['label'] . ': Betrag erwartet.', 422),
                 'choice' => isset($field['choices'][$raw]) ? $raw : throw new Problem($field['label'] . ': ungültige Auswahl.', 422),
                 'queue' => isset(self::queues()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte einen Drucker aus Praxis → Drucker wählen.', 422),
-                'target' => !empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen wählen.', 422)),
+                'target' => !empty($field['optional']) && $raw === '' ? '' : (isset(Suite::targets()[$raw]) ? $raw : throw new Problem($field['label'] . ': Bitte ein Ziel aus Einrichtung → Verbindungen → Netzwerkspeicher wählen.', 422)),
                 'list' => array_values(array_filter(array_map(fn($line) => rtrim(trim($line), '/'), preg_split('/[\r\n,]+/', (string)$raw)))),
                 'secret' => trim((string)$raw) === '' ? $current->get($section, $key, '') : trim((string)$raw),
                 'text' => self::text($field['label'], $raw),
@@ -219,11 +219,11 @@ final class Settings {
         }
         // Auf dem GDT-Weg (Einrichtung → T2med → Zugang je Modul) gibt es keine FHIR-Verbindung und keinen Schlüssel: live geht trotzdem.
         if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::gdt() && !Suite::connected('t2med')) {
-            throw new Problem('Für den Live-Betrieb zuerst unter Einrichtung → T2med die T2med-Verbindung einrichten.', 422);
+            throw new Problem('Für den Live-Betrieb zuerst unter Einrichtung → T2med → FHIR-Adresse die T2med-Verbindung einrichten.', 422);
         }
         if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::gdt() && (string)(Suite::modul()->verbindung('t2med')['api_key'] ?? '') === '') throw new Problem(self::T2MED_OHNE_SCHLUESSEL, 422);
         if ($section === 'mail' && ($values['enabled'] ?? false) && !Suite::connected('mail')) {
-            throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen den E-Mail-Versand einrichten.', 422);
+            throw new Problem('Für den E-Mail-Versand zuerst unter Einrichtung → Verbindungen → E-Mail den E-Mail-Versand einrichten.', 422);
         }
         if ($section === 'versand' && ($values['email'] ?? false) && !$current->get('mail', 'enabled', false)) {
             throw new Problem('Für Rechnungen per E-Mail zuerst den E-Mail-Versand einschalten (Abschnitt „E-Mail-Versand“).', 422);

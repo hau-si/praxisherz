@@ -379,7 +379,7 @@ final class Uebertragung {
         $q->execute([$studie]);
         $offen = $q->fetchAll();
         if (!$offen) return 0;
-        if (!method_exists($k, 'holenMoeglich') || !$k->holenMoeglich()) throw new \InvalidArgumentException('Die Bilder liegen im Netzwerkordner. Zum Zurückholen bitte zuerst die Basis aktualisieren (Einrichtung → Updates) und den Netzwerkordner unter Einrichtung → Verbindungen prüfen.');
+        if (!method_exists($k, 'holenMoeglich') || !$k->holenMoeglich()) throw new \InvalidArgumentException('Die Bilder liegen im Netzwerkordner. Zum Zurückholen bitte zuerst die Basis aktualisieren (Einrichtung → Updates) und den Netzwerkordner prüfen (Einrichtung → Verbindungen → Netzwerkspeicher).');
         $n = 0;
         foreach ($offen as $b) {
             $ort = json_decode((string)$b['nas'], true);

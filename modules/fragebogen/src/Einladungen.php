@@ -119,7 +119,7 @@ final class Einladungen {
         $code = '';
         if ($sms) {
             if (self::handy($tel) === '') throw new \InvalidArgumentException('Für den SMS-Code fehlt eine gültige Handynummer.');
-            if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen); der SMS-Code kann nicht verschickt werden.');
+            if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS); der SMS-Code kann nicht verschickt werden.');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         }
         [$schluessel, $geheimText] = self::schluesselPaar();

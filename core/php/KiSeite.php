@@ -118,7 +118,7 @@ final class KiSeite {
                 . ($letzte ? '<p class="' . (($letzte['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h(V::date((int)($letzte['zeit'] ?? 0))) . ': '
                     . V::h((string)($letzte['meldung'] ?? '')) . '</p>' : '')
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'ein'])
-                . '<button class="secondary"' . (($r['mac'] ?? '') === '' ? ' title="Erst beim Anbieter eine MAC-Adresse eintragen"' : '') . '>Einschalten</button></form> '
+                . '<button class="secondary"' . (($r['mac'] ?? '') === '' ? ' disabled title="Zum Einschalten fehlt die MAC-Adresse des Rechners; sie steht unten beim Anbieter"' : '') . '>Einschalten</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-rechner-befehl', ['host' => $host, 'tun' => 'aus'])
                 . '<button class="secondary" data-frage="KI-Rechner herunterfahren?">Herunterfahren</button></form></div>'
                 . '<form method="post" action="/verwaltung/verbindungen">' . $hidden('ki-rechner', ['host' => $host])
