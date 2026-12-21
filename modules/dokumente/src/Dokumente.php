@@ -46,6 +46,68 @@ final class Dokumente {
         return $id;
     }
 
+    // ---- Akteneintrag und Telefonate (Wunsch des Nutzers 21.12.2026) -----------------------------------------------
+    public const AKTE_TEXT_MAX = 4000;
+    public const TELEFONATE_MAX = 20;
+    public const NOTIZ_MAX = 500;
+    /** Schnellnotizen zu einem Telefonat (Knöpfe neben dem Feld). */
+    public const NOTIZ_VORSCHLAEGE = ['Nicht erreicht', 'Auf Anrufbeantworter gesprochen', 'Rückruf erbeten', 'Besprochen'];
+
+    /** Text des Akteneintrags von Hand festlegen ('' oder gleich dem Vorschlag = wieder der Vorschlag). */
+    public static function akteTextSpeichern(int $id, string $text, string $wer): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $text = trim(str_replace("\r\n", "\n", $text));
+        if (mb_strlen($text) > self::AKTE_TEXT_MAX) throw new \InvalidArgumentException('Der Text für die Akte ist zu lang (höchstens ' . self::AKTE_TEXT_MAX . ' Zeichen).');
+        if ($text === Akte::vorschlag($d)) $text = '';
+        if ($text === (string)$d['akte_text']) return;
+        self::setzen($id, ['akte_text' => $text]);
+        self::vermerken($id, $wer, $text === '' ? 'Text für die Akte: wieder der Vorschlag' : 'Text für die Akte geändert');
+    }
+
+    /** @return list<array{zeit:int,wer:string,an:string,notiz:string}> */
+    public static function telefonate(array $d): array {
+        $l = json_decode((string)($d['telefonate'] ?? ''), true);
+        $aus = [];
+        foreach (is_array($l) ? $l : [] as $t) if (is_array($t)) $aus[] = ['zeit' => (int)($t['zeit'] ?? 0), 'wer' => (string)($t['wer'] ?? ''), 'an' => (string)($t['an'] ?? ''), 'notiz' => (string)($t['notiz'] ?? '')];
+        return $aus;
+    }
+
+    /** Zeile eines Telefonats im Akteneintrag. */
+    public static function telefonatZeile(array $t): string {
+        return 'Telefonat ' . date('d.m.Y H:i', $t['zeit']) . ($t['an'] !== '' ? ' mit ' . $t['an'] : '') . ($t['wer'] !== '' ? ' (' . $t['wer'] . ')' : '') . ($t['notiz'] !== '' ? ': ' . $t['notiz'] : '');
+    }
+
+    /** Angerufen (vom PC aus): vermerken, danach steht das Feld für die Notiz bereit. Nie die Telefonnummer speichern. */
+    public static function telefonat(int $id, string $an, string $wer, ?int $jetzt = null): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $an = mb_substr(trim((string)preg_replace('/\s+/u', ' ', $an)), 0, 80);
+        $l = self::telefonate($d);
+        $l[] = ['zeit' => $jetzt ?? time(), 'wer' => mb_substr($wer, 0, 80), 'an' => $an, 'notiz' => ''];
+        self::setzen($id, ['telefonate' => (string)json_encode(array_slice($l, -self::TELEFONATE_MAX), JSON_UNESCAPED_UNICODE)]);
+        self::vermerken($id, $wer, 'Angerufen' . ($an !== '' ? ': ' . $an : ''));
+    }
+
+    /** Notiz zum Telefonat Nummer $nr (0 = erstes). Mit eigenem Text für die Akte wird die Zeile dort angehängt. */
+    public static function telefonatNotiz(int $id, int $nr, string $notiz, string $wer): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        $l = self::telefonate($d);
+        if (!isset($l[$nr])) throw new \InvalidArgumentException('Telefonat nicht gefunden.');
+        $notiz = trim((string)preg_replace('/\s+/u', ' ', $notiz));
+        if ($notiz === '') throw new \InvalidArgumentException('Bitte eine Notiz eingeben, z. B. „Nicht erreicht“.');
+        if (mb_strlen($notiz) > self::NOTIZ_MAX) throw new \InvalidArgumentException('Die Notiz ist zu lang (höchstens ' . self::NOTIZ_MAX . ' Zeichen).');
+        $vorher = $l[$nr]['notiz'];
+        $l[$nr]['notiz'] = $notiz;
+        $felder = ['telefonate' => (string)json_encode($l, JSON_UNESCAPED_UNICODE)];
+        $eigen = (string)$d['akte_text'];
+        if ($eigen !== '') {
+            $alt = self::telefonatZeile(['notiz' => $vorher] + $l[$nr]);
+            $zeile = self::telefonatZeile($l[$nr]);
+            $felder['akte_text'] = mb_substr(str_contains($eigen, $alt) ? str_replace($alt, $zeile, $eigen) : $eigen . "\n" . $zeile, 0, self::AKTE_TEXT_MAX);
+        }
+        self::setzen($id, $felder);
+        self::vermerken($id, $wer, 'Notiz zum Telefonat: ' . $notiz);
+    }
+
     public static function vermerken(int $id, string $wer, string $text): void {
         Speicher::pdo()->prepare('INSERT INTO verlauf (dokument, zeit, wer, text) VALUES (?, ?, ?, ?)')->execute([$id, time(), mb_substr($wer, 0, 80), mb_substr($text, 0, 300)]);
     }

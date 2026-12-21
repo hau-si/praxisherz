@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 13;
+    public const VERSION = 14;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -194,6 +194,12 @@ final class Speicher {
             $pdo->exec("INSERT INTO mail_ordner (name, fest, pos) VALUES ('Eingang', 'eingang', 1), ('Rechnungen', 'rechnungen', 2), ('Werbung', 'werbung', 3)");
         }
         if ($v < 13) $pdo->exec("INSERT INTO mail_ordner (name, fest, pos) VALUES ('Spam', 'spam', 4)");   // als Spam bewertete E-Mails liegen jetzt auch im Archiv
+        if ($v < 14) {
+            // Wunsch des Nutzers 21.12.2026: Text des Akteneintrags sichtbar und änderbar ('' = Vorschlag aus Titel, Zusammenfassung, Vermerk, Telefonaten);
+            // Telefonate zum Dokument (JSON-Liste {zeit, wer, an, notiz}, ohne Telefonnummer).
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN akte_text TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN telefonate TEXT NOT NULL DEFAULT ''");
+        }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

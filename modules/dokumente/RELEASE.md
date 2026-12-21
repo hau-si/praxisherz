@@ -1,5 +1,18 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.58
+
+- **Einfacher arbeiten mit Akte und Telefon** (Wünsche des Nutzers 21.12.2026, keine Entwürfe gezeigt):
+  - „Absender anrufen“ und neu „Patient anrufen“ (Nummer aus dem Patientenverzeichnis der Basis) wählen sofort am Telefon des Arbeitsplatzes
+    (`Praxisherz.anrufen`), ohne die Seite des Telefons zu öffnen. Danach wird das Telefonat am Dokument vermerkt (`dokumente.telefonate`,
+    JSON ohne Telefonnummer) und rechts steht die Karte „Telefonate“ mit Feld und Schnellnotizen (Nicht erreicht, Auf Anrufbeantworter
+    gesprochen, Rückruf erbeten, Besprochen); Aktionen `telefonat`, `telefonat-notiz`.
+  - Rechts die Karte „In die Akte“: der Text des Karteieintrags steht sichtbar im Feld und lässt sich ändern (`dokumente.akte_text`, DB 14;
+    leer = Vorschlag aus Titel, Zusammenfassung, Kernaussagen, Vermerk und Telefonaten – `Akte::vorschlag`), „Text speichern“,
+    „Vorschlag wiederherstellen“ (Aktion `akte-vorschlag`). Notizen zu Telefonaten kommen in den Text. Der Knopf „In die Akte“ oben legt
+    mit einem Klick ab (schickt das Feld rechts), ohne Aufklappfeld.
+  - Nur Tests, nicht im Browser, nicht am Telefon, nicht mit T2med und nicht auf der VM.
+
 ## 0.1.0-beta.57
 
 - **Posteingang „älteste zuerst“** (Wunsch des Nutzers 21.12.2026): Knopf mit Symbol „Sortieren“ im Kopf der Liste schaltet zwischen

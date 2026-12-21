@@ -125,6 +125,14 @@ try {
             $json(['error' => $e->getMessage()], 409);
         }
     }
+    // Marke zum Wählen aus anderen Modulen (Praxisherz.anrufen in core.js, z. B. „Absender anrufen“ in Dokumente): nur gleiche Herkunft, nur mit Recht „Wählen“.
+    // Liefert die CSRF-Marke dieses Moduls und ob ein Telefon bereitsteht (keine Nummer, kein Name).
+    if ($rel === '/anrufe/marke') {
+        header('Cache-Control: no-store');
+        if (!in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) $json(['fehler' => 'Nicht erlaubt.'], 403);
+        if (!$darfWaehlen) $json(['fehler' => 'Zum Wählen fehlt das Recht „Wählen“ im Telefon.'], 403);
+        $json(['csrf' => $k->csrf(), 'telefon' => Anrufe::meinTelefon($k, Anlage::laden()) !== '']);
+    }
     if (in_array($rel, ['/verzeichnis/schritt', '/anrufe/waehlen'], true)) {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') $json(['fehler' => 'POST erforderlich.'], 405);
         if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['fehler' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);

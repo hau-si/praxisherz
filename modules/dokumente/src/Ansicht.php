@@ -15,7 +15,7 @@ class Ansicht {
 
     public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
-        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.',
+        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte unten eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
@@ -357,6 +357,8 @@ class Ansicht {
         // Zusammenfassung: zum Lesen, immer oben neben dem Dokument (ändern unter „Angaben ändern“)
         if ($d['zusammenfassung'] !== '') $o .= '<section class="card dk-karte dk-zusk"><h3>Zusammenfassung' . ($d['ki_stand'] === 'ok' ? ' <span class="tag opt">KI</span>' : '') . '</h3><p class="dk-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p></section>';
         $o .= self::kernKarte($d);
+        $o .= self::telefonatKarte($d);
+        if ($mfa && $aktiv && Akte::an() && !(int)$d['abgelegt']) $o .= self::akteKarte($d, $k);
 
         if (self::vidierbar($d)) {
             $o .= '<section class="card dk-karte dk-vidieren"><h3>Vidieren</h3>' . self::form('vidieren', $id, '<label class="dk-feld"><span>Vermerk für die Anmeldung (freiwillig)</span><textarea name="notiz" rows="2" maxlength="400" placeholder="z. B. Termin diese Woche, Medikamentenplan anpassen"></textarea></label>'
@@ -421,10 +423,9 @@ class Ansicht {
                 $hindernis = Akte::hindernis($k);
                 $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] ? Wissen::patientPasst($d) : '';
                 $geht = $hindernis === '' && $d['p_stand'] === 'gefunden';
-                $o .= $auf('senden', (int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte', self::form('ablegen', $id, '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1"' . (Speicher::wert('eintrag') === '1' ? ' checked' : '') . '> mit KI-Zusammenfassung im Eintrag ' . self::hilfe('Mit Haken steht im Karteieintrag zum Dokument der Titel, die ganze Zusammenfassung der KI, erkannte Diagnosen, Medikation und Aufgaben sowie der Vermerk der Ärztin oder des Arztes. Ohne Haken: per GDT nur der Titel, per FHIR kein Eintrag.') . '</label>'
-                    . ($geht && $passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
-                    . '<button class="button primary mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die T2med-Akte legen') . '</button>'
-                    . ($geht ? '' : '<p class="dk-klein">' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '</p>'), 'dk-ablegen'), $geht ? 'primary' : 'secondary');
+                // Ein Klick (Wunsch des Nutzers 21.12.2026): der Knopf schickt das Feld „In die Akte“ rechts ab – mit dem Text, der dort steht.
+                $o .= '<button form="dk-akte-form" class="button ' . ($geht ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled title="' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '"') . '>'
+                    . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '</button>';
             }
             $aerzte = '<option value="">Alle Ärztinnen und Ärzte</option>';
             foreach (Dokumente::aerzte($personen) as $p) $aerzte .= '<option value="' . dk_h($p['login']) . '">' . dk_h($p['name']) . '</option>';
@@ -459,12 +460,15 @@ class Ansicht {
         }
         // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Telefonbuch beim Absender steht;
         // fehlt sie, führt der Knopf zum Eintrag (oder zu einem neuen, mit Name und Faxnummer vorbelegt).
+        $telefon = isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb';
+        $ptel = $telefon && self::$r['eingang'] ? self::patientTelefon($d) : '';
+        if ($ptel !== '') $weiter .= self::anrufKnopf($ptel, Dokumente::patientName($d), 'Patient anrufen', $id);
         $faxnr = $d['quelle'] === 'fax' && preg_match('/^\+?[0-9]{5,20}$/D', (string)$d['herkunft']) ? (string)$d['herkunft'] : '';
         if ($faxnr !== '' && $status !== 'papierkorb') {
             $kontakt = Faxen::zurFaxnummer($faxnr);
             $tel = (string)($kontakt['telefon'] ?? '');
-            if ($tel !== '' && isset($k->menue()['apps']['/telefon/'])) {
-                $weiter .= '<a class="ib" aria-label="Absender anrufen" href="/telefon/?waehlen=' . rawurlencode(Faxen::anzeige($tel)) . '" title="Absender anrufen: öffnet das Telefon mit der Telefonnummer von ' . dk_h((string)$kontakt['name']) . ' (' . dk_h(Faxen::anzeige($tel)) . ')">' . self::ico('anruf') . '</a>';
+            if ($tel !== '' && $telefon) {
+                $weiter .= self::anrufKnopf(Faxen::anzeige($tel), (string)$kontakt['name'], 'Absender anrufen', $id);
             } elseif ($tel === '' && $k->recht('fax')) {
                 $zentral = Faxen::zentralWege() !== null;
                 $ziel = $kontakt ? ['bereich' => 'buch', 'k' => (int)$kontakt['id']] : ['bereich' => 'buch', 'neu' => 1, 'nummer' => $faxnr, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80)];
@@ -483,6 +487,71 @@ class Ansicht {
         $gruppen = array_values(array_filter([$merken, $weiter, $rest], static fn(string $g): bool => $g !== ''));
         if ($gruppen) $o .= '<span class="dk-aktende">' . implode('<i class="dk-akttrenn"></i>', $gruppen) . '</span>';
         return $o === '' ? '' : '<div class="dk-aktionen" data-dk-aktionen>' . $o . '</div>';
+    }
+
+    /**
+     * Runder Knopf „anrufen“: wählt sofort am Telefon dieses Arbeitsplatzes (dokumente.js → Praxisherz.anrufen, ohne Umweg über die Seite des Telefons)
+     * und vermerkt danach das Telefonat am Dokument (Feld für die Notiz rechts). Die Nummer steht nur im Knopf, nie im Verlauf.
+     */
+    private static function anrufKnopf(string $nummer, string $an, string $titel, int $id): string {
+        return self::form('telefonat', $id, '<input type="hidden" name="an" value="' . dk_h(mb_substr($an, 0, 80)) . '"><button type="button" class="ib" data-dk-anrufen="' . dk_h($nummer) . '" aria-label="' . dk_h($titel) . '" title="'
+            . dk_h($titel . ($an !== '' ? ': ' . $an : '') . ' (' . $nummer . ') – Ihr Telefon wählt sofort.') . '">' . self::ico('anruf') . '</button>', 'inline');
+    }
+
+    /** Telefonnummer des Patienten aus dem Patientenverzeichnis der Basis (erste Nummer, sonst Handy), '' = keine. */
+    private static function patientTelefon(array $d): string {
+        if ($d['p_nachname'] === '' || !in_array($d['p_stand'], ['gefunden', 'telefonbuch', 'hand'], true)) return '';
+        $z = Patientenpost::zentral(['nachname' => (string)$d['p_nachname'], 'vorname' => (string)$d['p_vorname'], 'geburtsdatum' => (string)$d['p_geb'], 'nummer' => (string)$d['p_nummer']]);
+        foreach ([...(array)($z['telefone'] ?? []), (string)($z['handy'] ?? '')] as $n) {
+            $n = preg_replace('/[^0-9+]/', '', (string)$n) ?? '';
+            if (preg_match('/^\+?[0-9]{5,20}$/D', $n)) return $n;
+        }
+        return '';
+    }
+
+    /** Feld „In die Akte“: der Text des Karteieintrags, sichtbar und änderbar; Knopf legt ab. Nur solange das Dokument noch nicht in der Akte ist. */
+    private static function akteKarte(array $d, \PraxisherzModul $k): string {
+        $id = (int)$d['id'];
+        $hindernis = Akte::hindernis($k);
+        $geht = $hindernis === '' && $d['p_stand'] === 'gefunden';
+        $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] ? Wissen::patientPasst($d) : '';
+        $eigen = (string)$d['akte_text'] !== '';
+        $o = '<section class="card dk-karte dk-aktek" id="dk-akte"><h3>In die Akte' . ($eigen ? ' <span class="tag opt">geändert</span>' : '') . ' '
+            . self::hilfe('Dieser Text wird zum Karteieintrag in T2med (zusammen mit dem Dokument). Sie können ihn hier ändern; Telefonate mit Notiz kommen von selbst dazu. Ohne Haken geht nur das Dokument in die Akte (per GDT mit dem Titel als Zeile).') . '</h3>';
+        $innen = '<label class="dk-feld"><span>Karteieintrag</span><textarea name="akte_text" rows="8" maxlength="' . Dokumente::AKTE_TEXT_MAX . '">' . dk_h(Akte::eintragText($d)) . '</textarea></label>'
+            . ((int)$d['eintrag_ok'] ? '<p class="dk-klein">Der Eintrag liegt schon in der Akte.</p>' : '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1" checked> Text als Karteieintrag mitschicken</label>')
+            . ($geht && $passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
+            . '<div class="dk-knopfzeile"><button class="button ' . ($geht ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('senden') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die T2med-Akte legen') . '</button>'
+            . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Text speichern</button></div>'
+            . ($geht ? '' : '<p class="dk-klein">' . dk_h($hindernis !== '' ? $hindernis : 'Erst den Patienten in T2med zuordnen.') . '</p>');
+        $o .= self::form('ablegen', $id, $innen, 'dk-ablegen', 'id="dk-akte-form"');
+        if ($eigen) $o .= self::form('akte-vorschlag', $id, '<button class="dk-link" data-frage="Vorschlag wiederherstellen?">Vorschlag wiederherstellen</button>');
+        return $o . '</section>';
+    }
+
+    /** Telefonate zum Dokument; das jüngste ohne Notiz bekommt das Feld dafür (mit Schnellnotizen). */
+    private static function telefonatKarte(array $d): string {
+        $l = Dokumente::telefonate($d);
+        if (!$l) return '';
+        $id = (int)$d['id'];
+        $offen = -1;
+        foreach ($l as $nr => $t) if ($t['notiz'] === '') $offen = $nr;
+        $o = '<section class="card dk-karte dk-telk" id="dk-telefonat"><h3>' . self::ico('anruf') . 'Telefonate</h3><ul class="dk-tel">';
+        foreach ($l as $nr => $t) {
+            if ($nr === $offen) continue;
+            $o .= '<li><span>' . dk_h(self::zeit($t['zeit'])) . ($t['an'] !== '' ? ' · ' . dk_h($t['an']) : '') . '</span>' . ($t['notiz'] !== '' ? '<strong>' . dk_h($t['notiz']) . '</strong>' : '<em>ohne Notiz</em>')
+                . ($t['wer'] !== '' ? ' <small>(' . dk_h($t['wer']) . ')</small>' : '') . '</li>';
+        }
+        $o .= '</ul>';
+        if ($offen >= 0 && self::$r['eingang']) {
+            $t = $l[$offen];
+            $chips = '';
+            foreach (Dokumente::NOTIZ_VORSCHLAEGE as $v) $chips .= '<button type="button" class="vg-chip" data-dk-notiz="' . dk_h($v) . '">' . dk_h($v) . '</button>';
+            $o .= self::form('telefonat-notiz', $id, '<input type="hidden" name="nr" value="' . $offen . '"><p class="dk-klein">Angerufen ' . dk_h(self::zeit($t['zeit'])) . ($t['an'] !== '' ? ' · ' . dk_h($t['an']) : '') . '</p>'
+                . '<div class="vg-chips">' . $chips . '</div><label class="dk-feld"><span>Notiz zum Telefonat</span><textarea name="notiz" rows="3" maxlength="' . Dokumente::NOTIZ_MAX . '" required data-dk-notizfeld placeholder="z. B. Nicht erreicht, Termin für Dienstag vereinbart"></textarea></label>'
+                . '<button class="button primary">Notiz speichern</button><p class="dk-klein">Die Notiz kommt mit in den Karteieintrag.</p>');
+        }
+        return $o . '</section>';
     }
 
     /** Kernaussagen der KI als Listen (Diagnosen, Medikation, Zu tun); '' ohne Inhalt. */

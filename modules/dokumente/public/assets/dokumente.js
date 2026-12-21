@@ -468,3 +468,28 @@
     });
   });
 })();
+
+// Anrufen ohne Zwischenschritt (Wunsch des Nutzers 21.12.2026): das Telefon des Arbeitsplatzes wählt sofort; danach wird das Telefonat am Dokument
+// vermerkt (Formular des Knopfs) und rechts steht das Feld für die Notiz bereit. Schnellnotizen füllen das Feld.
+(function () {
+  'use strict';
+  document.addEventListener('click', function (e) {
+    var k = e.target.closest ? e.target.closest('[data-dk-anrufen]') : null;
+    if (k) {
+      e.preventDefault();
+      if (!window.Praxisherz || !window.Praxisherz.anrufen) return;
+      window.Praxisherz.anrufen(k.getAttribute('data-dk-anrufen'), k).then(function (ok) { if (ok && k.form) k.form.submit(); });
+      return;
+    }
+    var n = e.target.closest ? e.target.closest('[data-dk-notiz]') : null;
+    if (n) {
+      var feld = n.form && n.form.querySelector('[data-dk-notizfeld]');
+      if (!feld) return;
+      var t = n.getAttribute('data-dk-notiz');
+      feld.value = feld.value.trim() === '' ? t : feld.value.trim().replace(/[.;,]$/, '') + '; ' + t;
+      feld.focus();
+    }
+  });
+  var tel = location.hash === '#dk-telefonat' ? document.querySelector('[data-dk-notizfeld]') : null;
+  if (tel) tel.focus();
+})();

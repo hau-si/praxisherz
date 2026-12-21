@@ -1,5 +1,12 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.427
+
+- **Anrufen aus anderen Modulen ohne Umweg** (Wunsch des Nutzers 21.12.2026): `Praxisherz.anrufen(nummer, knopf)` in `core.js` holt die
+  CSRF-Marke des Moduls Telefon (`GET <telefon>/anrufe/marke`) und lässt das Telefon des Arbeitsplatzes (sonst „Mein Telefon“) sofort wählen
+  (`POST <telefon>/anrufe/waehlen`); ohne Telefon am Platz öffnet sich wie bisher die Seite des Telefons mit der Nummer. Genutzt von Dokumente
+  (Telefon 0.1.0-beta.177, Dokumente 0.1.0-beta.58). Nicht im Browser und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.426
 
 - **Agent 2.19.0: Suchfeld zum Wählen am Symbol (nur Windows)** (Wunsch des Nutzers 21.12.2026): Rechtsklick auf das Symbol →

@@ -385,3 +385,13 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 
 /* Sortierung „älteste zuerst“ eingeschaltet (Knopf im Spaltenkopf) */
 .vg-kopf .ib.an { background: #eef4f1; color: #315f53; border-color: #315f53; }
+
+/* Feld „In die Akte“ und Telefonate rechts am Dokument (21.12.2026) */
+.dk-aktek textarea { width: 100%; min-height: 9rem; font: inherit; font-size: 14px; resize: vertical; }
+.dk-aktek .dk-knopfzeile, .dk-telk .vg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.dk-aktek .dk-haken { margin: 6px 0; }
+.dk-tel { list-style: none; margin: 0 0 8px; padding: 0; }
+.dk-tel li { padding: 6px 0; border-bottom: 1px solid #e3ebe8; font-size: 14px; }
+.dk-tel li span { display: block; color: #5c6e69; font-size: 13px; }
+.dk-telk textarea { width: 100%; font: inherit; font-size: 14px; }
+.dk-telk h3 .ico { width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }

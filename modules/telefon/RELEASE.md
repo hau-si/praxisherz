@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.177
+
+- **Marke zum Wählen aus anderen Modulen** (Wunsch des Nutzers 21.12.2026): `GET /telefon/anrufe/marke` (nur gleiche Herkunft, Recht „Wählen“,
+  `Cache-Control: no-store`) liefert die CSRF-Marke des Telefons und ob ein Telefon bereitsteht – für `Praxisherz.anrufen` der Basis
+  (z. B. „Absender anrufen“ und „Patient anrufen“ in Dokumente wählen sofort am Telefon des Arbeitsplatzes). Nur Tests.
+
 ## 0.1.0-beta.176
 
 - **Suche für das Suchfeld am Symbol des Agenten** (Wunsch des Nutzers 21.12.2026, Agent 2.19.0): Aktion `suche` am Starter-Weg

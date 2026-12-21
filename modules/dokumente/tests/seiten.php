@@ -213,6 +213,17 @@ aktion($dir, 'anna', ['aktion' => 'oeffnen', 'id' => '1']);
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($s, 'In die T2med-Akte legen') && str_contains($s, 'disabled') && str_contains($s, 'neu lesen lassen') && str_contains($s, 'nicht bei T2med angemeldet'), 'Knöpfe für T2med und KI erscheinen, Ablage gesperrt');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'ablegen', 'id' => '1', 'eintrag' => '1'])), 'fehler='), 'Ablage ohne Anmeldung bei T2med scheitert mit Meldung');
+// Feld „In die Akte“ rechts: Text sichtbar, änderbar; Telefonat mit Notiz kommt dazu (Wunsch des Nutzers 21.12.2026)
+check(str_contains($s, 'id="dk-akte-form"') && str_contains($s, 'name="akte_text"') && str_contains($s, 'form="dk-akte-form"'), 'Feld „In die Akte“ rechts, Knopf oben schickt es ab');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'ablegen', 'id' => '1', 'akte_text' => "Eigener Text\nZweite Zeile", 'nur' => 'speichern'])), 'ok=akte-text'), 'Text für die Akte gespeichert');
+check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), "Eigener Text\nZweite Zeile") && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Vorschlag wiederherstellen'), 'geänderter Text steht im Feld');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'telefonat', 'id' => '1', 'an' => 'Praxis Beispiel'])), '#dk-telefonat'), 'Telefonat vermerkt');
+$s = aufruf($dir, '/dokumente/?id=1', 'anna');
+check(str_contains($s, 'id="dk-telefonat"') && str_contains($s, 'data-dk-notiz="Nicht erreicht"') && str_contains($s, 'name="notiz"'), 'Feld für die Notiz nach dem Anruf');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'telefonat-notiz', 'id' => '1', 'nr' => '0', 'notiz' => 'Nicht erreicht'])), 'ok=telefonat-notiz'), 'Notiz gespeichert');
+check(preg_match('/Eigener Text\nZweite Zeile\nTelefonat [0-9.: ]+ mit Praxis Beispiel \(Anna[^)]*\): Nicht erreicht/', aufruf($dir, '/dokumente/?id=1', 'anna')) === 1, 'Notiz hängt am eigenen Text für die Akte');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-vorschlag', 'id' => '1'])), 'ok=akte-text') && !str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Eigener Text'), 'Vorschlag wiederhergestellt');
+check(str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), ': Nicht erreicht'), 'Vorschlag enthält das Telefonat');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'neu-lesen', 'id' => '1'])), 'ok=neu-lesen') && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Die KI liest das Dokument gerade'), 'neu lesen lassen');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'aufbewahren' => 'viele'])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'ablauf', 'aufbewahren' => '90', 'dringend_arzt' => '1', 'dringend_stunden' => '4'])), 'ok=gespeichert'), 'Aufbewahrung');
 check(str_contains(ort(aktion($dir, 'admin', ['aktion' => 'aufbereitung', 'ocr' => '1'])), 'ok=gespeichert'), 'Aufbereitung');
@@ -259,8 +270,8 @@ check(!str_contains($s, 'waehlen=') && preg_match('#aria-label="Telefonnummer hi
 $kidAnruf = (int)$dbAnruf->query("SELECT id FROM fax_kontakte WHERE nummer = '49301112223'")->fetchColumn();
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'kontakt', 'id' => (string)$kidAnruf, 'name' => 'Praxis Dr. Muster', 'nummer' => '030 1112223', 'telefon' => '030 1112220'])), 'ok=kontakt'), 'Telefonnummer speichern');
 $s = aufruf($dir, '/dokumente/?id=1', 'anna', null, $mitTelefon);
-check(str_contains($s, 'href="/telefon/?waehlen=0301112220"') && !str_contains($s, 'waehlen=%2B49301112223') && !str_contains($s, 'Telefonnummer hinterlegen'), 'Absender anrufen wählt nicht die hinterlegte Telefonnummer');
-check(!str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'waehlen='), 'Absender anrufen ohne Modul Telefon');
+check(str_contains($s, 'data-dk-anrufen="0301112220"') && !str_contains($s, 'data-dk-anrufen="+49301112223"') && str_contains($s, 'name="an" value="') && !str_contains($s, 'Telefonnummer hinterlegen'), 'Absender anrufen wählt nicht die hinterlegte Telefonnummer');
+check(!str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'data-dk-anrufen'), 'Absender anrufen ohne Modul Telefon');
 $dbAnruf->prepare('UPDATE dokumente SET quelle = ?, herkunft = ?, absender = ? WHERE id = 1')->execute([$vorher['quelle'], $vorher['herkunft'], $vorher['absender']]);
 $dbAnruf->prepare('DELETE FROM fax_kontakte WHERE id = ?')->execute([$kidAnruf]);
 $dbAnruf = null;

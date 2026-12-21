@@ -832,4 +832,10 @@ check($pl['viren'] === ['Rechnung.pdf'] && array_column($pl['anhaenge'], 'name')
 $kv = basename($enc[0], '.json.enc');
 check(is_file(Speicher::ordner('anliegen-merkmale') . "/$kv.json") && Spamfilter::lernen($kv, true), 'Merkmale der übergebenen Nachricht liegen zum Lernen bereit');
 Virenscan::$programm = null;
+// „Patient anrufen“: erste Telefonnummer aus dem Patientenverzeichnis, sonst Handy; ohne zugeordneten Patienten keine
+$pt = new ReflectionMethod(PraxisherzDokumente\Ansicht::class, 'patientTelefon');
+PraxisherzDokumente\Patientenpost::$verzeichnis = static fn(array $p): ?array => $p['nachname'] === 'Mustermann' ? ['telefone' => ['030 123 456-7'], 'handy' => '+4915112345678'] : null;
+$pd = ['p_nachname' => 'Mustermann', 'p_vorname' => 'Max', 'p_geb' => '1970-01-01', 'p_nummer' => '42', 'p_stand' => 'gefunden'];
+check($pt->invoke(null, $pd) === '0301234567' && $pt->invoke(null, ['p_stand' => 'ki'] + $pd) === '' && $pt->invoke(null, ['p_nachname' => 'Beispiel'] + $pd) === '', 'Telefonnummer des Patienten zum Anrufen');
+PraxisherzDokumente\Patientenpost::$verzeichnis = null;
 echo "dokumente: Fachlogik ok\n";

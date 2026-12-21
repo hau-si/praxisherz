@@ -469,8 +469,10 @@ check(str_contains(aufruf($dir, '/telefon/', 'anrufe'), '/telefon/anrufe"><svg')
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'anrufen', 'praxisherz-csrf' => $csrf, 'nummer' => '0301234567']);
 check(str_contains($o, 'zuerst oben „Mein Telefon“'), 'Wählen ohne eigenes Telefon');
 $tel = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['nebenstellen'][0]['nummer'];
+check(str_contains(aufruf($dir, '/telefon/anrufe/marke', 'anrufe,waehlen'), '"telefon":false') && str_contains(aufruf($dir, '/telefon/anrufe/marke', 'anrufe'), '#CODE=403'), 'Marke zum Wählen aus anderen Modulen nur mit Recht');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => $tel]);
 check(str_contains($o, 'Beim Wählen klingelt zuerst dieses Telefon') && str_contains($o, 'value="' . $tel . '" selected'), 'Mein Telefon gespeichert');
+check(preg_match('/"csrf":"[^"]+","telefon":true/', aufruf($dir, '/telefon/anrufe/marke', 'anrufe,waehlen')) === 1, 'Marke mit eigenem Telefon');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'anrufen', 'praxisherz-csrf' => $csrf, 'nummer' => '0301234567']);
 check(str_contains($o, 'class="error"'), 'Wählen ohne Anlage meldet Fehler');
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe', 'benutzer', ['aktion' => 'anrufen', 'praxisherz-csrf' => $csrf, 'nummer' => '0301234567']), 'fehlt das Recht'), 'Wählen nur mit Recht');

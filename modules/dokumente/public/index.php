@@ -305,8 +305,20 @@ try {
                     Akte::waehlen($id, $text('pid'), $wer['name']);
                     dk_weiter($zurueck, 'gewaehlt');
                 case 'ablegen':
+                    // Text des Akteneintrags steht rechts am Dokument und lässt sich dort ändern; „Text speichern“ legt noch nicht ab.
+                    if (isset($_POST['akte_text'])) Dokumente::akteTextSpeichern($id, $text('akte_text'), $wer['name']);
+                    if ($text('nur') === 'speichern') dk_weiter($zurueck . '#dk-akte', 'akte-text');
                     Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']));
                     dk_weiter($bleib($base . '/'), 'abgelegt');
+                case 'akte-vorschlag':
+                    Dokumente::akteTextSpeichern($id, '', $wer['name']);
+                    dk_weiter($zurueck . '#dk-akte', 'akte-text');
+                case 'telefonat':
+                    Dokumente::telefonat($id, $text('an'), $wer['name']);
+                    dk_weiter($zurueck . '#dk-telefonat', 'telefonat');
+                case 'telefonat-notiz':
+                    Dokumente::telefonatNotiz($id, (int)($_POST['nr'] ?? -1), $text('notiz'), $wer['name']);
+                    dk_weiter($zurueck . '#dk-telefonat', 'telefonat-notiz');
                 case 'an-arzt':
                     Dokumente::anArzt($id, $text('arzt'), $text('frage'), $wer, $personen);
                     dk_weiter($heim($base . '/'), 'vorgelegt');

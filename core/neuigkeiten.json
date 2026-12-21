@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.427",
+    "punkte": [
+      {
+        "titel": "Anrufen direkt aus Dokumente",
+        "text": "„Absender anrufen“ und „Patient anrufen“ wählen sofort am Telefon Ihres Arbeitsplatzes. Danach können Sie rechts eine Notiz zum Telefonat eintragen, z. B. „Nicht erreicht“ – sie kommt mit in die Akte.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Akteneintrag sichtbar und änderbar",
+        "text": "Rechts am Dokument steht jetzt der Text, der in die T2med-Akte geht. Sie können ihn ändern und mit einem Klick ablegen.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.426",
     "punkte": [
       {

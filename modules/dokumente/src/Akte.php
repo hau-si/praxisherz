@@ -134,8 +134,13 @@ final class Akte {
         return ['id' => $p['id'], 'name' => $p['name']];
     }
 
-    /** Text des Akteneintrags: Titel, Zusammenfassung, Vermerk der Ärztin bzw. des Arztes. */
+    /** Text des Akteneintrags: von Hand geändert (rechts am Dokument), sonst der Vorschlag. */
     public static function eintragText(array $d): string {
+        return (string)($d['akte_text'] ?? '') !== '' ? (string)$d['akte_text'] : self::vorschlag($d);
+    }
+
+    /** Vorschlag: Titel, Zusammenfassung, Kernaussagen, Vermerk der Ärztin bzw. des Arztes, Telefonate. */
+    public static function vorschlag(array $d): string {
         $z = [Dokumente::titel($d)];
         if ($d['zusammenfassung'] !== '') $z[] = $d['zusammenfassung'];
         $kern = Dokumente::kern($d);
@@ -149,6 +154,7 @@ final class Akte {
             $z[] = $titel . ': ' . implode('; ', $teile);
         }
         if ($d['vidiert_zeit']) $z[] = 'Vidiert: ' . $d['vidiert_name'] . ' am ' . date('d.m.Y', (int)$d['vidiert_zeit']) . ($d['vidiert_notiz'] !== '' ? ' – ' . $d['vidiert_notiz'] : '');
+        foreach (Dokumente::telefonate($d) as $t) $z[] = Dokumente::telefonatZeile($t);
         return implode("\n", $z);
     }
 

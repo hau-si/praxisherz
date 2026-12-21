@@ -1305,6 +1305,26 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (ok) setTimeout(function () { m.remove(); }, 6000);
     return m;
   };
+  // Anrufen vom Browser ohne Umweg (Wunsch des Nutzers 21.12.2026): das Telefon dieses Arbeitsplatzes (sonst „Mein Telefon“) wählt sofort.
+  // Praxisherz.anrufen('0301234567', knopf) → Promise (true = gewählt). Holt die CSRF-Marke des Moduls Telefon (GET <telefon>/anrufe/marke,
+  // nur gleiche Herkunft) und schickt POST <telefon>/anrufe/waehlen. Ohne Telefon im Menü oder ohne eigenes Telefon: Seite des Telefons mit der Nummer.
+  window.Praxisherz.anrufen = function (nummer, bei) {
+    var app = document.querySelector('.menu-app[data-modul="telefon"]');
+    var pfad = app ? String(app.getAttribute('data-app') || '/telefon/').replace(/\/+$/, '') : '';
+    var nr = String(nummer || '').replace(/[^0-9+]/g, '');
+    var zurSeite = function () { if (pfad) location.href = pfad + '/?waehlen=' + encodeURIComponent(nr); return false; };
+    if (!pfad || !/^\+?[0-9]{3,20}$/.test(nr)) return Promise.resolve(zurSeite());
+    if (bei) bei.disabled = true;
+    var frei = function () { if (bei) bei.disabled = false; };
+    return fetch(pfad + '/anrufe/marke', { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('Telefon nicht erreichbar (HTTP ' + r.status + ').')); })
+      .then(function (m) {
+        if (!m.telefon) { frei(); window.Praxisherz.meldung('Diesem Arbeitsplatz ist kein Telefon zugeordnet. Das Telefon öffnet sich mit der Nummer.', false, bei); setTimeout(zurSeite, 1500); return false; }
+        return fetch(pfad + '/anrufe/waehlen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': m.csrf }, body: JSON.stringify({ nummer: nr }) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { frei(); if (!r.ok || !j.ok) throw new Error(j.fehler || 'Wählen nicht möglich (HTTP ' + r.status + ').'); window.Praxisherz.meldung(j.meldung || 'Ihr Telefon wählt.', true, bei); return true; }); });
+      })
+      .catch(function (f) { frei(); window.Praxisherz.meldung(f.message || 'Keine Verbindung zum Server.', false, bei); return false; });
+  };
   // „Mit KI erstellen“ (Assistent in drei Schritten: beschreiben, prüfen, übernehmen; Wahl des Nutzers 19.12.2026: Entwurf B).
   // Knopf: <button data-ki-entwurf="<Route des Moduls>" data-ki-csrf="…" data-ki-titel="Fragebogen" data-ki-platz="Beispiel …">.
   // Die Route beantwortet JSON-Anfragen {aktion: anbieter|start|stand|uebernehmen} (PraxisherzKiEntwurf der Modulhilfe).
