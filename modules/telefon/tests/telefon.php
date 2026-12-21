@@ -463,6 +463,13 @@ $gesendet = [];
 $tl = Anrufe::telLink($cfgA, ['action' => 'waehlen', 'nummer' => '0301234567', 'arbeitsplatz' => 'p2'], 'praxisherz.example.org');
 check(!$gesendet && str_starts_with($tl['url'] ?? '', 'https://praxisherz.example.org/') && str_ends_with($tl['url'], '/?waehlen=0301234567'), 'tel-Link ohne Telefon am Platz: Seite mit der Nummer, nichts gewählt');
 check(!$gesendet && isset(Anrufe::telLink($cfgA, ['nummer' => '0301234567', 'arbeitsplatz' => '../x'], 'praxisherz.example.org')['url']), 'tel-Link: ungültige Kennung des PCs wählt nicht');
+// Warum kam am PC kein Fenster „Akte öffnen“? (Wunsch des Nutzers 21.12.2026) – Anzeige ohne Nummern
+check(str_contains(Ansicht::anrufStand(), 'Noch kein Anruf von außen'), 'Anrufstand leer');
+file_put_contents(Anlage::$data . '/anruf-stand.json', json_encode([['zeit' => 1_766_300_000, 'telefon' => '201', 'plaetze' => 1, 'grund' => 'unbekannt'],
+    ['zeit' => 1_766_299_000, 'telefon' => '202', 'plaetze' => 0, 'grund' => 'kein_platz'], ['zeit' => 1, 'telefon' => '<x>', 'grund' => 'angeboten'], ['zeit' => 2, 'telefon' => '203', 'grund' => 'erfunden']]));
+$as = Ansicht::anrufStand();
+check(str_contains($as, 'Nummer zu keinem Patienten') && str_contains($as, 'keinem Arbeitsplatz zugeordnet') && substr_count($as, '<tr><td>') === 2 && !str_contains($as, '&lt;x&gt;'), 'Anrufstand: Gründe, Ungültiges weggelassen');
+@unlink(Anlage::$data . '/anruf-stand.json');
 check(Anrufe::pcFavoriten() === ['kurztaste' => true, 'favoriten' => []], 'ohne Einstellung: keine Favoriten, Tastenkürzel an');
 Anrufe::pcFavoritenSpeichern([['Labor', '030 123456'], ['', '']], false);
 check(Anrufe::pcFavoriten() === ['kurztaste' => false, 'favoriten' => [['name' => 'Labor', 'nummer' => '030123456']]], 'Favoriten gespeichert');

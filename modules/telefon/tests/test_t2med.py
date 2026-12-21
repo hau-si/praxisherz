@@ -224,6 +224,16 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'anrufakte': False}))
         self.klingeln('01701234567')
         self.assertEqual(list(self.ordner.iterdir()), [], 'ausgeschaltet')
+        # Anzeige „Warum kam kein Fenster?“: Gründe je Anruf, neuester zuerst, nie Nummern
+        stand = json.loads((self.t / 'anruf-stand.json').read_text())
+        self.assertEqual([x['grund'] for x in stand], ['aus', 'viele', 'unterdrueckt', 'kein_platz', 'unbekannt', 'angeboten'])
+        self.assertEqual(stand[0]['telefon'], '201')
+        self.assertNotIn('0170', (self.t / 'anruf-stand.json').read_text())
+        self.klingeln('202')
+        self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), 6, 'interner Anruf zählt nicht')
+        for _ in range(20):
+            self.klingeln('0309999999')
+        self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), ereignisse.STAND_MAX)
 
     def test_anderer_anruf_bleibt(self):
         self.klingeln('01701234567', kanal='a.1')
@@ -234,6 +244,8 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
     def test_ohne_ordner(self):
         h = ereignisse.Anrufhinweise(None)
         h.ereignis({'event': 'DialBegin', 'destchannel': 'PJSIP/201-1', 'destuniqueid': 'x', 'calleridnum': '01701234567'})
+        self.assertEqual(json.loads((self.t / 'anruf-stand.json').read_text())[0]['grund'], 'kein_ordner')
+        h.ereignis({'event': 'Hangup', 'uniqueid': 'x'})
         with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.ordner)}):
             self.assertEqual(ereignisse.anruf_ordner(), self.ordner)
         with mock.patch.dict('os.environ', {'PRAXISHERZ_ARBEITSPLATZ_ORDNER': str(self.t / 'fehlt')}):

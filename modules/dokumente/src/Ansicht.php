@@ -129,7 +129,12 @@ class Ansicht {
             if (isset(self::ZEITRAEUME[(int)($q['tage'] ?? 0)])) $filter['tage'] = (int)$q['tage'];
         }
         $ueberall = ($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'erledigt'], true);
-        $liste = Dokumente::liste($bereich, $suche, self::$login, 300, $filter);
+        // Sortierung: neueste oder älteste zuerst; die Wahl gilt für diesen Browser (Cookie), bis man sie wieder umstellt
+        $alt = in_array($q['sort'] ?? '', ['neu', 'alt'], true) ? $q['sort'] === 'alt' : (($_COOKIE['dk_sort'] ?? '') === 'alt');
+        if (in_array($q['sort'] ?? '', ['neu', 'alt'], true) && !headers_sent()) {
+            setcookie('dk_sort', $alt ? 'alt' : 'neu', ['expires' => time() + 365 * 86400, 'path' => '/dokumente', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        }
+        $liste = Dokumente::liste($bereich, $suche, self::$login, 300, $filter, $alt);
         $offeneAufgaben = [];
         foreach (Speicher::pdo()->query('SELECT dokument, COUNT(*) n FROM aufgaben WHERE erledigt = 0 GROUP BY dokument') as $a) $offeneAufgaben[(int)$a['dokument']] = (int)$a['n'];
         $id = (int)($q['id'] ?? 0);
@@ -150,6 +155,8 @@ class Ansicht {
             . '<input type="file" class="dk-datei" accept="application/pdf,image/png,image/jpeg" multiple data-dk-hochladen="' . dk_h(self::u('/hochladen')) . '"></label>'
             . '<a class="ib" href="' . dk_h(self::u('/foto')) . '" title="Dokument fotografieren (am Handy)" aria-label="Dokument fotografieren">' . self::ico('bild') . '</a>';
         if ($modus === 'eingang' && self::$r['eingang'] && $bereich !== 'papierkorb') $o .= '<button type="button" class="ib" data-dk-mehrere title="Mehrere Dokumente wählen (erledigen oder in den Papierkorb)" aria-label="Mehrere Dokumente wählen" aria-pressed="false">' . self::ico('checkliste') . '</button>';
+        $o .= '<a class="ib' . ($alt ? ' an' : '') . '" href="' . dk_h(self::u($route, $param(['sort' => $alt ? 'neu' : 'alt']))) . '" data-dk-sort="' . ($alt ? 'alt' : 'neu') . '" title="'
+            . ($alt ? 'Älteste zuerst – klicken für neueste zuerst' : 'Neueste zuerst – klicken für älteste zuerst') . '" aria-label="Sortierung: ' . ($alt ? 'älteste zuerst' : 'neueste zuerst') . '">' . self::ico('sortieren') . '</a>';
         if ($modus === 'vidieren' && $liste) $o .= '<a class="ib" href="' . dk_h(self::u('/vidieren', ['ansicht' => 'uebersicht'])) . '" title="Übersicht: alle Zusammenfassungen auf einer Seite" aria-label="Übersicht aller Dokumente zum Vidieren">' . self::ico('liste') . '</a>';
         $o .= '</div>';
         if ($modus === 'eingang') {

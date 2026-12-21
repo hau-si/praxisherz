@@ -78,6 +78,8 @@ check(!is_file("$dir/fax/empfang/fax1.pdf") && !is_file("$dir/fax/empfang/fax1.j
 unlink("$dir/fax/empfang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
 $alle = Dokumente::liste('offen');
 check(count($alle) === 3 && $alle[0]['status'] === 'neu', 'drei neue Dokumente');
+// „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): genau umgekehrte Reihenfolge, solange nichts dringend ist
+check(array_column(Dokumente::liste('offen', '', '', 300, [], true), 'id') === array_reverse(array_column($alle, 'id')), 'älteste zuerst');
 $nach = [];
 foreach ($alle as $d) $nach[$d['quelle'] . ':' . $d['herkunft']] = (int)$d['id'];
 check(isset($nach['scan:brief.pdf'], $nach['scan:foto.png'], $nach['fax:49305550100']), 'Quelle und Herkunft: ' . implode(' | ', array_keys($nach)));

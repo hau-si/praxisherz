@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.57
+
+- **Posteingang „älteste zuerst“** (Wunsch des Nutzers 21.12.2026): Knopf mit Symbol „Sortieren“ im Kopf der Liste schaltet zwischen
+  neueste und älteste zuerst (`?sort=alt|neu`, gemerkt je Browser im Cookie `dk_sort`, ein Jahr). Dringendes und fällige Wiedervorlagen
+  bleiben oben; gilt in allen Bereichen und beim Vidieren (`Dokumente::liste(…, $alt)`). Nur Tests, nicht im Browser und nicht auf der VM.
+
 ## 0.1.0-beta.56
 
 - **Spamordner des E-Mail-Postfachs** (Wünsche des Nutzers 20.12.2026; nur IMAP, nur Postfächer mit „Anliegen ins Telefon“), zwei neue Haken im Postfach:

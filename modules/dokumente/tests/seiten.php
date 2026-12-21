@@ -58,6 +58,7 @@ function dienst(string $dir, string $haken): void {
 $s = aufruf($dir, '/dokumente/', 'anna');
 check(code($s) === 200 && str_contains($s, 'Der Posteingang ist leer.') && str_contains($s, 'data-dk-hochladen') && !str_contains($s, 'Einstellungen</a>') && !str_contains($s, 'Zu vidieren'), 'leerer Posteingang der Anmeldung');
 check(!preg_match('/style="|onclick=|<style/i', $s), 'keine Inline-Stile');
+check(str_contains($s, 'data-dk-sort="neu"') && str_contains(aufruf($dir, '/dokumente/?sort=alt', 'anna'), 'data-dk-sort="alt"'), 'Sortierung umschalten: neueste/älteste zuerst');
 check(code(aufruf($dir, '/dokumente/', 'gast')) === 403, 'ohne Recht kein Zugang');
 check(code(aufruf($dir, '/dokumente/einstellungen', 'anna')) === 403 && code(aufruf($dir, '/dokumente/vidieren', 'anna')) === 403, 'Einstellungen nur Admin, Vidieren nur mit Recht');
 check(ort(aufruf($dir, '/dokumente/', 'erika')) === '/dokumente/vidieren', 'wer nur vidiert, landet dort');

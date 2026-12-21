@@ -1431,6 +1431,34 @@ class Ansicht {
 
     protected static function wert(mixed $v): string { return is_scalar($v) ? trim((string)$v) : ''; }
 
+    /** Gründe aus lib/telefon-ereignisse (STAND_GRUENDE), warum am PC kein Fenster „Akte öffnen“ kam. */
+    public const ANRUF_GRUENDE = [
+        'angeboten' => ['ok', 'Fenster angeboten'],
+        'kein_platz' => ['warn', 'Telefon keinem Arbeitsplatz zugeordnet („Anrufe“ → „Mein Telefon“ am PC des Arbeitsplatzes)'],
+        'kein_ordner' => ['err', 'Verbindung „Arbeitsplatz“ der Basis fehlt – einmal die Basis aktualisieren bzw. install.sh ausführen'],
+        'unterdrueckt' => ['warn', 'Nummer unterdrückt oder nicht lesbar'],
+        'unbekannt' => ['warn', 'Nummer zu keinem Patienten im Patientenverzeichnis'],
+        'viele' => ['warn', 'Nummer gehört zu mehr als drei Patienten'],
+        'ohne_nummer' => ['warn', 'Patient ohne Patientennummer (Liste aus T2med einlesen)'],
+        'aus' => ['warn', '„Akte des Anrufers am PC anbieten“ ist aus'],
+        'verzeichnis' => ['err', 'Patientenverzeichnis nicht lesbar'],
+    ];
+
+    /** Die letzten Anrufe an Telefonen mit dem Ergebnis für „Akte öffnen“ am PC – ohne Nummern und Namen (Wunsch des Nutzers 21.12.2026). */
+    public static function anrufStand(): string {
+        $d = json_decode((string)@file_get_contents(Anlage::$data . '/anruf-stand.json'), true);
+        $zeilen = '';
+        foreach (is_array($d) ? array_slice($d, 0, 15) : [] as $e) {
+            if (!is_array($e) || !is_int($e['zeit'] ?? null) || !preg_match('/^\d{2,8}$/D', (string)($e['telefon'] ?? '')) || !isset(self::ANRUF_GRUENDE[$e['grund'] ?? ''])) continue;
+            [$stufe, $text] = self::ANRUF_GRUENDE[$e['grund']];
+            $zeilen .= '<tr><td>' . tf_h(date('d.m. H:i:s', $e['zeit'])) . '</td><td>' . tf_h((string)$e['telefon']) . '</td><td>' . self::tag($stufe, $stufe === 'ok' ? 'ja' : 'nein') . ' ' . tf_h($text) . '</td></tr>';
+        }
+        $kopf = '<h3>Letzte Anrufe: Fenster „Akte öffnen“ am PC?</h3>';
+        if ($zeilen === '') return $kopf . '<p class="muted">Noch kein Anruf von außen an einem Telefon gesehen. Kommt auch nach einem Anruf nichts, läuft der Dienst „telefon-ereignisse“ nicht.</p>';
+        return $kopf . '<p class="muted">Ohne Rufnummern und Namen. „Fenster angeboten“ heißt: Der Server hat es für den Arbeitsplatz bereitgestellt – kommt es am PC trotzdem nicht, '
+            . 'läuft dort kein aktueller Praxisherz-Agent oder der PC ist nicht dieser Arbeitsplatz.</p><table class="tf-tabelle"><tr><th>Zeit</th><th>Telefon</th><th>Ergebnis</th></tr>' . $zeilen . '</table>';
+    }
+
     /** Einstellungen → „T2med-Telefonverzeichnis“ (nur Admins). */
     protected static function verzeichnisFold(string $csrf, array $t2med): string {
         $h = 'tf_h';
@@ -1444,7 +1472,7 @@ class Ansicht {
         $i .= '<p class="muted">Ortsvorwahl: ' . ($e['ortsvorwahl'] !== '' ? $h($e['ortsvorwahl']) : 'nicht eingetragen – mit Sprachmenü lehnt die Anlage Nummern ohne 0 dann ab') . ' (Praxis → Patienten → Einstellungen).</p>';
         $form = self::haken('anrufername', 'Namen am Telefon anzeigen', $e['anrufername'], 'Bei Anrufen von außen und beim Rauswählen (am Telefon und vom PC) zeigt das Telefon „Nachname, Vorname“, wenn die Nummer genau zu einem Eintrag im Patientenverzeichnis passt.')
             . self::haken('anrufakte', 'Akte des Anrufers am PC anbieten', $e['anrufakte'], 'Klingelt das Telefon eines Arbeitsplatzes (Zuordnung unter „Anrufe“ → „Mein Telefon“ für diesen Arbeitsplatz), zeigt der Praxisherz-Agent am PC ein kleines Fenster mit „Akte öffnen“: bei genau einem passenden Patienten diesen, bei zwei oder drei Patienten mit derselben Nummer alle zur Auswahl. Bei mehr Treffern oder unbekannter Nummer erscheint nichts.');
-        $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal');
+        $i .= self::formular($csrf, 'verzeichnis-speichern', $form, 'Speichern', 'tf-form tf-schmal') . self::anrufStand();
         return self::karte('verzeichnis', 'Telefonbuch (Praxis → Patienten)', $zustand, $i);
     }
 }

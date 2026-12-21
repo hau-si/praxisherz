@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.175
+
+- **Anzeige: Warum kam am PC kein Fenster „Akte öffnen“?** (Meldung des Nutzers 21.12.2026: Haken gesetzt, Telefone Arbeitsplätzen
+  zugeordnet, trotzdem kein Fenster): `lib/telefon-ereignisse` merkt je Anruf von außen an einem Telefon das Ergebnis in
+  `<daten>/anruf-stand.json` (höchstens 15, neuester zuerst; nur Zeit, Nebenstelle, Zahl der Arbeitsplätze und Grund – nie Nummern oder
+  Namen): angeboten | kein_platz | kein_ordner | unterdrueckt | unbekannt | viele | ohne_nummer | aus | verzeichnis
+  (`patienten_grund`, `stand_merken`, `STAND_GRUENDE`). Interne Anrufe zählen nicht. Die Liste steht unter Einstellungen → Telefonbuch
+  (`Ansicht::anrufStand`, `ANRUF_GRUENDE`). Die Ursache beim Nutzer ist damit noch nicht gefunden; nicht auf der VM geprüft.
+
 ## 0.1.0-beta.174
 
 - **Rauswählen mit Namen** (Wunsch des Nutzers 21.12.2026): Vor jedem Anruf nach draußen sucht die Anlage die gewählte Nummer im

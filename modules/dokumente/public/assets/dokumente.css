@@ -382,3 +382,6 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-feldgruppe legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
 @media (max-width: 1250px) { .dk-raster.dk-mail { grid-template-columns: 200px 280px minmax(0, 1fr); } }
 @media (max-width: 900px) { .dk-raster.dk-mail { grid-template-columns: minmax(0, 1fr); } .dk-ordner { position: static; } }
+
+/* Sortierung „älteste zuerst“ eingeschaltet (Knopf im Spaltenkopf) */
+.vg-kopf .ib.an { background: #eef4f1; color: #315f53; border-color: #315f53; }

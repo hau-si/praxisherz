@@ -193,25 +193,55 @@ def plaetze_fuer(nebenstelle: str) -> list[str]:
     return sorted(k[1:] for k, v in p.items() if isinstance(k, str) and k.startswith('@') and str(v) == nebenstelle and PLATZ.fullmatch(k[1:]))
 
 
-def patienten_fuer(nummer: str) -> list[dict]:
-    """Ein bis drei Patienten mit dieser Nummer, sonst leer (mehr, unbekannt, ausgeschaltet)."""
+def patienten_grund(nummer: str) -> tuple[list[dict], str]:
+    """Ein bis drei Patienten mit dieser Nummer und '' – sonst leer und der Grund (für die Anzeige, ohne Nummern)."""
     agi = anrufername()
     if agi.einstellungen(DATA).get('anrufakte', True) is False:
-        return []
+        return [], 'aus'
     try:
         rows = agi.treffer(nummer, grenze=ANRUF_MAX + 1, nur_patienten=True)
     except sqlite3.Error:
-        return []
-    if not 1 <= len(rows) <= ANRUF_MAX:
-        return []
+        return [], 'verzeichnis'
+    if not rows:
+        return [], 'unbekannt'
+    if len(rows) > ANRUF_MAX:
+        return [], 'viele'
     out = []
     for nr, nach, vor, geb in rows:
         nr = str(nr).lstrip('0') if str(nr).isdigit() else ''
         if not PATIENTENNUMMER.fullmatch(nr):
-            return []                  # ohne Patientennummer lässt sich die Akte nicht öffnen
+            return [], 'ohne_nummer'     # ohne Patientennummer lässt sich die Akte nicht öffnen
         name = re.sub(r'[\x00-\x1f\x7f]', '', ', '.join(x for x in (str(nach or ''), str(vor or '')) if x))[:60].strip()
         out.append({'nummer': nr, 'name': name or 'Patient', 'geburtsdatum': str(geb) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(geb or '')) else ''})
-    return out
+    return out, ''
+
+
+def patienten_fuer(nummer: str) -> list[dict]:
+    """Ein bis drei Patienten mit dieser Nummer, sonst leer (mehr, unbekannt, ausgeschaltet)."""
+    return patienten_grund(nummer)[0]
+
+
+# Anzeige „Warum kam kein Fenster?“ (Wunsch des Nutzers 21.12.2026): die letzten Anrufe an Telefonen mit Ergebnis, nie Nummern oder Namen.
+STAND_MAX = 15
+STAND_GRUENDE = ('angeboten', 'kein_platz', 'kein_ordner', 'unterdrueckt', 'unbekannt', 'viele', 'ohne_nummer', 'aus', 'verzeichnis')
+
+
+def stand_merken(telefon: str, plaetze: list[str], grund: str, jetzt: int) -> None:
+    datei = DATA / 'anruf-stand.json'
+    try:
+        alt = json.loads(datei.read_text(encoding='utf-8'))
+        alt = alt if isinstance(alt, list) else []
+    except (OSError, ValueError):
+        alt = []
+    neu = ([{'zeit': jetzt, 'telefon': telefon, 'plaetze': len(plaetze), 'grund': grund}] + alt)[:STAND_MAX]
+    tmp = DATA / f'.anruf-stand.{secrets.token_hex(4)}.tmp'
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o640)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(json.dumps(neu) + '\n')
+        os.replace(tmp, datei)
+    except OSError:
+        tmp.unlink(missing_ok=True)
 
 
 class Anrufhinweise:
@@ -225,22 +255,28 @@ class Anrufhinweise:
                 alt.unlink(missing_ok=True)
 
     def ereignis(self, e: dict, jetzt: int | None = None) -> None:
-        if not self.ordner:
-            return
         art = e.get('event', '').lower()
         if art == 'dialbegin':
             m = ANRUF_ZIEL.match(e.get('destchannel', ''))
             ziel = e.get('destuniqueid', '')
             nummer = e.get('calleridnum', '')
-            if not m or not ziel or not re.fullmatch(r'\+?[0-9]{3,20}', nummer):
-                return
-            plaetze = plaetze_fuer(m.group(1))
-            if not plaetze:
-                return
-            patienten = patienten_fuer(nummer)
-            if not patienten:
+            if not m or not ziel:
                 return
             jetzt = jetzt or int(time.time())
+            telefon = m.group(1)
+            plaetze = plaetze_fuer(telefon)
+            if nummer == telefon or (re.fullmatch(r'[0-9]{2,8}', nummer) and len(nummer) <= 4):
+                return                     # interner Anruf zwischen Telefonen: nicht anzeigen
+            if not plaetze:
+                return stand_merken(telefon, plaetze, 'kein_platz', jetzt)
+            if not self.ordner:
+                return stand_merken(telefon, plaetze, 'kein_ordner', jetzt)
+            if not re.fullmatch(r'\+?[0-9]{3,20}', nummer):
+                return stand_merken(telefon, plaetze, 'unterdrueckt', jetzt)
+            patienten, grund = patienten_grund(nummer)
+            if not patienten:
+                return stand_merken(telefon, plaetze, grund, jetzt)
+            stand_merken(telefon, plaetze, 'angeboten', jetzt)
             kennung = secrets.token_hex(8)
             daten = json.dumps({'format': 1, 'art': 'anruf', 'kennung': kennung, 'zeit': jetzt, 'bis': jetzt + ANRUF_FRIST, 'nummer': nummer, 'patienten': patienten})
             for platz in plaetze:
@@ -257,7 +293,7 @@ class Anrufhinweise:
             self.weg(e.get('uniqueid', ''))
 
     def weg(self, kanal: str) -> None:
-        if kanal not in self.offen:
+        if not self.ordner or kanal not in self.offen:
             return
         kennung, plaetze = self.offen.pop(kanal)
         for platz in plaetze:

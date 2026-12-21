@@ -70,7 +70,7 @@ final class Dokumente {
      * vidieren = was $login vidieren soll (vorgelegt an diese Person oder an alle, dazu Dringendes, das noch niemand ärztlich gesehen hat).
      * Dringendes steht oben, sonst das Neueste zuerst. $suche: jedes Wort muss in Name, Absender, Betreff, Zusammenfassung oder Text vorkommen.
      */
-    public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300, array $filter = []): array {
+    public static function liste(string $bereich, string $suche = '', string $login = '', int $max = 300, array $filter = [], bool $alt = false): array {
         // Eine Suche oder ein Filter gilt für alle Bereiche außer dem Papierkorb (dort nur, wenn man im Papierkorb sucht).
         if (($suche !== '' || $filter) && in_array($bereich, ['offen', 'spaeter', 'arzt', 'erledigt'], true)) $bereich = 'alle';
         [$wo, $werte] = match ($bereich) {
@@ -91,7 +91,9 @@ final class Dokumente {
         if (isset(self::QUELLEN[$filter['quelle'] ?? ''])) { $wo .= ' AND quelle = ?'; $werte[] = $filter['quelle']; }
         if ((int)($filter['tage'] ?? 0) > 0) { $wo .= ' AND eingang > ?'; $werte[] = time() - (int)$filter['tage'] * 86400; }
         $ordnung = in_array($bereich, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : ($bereich === 'spaeter' ? 'wieder, eingang DESC' : null) ?? "CASE WHEN (dringend = 1 AND status != 'erledigt') OR (wieder != '' AND wieder <= '" . date('Y-m-d') . "' AND status IN ('offen','vidiert')) THEN 0 ELSE 1 END, eingang DESC";
-        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE $wo ORDER BY $ordnung, id DESC LIMIT " . max(1, min(1000, $max)));
+        // „Älteste zuerst“ (Wunsch des Nutzers 21.12.2026): Dringendes und fällige Wiedervorlagen bleiben oben, sonst umgekehrte Zeit
+        if ($alt) $ordnung = str_replace(['eingang DESC', 'geaendert DESC'], ['eingang ASC', 'geaendert ASC'], $ordnung);
+        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE $wo ORDER BY $ordnung, id " . ($alt ? 'ASC' : 'DESC') . " LIMIT " . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
