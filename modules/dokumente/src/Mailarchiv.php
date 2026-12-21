@@ -26,7 +26,7 @@ final class Mailarchiv {
     public const ANTWORT_MAX = 4000;
     public const VERSUCHE = 3;
     public const PAUSE = 300;
-    public const JE_LAUF = 4;
+    public const JE_LAUF = 100;
     public const PROMPT = "Sie unterstützen das Team einer Arztpraxis in Deutschland beim Sortieren des E-Mail-Eingangs. Lesen Sie Betreff und Text der E-Mail und antworten Sie nur mit JSON:\n"
         . '{"art": "patient|rezept|termin|rechnung|werbung|kollegen|behoerde|lieferant|sonstiges", "tags": ["höchstens drei kurze Stichworte"], "dringend": true|false, "dringend_grund": "kurz, nur wenn dringend", '
         . '"zusammenfassung": "höchstens drei Sätze", "ordner": "Name eines Ordners aus der Liste oder leer", "antworten": ["bis zu drei mögliche Antworten"]}' . "\n"
@@ -460,24 +460,36 @@ final class Mailarchiv {
         return 0;
     }
 
-    /** Eine E-Mail von der KI einordnen lassen. Hinaus gehen nur Betreff und Text, nie Absender, Adresse oder zugeordneter Patient. */
-    public static function einordnen(\PraxisherzModul $k, int $id): void {
+    public const KI_BEREICH = 'mail';
+
+    /**
+     * Eine E-Mail von der KI einordnen lassen. Hinaus gehen nur Betreff und Text, nie Absender, Adresse oder zugeordneter Patient.
+     * $sekunden = so lange darauf warten (Knopf). false = sie wartet noch auf die KI, der Dienst übernimmt das Ergebnis später.
+     */
+    public static function einordnen(\PraxisherzModul $k, int $id, int $sekunden = 0): bool {
         $z = Ki::zustand($k);
         if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist ausgeschaltet. Ein Admin schaltet sie unter Einstellungen → KI ein.');
         $d = self::eins($id);
         $m = self::mail($d);
         $e = Ki::laden();
         $namen = array_map(fn($o) => $o['name'], array_filter(self::ordner(), fn($o) => $o['fest'] === ''));
-        $job = $k->kiText($e['anbieter'], self::PROMPT . "\nOrdner dieser Praxis: " . ($namen ? implode('; ', $namen) : '(keine eigenen)'),
-            'Betreff: ' . ($d['betreff'] !== '' ? $d['betreff'] : '(ohne)') . "\n\nText:\n" . mb_substr($m['inhalt'] !== '' ? $m['inhalt'] : (string)$d['text'], 0, 6000), ['modell' => Ki::modell($z['anbieter'], $e['modell']), 'json' => true]);
-        try {
-            $antwort = $k->kiWarten($job, Ki::ZEIT);
-        } catch (\RuntimeException $x) {
-            if (str_contains($x->getMessage(), 'beschäftigt')) throw new Beschaeftigt($x->getMessage());
-            throw $x;
+        $auftrag = ['art' => 'text', 'anbieter' => $e['anbieter'], 'anweisung' => self::PROMPT . "\nOrdner dieser Praxis: " . ($namen ? implode('; ', $namen) : '(keine eigenen)'),
+            'text' => 'Betreff: ' . ($d['betreff'] !== '' ? $d['betreff'] : '(ohne)') . "\n\nText:\n" . mb_substr($m['inhalt'] !== '' ? $m['inhalt'] : (string)$d['text'], 0, 6000), 'modell' => Ki::modell($z['anbieter'], $e['modell']), 'json' => true];
+        $vorher = $d['ki_stand'];
+        $antwort = $k->kiSchlange(self::KI_BEREICH, (string)$id, $auftrag, '', $sekunden > 0);
+        if ($antwort === null) {
+            if ($vorher !== 'wartet' || $d['ki_fehler'] !== '') { Ki::vorherMerken($d); Dokumente::setzen($id, ['ki_stand' => $vorher = 'wartet', 'ki_zeit' => time(), 'ki_fehler' => '']); }
+            if ($sekunden > 0) $antwort = $k->kiSchlangeWarten(self::KI_BEREICH, (string)$id, $auftrag, '', $sekunden);
+            if ($antwort === null) {
+                if ($sekunden < 1 || self::eins($id)['ki_stand'] !== 'ok') return false;
+                $k->kiSchlangeWeg(self::KI_BEREICH, (string)$id);          // der Dienst hat das Ergebnis inzwischen übernommen
+                return true;
+            }
         }
         $a = self::auswerten($antwort);
         $d = self::eins($id);                       // inzwischen von Hand verschoben? Dann bleibt der Ordner
+        if ($d['ki_stand'] === 'ok' && $vorher !== 'ok') { $k->kiSchlangeWeg(self::KI_BEREICH, (string)$id); return true; }     // der Dienst (oder der Knopf) war schneller
+        $hand = Ki::vonHand($d);
         $m = self::mail($d);
         $m['art'] = $a['art'];
         $m['tags'] = $a['tags'];
@@ -486,32 +498,38 @@ final class Mailarchiv {
         $imEingang = (int)$d['mail_ordner'] === self::fest('eingang') && in_array($d['status'], ['offen', 'vidiert'], true);
         $modus = self::sortieren();
         $m['vorschlag'] = $imEingang && $ziel > 0 && $modus === 'vorschlag' ? $ziel : 0;
-        self::mailSetzen($id, $m, ['zusammenfassung' => $a['zusammenfassung'], 'dringend' => $a['dringend'] ? 1 : (int)$d['dringend'], 'dringend_grund' => $a['dringend'] ? $a['grund'] : (string)$d['dringend_grund'],
+        self::mailSetzen($id, $m, array_intersect_key($hand, ['zusammenfassung' => 1, 'dringend' => 1, 'dringend_grund' => 1]) + ['zusammenfassung' => $a['zusammenfassung'], 'dringend' => $a['dringend'] ? 1 : (int)$d['dringend'], 'dringend_grund' => $a['dringend'] ? $a['grund'] : (string)$d['dringend_grund'],
             'ki_stand' => 'ok', 'ki_fehler' => '', 'ki_zeit' => time(), 'ki_versuche' => (int)$d['ki_versuche'] + 1]);
+        Ki::vorherWeg($id);
+        $k->kiSchlangeWeg(self::KI_BEREICH, (string)$id);
         Dokumente::vermerken($id, '', 'Von der KI eingeordnet: ' . self::ARTEN[$a['art']] . ($a['dringend'] ? ' (dringend)' : ''));
         if ($imEingang && $ziel > 0 && $modus === 'auto') self::verschieben($id, (string)$ziel, 'KI');
+        return true;
     }
 
-    /** Dienst praxisherz-dokumente-ki: noch nicht eingeordnete E-Mails, älteste zuerst. Liefert [eingeordnet, fehlgeschlagen, KI beschäftigt]. */
+    /** Dienst praxisherz-dokumente-ki: noch nicht eingeordnete E-Mails, älteste zuerst. Liefert [eingeordnet, fehlgeschlagen, wartet noch etwas]. */
     public static function kiLauf(\PraxisherzModul $k, ?int $jetzt = null): array {
         $jetzt ??= time();
         if (!Ki::an($k)) return [0, 0, false];
         $ok = $fehler = 0;
-        $s = Speicher::pdo()->prepare("SELECT id, ki_versuche FROM dokumente WHERE mail_ordner > 0 AND mail_ordner != " . self::fest('spam') . " AND status IN ('offen','vidiert') AND ki_stand != 'ok' AND ki_versuche < " . self::VERSUCHE
-            . ' AND (ki_versuche = 0 OR ki_zeit < ?) AND eingang > ? ORDER BY eingang, id LIMIT ' . self::JE_LAUF);
+        $wartet = false;
+        // Auch was schon wartet, bleibt nach der Frist dabei (Knopf an einer älteren E-Mail, KI-Rechner länger aus).
+        $wo = "mail_ordner > 0 AND mail_ordner != " . self::fest('spam') . " AND status IN ('offen','vidiert') AND ki_stand != 'ok'";
+        $k->kiSchlangeNur(self::KI_BEREICH, Speicher::pdo()->query("SELECT id FROM dokumente WHERE $wo")->fetchAll(\PDO::FETCH_COLUMN));
+        $s = Speicher::pdo()->prepare("SELECT id, ki_versuche FROM dokumente WHERE $wo AND (ki_stand = 'wartet' OR (ki_versuche < " . self::VERSUCHE
+            . ' AND (ki_versuche = 0 OR ki_zeit < ?) AND eingang > ?)) ORDER BY eingang, id LIMIT ' . self::JE_LAUF);
         $s->execute([$jetzt - self::PAUSE, $jetzt - 14 * 86400]);
         foreach ($s->fetchAll() as $d) {
             try {
-                self::einordnen($k, (int)$d['id']);
-                $ok++;
-            } catch (Beschaeftigt) {
-                return [$ok, $fehler, true];
+                if (self::einordnen($k, (int)$d['id'])) $ok++;
+                else $wartet = true;
             } catch (\Throwable $x) {
+                $k->kiSchlangeWeg(self::KI_BEREICH, (string)$d['id']);
                 Dokumente::setzen((int)$d['id'], ['ki_versuche' => (int)$d['ki_versuche'] + 1, 'ki_zeit' => time(), 'ki_stand' => 'fehler', 'ki_fehler' => mb_substr($x->getMessage(), 0, 250)]);
                 $fehler++;
             }
         }
-        return [$ok, $fehler, false];
+        return [$ok, $fehler, $wartet];
     }
 
     /** Offene Vorschläge der KI im Eingang: [Dokument, Ordner]. @return list<array{0:array,1:array}> */

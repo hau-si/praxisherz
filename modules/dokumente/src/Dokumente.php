@@ -514,6 +514,7 @@ final class Dokumente {
         if ((int)($d['mail_ordner'] ?? 0) > 0) Mailarchiv::anhaengeLoeschen((int)$d['id']);
         foreach (glob(Speicher::ordner('vorschau') . '/' . (int)$d['id'] . '-*.{png,json}', GLOB_BRACE) ?: [] as $f) @unlink($f);
         Speicher::pdo()->prepare('DELETE FROM dokumente WHERE id = ?')->execute([$d['id']]);
+        Ki::vorherWeg((int)$d['id']);
     }
 
     /**

@@ -183,6 +183,7 @@ php modules/dokumente/tests/dokumente.php
 php modules/dokumente/tests/seiten.php
 php modules/dokumente/tests/fax.php
 php modules/dokumente/tests/mailarchiv.php
+php modules/dokumente/tests/kischlange.php
 php modules/dokumente/tests/patientenpost.php
 php modules/dokumente/tests/post.php
 php modules/dokumente/tests/spamordner.php
