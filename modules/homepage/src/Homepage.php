@@ -219,12 +219,17 @@ final class Homepage {
         return $s;
     }
 
+    /** Ein Griff je Lauf: Die Verbindung zur Homepage bleibt zwischen den Aufrufen offen (Anfragen, Bewerbungen, Dateiteile). */
+    private static ?\CurlHandle $griff = null;
+
     /** @return array{0:int,1:string,2:string,3:string} HTTP-Code (0 = keine Verbindung), Antwort (höchstens 64 KB), Fehlertext, Weiterleitungsziel */
     private static function senden(string $url, string $koerper, array $kopf, int $max = 65536): array {
-        $c = curl_init($url);
+        $c = self::$griff ??= curl_init();
+        curl_reset($c);                      // Rückruffunktionen und Grenzen sind je Aufruf verschieden
         $antwort = '';
         self::$homepageUhr = 0;
         curl_setopt_array($c, [
+            CURLOPT_URL => $url,
             CURLOPT_HEADERFUNCTION => static function ($c, string $zeile): int {
                 if (stripos($zeile, 'date:') === 0 && ($t = strtotime(trim(substr($zeile, 5)))) !== false) self::$homepageUhr = $t;
                 return strlen($zeile);
@@ -242,7 +247,6 @@ final class Homepage {
         $code = $ok === false ? 0 : (int)curl_getinfo($c, CURLINFO_RESPONSE_CODE);
         $fehler = $ok === false ? self::curlFehler(curl_errno($c)) : '';
         $weiter = (string)(curl_getinfo($c, CURLINFO_REDIRECT_URL) ?: '');
-        curl_close($c);
         return [$code, $antwort, $fehler, mb_substr($weiter, 0, 200)];
     }
 

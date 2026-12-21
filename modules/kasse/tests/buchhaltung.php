@@ -167,7 +167,10 @@ try {
     pay($app, [$ids['Untersuchung']], $jetzt - 20);   // Testzahlung: nie an Lexware Office
     $e2 = pay($app, [$ids['Reiseimpfberatung'], $ids['Untersuchung']], $jetzt - 10);
     $app->db->query("UPDATE payments SET reader_id='rdr_beispiel', invoice_json=json_set(invoice_json,'$.mock',json('false')) WHERE id=?", [$e2['id']]);
-    $lauf = $lb->lauf($jetzt, $api);
+    // Zeitgrenze (die Buchhaltung läuft im Dienst des Zahlungsabgleichs mit): je Lauf mindestens ein Beleg, der Rest beim nächsten Mal
+    $lauf = $lb->lauf($jetzt, $api, 30, 0);
+    check(count($lauf) === 1, 'Zeitgrenze beim Senden an Lexware Office');
+    $lauf = [...$lauf, ...$lb->lauf($jetzt, $api)];
     check(count($lauf) === 2 && count($anfragen) === 4, 'Lexware: zwei Belege mit je PDF erwartet: ' . json_encode($lauf));
     $beleg = json_decode((string)$anfragen[0]['body'], true);
     check($anfragen[0]['methode'] === 'POST' && $anfragen[0]['url'] === 'https://api.lexware.io/v1/vouchers' && in_array('Authorization: Bearer lx-geheim', $anfragen[0]['kopf'], true), 'Lexware-Anfrage falsch');

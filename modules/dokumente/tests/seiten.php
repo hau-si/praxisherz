@@ -52,6 +52,8 @@ function dienst(string $dir, string $haken): void {
         ['PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_DOKUMENTE_TELEFON' => "$dir/austausch", 'PRAXISHERZ_SUITE_HILFE' => dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', 'PATH' => '/usr/bin:/bin']);
     fclose($pipes[0]); stream_get_contents($pipes[1]); $err = stream_get_contents($pipes[2]);
     check(proc_close($p) === 0, "Haken $haken: $err");
+    // wie systemd: Die Marke startet den Dienst zum Aufbereiten (praxisherz-dokumente-aufbereiten.path), der sie zuerst entfernt.
+    if ($haken === 'verarbeiten' && is_file("$dir/daten/aufbereiten.an")) { unlink("$dir/daten/aufbereiten.an"); dienst($dir, 'aufbereiten'); }
 }
 
 // --- Leerer Posteingang, Rechte ---

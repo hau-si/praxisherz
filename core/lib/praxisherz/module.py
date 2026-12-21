@@ -452,7 +452,9 @@ def fpm_conf(m: dict) -> str:
         '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = notice', 'daemonize = no', '',
         f'[{mid}]', f'listen = /run/praxisherz/{mid}/web.sock',
         f'; Der Ordner /run/praxisherz/{mid} (0750, ph-{mid}:www-data) lässt nur das Modul und nginx hinein.', 'listen.mode = 0666',
-        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 500', 'clear_env = yes',
+        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 500',
+        # Auffangnetz: max_execution_time zählt Wartezeit auf Programme und Netz nicht; hängende Anfragen belegten sonst auf Dauer die acht Plätze.
+        'request_terminate_timeout = 300s', 'clear_env = yes',
         'catch_workers_output = yes', 'decorate_workers_output = no', f'env[PRAXISHERZ_MODUL] = {mid}', 'env[PATH] = /usr/bin:/bin',
         f'env[HOME] = /var/lib/praxisherz/{mid}', 'env[TMPDIR] = /tmp',
         'php_admin_value[open_basedir] = ' + ':'.join(readable), 'php_admin_value[date.timezone] = Europe/Berlin',

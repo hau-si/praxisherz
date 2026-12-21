@@ -197,4 +197,9 @@ pruefe(preg_match_all('/^Exec\w*=(.*)$/m', $dienst, $exec) === 1 && $exec[1][0] 
 pruefe(str_contains($dienst, 'User=ph-kasse') && str_contains($dienst, 'Type=oneshot') && str_contains($dienst, 'NoNewPrivileges=yes'), 'Dienst ohne Benutzer, Art oder Härtung');
 pruefe(str_contains((string)file_get_contents(dirname(__DIR__) . '/bin/praxisherz-kasse'), "case 'zahlungen':"), 'bin/praxisherz-kasse kennt „zahlungen“ nicht');
 
+// Buchhaltung läuft im selben Dienst mit: nach dem Abgleich, zeitlich begrenzt, mit Schreibrecht für die Ablage; kein eigener Zeitgeber mehr
+$prog = (string)file_get_contents(dirname(__DIR__) . '/bin/praxisherz-kasse');
+pruefe(strpos($prog, 'zahlungenAbgleichen()') < strpos($prog, 'ks_buchhaltung($app, 20)') && !str_contains($modul, 'kasse-buchhaltung'), 'Buchhaltung nicht im Lauf der Zahlungen');
+pruefe(preg_match('#^ReadWritePaths=.*-/var/spool/praxisherz/ablage/kasse( |$)#m', $dienst) === 1, 'Dienst darf die DATEV-Datei nicht ablegen');
+
 echo "OK: verlorener Start nach 10 Minuten frei, Vermerk „nicht bezahlt“ mit Abgleich und Protokoll, Zeitdienst nach geschlossenem Fenster, Nachkontrolle, Hinweise, Testmodus, Dienst.\n";

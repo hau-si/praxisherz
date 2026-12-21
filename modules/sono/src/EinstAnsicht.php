@@ -199,7 +199,8 @@ final class EinstAnsicht {
         $fehler = (int)Speicher::wert('empfang_fehler', '0');
         return '<section class="card" id="zustand"><h2>Zustand</h2><ul class="so-zeilen">' . $zeile('Warteliste für die Geräte (Port ' . $d['ports']['warteliste'] . ')', $d['warteliste'], 'läuft', 'läuft nicht')
             . $zeile('Bildempfang (Port ' . $d['ports']['bilder'] . ')', $d['bilder'], 'läuft', 'läuft nicht') . '</ul>'
-            . ($fehler > time() - 7 * 86400 ? '<p class="notice warn">Am ' . date('d.m.Y \u\m H:i', $fehler) . ' Uhr kam eine Datei an, die nicht gewandelt werden konnte (z. B. ein nicht unterstütztes Bildformat). Am Gerät als Bildformat „JPEG“ oder „unkomprimiert“ wählen.</p>' : '')
+            . ($d['stau'] ? '<p class="error">Empfangene Bilder warten: Der Server kann gerade nicht speichern (Festplatte voll?). Es geht nichts verloren, Praxisherz versucht es von selbst weiter.</p>' : '')
+            . ($fehler > time() - 7 * 86400 ? '<p class="notice warn">Am ' . date('d.m.Y \u\m H:i', $fehler) . ' Uhr kam eine Datei an, die nicht gewandelt werden konnte (z. B. ein nicht unterstütztes Bildformat). Am Gerät als Bildformat „JPEG“ oder „unkomprimiert“ wählen. Die Datei bleibt 30 Tage im Datenordner des Moduls (fehler).</p>' : '')
             . '<p class="hinweis">Die Verbindung der Geräte ist nicht verschlüsselt und kennt keine Anmeldung (so arbeitet DICOM in der Praxis üblicherweise). Geschützt wird über die Firewall (nur das Netz der Geräte freigeben) und die Liste der eingetragenen Geräte.</p></section>';
     }
 

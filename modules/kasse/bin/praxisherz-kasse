@@ -6,6 +6,16 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzKasse\{Database, Module, Settings, Suite};
 
+/** Buchhaltung: DATEV-Datei am Monatsanfang, Zahlungen an Lexware Office. Ohne Einstellung sofort fertig; $sekunden begrenzt das Senden an Lexware. */
+function ks_buchhaltung(PraxisherzKasse\App $app, int $sekunden = 240): void {
+    $buch = $app->buchhaltung();
+    if (!$buch->datev() && !$buch->lexware()) return;
+    $app->db->migrate();
+    $api = null;
+    if ($buch->lexware()) { try { $api = PraxisherzKasse\Lexware::ausConfig($app->config); } catch (PraxisherzKasse\LexwareFehler $e) { fwrite(STDERR, $e->getMessage() . "\n"); } }
+    foreach ($app->db->locked('buchhaltung-lauf', fn() => $buch->lauf(time(), $api, 30, $sekunden)) as $zeile) echo $zeile, "\n";
+}
+
 $hook = $argv[1] ?? '';
 try {
     switch ($hook) {
@@ -48,15 +58,9 @@ try {
             foreach (ks_app()->signaturAblage($ordner) as $zeile) echo $zeile, "\n";
             exit(0);
         case 'buchhaltung':
-            // DATEV-Datei am Monatsanfang, Zahlungen an Lexware Office (Dienst praxisherz-kasse-buchhaltung, jede Minute). Ohne Einstellung sofort fertig.
+            // Von Hand; sonst erledigt der Dienst praxisherz-kasse-zahlungen die Buchhaltung mit.
             if (!is_file(Suite::$data . '/payments.sqlite')) exit(0);
-            $app = ks_app();
-            $buch = $app->buchhaltung();
-            if (!$buch->datev() && !$buch->lexware()) exit(0);
-            $app->db->migrate();
-            $api = null;
-            if ($buch->lexware()) { try { $api = PraxisherzKasse\Lexware::ausConfig($app->config); } catch (PraxisherzKasse\LexwareFehler $e) { fwrite(STDERR, $e->getMessage() . "\n"); } }
-            foreach ($app->db->locked('buchhaltung-lauf', fn() => $buch->lauf(time(), $api)) as $zeile) echo $zeile, "\n";
+            ks_buchhaltung(ks_app());
             exit(0);
         case 'zahlungen':
             // Kartenzahlungen ohne Ergebnis mit SumUp abgleichen (Dienst praxisherz-kasse-zahlungen, jede Minute); auch nach
@@ -69,6 +73,7 @@ try {
             } catch (PraxisherzKasse\Problem) {
                 // Der vorige Lauf ist noch nicht fertig.
             }
+            ks_buchhaltung($app, 20);       // danach und zeitlich begrenzt: Der nächste Abgleich der Zahlungen soll nicht warten
             exit(0);
         default:
             fwrite(STDERR, "Aufruf: praxisherz-kasse install|update|remove|busy|health|setup-overview|backup-snapshot|signatur-ablage|buchhaltung|zahlungen\n");

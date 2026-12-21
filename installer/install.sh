@@ -205,6 +205,9 @@ if [ "$src" != "$here" ] && [ -d "$here/modules" ]; then
     [ -f "$m/module.toml" ] && cp -r -- "$m" "$tmp/modules/"
   done
 fi
+# Python-Teile vorab übersetzen (die Programme starten mit „-B“ und legen selbst nichts ab): Dienste im Minutentakt starten dann schneller.
+# Nur ein Zeitgewinn – scheitert es, geht alles wie bisher.
+python3 -m compileall -q -d "$release/lib/praxisherz" "$tmp/lib/praxisherz" || true
 chown -R root:root "$tmp"; chmod -R u=rwX,go=rX "$tmp"
 rm -rf -- "$release.alt"; [ -e "$release" ] && mv -- "$release" "$release.alt"
 mv -- "$tmp" "$release"; rm -rf -- "$release.alt"

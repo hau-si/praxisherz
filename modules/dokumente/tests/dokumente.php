@@ -838,4 +838,14 @@ PraxisherzDokumente\Patientenpost::$verzeichnis = static fn(array $p): ?array =>
 $pd = ['p_nachname' => 'Mustermann', 'p_vorname' => 'Max', 'p_geb' => '1970-01-01', 'p_nummer' => '42', 'p_stand' => 'gefunden'];
 check($pt->invoke(null, $pd) === '0301234567' && $pt->invoke(null, ['p_stand' => 'ki'] + $pd) === '' && $pt->invoke(null, ['p_nachname' => 'Beispiel'] + $pd) === '', 'Telefonnummer des Patienten zum Anrufen');
 PraxisherzDokumente\Patientenpost::$verzeichnis = null;
+// Reste abgebrochener Läufe: nach einem Tag weg, auch mit Unterordnern; ein Ordner mit frischer Datei und Ziele von Verweisen bleiben
+$arbeit = Speicher::ordner('arbeit');
+foreach (glob("$arbeit/*") ?: [] as $f) is_dir($f) ? array_map('unlink', glob("$f/*") ?: []) && rmdir($f) : unlink($f);
+mkdir("$arbeit/alt/tief", 0700, true); mkdir("$arbeit/halb"); mkdir("$dir/fremd");
+foreach (["$arbeit/alt/tief/a.png", "$arbeit/halb/alt.png", "$arbeit/lose.pdf", "$dir/fremd/bleibt.pdf"] as $f) { file_put_contents($f, 'x'); touch($f, time() - 90000); }
+symlink("$dir/fremd", "$arbeit/alt/verweis");
+exec('touch -h -d "2 days ago" ' . escapeshellarg("$arbeit/alt/verweis"));
+file_put_contents("$arbeit/halb/neu.png", 'x');
+foreach (["$arbeit/alt/tief", "$arbeit/alt", "$arbeit/halb"] as $f) touch($f, time() - 90000);
+check(Verarbeitung::resteEntfernen() === 2 && array_values(array_diff(scandir($arbeit), ['.', '..'])) === ['halb'] && is_file("$dir/fremd/bleibt.pdf"), 'Reste entfernt: ' . json_encode(scandir($arbeit)));
 echo "dokumente: Fachlogik ok\n";

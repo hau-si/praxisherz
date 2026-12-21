@@ -3,11 +3,13 @@ import io
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, '..', 'lib'))
@@ -111,6 +113,7 @@ class Grund(unittest.TestCase):
         self.c = sonodienst.db(self.dir)
         self.c.execute("INSERT INTO geraete (name, ae, server_ae, zeichensatz) VALUES ('Sono 1', 'SONO1', 'PHSONO1', 'latin1'), ('Sono 2', 'SONO2', 'PHSONO2', 'utf8')")
         self.jetzt = int(time.time())
+        sonodienst.STAU.clear()
         self.uid = sonodienst.uid('test-studie')
         self.c.execute("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, geschlecht, erstellt) "
                        "VALUES ('PH00000001', ?, 'echo', 1, 't2med', '4711', 'Max Müstermann', 'Max', 'Müstermann', '1960-02-01', 'm', ?)", (self.uid, self.jetzt))
@@ -223,7 +226,7 @@ class Dienst(Grund):
         neu = self.c.execute("SELECT * FROM studien WHERE quelle='geraet'").fetchone()
         self.assertEqual((neu['name'], neu['nummer'], neu['geburtsdatum'], neu['status'], neu['geraet']), ('Max Mustermann', '9001', '1960-02-01', 'bilder', 1))
         self.assertEqual(sonodienst.warteliste_abgleichen(self.c, self.dir), 1)
-        # kaputte Datei: erst liegen lassen (kann noch unvollständig sein), nach zwei Minuten weg
+        # kaputte Datei: erst liegen lassen (kann noch unvollständig sein), nach zwei Minuten zu den Fehlern
         pfad = os.path.join(self.dir, 'eingang', 'x.dcm')
         with open(pfad, 'wb') as f:
             f.write(b'kein DICOM')
@@ -233,13 +236,62 @@ class Dienst(Grund):
         os.utime(pfad, (time.time() - 300, time.time() - 300))
         self.assertEqual(sonodienst.eingang_verarbeiten(self.c, self.dir)['fehler'], 1)
         self.assertFalse(os.path.exists(pfad))
-        # nicht wandelbares Format (JPEG 2000): Fehler, Datei weg, kein Eintrag
+        # nicht wandelbares Format (JPEG 2000): Fehler, kein Eintrag, Datei bleibt bei den Fehlern
         vorher = self.c.execute('SELECT COUNT(*) FROM bilder').fetchone()[0]
         j = bild(self.uid)
         j.PixelData = pydicom.encaps.encapsulate([b'\x00' * 64])
         self.ablegen(j, 'y.dcm', ts='1.2.840.10008.1.2.4.90')
         self.assertEqual(sonodienst.eingang_verarbeiten(self.c, self.dir)['fehler'], 1)
         self.assertEqual(self.c.execute('SELECT COUNT(*) FROM bilder').fetchone()[0], vorher)
+        self.assertEqual(sorted(n.split('_')[1] for n in os.listdir(os.path.join(self.dir, 'fehler'))), ['x.dcm', 'y.dcm'])
+
+    def test_volle_platte_loescht_nie(self) -> None:
+        """Fehler des Servers: Datei bleibt liegen – auch die aus der Übernahme –, Pause wächst, danach geht es ohne Verlust weiter."""
+        import errno
+        os.makedirs(os.path.join(self.dir, 'import'))
+        pfad = self.ablegen(bild(self.uid), 'a.dcm')
+        alt = os.path.join(self.dir, 'import', '815_a.dcm')
+        speichern(bild(generate_uid(), pid='815'), alt)
+        for p in (pfad, alt):
+            os.utime(p, (time.time() - 5000, time.time() - 5000))
+        uhr = [time.time()]
+        fehler = [OSError(errno.ENOSPC, 'voll'), sqlite3.OperationalError('database or disk is full'), sqlite3.OperationalError('database is locked'),
+                  FileNotFoundError(2, 'fehlt', '/usr/bin/ffmpeg')]
+        for ordner, p in (('eingang', pfad), ('import', alt)):
+            pausen = []
+            for f in fehler:
+                with mock.patch.object(sonobild, 'verarbeiten', side_effect=f):
+                    z = sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0], ordner)
+                self.assertEqual(sum(z.values()), 0)
+                self.assertTrue(os.path.exists(p), str(f))
+                pausen.append(round(sonodienst.STAU[ordner][1] - uhr[0]))
+                self.assertEqual(sum(sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0], ordner).values()), 0, 'in der Pause kein Versuch')
+                uhr[0] += pausen[-1] + 1
+            self.assertEqual(pausen, [10, 20, 40, 80])
+            self.assertFalse(self.c.in_transaction)
+            # ffmpeg meldet eine volle Platte nur als Fehlschlag: der freie Platz entscheidet
+            with mock.patch.object(sonobild, 'verarbeiten', side_effect=subprocess.CalledProcessError(1, 'ffmpeg')), \
+                    mock.patch.object(sonodienst.shutil, 'disk_usage', return_value=mock.Mock(free=1000)):
+                sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0], ordner)
+            self.assertTrue(os.path.exists(p))
+            uhr[0] += 301
+            self.assertEqual(sonodienst.eingang_verarbeiten(self.c, self.dir, lambda: uhr[0], ordner)['bild'], 1)
+            self.assertNotIn(ordner, sonodienst.STAU)
+            self.assertFalse(os.path.exists(p))
+
+    def test_reste_nach_abbruch(self) -> None:
+        for o in ('import', 'fehler', 'eingang/tmpalt', 'eingang/tmpneu'):
+            os.makedirs(os.path.join(self.dir, o))
+        alt = {'import/teil-alt': 2, 'import/815_a.dcm': 2, 'import/teil-neu': 0, 'fehler/1_a.dcm': 31, 'fehler/2_b.dcm': 29, 'eingang/tmpalt/roh.dcm': 2}
+        for n, tage in alt.items():
+            p = os.path.join(self.dir, n)
+            open(p, 'wb').close()
+            os.utime(p, (self.jetzt - tage * 86400 - 60,) * 2)
+        os.utime(os.path.join(self.dir, 'eingang/tmpalt'), (self.jetzt - 2 * 86400,) * 2)
+        self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 0)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.dir, 'import'))), ['815_a.dcm', 'teil-neu'])
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'fehler')), ['2_b.dcm'])
+        self.assertEqual(os.listdir(os.path.join(self.dir, 'eingang')), ['tmpneu'])
 
     def test_ablage_und_aufraeumen(self) -> None:
         gestartet = []
@@ -248,7 +300,7 @@ class Dienst(Grund):
             def poll(self):
                 return 0
         start = lambda: gestartet.append(1) or Lauf()      # noqa: E731
-        sonodienst.ZUSTAND.update({'ablage': 0.0, 'proc': None})
+        sonodienst.ZUSTAND.update({'ablage': 0.0, 'proc': None, 'lage': None})
         self.assertFalse(sonodienst.ablage_anstossen(self.c, lambda: 100.0, start), 'ohne Netzwerkordner kein Lauf')
         self.c.execute("INSERT INTO einstellungen (name, wert) VALUES ('ablage_ziel', 'nas')")
         self.assertFalse(sonodienst.ablage_anstossen(self.c, lambda: 100.0, start), 'nichts offen')
@@ -256,8 +308,19 @@ class Dienst(Grund):
         sonodienst.eingang_verarbeiten(self.c, self.dir)
         self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 100.0, start))
         self.assertFalse(sonodienst.ablage_anstossen(self.c, lambda: 105.0, start), 'nicht öfter als alle zehn Sekunden')
-        self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 111.0, start))
-        self.assertEqual(len(gestartet), 2)
+        self.assertFalse(sonodienst.ablage_anstossen(self.c, lambda: 111.0, start), 'der Lauf hat nichts bewegt: fünf Minuten Pause')
+        self.c.execute("UPDATE einstellungen SET wert='nas2' WHERE name='ablage_ziel'")
+        self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 112.0, start), 'anderes Ziel: gleich wieder')
+        self.ablegen(bild(self.uid), 'b.dcm')
+        sonodienst.eingang_verarbeiten(self.c, self.dir)
+        self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 123.0, start), 'neues Bild: gleich wieder')
+        self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 424.0, start), 'nach der Pause ein neuer Versuch')
+        self.assertEqual(len(gestartet), 4)
+        self.c.execute("UPDATE studien SET nummer='', bilder_zeit=?", (self.jetzt,))
+        self.assertFalse(sonodienst.ablage_anstossen(self.c, lambda: 900.0, start), 'ohne Patientennummer wartet PHP einen Tag')
+        self.c.execute('UPDATE studien SET bilder_zeit=?', (self.jetzt - 90000,))
+        self.assertTrue(sonodienst.ablage_anstossen(self.c, lambda: 900.0, start))
+        self.c.execute("DELETE FROM bilder WHERE id > 1")
         # Aufräumen: Vorgabe behält alles; mit Frist nur Bilder, die schon im Netzwerkordner liegen
         self.c.execute('UPDATE studien SET erstellt=?', (self.jetzt - 400 * 86400,))
         self.assertEqual(sonodienst.aufraeumen(self.c, self.dir), 0)
