@@ -512,3 +512,9 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-fav { display: grid; gap: 6px; max-width: 620px; margin-bottom: 12px; }
 .tf-fav-zeile { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .tf-treffer-wahl { display: flex; align-items: center; gap: 10px; }
+
+/* Direktdurchwahl (21.12.2026): je Zeile Leitung, Rufnummer, Telefon */
+.tf-dw-zeile { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin: 6px 0; }
+.tf-dw-zeile label span { display: block; font-size: 13px; color: #5c6e69; }
+.tf-dw-zeile select, .tf-dw-zeile input { width: 100%; }
+@media (max-width: 760px) { .tf-dw-zeile { grid-template-columns: 1fr; } }

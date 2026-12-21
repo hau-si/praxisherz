@@ -334,6 +334,7 @@ def check(cfg: dict) -> dict:
                                     'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False})
     if len(out['nebenstellen']) > 100:
         raise Fehler('Höchstens 100 Nebenstellen.')
+    out['durchwahlen'] = durchwahlen_pruefen(cfg.get('durchwahlen'), out, pick)
     # Tasten der Telefone (Snom): gemeinsame Liste für alle, je Telefon auf Wunsch eine eigene (None = die gemeinsame gilt).
     namen = {x['nummer']: x['name'] for x in out['nebenstellen']}
     out['tasten'] = _tasten(cfg.get('tasten'), 'Tasten für alle Telefone', namen)
@@ -432,6 +433,64 @@ def module_dir() -> str:
     return '/usr/lib/x86_64-linux-gnu/asterisk/modules'
 
 
+DURCHWAHL_MAX = 10
+
+
+def durchwahlen_pruefen(roh, c: dict, pick) -> list[dict]:
+    """Direktdurchwahlen (Wunsch des Nutzers 21.12.2026): Anrufe auf einer Leitung bzw. Rufnummer klingeln rund um die Uhr direkt an einer
+    Nebenstelle – ohne Sprachmenü, Warteschlange und Öffnungszeiten. Ohne Rufnummer gehört die ganze Leitung der Durchwahl."""
+    if roh is None:
+        return []
+    if not isinstance(roh, list):
+        raise Fehler('Direktdurchwahlen ungültig.')
+    if len(roh) > DURCHWAHL_MAX:
+        raise Fehler(f'Höchstens {DURCHWAHL_MAX} Direktdurchwahlen.')
+    nebenstellen = {str(x['nummer']) for x in c['nebenstellen']}
+    belegt = {n: z for n, z in ((c['fax'].get('nummer'), 'Fax'), (c['telefon'].get('nummer_ein'), 'Telefon'), (c['ueberlauf'].get('nummer'), 'Überlauf')) if n}
+    andere = {lid for lid in (c['fax'].get('leitung'), c['telefon'].get('leitung_ein'), c['ueberlauf'].get('leitung')) if lid}
+    aus: list[dict] = []
+    for n, raw in enumerate(roh, 1):
+        if not isinstance(raw, dict):
+            raise Fehler('Direktdurchwahl ungültig.')
+        name = f'Direktdurchwahl {n}'
+        leitung = pick(raw.get('leitung'), name, True)
+        nummer = did(_pattern(raw.get('nummer'), NUMMER, f'{name}: Rufnummer', '4930123458'))
+        ziel = str(raw.get('ziel') or '')
+        if ziel not in nebenstellen:
+            raise Fehler(f'{name}: Bitte das Telefon wählen, an dem es klingeln soll.')
+        if nummer:
+            if nummer in belegt:
+                raise Fehler(f'{name}: Die Rufnummer {nummer} gehört schon zu {belegt[nummer]}.')
+            belegt[nummer] = name
+        elif leitung in andere or any(d['leitung'] == leitung for d in aus):
+            raise Fehler(f'{name}: Ohne Rufnummer gehört die ganze Leitung der Durchwahl – diese Leitung wird aber schon anders genutzt. Bitte die Rufnummer angeben.')
+        if any(d['leitung'] == leitung and not d['nummer'] for d in aus):
+            raise Fehler(f'{name}: Die Leitung gehört schon ganz einer anderen Direktdurchwahl.')
+        aus.append({'leitung': leitung, 'nummer': nummer, 'ziel': ziel})
+        andere.add(leitung)
+    return aus
+
+
+DURCHWAHL = r"""
+; =============================================================================
+; DIREKTDURCHWAHL (Praxisherz): klingelt rund um die Uhr am gewählten Telefon, ohne Sprachmenü, Warteschlange und Öffnungszeiten.
+; =============================================================================
+[ph-durchwahl]
+@ZIELE@
+"""
+
+
+def durchwahl_kontext(c: dict) -> str:
+    ziele = sorted({d['ziel'] for d in c.get('durchwahlen') or []}, key=int)
+    if not ziele:
+        return ''
+    agi = f"{PROGRAM / 'lib' / 'anrufername.agi'},{DATA}"
+    zeilen = ''.join(f'exten => {z},1,NoOp(Direktdurchwahl zu {z})\n same => n,AGI({agi})\n same => n,Set(CHANNEL(language)=de)\n'
+                     f' same => n,Dial(PJSIP/{z})\n same => n,GotoIf($["${{DIALSTATUS}}"="BUSY"]?besetzt)\n same => n,Hangup()\n'
+                     f' same => n(besetzt),Busy(10)\n' for z in ziele)
+    return DURCHWAHL.replace('@ZIELE@', zeilen.rstrip('\n'))
+
+
 def roles(c: dict) -> dict[str, list[tuple[str, str]]]:
     """Je Leitung die eingehenden Ziele: (Rufnummer, Dialplan-Ziel)."""
     out: dict[str, list[tuple[str, str]]] = {x['id']: [] for x in c['leitungen']}
@@ -441,6 +500,8 @@ def roles(c: dict) -> dict[str, list[tuple[str, str]]]:
         out[c['telefon']['leitung_ein']].append((c['telefon']['nummer_ein'], 'kfx-phone-in,s,1'))
     if c['ueberlauf'].get('leitung'):
         out[c['ueberlauf']['leitung']].append((c['ueberlauf']['nummer'], 'kfx-phone-overflow-in,s,1'))
+    for d in c.get('durchwahlen') or []:
+        out[d['leitung']].append((d['nummer'], f"ph-durchwahl,{d['ziel']},1"))
     return out
 
 
@@ -738,7 +799,7 @@ def render_extensions(c: dict) -> tuple[str, str]:
         out += f'\n[{endpoint(lid)}-in]\nexten => _+X.,1,Goto({endpoint(lid)}-in,${{EXTEN:1}},1)\n'
         gesehen = set()
         for number, target in targets + [t for other, ts in alle.items() if other != lid for t in ts]:
-            if number in gesehen:
+            if not number or number in gesehen:
                 continue
             gesehen.add(number)
             out += f'exten => {number},1,Goto({target})\n'
@@ -757,6 +818,7 @@ def render_extensions(c: dict) -> tuple[str, str]:
         out += (FAX_OUT.replace('@NATIONAL@', national).replace('@SPERREN@', sperren.rstrip('\n')).replace('@ENDPOINT@', endpoint(line['id'])).replace('@T38@', t38)
                 .replace('@KENNUNG@', c['fax']['kennung']).replace('@NAME@', c['fax']['name']).replace('@KURZ@', kennung_kurz(c['fax']['name'])))
         out += FAX_IN.replace('@SPOOL@', str(AST / 'spool' / 'fax-empfang')).replace('@EMPFANG@', str(PROGRAM / 'lib' / 'kfx' / 'fax-empfangen')).replace('@T38@', t38)
+    out += durchwahl_kontext(c)
     out += '\n#tryinclude "/etc/asterisk/extensions-kfx-telefonie.conf"\n'
     main, out = out, '; Erzeugt vom Modul telefon (Telefonie wie Kienzlefax telefonie-queue.sh). Änderungen gehen verloren.\n'
     # Anrufername aus dem T2med-Telefonverzeichnis (lib/anrufername.agi; ohne Verzeichnis ändert es nichts).

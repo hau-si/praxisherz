@@ -254,6 +254,33 @@ class Anlage(unittest.TestCase):
         self.assertEqual(k.count(f'{agi}${{KZF_SIP_TARGET}})'), 2)
         self.assertEqual(f['pjsip.conf'], files['pjsip.conf'])
 
+    def test_direktdurchwahl(self):
+        # Rufnummer auf einer Leitung oder ganze Leitung klingelt rund um die Uhr direkt am Telefon (Wunsch des Nutzers 21.12.2026)
+        b = beispiel()
+        b['leitungen'].append({'id': 'l4', 'name': 'Durchwahl', 'anbieter': '1und1', 'benutzer': '4930123460', 'passwort': 'x', 'nummer': '4930123460'})
+        b['durchwahlen'] = [{'leitung': 'l2', 'nummer': '+4930123458', 'ziel': '203'}, {'leitung': 'l4', 'nummer': '', 'ziel': '201'}]
+        c = self.a.check(b)
+        self.assertEqual(c['durchwahlen'][0], {'leitung': 'l2', 'nummer': '4930123458', 'ziel': '203'})
+        ext, _ = self.a.render_extensions(c)
+        self.assertIn('exten => 4930123458,1,Goto(ph-durchwahl,203,1)\n', ext)
+        l4 = ext.split('[kfx-leitung-l4-in]')[1].split('\n[')[0]
+        self.assertIn('exten => _X.,1,Goto(ph-durchwahl,201,1)\nexten => s,1,Goto(ph-durchwahl,201,1)', l4)
+        self.assertIn('[ph-durchwahl]\nexten => 201,1,NoOp(Direktdurchwahl zu 201)', ext)
+        self.assertIn(' same => n,Dial(PJSIP/203)\n', ext)
+        self.assertIn('(besetzt),Busy(10)', ext)
+        self.assertNotIn('exten => 4930123458', ext.split('[kfx-leitung-l1-in]')[0])
+        self.assertEqual(self.a.check(beispiel())['durchwahlen'], [])
+        self.assertNotIn('ph-durchwahl', self.a.render_extensions(self.a.check(beispiel()))[0])
+        for falsch, text in (([{'leitung': 'l2', 'nummer': '4930123458', 'ziel': '299'}], 'Telefon wählen'),
+                             ([{'leitung': 'l2', 'nummer': '4930123456', 'ziel': '201'}], 'gehört schon zu Telefon'),
+                             ([{'leitung': 'l2', 'nummer': '', 'ziel': '201'}], 'Rufnummer angeben'),
+                             ([{'leitung': 'l9', 'nummer': '4930123458', 'ziel': '201'}], 'Leitung unbekannt'),
+                             ([{'leitung': 'l2', 'nummer': '4930123458', 'ziel': '201'}] * 2, 'gehört schon zu Direktdurchwahl 1'),
+                             ([{'leitung': 'l2', 'nummer': str(4930123400 + i), 'ziel': '201'} for i in range(11)], 'Höchstens 10')):
+            b2 = beispiel()
+            b2['durchwahlen'] = falsch
+            self.fehler(b2, text)
+
     def test_warteschlange(self):
         q, r = self.a.render_queues(self.a.check(beispiel()))
         self.assertIn('member => PJSIP/201,0,Empfang 1,PJSIP/201,no\nmember => PJSIP/202,1,Empfang 2,PJSIP/202,no\n', q)

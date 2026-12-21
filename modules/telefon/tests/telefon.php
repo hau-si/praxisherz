@@ -65,6 +65,16 @@ check($cfg['nebenstellen'][2]['name'] === 'Labor' && $cfg['nebenstellen'][2]['wa
 $cfg = Anlage::nebenstelleLoeschen($cfg, '201');
 check(array_column($cfg['nebenstellen'], 'nummer') === ['202', '203'], 'Nebenstelle gelöscht');
 wirft(fn() => Anlage::leitungLoeschen($cfg, $l['id']), 'benutzte Leitung nicht löschbar', 'verwendet');
+// Direktdurchwahl rund um die Uhr (Wunsch des Nutzers 21.12.2026)
+$p = ['tel_leitung_ein' => $l['id'], 'tel_nummer_ein' => '4930123456', 'tel_aus_zaehlt' => '1', 'dw_leitung' => [$l['id'], ''], 'dw_nummer' => ['4930123458', '123'], 'dw_ziel' => ['203', '202']];
+$cfg = Anlage::zweckeSpeichern($cfg, $p);
+check($cfg['durchwahlen'] === [['leitung' => $l['id'], 'nummer' => '4930123458', 'ziel' => '203']], 'Direktdurchwahl gespeichert, leere Zeile entfällt');
+$r = Anlage::speichern($cfg, $k);
+check(($r['ok'] ?? false) && str_contains((string)file_get_contents("$dir/daten/asterisk/etc/extensions.conf"), 'Goto(ph-durchwahl,203,1)'), 'Direktdurchwahl im Wählplan');
+wirft(fn() => Anlage::nebenstelleLoeschen($cfg, '203'), 'Telefon mit Direktdurchwahl nicht löschbar', 'Direktdurchwahl');
+wirft(fn() => Anlage::zweckeSpeichern($cfg, ['dw_leitung' => array_fill(0, 11, $l['id'])]), 'höchstens zehn', 'Höchstens');
+$cfg = Anlage::zweckeSpeichern($cfg, ['tel_leitung_ein' => $l['id'], 'tel_nummer_ein' => '4930123456', 'tel_aus_zaehlt' => '1']);
+check($cfg['durchwahlen'] === [], 'Direktdurchwahl entfernt');
 Anlage::speichern($cfg, $k);
 $cfg = Anlage::nebenstellenAnlegen(Anlage::laden(), 1, $k);
 check(end($cfg['nebenstellen'])['nummer'] === '201', 'freie Nummer wird wieder vergeben');

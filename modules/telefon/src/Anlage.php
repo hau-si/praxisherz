@@ -20,7 +20,7 @@ final class Anlage {
     public static function leer(): array {
         return ['leitungen' => [], 'fax' => ['leitung' => '', 'nummer' => '', 'kennung' => '', 'name' => 'Fax'],
             'telefon' => ['leitung_ein' => '', 'nummer_ein' => '', 'leitung_aus' => '', 'kennung_aus' => '', 'aus_zaehlt' => true, 'ausland' => false, 'sonderrufnummern' => false],
-            'ueberlauf' => ['leitung' => '', 'nummer' => ''], 'kanaele' => ['gesamt' => 4, 'telefon' => 3, 'fax' => 3, 'ueberlauf' => 2],
+            'ueberlauf' => ['leitung' => '', 'nummer' => ''], 'durchwahlen' => [], 'kanaele' => ['gesamt' => 4, 'telefon' => 3, 'fax' => 3, 'ueberlauf' => 2],
             'warteschlange' => ['max_wartend' => 5, 'rufversuch' => 120], 'nebenstellen' => [], 'netz' => ['lokal' => '', 'erlaubt' => '', 'extern' => ''],
             'provisionierung' => ['aktiv' => false, 'schluessel' => ''], 'tasten' => [],
             'kienzlefon' => ['aktiv' => false, 'tts' => 'piper', 'google' => ['schluessel' => '', 'stimme' => '', 'tempo' => ''], 'wartemusik' => 'klingelzeichen', 'whisper_genau' => false, 'rufgruppen' => false,
@@ -269,6 +269,7 @@ final class Anlage {
         foreach (['fax' => ['leitung'], 'telefon' => ['leitung_ein', 'leitung_aus'], 'ueberlauf' => ['leitung']] as $zweck => $felder) {
             foreach ($felder as $f) if (($cfg[$zweck][$f] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch verwendet. Erst unter „Rufnummern“ eine andere wählen.');
         }
+        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch für eine Direktdurchwahl verwendet. Erst unter „Rufnummern“ entfernen.');
         $cfg['leitungen'] = array_values(array_filter($cfg['leitungen'], fn($l) => $l['id'] !== $id));
         return $cfg;
     }
@@ -280,7 +281,23 @@ final class Anlage {
             'leitung_aus' => (string)($p['tel_leitung_aus'] ?? ''), 'kennung_aus' => trim((string)($p['tel_kennung_aus'] ?? '')),
             'aus_zaehlt' => !empty($p['tel_aus_zaehlt']), 'ausland' => !empty($p['tel_ausland']), 'sonderrufnummern' => !empty($p['tel_sonder'])];
         $cfg['ueberlauf'] = ['leitung' => (string)($p['ueb_leitung'] ?? ''), 'nummer' => trim((string)($p['ueb_nummer'] ?? ''))];
+        // Direktdurchwahlen (Wunsch des Nutzers 21.12.2026): Zeilen ohne Leitung entfallen; geprüft wird in lib/anlage.py.
+        $cfg['durchwahlen'] = [];
+        foreach ((array)($p['dw_leitung'] ?? []) as $i => $l) {
+            if (!is_string($l) || $l === '') continue;
+            $cfg['durchwahlen'][] = ['leitung' => $l, 'nummer' => trim((string)(((array)($p['dw_nummer'] ?? []))[$i] ?? '')), 'ziel' => (string)(((array)($p['dw_ziel'] ?? []))[$i] ?? '')];
+        }
+        if (count($cfg['durchwahlen']) > self::DURCHWAHL_MAX) throw new \InvalidArgumentException('Höchstens ' . self::DURCHWAHL_MAX . ' Direktdurchwahlen.');
         return $cfg;
+    }
+
+    /** Gleich DURCHWAHL_MAX in lib/anlage.py. */
+    public const DURCHWAHL_MAX = 10;
+
+    /** Direktdurchwahl, die an einem Telefon hängt (Löschen sperren). */
+    public static function durchwahlZu(array $cfg, string $nr): bool {
+        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if ((string)($d['ziel'] ?? '') === $nr) return true;
+        return false;
     }
 
     public static function kanaeleSpeichern(array $cfg, array $p): array {
@@ -795,6 +812,7 @@ final class Anlage {
     }
 
     public static function nebenstelleLoeschen(array $cfg, string $nr): array {
+        if (self::durchwahlZu($cfg, $nr)) throw new \InvalidArgumentException('An Telefon ' . $nr . ' hängt eine Direktdurchwahl. Erst unter „Rufnummern“ ein anderes Telefon wählen.');
         $cfg['nebenstellen'] = array_values(array_filter($cfg['nebenstellen'], fn($n) => $n['nummer'] !== $nr));
         return $cfg;
     }

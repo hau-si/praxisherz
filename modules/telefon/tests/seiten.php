@@ -75,6 +75,8 @@ $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'telefone-
 check(!str_contains((string)file_get_contents($datei[0]), 'alert_'), 'Klingelton zurück auf Standard, Unsinn wird Standard');
 // Tasten und Kurzwahlen (Snom): gemeinsame Liste, eigene Liste je Telefon, Modell; Firmware je Modell
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=tasten', 'nebenstellen', 'benutzer', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['kurzwahl'], 'ziel' => ['112'], 'name' => ['x']]), 'nur Admins'), 'Tasten nur Admins');
+$o = aufruf($dir, '/telefon/einstellungen?b=rufnummern', '', 'admin');
+check(str_contains($o, 'Direktdurchwahl (rund um die Uhr)') && str_contains($o, 'name="dw_leitung[]"') && str_contains($o, 'name="dw_ziel[]"') && str_contains($o, 'value="zwecke-speichern"'), 'Feld Direktdurchwahl unter Rufnummern');
 $o = aufruf($dir, '/telefon/einstellungen?b=tasten', '', 'admin', ['aktion' => 'tasten-speichern', 'praxisherz-csrf' => $csrf, 'art' => ['blf', 'leer', 'kurzwahl', 'leer'], 'ziel' => ['202', '', '030 1234567', ''], 'name' => ['', '', 'Labor', '']]);
 check(str_contains($o, 'Gespeichert.') && str_contains($o, 'Tasten für alle Telefone') && str_contains($o, 'value="030 1234567"'), 'Tasten für alle gespeichert');
 $xml = (string)file_get_contents($datei[0]);

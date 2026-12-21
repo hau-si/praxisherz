@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.178
+
+- **Direktdurchwahl rund um die Uhr** (Wunsch des Nutzers 21.12.2026, keine Entwürfe gezeigt): Unter Einstellungen → Rufnummern
+  bis zu 10 Durchwahlen (`anlage.json` `durchwahlen` [{leitung, nummer, ziel}], `Anlage::DURCHWAHL_MAX` = `DURCHWAHL_MAX` in
+  `lib/anlage.py`). Anrufe auf diese Rufnummer – ohne Rufnummer: alle Anrufe auf dieser Leitung – klingeln immer direkt an der gewählten
+  Nebenstelle, ohne Sprachmenü, Warteschlange und Öffnungszeiten (`durchwahlen_pruefen`, `roles`, Kontext `ph-durchwahl` mit Namen aus dem
+  Verzeichnis; besetzt ⇒ Besetztzeichen, sonst klingelt es, bis der Anrufer auflegt). Rufnummern dürfen nicht doppelt sein; „ganze Leitung“ nur
+  für eine Leitung ohne andere Aufgabe. Leitung und Telefon mit Durchwahl lassen sich erst nach dem Entfernen löschen. Die Kanalgrenze des
+  Hauptanschlusses zählt Durchwahlen nicht mit. Mit echtem Asterisk 20 geprüft, dass der Wählplan lädt (auch mit Sprachmenü); **nicht mit
+  echter Leitung, Telefon oder auf der VM.**
+
 ## 0.1.0-beta.177
 
 - **Marke zum Wählen aus anderen Modulen** (Wunsch des Nutzers 21.12.2026): `GET /telefon/anrufe/marke` (nur gleiche Herkunft, Recht „Wählen“,

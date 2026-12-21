@@ -153,6 +153,33 @@ final class EinstAnsicht extends Ansicht {
     /** Öffnungszeiten kommen aus der Basis (Verbindung „zeiten“): Öffnungs- und Telefonzeiten nur anzeigen. */
     public static bool $zeitenZentral = false;
 
+    /**
+     * Direktdurchwahlen (Wunsch des Nutzers 21.12.2026): eine Rufnummer oder ganze Leitung klingelt rund um die Uhr an einem Telefon,
+     * ohne Sprachmenü, Warteschlange und Öffnungszeiten. Gespeicherte Zeilen und eine leere zum Ergänzen.
+     */
+    private static function durchwahlFeld(array $cfg, array $leitungen): string {
+        $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
+        $telefone = ['' => 'Telefon wählen'];
+        foreach ($cfg['nebenstellen'] as $n) $telefone[(string)$n['nummer']] = $n['nummer'] . ' – ' . ($n['name'] ?? '');
+        $zeilen = (array)($cfg['durchwahlen'] ?? []);
+        if (count($zeilen) < Anlage::DURCHWAHL_MAX) $zeilen[] = ['leitung' => '', 'nummer' => '', 'ziel' => ''];
+        $wahl = static function (string $name, array $werte, string $ist) use ($h): string {
+            $o = '<select name="' . $name . '[]">';
+            foreach ($werte as $w => $t) $o .= '<option value="' . $h($w) . '"' . ((string)$w === $ist ? ' selected' : '') . '>' . $h($t) . '</option>';
+            return $o . '</select>';
+        };
+        $o = '<fieldset class="tf-durchwahl"><legend>Direktdurchwahl (rund um die Uhr)</legend>'
+            . '<p class="muted">Anrufe auf diese Rufnummer klingeln immer direkt am gewählten Telefon – ohne Sprachmenü, Warteschlange und Öffnungszeiten, '
+            . 'auch nachts und am Wochenende. Ohne Rufnummer gehört die ganze Leitung der Durchwahl (z. B. eine eigene Leitung nur dafür). '
+            . 'Zum Entfernen die Leitung auf „keine“ stellen.</p>';
+        foreach ($zeilen as $d) {
+            $o .= '<div class="tf-dw-zeile">' . '<label><span>Leitung</span>' . $wahl('dw_leitung', $leitungen, (string)($d['leitung'] ?? '')) . '</label>'
+                . '<label><span>Rufnummer (leer = ganze Leitung)</span><input name="dw_nummer[]" value="' . $h($d['nummer'] ?? '') . '" placeholder="z. B. 4930123458" inputmode="tel"></label>'
+                . '<label><span>Klingelt an</span>' . $wahl('dw_ziel', $telefone, (string)($d['ziel'] ?? '')) . '</label></div>';
+        }
+        return $o . '</fieldset>';
+    }
+
     public static function sprachmenue(array $d, string $csrf, ?string $meldung, ?string $fehler, string $wartemusik = 'klingelzeichen'): string {
         $h = 'tf_h';
         $o = '<div class="tf">' . self::kopfzeile('/sprachmenue') . self::meldungen($meldung, $fehler) . self::einstAuf('/sprachmenue');
@@ -596,7 +623,8 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('fax_name', 'Faxkennung (Absenderkennung im Faxkopf, Anzeige beim Empfänger)', (string)$f['name'], 'Leer = Praxisname aus Einrichtung → Praxisdaten. Bis 60 Zeichen; als Kopfzeile jeder Seite. Im Faxprotokoll (Stationskennung) sind technisch nur 20 Zeichen möglich, dort steht die gekürzte Form.')
                 . self::haken('fax_t38', 'Faxe über T.38 übertragen, wenn der Anbieter es unterstützt (sonst als Ton über die Sprachleitung)', !empty($f['t38']), 'Scheitern Faxe oft, obwohl die Gegenstelle abnimmt, kann T.38 helfen – aber nur, wenn Ihr Telefonanbieter es anbietet (bitte dort nachfragen). Ohne Unterstützung des Anbieters ausgeschaltet lassen.') . '</fieldset>'
                 . '<fieldset><legend>Überlauf (sipgate trunking, erprobt)</legend>' . self::auswahl('ueb_leitung', 'Leitung für den Überlauf', $leitungen, (string)$u['leitung'])
-                . self::feld('ueb_nummer', 'Rufnummer des Überlaufs', (string)$u['nummer']) . '</fieldset>';
+                . self::feld('ueb_nummer', 'Rufnummer des Überlaufs', (string)$u['nummer']) . '</fieldset>'
+                . self::durchwahlFeld($cfg, $leitungen);
             $zweck = $t['leitung_ein'] !== '' || $f['leitung'] !== '';
             $teile['rufnummern'] = self::karte('rufnummern', 'Rufnummern', $zweck ? self::tag('ok', 'zugeordnet') : self::tag('err', 'fehlt'), self::formular($csrf, 'zwecke-speichern', $form, 'Rufnummern speichern'));
 

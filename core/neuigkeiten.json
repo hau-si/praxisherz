@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.428",
+    "punkte": [
+      {
+        "titel": "Direktdurchwahl rund um die Uhr",
+        "text": "Eine eigene Rufnummer oder Leitung kann jetzt immer direkt an einem Telefon klingeln – ohne Sprachmenü, Warteschlange und Öffnungszeiten. Einzurichten unter Telefon → Einstellungen → Rufnummern.",
+        "link": "/telefon/einstellungen?b=rufnummern",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.427",
     "punkte": [
       {

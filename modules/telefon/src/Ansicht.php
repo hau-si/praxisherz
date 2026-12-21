@@ -214,6 +214,7 @@ class Ansicht {
         if ($cfg['telefon']['leitung_ein'] === $id) $z[] = 'Telefon eingehend';
         if (($cfg['telefon']['leitung_aus'] ?: $cfg['telefon']['leitung_ein']) === $id && $cfg['telefon']['leitung_ein'] !== '') $z[] = 'Telefon ausgehend';
         if ($cfg['ueberlauf']['leitung'] === $id) $z[] = 'Überlauf';
+        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) { $z[] = 'Direktdurchwahl'; break; }
         return $z;
     }
 

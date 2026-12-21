@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.428
+
+- Suche: „Direktdurchwahl“ findet Telefon → Einstellungen → Rufnummern (Telefon 0.1.0-beta.178).
+
 ## 0.22.0-beta.427
 
 - **Anrufen aus anderen Modulen ohne Umweg** (Wunsch des Nutzers 21.12.2026): `Praxisherz.anrufen(nummer, knopf)` in `core.js` holt die
