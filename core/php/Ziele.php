@@ -25,6 +25,7 @@ final class Ziele {
         'zeiten-woche' => ['Praxis → Öffnungszeiten → Zeiten', '/verwaltung/zeiten?ansicht=woche', 'zeiten', 'Öffnungszeiten eintragen'],
         'zeiten-praxen' => ['Praxis → Öffnungszeiten → Vertretungspraxen', '/verwaltung/zeiten?ansicht=praxen', 'zeiten', 'Vertretungspraxen öffnen'],
         'zeiten-dienst' => ['Praxis → Öffnungszeiten → Bereitschaftsdienst', '/verwaltung/zeiten?ansicht=dienst', 'zeiten', 'Bereitschaftsdienst öffnen'],
+        'zeiten-feiertage' => ['Praxis → Öffnungszeiten → Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'zeiten', 'Bundesland wählen'],
         'verzeichnis' => ['Praxis → Verzeichnis', '/verwaltung/patienten', 'patienten', 'Verzeichnis öffnen'],
         'verzeichnis-einlesen' => ['Praxis → Verzeichnis → Liste einlesen', '/verwaltung/patienten?ansicht=einlesen', 'patienten', 'Patienten einlesen'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
@@ -36,10 +37,12 @@ final class Ziele {
         // Praxis und Geräte
         'praxis' => ['Einrichtung → Praxisdaten', '/verwaltung/praxis', 'admin', 'Praxisdaten öffnen'],
         'plaetze' => ['Einrichtung → Arbeitsplätze', '/hilfe/arbeitsplatz#plaetze', 'admin', 'Arbeitsplätze öffnen'],
+        'bereiche' => ['Einrichtung → Arbeitsplätze → Bereiche', '/hilfe/arbeitsplatz?ansicht=bereiche', 'admin', 'Bereiche öffnen'],
         'paket' => ['Einrichtung → Arbeitsplätze → PC einrichten', '/hilfe/arbeitsplatz?einrichten=1#paket', '', 'Diesen PC einrichten'],
         'pc-telefon' => ['Einrichtung → Arbeitsplätze → Bereich und Telefon', '/hilfe/arbeitsplatz#zuordnung', 'admin', 'Telefon zuordnen'],
         'server' => ['Einrichtung → Server', '/verwaltung/server', 'admin', 'Server öffnen'],
         'server-uhr' => ['Einrichtung → Server → Uhrzeit', '/verwaltung/server?bereich=zustand#server-uhr', 'admin', 'Uhrzeit prüfen'],
+        'server-neustart' => ['Einrichtung → Server → Neustart', '/verwaltung/server?bereich=neustart', 'admin', 'Server neu starten'],
         'installer' => ['Einrichtung → Server → Installer ausführen', '/verwaltung/server?bereich=neustart#installer', 'admin', 'Befehl ansehen'],
         // Anbindungen
         't2med' => ['Einrichtung → T2med', '/verwaltung/t2med', 'admin', 'T2med einrichten'],

@@ -48,6 +48,11 @@ var P = window.Praxisherz.patient, out = {};
   sessionStorage.setItem('ph-patient', JSON.stringify(alt));
   out.nachVier = P.lesen();
   out.stabil = P.lesen().id === out.nachVier.id;
+  out.zeitBleibt = P.lesen().zeit === alt.zeit;
+  var echt = Date.now, jetzt = echt();
+  Date.now = function () { return jetzt + 7.5 * 3600 * 1000; };   // 12,5 Stunden nach der ersten Wahl, 7,5 nach dem Ersatz
+  out.zwoelfAbErsterWahl = P.lesen();
+  Date.now = echt;
   alt.zeit = Date.now() - 13 * 3600 * 1000;
   sessionStorage.setItem('ph-patient', JSON.stringify(alt));
   out.nachZwoelf = P.lesen();
@@ -76,6 +81,8 @@ class TabPatient(unittest.TestCase):
         r = subprocess.run(['node', '-e', NODE.replace('CODE', js[start:ende])], capture_output=True, text=True, check=True)
         o = json.loads(r.stdout)
         self.assertIsNone(o['leer'], 'ohne gemerkten Patienten nichts zu holen')
+        self.assertTrue(o['zeitBleibt'], 'der Ersatz ohne T2med-Zugang behält den Zeitpunkt der ersten Wahl')
+        self.assertIsNone(o['zwoelfAbErsterWahl'], '12 Stunden zählen ab der ersten Wahl, nicht ab dem Ersatz')
         self.assertTrue(o['gleich'], 'derselbe Besuch behält seine Kennung')
         self.assertIsNone(o['selbst'], 'das abgebende Modul holt nicht bei sich selbst')
         self.assertIsNone(o['schon'], 'schon übernommen: nichts zu tun')

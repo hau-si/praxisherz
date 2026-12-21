@@ -231,8 +231,11 @@ function test_t2med_geraet(): void {
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz']]));
     $k = new PraxisherzModul('zeit', ['X' => '1'], "$dir/verb", $dir);
     check($k->t2medZugang() === null, 'ohne Datei kein Zugang');
+    check($k->ohneAufruf() && !$k->ohneAufrufBereit() && str_contains($k->ohneAufrufMarke(), 'Anmeldung bei T2med fehlt'), 'eingeschaltet ohne Anmeldung: nicht als bereit melden');
+    check(!(new PraxisherzModul('anderes', ['X' => '1'], "$dir/verb", $dir))->ohneAufruf() && str_contains((new PraxisherzModul('anderes', ['X' => '1'], "$dir/verb", $dir))->ohneAufrufZeile('Satz.'), '>aus<'), 'nicht eingeschaltet: aus');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir']));
     check($k->t2medZugang() === ['token' => 'zugang-1', 'bis' => time() + 300, 'base_url' => 'https://t2med.example.org/fhir', 'lanr' => '', 'bsnr' => ''], 'Zugang gelesen');
+    check($k->ohneAufrufBereit() && str_contains($k->ohneAufrufMarke(), 'tag ok">an<') && !str_contains($k->ohneAufrufZeile('Satz.'), 'fehlt'), 'eingeschaltet und angemeldet');
     file_put_contents("$dir/verb/zeit.json", json_encode(['t2med_geraet' => ['datei' => "$dir/zugang/zeit.json", 'client_id' => 'praxisherz', 'lanr' => '123456789', 'bsnr' => '12345678x']]));
     check(($k->t2medZugang()['lanr'] ?? '') === '123456789' && ($k->t2medZugang()['bsnr'] ?? 'x') === '', 'LANR aus der Basis, ungültige BSNR verworfen');
     file_put_contents("$dir/zugang/zeit.json", json_encode(['token' => 'zugang-1', 'bis' => time() + 10]));

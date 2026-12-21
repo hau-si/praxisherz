@@ -502,7 +502,7 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 .pk-knoepfe form { margin: 0; display: inline-flex; }
 /* Leer, gefüllt und mit Akte gleich hoch: Die Arbeitsfläche darunter springt nicht, wenn ein Patient gewählt oder entfernt wird. */
 @media (min-width: 641px) { .patient-karte { min-height: 94px; } .ph-wahl .ph-wahl-hinweis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
-@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } }
+@media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
 /* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
 .ph-wahl .ph-suche { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .ph-wahl .ph-suche > svg.ico { width: 22px; height: 22px; color: var(--grau-9); flex: none; }
@@ -1360,4 +1360,10 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
   .zt-monat { flex-wrap: wrap; } .zt-monat h2 { flex: 1 1 60%; font-size: 16px; }
   .zt-monat .zt-zeitwahl { margin: 0 auto; order: 5; } .zt-monat .zt-zeitwahl a { padding: 10px 16px; }
   .sitzung-leiste { bottom: calc(66px + env(safe-area-inset-bottom)); }
+  /* Zugang je Modul: je Modul ein Block, jede Stufe mit ihrem Namen davor (sonst lägen Device Flow und Zustand außerhalb des Bildes) */
+  main table.t2-zugang, table.t2-zugang tbody { display: block; overflow: visible; } table.t2-zugang thead { display: none; }
+  table.t2-zugang tr { display: block; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
+  table.t2-zugang td { display: block; border: 0; padding: 6px 0; }
+  table.t2-zugang td[data-t]::before { content: attr(data-t); display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
+  table.t2-zugang label.t2-stufe { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
 }

@@ -329,7 +329,7 @@ try {
                         $an = Aufgaben::meldeAdressen();
                         // Ob die E-Mail rausging, merkt sich das Modul (Einstellungen → Benachrichtigung, roter Hinweis für die Praxisleitung).
                         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
-                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
                             try {
                                 [$betreff, $text] = Aufgaben::abweichungMail($erg, Ansicht::zielText($erg['aufgabe'], array_column(Aufgaben::plaetze(), 'name', 'id'), array_column(Aufgaben::funktionen(), 'name', 'id')), $wer, $k->praxis()['name']);

@@ -56,6 +56,7 @@ try {
     $app->kontextOhneAkte = fn() => throw new RuntimeException('darf nicht aufgerufen werden');
     [$v, $b, $z] = bar($app, 'RE2026-0101', 'Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === false, 'ohne Zugang kein Eintrag angekündigt');
+    check($app->state($v, $b)['akte_hinweis'] === '', 'ohne Admin kein Hinweis auf die ausgeschaltete Stufe');
     check($app->state($v, $b)['auto_dokument'] === false, 'automatischer Eintrag ist ohne Zugang aus');
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [], 'ohne Zugang nichts an T2med');
@@ -103,6 +104,17 @@ try {
     $app->zugangOhneAkte = fn() => null;
     [$v, $b, $z] = bar($app, 'RE2026-0105', 'Erika Musterfrau', '1980-04-12');
     check($app->state($v, $b)['akte_ohne_aufruf'] === false && $app->document($v, $z['id'])['error_message'] === '', 'ohne Anmeldung nur abschließen');
+    // Hinweis mit Weg zur Einstellung der Basis: eingeschaltet ohne Anmeldung für alle, ausgeschaltet nur für Admins
+    $dirs[] = $vd = sys_get_temp_dir() . '/ks-ov-' . bin2hex(random_bytes(6)); mkdir($vd, 0700);
+    $menue = static fn(bool $admin): array => ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_ROLLE' => $admin ? 'admin' : 'benutzer'];
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $menue(false), $vd));
+    check(PraxisherzKasse\Suite::ohneAufruf() === 'aus' && $app->state($v, $b)['akte_hinweis'] === '', 'aus: MFA bekommt keinen Hinweis');
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $menue(true), $vd));
+    check($app->state($v, $b)['akte_hinweis'] === 'zugang', 'aus: Admin bekommt den Weg zum Zugang je Modul');
+    file_put_contents("$vd/kasse.json", json_encode(['t2med_geraet' => ['datei' => "$vd/zugang/kasse.json", 'client_id' => 'praxisherz']]));
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', $menue(false), $vd));
+    check(PraxisherzKasse\Suite::ohneAufruf() === 'anmeldung' && $app->state($v, $b)['akte_hinweis'] === 'anmeldung', 'eingeschaltet, Anmeldung fehlt');
+    PraxisherzKasse\Suite::use(null);
 
     // 6. T2med lehnt den Eintrag ab: abgeschlossen mit Hinweis, kein Wiederholen über die Kasse.
     $app->zugangOhneAkte = fn() => ['token' => 'zugang-2', 'lanr' => '123456789'];

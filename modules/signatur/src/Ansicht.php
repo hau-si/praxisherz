@@ -152,7 +152,7 @@ final class Ansicht {
         // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
         // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
-        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (sg_modul()->ohneAufruf() ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
+        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (sg_modul()->ohneAufrufBereit() ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
         if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span><small id="n-gewaehlt-akte" class="pk-akte-text" hidden>Akte öffnen</small></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
@@ -409,7 +409,7 @@ final class Ansicht {
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
     private static function ohneAkte(): string {
         $k = sg_modul();
-        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden</h2><span class="tag ' . ($k->ohneAufruf() ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
+        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
             . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab.') . '</div></details>';
     }
 

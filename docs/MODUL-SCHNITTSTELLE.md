@@ -144,7 +144,8 @@ freigegeben hat.**
   derselben Patientennummer (ohne Nummer kein Kontext). Dann Arztrolle (LANR), Behandlungsort (bei mehreren nach BSNR), `POST /Encounter`
   und zur Kontrolle `GET /Patient?identifier=<kontext>`. Liefert `['kontext', 'patient']`; das Token zum Schreiben ist `$zugang['token']`.
   **Ob ein Modul ohne Aufruf schreiben darf, entscheidet allein die Basis** (seit 21.12.2026, keine eigene Einstellung im Modul mehr):
-  `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
+  `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufBereit()` nur, wenn auch die Anmeldung bei T2med gilt (erst dann
+  „Ablage möglich“ ankündigen); `$k->ohneAufrufMarke()` = Marke aus | an | an, Anmeldung fehlt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
   `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann

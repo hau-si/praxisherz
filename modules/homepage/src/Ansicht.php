@@ -462,7 +462,7 @@ final class Ansicht {
         $o .= '<section class="card"><div class="hp-listenkopf"><div><h2>Reguläre Sprechzeiten</h2><p class="muted hp-klein">Gepflegt zentral unter Praxis → Öffnungszeiten, '
             . 'ebenso Feiertage, Urlaub und Sonderöffnungen.</p></div>' . (self::$r['admin'] || $woche !== null ? '<a class="button secondary" href="/verwaltung/zeiten">Ändern</a>' : '') . '</div>';
         if ($woche === null) {
-            $o .= '<p class="muted leerstand">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter <b>Praxis → Öffnungszeiten</b> eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
+            $o .= '<p class="muted leerstand">Noch keine Sprechzeiten von Praxisherz erhalten. Bitte unter Praxis → Öffnungszeiten → Zeiten eintragen (Praxisherz ab Basis 0.22.0-beta.55).</p>';
         } else {
             $o .= '<table class="hp-tabelle hp-woche"><tbody>';
             foreach (Oeffnung::TAGE as $t => $name) {
@@ -499,7 +499,7 @@ final class Ansicht {
             . 'Derzeit ' . (($n = $urlaube) === 1 ? 'steht 1 Urlaub' : 'stehen ' . $n . ' Urlaube') . ' an (Praxis → Öffnungszeiten → Urlaube).</p></section>';
 
         $o .= '</div><aside class="card hp-vorschau-karte" aria-label="Vorschau"><h2>So sieht es auf der Homepage aus ' . \PraxisherzModul::hilfe('Zustand jetzt. Auf der Homepage rechnet der Browser jede Minute neu: „Jetzt geöffnet“, „Mittagspause“ oder „Gerade geschlossen – öffnet in …“; außerhalb der Sprechzeiten erscheint der zuständige Bereitschaftsdienst, bei Urlaub die Vertretung.') . '</h2>'
-            . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten eintragen.</p>')
+            . ($daten ? self::karte($daten) : '<p class="muted leerstand">Noch nichts zu zeigen: Sprechzeiten unter Praxis → Öffnungszeiten → Zeiten eintragen.</p>')
             . '</aside></div></div>';
         return $o;
     }

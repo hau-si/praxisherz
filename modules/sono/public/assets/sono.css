@@ -153,11 +153,15 @@ details.how li { margin: 6px 0; }
   .so-gitter.mit-oben .so-rechts { grid-column: 2; grid-row: 3; }
   .so-raster { grid-template-columns: repeat(4, 1fr); }
 }
-@media (max-width: 760px) {
+/* Tablet hochkant und Handy: eine Spalte, der Patient steht über der Liste */
+@media (max-width: 1150px) {
   .so-gitter, .so-gitter.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
   .so-gitter.mit-oben { grid-template-rows: none; }
   .so-rechts { grid-column: 1; }
   .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte, .so-gitter.mit-oben .so-rechts { grid-column: 1; grid-row: auto; }
+  .so-gitter.mit-oben .so-oben { order: -1; }
+}
+@media (max-width: 760px) {
   .so-gitter.so-auf #so-spalte { display: none; }
   .so-gitter.so-auf .so-zurueck { display: block; }
   .organ { grid-template-columns: minmax(0, 1fr); gap: 4px; }

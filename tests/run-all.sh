@@ -213,6 +213,7 @@ if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests
 step 'Browser: Eingaben bleiben nach einer Fehlermeldung'
 python3 -B -m unittest tests/browser/test_eingaben.py
 python3 -B -m unittest tests/browser/test_tasten.py
+python3 -B -m unittest tests/browser/test_wege.py
 
 step 'module.toml: alle Module im Repository'
 core/bin/praxisherz-modul-pruefen --alle modules

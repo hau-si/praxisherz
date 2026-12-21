@@ -1032,6 +1032,24 @@
     if (knopf && knopf.id !== 'naechste' && knopf.id !== 'weiter-stopp') weiterStoppen();
   });
 
+  /** Zahlung kommt ohne Aufruf aus T2med nicht in die Akte: Grund und direkter Weg zur Einstellung der Basis (App::akteHinweis). */
+  function akteHinweis(ziel) {
+    const grund = Z.stand.akte_hinweis;
+    if (!grund) return;
+    if (grund === 'anmeldung') {
+      const satz = document.createElement('span');
+      satz.textContent = ' Für den Eintrag in die Akte fehlt die Anmeldung bei T2med (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Ohne Zugriff bitte den Admin fragen.';
+      ziel.append(satz);
+      try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(satz); } catch (e) { /* ohne Link lesbar */ }
+      return;
+    }
+    const verweis = document.createElement('a');
+    verweis.target = '_top'; verweis.className = 'ziel';
+    verweis.href = '/verwaltung/t2med?reiter=zugang#zugang-kasse';
+    verweis.textContent = 'Eintrag ohne Aufruf aus der Akte einschalten';
+    ziel.append(' ', verweis);
+  }
+
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
   function kartenInhalt(z) {
     const st = Z.stand, zeigen = id => { feld(id).hidden = false; };
@@ -1126,6 +1144,7 @@
     const [titel, text, zeichen] = kartenInhalt(z);
     feld('payment-title').textContent = titel;
     feld('payment-description').textContent = text;
+    if (erfolgreich) akteHinweis(feld('payment-description'));
     if (zeichen === 'ueberweisung') feld('status-symbol').replaceChildren(symbol(zeichen, 'ico gross'));
     else feld('status-symbol').textContent = zeichen;
     autoDokument(z);

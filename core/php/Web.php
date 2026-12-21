@@ -4870,8 +4870,8 @@ final class Web {
                 $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr id="zugang-' . $id . '" data-t2-stufen><td><strong>' . V::h($name) . '</strong></td><td>' . $haken('gdt', $z['weg'] === 'gdt', 'GDT') . '</td><td>' . $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte')
-                . '</td><td>' . $ohne . '</td><td>' . implode(' ', $teile) . '</td></tr>';
+            $zeilen .= '<tr id="zugang-' . $id . '" data-t2-stufen><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['weg'] === 'gdt', 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte')
+                . '</td><td data-t="3 Device Flow, ohne Aufruf">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])

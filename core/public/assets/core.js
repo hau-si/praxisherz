@@ -959,10 +959,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   try { wege = JSON.parse(quelle.textContent || '{}'); } catch (e) { return; }
   var namen = Object.keys(wege);   // längste zuerst (vom Server sortiert)
   var AUS = 'a, button, script, style, textarea, input, select, option, code, pre, nav, summary, [contenteditable], [data-ohne-wege]';
-  function finde(text) {
+  /** Erster Weg im Text ab Stelle „ab“ (an derselben Stelle der längste), sonst null. */
+  function finde(text, ab) {
     var best = null;
     for (var i = 0; i < namen.length; i++) {
-      var pos = text.indexOf(namen[i]);
+      var pos = text.indexOf(namen[i], ab);
       if (pos >= 0 && (!best || pos < best.pos)) best = { pos: pos, name: namen[i] };
     }
     return best;
@@ -973,23 +974,24 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var w = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT), knoten = [], n;
     while ((n = w.nextNode())) if (n.nodeValue.indexOf('→') >= 0 && n.parentElement && !n.parentElement.closest(AUS)) knoten.push(n);
     knoten.forEach(function (t) {
-      var f, fremd = false, vater = t.parentElement;
-      // In Flex-Zeilen (Haken mit Text) würde der Link den Satz in Spalten zerlegen: Text vorher zusammenhalten.
-      if (finde(t.nodeValue) && /flex|grid/.test(vater.ownerDocument.defaultView.getComputedStyle(vater).display)) {
-        var halt = vater.ownerDocument.createElement('span');
-        vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
+      var f, ab = 0, fremd = false, vater = t.parentElement;
+      // Den Text nur anfassen, wenn wirklich ein Link hineinkommt: Jede Änderung ruft den Beobachter unten wieder auf. Ohne Recht oder auf der
+      // Seite selbst bleibt der Weg deshalb unverändert stehen, sonst liefe das ohne Ende.
+      while ((f = finde(t.nodeValue, ab))) {
+        var adresse = wege[f.name];
+        if (!adresse || hier(adresse)) { if (!adresse) fremd = true; ab = f.pos + f.name.length; continue; }
+        // In Flex-Zeilen (Haken mit Text) würde der Link den Satz in Spalten zerlegen: Text vorher zusammenhalten.
+        if (/flex|grid/.test(vater.ownerDocument.defaultView.getComputedStyle(vater).display)) {
+          var halt = vater.ownerDocument.createElement('span');
+          vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
+        }
+        var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), a = vater.ownerDocument.createElement('a');
+        a.href = adresse; a.className = 'ziel'; a.textContent = f.name;
+        if (vater.ownerDocument !== document) a.target = '_top';
+        rest.parentNode.replaceChild(a, rest);
+        t = danach; ab = 0;
       }
-      while (t && (f = finde(t.nodeValue))) {
-        var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), adresse = wege[f.name];
-        if (adresse && !hier(adresse)) {
-          var a = vater.ownerDocument.createElement('a');
-          a.href = adresse; a.className = 'ziel'; a.textContent = f.name;
-          if (vater.ownerDocument !== document) a.target = '_top';
-          rest.parentNode.replaceChild(a, rest);
-        } else if (!adresse) fremd = true;
-        t = danach;
-      }
-      var meldung = fremd && vater ? vater.closest('p.error, .error, [role="alert"]') : null;
+      var meldung = fremd ? vater.closest('p.error, .error, [role="alert"]') : null;
       if (meldung && !/Admin/.test(meldung.textContent)) meldung.appendChild(document.createTextNode(' Bitte den Admin fragen.'));
     });
   }
@@ -1543,12 +1545,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function vergessen() { try { sessionStorage.removeItem(KEY); } catch (e) { /* ohne sessionStorage */ } }
     /**
      * Zugang zu T2med abgelaufen: derselbe Patient bleibt gewählt, aber ohne Zugang. Name und Geburtsdatum kamen aus T2med; mit Patientennummer gilt er
-     * wie aus dem Verzeichnis gewählt, sonst wie von Hand. Nachname = letztes Wort (wie überall beim Teilen eines ganzen Namens). null = ohne Namen.
+     * wie aus dem Verzeichnis gewählt, sonst wie von Hand. Die 12 Stunden zählen weiter ab der ersten Wahl. Nachname = letztes Wort (wie überall beim Teilen eines ganzen Namens). null = ohne Namen.
      */
     function ersatz(p) {
       var w = String(p.name || '').trim().split(/\s+/), nach = p.nachname || w.pop() || '';
       if (!nach) { vergessen(); return null; }
-      return waehlen({ quelle: p.nummer && p.geburtsdatum ? 'telefonbuch' : 'hand', vorname: p.nachname ? p.vorname : w.join(' '), nachname: nach, geburtsdatum: p.geburtsdatum, nummer: p.nummer });
+      return waehlen({ quelle: p.nummer && p.geburtsdatum ? 'telefonbuch' : 'hand', vorname: p.nachname ? p.vorname : w.join(' '), nachname: nach, geburtsdatum: p.geburtsdatum, nummer: p.nummer }, Number(p.zeit));
     }
     /** Gilt der Patient mit dieser Kennung noch (nicht entfernt, kein neuer Patient aus T2med)? */
     function gilt(id) { var p = lesen(); return !!p && p.id === id; }
@@ -1575,11 +1577,12 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     /**
      * Patient ohne T2med wählen (Telefonbuch oder von Hand; Praxisherz.patientWahl): gilt wie ein Aufruf aus T2med für alle Module dieses Tabs,
      * aber ohne Modul und ohne Zugang zu T2med (holen() übergibt nichts). d = {quelle: telefonbuch|hand, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}.
+     * seit = Zeitpunkt der ersten Wahl (ms), nur beim Ersatz nach abgelaufenem Zugang; sonst jetzt.
      */
-    function waehlen(d) {
+    function waehlen(d, seit) {
       var id = neueId(), geb = iso(d.geburtsdatum);
       var vor = String(d.vorname || '').trim().slice(0, 80), nach = String(d.nachname || '').trim().slice(0, 80);
-      var p = { id: id, zeit: Date.now(), quelle: d.quelle === 'telefonbuch' ? 'telefonbuch' : 'hand', modul: '', pfad: '', ref: '', csrf: '',
+      var p = { id: id, zeit: seit > 0 ? seit : Date.now(), quelle: d.quelle === 'telefonbuch' ? 'telefonbuch' : 'hand', modul: '', pfad: '', ref: '', csrf: '',
         vorname: vor, nachname: nach, name: (vor + ' ' + nach).trim().slice(0, 120),
         geburtsdatum: /^\d{4}-\d{2}-\d{2}$/.test(geb || '') ? geb : '', nummer: /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer).replace(/^0+(?=\d)/, '') : '' };
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }

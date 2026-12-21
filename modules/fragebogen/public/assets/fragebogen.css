@@ -71,6 +71,8 @@ ol.fb-bausteine > li.info { background: #f1f5f4; }
 .fb-bs-mehr .breit { grid-column: 1 / -1; }
 .fb-speichern { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
 @media (max-width: 1100px) { .fb-zw { grid-template-columns: minmax(0, 1fr); } .vg-liste { max-height: none; } }
+/* Eine Spalte (Tablet, Handy): der Patient steht über der Liste */
+@media (max-width: 1100px) { .fb-zw > .fb-rechts { display: contents; } .fb-zw > .fb-rechts > .fb-pk { order: -1; } }
 @media (max-width: 760px) { .fb-qr-bild, .fb-qr-bild svg { width: 150px; height: 150px; } table.fb-antworten td:first-child { width: 50%; } }
 button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 button.mit-icon .ico { width: 18px; height: 18px; flex: none; }

@@ -354,6 +354,7 @@ final class App {
             // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Zugang der Basis)
             'akte_ohne_aufruf' => (($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null)
                 || ($this->gdtOhneAuftrag($visit)),
+            'akte_hinweis' => $this->akteHinweis($visit),
             // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
@@ -2231,6 +2232,18 @@ final class App {
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Warum eine Zahlung ohne Aufruf aus T2med nicht in die Akte kommt: '' (kommt hinein oder gibt es nicht) | anmeldung (eingeschaltet, Anmeldung bei
+     * T2med fehlt; für alle) | zugang (nicht eingeschaltet; nur Admins, die es ändern können). app.js zeigt dazu den Link zur Einstellung.
+     */
+    private function akteHinweis(array $visit): string {
+        if ($this->config->get('fhir', 'mode') !== 'live' || self::istGdt($visit) || $this->gdtOhneAuftrag($visit)) return '';
+        if ($visit['patient_id'] !== 'inbox' && !(self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) return '';
+        if ($this->ohneAkteZugang() !== null) return '';
+        if (Suite::ohneAufruf() !== 'aus') return 'anmeldung';
+        try { return !Suite::gdt() && Suite::isAdmin() ? 'zugang' : ''; } catch (\RuntimeException) { return ''; }
     }
 
     /**

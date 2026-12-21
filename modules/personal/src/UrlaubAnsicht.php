@@ -624,7 +624,7 @@ final class UrlaubAnsicht {
             $liste .= '</ul>';
         }
         return '<details class="fold" id="urlaub"><summary>Urlaub und Stundenkonto</summary>'
-            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte dort unter Einstellungen → Feiertage das Bundesland wählen, sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
+            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte das Bundesland wählen (Praxis → Öffnungszeiten → Feiertage), sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
             . ($liste !== '' ? '<details class="how"><summary>Übernommene Feiertage ansehen</summary>' . $liste . '</details>' : '')
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'
             . Ansicht::feld('Resturlaub verfällt am (Tag.Monat, leer = nie)', 'urlaub_verfall', $v !== '' ? substr($v, 3, 2) . '.' . substr($v, 0, 2) . '.' : '', 'text', ' maxlength="6" placeholder="31.03."')

@@ -300,10 +300,19 @@ final class PraxisherzModul {
      */
     public function ohneAufruf(): bool { return $this->verbindung('t2med_geraet') !== null; }
 
+    /** Eingeschaltet und bei T2med angemeldet: Nur dann „Ablage möglich“ ankündigen (sonst fehlt die Anmeldung oder sie ist abgelaufen). */
+    public function ohneAufrufBereit(): bool { return $this->ohneAufruf() && $this->t2medZugang() !== null; }
+
+    /** Marke mit dem Stand des Device Flows: aus | an | an, Anmeldung fehlt. */
+    public function ohneAufrufMarke(): string {
+        if (!$this->ohneAufruf()) return '<span class="tag">aus</span>';
+        return $this->ohneAufrufBereit() ? '<span class="tag ok">an</span>' : '<span class="tag warn">an, Anmeldung bei T2med fehlt</span>';
+    }
+
     /** Zeile für die Einstellungen eines Moduls: Stand des Device Flows und direkter Link zu seiner Zeile in der Basis. $wozu = ein Satz, was dann geht. */
     public function ohneAufrufZeile(string $wozu): string {
-        $an = $this->ohneAufruf();
-        return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: <span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span> ' . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
+        $fehlt = $this->ohneAufruf() && !$this->ohneAufrufBereit();
+        return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
     }
 
     /** Direkter Link zu einer Einstellung der Basis (Ziele::ALLE); wer dort kein Recht hat, liest „Bitte den Admin fragen“. */

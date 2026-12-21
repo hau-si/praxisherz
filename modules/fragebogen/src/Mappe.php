@@ -231,6 +231,7 @@ final class Mappe {
         } else {
             // Patient aus dem Telefonbuch: Kontext über den automatischen Abgleich (Patientennummer und Geburtsdatum, Device Flow der Basis)
             $zugang = self::ablegbar($p, $k) ? $k->t2medZugang(60) : null;
+            if ($zugang === null && self::ablegbar($p, $k)) throw new \InvalidArgumentException('Nicht abgelegt: Die Anmeldung bei T2med fehlt oder ist abgelaufen (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Oder den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
             if ($zugang === null) throw new \InvalidArgumentException('Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
             try {
                 $r = $fhir->kontextOhneAkte($zugang, Uebertragung::patientFuerT2med(['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum']]));

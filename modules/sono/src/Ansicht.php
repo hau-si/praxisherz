@@ -147,7 +147,7 @@ final class Ansicht {
      * dort füllt sie Name, Geburtsdatum und Patientennummer.
      */
     public static function patientWahl(bool $imFormular): string {
-        $ablage = sono_modul()->ohneAufruf() ? 'Übertragung in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen.' : '';
+        $ablage = sono_modul()->ohneAufrufBereit() ? 'Übertragung in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen.' : '';
         return '<div id="so-phwahl" data-formular="' . ($imFormular ? '1' : '0') . '" data-neu="' . sono_h(self::u('/', ['neu' => 1])) . '"' . ($ablage !== '' ? ' data-ablage="' . sono_h($ablage) . '"' : '') . '></div>';
     }
 

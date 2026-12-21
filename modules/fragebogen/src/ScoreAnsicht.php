@@ -50,7 +50,7 @@ final class ScoreAnsicht {
         }
         $e = Scores::einstellungen();
         $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
-            'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $k->ohneAufruf()];
+            'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $k->ohneAufrufBereit()];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
             . '<div class="sc-zw"><aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte"><h2>Scores</h2>'

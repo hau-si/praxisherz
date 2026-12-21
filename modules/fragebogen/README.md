@@ -15,7 +15,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder oben den Patienten im Telefonbuch des Moduls Telefon suchen bzw. von Hand eingeben – mit Patientennummer wird auch ohne Aufruf aus der Akte abgelegt, wenn die Einstellung „ohne Akte“ an ist), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
+- **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder oben den Patienten im Verzeichnis, Praxis → Verzeichnis, suchen bzw. von Hand eingeben – mit Patientennummer wird auch ohne Aufruf aus der Akte abgelegt, wenn in der Basis der Device Flow für den Fragebogen eingeschaltet ist: Einrichtung → T2med → Zugang je Modul), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
   (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
 - **Mehrere Bögen auf einmal:** Kacheln nach Kategorien, mit Stern als Favorit und in eigener Reihenfolge (ziehen oder Alt + Pfeil). Mehrere Bögen in den Korb legen: der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen „Als Gruppe merken“.
 - **Tablet im Wartezimmer:** Ein fest aufgestelltes Tablet (z. B. iPad) zeigt den Fragebogen ohne Scannen. Weg „Ans Tablet“ beim Ausgeben; am Tablet stehen nur
@@ -43,7 +43,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Einstellungen** im einheitlichen Aufbau: links die Bereiche mit Zustandspunkt, rechts immer nur ein Bereich. Patienten aus T2med tragen überall dieselbe Marke (rotes Herz und „T2med“).
 - **Akte:** beim Ablegen zusätzlich ein Akteneintrag mit Kurztexten; einzelne Antworten auf Wunsch als eigener Karteikartentyp (Familienanamnese „fa“, Sozialanamnese „soz“, Alkohol „alc“, Rauchen „nic“; Kürzel wie in T2med vorbelegt, änderbar) mit „Pat:“ davor; geänderte Telefonnummer oder E-Mail-Adresse auf Wunsch in T2med übernehmen.
 - **Rechnungsversand:** Eine Auswahlfrage mit dem Haken „Rechnungsversand“ lässt den Patienten wählen, ob er Rechnungen per Brief (auch mit Duplikat) oder per E-Mail bekommt (Passwort per SMS oder Geburtsdatum, eine Antwort lässt sich vorbelegen, Bestätigung mit Unterschrift); die Kasse übernimmt das als Voreinstellung für diesen Patienten.
-- **Versand und Einwilligung:** Was der Patient zu Rechnungen, Dokumenten, E-Mail und Handy wählt, und seine unterschriebene Einwilligung in den Versand per E-Mail gehen ins Patientenverzeichnis der Basis (Praxis → Verzeichnis). Den Fragebogen „Versand und Einwilligung“ fordert die Praxis dort oder in Dokumente mit einem Klick an; dieses Modul schickt ihn per E-Mail, sonst per SMS.
+- **Versand und Einwilligung:** Was der Patient zu Rechnungen, Dokumenten, E-Mail und Handy wählt, und seine unterschriebene Einwilligung in den Versand per E-Mail gehen ins Verzeichnis der Basis (Praxis → Verzeichnis). Den Fragebogen „Versand und Einwilligung“ fordert die Praxis dort oder in Dokumente mit einem Klick an; dieses Modul schickt ihn per E-Mail, sonst per SMS.
 
 ## Sicherheit
 
