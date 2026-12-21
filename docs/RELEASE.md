@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.434
+
+- **Kein Sprung mehr nach oben** (Meldungen des Nutzers 21.12.2026): Nach jedem Absenden – Erfolg, Fehler oder zwischengeschaltete
+  Passwortabfrage – steht derselbe Knopf wieder an derselben Stelle, die Meldung direkt darunter (`core.js`, `stelleHalten`; gilt für die Basis
+  und alle Module im Rahmen). Ist der Eintrag weg (gelöscht), schwebt die Meldung kurz unten im Bild. Nach der Passwortabfrage sind auch die
+  Eingaben noch da (nie Passwörter), und ein Satz sagt, welcher Knopf noch einmal zu drücken ist. `/bestaetigen` kehrt mit Reiter und Auswahl zurück.
+- Abgelehnte Formulare der Basis führen zurück auf ihre Seite statt auf die Seite „Hinweis – Zur Startseite“ (`Web::herkunft`).
+- Behoben: Bei mehreren gleichartigen Formularen auf einer Seite landeten gemerkte Eingaben nach einem Fehler im ersten statt im richtigen.
+- **Hilfetexte nie abgeschnitten:** alle Hilfe-Knöpfe öffnen eine Sprechblase über allem, die am Rand ausweicht und bei langem Text in sich rollt.
+- Tests `tests/browser/test_stelle.py`, `test_hilfe.py` (Chromium, PC und Handybreite); nicht auf der VM.
+
 ## 0.22.0-beta.433
 
 - **E-Mail und KIM an einer Stelle** (Wunsch des Nutzers 21.12.2026): Einrichtung → Verbindungen → E-Mail zeigt jede Adresse einmal, mit den

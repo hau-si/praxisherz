@@ -716,14 +716,14 @@ class Ansicht {
                 . ($n > 0 || $k === 'neu' ? '<span class="n">' . $n . '</span>' : '') . '</a>';
         }
         $o .= '</nav>' . (in_array($bereich, self::ABLAGE, true) ? '<p class="tf-ablage-titel"><strong>' . $h(Vorgaenge::BEREICHE[$bereich]) . '</strong></p>' : '')
-            . '<input type="search" id="tf-filter" placeholder="Anliegen suchen …" aria-label="Anliegen durchsuchen" value="' . $h((string)($c['suche'] ?? '')) . '">';
+            . '<input type="search" id="tf-blasen" placeholder="Anliegen suchen …" aria-label="Anliegen durchsuchen" value="' . $h((string)($c['suche'] ?? '')) . '">';
         // Filterblasen (Wunsch des Nutzers 20.12.2026): Rezepte, Überweisungen, Sonstiges und E-Mail zum An- und Abwählen (app.js merkt die Wahl im Browser)
         $gruppen = [];
         foreach ($liste as $v) foreach (self::gruppen($v) as $g) $gruppen[$g] = ($gruppen[$g] ?? 0) + 1;
         if (count($gruppen) > 1) {
-            $o .= '<div class="vg-chips tf-filter" role="group" aria-label="Anliegen filtern">';
-            foreach (self::GRUPPEN as $g => [$titel, $symbol]) if (isset($gruppen[$g])) $o .= '<button type="button" class="vg-chip on" data-gruppe="' . $g . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden (' . $gruppen[$g] . ')">'
-                . self::sym($symbol) . ' ' . $h($titel) . '</button>';
+            $o .= '<div class="vg-chips tf-blasen" role="group" aria-label="Anliegen filtern">';
+            foreach (self::GRUPPEN as $g => [$titel, $symbol]) if (isset($gruppen[$g])) $o .= '<button type="button" class="vg-chip on" data-gruppe="' . $g . '" aria-pressed="true" title="' . $h($titel) . ' ein- oder ausblenden">'
+                . self::sym($symbol) . ' ' . $h($titel) . ' <span class="n">' . $gruppen[$g] . '</span></button>';
             $o .= '</div>';
         }
         $o .= '<div class="vg-liste" id="tf-liste">';
@@ -743,7 +743,7 @@ class Ansicht {
                 . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf">' . self::artSymbol($v) . '<span class="tf-zeile-text"><strong>' . $h($name) . '</strong><small>' . $h($typ . ' · ' . self::kurzzeit((string)$v['zeit']))
                 . ($wer !== '' ? ' · <span class="tf-zeile-wer" title="hat schon kommentiert">' . $h($wer) . '</span>' : '') . '</small></span>' . ($text !== '' ? '<span class="tag ' . $marke . '">' . $h($text) . '</span>' : '') . '</span></a>';
         }
-        $o .= '<p class="leerstand" id="tf-filter-leer" hidden>Nichts gefunden.</p></div>';
+        $o .= '<p class="leerstand" id="tf-blasen-leer" hidden>Nichts gefunden.</p></div>';
         if ($bereich === 'erledigt') $o .= '<p class="vg-leer">Erledigte Anliegen werden 7 Tage nach dem Erledigen gelöscht.</p>';
         if ($bereich === 'papierkorb') $o .= '<p class="vg-leer">Gelöschte Anliegen bleiben hier 7 Tage und lassen sich wiederherstellen.</p>';
         if (!$nur) {

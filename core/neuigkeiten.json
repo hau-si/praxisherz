@@ -1,5 +1,20 @@
 [
   {
+    "version": "0.22.0-beta.434",
+    "punkte": [
+      {
+        "titel": "Die Seite springt nicht mehr",
+        "text": "Nach dem Speichern, nach einer Fehlermeldung und nach der Passwortabfrage stehen Sie wieder genau dort, wo Sie waren. Die Meldung erscheint beim Knopf.",
+        "link": ""
+      },
+      {
+        "titel": "Hilfetexte immer ganz lesbar",
+        "text": "Die Erklärungen hinter dem Fragezeichen werden nicht mehr abgeschnitten, auch nicht am Handy.",
+        "link": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.433",
     "punkte": [
       {
