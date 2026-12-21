@@ -90,10 +90,10 @@ final class Live {
         if (!($cfg['kienzlefon']['aktiv'] ?? false) || !Einfach::einstellungen($cfg)['an']) return 'Das Gespräch mit der KI braucht das Sprachmenü mit dem einfachen Ablauf (Sprachablauf → Art des Ablaufs).';
         $a = $k->kiAnbieterMit($e['anbieter']);
         $b = $k->kiAnbieterMit($e['anbieter_ton']);
-        if (!$a || !$b) return 'Ein gewählter KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI-Anbieter).';
+        if (!$a || !$b) return 'Ein gewählter KI-Anbieter ist nicht mehr eingerichtet.';
         if (!$a['bereit'] || !$b['bereit']) return 'Für einen gewählten KI-Anbieter sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.';
         if ($e['modell_ton'] === '' && $b['modell_ton'] === '') return 'Für „' . $b['name'] . '“ ist kein Modell für Aufnahmen eingetragen (in der Basis oder hier).';
-        if (!Anlage::ttsBereit()) return 'Die Sprachausgabe der Anlage ist nicht eingerichtet (Einstellungen → Sprachmenü und Stimme).';
+        if (!Anlage::ttsBereit()) return 'Für das Gespräch ist noch keine Stimme eingerichtet.';
         $ok = is_array($e['zugestimmt']) ? array_filter((array)$e['zugestimmt']['ziele'], 'is_string') : [];
         if (array_diff(array_keys(self::externe($e, $k)), $ok)) return 'Für einen externen Dienst fehlt die Zustimmung: Bitte unten die Hinweise lesen und zustimmen.';
         foreach (self::TEXTE as $n => $_) if (!is_file(Anlage::$data . '/kienzlefon/live/' . $n . '.ulaw')) return 'Die Ansagen des Gesprächs werden noch erzeugt (einige Minuten).';

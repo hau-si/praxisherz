@@ -75,7 +75,7 @@ Verzeichnis::einstellungenSpeichern(['anrufername' => '1']);
 // Suchfeld am Symbol des Agenten: nur PCs mit eigenem Telefon, Namensteile oder Ziffern, ohne Faxnummern, gebremst
 $A = \PraxisherzTelefon\Anrufe::class;
 $fehler = static function (callable $f): string { try { $f(); return ''; } catch (Throwable $e) { return $e->getMessage(); } };
-check(str_contains($fehler(fn() => $A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])), 'kein Telefon zugeordnet'), 'Suche nur mit Telefon am PC');
+check(str_contains($fehler(fn() => $A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])), 'gehört noch kein Telefon'), 'Suche nur mit Telefon am PC');
 file_put_contents(\PraxisherzTelefon\Anlage::$data . '/plaetze.json', json_encode(['@p1' => '201']));
 $t = $A::pcSuche(['q' => 'muster', 'arbeitsplatz' => 'p1'])['treffer'];
 check(in_array(['name' => 'Mustermann, Max', 'nummer' => '01701234567', 'art' => 'Mobil'], $t, true) && count(array_filter($t, fn($x) => $x['name'] === 'Mustermann, Max')) === 2, 'Suche: Namensteil findet Patienten mit allen Nummern: ' . json_encode($t));

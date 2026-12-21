@@ -55,7 +55,7 @@ class T2med extends \PraxisherzFhir {
     public function patientZumKontext(string $basis, string $kontext, string $token): array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         $a = $this->senden(rtrim($basis, '/') . '/Patient?' . http_build_query(['identifier' => self::KONTEXT . '|' . $kontext]), $token);
-        if ($a['status'] === 401 || $a['status'] === 403) throw new \RuntimeException('T2med lehnt den Zugriff ab (HTTP ' . $a['status'] . '). Bitte frisch aus der Patientenakte aufrufen; den API-Schlüssel unter Einrichtung → T2med prüfen.');
+        if ($a['status'] === 401 || $a['status'] === 403) throw new \RuntimeException('T2med lehnt den Zugriff ab (HTTP ' . $a['status'] . '). Bitte frisch aus der Patientenakte aufrufen; sonst den API-Schlüssel prüfen.');
         if ($a['status'] !== 200 || !is_array($a['body'])) throw new \RuntimeException('Der Patient ließ sich nicht aus T2med lesen (HTTP ' . $a['status'] . ').');
         $b = $a['body'];
         $liste = self::patienten(($b['resourceType'] ?? '') === 'Patient' ? ['entry' => [['resource' => $b]]] : $b);
