@@ -2333,6 +2333,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 //   name      (zeile) => Text für die kleine Karte am Zeiger und die Ansage
 //   kopieren  true: mit gedrückter Strg- oder Alt-Taste kopieren (steht als „kopie“ in fertig)
 //   nachbar   (zeile, richtung -1|1) => Liste: Alt + Pfeil links/rechts
+//   raster    true: die Listen sind Felder eines Plans (Tag × Person) ohne Reihenfolge darin: keine Einfügelinie, vor ist immer null, und
+//             Alt + Pfeil auf/ab legt wie links/rechts ins Nachbarfeld – nachbar(zeile, richtung, senkrecht)
 //   tastatur  false: das Modul behandelt Alt + Pfeil selbst
 //   fertig    ({zeile, liste, vor, von, kopie, taste}) nach dem Ablegen; vor = Zeile, vor der eingefügt wird (null = ans Ende).
 //             Das Modul ändert seine Daten bzw. die Seite selbst; gibt es false zurück, blieb alles, wie es war.
@@ -2401,7 +2403,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
           var ok = darf(lauf.zeile, l);
           if (ok !== true) { lauf.nein = typeof ok === 'string' ? ok : ''; if (l !== behaelter) rahmen(l, true); }
           else {
-            var s = stelle(l, lauf.y, lauf.zeile);
+            var s = o.raster ? {vor: null, r: null, oben: false} : stelle(l, lauf.y, lauf.zeile);
             lauf.liste = l; lauf.vor = s.vor;
             if (o.listen) rahmen(o.flaeche ? (l.closest(o.flaeche) || l) : l, false);
             if (s.r) {
@@ -2450,6 +2452,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (ziel) { ziel.ablegen(l.zeile); return; }
       if (folge && folge.liste) {
         // an derselben Stelle losgelassen: nichts tun
+        if (o.raster && folge.liste === folge.von) return;
         var nachbar = null, alle = zeilen(folge.von || behaelter); alle.forEach(function (z, i) { if (z === l.zeile) nachbar = alle[i + 1] || null; });
         if (!folge.kopie && folge.liste === folge.von && (folge.vor === nachbar)) return;
         o.fertig(folge);
@@ -2504,6 +2507,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var z = zeileVon(e.target);
       if (!z || darf(z, null) !== true) return;
       var von = listeVon(z), liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
+      if (o.raster) {   // das Feld daneben, darüber oder darunter; was daraus wird, sagt das Modul selbst an
+        e.preventDefault();
+        liste = o.nachbar ? o.nachbar(z, e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1, e.key === 'ArrowUp' || e.key === 'ArrowDown') : null;
+        if (!liste || liste === von) { sagen('Dort ist kein freies Feld.'); return; }
+        var geht = darf(z, liste);
+        if (geht !== true) sagen(typeof geht === 'string' ? geht : 'Hier geht es nicht.');
+        else o.fertig({zeile: z, liste: liste, vor: null, von: von, kopie: false, taste: true});
+        return;
+      }
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         if (e.key === 'ArrowUp') { if (i < 1) return; vor = alle[i - 1]; } else { if (i > alle.length - 2) return; vor = alle[i + 2] || null; }

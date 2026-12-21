@@ -49,7 +49,7 @@ final class Ansicht {
     public static function kopf(string $base, string $csrf): string {
         $v = static fn(string $f): string => '?v=' . substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $f), 0, 8);
         return '<meta name="praxisherz-csrf" content="' . pe_h($csrf) . '"><link rel="stylesheet" href="' . pe_h($base) . '/assets/personal.css' . $v('personal.css') . '">'
-            . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script>';
+            . '<script src="' . pe_h($base) . '/assets/personal.js' . $v('personal.js') . '" defer></script><script src="' . pe_h($base) . '/assets/dienstplan.js' . $v('dienstplan.js') . '" defer></script>';
     }
 
     public static function heute(): string { return self::$heute !== '' ? self::$heute : Zeiten::heute(); }

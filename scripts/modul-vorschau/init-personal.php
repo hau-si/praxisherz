@@ -24,6 +24,7 @@ $dana = $p::speichern(0, ['vorname' => 'Dana', 'nachname' => 'Beispiel', 'art' =
 $emil = $p::speichern(0, ['vorname' => 'Emil', 'nachname' => 'Muster', 'art' => 'azubi', 'login' => 'emil', 'beruf' => 'Auszubildender MFA', 'personalnr' => '006', 'geburt' => '2007-06-30', 'eintritt' => date('Y-08-01', strtotime('-16 months')),
     'befristet_bis' => date('Y-07-31', strtotime('+20 months'))], $logins, $wer);
 $frieda = $p::speichern(0, ['vorname' => 'Frieda', 'nachname' => 'Probe', 'art' => 'sonst', 'beruf' => 'Reinigung', 'eintritt' => '2022-01-01'], $logins, $wer);
+$greta = $p::speichern(0, ['vorname' => 'Greta', 'nachname' => 'Vorlage', 'art' => 'mfa', 'beruf' => 'MFA', 'personalnr' => '007', 'geburt' => '1991-09-14', 'eintritt' => '2023-03-01', 'berufsjahre_ab' => '2014-08-01'], $logins, $wer);
 $weg = $p::speichern(0, ['vorname' => 'Gerda', 'nachname' => 'Test', 'art' => 'mfa', 'eintritt' => '2015-01-01', 'austritt' => $t('-8 months'), 'berufsjahre_ab' => '2005-08-01'], $logins, $wer);
 $v = static fn(int $ma, array $d) => $p::vertragSpeichern($ma, 0, $d + ['tage' => '5', 'urlaub' => '29', 'modus' => 'tarif', 'gruppe' => '1', 'sonder' => 'tarif'], $wer);
 $v($carla, ['ab' => '2016-09-01', 'stunden' => '20', 'tage' => '3', 'urlaub' => '18', 'gruppe' => '2']);
@@ -33,6 +34,7 @@ $v($ben, ['ab' => $t('-5 months'), 'stunden' => '38,5', 'gruppe' => '2']);
 $v($dana, ['ab' => '2018-01-01', 'stunden' => '38,5', 'urlaub' => '31', 'gruppe' => '5', 'zulage' => '150']);
 $v($emil, ['ab' => date('Y-08-01', strtotime('-16 months')), 'stunden' => '38,5', 'modus' => 'azubi']);
 $v($frieda, ['ab' => '2022-01-01', 'stunden' => '8', 'tage' => '2', 'urlaub' => '8', 'modus' => 'frei', 'gehalt' => '520', 'sonder' => 'keine', 'minijob' => '1']);
+$v($greta, ['ab' => '2023-03-01', 'stunden' => '20', 'tage' => '4', 'urlaub' => '23', 'gruppe' => '1']);
 $v($weg, ['ab' => '2015-01-01', 'stunden' => '30', 'tage' => '4', 'urlaub' => '24', 'gruppe' => '2']);
 $art = [];
 foreach (PraxisherzPersonal\Nachweise::arten() as $a) $art[$a['name']] = (int)$a['id'];
@@ -147,6 +149,7 @@ $wochenplan = [
     [$dana, [[0, '7:30', '16:30', 1, ['p1von' => '12:00', 'p1bis' => '13:00', 'w1um' => '13:00', 'w1platz' => '2']], [1, '7:30', '13:00', 1], [1, '15:00', '18:00', 1], [2, '7:30', '12:00', 2], [3, '7:30', '13:00', 1], [3, '15:00', '18:00', 1]]],
     [$carla, [[0, '7:30', '13:00', 2], [1, '7:30', '17:30', 3, ['p1von' => '12:30', 'p1bis' => '13:15', 'p2von' => '15:30', 'p2bis' => '15:45', 'w1um' => '13:15', 'w1platz' => '4']], [3, '7:30', '13:00', 2], [4, '7:30', '13:00', 3]]],
     [$ben, [[0, '8:00', '18:00', 3, ['p1von' => '13:00', 'p1bis' => '14:30']], [1, '7:30', '13:00', 2], [2, '8:00', '12:00', 3], [3, '8:00', '12:00', 4], [4, '7:30', '13:00', 1]]],
+    [$greta, [[0, '15:00', '18:00', 1], [3, '15:00', '18:00', 4], [4, '7:30', '12:00', 4]]],
     [$emil, [[0, '8:00', '13:00', 4], [1, '8:00', '12:00', 4], [3, '8:00', '13:00', 3], [3, '15:00', '18:00', 3], [4, '7:30', '13:00', 2]]],
 ];
 foreach ([0, 1] as $woche) foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as $z) {
@@ -167,6 +170,20 @@ foreach ($wochenplan as [$wen, $zeilen]) if ($wen !== $emil) foreach ($zeilen as
 if ($fern) { $dn::vorlageSpeichern($mo(8), 0, 'Unterbesetzt'); foreach ($fern as [$did]) $dn::loeschen($did); }
 $letzter = (int)PraxisherzPersonal\Speicher::pdo()->query('SELECT id FROM dienste WHERE mitarbeiter = ' . (int)$ben . " AND datum = '" . $mo(0, 4) . "'")->fetchColumn();
 if ($letzter > 0 && $mo(0, 4) > date('Y-m-d')) $dn::anbieten($letzter, $mm($ben), 'Handwerker kommt');
+// Die nächste volle Woche ohne Feiertag: veröffentlicht nach dem Muster, dann fällt Dana drei Tage aus – ihre Dienste stehen als Lücken über dem Plan
+for ($w = 2; $w < 8; $w++) {
+    if (array_filter(range(0, 4), static fn(int $i): bool => $dn::geschlossen($mo($w, $i)) !== '')) continue;
+    $dn::vorlageAnwenden($mo($w), (int)$dn::vorlagen()[0]['id']);
+    // … was durch Feiertage dieser Woche im Muster fehlt, von Hand
+    foreach ($wochenplan as [$wen, $zeilen]) foreach ($zeilen as $z) {
+        [$tag, $von, $bis, $platz] = $z;
+        try { $dn::speichern(0, $mm($wen), ($z[4] ?? []) + ['datum' => $mo($w, $tag), 'von' => $von, 'bis' => $bis, 'platz' => (string)$platz, 'pause' => $von === '7:30' && $bis === '13:00' ? '15' : '']); } catch (InvalidArgumentException) { /* steht schon im Muster */ }
+    }
+    $dn::veroeffentlichen($mo($w), $wer);
+    $weg = $u::beantragen($mm($dana), ['art' => 'krank', 'von' => $mo($w, 1), 'bis' => $mo($w, 3)], $wer, true);
+    $dn::abwesenheit($dana, $mo($w, 1), $mo($w, 3), $weg);
+    break;
+}
 PraxisherzPersonal\Zeiten::$jetzt = null;
 
 // Lehrpraxis: erfundene Praktikantinnen und Praktikanten (Blockpraktikum 2 × 1 Woche, Famulatur, PJ, eine Anfrage, eine Sperre, Archiv)
