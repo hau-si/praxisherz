@@ -75,6 +75,7 @@ try {
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     // Telefone für Einrichtung → Arbeitsplätze an die Basis melden (schreibt nur bei Änderung).
     Anrufe::telefoneMelden(Anlage::laden());
+    Vorgaenge::personenMelden($k->personen());   // wer Anliegen lesen darf, für „Im Telefon beantworten“ in Dokumente
     // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
     if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $admin = $k->istAdmin();

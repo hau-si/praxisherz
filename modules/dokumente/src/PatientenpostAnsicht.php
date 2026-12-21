@@ -49,7 +49,7 @@ final class PatientenpostAnsicht {
         if ($fb && (int)($z['anfrage'] ?? 0) === 0) {
             $gruende = ['adresse' => 'keine E-Mail-Adresse und keine Handynummer', 'bogen' => 'im Fragebogen ist kein Bogen zur Einwilligung eingestellt', 'versand' => 'Versand gescheitert', 'daten' => 'Name oder Geburtsdatum fehlt'];
             if ((string)($z['anfrage_stand'] ?? '') !== '') $o .= '<p class="dk-klein">Letzter Versuch ging nicht: ' . dk_h($gruende[(string)$z['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
-            $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title=""Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
+            $o .= '<button class="button secondary mit-icon" name="dann" value="einwilligung" formnovalidate title="Der Patient bekommt den Fragebogen „Versand und Einwilligung“ per E-Mail, ohne E-Mail-Adresse per SMS, und unterschreibt dort.">'
                 . Ansicht::ico('mail') . (($z['einw'] ?? '') === 'geschickt' ? 'Fragebogen erneut schicken' : 'Fragebogen zur Einwilligung schicken') . '</button>';
         }
         return $o . '</div>';

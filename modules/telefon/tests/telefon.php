@@ -347,7 +347,12 @@ file_put_contents("$dir/austausch-dok/zurueck/$mId.json", json_encode(['kennung'
 file_put_contents("$dir/austausch-dok/zurueck/x.json", '{"kennung": "20261126_091400_000001"}');
 Vorgaenge::einsammeln();
 check(Vorgaenge::ort($rId) === 'papierkorb' && Vorgaenge::ort($mId) === 'offen' && Vorgaenge::ort('20261126_091400_000001') !== 'papierkorb' && !glob("$dir/austausch-dok/zurueck/*.json")
-    && !glob("$dir/austausch-dok/mail-stand/*.json"), 'Rücknahme: nur das unberührte E-Mail-Anliegen, ohne Rückmeldung an Dokumente');
+    && !glob("$dir/austausch-dok/mail-stand/$rId-*.json"), 'Rücknahme: nur das unberührte E-Mail-Anliegen, ohne Rückmeldung an Dokumente');
+$bleibt = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/austausch-dok/mail-stand/*.json") ?: []);
+check(count($bleibt) === 1 && $bleibt[0]['kennung'] === $mId && $bleibt[0]['stand'] === 'bleibt', 'schon bearbeitetes Anliegen: „bleibt“ an Dokumente');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+Vorgaenge::personenMelden([['login' => 'carla', 'admin' => false, 'rechte' => ['vorgaenge']], ['login' => 'bernd', 'admin' => false, 'rechte' => ['anrufe']], ['login' => 'admin', 'admin' => true, 'rechte' => []]]);
+check(json_decode((string)file_get_contents("$dir/austausch-dok/anliegen-personen.json"), true) === ['personen' => ['admin', 'carla']], 'wer Anliegen lesen darf, steht für Dokumente bereit');
 check(Vorgaenge::zustellfehlerOffen() === 0 && Vorgaenge::zustellGrund('5.2.2') === 'Das Postfach des Empfängers ist voll.' && str_contains(Vorgaenge::zustellGrund(''), 'nicht angenommen'), 'Zustellfehler gesehen');
 // Der Patient antwortet auf die Antwort: das neue Anliegen verweist auf das frühere
 $bId = '20261220_090500_mail-0a1b2c3d4e77';
