@@ -33,6 +33,38 @@ final class Anrufe {
         return ['laeuft' => true] + self::auswerten($cfg['nebenstellen'] ?? [], $kanaele, $geraete, $schlange);
     }
 
+    /** Höchstalter des gemeinsamen Zwischenstands für die Abfrage alle 3 s (Sekunden). */
+    public const STAND_FRIST = 2;
+    private static function standDatei(): string { return Anlage::$data . '/anrufe-zwischen'; }
+
+    /** Zwischenstand verwerfen (nach Wählen, An- und Abmelden). */
+    public static function standVergessen(): void { @unlink(self::standDatei()); }
+
+    /**
+     * Stand für die Abfrage alle paar Sekunden: alle Browser teilen sich eine Auskunft (höchstens STAND_FRIST alt), sonst fragte jeder die Anlage
+     * einzeln. Auch „antwortet nicht“ wird so lange gemerkt, damit sich die Aufrufe bei hängender Anlage nicht stauen. Die Datei enthält Rufnummern
+     * laufender Gespräche und liegt deshalb verschlüsselt im Datenordner. Was danach schaltet, fragt weiter frisch (stand()).
+     */
+    public static function standGemerkt(\PraxisherzModul $k, array $cfg): array {
+        $lesen = static function () use ($k): ?array {
+            clearstatcache(true, self::standDatei());
+            $z = (float)@filemtime(self::standDatei());
+            if ($z <= 0 || time() - $z > self::STAND_FRIST) return null;
+            try { $d = json_decode($k->entschluesseln(trim((string)@file_get_contents(self::standDatei())), 'anrufe-stand'), true); } catch (\Throwable) { return null; }
+            return is_array($d) && is_bool($d['laeuft'] ?? null) ? $d : null;
+        };
+        if (($s = $lesen()) !== null) return $s;
+        $sperre = @fopen(self::standDatei() . '.sperre', 'c');
+        try {
+            if ($sperre !== false && !flock($sperre, LOCK_EX | LOCK_NB)) { flock($sperre, LOCK_EX); if (($s = $lesen()) !== null) return $s; }
+            $s = self::stand($cfg);
+            try { Anlage::atomar(self::standDatei(), $k->verschluesseln((string)json_encode($s, JSON_UNESCAPED_UNICODE), 'anrufe-stand'), 0600); } catch (\Throwable) {}
+            return $s;
+        } finally {
+            if ($sperre !== false) fclose($sperre);
+        }
+    }
+
     /** Antworten von Asterisk zu Telefonen, Wartenden und Anrufern im Sprachmenü zusammenführen. */
     public static function auswerten(array $nebenstellen, array $kanaele, array $geraete, array $schlange): array {
         $zustand = [];
@@ -192,7 +224,7 @@ final class Anrufe {
         if ($nr !== '' && !in_array($nr, array_column($cfg['nebenstellen'] ?? [], 'nummer'), true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
         $wer = $k->benutzer();
         if ($fuerPlatz) {
-            if (self::basisTelefone() !== null) throw new \InvalidArgumentException('Das Telefon eines PCs legen Admins unter Einrichtung → Arbeitsplätze → PCs fest.');
+            if (self::basisTelefone() !== null) throw new \InvalidArgumentException('Welches Telefon zu diesem PC gehört, legt ein Admin bei den Arbeitsplätzen fest.');
             $wer = self::platzSchluessel($k);
             if ($wer === '') throw new \InvalidArgumentException('Bitte zuerst unter „Mein Konto“ den Arbeitsplatz wählen.');
         }
@@ -226,6 +258,7 @@ final class Anrufe {
         $ort ??= self::mitglied($ami, $nr);
         if ($ort === null) return false;
         $r = self::aktion($ami, 'QueuePause', ['Interface' => $ort, 'Paused' => $pausiert ? 'true' : 'false', 'Reason' => self::WS_GRUND]);
+        self::standVergessen();
         return strtolower($r[0]['response'] ?? '') === 'success';
     }
 
@@ -255,6 +288,7 @@ final class Anrufe {
         } elseif (!self::pause($ami, $eigen, !$an, $ort)) {
             throw new \RuntimeException('Telefon ' . $eigen . ' gehört nicht zur Warteschlange oder die Telefonanlage hat abgelehnt.');
         }
+        self::standVergessen();
         // Von Hand geschaltet: Die nächste Anmeldung am PC meldet das Telefon dann nicht mehr von selbst an.
         if (is_file(Anlage::$data . '/ws-von-selbst.json') && isset(self::vonSelbstAb()[$eigen])) {
             Anlage::gesperrt('plaetze', static function () use ($eigen): void {
@@ -383,7 +417,7 @@ final class Anrufe {
     public static function pcSuche(array $eingabe, ?int $jetzt = null): array {
         $q = trim(mb_substr(is_string($eingabe['q'] ?? null) ? $eingabe['q'] : '', 0, 60));
         $platz = is_string($eingabe['arbeitsplatz'] ?? null) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $eingabe['arbeitsplatz']) ? $eingabe['arbeitsplatz'] : '';
-        if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Diesem PC ist kein Telefon zugeordnet (Einrichtung → Arbeitsplätze → PCs).');
+        if ($platz === '' || (string)(self::plaetze()['@' . $platz] ?? '') === '') throw new \InvalidArgumentException('Zu diesem PC gehört noch kein Telefon.');
         $buchstaben = (int)preg_match_all('/\pL/u', $q);
         $ziffern = (int)preg_match_all('/\d/', $q);
         if ($buchstaben < 2 && $ziffern < 3) return ['treffer' => []];
@@ -528,7 +562,8 @@ final class Anrufe {
         }
         $r = self::aktion($ami, 'Originate', ['Channel' => 'PJSIP/' . $eigen, 'Context' => 'kfx-phone-local', 'Exten' => $nr, 'Priority' => 1,
             'CallerID' => (self::zielName($nr) ?? 'Wählen') . ' <' . $nr . '>', 'Timeout' => 30000, 'Async' => 'true'] + ($direkt ? ['Variable' => self::DIREKT] : []));
-        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Die Telefonanlage hat das Wählen abgelehnt.');
+        self::standVergessen();
+        if (strtolower($r[0]['response'] ?? '') !== 'success') throw new \RuntimeException('Ihr Telefon ist gerade nicht erreichbar. Bitte prüfen Sie, ob es eingeschaltet und verbunden ist.');
         return $direkt ? 'Ihr Telefon ' . $eigen . ' wählt ' . $nr . '. Klingelt es stattdessen, bitte abheben.'
             : 'Ihr Telefon ' . $eigen . ' klingelt gleich. Nach dem Abheben wird ' . $nr . ' gewählt.';
     }

@@ -168,7 +168,7 @@ final class Vorgaenge {
      */
     private static function gesperrt(callable $tun): mixed { return Anlage::gesperrt('vorgaenge', $tun); }
 
-    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Bearbeitung', 'ruecksprache' => 'Rücksprache', 'spaeter' => 'Später', 'spam' => 'Spam', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
+    public const BEREICHE = ['neu' => 'Neu', 'bearbeitung' => 'In Arbeit', 'ruecksprache' => 'Beim Arzt', 'spaeter' => 'Später', 'spam' => 'Spam', 'erledigt' => 'Erledigt', 'papierkorb' => 'Papierkorb'];
     /** Bereiche, die aus dem Bearbeitungsstand offener Anliegen kommen. */
     private const STATUS = ['neu', 'bearbeitung', 'ruecksprache'];
     private const ORTE = ['offen' => '', 'erledigt' => '/erledigt', 'papierkorb' => '/papierkorb'];
@@ -244,7 +244,7 @@ final class Vorgaenge {
         $p = null;
         if ($nummer !== '') {
             $p = Verzeichnis::nachPatientennummer($nummer);
-            if ($p === null) throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Telefonbuch.');
+            if ($p === null) throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Verzeichnis.');
         }
         self::gesperrt(static function () use ($k, $id, $nummer, $p): void {
             $ort = self::ortOderFehler($id);
@@ -312,14 +312,35 @@ final class Vorgaenge {
      */
     public static function patientNamen(\PraxisherzModul $k, array $liste, bool $telefonbuch): array {
         $out = [];
+        $verz = $telefonbuch ? Verzeichnis::fassung() : '';
+        $merk = $verz !== '' ? json_decode((string)@file_get_contents(self::zuordnungDatei()), true) : null;
+        $merk = is_array($merk) ? $merk : [];
+        $neu = [];
         foreach ($liste as $v) {
             if (isset($v['fehler']) || self::systemfehler($v)) continue;
             $p = self::gewaehlt($k, $v);
-            if ($p === null && $telefonbuch) $p = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen((array)$v['daten']))['p'];
+            if ($p === null && $telefonbuch) {
+                // Suche im Verzeichnis nur, wenn sich Anliegen, Kommentare (KI-Text) oder Verzeichnis geändert haben; gemerkt wird nur die Kennung des Eintrags
+                $id = (string)$v['id'];
+                $schl = substr(hash('sha256', implode('|', ['1', $id, (int)($v['geaendert'] ?? 0), (int)@filemtime(self::pfad($id, (string)($v['ort'] ?? 'offen'), '.kommentare')), count((array)($v['kommentare'] ?? [])), $verz])), 0, 24);
+                $alt = $merk[$id] ?? null;
+                if ($verz !== '' && is_array($alt) && ($alt[0] ?? '') === $schl && is_int($alt[1] ?? null)) $p = $alt[1] > 0 ? Verzeichnis::eintrag($alt[1]) : null;
+                else {
+                    $p = Verzeichnis::zuordnen(Verzeichnis::zumAnliegen((array)$v['daten']))['p'];
+                    if ($verz !== '') $neu[$id] = [$schl, (int)($p['rid'] ?? 0)];
+                }
+            }
             if ($p !== null) $out[(string)$v['id']] = trim($p['vorname'] . ' ' . $p['nachname']);
+        }
+        if ($neu) {
+            try { Anlage::atomar(self::zuordnungDatei(), (string)json_encode(array_slice(array_diff_key($merk, $neu) + $neu, -self::ZUORDNUNG_MAX, null, true)), 0600); } catch (\RuntimeException) {}
         }
         return $out;
     }
+
+    /** Gemerkte Zuordnungen für die linke Spalte: Kennung des Anliegens → [Prüfwert, Kennung im Verzeichnis (0 = keiner)]. Keine Namen. */
+    private const ZUORDNUNG_MAX = 1500;
+    private static function zuordnungDatei(): string { return Anlage::$data . '/zuordnung-zwischen.json'; }
 
     public static function nameTeilen(array $p): array {
         $audio = (array)($p['_kienzlefon']['audio'] ?? []);
@@ -393,6 +414,20 @@ final class Vorgaenge {
             error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
             return ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
         }
+    }
+
+    /** Kennungen der offenen Anliegen ohne Spam (dringende zuerst, sonst älteste zuerst), ohne eines zu entschlüsseln. @return list<string> */
+    public static function offeneKennungen(): array {
+        self::einsammeln();
+        $out = [];
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            if (!preg_match(self::ID, $id) || is_link($f)) continue;
+            $st = self::stand($id, 'offen');
+            if (!self::istSpam($id, $st)) $out[] = [!$st['dringend'], $id];
+        }
+        sort($out);
+        return array_column($out, 1);
     }
 
     /** Ein Anliegen (wie ein Eintrag von liste()), null wenn es es nicht gibt. */
@@ -477,12 +512,12 @@ final class Vorgaenge {
         $n = self::anzahl();
         $m = self::meine($login);
         $out = [];
-        if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Anliegen zur Rücksprache' : $m['ruecksprache'] . ' Anliegen zur Rücksprache',
+        if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Rückfrage an Sie' : $m['ruecksprache'] . ' Rückfragen an Sie',
             'text' => 'Bitte ansehen und zur Bearbeitung zurückschicken', 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
-        if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort auf eine Rücksprache' : $m['antworten'] . ' Antworten auf Rücksprachen',
+        if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort vom Arzt' : $m['antworten'] . ' Antworten vom Arzt',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . '/?bereich=bearbeitung'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
             'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/'];
@@ -593,14 +628,14 @@ final class Vorgaenge {
      * $an ist ein Anmeldename aus der Personenliste der Basis (nur Personen mit dem Recht „ruecksprache“ oder Admins).
      */
     public static function ruecksprache(\PraxisherzModul $k, string $id, string $an, array $personen, string $frage): string {
-        if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich zur Rücksprache schicken.');
+        if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur zu offenen Anliegen lässt sich der Arzt fragen.');
         $ziel = null;
         foreach (self::aerzte($personen, $k->benutzer()) as $p) if ($p['login'] === $an) $ziel = $p;
-        if ($ziel === null) throw new \InvalidArgumentException('Bitte auswählen, an wen die Rücksprache gehen soll.');
+        if ($ziel === null) throw new \InvalidArgumentException('Bitte auswählen, wen Sie fragen möchten.');
         $frage = trim(str_replace("\r", '', $frage));
         if ($frage === '' || mb_strlen($frage) > 2000) throw new \InvalidArgumentException('Bitte die Frage an den Arzt eintragen (höchstens 2000 Zeichen).');
         self::gesperrt(static function () use ($k, $id, $frage, $ziel): void {
-            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen lassen sich zur Rücksprache schicken.');
+            if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur zu offenen Anliegen lässt sich der Arzt fragen.');
             self::kommentieren($k, $id, $frage, 'frage');
             $s = self::stand($id, 'offen');
             self::standSchreiben($id, 'offen', ['status' => 'ruecksprache', 'antwort' => null, 'rs' => ['an' => $ziel['login'], 'an_name' => $ziel['name'], 'von' => $k->benutzer(),
@@ -614,7 +649,7 @@ final class Vorgaenge {
         return self::gesperrt(static function () use ($k, $id, $antwort): string {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
             $s = self::stand($id, 'offen');
-            if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht zur Rücksprache vor.');
+            if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht beim Arzt.');
             if (trim($antwort) !== '') self::kommentieren($k, $id, $antwort, 'antwort');
             $rs = $s['rs'];
             self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => (string)$rs['von'], 'name' => (string)$rs['von_name'], 'seit' => time(), 'rs' => null,

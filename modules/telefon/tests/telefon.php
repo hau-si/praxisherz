@@ -97,11 +97,11 @@ $html = Ansicht::uebersicht($cfg, $status, true, false, 'Gespeichert.', null);
 check(str_contains($html, 'angemeldet') && str_contains($html, '1&amp;1 Hauptnummer') && str_contains($html, 'Gespräche gerade: 1'), 'Übersicht');
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], ['nummer' => '202', 'passwort' => 'Testpasswort123456789012'], 'praxisherz.praxis.example.org', null, 'Fehler <b>');
 // Seit dem Umbau auf Bereiche (links die Leiste, rechts ein Bereich) zeigt die Seite genau einen Bereich: mit Zugang die Telefone, mit Leitung die Leitungen.
-check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
+check(str_contains($html, 'Testpasswort123456789012') && str_contains($html, 'Fehler &lt;b&gt;') && !str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'id="telefone"'), 'Einstellungen mit Zugang');
 Ansicht::$admin = true;
 Ansicht::$einstellungen = true;
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, $l['id'], null, 'praxisherz.praxis.example.org', null, null);
-check(str_contains($html, 'Leitung bearbeiten') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Anschluss</small>')
+check(str_contains($html, 'value="leitung-speichern"') && str_contains($html, 'class="einst-nav"') && str_contains($html, '<small class="einst-gruppe">Telefonieren</small>')
     && str_contains($html, 'href="/telefon/einstellungen?b=leitungen" data-b="leitungen" class="an" aria-current="page"') && !str_contains($html, 'id="telefone"'), 'Einstellungen: Bereich Leitungen, Leiste links');
 Ansicht::$bereich = 'netz';
 $html = EinstAnsicht::einstellungen($cfg, $status, $k->csrf(), true, null, null, 'praxisherz.praxis.example.org', null, null);
@@ -262,11 +262,11 @@ Vorgaenge::loeschen($vId); Vorgaenge::loeschen($vId);
 $ls = Vorgaenge::liste($ks, 'spam');
 check(count($ls) === 1 && $ls[0]['id'] === $sId && Vorgaenge::anzahl()['spam'] === 1 && Vorgaenge::anzahl()['neu'] === $vorMail['neu'], 'Spam liegt im eigenen Bereich und zählt nicht unter „Neu“');
 $html = Ansicht::start($lm, 'neu', Vorgaenge::anzahl(), $em[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true, 'praxis' => 'Praxis Beispiel'], 'ich' => 'admin', 'waehlen' => false], null, null);
-check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-gruppen"') && str_contains($html, 'data-gruppe="email"') && preg_match('/<button[^>]*data-gruppe="email"[^>]*>.*?E-Mail <span class="n">\d+<\/span>/s', $html) === 1 && !str_contains($html, 'data-art="">Alle') && str_contains($html, 'Bitte um Rückruf')
+check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-filter"') && str_contains($html, 'data-gruppe="email"') && preg_match('/<button[^>]*data-gruppe="email"[^>]*>.*?E-Mail<\/button>/s', $html) === 1 && !str_contains($html, 'data-art="">Alle') && str_contains($html, 'Bitte um Rückruf')
     && str_contains($html, 'ich brauche einen Termin.<br />') && !str_contains($html, '<a href="https://example.org/x"') && str_contains($html, 'befund.pdf') && str_contains($html, '2 Seiten')
     && str_contains($html, 'rechnung.exe') && str_contains($html, 'Absender nicht bestätigt') && str_contains($html, 'value="vorgang-anhaenge"') === false && str_contains($html, 'name="aktion" value="vorgang-mail"')
     && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />' . "\n" . 'Praxis Beispiel')
-    && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam<span class="n">1</span>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
+    && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam (1)</a>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
 $html = Ansicht::start($ls, 'spam', Vorgaenge::anzahl(), $ls[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
 check(str_contains($html, 'Spam-Verdacht') && str_contains($html, 'Kurzlink · typische Werbewörter') && str_contains($html, 'Kein Spam') && !str_contains($html, 'value="vorgang-mail"') && str_contains($html, 'gewinn@example.org'), 'Spam-Ansicht ohne Antwortfeld');
 Vorgaenge::spamSetzen($sId, false);
@@ -385,9 +385,12 @@ check(!str_contains($alle($v, 'neu', $k->csrf(), ['bereit' => false]), 'vorgang-
 $rg = ['bereit' => true, 'bestaetigt' => true, 'stand' => str_repeat('a', 64), 'revision' => 'r1:e:3', 'telefone' => [
     ['nummer' => '201', 'name' => 'Empfang', 'normal' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => true], 'specialist' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => false]],
     ['nummer' => '299', 'name' => 'Rotes <Telefon>', 'normal' => ['zugelassen' => false, 'standard' => false, 'stufe' => 0, 'jetzt' => false], 'specialist' => ['zugelassen' => true, 'standard' => true, 'stufe' => 0, 'jetzt' => true]]]];
+Ansicht::$bereich = 'reihenfolge';
+$reihe = Ansicht::rufgruppen($rg, 'x', true, null, null);
+Ansicht::$bereich = '';
 $html = Ansicht::rufgruppen($rg, 'x', true, null, null);
 check(substr_count($html, 'tf-chip an') === 2 && str_contains($html, 'tf-chip aus') && str_contains($html, 'Rotes &lt;Telefon&gt;') && str_contains($html, '1 klingelt')
-    && str_contains($html, 'name="tel[201][normal]" value="1" checked') && str_contains($html, 'name="an" value="1"') && !str_contains($html, 'Steuerung startet'), 'Rufgruppen-Ansicht');
+    && str_contains($reihe, 'name="tel[201][normal]" value="1" checked') && !str_contains($html, 'name="tel[201]') && str_contains($html, 'name="an" value="1"') && !str_contains($html, 'Steuerung startet'), 'Rufgruppen-Ansicht');
 check(!str_contains(Ansicht::rufgruppen($rg, 'x', false, null, null), 'rufgruppen-speichern'), 'Standards nur für Admins sichtbar');
 check(str_contains($html, 'value="rufgruppe-zulassen"><input type="hidden" name="gruppe" value="normal"><input type="hidden" name="nummer" value="299">') && str_contains($html, 'Ein Klick lässt sie zu')
     && !str_contains(Ansicht::rufgruppen($rg, 'x', false, null, null), 'rufgruppe-zulassen'), 'Graues Telefon: Admin lässt es mit einem Klick zu, andere nicht');
@@ -398,7 +401,7 @@ check(isset($stand['anliegen']['1']['von']) && $stand['status'] === 'neu', 'Teil
 $v = ['id' => '20261126_091400_000001', 'zeit' => '2026-11-26T09:14:00+01:00', 'typ' => 'mehrere_anliegen', 'ort' => 'offen', 'stand' => $stand, 'kommentare' => [],
     'daten' => ['vorname' => 'Max', 'nachname' => 'Mustermann', 'anliegen_liste' => [['typ' => 'rezeptbestellung', 'medikamente' => 'Ibuprofen 400'], ['typ' => 'termin', 'grund' => 'Kontrolle']]]];
 $html = $alle([$v], 'neu', 'x', ['bereit' => false]);
-check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, 'title="Übernehmen"'), 'Teilanliegen in der Karte');
+check(substr_count($html, 'class="tf-haken"') === 1 && substr_count($html, 'class="tf-haken an"') === 1 && str_contains($html, 'tf-abgehakt') && str_contains($html, 'Ich übernehme</button>') && substr_count($html, '<section class="tf-einzeln') === 2, 'Teilanliegen in der Karte');
 Vorgaenge::anliegenAbhaken($k, '20261126_091400_000001', 1, false);
 check(Vorgaenge::stand('20261126_091400_000001')['anliegen'] === [], 'Haken entfernt');
 wirft(fn() => Vorgaenge::kommentieren($k, '20261126_091400_000001', ' '), 'Leerer Kommentar');
@@ -439,7 +442,7 @@ Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, (string)$andere, true)
 check(Anrufe::meinTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('admin', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: Telefon des Arbeitsplatzes geht vor');
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === (string)$andere, 'Hot Desking: gilt für jede Person an diesem Platz');
 check(Anrufe::meinTelefon($amPlatz('admin', 'p2'), $cfgA) === '203' && Anrufe::meinTelefon($k, $cfgA) === '203', 'Hot Desking: anderer Platz ohne Zuordnung → eigenes Telefon');
-check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
+check(str_contains(Ansicht::anrufe(['laeuft' => false], ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => (string)$andere, 'platz' => ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], 'platz_telefon' => (string)$andere], null, null), 'Telefon am Arbeitsplatz „Empfang 1“'), 'Hot Desking: Auswahl auf der Seite Anrufe');
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '', true);
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === '', 'Hot Desking: Zuordnung entfernt');
 // Telefon je PC aus der Basis (Einrichtung → Arbeitsplätze, Wunsch des Nutzers 21.12.2026): pc-telefon.json ersetzt die eigene Zuordnung
@@ -453,8 +456,8 @@ check(Anrufe::basisTelefone() === null && Anrufe::meinTelefon($amPlatz('carla', 
 file_put_contents("$dir/ap-telefon/pc-telefon.json", json_encode(['format' => 1, 'telefone' => ['p1' => (string)$andere, '../x' => '203']]));
 check(Anrufe::basisTelefone() === ['p1' => (string)$andere], 'Datei der Basis geprüft');
 check(Anrufe::meinTelefon($amPlatz('carla', 'p1'), $cfgA) === (string)$andere && Anrufe::platzTelefon($amPlatz('carla', 'p2'), $cfgA) === '', 'Zuordnung der Basis gilt, die eigene nicht mehr');
-wirft(fn() => Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '203', true), 'Platz-Telefon nur noch in der Basis', 'Einrichtung');
-check(str_contains(Ansicht::anrufe(['laeuft' => false], $cfgA, 'x', true, (string)$andere, null, null, ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], (string)$andere), 'Telefon an diesem PC („Empfang 1“)'), 'Seite Anrufe zeigt das Telefon des PCs nur an');
+wirft(fn() => Anrufe::meinTelefonSetzen($amPlatz('admin', 'p1'), $cfgA, '203', true), 'Platz-Telefon nur noch in der Basis', 'legt ein Admin');
+check(str_contains(Ansicht::anrufe(['laeuft' => false], ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => (string)$andere, 'platz' => ['id' => 'p1', 'name' => 'Empfang 1', 'online' => true], 'platz_telefon' => (string)$andere], null, null), 'Telefon an diesem PC („Empfang 1“)'), 'Seite Anrufe zeigt das Telefon des PCs nur an');
 unlink("$dir/ap-telefon/pc-telefon.json");
 Anrufe::meinTelefonSetzen($amPlatz('admin', 'p2'), $cfgA, '', true);
 Anrufe::$basisOrdner = '';
@@ -602,13 +605,13 @@ Anrufe::meinTelefonSetzen($amPlatz('admin', 'p3'), $cfgA, '', true); Anrufe::mei
 Anrufe::$gruppen = null;
 $html = Ansicht::rufgruppen(['bereit' => true, 'bestaetigt' => true, 'revision' => 'r', 'stand' => 's', 'telefone' => [], 'folgen' => ['normal' => true, 'specialist' => false], 'mein' => '203'], 'x', false, null, null);
 check(str_contains($html, 'name="aktion" value="rufgruppen-folgen"') && str_contains($html, 'name="normal" value="1" checked') && !str_contains($html, 'name="specialist" value="1" checked') && str_contains($html, 'Ihr Telefon jetzt: 203'), 'Rufgruppen folgen: Karte auf der Seite');
-$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'ab');
-check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, '<span class="tag warn">abgemeldet</span>') && str_contains($html, 'name="an" value="1"') && str_contains($html, 'role="switch" aria-checked="false"'), 'Schalter Warteschlange an/ab');
-$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'aus');
-check(str_contains($html, 'nicht eingetragen') && str_contains($html, 'name="an" value="1"') && str_contains($html, 'title="Telefon 203 an der Warteschlange anmelden"'), 'Schalter auch ohne Mitgliedschaft');
-$html = Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null, null, '', 'an');
-check(str_contains($html, 'class="schalter an"') && str_contains($html, 'name="an" value="0"') && str_contains($html, '<span class="tag ok">angemeldet</span>'), 'Schalter angemeldet');
-check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, $cfgA, 'x', true, '203', null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => '203', 'schlange' => 'ab'], null, null);
+check(str_contains($html, 'name="aktion" value="warteschlange"') && str_contains($html, 'Ich nehme keine Anrufe an') && str_contains($html, 'name="an" value="1"') && str_contains($html, 'role="switch" aria-checked="false"'), 'Schalter Warteschlange an/ab');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => '203', 'schlange' => 'aus'], null, null);
+check(str_contains($html, 'name="an" value="1"') && str_contains($html, 'title="Telefon 203 an der Warteschlange anmelden"'), 'Schalter auch ohne Mitgliedschaft');
+$html = Ansicht::anrufe(['laeuft' => true] + $mit, ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => '203', 'schlange' => 'an'], null, null);
+check(str_contains($html, 'class="tf-annahme an"') && str_contains($html, 'name="an" value="0"') && str_contains($html, 'Ich nehme Anrufe an'), 'Schalter angemeldet');
+check(!str_contains(Ansicht::anrufe(['laeuft' => true] + $mit, ['csrf' => 'x', 'waehlen' => true, 'cfg' => $cfgA, 'mein' => '203'], null, null), 'value="warteschlange"'), 'Ohne Recht oder Mitgliedschaft kein Knopf');
 Anrufe::$ami = null;
 // Seite „Telefonanlage“ für Admins: offene Kanäle (ohne Rufnummern) und Knopf mit Rückfrage.
 $html = Ansicht::uebersicht(Anlage::laden(), ['laeuft' => true, 'gespraeche' => 2], true, false, null, null, '/anlage',

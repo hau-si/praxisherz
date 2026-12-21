@@ -41,7 +41,7 @@ final class Akte {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         if ($token === '' || strlen($token) > 16000 || preg_match('/\s|\$\{/', $token)) throw new \InvalidArgumentException('T2med hat kein gültiges Zugriffstoken übergeben.');
         if ($t2med->ohneSchluessel()) throw new \InvalidArgumentException(T2med::OHNE_SCHLUESSEL);
-        if (!$t2med->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
+        if (!$t2med->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben.');
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
@@ -296,15 +296,13 @@ final class Akte {
     }
 
     /**
-     * Akteneintrag ohne Aufruf aus der Akte (Wunsch des Nutzers 11.12.2026; Einstellung, nur Admin, Vorgabe aus, nur nach Freigabe durch T2med):
-     * Marke im Datenordner. Gilt nur, wenn die Basis die Anmeldung ohne Aufruf aus der Akte eingerichtet hat (PraxisherzModul::t2medZugang).
+     * Darf das Telefon ohne Aufruf aus der Akte eintragen? Geschaltet wird nur in der Basis (Einrichtung → T2med → Zugang je Modul, mit Datum der
+     * Freigabe): genau dann, wenn sie diesem Modul einen Zugang gibt (PraxisherzModul::t2medZugang). Einen eigenen Schalter gibt es nicht mehr.
      */
-    public static function ohneAkteAn(): bool { return is_file(self::ordner() . '/ohne-akte.an'); }
+    public static function ohneAkteAn(\PraxisherzModul $k): bool { return method_exists($k, 't2medZugang') && $k->t2medZugang(60) !== null; }
 
-    public static function ohneAkteSetzen(bool $an): void {
-        $f = self::ordner() . '/ohne-akte.an';
-        if ($an) { if (!is_file($f)) file_put_contents($f, '1'); } elseif (is_file($f)) unlink($f);
-    }
+    /** Seite der Basis, auf der der Weg des Telefons zu T2med gewählt wird. */
+    public const ZUGANG_SEITE = '/verwaltung/t2med?reiter=zugang#zugang-telefon';
 
     /**
      * Patient für den Eintrag ohne Aufruf aus der Akte: genau ein sicherer Treffer im Telefonbuch (zwei Merkmale), der zugleich nach
@@ -330,10 +328,10 @@ final class Akte {
      */
     public static function schreibenOhneAkte(\PraxisherzModul $k, T2med $t2med, string $id, array $v, array $treffer, string $nummer, string $text, string $kuerzel, ?int $jetzt = null, ?array $gewaehlt = null): void {
         $jetzt ??= time();
-        if (!self::gdt($k) && !self::ohneAkteAn()) throw new \InvalidArgumentException('Einträge ohne Aufruf aus der Akte sind ausgeschaltet (Telefon → Einstellungen → Antworttexte).');
+        if (!self::gdt($k) && !self::ohneAkteAn($k)) throw new \InvalidArgumentException('Ohne geöffnete Akte darf das Telefon nicht eintragen. Bitte die Akte in T2med öffnen – oder ein Admin schaltet es beim Zugang zu T2med ein.');
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
-            throw new \InvalidArgumentException('Der Patient ist im Telefonbuch nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
+            throw new \InvalidArgumentException('Der Patient ist im Verzeichnis nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
         if (self::gdt($k)) {
             // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer, nur an den PC dieses Browsers (Wunsch des Nutzers 16.12.2026)
             $platz = self::gdtPlatz($k);
@@ -342,8 +340,7 @@ final class Akte {
             Vorgaenge::akteVermerken($k, $id, $jetzt);
             return;
         }
-        $zugang = method_exists($k, 't2medZugang') ? $k->t2medZugang(60) : null;
-        if (!is_array($zugang)) throw new \RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med).');
+        $zugang = (array)$k->t2medZugang(60);
         $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
         $r = $t2med->kontextOhneAkte($zugang, ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]);

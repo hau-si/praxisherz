@@ -23,7 +23,7 @@ final class EinstAnsicht extends Ansicht {
         $ohne = Anlage::ohneWhisper();
         $o .= '<h3>Ohne Whisper</h3><p>' . ($ohne ? self::tag('ok', 'an') . ' ' . (Anlage::whisperLaeuft() ? self::tag('ok', 'Annahme läuft') : self::tag('warn', 'startet …')) : self::tag('opt', 'aus')) . '</p>'
             . '<p class="muted">Anliegen werden auch ohne Whisper angenommen: Sie erscheinen mit den Tonaufnahmen, statt Text steht „(Aufnahme anhören)“. Kein Download, kaum Last. '
-            . 'Text gibt es bei Bedarf über den Knopf „Mit KI in Text umwandeln“ am Anliegen (Einstellungen → KI-Zusammenfassung); Name und Geburtsdatum gehen dabei nie an einen KI-Dienst. '
+            . 'Text gibt es bei Bedarf über den Knopf „Mit KI in Text umwandeln“ am Anliegen (KI-Hilfe); Name und Geburtsdatum gehen dabei nie an einen KI-Dienst. '
             . ($ohne && Anlage::whisperBereit() ? 'Whisper bleibt eingerichtet, wird aber nicht benutzt.' : '') . '</p><div class="tf-knoepfe tf-links">'
             . $knopf('ohne-whisper', $ohne ? 'Ohne Whisper ausschalten' : 'Ohne Whisper einschalten', $ohne ? 'secondary' : 'primary', '', $ohne ? [] : ['an' => '1']);
         return $o . '</div>';
@@ -56,7 +56,7 @@ final class EinstAnsicht extends Ansicht {
             . (Anlage::googleErsatz() ? ' ' . self::tag('warn', 'Google spricht, solange Piper nicht eingerichtet ist') : '')
             . ' <span class="muted">Erzeugte Ansagen: ' . Anlage::ansagenAnzahl() . '</span></p>'
             . '<p class="muted">Piper wird nur bei Bedarf geladen (Python-Pakete mit festen Versionen und die Stimme „Thorsten“, zusammen etwa 200 MB), damit das Modul klein bleibt. '
-            . 'Eigene Aufnahmen über die Nebenstelle 777 haben Vorrang vor erzeugten Ansagen.</p><div class="tf-knoepfe tf-links">';
+            . 'Eigene Aufnahmen über das Telefon (Nummer 777 wählen) haben Vorrang vor erzeugten Ansagen.</p><div class="tf-knoepfe tf-links">';
         if (!Anlage::piperBereit()) $o .= $knopf('piper-einrichten', 'Piper einrichten', 'primary', 'Piper und die Stimme jetzt aus dem Internet laden (etwa 200 MB)?');
         else $o .= $knopf('piper-entfernen', 'Piper entfernen', 'danger', 'Piper und die Stimme löschen? Erzeugte Ansagen bleiben.');
         if ($tts === 'kokoro' || Anlage::kokoroBereit()) $o .= Anlage::kokoroBereit() ? $knopf('kokoro-entfernen', 'Kokoro entfernen', 'danger', 'Kokoro löschen? Erzeugte Ansagen bleiben.')
@@ -134,7 +134,7 @@ final class EinstAnsicht extends Ansicht {
         $wahl = $modus === 'musik' && $w['bereit'] ? $w['quelle'] : 'klingelzeichen';
         $marke = match ($wahl) { 'plachetka' => self::tag('ok', 'Musik von Johannes Plachetka'), 'eigene' => self::tag('ok', 'eigene Musik'), default => self::tag('opt', 'Klingelzeichen') };
         $punkt = static fn(string $wert, string $text, bool $an = true) => $an ? '<label class="check"><input type="radio" name="wahl" value="' . $wert . '"' . ($wahl === $wert ? ' checked' : '') . '> ' . $text . '</label>' : '';
-        $o = '<p class="muted">Was Anrufer in der Warteschlange hören. Am Telefon anhören: Nebenstelle 8805 (sobald Musik eingerichtet ist).</p>'
+        $o = '<p class="muted">Was Anrufer in der Warteschlange hören. Am Telefon anhören: 8805 wählen (sobald Musik eingerichtet ist).</p>'
             . '<form method="post" class="tf-form">' . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="wartemusik">'
             . $punkt('klingelzeichen', 'Klingelzeichen')
             . $punkt('plachetka', 'Wartemelodie von Johannes Plachetka (41 Sekunden, frei nutzbar unter MIT-Lizenz)')
@@ -179,10 +179,10 @@ final class EinstAnsicht extends Ansicht {
         $h = static fn($v) => htmlspecialchars((string)$v, ENT_QUOTES);
         if (!$laeuft) return '';
         if (($a['grund'] ?? '') === '') return '<dt>Anmeldung</dt><dd><span class="muted">In den letzten 24 Stunden ist keine Anmeldung dieses Telefons an der Anlage angekommen. '
-            . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Einrichtung → Sicherheit, Port 5060, 5062 bzw. 5063 für das Netz des Telefons), VPN oder Router. '
-            . 'Steht das Telefon hinter einem VPN-Router, unter „Port“ 5062 wählen.</span></dd>';
+            . 'Dann hält etwas sie unterwegs auf: Firewall des Servers (Port 5060, 5062 bzw. 5063 für das Netz des Telefons), VPN oder Router. '
+            . 'Steht das Telefon hinter einem VPN-Router, unter „Port“ 5062 wählen.</span> <a href="/verwaltung/sicherheit?bereich=firewall">Firewall öffnen</a></dd>';
         $zeit = (new \DateTimeImmutable('@' . (int)($a['zeit'] ?? 0)))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i');
-        $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Erlaubtes Netz für Telefone“ (Einstellungen → Netz). Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
+        $tipp = str_contains((string)$a['grund'], 'Netz') ? ' – die Adresse gehört nicht zu „Netz der Telefone“ bzw. „Erlaubtes Netz für Telefone“ (Netz und Wartung → Netz). Für ein VPN dessen Netz dort ergänzen, z. B. 192.0.2.0/24, 198.51.100.0/24.'
             : (str_contains((string)$a['grund'], 'Passwort') ? ' – im Telefon das Passwort aus „Zugangsdaten“ eintragen oder das Telefon neu einrichten lassen.' : '');
         return '<dt>Abgelehnt</dt><dd>' . self::tag('err', (string)$a['grund']) . ' ' . $h($zeit) . ' von ' . $h($a['adresse'] ?? '') . '<span class="muted">' . $h($tipp) . '</span></dd>';
     }
@@ -212,20 +212,22 @@ final class EinstAnsicht extends Ansicht {
 
     public static function sprachmenue(array $d, string $csrf, ?string $meldung, ?string $fehler, string $wartemusik = 'klingelzeichen'): string {
         $h = 'tf_h';
-        $o = '<div class="tf">' . self::kopfzeile('/sprachmenue') . self::meldungen($meldung, $fehler) . self::einstAuf('/sprachmenue');
+        $o = '<div class="tf">' . self::kopfzeile('/sprachmenue') . self::meldungen($meldung, $fehler) . self::einstAuf('/sprachmenue', self::$bereich);
+        $eigene = in_array(self::$bereich, ['zeiten', 'ws-ansagen', 'ws-musik'], true) ? self::$bereich : '';   // eigene Seiten ohne die Kette des Ablaufs
+        self::$alsZeile = $eigene === 'zeiten';
         if (!($d['bereit'] ?? false)) {
-            return $o . '<section class="card"><p>Das Sprachmenü ist noch nicht eingeschaltet.</p><p class="muted">Ein Admin schaltet es unter Einstellungen → Sprachmenü und Stimme ein.</p></section>' . self::einstZu() . '</div>';
+            return $o . '<section class="card"><p>Das Sprachmenü ist noch nicht eingeschaltet.' . (self::$admin ? ' ' . self::einstLink('/einstellungen?b=sprachmenue', 'Jetzt einschalten') : ' Ein Admin schaltet es ein.') . '</p></section>' . self::einstZu() . '</div>';
         }
         $st = Anlage::auftragStatus();
         $tts = Anlage::ttsBereit();
-        $o .= '<p class="muted">So läuft ein Anruf ab. Ein Klick auf einen Baustein zeigt rechts seine Zeiten, Texte oder Tasten. Änderungen gelten sofort; geänderte Texte werden danach mit der Sprachausgabe neu erzeugt'
-            . ($tts ? '' : ' – dafür muss sie zuerst unter Einstellungen → Sprachmenü und Stimme eingerichtet sein') . '. Platzhalter: {praxisname}.</p>';
+        if ($eigene === '') $o .= '<p class="muted">So läuft ein Anruf ab. Ein Klick auf einen Baustein zeigt seine Zeiten, Texte oder Tasten.' . self::hilfe('Änderungen gelten sofort; geänderte Texte werden danach mit der Stimme neu gesprochen. Platzhalter im Text: {praxisname}.') . '</p>';
+        if (!$tts) $o .= '<p>' . self::tag('warn', 'keine Stimme') . ' Geänderte Texte werden erst gesprochen, wenn eine Stimme eingerichtet ist. ' . self::einstLink('/einstellungen?b=sprachmenue', 'Stimme einrichten') . '</p>';
         if (in_array($st['stand'] ?? '', ['laeuft', 'wartet'], true)) $o .= '<p>' . self::tag('warn', 'Ansagen werden erzeugt') . ' <span class="muted">' . $h((string)($st['meldung'] ?? '')) . '</span></p>';
         elseif (($st['stand'] ?? '') === 'fehler') $o .= '<p>' . self::tag('err', 'Fehler beim Erzeugen') . ' <span class="muted">' . $h((string)($st['meldung'] ?? '')) . '</span></p>';
         $stand = (string)$d['stand'];
-        if (self::$zeitenZentral) {
+        if (self::$zeitenZentral && $eigene !== 'ws-ansagen' && $eigene !== 'ws-musik') {
             $zs = Anlage::zeitenStand();
-            $o .= '<p class="muted">Öffnungs- und Telefonzeiten, Urlaube, Feiertage und Vertretungen kommen aus <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a>. '
+            $o .= '<p class="muted">Öffnungs- und Telefonzeiten, Urlaube, Feiertage und Vertretungen kommen aus den <a href="/verwaltung/zeiten">Öffnungszeiten der Praxis</a>. '
                 . 'Für jede Schließung entsteht dort automatisch eine Ansage' . ($zs ? ' (zurzeit ' . (int)($zs['ansagen'] ?? 0) . ')' : '') . '.</p>';
         }
         // Bereiche (rechts) und ihr Kurztext für den Baustein (links): Kennung → HTML bzw. Text.
@@ -248,7 +250,7 @@ final class EinstAnsicht extends Ansicht {
                     . '" title="Kopiert die Zeiten aus „Öffnungszeiten“ der Praxis in dieses Schema (alle sieben Tage). Es wird noch nichts gespeichert: danach unten auf „Speichern“ drücken, vorher kann man einzelne Tage noch ändern.">Zeiten der Praxis übernehmen</button> <span class="muted" data-zeiten-status></span></p>';
             }
             $teile['z-' . $s] = $zentral
-                ? self::karte('z-' . $s, (string)$z['titel'], $marke, '<p class="muted">Kommt aus <a href="/verwaltung/zeiten?ansicht=woche">Praxis → Öffnungszeiten</a> und wird dort geändert.</p>' . $f)
+                ? self::karte('z-' . $s, (string)$z['titel'], $marke, '<p class="muted">Kommt aus den Öffnungszeiten der Praxis. <a href="/verwaltung/zeiten?ansicht=woche">Dort ändern</a></p>' . $f)
                 : self::karte('z-' . $s, (string)$z['titel'], $marke, '<form method="post" class="tf-form tf-breit">' . self::verborgen($csrf, $stand) . $f . '<button class="primary" type="submit">Speichern</button></form>');
         }
         $gruppen = [];
@@ -296,9 +298,18 @@ final class EinstAnsicht extends Ansicht {
         $kurz['wartemusik'] = $wartemusik === 'musik' && $w['bereit'] ? ($w['quelle'] === 'eigene' ? 'eigene Musik' : 'Musik von Johannes Plachetka') : 'Klingelzeichen';
         $e = Einfach::einstellungen(self::$cfg);
         foreach (self::einfachTeile($e, $csrf) as $id => [$titel, $knapp, $html]) { $teile[$id] = $html; $kurz[$id] = $knapp; $titelVon[$id] = $titel; }
+        if ($eigene === 'zeiten') {
+            // Zeiten und Ansagen: eine Zeile je Zeitplan und die Ansage bei geschlossener Praxis; ein Klick klappt den Eintrag auf
+            self::$alsZeile = false;
+            $zeilen = '';
+            foreach ($teile as $id => $html) if (str_starts_with((string)$id, 'z-') || $id === 'e-zu') $zeilen .= $html;
+            return $o . '<section class="card tf-bereich"><h2>Zeiten und Ansagen</h2>' . $zeilen . '<p><a class="button secondary mit-icon" href="/verwaltung/zeiten">' . self::sym('kalender') . 'Urlaub und Vertretung eintragen</a></p></section>' . self::einstZu() . '</div>';
+        }
+        if ($eigene !== '') return $o . $teile[$eigene === 'ws-musik' ? 'wartemusik' : 't-warteschlange'] . self::einstZu() . '</div>';
+        $gewaehlt = isset($teile[self::$bereich]);   // am Handy: erst der Ablauf, nach einem Klick nur das Formular
         $b = isset($teile[self::$bereich]) ? self::$bereich : ($e['an'] ? 'e-menue' : (string)array_key_first($teile));
         $kette = $e['an'] ? self::ablaufEinfach($e, $teile, $kurz, $titelVon, $nachName, $b) : self::ablauf($d, $teile, $kurz, $titelVon, $nachName, $b);
-        return $o . '<div class="tf-ablauf-seite">' . $kette . '<div id="tf-bereich">' . $teile[$b] . '</div></div>' . self::einstZu() . '</div>';
+        return $o . '<div class="tf-ablauf-seite' . ($gewaehlt ? ' offen' : '') . '">' . $kette . '<div id="tf-bereich"><a class="tf-zurueck" href="' . $h(tf_basis()) . '/sprachmenue">' . self::sym('zurueck') . 'Zum Ablauf</a>' . $teile[$b] . '</div></div>' . self::einstZu() . '</div>';
     }
 
     /**
@@ -317,9 +328,10 @@ final class EinstAnsicht extends Ansicht {
         $marke = $z['grund'] !== '' ? self::tag('warn', 'nicht bereit') : (!$an ? self::tag('opt', 'aus') : ($externGewaehlt ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
         $o = '<p class="muted">Am Anliegen erscheinen die Knöpfe „Mit KI zusammenfassen“ und „Mit KI in Text umwandeln“. Dorthin geht nur das Anliegen selbst (Aufnahme bzw. Text von Medikamenten, Fachrichtung, Grund, Anliegen) – '
             . 'nie Name, Geburtsdatum, Rückruf- oder Anrufernummer. Das Ergebnis steht verschlüsselt als Kommentar am Anliegen.</p>'
-            . ($z['grund'] !== '' ? '<p class="error">' . $h($z['grund']) . '</p>' : '')
-            . '<p class="muted">' . (!$liste ? 'Noch ist kein KI-Anbieter eingerichtet. Tragen Sie ihn unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein (eigener Server im Praxisnetz, IONOS, STACKIT, noirdoc oder OpenAI); danach lässt er sich hier wählen.'
-                : 'Anbieter, Adresse und Schlüssel stehen unter <a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a>. Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.') . '</p>';
+            . ($z['grund'] !== '' ? '<p class="error">' . self::mitWeg($z['grund']) . '</p>' : '');
+        if (!$liste) return self::karte('ki', 'KI-Hilfe', self::tag('opt', 'aus'), '<p>Die KI kann Anliegen zusammenfassen, Aufnahmen in Text umwandeln und Antworten vorschlagen. Dafür fehlt noch ein KI-Anbieter.</p>'
+            . '<p><a class="button primary" href="/verwaltung/verbindungen?v=ki">KI-Anbieter eintragen</a></p>');
+        $o .= '<p class="muted">' . ('Anbieter und Schlüssel: <a href="/verwaltung/verbindungen?v=ki">KI-Anbieter öffnen</a>.' . self::hilfe('Dort steht auch, welches Modul zuerst bedient wird, wenn mehrere gleichzeitig etwas von der KI wollen.')) . '</p>';
         $wahl = ['' => 'Aus'];
         $extern = false;
         foreach ($liste as $a) {
@@ -342,7 +354,7 @@ final class EinstAnsicht extends Ansicht {
             . self::auswahl('antwort', 'Antworten vorschlagen mit (Anliegen „Sonstiges“ und E-Mails)', $wahl, $e['antwort'])
             . '<p class="muted">Ist hier ein Anbieter gewählt, bereitet Praxisherz zu jedem neuen Anliegen „Sonstiges“ bis zu drei kurze Antworten vor. Sie stehen als Vorschläge über dem SMS-Feld; geschickt wird nichts von selbst. An die KI geht nur der Text des Anliegens, nie Name, Geburtsdatum oder Nummern.</p>'
             . self::haken('namen', 'Name des Anrufers (Vor- und Nachname) mit in Text umwandeln', $e['namen'], 'Die Aufnahme des Namens geht dann ebenfalls an den Anbieter für „Aufnahmen in Text umwandeln“. '
-                . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Telefonbuch zuordnen. Der Name geht dann auch an die Zusammenfassung. Vorgabe: aus.')
+                . 'So steht der Name auch ohne Whisper in der Liste, und der Patient lässt sich im Verzeichnis zuordnen. Der Name geht dann auch an die Zusammenfassung. Vorgabe: aus.')
             . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
             . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
             . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '
@@ -350,7 +362,7 @@ final class EinstAnsicht extends Ansicht {
             . '<label for="tf-ki-prompt">Anweisung an die KI (Prompt)<textarea id="tf-ki-prompt" name="prompt" rows="6" maxlength="' . Ki::MAX_PROMPT . '">' . $h(Ki::prompt($e)) . '</textarea>'
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
             . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '');
-        return self::karte('ki', 'KI-Zusammenfassung', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
+        return self::karte('ki', 'KI-Hilfe', $marke, $o . self::formular($csrf, 'ki-speichern', $f, 'Speichern', 'tf-form tf-breit'));
     }
 
     /** Hinweis unter einem Modellfeld (mit der Empfehlung bei IONOS, wenn die Basis sie kennt). */
@@ -371,16 +383,18 @@ final class EinstAnsicht extends Ansicht {
         $k = tf_modul();
         $liste = $k->kiAnbieter();
         $grund = Live::grund($k, self::$cfg);
+        if (!$liste) return self::karte('live', 'Gespräch mit der KI am Telefon', self::tag('opt', 'aus'), '<p>Die KI kann Anliegen am Telefon im Gespräch aufnehmen. Dafür fehlt noch ein KI-Anbieter.</p>'
+            . '<p><a class="button primary" href="/verwaltung/verbindungen?v=ki">KI-Anbieter eintragen</a></p>');
         $externe = $e['an'] ? Live::externe($e, $k) : [];
         $marke = !$e['an'] ? self::tag('opt', 'aus') : ($grund !== '' ? self::tag('warn', 'nicht bereit') : ($externe ? self::tag('warn', 'externer Dienst') : self::tag('ok', 'im Praxisnetz')));
         $o = '<p class="muted">Nach der Begrüßung meldet sich die KI, nimmt das Anliegen im Gespräch auf und fragt nach, was dem Team fehlt (z. B. Stärke und Packungsgröße eines Medikaments). '
             . 'Danach fragt die Anlage wie bisher mit festen Ansagen nach Name und Geburtsdatum – diese Aufnahmen gehen nie an die KI. Am Ende steht ein Anliegen mit Zusammenfassung, Wortlaut und Aufnahme. '
             . 'Die KI gibt keine medizinische Auskunft und verspricht nichts; bei Anzeichen eines Notfalls verweist sie auf die 112. Mit jeder Taste kommen Anrufende ins Tastenmenü.</p>'
             . '<p class="muted"><strong>Ist kein Platz frei oder antwortet die KI nicht, läuft der Anruf ohne Wartezeit weiter wie bisher</strong> (Tastenmenü). '
-            . 'Gleichzeitig führt die KI so viele Gespräche, wie der gewählte Anbieter gleichzeitige Anfragen bekommt – das stellen Sie unter '
-            . '<a href="/verwaltung/verbindungen?v=ki">Einrichtung → Verbindungen → KI-Anbieter</a> ein'
+            . 'Gleichzeitig führt die KI so viele Gespräche, wie der gewählte Anbieter gleichzeitige Anfragen bekommt – das stellen Sie beim '
+            . '<a href="/verwaltung/verbindungen?v=ki">KI-Anbieter</a> ein'
             . ($e['an'] && $e['anbieter'] !== '' && $e['anbieter_ton'] !== '' ? ' (zurzeit ' . Live::plaetze($e, $k) . ')' : '') . '. Das Gespräch braucht den einfachen Ablauf des Sprachmenüs.</p>'
-            . ($e['an'] && $grund !== '' ? '<p class="error">' . $h($grund) . '</p>' : '');
+            . ($e['an'] && $grund !== '' ? '<p class="error">' . self::mitWeg($grund) . '</p>' : '');
         $wahl = ['' => 'Bitte wählen'];
         $wahlTon = ['' => 'Bitte wählen'];
         foreach ($liste as $a) {
@@ -443,13 +457,13 @@ final class EinstAnsicht extends Ansicht {
         $out = [];
         $bereit = Einfach::bereit($e);
         $hinweis = $e['an'] && !$bereit ? '<p>' . self::tag('warn', 'Ansagen fehlen noch') . ' <span class="muted">Bis sie erzeugt sind, spielt das Telefon das ausführliche Menü. '
-            . (Anlage::ttsBereit() ? 'Sie entstehen nach dem Speichern von selbst.' : 'Dafür zuerst unter Einstellungen → Sprachmenü und Stimme die Sprachausgabe einrichten.') . '</span></p>' : '';
+            . (Anlage::ttsBereit() ? 'Sie entstehen nach dem Speichern von selbst.' : 'Dafür fehlt noch eine Stimme.') . '</span>' . (Anlage::ttsBereit() ? '' : ' ' . self::einstLink('/einstellungen?b=sprachmenue', 'Stimme einrichten')) . '</p>' : '';
         $wahl = '';
         foreach (['einfach' => 'Einfach: 1 Rezept/Überweisung, 2 Termin, 3 Praxis, 9 Fachpersonal', 'ausfuehrlich' => 'Ausführlich: bisheriges Menü mit Untermenüs'] as $w => $l) {
             $wahl .= '<label class="tf-wahl"><input type="radio" name="ablauf" value="' . $w . '"' . (($w === 'einfach') === $e['an'] ? ' checked' : '') . '> ' . $h($l) . '</label>';
         }
         $out['e-ablauf'] = ['Art des Ablaufs', $e['an'] ? 'einfach' : 'ausführlich', self::karte('e-ablauf', 'Art des Ablaufs', self::tag('ok', $e['an'] ? 'einfach' : 'ausführlich'),
-            $hinweis . self::einfachForm($csrf, '<p class="muted">Der einfache Ablauf fragt nur das Nötigste ab. Bei bekannter Nummer aus dem Telefonbuch nur den Namen, sonst Name und Geburtsdatum, '
+            $hinweis . self::einfachForm($csrf, '<p class="muted">Der einfache Ablauf fragt nur das Nötigste ab. Bei bekannter Nummer aus dem Verzeichnis nur den Namen, sonst Name und Geburtsdatum, '
                 . 'dann das Anliegen als Aufnahme. Rezept und Termin gehen auch bei geschlossener Praxis.</p>' . $wahl))];
         if (!$e['an']) return $out;
         // Tasten
@@ -464,9 +478,9 @@ final class EinstAnsicht extends Ansicht {
         $hilfe = [
             'e-rezept' => 'Nach Name (und Geburtsdatum) spricht der Anrufer sein Rezept oder seine Überweisung auf. Das Anliegen steht danach unter „Anliegen“ als „Rezept/Überweisung“ mit Aufnahme; Whisper schreibt den Text dazu.',
             'e-termin' => 'Wie Rezept: Name (und Geburtsdatum), dann der Terminwunsch als Aufnahme. Steht unter „Anliegen“ als „Termin“.',
-            'e-person' => 'Steht die Nummer des Anrufers im Telefonbuch (Patienten), fragt das Telefon nur Vor- und Nachnamen; sonst zusätzlich das Geburtsdatum. Ohne übertragene Nummer fragt es nach einer Rückrufnummer.',
+            'e-person' => 'Steht die Nummer des Anrufers im Verzeichnis, fragt das Telefon nur Vor- und Nachnamen; sonst zusätzlich das Geburtsdatum. Ohne übertragene Nummer fragt es nach einer Rückrufnummer.',
             'e-praxis' => 'Zu Telefonzeiten geht der Anruf in die Warteschlange der Praxis. Außerhalb sagt das Telefon den Text unten und bietet die Tasten noch einmal an.',
-            'e-zu' => 'Ist die Praxis geschlossen, sagt das Telefon nach der Begrüßung an, wer vertritt (Vertretungspraxis aus Praxis → Öffnungszeiten, sonst Bereitschaftsdienst) und wann die Praxis wieder öffnet. Danach gehen Rezept, Termin und Fachpersonal weiter.',
+            'e-zu' => 'Ist die Praxis geschlossen, sagt das Telefon nach der Begrüßung an, wer vertritt (Vertretungspraxis aus den Öffnungszeiten, sonst Bereitschaftsdienst) und wann die Praxis wieder öffnet. Danach gehen Rezept, Termin und Fachpersonal weiter.',
         ];
         $knapp = ['e-rezept' => 'Aufnahme → „Anliegen“', 'e-termin' => 'Aufnahme → „Anliegen“', 'e-person' => 'bekannt: Name · unbekannt: Name und Geburtsdatum',
             'e-praxis' => 'Warteschlange, nur zu Telefonzeiten', 'e-zu' => 'Vertretung bzw. Wiederöffnung'];
@@ -477,8 +491,8 @@ final class EinstAnsicht extends Ansicht {
                 $zu = Einfach::zuAbschnitte();
                 $extra = $zu ? '<details class="how" open><summary>So klingt es in den nächsten Tagen</summary><ul class="tf-zu">' . implode('', array_map(fn($x) => '<li><span class="muted">'
                     . $h(date('d.m. H:i', (int)strtotime($x['von'])) . ' – ' . date('d.m. H:i', (int)strtotime($x['bis']))) . '</span> ' . $h($x['text']) . '</li>', $zu)) . '</ul></details>'
-                    : '<p class="muted">Die Ansagen entstehen aus Praxis → Öffnungszeiten, sobald die Sprachausgabe eingerichtet ist.</p>';
-                $extra .= '<p class="muted">Vertretungen und Bereitschaftsdienst trägt man unter <a href="/verwaltung/zeiten">Praxis → Öffnungszeiten</a> ein.</p>';
+                    : '<p class="muted">Die Ansagen entstehen aus den Öffnungszeiten der Praxis, sobald die Sprachausgabe eingerichtet ist.</p>';
+                $extra .= '<p class="muted">Vertretungen und Bereitschaftsdienst tragen Sie unter <a href="/verwaltung/zeiten">Öffnungszeiten</a> ein.</p>';
             }
             $out[$id] = [$titel, $knapp[$id], self::karte($id, $titel, '', '<p class="muted">' . $h($text) . '</p>' . $extra . self::einfachForm($csrf, self::einfachTexte($e, $namen)))];
         }
@@ -605,19 +619,20 @@ final class EinstAnsicht extends Ansicht {
         $teile = [];
         $leitungen = ['' => '– keine –'];
         foreach ($cfg['leitungen'] as $l) $leitungen[$l['id']] = $l['name'] ?: $l['id'];
+        if ($admin && self::$bereich === 'uebersicht') return $o . self::einstAuf('/einstellungen', 'uebersicht') . self::uebersichtKarte() . self::einstZu() . '</div>';
         if ($admin) {
             // Leitungen
             $liste = '';
             foreach ($cfg['leitungen'] as $l) {
                 $z = self::zweckeVon($cfg, $l['id']);
-                $liste .= '<div class="tf-zeile"><div><strong>' . $h($l['name'] ?: $l['id']) . '</strong><div class="muted">' . $h(Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter'])
-                    . ' · ' . $h($l['benutzer']) . ($z ? ' · ' . $h(implode(', ', $z)) : '') . '</div></div><div class="tf-knoepfe"><a class="ib" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;leitung=' . $h($l['id']) . '" title="Bearbeiten" aria-label="Leitung bearbeiten">' . self::sym('bearbeiten') . '</a>'
-                    . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($l['id']) . '">' . self::loeschKnopf('Leitung löschen', 'Leitung „' . ($l['name'] ?: $l['id']) . '“ löschen?') . '</form></div></div>';
+                $reg = !empty($status['laeuft']) ? self::regTag($status['leitungen'][$l['id']] ?? null) : '';
+                $liste .= '<a class="tf-eintrag' . ($l['id'] === $leitung ? ' an' : '') . '" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;leitung=' . $h($l['id']) . '"><span><strong>' . $h($l['name'] ?: $l['id']) . '</strong><small>'
+                    . $h(implode(' · ', array_filter([Anlage::ANBIETER[$l['anbieter']] ?? $l['anbieter'], (string)$l['benutzer'], implode(', ', $z)]))) . '</small></span>' . $reg . '<span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
             }
             $e = ['id' => '', 'name' => '', 'anbieter' => '1und1', 'benutzer' => '', 'domain' => '', 'nummer' => '', 'proxy' => '', 'identify' => '', 'client_uri' => '', 'from_user' => '', 'ablauf' => ''];
             foreach ($cfg['leitungen'] as $l) if ($l['id'] === $leitung) $e = $l + $e;
             $neu = $e['id'] === '';
-            $form = '<h3>' . ($neu ? 'Neue Leitung' : 'Leitung bearbeiten') . '</h3><input type="hidden" name="id" value="' . $h($e['id']) . '">'
+            $form = '<input type="hidden" name="id" value="' . $h($e['id']) . '">'
                 . self::feld('name', 'Name (z. B. „1&1 Hauptnummer“)', (string)$e['name'])
                 . self::auswahl('anbieter', 'Anbieter', Anlage::ANBIETER, (string)$e['anbieter'])
                 . self::feld('benutzer', 'SIP-Benutzername', (string)$e['benutzer'], 'Steht in den Zugangsdaten des Anbieters, oft die Rufnummer.', 'text', ' autocomplete="off"')
@@ -631,32 +646,39 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('from_user', 'From-User', (string)$e['from_user'], 'Leer = Benutzername.')
                 . self::feld('ablauf', 'Registrierung erneuern nach (Sekunden)', (string)($e['ablauf'] ?? ''), 'Leer = 300.', 'number', ' min="60" max="3600"')
                 . '</details>' . self::codecFelder((string)($e['codecs'] ?? ''), !$neu && (string)($cfg['fax']['leitung'] ?? '') === (string)$e['id'], (string)$e['anbieter']);
-            $inhalt = ($liste !== '' ? '<div class="tf-liste">' . $liste . '</div>' : '<p class="muted leerstand">Noch keine Leitung.</p>')
-                . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Leitung speichern')
-                . (!$neu ? '<p><a href="' . $h(tf_basis()) . '/einstellungen?b=leitungen">Abbrechen</a></p>' : '');
-            $teile['leitungen'] = self::karte('leitungen', 'Leitungen', $cfg['leitungen'] ? self::tag('ok', count($cfg['leitungen']) . ' eingetragen') : self::tag('err', 'fehlt'), $inhalt);
+            // Liste; ein Klick öffnet eine Leitung, „+“ eine neue (ohne Leitung steht das Formular gleich da)
+            $auf = !$neu || isset($_GET['neu']) || !$cfg['leitungen'];
+            $weg = $neu ? '' : '<form method="post" action="' . $h(tf_basis()) . '/einstellungen?b=leitungen"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($e['id']) . '">'
+                . '<button class="danger mit-icon" type="submit" data-loeschen="Leitung löschen?">' . self::sym('loeschen') . 'Leitung löschen</button></form>';
+            $teile['leitungen'] = '<section class="card tf-bereich" id="leitungen"><div class="tf-karten-kopf"><h2>Leitungen</h2><a class="ib haupt" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;neu=1" title="Leitung hinzufügen" aria-label="Leitung hinzufügen">' . self::sym('plus') . '</a></div>'
+                . ($liste !== '' ? '<div class="tf-eintraege">' . $liste . '</div>' : '<p class="leerstand">Noch keine Leitung. Tragen Sie die Zugangsdaten Ihres Telefonanbieters ein.</p>')
+                . ($auf ? '<div class="tf-offen"><h3>' . ($neu ? 'Neue Leitung' : $h($e['name'] ?: $e['id'])) . '</h3>' . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Speichern') . $weg . '</div>' : '') . '</section>';
 
             // Rufnummern und Zwecke
             $f = $cfg['fax'];
             $t = $cfg['telefon'];
             $u = $cfg['ueberlauf'];
-            $form = '<fieldset><legend>Telefon</legend>' . self::auswahl('tel_leitung_ein', 'Leitung für eingehende Anrufe', $leitungen, (string)$t['leitung_ein'])
-                . self::feld('tel_nummer_ein', 'Telefonnummer der Praxis (wie der Anbieter sie schickt)', (string)$t['nummer_ein'], 'z. B. 4930123456')
-                . self::auswahl('tel_leitung_aus', 'Leitung für ausgehende Anrufe', ['' => 'wie eingehend'] + array_slice($leitungen, 1, null, true), (string)$t['leitung_aus'])
-                . self::feld('tel_kennung_aus', 'Absendernummer beim Anrufen', (string)$t['kennung_aus'], 'Leer = Telefonnummer der Praxis.')
-                . self::haken('tel_aus_zaehlt', 'Ausgehende Gespräche zählen zur Kanalgrenze', (bool)$t['aus_zaehlt'])
-                . self::haken('tel_ausland', 'Auslandsgespräche (00…) erlauben', (bool)$t['ausland'])
-                . self::haken('tel_sonder', 'Sonderrufnummern (0900, 0137, 118…) erlauben', (bool)$t['sonderrufnummern']) . '</fieldset>'
-                . '<fieldset><legend>Fax</legend>' . self::auswahl('fax_leitung', 'Leitung für Fax', $leitungen, (string)$f['leitung'])
-                . self::feld('fax_nummer', 'Faxnummer (wie der Anbieter sie schickt)', (string)$f['nummer'], 'z. B. 4930123459')
-                . self::feld('fax_kennung', 'Absendernummer für Faxe', (string)$f['kennung'], 'Leer = Faxnummer.')
-                . self::feld('fax_name', 'Faxkennung (Absenderkennung im Faxkopf, Anzeige beim Empfänger)', (string)$f['name'], 'Leer = Praxisname aus Einrichtung → Praxisdaten. Bis 60 Zeichen; als Kopfzeile jeder Seite. Im Faxprotokoll (Stationskennung) sind technisch nur 20 Zeichen möglich, dort steht die gekürzte Form.')
-                . self::haken('fax_t38', 'Faxe über T.38 übertragen, wenn der Anbieter es unterstützt (sonst als Ton über die Sprachleitung)', !empty($f['t38']), 'Scheitern Faxe oft, obwohl die Gegenstelle abnimmt, kann T.38 helfen – aber nur, wenn Ihr Telefonanbieter es anbietet (bitte dort nachfragen). Ohne Unterstützung des Anbieters ausgeschaltet lassen.') . '</fieldset>'
+            $form = '<input type="hidden" name="teil" value="ein"><fieldset><legend>Telefonnummer der Praxis</legend>' . self::auswahl('tel_leitung_ein', 'Leitung für eingehende Anrufe', $leitungen, (string)$t['leitung_ein'])
+                . self::feld('tel_nummer_ein', 'Telefonnummer der Praxis (wie der Anbieter sie schickt)', (string)$t['nummer_ein'], 'z. B. 4930123456') . '</fieldset>'
                 . '<fieldset><legend>Überlauf (sipgate trunking, erprobt)</legend>' . self::auswahl('ueb_leitung', 'Leitung für den Überlauf', $leitungen, (string)$u['leitung'])
                 . self::feld('ueb_nummer', 'Rufnummer des Überlaufs', (string)$u['nummer']) . '</fieldset>'
                 . self::durchwahlFeld($cfg, $leitungen);
+            $aus = '<input type="hidden" name="teil" value="aus">' . self::auswahl('tel_leitung_aus', 'Leitung für ausgehende Anrufe', ['' => 'wie eingehend'] + array_slice($leitungen, 1, null, true), (string)$t['leitung_aus'])
+                . self::feld('tel_kennung_aus', 'Absendernummer beim Anrufen', (string)$t['kennung_aus'], 'Leer = Telefonnummer der Praxis.')
+                . self::haken('tel_aus_zaehlt', 'Ausgehende Gespräche zählen zur Kanalgrenze', (bool)$t['aus_zaehlt'])
+                . self::haken('tel_ausland', 'Auslandsgespräche (00…) erlauben', (bool)$t['ausland'])
+                . self::haken('tel_sonder', 'Sonderrufnummern (0900, 0137, 118…) erlauben', (bool)$t['sonderrufnummern']);
+            $faxForm = '<input type="hidden" name="teil" value="fax">' . self::auswahl('fax_leitung', 'Leitung für Fax', $leitungen, (string)$f['leitung'])
+                . self::feld('fax_nummer', 'Faxnummer (wie der Anbieter sie schickt)', (string)$f['nummer'], 'z. B. 4930123459')
+                . self::feld('fax_kennung', 'Absendernummer für Faxe', (string)$f['kennung'], 'Leer = Faxnummer.')
+                . self::feld('fax_name', 'Faxkennung (Absenderkennung im Faxkopf, Anzeige beim Empfänger)', (string)$f['name'], 'Leer = Name der Praxis. Bis 60 Zeichen; als Kopfzeile jeder Seite. Im Faxprotokoll (Stationskennung) sind technisch nur 20 Zeichen möglich, dort steht die gekürzte Form.')
+                . self::haken('fax_t38', 'Faxe über T.38 übertragen, wenn der Anbieter es unterstützt (sonst als Ton über die Sprachleitung)', !empty($f['t38']), 'Scheitern Faxe oft, obwohl die Gegenstelle abnimmt, kann T.38 helfen – aber nur, wenn Ihr Telefonanbieter es anbietet (bitte dort nachfragen). Ohne Unterstützung des Anbieters ausgeschaltet lassen.');
             $zweck = $t['leitung_ein'] !== '' || $f['leitung'] !== '';
-            $teile['rufnummern'] = self::karte('rufnummern', 'Rufnummern', $zweck ? self::tag('ok', 'zugeordnet') : self::tag('err', 'fehlt'), self::formular($csrf, 'zwecke-speichern', $form, 'Rufnummern speichern'));
+            $ohne = $cfg['leitungen'] ? '' : '<p>Zuerst eine Leitung eintragen. ' . self::einstLink('/einstellungen?b=leitungen&neu=1', 'Leitung eintragen') . '</p>';
+            $teile['rufnummern'] = self::karte('rufnummern', 'Anrufe von außen', $zweck ? '' : self::tag('err', 'fehlt'), $ohne . self::formular($csrf, 'zwecke-speichern', $form, 'Speichern'));
+            $teile['ausgehend'] = self::karte('ausgehend', 'Anrufe nach außen', '', $ohne . self::formular($csrf, 'zwecke-speichern', $aus, 'Speichern'));
+            $teile['fax'] = self::karte('fax', 'Fax-Leitung', $f['leitung'] !== '' ? self::tag('ok', (string)$f['nummer'] ?: 'gewählt') : self::tag('opt', 'aus'), $ohne . (tf_fax_bereit() ? '' : '<p>Zum Senden und Empfangen fehlt das Modul Dokumente. ' . self::einstLink('/verwaltung/module', 'Module öffnen') . '</p>')
+                . self::formular($csrf, 'zwecke-speichern', $faxForm, 'Speichern'));
 
             // Kanäle und Warteschlange
             $k = $cfg['kanaele'];
@@ -665,8 +687,8 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('k_fax', 'davon höchstens Fax', (string)$k['fax'], 'Empfehlung 3.', 'number', ' min="1" max="60"')
                 . self::feld('k_ueberlauf', 'Gespräche über den Überlauf', (string)$k['ueberlauf'], 'Zusätzlich zum Hauptanschluss, Empfehlung 2.', 'number', ' min="1" max="30"')
                 . self::feld('max_wartend', 'Höchstens wartende Anrufer', (string)$cfg['warteschlange']['max_wartend'], 'Weitere Anrufer hören „besetzt“, Empfehlung 5.', 'number', ' min="1" max="50"')
-                . self::feld('rufversuch', 'Rufversuch in Sekunden', (string)($cfg['warteschlange']['rufversuch'] ?? 120), 'So lange klingeln die Telefone am Stück, dann 1 Sekunde Pause und von vorn. Wer genau in dieser Pause abnimmt, hört „aufgelegt“, und der Anrufer kommt zurück in die Warteschlange – deshalb lang wählen, Empfehlung 120. Telefone mit späterer Rufstufe kommen erst beim nächsten Rufversuch dazu. Gilt nicht bei „nacheinander klingeln“ (Rufgruppen → Klingeln).', 'number', ' min="10" max="600"');
-            $teile['kanaele'] = self::karte('kanaele', 'Kanäle und Warteschlange', self::tag('ok', $k['gesamt'] . ' Kanäle'), '<p class="muted">Die Warteposition wird beim Eintritt und danach jede Minute angesagt.</p>'
+                . self::feld('rufversuch', 'Rufversuch in Sekunden', (string)($cfg['warteschlange']['rufversuch'] ?? 120), 'So lange klingeln die Telefone am Stück, dann 1 Sekunde Pause und von vorn. Wer genau in dieser Pause abnimmt, hört „aufgelegt“, und der Anrufer kommt zurück in die Warteschlange – deshalb lang wählen, Empfehlung 120. Telefone mit späterer Rufstufe kommen erst beim nächsten Rufversuch dazu. Gilt nicht bei „nacheinander klingeln“ (Warteschlange → Reihenfolge).', 'number', ' min="10" max="600"');
+            $teile['kanaele'] = self::karte('kanaele', 'Grenzen', '', '<p class="muted">Die Warteposition wird beim Eintritt und danach jede Minute angesagt.</p>'
                 . self::formular($csrf, 'kanaele-speichern', $form, 'Speichern')
                 . '<h3>Beim Abmelden am PC</h3>' . self::formular($csrf, 'ws-abmelden', '<label class="check"><input type="checkbox" name="abmelden" value="1"' . (Anrufe::abmeldenAn() ? ' checked' : '') . '> Telefon des Arbeitsplatzes von der Warteschlange abmelden</label>'
                     . '<small class="muted">Gilt für Personen mit dem Recht „eigenes Telefon an der Warteschlange an- und abmelden“: Bei „Abmelden“, „Benutzer wechseln“ und „Gehen stempeln und abmelden“ klingelt ihr Telefon (das des Arbeitsplatzes geht vor) bei Anrufen von außen nicht mehr. Meldet sich an diesem Telefon wieder jemand mit dem Recht an, ist es von selbst wieder angemeldet. Die Taste „Warteschlange an/ab“ am Telefon schaltet jederzeit um.</small>', 'Speichern'));
@@ -683,14 +705,14 @@ final class EinstAnsicht extends Ansicht {
             }
             $teile['pc'] = self::karte('pc', 'Wählen am PC', $pc['favoriten'] ? self::tag('ok', count($pc['favoriten']) . (count($pc['favoriten']) === 1 ? ' Favorit' : ' Favoriten')) : '',
                 '<p class="muted">Am Windows-PC mit dem Praxisherz-Agenten wählt das Telefon des Arbeitsplatzes direkt: Rechtsklick auf das Herz-Symbol unten rechts neben der Uhr zeigt die Nummer aus der Zwischenablage und diese Favoriten. '
-                . self::hilfe('Voraussetzung: Dem PC ist unter Anrufe → „Mein Telefon“ ein Telefon zugeordnet („für diesen Arbeitsplatz“). Ohne Telefon öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Die Favoriten bekommt jeder PC der Praxis – bitte nur Einrichtungen eintragen (Klinik, Apotheke, Labor), keine Patienten. Unter Linux und am Mac gibt es das Menü noch nicht.') . '</p>'
+                . self::hilfe('Voraussetzung: Zum PC gehört ein Telefon. Ohne Telefon öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Die Favoriten bekommt jeder PC der Praxis – bitte nur Einrichtungen eintragen (Klinik, Apotheke, Labor), keine Patienten. Unter Linux und am Mac gibt es das Menü noch nicht.') . ' <a href="/hilfe/arbeitsplatz#zuordnung">Telefone den PCs zuordnen</a></p>'
                 . self::formular($csrf, 'pc-favoriten', '<label class="check"><input type="checkbox" name="kurztaste" value="1"' . ($pc['kurztaste'] ? ' checked' : '') . '> Markierte Nummer mit Strg + Alt + W wählen</label>'
                     . '<small class="muted">Nummer in einem beliebigen Programm markieren, dann Strg + Alt + W drücken. Die Markierung liegt danach in der Zwischenablage.</small>'
                     . '<h3>Favoriten</h3><div class="tf-fav">' . $zeilen . '</div>', 'Speichern'));
             // Sprachmenü (Kienzlefon 2.7)
             $kz = $cfg['kienzlefon'];
             $form = self::haken('aktiv', 'Sprachmenü einschalten (Anrufer hören Begrüßung und Menü, statt direkt in der Warteschlange zu landen)', (bool)$kz['aktiv'])
-                . self::haken('rufgruppen', 'Rufgruppen: Telefone in „Normal“ (Taste 1) und „ROT“ (Taste 9) über die Seite „Rufgruppen“ an- und abmelden', (bool)($kz['rufgruppen'] ?? false))
+                . self::haken('rufgruppen', 'Rufgruppen: Telefone in „Normal“ (Taste 1) und „ROT“ (Taste 9) unter „Warteschlange“ an- und abmelden', (bool)($kz['rufgruppen'] ?? false))
                 . self::auswahl('tts', 'Sprachausgabe der Ansagen', Anlage::SPRACHAUSGABE, (string)$kz['tts'])
                 . '<details class="how"' . ($kz['tts'] === 'google' ? ' open' : '') . '><summary>Google (wahlweise)</summary><p class="muted">Nur die festen Ansagetexte der Praxis gehen an Google, keine Anrufer- oder Patientendaten. '
                 . 'Schlüssel: Google Cloud Console → APIs & Dienste → Anmeldedaten (Text-to-Speech API freigeben).</p>'
@@ -703,7 +725,7 @@ final class EinstAnsicht extends Ansicht {
             $teile['sprachmenue'] = self::karte('sprachmenue', 'Sprachmenü und Stimme', $kz['aktiv'] ? self::tag('ok', 'an') : self::tag('opt', 'aus'),
                 '<p class="muted">Sprachmenü: Öffnungs- und Telefonzeiten, Begrüßung, Menü (Praxis, Rezept, Überweisung, Termin), Apotheken- und Fachstellenweg. '
                 . 'Erst einschalten, wenn die Ansagen erzeugt sind.</p>'
-                . ($kz['aktiv'] ? '<p><a class="button secondary" href="' . $h(tf_basis()) . '/sprachmenue">Zum Sprachablauf: Zeiten, Ansagetexte, Menütasten und Wartemusik →</a></p>' : '')
+                . ($kz['aktiv'] ? '<p><a class="button secondary" href="' . $h(tf_basis()) . '/sprachmenue">Ablauf ansehen und ändern</a></p>' : '')
                 . self::formular($csrf, 'sprachmenue-speichern', $form, 'Speichern') . self::ansagen($csrf, (string)$kz['tts']));
         }
 
@@ -711,9 +733,7 @@ final class EinstAnsicht extends Ansicht {
         // Firmware, Einrichtung. Ohne Admin nur die Liste mit Name und Warteschlange.
         $provStand = $admin ? Anlage::provStand() : [];
         $akt = (string)($_POST['aktion'] ?? '');
-        $tab = is_string($_GET['t'] ?? null) ? (string)$_GET['t'] : '';
-        if ($tab === '') $tab = ['tasten-speichern' => 'alle', 'telefone-alle' => 'alle', 'prov-speichern' => 'einrichtung', 'prov-schluessel-neu' => 'einrichtung', 'firmware-link' => 'firmware',
-            'firmware-pruefen' => 'firmware', 'firmware-loeschen' => 'firmware', 'firmware-quelle' => 'firmware'][$akt] ?? ['tasten' => 'alle', 'einrichtung' => 'firmware'][self::$bereich] ?? '';
+        $tab = self::$bereich;
         if ($akt === 'telefon-neu' && str_starts_with((string)($_POST['nummer'] ?? ''), 'modell:')) $tab = 'firmware';
         if (!$admin || !in_array($tab, ['alle', 'firmware', 'einrichtung'], true)) $tab = 'geraete';
         $tel = is_string($_GET['tel'] ?? null) ? (string)$_GET['tel'] : '';
@@ -722,6 +742,11 @@ final class EinstAnsicht extends Ansicht {
         $gewaehlt = null;
         if ($admin && ($tab === 'geraete' || isset($_GET['tel']))) foreach ($cfg['nebenstellen'] as $n) if ((string)$n['nummer'] === $tel) $gewaehlt = $n;
         if ($gewaehlt !== null) $tab = 'geraete';
+        if (isset($_GET['tel']) && $gewaehlt !== null) self::$bereich = 'telefone';
+        // Reiter im geöffneten Telefon: Telefon | Tasten | Technik (Zugangsdaten und Zustand stehen unter Technik)
+        $tr = is_string($_GET['r'] ?? null) && in_array($_GET['r'], ['tasten', 'technik'], true) ? (string)$_GET['r'] : 'telefon';
+        if ($zugang || in_array($akt, ['nebenstelle-mac', 'zugang-zeigen', 'passwort-neu', 'telefon-neu'], true)) $tr = 'technik';
+        elseif ($akt === 'nebenstelle-tasten') $tr = 'tasten';
         $bu = $h(tf_basis()) . '/einstellungen?b=telefone';
         $zugangHtml = '';
         if ($zugang) {
@@ -748,30 +773,25 @@ final class EinstAnsicht extends Ansicht {
             $pv = $cfg['provisionierung'];
             $mitMac = count(array_filter($cfg['nebenstellen'], fn($n) => ($n['mac'] ?? '') !== ''));
             $eigeneZahl = count(array_filter($cfg['nebenstellen'], fn($n) => is_array($n['tasten'] ?? null)));
-            $reiter = '<nav class="vg-chips tf-reiter" aria-label="Telefone">';
-            foreach (['geraete' => 'Geräte', 'alle' => 'Für alle Telefone', 'firmware' => 'Firmware', 'einrichtung' => 'Einrichtung'] as $t => $name) {
-                $reiter .= '<a class="vg-chip' . ($tab === $t ? ' on' : '') . '" href="' . $bu . ($t === 'geraete' ? '' : '&amp;t=' . $t) . '"' . ($tab === $t ? ' aria-current="page"' : '') . '>' . $h($name) . '</a>';
-            }
-            $reiter .= '</nav>';
             $liste = '<datalist id="tf-tasten-ziele">';
             foreach ($cfg['nebenstellen'] as $n) $liste .= '<option value="' . $h($n['nummer']) . '">' . $h($n['name']) . '</option>';
             $liste .= '</datalist>';
             $zeilen = static function (array $tasten) use ($h): string {
-                $o = '<table class="tf-tabelle tf-tasten"><tr><th>Taste</th><th>Art</th><th>Nebenstelle oder Nummer</th><th>Beschriftung</th></tr>';
+                $o = '<table class="tf-tabelle tf-tastentabelle"><tr><th>Taste</th><th>Art</th><th>Telefon oder Nummer</th><th>Beschriftung</th></tr>';
                 $anzahl = min(Anlage::TASTEN_MAX, max(8, count($tasten) + 4));
                 for ($i = 0; $i < $anzahl; $i++) {
                     $t = $tasten[$i] ?? ['art' => 'leer', 'ziel' => '', 'name' => ''];
                     $opt = '';
                     foreach (Anlage::TASTEN_ARTEN as $w => $text) $opt .= '<option value="' . $w . '"' . (($t['art'] ?? 'leer') === $w ? ' selected' : '') . '>' . $h($text) . '</option>';
                     $o .= '<tr><td>' . ($i + 1) . '</td><td><select name="art[]" aria-label="Art der Taste ' . ($i + 1) . '">' . $opt . '</select></td>'
-                        . '<td><input name="ziel[]" value="' . $h((string)($t['ziel'] ?? '')) . '" maxlength="30" list="tf-tasten-ziele" inputmode="tel" aria-label="Ziel der Taste ' . ($i + 1) . '"></td>'
-                        . '<td><input name="name[]" value="' . $h((string)($t['name'] ?? '')) . '" maxlength="20" aria-label="Beschriftung der Taste ' . ($i + 1) . '"></td></tr>';
+                        . '<td><input name="ziel[]" value="' . $h((string)($t['ziel'] ?? '')) . '" maxlength="30" list="tf-tasten-ziele" inputmode="tel" placeholder="Telefon oder Nummer" aria-label="Ziel der Taste ' . ($i + 1) . '"></td>'
+                        . '<td><input name="name[]" value="' . $h((string)($t['name'] ?? '')) . '" maxlength="20" placeholder="Beschriftung" aria-label="Beschriftung der Taste ' . ($i + 1) . '"></td></tr>';
                 }
                 return $o . '</table>';
             };
-            $erkl = '<p class="muted">Belegung der Funktionstasten der Snom-Telefone, in der Reihenfolge der Tasten am Gerät. <b>Lampe (BLF)</b> zeigt, ob eine Nebenstelle frei ist, klingelt oder spricht; ein Druck ruft sie an. '
+            $erkl = '<p class="muted">Belegung der Funktionstasten der Snom-Telefone, in der Reihenfolge der Tasten am Gerät. <b>Lampe (BLF)</b> zeigt, ob ein Telefon frei ist, klingelt oder spricht; ein Druck ruft sie an. '
                 . '<b>Kurzwahl</b> wählt eine Nummer. <b>Warteschlange an/ab</b> und <b>Bitte nicht stören</b> schalten das eigene Telefon um (Lampe an = abgemeldet bzw. Ruhe); bei Ruhe hören interne Anrufer „besetzt“. '
-                . '<b>Rufumleitung</b> leitet interne Anrufe an das Ziel im Feld daneben (Ziffern, z. B. eine andere Nebenstelle; Anrufe aus der Warteschlange leitet sie nicht um). <b>Heranholen</b> nimmt den Anruf an, der gerade an einem anderen Telefon klingelt. '
+                . '<b>Rufumleitung</b> leitet interne Anrufe an das Ziel im Feld daneben (Ziffern, z. B. ein anderes Telefon; Anrufe aus der Warteschlange leitet sie nicht um). <b>Heranholen</b> nimmt den Anruf an, der gerade an einem anderen Telefon klingelt. '
                 . '<b>Parkplatz</b> (701–704 im Feld daneben): Ein Gespräch parken Sie, indem Sie es an 700 weiterleiten; die Lampe des belegten Parkplatzes leuchtet, ein Druck holt das Gespräch an dieses Telefon. Die Telefone übernehmen die Tasten beim nächsten Start (automatische Einrichtung mit MAC-Adresse). Ein Punkt ● am Telefon heißt: eigene Belegung.</p>';
             $erkl = '<details class="how"><summary>Was die Tasten können</summary>' . $erkl . '</details>';
             $aktion = static fn(string $a, string $nummer, string $text, string $klasse, string $frage = '') => '<form method="post"' . ($frage !== '' ? ' data-frage="' . $h($frage) . '"' : '') . '><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">'
@@ -785,18 +805,19 @@ final class EinstAnsicht extends Ansicht {
                 $erkannt = (string)($ps['modell'] ?? '');
                 $modelle = ['' => 'automatisch' . ($erkannt !== '' ? ' (erkannt: ' . $erkannt . ')' : ' (wird beim ersten Abruf erkannt)')];
                 foreach (array_unique([...Anlage::MODELLE, ...array_keys(Anlage::firmwareListe()), (string)($n['modell'] ?? '')]) as $m) if ($m !== '') $modelle[$m] = $m;
-                $geraet = '<input type="hidden" name="nummer" value="' . $h($nr) . '">'
+                $telefonForm = '<input type="hidden" name="nummer" value="' . $h($nr) . '"><input type="hidden" name="teil" value="telefon">'
                     . self::feld('name', 'Name', (string)$n['name'], '', 'text', ' maxlength="30"')
+                    . self::haken('warteschlange', 'Klingelt in der Warteschlange mit', (bool)$n['warteschlange'])
+                    . self::haken('direkt', 'Wählt direkt, wenn am PC gewählt wird', ($n['direkt'] ?? true) !== false,
+                        'Mit Haken geht das Telefon beim Wählen vom PC (Knopf „Zurückrufen“, Telefon-Link in T2med) sofort über Lautsprecher oder Headset an und wählt. Ohne Haken klingelt es zuerst, und Sie heben ab. Snom-Telefone bekommen die Einstellung dafür mit der automatischen Einrichtung.');
+                $geraet = '<input type="hidden" name="nummer" value="' . $h($nr) . '"><input type="hidden" name="teil" value="technik">'
                     . self::auswahl('modell', 'Modell', $modelle, (string)($n['modell'] ?? ''))
                     . self::feld('mac', 'MAC-Adresse', self::macAnzeige((string)($n['mac'] ?? '')), 'Steht auf dem Aufkleber und im Webmenü des Telefons. Damit holt sich das Telefon seine Einstellungen selbst. Leer = nicht automatisch einrichten.', 'text', ' maxlength="17" placeholder="00:04:13:…"')
                     . self::auswahl('port', 'Port', ['5060' => 'Port 5060 (üblich)', '5062' => 'Port 5062 (VPN, wenn das Telefon sonst bei „registrierend“ bleibt)',
                         '5063' => 'Port 5063, verschlüsselt (TLS + SRTP)'], (string)(int)($n['port'] ?? 5060))
                     . '<p class="hilfe-zeile muted tf-klein">Verschlüsselt: Anmeldung und Sprache gehen verschlüsselt über das Netz. Snom-Telefone bekommen das mit der automatischen Einrichtung; danach einmal „Neu starten“. Andere Telefone: Transport TLS, Port 5063, SRTP „Pflicht“ von Hand einstellen. Klappt es nicht, zurück auf 5060.</p>'
                     . self::feld('webmenue', 'Adresse fürs Webmenü (nur bei Bedarf)', (string)($n['webmenue'] ?? ''), 'Leer = die erkannte Adresse. Für Telefone hinter einem VPN-Router, wenn dort eine Weiterleitung eingerichtet ist, z. B. 192.0.2.7:8080.', 'text', ' maxlength="260"')
-                    . self::haken('warteschlange', 'Klingelt in der Warteschlange', (bool)$n['warteschlange'])
-                    . self::auswahl('geraete', 'Geräte unter dieser Nummer', ['1' => 'ein Gerät', '2' => 'zwei Geräte (z. B. Tischtelefon und schnurloses Telefon)'], (string)(int)($n['geraete'] ?? 1))
-                    . self::haken('direkt', 'Wählt direkt, wenn am PC gewählt wird', ($n['direkt'] ?? true) !== false,
-                        'Mit Haken geht das Telefon beim Wählen vom PC (Knopf „Zurückrufen“, Telefon-Link in T2med) sofort über Lautsprecher oder Headset an und wählt. Ohne Haken klingelt es zuerst, und Sie heben ab. Snom-Telefone bekommen die Einstellung dafür mit der automatischen Einrichtung.');
+                    . self::auswahl('geraete', 'Geräte unter dieser Nummer', ['1' => 'ein Gerät', '2' => 'zwei Geräte (z. B. Tischtelefon und schnurloses Telefon)'], (string)(int)($n['geraete'] ?? 1));
                 $eigene = is_array($n['tasten'] ?? null);
                 $tasten = '<input type="hidden" name="nummer" value="' . $h($nr) . '">'
                     . self::haken('eigene', 'Eigene Tasten für dieses Telefon (sonst gelten die Tasten für alle Telefone)', $eigene)
@@ -812,17 +833,28 @@ final class EinstAnsicht extends Ansicht {
                     . '<dt>Gerät</dt><dd>' . ($mdJetzt !== '' ? $h($mdJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
                     . '<dt>Firmware</dt><dd>' . ($fwJetzt !== '' ? $h($fwJetzt) : '<span class="muted">noch nicht erkannt</span>') . '</dd>'
                     . '<dt>Zuletzt eingerichtet</dt><dd>' . ($ps && $ps['zeit'] > 0 ? $h((new \DateTimeImmutable('@' . $ps['zeit']))->setTimezone(new \DateTimeZone('Europe/Berlin'))->format('d.m.Y H:i')) . ' von ' . $h($ps['ip']) : '<span class="muted">noch nie</span>') . '</dd></dl>';
-                $inhalt = '<p><a href="' . $bu . '">← Alle Telefone</a></p><h3>Telefon ' . $h($nr . ' ' . $n['name']) . '</h3>'
-                    . '<div class="tf-telefon"><section><h4>Gerät</h4>' . self::formular($csrf, 'nebenstelle-geraet', $geraet, 'Speichern', 'tf-form tf-schmal') . '</section>'
-                    . '<section><h4>Zustand</h4>' . $zustand . '<h4>Aktionen</h4><div class="tf-knoepfe">'
-                    . $aktion('zugang-zeigen', $nr, 'Zugang und Webmenü', 'small secondary')
-                    . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
-                    . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen neu laden</button></form>'
-                    . $aktion('telefon-neu', $nr, 'Neu starten', 'small secondary', 'Telefon ' . $nr . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?')
-                    . $aktion('passwort-neu', $nr, 'Neues Passwort', 'small secondary', 'Neues Passwort für ' . $nr . '? Das Telefon muss danach neu eingerichtet werden.')
-                    . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-loeschen"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
-                    . self::loeschKnopf('Telefon löschen', 'Telefon ' . $nr . ' löschen?') . '</form></div>' . $zugangHtml . '</section></div>'
-                    . '<section><h4>Tasten</h4>' . $erkl . self::formular($csrf, 'nebenstelle-tasten', $tasten, 'Tasten speichern', 'tf-form tf-breit') . '</section>';
+                $tabs = '';
+                foreach (['telefon' => 'Telefon', 'tasten' => 'Tasten', 'technik' => 'Technik'] as $x => $name) {
+                    $tabs .= '<a class="vg-tab" href="' . $bu . '&amp;tel=' . $h($nr) . ($x === 'telefon' ? '' : '&amp;r=' . $x) . '"' . ($x === $tr ? ' aria-current="page"' : '') . '>' . $name . '</a>';
+                }
+                $inhalt = '<p><a href="' . $bu . '">' . self::sym('zurueck') . ' Alle Telefone</a></p><h2>' . $h($nr . ' · ' . $n['name']) . ' ' . ($s === 'Avail' ? self::tag('ok', 'angemeldet') : self::tag('warn', 'nicht angemeldet')) . '</h2>'
+                    . '<nav class="vg-reiter" aria-label="Telefon ' . $h($nr) . '">' . $tabs . '</nav>';
+                if ($tr === 'telefon') {
+                    $inhalt .= self::formular($csrf, 'nebenstelle-geraet', $telefonForm, 'Speichern', 'tf-form tf-schmal')
+                        . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="nebenstelle-loeschen"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
+                        . '<button class="danger mit-icon" type="submit" data-loeschen="Telefon ' . $h($nr) . ' löschen?">' . self::sym('loeschen') . 'Telefon löschen</button></form>';
+                } elseif ($tr === 'tasten') {
+                    $inhalt .= $erkl . self::formular($csrf, 'nebenstelle-tasten', $tasten, 'Tasten speichern', 'tf-form tf-breit');
+                } else {
+                    $inhalt .= '<div class="tf-telefon"><section>' . self::formular($csrf, 'nebenstelle-geraet', $geraet, 'Speichern', 'tf-form tf-schmal') . '</section>'
+                        . '<section><h3>Zustand</h3>' . $zustand . '<div class="tf-knoepfe">'
+                        . $aktion('zugang-zeigen', $nr, 'Zugang und Webmenü', 'small secondary')
+                        . '<form method="post"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="' . $h($nr) . '">'
+                        . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen neu laden</button></form>'
+                        . $aktion('telefon-neu', $nr, 'Neu starten', 'small secondary', 'Telefon ' . $nr . ' holt seine Einstellungen neu und startet neu (etwa eine Minute nicht erreichbar). Weiter?')
+                        . $aktion('passwort-neu', $nr, 'Neues Passwort', 'small secondary', 'Neues Passwort für ' . $nr . '? Das Telefon muss danach neu eingerichtet werden.')
+                        . '</div>' . $zugangHtml . '</section></div>';
+                }
             } elseif ($tab === 'geraete') {
                 // ---- Liste: schlank, Klick öffnet das Telefon ----
                 $zeilenHtml = '';
@@ -832,23 +864,22 @@ final class EinstAnsicht extends Ansicht {
                     $ps = $provStand[(string)($n['mac'] ?? '')] ?? null;
                     $modell = Anlage::modellVon($n, $provStand);
                     $fwJetzt = (string)(($provStand['#' . $nr]['firmware'] ?? '') ?: ($ps['firmware'] ?? ''));
-                    $zeilenHtml .= '<tr><td><a href="' . $bu . '&amp;tel=' . $h($nr) . '"><strong>' . $h($nr) . '</strong> ' . $h($n['name']) . '</a></td>'
-                        . '<td>' . ($modell !== '' ? $h($modell) : '<span class="muted">–</span>') . '</td>'
-                        . '<td>' . ($s === 'Avail' ? self::tag('ok', 'ja') : self::tag('warn', 'nein')) . ((int)($n['port'] ?? 5060) === 5062 ? ' <span class="muted tf-klein">VPN</span>' : '') . ((int)($n['port'] ?? 5060) === 5063 ? ' <span class="muted tf-klein">verschlüsselt</span>' : '') . '</td>'
-                        . '<td>' . ($n['warteschlange'] ? 'ja' : '<span class="muted">nein</span>') . '</td><td>' . (is_array($n['tasten'] ?? null) ? 'eigene' : '<span class="muted">wie alle</span>') . '</td>'
-                        . '<td>' . (($n['mac'] ?? '') !== '' ? '' : self::tag('opt', 'ohne MAC')) . '</td>'
-                        . '<td><a class="ib" href="' . $bu . '&amp;tel=' . $h($nr) . '" title="Öffnen" aria-label="Telefon ' . $h($nr) . ' öffnen">' . self::sym('bearbeiten') . '</a></td></tr>';
+                    $port = (int)($n['port'] ?? 5060);
+                    $unter = array_filter([$modell !== '' ? $modell : 'Modell unbekannt', $s === 'Avail' ? 'angemeldet' : 'nicht angemeldet', $n['warteschlange'] ? 'klingelt mit' : 'klingelt nicht mit',
+                        is_array($n['tasten'] ?? null) ? 'eigene Tasten' : '', $port === 5062 ? 'VPN' : ($port === 5063 ? 'verschlüsselt' : ''), ($n['mac'] ?? '') !== '' ? '' : 'ohne MAC-Adresse']);
+                    $zeilenHtml .= '<a class="tf-eintrag" href="' . $bu . '&amp;tel=' . $h($nr) . '"><i class="tf-punkt' . ($s === 'Avail' ? '' : ' aus') . '" aria-hidden="true"></i><span><strong>' . $h($nr . ' · ' . $n['name']) . '</strong><small>'
+                        . $h(implode(' · ', $unter)) . '</small></span><span class="ib" aria-hidden="true">' . self::sym('bearbeiten') . '</span></a>';
                 }
                 $inhalt = $cfg['nebenstellen']
-                    ? '<table class="tf-tabelle tf-geraete"><tr><th>Telefon</th><th>Modell</th><th>Angemeldet</th><th>Warteschlange</th><th>Tasten</th><th></th><th></th></tr>' . $zeilenHtml . '</table>'
-                        . '<form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
+                    ? '<div class="tf-eintraege">' . $zeilenHtml . '</div>'
+                        . '<div class="tf-knoepfe tf-links tf-abstand"><form method="post" class="tf-inline"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
                         . '<input type="hidden" name="neustart" value="0"><button class="small secondary" type="submit">Einstellungen aller Telefone neu laden</button></form> '
                         . '<form method="post" class="tf-inline" data-frage="Alle angemeldeten Telefone holen ihre Einstellungen neu und starten neu (je etwa eine Minute nicht erreichbar; Telefone im Gespräch werden ausgelassen). Weiter?">'
                         . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="telefon-neu"><input type="hidden" name="nummer" value="alle">'
-                        . '<button class="small secondary" type="submit">Alle Telefone neu starten</button></form>'
+                        . '<button class="small secondary" type="submit">Alle Telefone neu starten</button></form></div>'
                         . '<p class="muted">Neu laden genügt nach Änderungen an Tasten, Klingelton oder Namen und stört nicht. Neu starten ist nötig für Firmware und Port, oder wenn ein Telefon hängt. Telefone im Gespräch werden ausgelassen.</p>'
-                    : '<p class="muted leerstand">Noch keine Telefone.</p>';
-                $inhalt .= self::formular($csrf, 'nebenstellen-anlegen', self::feld('anzahl', 'Neue Telefone anlegen (Anzahl)', '1', 'Nummern ab 201; jedes bekommt ein eigenes Passwort.', 'number', ' min="1" max="20"'), 'Anlegen', 'tf-form tf-schmal');
+                    : '<p class="leerstand">Es ist noch kein Telefon angelegt. Legen Sie das erste an.</p>';
+                if (isset($_GET['neu']) || !$cfg['nebenstellen']) $inhalt = '<div class="tf-offen"><h3>Neue Telefone</h3>' . self::formular($csrf, 'nebenstellen-anlegen', self::feld('anzahl', 'Anzahl', '1', 'Nummern ab 201; jedes bekommt ein eigenes Passwort.', 'number', ' min="1" max="20"'), 'Anlegen', 'tf-form tf-schmal') . '</div>' . $inhalt;
             } elseif ($tab === 'alle') {
                 // ---- Für alle Telefone: Tasten, Klingeltöne, Zeitserver ----
                 $form = self::auswahl('klingelton_normal', 'Klingelton bei Anrufen aus der Warteschlange (Normal)', Anlage::KLINGELTOENE, (string)($cfg['klingelton']['normal'] ?? 'standard'))
@@ -856,14 +887,14 @@ final class EinstAnsicht extends Ansicht {
                     . self::auswahl('weiterverbinden', 'Weiterverbinden (Taste „Transfer“ und Lampentaste im Gespräch)', Anlage::WEITERVERBINDEN, (string)($pv['weiterverbinden'] ?? 'angekuendigt'))
                     . self::feld('zeitserver', 'Zeitserver der Telefone', (string)($pv['zeitserver'] ?? ''), 'Leer = de.pool.ntp.org. Die Telefone stellen damit Uhrzeit und Datum (Anrufliste).', 'text', ' maxlength="253" placeholder="de.pool.ntp.org"');
                 $inhalt = '<h3>Tasten für alle Telefone</h3>' . $erkl . self::formular($csrf, 'tasten-speichern', $liste . $zeilen((array)($cfg['tasten'] ?? [])), 'Tasten speichern', 'tf-form tf-breit')
-                    . '<p class="muted">Eigene Tasten für ein einzelnes Telefon stellen Sie unter „Geräte“ beim Telefon ein' . ($eigeneZahl ? ' (' . $eigeneZahl . ' mit eigenen Tasten)' : '') . '.</p>'
+                    . '<p class="muted">Eigene Tasten für ein einzelnes Telefon stellen Sie beim Telefon unter „Tasten“ ein' . ($eigeneZahl ? ' (' . $eigeneZahl . ' mit eigenen Tasten)' : '') . '.</p>'
                     . '<h3>Klingeltöne, Weiterverbinden und Uhrzeit</h3>' . self::formular($csrf, 'telefone-alle', $form, 'Speichern', 'tf-form tf-schmal')
-                    . '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung. Interne Anrufe klingeln wie am Telefon eingestellt. Die Telefone übernehmen Änderungen beim nächsten Abruf oder sofort mit „Alle Telefone neu einrichten“ (unter Geräte).</p>';
+                    . '<p class="muted">Gilt für Snom-Telefone mit automatischer Einrichtung. Interne Anrufe klingeln wie am Telefon eingestellt. Die Telefone übernehmen Änderungen beim nächsten Abruf oder sofort mit „Einstellungen aller Telefone neu laden“ (unter Telefone).</p>';
             } elseif ($tab === 'firmware') {
             $fw = Anlage::firmwareListe();
             $modelle = array_values(array_unique(array_filter(array_map(fn($n) => Anlage::modellVon($n, $provStand), $cfg['nebenstellen']))));
             $inhalt = '<div class="card tf-firmware" data-tf-firmware="' . $h(tf_basis()) . '/firmware" data-csrf="' . $h($csrf) . '" data-teil="' . Anlage::FIRMWARE_TEIL . '" data-max="' . Anlage::FIRMWARE_MAX . '"><h3>Firmware der Telefone '
-                . self::hilfe('Die Datei laden Sie beim Hersteller für genau Ihr Modell herunter (Snom: Service → Firmware). Praxisherz legt sie auf dem Server ab; jedes Telefon mit diesem Modell bekommt ihre Adresse in seine Einstellungen und aktualisiert sich beim nächsten Start selbst. Das Modell tragen Sie je Telefon unter „Tasten und Kurzwahlen“ ein. Während der Aktualisierung das Telefon nicht vom Strom trennen.') . '</h3>';
+                . self::hilfe('Die Datei laden Sie beim Hersteller für genau Ihr Modell herunter (Snom: Service → Firmware). Praxisherz legt sie auf dem Server ab; jedes Telefon mit diesem Modell bekommt ihre Adresse in seine Einstellungen und aktualisiert sich beim nächsten Start selbst. Das Modell steht beim Telefon unter „Technik“. Während der Aktualisierung das Telefon nicht vom Strom trennen.') . '</h3>';
             // Installierte Firmware je Telefon, dort wo man aktualisiert (Wunsch des Nutzers 20.12.2026): grün = aktuell, gelb = älter als die
             // bereitgestellte bzw. die neueste bei Snom gefundene Version.
             $neuBekannt = (array)Anlage::firmwareNeu()['modelle'];
@@ -929,14 +960,14 @@ final class EinstAnsicht extends Ansicht {
             $inhalt .= '<div class="tf-form tf-schmal"><label>Modell<input data-fw-modell list="tf-fw-modelle" maxlength="10" placeholder="z. B. D735" autocomplete="off"></label><datalist id="tf-fw-modelle">' . $opt . '</datalist>'
                 . '<label>Firmware-Datei<input type="file" data-fw-datei></label><button type="button" class="primary" data-fw-senden>Hochladen</button>'
                 . '<progress class="progress" data-fw-balken max="100" value="0" hidden></progress><p class="muted" data-fw-stand role="status"></p></div>'
-                . (!$pv['aktiv'] ? '<p class="muted">Ausgeliefert wird die Firmware erst, wenn die automatische Einrichtung oben eingeschaltet ist.</p>' : '') . '</div>';
+                . (!$pv['aktiv'] ? '<p class="muted">Ausgeliefert wird die Firmware erst, wenn die Telefone automatisch eingerichtet werden. <a href="' . $h(tf_basis()) . '/einstellungen?b=einrichtung">Einschalten</a></p>' : '') . '</div>';
             } else {
                 // ---- Einrichtung: automatisch an/aus, Adresse für die Telefone ----
                 $adresse = 'http://' . $server . ':8780/' . $pv['schluessel'] . '/{mac}.xml';
                 $form = self::haken('aktiv', 'Telefone mit eingetragener MAC-Adresse automatisch einrichten (Snom)', (bool)$pv['aktiv'], 'Schaltet den Einrichtungsdienst (Port 8780) ein: Telefone mit eingetragener MAC-Adresse und der richtigen Adresse holen sich Benutzer, Passwort, Server und Namen selbst. Aus = Dienst liefert nichts und alle Einstellungsdateien werden gelöscht.');
-            $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu tragen Sie unter „Geräte“ bei jedem Telefon die MAC-Adresse ein '
+            $inhalt = '<p class="muted">Ein Snom-Telefon holt sich beim Start seine Zugangsdaten (Benutzer, Passwort, Server, Anzeigename) selbst. Dazu tragen Sie bei jedem Telefon unter „Technik“ die MAC-Adresse ein '
                 . '(steht auf dem Gerät und im Webmenü des Telefons) und geben dem Telefon einmal die Adresse unten. Der Dienst ist nur aus den Praxisnetzen erreichbar: '
-                . 'Dazu den Port <code>8780</code> (TCP) unter Einrichtung → Sicherheit → Firewall für das Praxisnetz freigeben, nie für das Internet.</p>'
+                . 'Dazu den Port <code>8780</code> (TCP) in der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> für das Praxisnetz freigeben, nie für das Internet.</p>'
                 . self::formular($csrf, 'prov-speichern', $form, 'Speichern', 'tf-form tf-schmal');
             if ($pv['aktiv']) {
                 $inhalt .= '<div class="card"><h3>Adresse für die Telefone</h3><p><code>' . $h($adresse) . '</code></p>'
@@ -946,9 +977,13 @@ final class EinstAnsicht extends Ansicht {
                     . '<form method="post" data-frage="Neuen Schlüssel vergeben? Die bisherige Adresse gilt dann nicht mehr; alle Telefone brauchen die neue Adresse."><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="prov-schluessel-neu"><button class="small secondary" type="submit">Neuen Schlüssel vergeben</button></form></div>';
             }
             }
-            $inhalt = $reiter . $inhalt;
+            
         }
-        $teile['telefone'] = self::karte('telefone', 'Telefone', $cfg['nebenstellen'] ? self::tag('ok', count($cfg['nebenstellen']) . ' angelegt') : self::tag('err', 'fehlt'), $inhalt);
+        // Die Bereiche „alle“, „firmware“ und „einrichtung“ sind eigene Reiter der Leiste; gebaut wird nur der gewählte
+        $titelTab = ['geraete' => 'Telefone', 'alle' => 'Tasten und Töne für alle Telefone', 'firmware' => 'Firmware', 'einrichtung' => 'Automatisch einrichten'][$tab];
+        if ($tab !== 'geraete') $teile[$tab] = self::karte($tab, $titelTab, $tab === 'einrichtung' ? (($cfg['provisionierung']['aktiv'] ?? false) ? self::tag('ok', 'an') : self::tag('opt', 'aus')) : '', $inhalt);
+        else $teile['telefone'] = '<section class="card tf-bereich" id="telefone">' . ($gewaehlt !== null ? '' : '<div class="tf-karten-kopf"><h2>Telefone ' . ($cfg['nebenstellen'] ? '' : self::tag('err', 'fehlt')) . '</h2>'
+            . ($admin ? '<a class="ib haupt" href="' . $bu . '&amp;neu=1" title="Telefon anlegen" aria-label="Telefon anlegen">' . self::sym('plus') . '</a>' : '') . '</div>') . '<div class="tf-body">' . $inhalt . '</div></section>';
 
         if ($admin) {
             $nz = $cfg['netz'];
@@ -962,15 +997,27 @@ final class EinstAnsicht extends Ansicht {
                 . self::feld('extern', 'Öffentliche Adresse (nur bei Bedarf)', (string)$nz['extern'], 'Für Anbieter, die ohne sie keinen Ton haben (z. B. praxis.example.org).', 'text', '',
                 'Name oder Adresse, unter der die Anlage aus dem Internet erreichbar ist. Nur nötig, wenn der Anbieter sonst keinen Ton liefert (Telefonanlage hinter einem Router mit Adressumsetzung). Im Praxisnetz allein leer lassen.');
             $teile['netz'] = self::karte('netz', 'Netz', $nz['lokal'] !== '' ? self::tag('ok', $nz['lokal']) : self::tag('warn', 'offen'), self::formular($csrf, 'netz-speichern', $form, 'Netz speichern')
-                . '<p class="muted">Firewall: Unter Einrichtung → Sicherheit → Firewall die Einträge „Telefon: …“ freischalten (Telefone 5060/UDP aus dem Praxisnetz, Anbieter 5070/UDP und Sprache 12000–12999/UDP von überall).</p>');
+                . '<p class="muted">In der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> die Einträge „Telefon: …“ freischalten (Telefone 5060/UDP aus dem Praxisnetz, Anbieter 5070/UDP und Sprache 12000–12999/UDP von überall).</p>');
             $teile['verzeichnis'] = self::verzeichnisFold($csrf, self::$t2med);
-            $teile['ki'] = self::kiKarte($csrf) . self::liveKarte($csrf);
+            $teile['ki'] = self::kiKarte($csrf);
+            $teile['live'] = self::liveKarte($csrf);
         }
         $b = self::$bereich;
         if ($leitung !== null) $b = 'leitungen';
         if ($zugang !== null) $b = 'telefone';
-        if (in_array($b, ['tasten', 'einrichtung'], true)) $b = 'telefone';   // frühere Bereiche, jetzt Reiter der Karte Telefone
-        if (!isset($teile[$b])) $b = isset($teile[self::ersterBereich()]) ? self::ersterBereich() : (string)array_key_first($teile);
+        if (!isset($teile[$b])) $b = 'telefone';
         return $o . self::einstAuf('/einstellungen', $b) . $teile[$b] . self::einstZu() . '</div>';
+    }
+
+    /** Übersicht: was nicht stimmt oder fehlt, je mit direktem Weg; sonst ein Satz. Am Handy steht darüber die Liste aller Bereiche. */
+    private static function uebersichtKarte(): string {
+        $h = 'tf_h';
+        $o = '<section class="card tf-bereich" id="uebersicht"><h2>Übersicht</h2>';
+        if (!self::$stoerungen) return $o . '<p>' . self::tag('ok', 'alles in Ordnung') . ' Die Anlage läuft, Leitungen und Telefone sind angemeldet.</p></section>';
+        $o .= '<div class="tf-eintraege">';
+        foreach (self::$stoerungen as $s) {
+            $o .= '<div class="tf-eintrag"><i class="einst-pkt ' . ($s['farbe'] === 'rot' ? 'rot' : 'gelb') . '" title="' . ($s['farbe'] === 'rot' ? 'Störung' : 'noch offen') . '"></i><span>' . $h($s['text']) . '</span><a class="button small secondary" href="' . $h($s['ziel']) . '">' . $h($s['knopf']) . '</a></div>';
+        }
+        return $o . '</div></section>';
     }
 }

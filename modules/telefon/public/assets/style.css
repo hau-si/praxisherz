@@ -248,7 +248,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 @media (max-width: 760px) { .tf-buch-zwei { grid-template-columns: 1fr; } }
 .tf-spalte a.vg-chip { text-decoration: none; }
 /* SMS an Patienten (/telefon/sms): links Patient und „Zuletzt gesendet“, rechts die neue SMS */
-.tf-sms-seite { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.tf-sms-seite { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); gap: 16px; align-items: start; }
 .tf-sms-seite > div { display: grid; gap: 16px; }
 .tf-sms-patient h2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tf-sms-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
@@ -344,8 +344,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-seite .tf-akte { min-height: 0; padding: 2px 8px; font-size: 12px; }
 .tf-mein-wahl .tf-mein button { justify-self: start; }
 /* Tasten und Kurzwahlen, Firmware */
-.tf-tasten td:first-child { width: 48px; color: #5c6e69; }
-.tf-tasten select, .tf-tasten input { width: 100%; min-width: 0; }
+.tf-tastentabelle td:first-child { width: 48px; color: #5c6e69; }
+.tf-tastentabelle select, .tf-tastentabelle input { width: 100%; min-width: 0; }
 .tf-tasten-wahl { margin: 8px 0 12px; }
 .tf-tasten-wahl a.vg-chip { text-decoration: none; }
 .tf-firmware { margin-top: 14px; }
@@ -451,7 +451,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-weg.tf-ae { background: #fbfcfb; padding: 12px; }
 .tf-ae-ziel { margin: 0 0 6px; font-size: 13px; }
 .tf-zw-wege .tf-rs { margin: 0; }
-@media (max-width: 1250px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
 .vg-zeile .tf-zeile-text strong, .vg-zeile .tf-zeile-text small { display: block; }
 .tf-weg .tf-ae-wahl { margin: 0; font-size: 13px; }
 .tf-weg .tf-ae-wahl input { margin: 0; width: auto; }
@@ -487,11 +486,11 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-geraete td a { text-decoration: none; }
 
 /* E-Mail-Anliegen: Blasen nach Herkunft, Nachricht, Anhänge, Antwort per E-Mail */
-.tf-gruppen .vg-chip { display: inline-flex; align-items: center; gap: 4px; }
-.tf-gruppen .vg-chip svg { width: 14px; height: 14px; }
-.tf-gruppen .vg-chip .n { font-weight: 700; }
+.tf-filter .vg-chip { display: inline-flex; align-items: center; gap: 4px; }
+.tf-filter .vg-chip svg { width: 14px; height: 14px; }
+.tf-filter .vg-chip .n { font-weight: 700; }
 /* angewählt = gefüllt (.on der Basis), abgewählt = blass, nie durchgestrichen */
-.tf-gruppen .vg-chip:not(.on) { opacity: .55; }
+.tf-filter .vg-chip:not(.on) { opacity: .55; }
 .tf-mail-text { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
 .tf-mail-text h3, .tf-mail-anh h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
 .tf-mail-text h3 svg, .tf-mail-anh h3 svg { width: 16px; height: 16px; flex: none; }
@@ -522,3 +521,118 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Codecs einer Leitung: drei Auswahlfelder nebeneinander */
 .tf-codecs { border: 1px solid #e3ebe8; border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
 .tf-codecs label { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 12px 6px 0; }
+
+/* ===== Entwurf A „Telefon“ (21.12.2026): Leiste, Liste mit Ablage, Knopfzeile, Einstellungen mit Übersicht ===== */
+.tf-leiste-live { gap: 10px; }
+.tf-leiste-live > .tf-suche { flex: 1 1 320px; max-width: none; margin: 0; }
+.tf-leiste-live > .tf-suche input { width: 100%; margin: 0; }
+.tf-leiste-mein > summary svg, .tf-l-teil svg, .tf-annahme svg { width: 16px; height: 16px; flex: none; }
+.tf-leiste-mein > summary { display: inline-flex; align-items: center; gap: 6px; }
+.tf-leiste-mein.fehlt > summary { color: #12695d; font-weight: 700; }
+.tf-l-teil { display: inline-flex; align-items: center; gap: 6px; }
+.tf-l-teil.rot { color: #a33a3a; font-weight: 700; }
+form.tf-ws { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+button.tf-annahme { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 14px; border: 1px solid #dce5e2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 14px; font-weight: 700; }
+button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695d; }
+
+.tf-ablage { border-top: 1px solid #e3ebe8; padding-top: 8px; font-size: 13px; color: #5c6e69; }
+.tf-ablage a { color: #315f53; }
+.tf-ablage a[aria-current] { font-weight: 700; text-decoration: none; }
+.tf-ablage-titel { margin: 6px 0 0; }
+.tf-zurueck { display: none; align-items: center; gap: 6px; margin: 0 0 10px; font-weight: 700; text-decoration: none; color: #12695d; }
+.tf-zurueck svg { width: 18px; height: 18px; }
+
+.card.tf-vorgang { overflow: visible; }
+.tf-detail { container-type: inline-size; }
+.tf-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid #e3ebe8; margin-bottom: 12px; }
+.tf-aktionen form { margin: 0; }
+.tf-aktionen .tf-knoepfe-rund { margin-left: auto; }
+.tf-aktionen .tf-erledigt-akte { display: inline-flex; align-items: center; gap: 8px; }
+.tf-aktionen .tf-erledigt-akte .check { margin: 0; font-size: 13px; }
+.tf-aktionen button small, .tf-weg-knopf button small { font-weight: 400; margin-left: 4px; }
+details.tf-auf { position: relative; margin: 0; }
+details.tf-auf > summary { list-style: none; cursor: pointer; }
+details.tf-auf > summary::-webkit-details-marker { display: none; }
+.tf-auf-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(340px, 86vw); padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #ffffff; box-shadow: 0 10px 28px rgba(20, 50, 45, .16); }
+.tf-auf-pop p { margin: 0 0 8px; }
+.tf-auf-pop .tf-form { max-width: none; margin: 0; }
+
+details.tf-verlauf > summary, details.tf-ae > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+details.tf-verlauf > summary::-webkit-details-marker, details.tf-ae > summary::-webkit-details-marker { display: none; }
+details.tf-verlauf > summary::before, details.tf-ae > summary::before { content: '▸'; color: #5c6e69; }
+details.tf-verlauf[open] > summary::before, details.tf-ae[open] > summary::before { content: '▾'; }
+details.tf-verlauf > summary h3, details.tf-ae > summary h3 { margin: 0; font-size: 15px; }
+details.tf-verlauf > summary svg, details.tf-ae > summary svg { width: 16px; height: 16px; }
+details.tf-ae[open] > summary { margin-bottom: 8px; }
+.tf-fehlt { margin: 0; font-size: 14px; }
+.tf-fehlt svg { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* Mehrere Anliegen in einer Meldung: je eine Kachel */
+.tf-einzelne { display: grid; gap: 10px; margin-bottom: 12px; }
+.tf-einzeln { border: 1px solid #dce5e2; border-radius: 12px; padding: 10px 12px; }
+.tf-einzeln > header { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.tf-einzeln > header h3 { margin: 0; font-size: 15px; flex: 1; }
+.tf-einzeln > header form { margin: 0; }
+.tf-einzeln.tf-abgehakt { background: #f7faf9; }
+.tf-einzeln.tf-abgehakt .tf-dl { color: #5c6e69; }
+button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 8px; border: 0; background: none; color: #315f53; font-size: 13px; font-weight: 700; }
+.tf-haken-feld { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #5c6e69; border-radius: 4px; background: #ffffff; }
+.tf-haken.an .tf-haken-feld { background: #12695d; border-color: #12695d; color: #ffffff; }
+.tf-haken-feld svg { width: 14px; height: 14px; }
+.tf-zw-links .tf-dl { grid-template-columns: minmax(0, 1fr); }
+.tf-dl dd { overflow-wrap: anywhere; min-width: 0; }
+
+/* rechts antworten nur, wenn wirklich Platz ist (gemessen am Anliegen, nicht am Fenster) */
+@container (max-width: 700px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
+.tf-aktionen .tf-wv-pop { left: 0; right: auto; }
+
+/* Liste zum Öffnen (Einstellungen): Zeile = Link */
+.tf-karten-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.tf-karten-kopf h2 { margin: 0; }
+.tf-eintraege { display: grid; gap: 8px; }
+.tf-eintrag { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 12px; color: inherit; text-decoration: none; background: #ffffff; }
+a.tf-eintrag:hover { background: #f7faf9; }
+.tf-eintrag.an { border-color: #12695d; }
+.tf-eintrag > span:not(.ib):not(.tag) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tf-eintrag small { display: block; color: #5c6e69; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.tf-offen { margin: 14px 0; padding: 14px 16px; border: 1px solid #dce5e2; border-radius: 12px; }
+.tf-offen h3 { margin: 0 0 8px; }
+.tf-abstand { margin-top: 14px; }
+.tf-einst .einst-nav a svg { width: 18px; height: 18px; flex: none; }
+.tf-einst .einst-nav a > span { flex: 1; }
+.tf-zust { display: inline-flex; align-items: center; gap: 6px; color: #5c6e69; font-size: 12px; font-weight: 400; white-space: nowrap; }
+.progress[hidden] { display: none; }
+.tf-zeitraum { margin: 4px 0 12px; }
+.tf-sms-seite.tf-sms-eins { grid-template-columns: minmax(0, 760px); }
+@media (min-width: 761px) { .tf-einst { grid-template-columns: 270px minmax(0, 1fr); } }
+
+/* Schmal: entweder die Liste oder das Anliegen, mit „Zurück zur Liste“ */
+@media (max-width: 1000px) {
+  .tf-arbeit.tf-zwei { grid-template-columns: minmax(0, 1fr); }
+  .tf-arbeit.tf-zwei:not(.offen) > .tf-detail, .tf-arbeit.tf-zwei.offen > .tf-spalte { display: none; }
+  .tf-detail > .tf-zurueck { display: inline-flex; }
+}
+@media (max-width: 760px) {
+  .tf-einst > .einst-inhalt > .tf-zurueck { display: inline-flex; }
+  .tf-einst:not(.tf-einst-liste) > .einst-nav { display: none; }
+  .tf-einst.tf-einst-liste { display: flex; flex-direction: column-reverse; gap: 12px; }
+  .tf-einst.tf-einst-liste > .einst-nav { flex-direction: column; overflow: visible; }
+  .tf-einst.tf-einst-liste > .einst-nav .einst-gruppe { align-self: flex-start; padding: 10px 10px 2px; }
+  .tf-einst.tf-einst-liste > .einst-nav a { padding: 12px 10px; }
+  .tf-ablauf-seite.offen > .tf-ablauf, .tf-ablauf-seite:not(.offen) > #tf-bereich { display: none; }
+  #tf-bereich > .tf-zurueck { display: inline-flex; }
+  .tf-aktionen { gap: 6px; }
+  .tf-auf-pop, .tf-wv-pop { position: static !important; width: auto !important; margin-top: 6px; box-shadow: none; }
+  details.tf-auf[open], .tf-wv:has(details[open]) { flex: 1 1 100%; }
+  .tf-wv:has(details[open]) { flex-wrap: wrap; }
+  .tf-leiste-live > .tf-suche { flex-basis: 100%; }
+  .tf-klreihe li { flex-wrap: wrap; }
+  .tf-tastentabelle, .tf-tastentabelle tbody { display: block; }
+  .tf-tastentabelle tr { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 4px 8px; padding: 8px 0; border-bottom: 1px solid #e3ebe8; }
+  .tf-tastentabelle tr:first-child { display: none; }
+  .tf-tastentabelle td { display: block; padding: 0; border: 0; }
+  .tf-tastentabelle td:first-child { grid-row: span 3; font-weight: 700; }
+  .tf-tastentabelle td:not(:first-child) { grid-column: 2; }
+  .tf-tastentabelle input, .tf-tastentabelle select { width: 100%; margin: 0; }
+  .tf-eintrag { flex-wrap: wrap; }
+}

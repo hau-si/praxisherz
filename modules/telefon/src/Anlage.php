@@ -110,7 +110,7 @@ final class Anlage {
             $teile = explode(':', self::offen((string)($n['admin'] ?? ''), $k, 'telefon-admin'), 2);
             return ['passwort' => $teile[0], 'pin' => $teile[1] ?? ''];
         }
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     /** Letzter Abruf der Einstellungen je MAC-Adresse (schreibt lib/prov-dienst): Zeit, Adresse, Modell, Firmware. */
@@ -274,14 +274,17 @@ final class Anlage {
 
     public static function leitungLoeschen(array $cfg, string $id): array {
         foreach (['fax' => ['leitung'], 'telefon' => ['leitung_ein', 'leitung_aus'], 'ueberlauf' => ['leitung']] as $zweck => $felder) {
-            foreach ($felder as $f) if (($cfg[$zweck][$f] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch verwendet. Erst unter „Rufnummern“ eine andere wählen.');
+            foreach ($felder as $f) if (($cfg[$zweck][$f] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch verwendet. Erst unter „Anrufe von außen“, „Anrufe nach außen“ bzw. „Fax-Leitung“ eine andere wählen.');
         }
-        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch für eine Direktdurchwahl verwendet. Erst unter „Rufnummern“ entfernen.');
+        foreach ((array)($cfg['durchwahlen'] ?? []) as $d) if (($d['leitung'] ?? '') === $id) throw new \InvalidArgumentException('Die Leitung wird noch für eine Direktdurchwahl verwendet. Erst unter „Anrufe von außen“ entfernen.');
         $cfg['leitungen'] = array_values(array_filter($cfg['leitungen'], fn($l) => $l['id'] !== $id));
         return $cfg;
     }
 
+    /** Rufnummern speichern. Das Feld „teil“ (ein | aus | fax) nennt den Bereich des Formulars; die anderen Bereiche bleiben dann, wie sie sind. */
     public static function zweckeSpeichern(array $cfg, array $p): array {
+        $alt = $cfg;
+        $teil = (string)($p['teil'] ?? '');
         $cfg['fax'] = ['leitung' => (string)($p['fax_leitung'] ?? ''), 'nummer' => trim((string)($p['fax_nummer'] ?? '')),
             'kennung' => trim((string)($p['fax_kennung'] ?? '')), 'name' => trim((string)($p['fax_name'] ?? '')), 't38' => !empty($p['fax_t38'])];
         $cfg['telefon'] = ['leitung_ein' => (string)($p['tel_leitung_ein'] ?? ''), 'nummer_ein' => trim((string)($p['tel_nummer_ein'] ?? '')),
@@ -295,6 +298,16 @@ final class Anlage {
             $cfg['durchwahlen'][] = ['leitung' => $l, 'nummer' => trim((string)(((array)($p['dw_nummer'] ?? []))[$i] ?? '')), 'ziel' => (string)(((array)($p['dw_ziel'] ?? []))[$i] ?? '')];
         }
         if (count($cfg['durchwahlen']) > self::DURCHWAHL_MAX) throw new \InvalidArgumentException('Höchstens ' . self::DURCHWAHL_MAX . ' Direktdurchwahlen.');
+        $eingehend = ['leitung_ein' => 1, 'nummer_ein' => 1];
+        if ($teil === 'ein') {
+            $cfg['fax'] = $alt['fax'];
+            $cfg['telefon'] = array_intersect_key($cfg['telefon'], $eingehend) + $alt['telefon'];
+        } elseif ($teil === 'aus' || $teil === 'fax') {
+            $cfg['telefon'] = $teil === 'aus' ? array_diff_key($cfg['telefon'], $eingehend) + $alt['telefon'] : $alt['telefon'];
+            if ($teil === 'aus') $cfg['fax'] = $alt['fax'];
+            $cfg['ueberlauf'] = $alt['ueberlauf'];
+            $cfg['durchwahlen'] = $alt['durchwahlen'] ?? [];
+        }
         return $cfg;
     }
 
@@ -440,7 +453,7 @@ final class Anlage {
         if (($r['ok'] ?? false) !== true) throw new \InvalidArgumentException((string)($r['fehler'] ?? 'Die Angaben sind ungültig.'));
         if (!($r['geaendert'] ?? false)) return 'Keine Änderung.';
         self::anwenden($k);
-        if (!self::ttsBereit()) return 'Gespeichert. Die Ansagen werden erzeugt, sobald die Sprachausgabe eingerichtet ist (Einstellungen → Sprachmenü).';
+        if (!self::ttsBereit()) return 'Gespeichert. Die Ansagen werden erzeugt, sobald eine Stimme eingerichtet ist.';
         try {
             self::auftrag('erzeugen');
             return 'Gespeichert. Die geänderten Ansagen werden jetzt erzeugt.';
@@ -601,7 +614,7 @@ final class Anlage {
     /** Neue Nebenstellen anlegen: die nächsten freien Nummern ab 201 (wie Kienzlefax). */
     public static function nebenstellenAnlegen(array $cfg, int $anzahl, \PraxisherzModul $k): array {
         if ($anzahl < 1 || $anzahl > 20) throw new \InvalidArgumentException('Bitte 1 bis 20 Telefone auf einmal anlegen.');
-        if (count($cfg['nebenstellen']) + $anzahl > 100) throw new \InvalidArgumentException('Höchstens 100 Nebenstellen.');
+        if (count($cfg['nebenstellen']) + $anzahl > 100) throw new \InvalidArgumentException('Höchstens 100 Telefone.');
         $belegt = array_column($cfg['nebenstellen'], 'nummer');
         $n = 201;
         for ($i = 0; $i < $anzahl; $i++) {
@@ -620,7 +633,7 @@ final class Anlage {
             $cfg['nebenstellen'][$i]['warteschlange'] = !empty($p['warteschlange']);
             return $cfg;
         }
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     /** Gängige Snom-Modelle für die Auswahl beim Telefon (weitere kommen aus der bereitgestellten Firmware). */
@@ -646,6 +659,12 @@ final class Anlage {
 
     /** Seite eines Telefons, Abschnitt „Gerät“ (nur Admins): Name, Modell, MAC-Adresse, Port und Warteschlange in einem. */
     public static function nebenstelleGeraet(array $cfg, array $p): array {
+        // Formular je Reiter („teil“ = telefon | technik): Felder des anderen Reiters bleiben, wie sie sind
+        $teil = (string)($p['teil'] ?? '');
+        foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) {
+            if ($teil === 'telefon') $p = ['mac' => (string)($n['mac'] ?? ''), 'port' => (string)($n['port'] ?? 5060), 'modell' => (string)($n['modell'] ?? ''), 'webmenue' => (string)($n['webmenue'] ?? ''), 'geraete' => (string)($n['geraete'] ?? 1)] + $p;
+            if ($teil === 'technik') $p = ['name' => (string)$n['name'], 'warteschlange' => $n['warteschlange'] ? '1' : '', 'direkt' => ($n['direkt'] ?? true) !== false ? '1' : ''] + $p;
+        }
         $cfg = self::nebenstelleMac(self::nebenstelleSpeichern($cfg, $p), $p);
         foreach ($cfg['nebenstellen'] as $i => $n) if ($n['nummer'] === (string)($p['nummer'] ?? '')) {
             $cfg['nebenstellen'][$i]['modell'] = strtoupper(trim((string)($p['modell'] ?? '')));
@@ -672,7 +691,7 @@ final class Anlage {
             if (isset($p['port'])) $cfg['nebenstellen'][$i]['port'] = in_array((string)$p['port'], ['5062', '5063'], true) ? (int)$p['port'] : 5060;   // 5063 = verschlüsselt (TLS + SRTP)
             return $cfg;
         }
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     /** Einrichtung der Telefone ein- oder ausschalten; beim ersten Einschalten entsteht der Schlüssel für die Adresse. */
@@ -702,7 +721,7 @@ final class Anlage {
 
     /** Höchstzahl der Tasten je Telefon und Arten (gleich TASTEN_MAX/TASTEN_ARTEN in lib/anlage.py). */
     public const TASTEN_MAX = 24;
-    public const TASTEN_ARTEN = ['leer' => '– frei –', 'blf' => 'Lampe (BLF) einer Nebenstelle', 'kurzwahl' => 'Kurzwahl', 'warteschlange' => 'Warteschlange an/ab', 'ruhe' => 'Bitte nicht stören an/aus',
+    public const TASTEN_ARTEN = ['leer' => '– frei –', 'blf' => 'Lampe eines Telefons (BLF)', 'kurzwahl' => 'Kurzwahl', 'warteschlange' => 'Warteschlange an/ab', 'ruhe' => 'Bitte nicht stören an/aus',
         'umleitung' => 'Rufumleitung an/aus (Ziel angeben)', 'holen' => 'Klingelnden Anruf heranholen', 'parken' => 'Parkplatz 701–704'];
     /** Größte Firmware-Datei und Größe eines Teils beim Hochladen. */
     public const FIRMWARE_MAX = 300 * 1024 * 1024;
@@ -739,7 +758,7 @@ final class Anlage {
             $cfg['nebenstellen'][$i]['tasten'] = empty($p['eigene']) ? null : self::tastenAusFormular($p);
             return $cfg;
         }
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     private static function firmwareOrdner(): string { return self::$data . '/firmware'; }
@@ -829,12 +848,12 @@ final class Anlage {
         foreach ($cfg['nebenstellen'] as $i => $n) {
             if ($n['nummer'] === $nr) { $cfg['nebenstellen'][$i]['passwort'] = $k->verschluesseln(self::neuesPasswort(), 'nebenstelle'); return $cfg; }
         }
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     public static function nebenstellePasswort(array $cfg, string $nr, \PraxisherzModul $k): string {
         foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) return self::offen((string)$n['passwort'], $k, 'nebenstelle');
-        throw new \InvalidArgumentException('Nebenstelle unbekannt.');
+        throw new \InvalidArgumentException('Dieses Telefon gibt es nicht.');
     }
 
     /** Einrichtungs-Überblick für die Basis. */
@@ -842,14 +861,14 @@ final class Anlage {
         $cfg = self::laden();
         $base = '/telefon/einstellungen';
         $items = [];
-        $items[] = ['title' => 'Leitung des Telefonanbieters eingetragen', 'state' => $cfg['leitungen'] ? 'done' : 'open', 'hint' => $cfg['leitungen'] ? '' : 'Unter Einstellungen → Leitungen', 'link' => $base . '#leitungen'];
+        $items[] = ['title' => 'Leitung des Telefonanbieters eingetragen', 'state' => $cfg['leitungen'] ? 'done' : 'open', 'hint' => $cfg['leitungen'] ? '' : 'Legen Sie zuerst Ihre Telefonleitung an.', 'link' => $base . '?b=leitungen'];
         $zweck = $cfg['telefon']['leitung_ein'] !== '' || $cfg['fax']['leitung'] !== '';
-        $items[] = ['title' => 'Rufnummern für Telefon oder Fax zugeordnet', 'state' => $zweck ? 'done' : 'open', 'hint' => $zweck ? '' : 'Unter Einstellungen → Rufnummern', 'link' => $base . '#rufnummern'];
-        $items[] = ['title' => 'Telefone (Nebenstellen) angelegt', 'state' => $cfg['nebenstellen'] ? 'done' : 'open', 'hint' => $cfg['nebenstellen'] ? '' : 'Unter Einstellungen → Telefone', 'link' => $base . '#telefone'];
+        $items[] = ['title' => 'Rufnummern für Telefon oder Fax zugeordnet', 'state' => $zweck ? 'done' : 'open', 'hint' => $zweck ? '' : 'Wählen Sie, über welche Leitung Anrufe ankommen.', 'link' => $base . '?b=rufnummern'];
+        $items[] = ['title' => 'Telefone angelegt', 'state' => $cfg['nebenstellen'] ? 'done' : 'open', 'hint' => $cfg['nebenstellen'] ? '' : 'Legen Sie mindestens ein Telefon an.', 'link' => $base . '?b=telefone'];
         if ($status !== null && $cfg['leitungen']) {
             $nicht = array_filter($cfg['leitungen'], fn($l) => ($status['leitungen'][$l['id']] ?? '') !== 'Registered' && $l['anbieter'] !== 'andere');
             $items[] = ['title' => 'Leitungen beim Anbieter angemeldet', 'state' => !($status['laeuft'] ?? false) || $nicht ? 'error' : 'done',
-                'hint' => !($status['laeuft'] ?? false) ? 'Die Telefonanlage läuft nicht.' : ($nicht ? 'Nicht angemeldet: ' . implode(', ', array_map(fn($l) => $l['name'] ?: $l['id'], $nicht)) : ''), 'link' => '/telefon/'];
+                'hint' => !($status['laeuft'] ?? false) ? 'Die Telefonanlage läuft nicht.' : ($nicht ? 'Nicht angemeldet: ' . implode(', ', array_map(fn($l) => $l['name'] ?: $l['id'], $nicht)) : ''), 'link' => ($status['laeuft'] ?? false) ? $base . '?b=leitungen' : '/telefon/anlage'];
         }
         return $items;
     }

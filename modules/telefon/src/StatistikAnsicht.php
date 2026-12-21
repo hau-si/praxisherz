@@ -8,15 +8,15 @@ final class StatistikAnsicht extends Ansicht {
     public static function statistik(array $a, string $zeitraum): string {
         $h = 'tf_h';
         $b = $h(tf_basis());
-        $o = '<div class="tf">' . self::kopfzeile('/statistik');
-        $o .= '<nav class="unter-reiter" aria-label="Zeitraum">';
+        $o = '<div class="tf">' . self::kopfzeile('/statistik') . self::anrufeReiter('/statistik');
+        $o .= '<nav class="vg-reiter tf-zeitraum" aria-label="Zeitraum">';
         foreach (['woche' => 'Letzte 7 Tage', 'monat' => 'Letzte 30 Tage', 'quartal' => 'Letzte 3 Monate'] as $z => $t) {
-            $o .= '<a href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+            $o .= '<a class="vg-tab" href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="page"' : '') . '>' . $t . '</a>';
         }
         $o .= '</nav>';
         if (!$a['daten']) {
-            return $o . '<section class="card"><p class="muted leerstand">Noch keine Anrufe erfasst. Die Statistik beginnt mit dem ersten Anruf nach dem Einrichten '
-                . '(Dienst „Anrufstatistik“). Gespeichert werden nur Zeitpunkte, gewählte Anliegen und Wartezeiten – keine Nummern oder Namen.</p></section></div>';
+            return $o . '<section class="card"><p class="muted leerstand">Noch keine Anrufe erfasst. Die Statistik beginnt mit dem ersten Anruf nach dem Einrichten. '
+                . 'Gespeichert werden nur Zeitpunkte, gewählte Anliegen und Wartezeiten – keine Nummern oder Namen.</p></section></div>';
         }
         $o .= '<div class="tf-kpi"><div class="card"><span class="muted">Heute</span><strong>' . (int)$a['heute'] . '</strong></div>'
             . '<div class="card"><span class="muted">Im Zeitraum</span><strong>' . (int)$a['zeitraum'] . '</strong></div>'
@@ -24,14 +24,14 @@ final class StatistikAnsicht extends Ansicht {
             . ($a['aufgelegt'] ? '<span class="muted klein">' . (int)$a['aufgelegt'] . ' vorher aufgelegt</span>' : '') . '</div>'
             . '<div class="card"><span class="muted">Ø Wartezeit</span><strong>' . Statistik::dauer($a['warten']) . '</strong></div></div>';
         $max = max(1, ...array_values($a['verlauf']));
-        $o .= '<div class="tf-statgrid"><section class="card"><h2>Anrufe je Tag</h2><div class="tf-balken" role="img" aria-label="Anrufe je Tag, letzte 14 Tage">';
+        $o .= '<div class="tf-statgrid"><section class="card"><h2>Anrufe je Tag (letzte 14 Tage)</h2><div class="tf-balken" role="img" aria-label="Anrufe je Tag, letzte 14 Tage">';
         foreach ($a['verlauf'] as $tag => $n) {
             $d = new \DateTimeImmutable($tag);
             $we = (int)$d->format('N') >= 6;
             $o .= '<div class="tf-bt' . ($we ? ' we' : '') . '" title="' . $h($d->format('d.m.') . ': ' . $n) . '"><span class="tf-bz">' . ($n ?: '') . '</span><span class="tf-b h' . (int)(5 * round(20 * $n / $max)) . '"></span><span class="tf-bl">' . ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)$d->format('N')] . '</span></div>';
         }
         $o .= '</div></section><section class="card"><h2>Anliegen</h2>';
-        if (!$a['routen']) $o .= '<p class="muted leerstand">Keine Angaben (nur mit eingeschaltetem Sprachmenü).</p>';
+        if (!$a['routen']) $o .= '<p class="muted leerstand">Keine Angaben: Welche Anliegen Anrufer haben, weiß das Telefon nur mit Sprachmenü.' . (self::$admin ? ' <a href="' . $b . '/einstellungen?b=sprachmenue">Sprachmenü öffnen</a>' : '') . '</p>';
         else {
             $rmax = max($a['routen']);
             $o .= '<table class="tf-anliegen">';

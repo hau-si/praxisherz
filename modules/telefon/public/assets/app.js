@@ -128,7 +128,7 @@ document.addEventListener('click', (e) => {
       liste.innerHTML = ''; aktiv = -1;
       const n = alsNummer(feld.value.trim());
       if (n) { liste.appendChild(wahlZeile(n)); if (!d.verzeichnis || !d.treffer.length) { liste.hidden = false; return; } }
-      if (!d.verzeichnis) { liste.innerHTML = '<p class="muted">Das Telefonbuch ist noch leer (Praxis → Patienten).</p>'; liste.hidden = false; return; }
+      if (!d.verzeichnis) { liste.innerHTML = '<p>Das Verzeichnis ist noch leer. <a href="/verwaltung/patienten?ansicht=einlesen">Liste aus T2med einlesen</a></p>'; liste.hidden = false; return; }
       if (!d.treffer.length) { liste.innerHTML = '<p class="muted">Nichts gefunden.</p>'; liste.hidden = false; return; }
       d.treffer.forEach((p) => {
         const z = document.createElement('div'); z.className = 'tf-treffer-zeile'; z.setAttribute('role', 'option');
@@ -176,6 +176,8 @@ document.addEventListener('click', (e) => {
       } else if (e.key === 'Escape') { liste.hidden = true; }
     });
     document.addEventListener('click', (e) => { if (!box.contains(e.target)) liste.hidden = true; });
+    // Nummer aus einem anderen Modul („Absender anrufen“): steht bereit, gewählt wird erst mit Enter oder Klick
+    if (alsNummer(feld.value.trim())) { liste.innerHTML = ''; liste.appendChild(wahlZeile(alsNummer(feld.value.trim()))); liste.hidden = false; feld.focus({preventScroll: true}); }
   }
   // Patient dieses Tabs für alle Module (core.js). Im Telefon gilt er nur an diesem Arbeitsplatz (Browser); „tf-ph“ = Kennung, die das Telefon führt.
   const PH = window.Praxisherz && window.Praxisherz.patient, TF_PH = 'tf-ph';
@@ -317,8 +319,21 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     box.querySelectorAll('[data-sms-text]').forEach((k) => k.addEventListener('click', () => {
       feld.value = k.dataset.smsText;
       box.querySelectorAll('[data-sms-text]').forEach((x) => x.classList.toggle('on', x === k));
+      // Bittet der Text um einen Rückruf, bleibt das Anliegen offen (Haken „erledigt“ aus)
+      const fertig = box.querySelector('input[name="erledigt"]');
+      if (fertig) { fertig.checked = !k.dataset.offen; fertig.dispatchEvent(new Event('change')); }
       feld.focus();
     }));
+  });
+  // Der Knopf sagt, was passiert: „Senden und erledigt“ nur mit Haken
+  document.querySelectorAll('.tf-sms, .tf-mail').forEach((box) => {
+    const fertig = box.querySelector('input[name="erledigt"]');
+    const text = box.querySelector('[data-senden-text]');
+    if (!fertig || !text) return;
+    const ohne = box.classList.contains('tf-mail') ? 'E-Mail senden' : 'SMS senden';
+    const zeigen = () => { text.textContent = fertig.checked ? 'Senden und erledigt' : ohne; };
+    fertig.addEventListener('change', zeigen);
+    zeigen();
   });
   let zuletzt = document.querySelector('.tf-antworttexte textarea');
   document.querySelectorAll('.tf-antworttexte textarea').forEach((t) => t.addEventListener('focus', () => { zuletzt = t; }));
@@ -332,12 +347,12 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   }));
 })();
 
-// Einstellungen: Frühere Links mit Anker (…/einstellungen#leitungen) führen in den passenden Bereich der Leiste links.
+// Einstellungen: Frühere Links mit Anker (…/einstellungen#leitungen, …/rufgruppen#klingeln) führen in den passenden Bereich.
 (() => {
   const anker = location.hash.slice(1);
-  if (!anker || !/^[a-z0-9-]+$/.test(anker)) return;
-  const ziel = document.querySelector('.tf-einst .einst-nav a[data-b="' + anker + '"]');
-  if (ziel && !ziel.classList.contains('an') && ziel.pathname === location.pathname) location.replace(ziel.href);
+  if (!anker || !/^[a-z0-9-]+$/.test(anker) || !document.querySelector('.tf-einst') || /[?&]b=/.test(location.search)) return;
+  if (/\/einstellungen$/.test(location.pathname)) location.replace(location.pathname + '?b=' + anker);
+  else if (/\/rufgruppen$/.test(location.pathname) && (anker === 'klingeln' || anker === 'standards')) location.replace(location.pathname + '?b=reihenfolge');
 })();
 
 // Hörprobe der Google-Stimme (Einstellungen → Sprachmenü): holt einen festen Beispielsatz von /telefon/stimmprobe, Fehler stehen darunter.
@@ -427,26 +442,22 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   });
 })();
 
-// Anliegen: die nächsten Schritte (In die Akte, SMS, Rücksprache, Kommentare) als Reiter. Ohne Skript bleiben es Ausklappzeilen untereinander.
+// „Mein Telefon“: die Wahl gilt sofort beim Auswählen (der Knopf „Speichern“ bleibt nur ohne Skript).
 (() => {
-  document.querySelectorAll('[data-tf-tabs]').forEach((box) => {
-    const nav = box.querySelector('.tf-tabnav');
-    const knoepfe = Array.from(box.querySelectorAll('.tf-tabknopf'));
-    const felder = Array.from(box.querySelectorAll('.tf-tabfeld'));
-    if (!nav || knoepfe.length < 2) return;
-    const zeigen = (id) => {
-      knoepfe.forEach((k) => k.setAttribute('aria-selected', k.dataset.tab === id ? 'true' : 'false'));
-      felder.forEach((f) => { f.hidden = f.dataset.tabFeld !== id; });
-    };
-    felder.forEach((f) => f.querySelectorAll(':scope > details').forEach((d) => { d.open = true; }));
-    box.classList.add('an');
-    nav.hidden = false;
-    knoepfe.forEach((k) => k.addEventListener('click', () => zeigen(k.dataset.tab)));
-    // Ein Feld mit Fehlermeldung oder Sprungziel (#…) geht vor der Vorwahl.
-    const ziel = location.hash ? box.querySelector(location.hash.replace(/[^#\w-]/g, '')) : null;
-    const feld = ziel ? ziel.closest('.tf-tabfeld') : null;
-    zeigen(feld ? feld.dataset.tabFeld : (box.dataset.vor || knoepfe[0].dataset.tab));
+  document.querySelectorAll('form[data-tf-sofort]').forEach((f) => {
+    const w = f.querySelector('select');
+    const k = f.querySelector('button[type="submit"]');
+    if (!w || !k) return;
+    k.hidden = true;
+    w.addEventListener('change', () => { if (f.requestSubmit) f.requestSubmit(k); else f.submit(); });
   });
+})();
+
+// Aufklappfelder am Anliegen (Wieder vorlegen, Arzt fragen) und in der Leiste: Klick daneben oder Esc schließt sie; immer nur eines offen.
+(() => {
+  const alle = () => document.querySelectorAll('details.tf-auf[open], details.tf-wv-mehr[open], details.tf-leiste-mein[open]');
+  document.addEventListener('click', (e) => alle().forEach((d) => { if (!d.contains(e.target)) d.open = false; }));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') alle().forEach((d) => { d.open = false; const s = d.querySelector('summary'); if (s && d.contains(document.activeElement)) s.focus(); }); });
 })();
 
 // Firmware der Telefone hochladen (Einstellungen → Einrichtung der Telefone): roh in Teilen, mit Fortschritt.
@@ -499,7 +510,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     entfernen: () => gehe('')});
 })();
 
-// Rufgruppen → Klingeln: „nacheinander“ zeigt die Reihe; verschieben per Ziehen, Pfeilknöpfe oder Alt + Pfeil; Summe der Sekunden mitrechnen.
+// Warteschlange → Reihenfolge: „nacheinander“ zeigt die Reihe; verschieben per Ziehen, Pfeilknöpfe oder Alt + Pfeil; Summe der Sekunden mitrechnen.
 (() => {
   const liste = document.querySelector('[data-tf-reihe]');
   if (!liste) return;
@@ -550,13 +561,15 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   const nummer = ps.querySelector('[data-tf-pnummer]');
   const suche = window.Praxisherz.telefonbuchSuche(feld, {
     pfad: ps.dataset.pfad, nach: feld.closest('label'),
-    nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder die Akte in T2med öffnen.',
+    nichts: 'Nicht im Verzeichnis gefunden. Bitte anders suchen oder die Akte in T2med öffnen.',
     waehlen: (p) => { if (!p.nummer) return; nummer.value = p.nummer; const f = nummer.form; if (f.requestSubmit) f.requestSubmit(); else f.submit(); }
   });
   if (!suche) return;
   ps.hidden = false;
   const auf = ps.closest('details');
-  if (auf) auf.addEventListener('toggle', () => { if (auf.open) { feld.focus(); feld.select(); } });
+  // am Handy nicht von selbst ins Feld springen: die Tastatur verdeckte sonst das Anliegen
+  const pc = window.matchMedia('(hover: hover) and (min-width: 1001px)');
+  if (auf) auf.addEventListener('toggle', () => { if (auf.open && pc.matches) { feld.focus({preventScroll: true}); feld.select(); } });
 })();
 
 // Andere Stimme, anderes Tempo oder andere Sprachausgabe: Rückfrage vor dem Speichern, denn danach werden alle Ansagen neu gesprochen
