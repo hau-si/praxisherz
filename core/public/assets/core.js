@@ -79,37 +79,105 @@
 
   document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
 
-  // Rückmeldung bleibt bei der Aktion: Nach dem Absenden eines Formulars zeigt der Server die Meldung oben auf der Seite.
-  // Hier wird sie direkt hinter den Block mit dem angeklickten Knopf gesetzt (und ins Bild gerollt), statt ganz oben zu stehen.
-  (function meldungNahe() {
-    const KEY = 'praxisherz.meldung';
-    document.addEventListener('submit', (e) => {
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
-      try {
-        sessionStorage.setItem(KEY, JSON.stringify({
-          path: location.pathname, index: Array.prototype.indexOf.call(document.forms, form), action: form.getAttribute('action') || '',
-          knopf: e.submitter ? (e.submitter.name || '') + '=' + (e.submitter.value || '') : '', at: Date.now(),
-        }));
-      } catch (err) { /* ohne sessionStorage bleibt die Meldung oben */ }
-    }, true);
-    const start = () => {
-      let ziel = null;
-      try { ziel = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
-      if (!ziel || ziel.path !== location.pathname || Date.now() - ziel.at > 30000) return;
-      const meldung = document.querySelector('main > p.notice[role=status], main > p.error, main > div > p.notice[role=status], main > div > p.error[role=alert]');
-      if (!meldung || meldung.closest('.working')) return;
-      let form = document.forms[ziel.index];
-      if (!form || (form.getAttribute('action') || '') !== ziel.action) form = Array.prototype.find.call(document.forms, (f) => (f.getAttribute('action') || '') === ziel.action);
-      if (!form) return;
-      const block = form.closest('[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body') || form;   // data-meldung-hier = Meldung ans Ende dieses Kastens
-      const offen = block.closest('details');
-      if (offen) offen.open = true;
-      meldung.classList.add('nahe');
-      block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : 'afterend', meldung);
-      meldung.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  // Zurück an dieselbe Stelle (Meldung des Nutzers 21.12.2026): Nach dem Absenden eines Formulars baut der Server die Seite neu auf, der
+  // Browser stand danach ganz oben. Beim Absenden merkt sich der Tab die Stelle (nur Kennung des Formulars, Höhe, aufgeklappte Bereiche –
+  // keine Eingaben), danach steht derselbe Knopf wieder an derselben Stelle im Bild und die Meldung direkt darunter. Das gilt auch, wenn
+  // dazwischen Passwort und Code verlangt wurden (/bestaetigen): Dann bleibt der Merker bis zur Rückkehr liegen.
+  let zurueckVonBestaetigen = false;
+  (function stelleHalten() {
+    const KEY = 'praxisherz.stelle';
+    const FELDER = ['aktion', 'action', 'id', 'nummer', 'modul', 'punkt', 'art'];
+    const BLOCK = '[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body';
+    const pfad = location.pathname;
+    const kennung = (form) => FELDER.map((n) => { const f = form.querySelector('input[type=hidden][name="' + n + '"]'); return f ? n + '=' + String(f.value).slice(0, 80) : ''; }).join('|');
+    const titel = (d) => { const z = d.querySelector(':scope > summary'); return d.id || (z ? z.textContent.trim().slice(0, 60) : ''); };
+    const oben = (el) => el.getBoundingClientRect().top;
+    const speichern = (m) => { try { sessionStorage.setItem(KEY, JSON.stringify(m)); } catch (err) { /* ohne sessionStorage wie früher */ } };
+    const merken = (form, knopf) => {
+      const el = knopf && knopf.getClientRects && knopf.getClientRects().length ? knopf : form;
+      const offen = [];
+      for (let d = form.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (d.open) offen.push(titel(d));
+      const anker = form.closest('main [id]');
+      speichern({ pfad: pfad, suche: location.search, hash: location.hash, zeit: Date.now(), y: window.scrollY, versatz: oben(el), knopf: el === knopf ? (knopf.textContent || '').trim().slice(0, 60) : '',
+        action: form.getAttribute('action') || '', index: Array.prototype.indexOf.call(document.forms, form), kennung: kennung(form), anker: anker ? anker.id : '', offen: offen });
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    let alt = null;
+    try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (err) { /* unlesbar = keiner */ }
+    if (pfad === '/bestaetigen') {
+      // Seite „Bestätigen“: Merker der Ausgangsseite behalten (höchstens 10 Minuten)
+      if (alt && Date.now() - alt.zeit < 600000) speichern(Object.assign(alt, { bestaetigt: true }));
+      return;
+    }
+    try { sessionStorage.removeItem(KEY); } catch (err) { /* nichts zu tun */ }
+    // Manche Seiten zeigen den Fehler unter der Adresse des Formulars statt unter der Ausgangsseite
+    if (alt && ((alt.pfad !== pfad && String(alt.action).split(/[?#]/)[0] !== pfad) || Date.now() - alt.zeit > (alt.bestaetigt ? 600000 : 60000))) alt = null;
+    zurueckVonBestaetigen = !!(alt && alt.bestaetigt);
+    if (!/^\/(anmelden|einrichten|passwort)/.test(pfad)) {
+      document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (form instanceof HTMLFormElement && (form.getAttribute('method') || '').toLowerCase() === 'post' && !form.target) merken(form, e.submitter);
+      }, true);
+    }
+    // Für Seiten, die ohne Formular speichern (Kasse): vor dem Sprung zu /bestaetigen aufrufen
+    window.Praxisherz = window.Praxisherz || {};
+    window.Praxisherz.stelleMerken = () => speichern({ pfad: pfad, suche: location.search, hash: location.hash, zeit: Date.now(), y: window.scrollY, versatz: 0, knopf: '', action: '', index: -1, kennung: '-', anker: '', offen: [] });
+    if (!alt) return;
+
+    const finden = () => {
+      const f = Array.prototype.slice.call(document.forms);
+      const gleich = f.filter((x) => kennung(x) === alt.kennung && alt.kennung.replace(/\|/g, '') !== '');
+      const amPlatz = document.forms[alt.index];
+      if (gleich.length) return gleich.indexOf(amPlatz) !== -1 ? amPlatz : gleich[0];
+      if (amPlatz && kennung(amPlatz) === alt.kennung && (amPlatz.getAttribute('action') || '') === alt.action) return amPlatz;
+      return null;
+    };
+    const knopfIn = (form) => alt.knopf === '' ? form : Array.prototype.find.call(form.elements, (x) => x.tagName === 'BUTTON' && (x.textContent || '').trim().slice(0, 60) === alt.knopf) || form;
+    const rollen = (dy) => window.scrollTo({ top: Math.max(0, window.scrollY + dy), behavior: 'instant' });
+    let bewegt = false;
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((n) => window.addEventListener(n, () => { bewegt = true; }, { capture: true, passive: true, once: true }));
+    const start = () => {
+      const form = finden();
+      const meldung = document.querySelector('main > p.notice[role=status], main > p.error, main > div > p.notice[role=status], main > div > p.error[role=alert]');
+      const gilt = meldung && !meldung.closest('.working') ? meldung : null;
+      const kasten = gilt ? null : document.querySelector('main div.notice[role=status]');
+      // Der Server zeigt auf eine andere Stelle (#anker) oder andere Auswahl: nicht dazwischengehen
+      const eigenesZiel = location.hash !== '' && location.hash !== alt.hash;
+      const anker = alt.anker ? document.getElementById(alt.anker) : null;
+      const platz = form || anker;
+      document.querySelectorAll('main details').forEach((d) => { if (!d.open && alt.offen.indexOf(titel(d)) !== -1 && (!platz || d.contains(platz))) d.open = true; });
+      if (platz) for (let e = platz; e; e = e.parentElement) if (e.einstWaehlen && e.hidden) e.einstWaehlen();
+      if (alt.bestaetigt && form && !gilt && location.search === alt.suche) {
+        const p = document.createElement('p');
+        p.className = 'notice nahe';
+        p.setAttribute('role', 'status');
+        p.textContent = alt.knopf ? 'Bestätigt. Bitte noch einmal auf „' + alt.knopf + '“ klicken.' : 'Bestätigt. Bitte noch einmal absenden.';
+        form.insertAdjacentElement('afterend', p);
+      }
+      if (gilt && platz) {
+        const block = platz.closest(BLOCK) || platz;   // data-meldung-hier = Meldung ans Ende dieses Kastens
+        for (let d = block.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+        gilt.classList.add('nahe');
+        gilt.classList.remove('schwebt');
+        block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : (form ? 'afterend' : 'beforeend'), gilt);
+      }
+      const halten = () => {
+        if (bewegt || eigenesZiel) return;
+        if (form && form.getClientRects().length) rollen(oben(knopfIn(form)) - alt.versatz);
+        else if (location.search === alt.suche) rollen(alt.y - window.scrollY);
+        if (gilt && platz) gilt.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      };
+      halten();
+      // Kein Platz am Knopf (Eintrag gelöscht, Meldung in eigenem Kasten): Die Seite bleibt stehen, die Meldung schwebt kurz unten im Bild.
+      const lose = gilt && !platz ? gilt : kasten;
+      if (lose && !bewegt && !eigenesZiel && window.scrollY > 0 && lose.getBoundingClientRect().bottom < 0) {
+        lose.classList.add('schwebt');
+        setTimeout(() => lose.classList.remove('schwebt'), lose.classList.contains('error') ? 20000 : 8000);
+      }
+      // Seiten, die sich erst im Browser aufbauen oder Bilder nachladen: kurz nachführen, bis jemand selbst rollt
+      let mal = 0;
+      const uhr = setInterval(() => { if (bewegt || ++mal > 12) clearInterval(uhr); else halten(); }, 120);
+    };
+    if (document.readyState === 'complete') start(); else document.addEventListener('DOMContentLoaded', start);
   })();
 
   // Eingaben behalten (Wunsch des Nutzers 19.12.2026): Lehnt der Server ein Formular mit einer Fehlermeldung ab, baut er die Seite neu
@@ -127,14 +195,13 @@
       return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
     });
     const kennung = (form) => {
-      const a = form.querySelector('input[type=hidden][name=aktion]');
-      const id = form.querySelector('input[type=hidden][name=id]');
-      return (form.getAttribute('action') || '') + '|' + (a ? a.value : '') + '|' + (id ? id.value : '');
+      const teil = (n) => { const f = form.querySelector('input[type=hidden][name=' + n + ']'); return f ? f.value : ''; };
+      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten
     };
     document.addEventListener('submit', (e) => {
       const form = e.target;
       if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-nicht-merken')) return;
-      if (/^\/(anmelden|einrichten|passwort)/.test(location.pathname)) return;
+      if (/^\/(anmelden|einrichten|passwort|bestaetigen)/.test(location.pathname)) return;
       try {
         const zahl = {};
         const werte = felder(form).map((el) => {
@@ -149,9 +216,10 @@
     }, true);
     const start = () => {
       let alt = null;
+      if (location.pathname === '/bestaetigen') return;   // dazwischen Passwort und Code verlangt: Eingaben bis zur Rückkehr behalten
       try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
-      if (!alt || Date.now() - alt.at > 60000 || !Array.isArray(alt.werte)) return;
-      if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
+      if (!alt || Date.now() - alt.at > (zurueckVonBestaetigen ? 600000 : 60000) || !Array.isArray(alt.werte)) return;
+      if (!zurueckVonBestaetigen) if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
       const form = Array.prototype.find.call(document.forms, (f) => kennung(f) === alt.k);
       if (!form) return;
       const zahl = {};
@@ -258,31 +326,67 @@ document.addEventListener('change', function (e) {
   if (f) f.requestSubmit();
 });
 
-// Tooltips (.hilfe mit data-tip, .tip mit .tip-box) bleiben im sichtbaren Bereich: Reicht der Platz nicht, wird der ganze Tooltip
-// verschoben (im Zweifel in die Fenstermitte), nie schmaler gemacht.
+// Hilfetexte werden nie abgeschnitten (Wunsch des Nutzers 21.12.2026): alle drei Arten – „?“-Knopf (.hilfe-knopf mit data-hilfe), .hilfe mit
+// data-tip und .tip mit .tip-box – zeigt eine einzige Sprechblase über allem (popover, oberste Ebene). Sie liegt nie in einem Kasten mit
+// verstecktem Rand, weicht am Bildschirmrand aus, klappt bei Bedarf nach oben und rollt bei sehr langem Text in sich.
+// Dieser Block steht gleichlautend in core.js und in modules/kasse/public/assets/tipfit.js (Kasse im iframe ohne core.js; Test vergleicht).
 (function () {
-  const M = 12;
-  const fit = (t) => {
-    const vw = document.documentElement.clientWidth;
-    if (t.classList.contains('hilfe')) {
-      const w = Math.min(280, vw - 2 * M), r = t.getBoundingClientRect();
-      const left = r.left + r.width / 2 - w / 2;
-      const target = Math.max(M, Math.min(left, vw - w - M));
-      t.style.setProperty('--tip-shift', Math.round(target - left) + 'px');
-      return;
-    }
-    const box = t.querySelector('.tip-box');
-    if (!box) return;
-    box.style.setProperty('--tip-shift', '0px');
-    const r = box.getBoundingClientRect();
-    if (r.width === 0) return;
-    const target = r.width > vw - 2 * M ? (vw - r.width) / 2 : Math.max(M, Math.min(r.left, vw - r.width - M));
-    box.style.setProperty('--tip-shift', Math.round(target - r.left) + 'px');
+  if (window.phTips) return;
+  window.phTips = true;
+  document.documentElement.classList.add('ph-tips');
+  const RAND = 10;
+  let blase = null, anker = null, fest = false, uhr = 0;
+  const art = (el) => el && el.closest ? el.closest('.hilfe-knopf[data-hilfe], .hilfe[data-tip], .tip') : null;
+  const zu = () => {
+    clearTimeout(uhr);
+    if (anker && anker.matches('.hilfe-knopf')) anker.setAttribute('aria-expanded', 'false');
+    if (blase) blase.remove();
+    blase = null; anker = null; fest = false;
   };
-  const on = (e) => { const t = e.target.closest && e.target.closest('.hilfe, .tip'); if (t) requestAnimationFrame(() => fit(t)); };
-  document.addEventListener('mouseover', on);
-  document.addEventListener('focusin', on);
-  document.addEventListener('click', on);
+  const legen = () => {
+    if (!blase) return;
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight, a = anker.getBoundingClientRect();
+    if (!anker.isConnected || a.width === 0 || a.bottom < 0 || a.top > vh) { zu(); return; }
+    const unten = vh - a.bottom - 8 - RAND, oben = a.top - 8 - RAND;
+    blase.style.maxHeight = 'none';
+    const hoch = blase.offsetHeight, nachOben = hoch > unten && oben > unten;
+    blase.style.maxHeight = Math.max(60, nachOben ? oben : unten) + 'px';
+    blase.style.left = Math.round(Math.max(RAND, Math.min(a.left + a.width / 2 - blase.offsetWidth / 2, vw - blase.offsetWidth - RAND))) + 'px';
+    blase.style.top = Math.round(nachOben ? a.top - 8 - blase.offsetHeight : a.bottom + 8) + 'px';
+  };
+  const auf = (el, bleibt) => {
+    if (anker === el && blase) { fest = fest || bleibt; return; }
+    zu();
+    blase = document.createElement('div');
+    blase.className = 'ph-blase'; blase.setAttribute('role', 'note');
+    const kasten = el.classList.contains('tip') ? el.querySelector('.tip-box') : null;
+    if (kasten) Array.prototype.forEach.call(kasten.childNodes, (n) => blase.appendChild(n.cloneNode(true)));
+    else blase.textContent = el.getAttribute('data-hilfe') || el.getAttribute('data-tip') || '';
+    if (!blase.textContent.trim()) { blase = null; return; }
+    anker = el; fest = !!bleibt;
+    (el.closest('dialog[open]') || document.body).appendChild(blase);
+    if (blase.showPopover) { blase.setAttribute('popover', 'manual'); try { blase.showPopover(); } catch (e) { /* dann als festes Feld über der Seite */ } }
+    blase.addEventListener('mouseenter', () => clearTimeout(uhr));
+    blase.addEventListener('mouseleave', spaeter);
+    if (el.matches('.hilfe-knopf')) el.setAttribute('aria-expanded', 'true');
+    legen();
+  };
+  function spaeter() { clearTimeout(uhr); uhr = setTimeout(() => { if (!fest) zu(); }, 180); }
+  document.addEventListener('mouseover', (e) => { const t = art(e.target); if (t && !t.matches('.hilfe-knopf') && !fest) { clearTimeout(uhr); auf(t, false); } });
+  document.addEventListener('mouseout', (e) => { if (blase && !fest && art(e.target) === anker) spaeter(); });
+  document.addEventListener('focusin', (e) => { const t = art(e.target); if (t && !t.matches('.hilfe-knopf') && !fest) auf(t, false); });
+  document.addEventListener('focusout', (e) => { if (blase && !fest && art(e.target) === anker) spaeter(); });
+  document.addEventListener('click', (e) => {
+    if (blase && blase.contains(e.target)) return;
+    const t = art(e.target);
+    if (!t) { zu(); return; }
+    e.preventDefault();
+    if (t.matches('.hilfe-knopf')) e.stopPropagation();
+    if (anker === t && fest) zu(); else auf(t, true);
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') zu(); });
+  window.addEventListener('scroll', (e) => { if (blase && e.target !== blase) legen(); }, true);
+  window.addEventListener('resize', legen);
 })();
 
 // Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
@@ -1840,28 +1944,6 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   window.addEventListener('pageshow', function () { Array.prototype.forEach.call(document.querySelectorAll('[data-wartet]'), frei); });
 })();
 
-// Hilfe an Ort und Stelle (Entwurf A): Ein „?“-Knopf (data-hilfe="Text") zeigt die Erklärung direkt unter der Überschrift bzw. dem Feld;
-// ein zweiter Klick oder Esc schließt sie. Texte nur als textContent.
-(function () {
-  'use strict';
-  var zu = function (knopf) { var b = knopf._blase; if (b) b.remove(); knopf._blase = null; knopf.setAttribute('aria-expanded', 'false'); };
-  document.addEventListener('click', function (e) {
-    var knopf = e.target.closest ? e.target.closest('.hilfe-knopf[data-hilfe]') : null;
-    if (!knopf) return;
-    e.preventDefault(); e.stopPropagation();
-    if (knopf._blase) { zu(knopf); return; }
-    var blase = document.createElement('p');
-    blase.className = 'hilfe-blase'; blase.setAttribute('role', 'note'); blase.textContent = knopf.getAttribute('data-hilfe');
-    var bei = knopf.closest('h1, h2, h3, h4, legend, label, summary, p, th') || knopf;
-    if (bei.tagName === 'LEGEND' || bei.tagName === 'TH') bei.appendChild(blase); else bei.insertAdjacentElement('afterend', blase);
-    knopf._blase = blase; knopf.setAttribute('aria-expanded', 'true');
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    Array.prototype.forEach.call(document.querySelectorAll('.hilfe-knopf[aria-expanded="true"]'), zu);
-  });
-})();
-
 // Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
 // (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
@@ -1902,7 +1984,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       knoepfe.push(k);
     });
     kasten.insertBefore(nav, zeilen[0]); kasten.insertBefore(inhalt, zeilen[0]);
-    zeilen.forEach(function (z) { inhalt.appendChild(z); });
+    zeilen.forEach(function (z) { inhalt.appendChild(z); z.einstWaehlen = function () { waehlen(z, false); }; });
     Array.prototype.slice.call(kasten.children).forEach(function (k) { if (k !== nav && k !== inhalt) inhalt.appendChild(k); });   // übrige Hinweise unter den Bereich
     kasten.classList.add('einst-an');
     ordnen();

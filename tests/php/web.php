@@ -553,6 +553,27 @@ function test_passkey_bestaetigt_heikle_aktion(): void {
     check($r->status === 200 && $b->get('/verwaltung/benutzer')->status === 200, 'Passkey-Bestätigung wirkt nicht: ' . $r->body);
 }
 
+function test_zurueck_an_dieselbe_stelle(): void {
+    $env = new Env();
+    [$b] = admin_browser($env);
+    $b->get('/verwaltung/verbindungen');
+    $html = ['accept' => 'text/html,application/xhtml+xml'];
+    $von = $html + ['referer' => 'https://' . $b->host . '/verwaltung/sicherheit?bereich=zugang'];
+    // Abgelehntes Formular: zurück auf seine Seite, die Meldung steht dort als Fehler – keine Sackgasse „Zur Startseite“
+    $r = $b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet', 'idle' => '2'], $von);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/sicherheit?bereich=zugang', 'Fehler führt nicht zurück zum Formular: ' . $r->status . ' ' . $r->header('Location'));
+    $seite = $b->get('/verwaltung/sicherheit?bereich=zugang')->body;
+    check(str_contains($seite, '<p class="error" role="alert">') && !str_contains($b->get('/verwaltung/sicherheit?bereich=zugang')->body, '<p class="error" role="alert">'), 'Fehlermeldung fehlt oder bleibt stehen');
+    // Fremde Herkunft oder Skript: wie bisher
+    check($b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet'], $html + ['referer' => 'https://fremd.example.org/x'])->status === 403, 'fremde Herkunft als Ziel genommen');
+    check($b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet'], ['accept' => 'application/json', 'referer' => $von['referer']])->status === 403, 'Skript bekommt eine Weiterleitung');
+    // Passwortabfrage: danach zurück mit Reiter und Auswahl
+    $env->db->query('UPDATE sessions SET confirmed_at=0');
+    check($b->get('/verwaltung/verbindungen?v=mail&a=neu')->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/verbindungen?v=mail&a=neu'), 'Bestätigung vergisst die Auswahl (GET)');
+    check($b->post('/verwaltung/zugang', ['idle' => '2', 'idle_einheit' => 'd'], $von)->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/sicherheit?bereich=zugang'), 'Bestätigung vergisst die Seite (POST)');
+    check($b->post('/verwaltung/zugang', ['idle' => '2'], $html + ['referer' => 'https://fremd.example.org/x'])->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/zugang'), 'fremde Herkunft bei der Bestätigung');
+}
+
 function test_admin_mit_passkey_ohne_otp_muss_otp_einrichten(): void {
     $env = new Env();
     $env->db->store('sicherheit.otp_pflicht', '1');
