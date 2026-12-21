@@ -176,13 +176,7 @@ final class Patientenpost {
     /** qpdf mit Argumenten über die Standardeingabe (das Passwort erscheint nicht in der Prozessliste). */
     private static function qpdf(string $argumente): int {
         if (!is_executable('/usr/bin/qpdf')) throw new \RuntimeException('qpdf fehlt. Bitte das Modul unter Einrichtung → Module neu installieren.');
-        $p = @proc_open(['/usr/bin/qpdf', '@-'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        if (!is_resource($p)) throw new \RuntimeException('qpdf ließ sich nicht starten.');
-        fwrite($pipes[0], $argumente);
-        fclose($pipes[0]);
-        stream_get_contents($pipes[1]); stream_get_contents($pipes[2]);
-        fclose($pipes[1]); fclose($pipes[2]);
-        return proc_close($p);
+        return Verarbeitung::programm(['/usr/bin/qpdf', '@-'], Verarbeitung::ZEIT, $argumente)[0];
     }
 
     /** PDF mit Passwort verschlüsseln (AES-256). Zwischendateien mit der Endung .pdf im eigenen Datenordner (AppArmor von qpdf). */

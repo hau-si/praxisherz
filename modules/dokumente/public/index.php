@@ -116,6 +116,8 @@ try {
         $json(['ok' => true, 'id' => $id]);
     }
 
+    // Seiten und PDFs der Dokumente: nur wer den Posteingang oder „Zu vidieren“ sieht (wer nur faxt, hat dafür den Ausgang).
+    if (preg_match('#^/(seite|datei)/#', $rel) && !$r['eingang'] && !$r['vidieren']) $k->verweigern();
     if (preg_match('#^/seite/([0-9]{1,9})/([0-9]{1,3})\.png$#D', $rel, $m)) {
         if ($methode !== 'GET') { http_response_code(405); exit; }
         $d = Dokumente::eins((int)$m[1]);
@@ -139,6 +141,34 @@ try {
         header('Content-Disposition: attachment; filename="' . Dokumente::dateiname($d) . '"');
         header('Content-Length: ' . filesize(Dokumente::pfad($d)));
         readfile(Dokumente::pfad($d));
+        exit;
+    }
+    if ($rel === '/titel') {
+        // Titel am Dokument geändert (anklicken, tippen, Enter): leer = wieder der Vorschlag.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 4096), true);
+        if (!is_array($ein) || !is_int($ein['id'] ?? null) || !is_string($ein['titel'] ?? null)) $json(['error' => 'Ungültige Anfrage.'], 422);
+        try {
+            Dokumente::titelSpeichern($ein['id'], $ein['titel'], $wer['name']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $d = Dokumente::eins($ein['id']);
+        $json(['ok' => true, 'titel' => Dokumente::titel($d), 'vorschlag' => Dokumente::titelVorschlag($d), 'akte' => $d['akte_text'] === '' ? Akte::eintragText($d) : null, 'stand' => Dokumente::stand()]);
+    }
+    if (preg_match('#^/scan-fehler/([A-Za-z0-9._%-]{1,800})$#D', $rel, $m)) {
+        // Nicht lesbare Datei aus dem Scaneingang: nur herunterladen, nie im Browser anzeigen.
+        if ($methode !== 'GET') { http_response_code(405); exit; }
+        if (!$r['eingang']) $k->verweigern();
+        try { $pfad = Verarbeitung::scanFehlerPfad(rawurldecode($m[1])); } catch (InvalidArgumentException) { http_response_code(404); echo 'Datei nicht gefunden.'; exit; }
+        header('Content-Type: application/octet-stream');
+        header('Cache-Control: no-store');
+        header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox");
+        header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '_', basename($pfad)) . '"');
+        header('Content-Length: ' . filesize($pfad));
+        readfile($pfad);
         exit;
     }
     if ($rel === '/hochladen') {
@@ -236,6 +266,8 @@ try {
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
+        // Ein Dokument in den Ausgang kopieren darf nur, wer es auch sehen darf.
+        if ($aktion === 'fax-entwurf' && !$r['eingang'] && !$r['vidieren']) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
         // Von der Seite „E-Mails“ aus führen die Aktionen dorthin zurück (ohne die gerade bearbeitete Nachricht), nicht in den Posteingang
         $ausMail = str_starts_with($zurueck, $base . '/emails');
         $heim = static fn(string $sonst): string => $ausMail ? rtrim((string)preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck), '?&') : $sonst;
@@ -291,6 +323,10 @@ try {
                 case 'mail-einst':
                     Mailarchiv::rechnungsZielSpeichern($k, $text('ziel'), $text('ordner'), $text('sortieren'), (int)($_POST['werbung_tage'] ?? 30), !empty($_POST['auto']));
                     dk_weiter($base . '/einstellungen#emails', 'mail-einst');
+                case 'scan-fehler-weg':
+                case 'scan-fehler-nochmal':
+                    Verarbeitung::scanFehlerWeg($text('datei'), $aktion === 'scan-fehler-nochmal');
+                    dk_weiter($base . '/#scan-fehler', $aktion === 'scan-fehler-nochmal' ? 'scan-nochmal' : 'scan-weg');
                 case 'angaben':
                     Dokumente::angabenSpeichern($id, $_POST, $wer['name']);
                     dk_weiter($zurueck, 'gespeichert');
@@ -330,7 +366,7 @@ try {
                     // Auf Wunsch der Praxis legt Praxisherz ein vidiertes Dokument gleich in die Akte (nur wenn alles eindeutig ist).
                     $abgelegt = Akte::nachVidieren($k, $id);
                     // „Gesehen und weiter“ und die Tagesübersicht führen zum nächsten Dokument bzw. zurück in die Übersicht.
-                    dk_weiter(!empty($_POST['weiter']) && str_starts_with($zurueck, $base . '/vidieren') ? $zurueck : $base . '/vidieren', $abgelegt ? 'vidiert-abgelegt' : 'vidiert');
+                    dk_weiter(!empty($_POST['weiter']) ? $zurueck : $base . '/vidieren', $abgelegt ? 'vidiert-abgelegt' : 'vidiert');
                 case 'wiedervorlage':
                     Dokumente::wiedervorlage($id, $text('wieder'), $text('wieder_notiz'), $wer['name']);
                     dk_weiter($heim($base . '/'), 'wiedervorlage');
@@ -480,7 +516,6 @@ try {
                 case 't2med':
                     $kuerzel = trim($text('kuerzel'));
                     if (!preg_match('/^[A-Za-z0-9äöüÄÖÜ]{1,12}$/Du', $kuerzel)) throw new InvalidArgumentException('Kürzel: 1 bis 12 Buchstaben oder Ziffern.');
-                    Speicher::setzen('t2med', empty($_POST['t2med']) ? '' : '1');
                     Speicher::setzen('eintrag', empty($_POST['eintrag']) ? '' : '1');
                     Speicher::setzen('auto_ablage', empty($_POST['auto_ablage']) ? '' : '1');
                     Speicher::setzen('kuerzel', $kuerzel);
@@ -527,7 +562,7 @@ try {
         '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),
         '/emails' => MailAnsicht::seite($meldung, $_GET, $personen, $k),
         '/ausgang' => FaxAnsicht::ausgang($meldung, $_GET, $k),
-        '/aufgaben' => Ansicht::aufgaben($meldung),
+        '/aufgaben' => Ansicht::aufgaben($meldung, $wer['name']),
         '/foto' => Ansicht::foto($meldung, $wer['login']),
         '/einstellungen' => Ansicht::einstellungen($meldung, $k),
     };

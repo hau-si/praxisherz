@@ -25,6 +25,7 @@ try {
         $neu = Verarbeitung::holen();
         Verarbeitung::resteEntfernen();
         $regel = Wissen::vorlegen() + Wissen::ablaufen();
+        Verarbeitung::vorschauAufraeumen();
         $weg = Dokumente::aufraeumen() + Faxen::aufraeumen() + Foto::aufraeumen();
         // Fax-Ausgang: Ordner „Fax-Ausgang“ übernehmen, Faxdrucker mit „sofort“ senden, Berichte der Telefonanlage abholen.
         $faxNeu = Faxen::ordnerHolen();

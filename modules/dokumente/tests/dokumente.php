@@ -14,7 +14,7 @@ $dir = sys_get_temp_dir() . '/dokumente-test-' . bin2hex(random_bytes(4));
 foreach (['daten', 'schluessel', 'verbindungen', 'fax/empfang', 'ki', 'arbeit', 'zugang'] as $d) mkdir("$dir/$d", 0700, true);
 register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
 file_put_contents("$dir/schluessel/dokumente.key", bin2hex(random_bytes(32)));
-file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []], 't2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"],
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['t2med' => ['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'launch_urls' => []],
     'ki' => ['ausgang' => "$dir/ki", 'anbieter' => [
         ['id' => 'a1b2c3d4', 'name' => 'KI-Server', 'art' => 'lokal', 'extern' => false, 'modell' => 'llama3.1:8b', 'modell_ton' => '', 'bereit' => true],
         ['id' => '0a0a0a0a', 'name' => 'OpenAI', 'art' => 'openai', 'extern' => true, 'modell' => 'gpt-4.1-mini', 'modell_ton' => '', 'bereit' => true],
@@ -23,6 +23,14 @@ Speicher::$data = "$dir/daten";
 PraxisherzDokumente\Faxen::$austausch = "$dir/fax";
 $k = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
 $GLOBALS['dk_test_modul'] = $k;
+/** Zugang „ohne Aufruf“ so ein- und ausschalten, wie ihn die Basis verteilt (Einrichtung → T2med → Zugang je Modul). */
+function zugang(bool $an): void {
+    global $dir;
+    $f = "$dir/verbindungen/dokumente.json";
+    $d = json_decode((string)file_get_contents($f), true);
+    unset($d['t2med_geraet']);
+    file_put_contents($f, json_encode($d + ($an ? ['t2med_geraet' => ['datei' => "$dir/zugang/dokumente.json"]] : [])));
+}
 $personen = [['login' => 'anna', 'name' => 'Anna Muster', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => ['eingang'], 'farbe' => 1],
     ['login' => 'erika', 'name' => 'Dr. med. Erika Beispiel', 'gruppen' => ['Ärzte'], 'admin' => false, 'rechte' => ['vidieren'], 'farbe' => 2],
     ['login' => 'hans', 'name' => 'Dr. med. Hans Muster', 'gruppen' => ['Ärzte'], 'admin' => true, 'rechte' => [], 'farbe' => 3]];
@@ -74,6 +82,21 @@ file_put_contents("$dir/fax/empfang/allein.pdf", $klinik);   // ohne JSON: noch 
 check(Verarbeitung::holen() === 3, 'drei Dokumente übernommen');
 check(!is_file("$dir/daten/scan/brief.pdf") && !is_file("$dir/daten/scan/foto.png") && is_file("$dir/daten/scan/.verborgen") && is_file("$dir/daten/scan/frisch.pdf"), 'Scanordner geleert, Frisches und Verborgenes bleibt');
 check(count(glob("$dir/daten/scan-fehler/*kaputt.pdf")) === 1, 'Unlesbares liegt im Fehlerordner');
+// Noch einmal einlesen überschreibt keinen neuen Scan gleichen Namens; auch lange Namen von früher lassen sich ansehen und löschen
+$sfName = '20261220-080000-scan.pdf'; $sfLang = '20261220-080000-' . str_repeat('a', 230) . '.pdf';
+file_put_contents("$dir/daten/scan-fehler/$sfName", 'alt'); file_put_contents("$dir/daten/scan-fehler/$sfLang", 'lang'); file_put_contents("$dir/daten/scan/scan.pdf", 'neu');
+Verarbeitung::scanFehlerWeg($sfName, true);
+$sfNeu = array_values(array_filter(glob("$dir/daten/scan/*") ?: [], fn($f) => file_get_contents($f) === 'alt'));
+check(file_get_contents("$dir/daten/scan/scan.pdf") === 'neu' && count($sfNeu) === 1 && !is_file("$dir/daten/scan-fehler/$sfName"), 'gleicher Name: beide Scans bleiben');
+unlink($sfNeu[0]); unlink("$dir/daten/scan/scan.pdf");
+file_put_contents("$dir/daten/scan-fehler/$sfName", 'alt');
+Verarbeitung::scanFehlerWeg($sfName, true);
+check(@file_get_contents("$dir/daten/scan/scan.pdf") === 'alt', 'sonst unter dem alten Namen');
+unlink("$dir/daten/scan/scan.pdf");
+check(is_file(Verarbeitung::scanFehlerPfad($sfLang)), 'langer Name');
+Verarbeitung::scanFehlerWeg($sfLang, false);
+check(!is_file("$dir/daten/scan-fehler/$sfLang"), 'langer Name gelöscht');
+wirft(fn() => Verarbeitung::scanFehlerPfad('../dokumente.db'), 'kein Pfad nach außen');
 check(!is_file("$dir/fax/empfang/fax1.pdf") && !is_file("$dir/fax/empfang/fax1.json") && is_file("$dir/fax/empfang/allein.pdf"), 'Fax übernommen, unvollständiges bleibt');
 unlink("$dir/fax/empfang/allein.pdf"); unlink("$dir/daten/scan/frisch.pdf");
 $alle = Dokumente::liste('offen');
@@ -255,8 +278,8 @@ $d = Dokumente::eins($idWerbung);
 check($d['status'] === 'offen' && $d['art'] === 'werbung' && $d['p_stand'] === '' && $d['dringend_grund'] === '', 'Werbung ohne Patient, nicht dringend');
 
 // --- T2med: Suche nur eingeschaltet und angemeldet; eindeutig, mehrdeutig, unbekannt ---
-check(str_contains(wirft(fn() => Akte::zuordnen($k, $idKlinik), 'aus'), 'nicht eingeschaltet'), 'T2med aus');
-Speicher::setzen('t2med', '1');
+check(str_contains(wirft(fn() => Akte::zuordnen($k, $idKlinik), 'aus'), 'nicht freigeschaltet'), 'T2med aus');
+zugang(true);
 check(str_contains(wirft(fn() => Akte::zuordnen($k, $idKlinik), 'nicht angemeldet'), 'nicht bei T2med angemeldet'), 'ohne Zugang');
 file_put_contents("$dir/zugang/dokumente.json", json_encode(['token' => 'tok-erfunden', 'bis' => time() + 3600, 'lanr' => '123456789', 'bsnr' => '987654321']));
 check(Akte::hindernis($k) === '', 'Zugang da');
@@ -388,9 +411,9 @@ $a = Dokumente::aufgaben($idFax);
 check(count($a) === 2 && $a[0]['text'] === 'Heim anrufen, Hausbesuch eintragen' && $a[0]['fuer_name'] === 'Anna Muster', 'Aufgaben angelegt');
 check(count(Dokumente::aufgabenOffen('anna')) === 2 && count(Dokumente::aufgabenOffen('erika')) === 1, 'eigene und die für alle');
 $h = Dokumente::hinweise(['eingang' => true, 'vidieren' => false], 'anna', '/dokumente');
-check(count($h) === 2 && $h[0]['stufe'] === 'err' && $h[0]['marke'] === '1 dringend' && $h[0]['zahl'] === 3 && $h[1]['marke'] === '1 überfällig', 'Hinweise: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
+check(count($h) === 3 && $h[1]['titel'] === '1 Scan nicht lesbar' && $h[0]['stufe'] === 'err' && $h[0]['marke'] === '1 dringend' && $h[0]['zahl'] === 3 && $h[2]['marke'] === '1 überfällig', 'Hinweise: ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 foreach ($h as $x) check(!preg_match('/Muster|Beispiel|Heim/u', $x['titel'] . $x['text'] . $x['marke']), 'Hinweise ohne Namen und Inhalte');
-check(Dokumente::hinweise(['eingang' => false, 'vidieren' => true], 'erika', '/dokumente')[0]['link'] === '/dokumente/aufgaben', 'Ärztin: nur die Aufgabe für alle');
+check(array_column(Dokumente::hinweise(['eingang' => false, 'vidieren' => true], 'erika', '/dokumente'), 'link') === ['/dokumente/vidieren', '/dokumente/aufgaben'], 'Ärztin: Dringendes, das noch niemand gesehen hat, und die Aufgabe für alle: ' . json_encode(Dokumente::hinweise(['eingang' => false, 'vidieren' => true], 'erika', '/dokumente'), JSON_UNESCAPED_UNICODE));
 check(Dokumente::aufgabeErledigt((int)$a[0]['id'], true, 'Anna Muster') === $idFax && count(Dokumente::aufgabenOffen('anna')) === 1, 'Aufgabe erledigt');
 // Arbeitsplatz aus dem Modul Aufgaben als Ziel; Zahlen für „Mein Tag“ ohne Text oder Patient
 AufgabenModul::$austausch = "$dir/dokumente_tasks";
@@ -431,6 +454,7 @@ $datei = Dokumente::pfad(Dokumente::eins($idWerbung));
 check(Dokumente::aufraeumen() === 0 && is_file($datei), 'frisch im Papierkorb bleibt');
 check(Dokumente::aufraeumen(time() + 8 * 86400) === 1 && !is_file($datei) && Dokumente::eins($idWerbung) === null, 'Papierkorb nach 7 Tagen geleert');
 Dokumente::erledigen($idFax, 'Anna Muster');
+Speicher::pdo()->exec("UPDATE dokumente SET vidiert_zeit = 1 WHERE status = 'erledigt' AND dringend = 1 AND vidiert_zeit = 0");   // Dringendes bliebe sonst bis „Gesehen“ liegen
 check(Dokumente::aufraeumen(time() + 31 * 86400) === 3 && Dokumente::eins($idFax) !== null && Dokumente::eins($idKlinik) === null, 'Erledigtes nach 30 Tagen gelöscht, mit offener Aufgabe bleibt es');
 Speicher::setzen('aufbewahren', '0');
 foreach (Dokumente::aufgaben($idFax) as $a) Dokumente::aufgabeErledigt((int)$a['id'], true, 'Anna Muster');
@@ -553,7 +577,7 @@ check($a['gesamt'] >= 8 && $a['erledigt'] >= 3 && ($a['quellen']['fax'] ?? 0) >=
 check(Wissen::dauerText(null) === '–' && Wissen::dauerText(120) === '2 Min.' && Wissen::dauerText(7200) === '2,0 Std.' && Wissen::dauerText(3 * 86400) === '3,0 Tage', 'Dauer als Text');
 // --- Laborbericht, Kernaussagen, Sicherheit je Angabe, Fundstellen ---
 check(isset(Dokumente::ARTEN['labor']) && array_keys(Dokumente::ARTEN) === array_keys(PraxisherzDokumente\Benennung::KUERZEL) && str_contains(Ki::PROMPT, '"labor"'), 'Laborbericht ist Art, hat ein Kürzel und steht in der Anweisung');
-Speicher::setzen('t2med', '');
+zugang(false);
 $kb = Dokumente::anlegen('fax', dk_text_pdf([DK_BRIEF_KLINIK]), '+4930555001');
 Verarbeitung::aufbereiten($kb);
 $anfragen = [];
@@ -650,7 +674,7 @@ PraxisherzDokumente\Vertretung::$heute = null;
 $melden([]);
 
 // --- Von selbst ablegen nach dem Vidieren ---
-Speicher::setzen('t2med', '1');
+zugang(true);
 check(!Akte::autoAn() && Akte::nachVidieren($k, $kb) === false && Dokumente::eins($kb)['status'] === 'vidiert', 'Vorgabe aus: nichts geschieht');
 Speicher::setzen('auto_ablage', '1');
 check(Akte::nachVidieren($k, $kb) === false, 'ohne gefundenen Patienten bleibt es bei der Anmeldung');
@@ -848,4 +872,89 @@ exec('touch -h -d "2 days ago" ' . escapeshellarg("$arbeit/alt/verweis"));
 file_put_contents("$arbeit/halb/neu.png", 'x');
 foreach (["$arbeit/alt/tief", "$arbeit/alt", "$arbeit/halb"] as $f) touch($f, time() - 90000);
 check(Verarbeitung::resteEntfernen() === 2 && array_values(array_diff(scandir($arbeit), ['.', '..'])) === ['halb'] && is_file("$dir/fremd/bleibt.pdf"), 'Reste entfernt: ' . json_encode(scandir($arbeit)));
+
+// --- Titel von Hand (Entwurf Dokumente A): geht vor Benennung, Regeln und KI; der Dateiname bleibt ---
+$ti = Dokumente::anlegen('fax', dk_text_pdf([['Praxis Dr. Beispiel', 'Bericht zum Titel von Hand', 'Mit genug Text, damit nichts erkannt werden muss.']]), '+4930555777');
+Dokumente::setzen($ti, ['status' => 'offen', 'art' => 'facharzt', 'absender' => 'Praxis Dr. Beispiel', 'datum' => '2026-12-01', 'betreff' => 'Kontrolle']);
+$vorschlag = Dokumente::titel(Dokumente::eins($ti));
+$datei = Dokumente::dateiname(Dokumente::eins($ti));
+Dokumente::titelSpeichern($ti, "  Echo   ohne\nBefund ", 'Anna Muster');
+check(Dokumente::titel(Dokumente::eins($ti)) === 'Echo ohne Befund' && Dokumente::dateiname(Dokumente::eins($ti)) === $datei, 'Titel von Hand, Dateiname unverändert: ' . Dokumente::titel(Dokumente::eins($ti)));
+Dokumente::angabenSpeichern($ti, ['art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'datum' => '2026-12-02', 'betreff' => 'Anders', 'zusammenfassung' => ''], 'Anna Muster');
+Wissen::anwenden($ti, true);
+check(Dokumente::titel(Dokumente::eins($ti)) === 'Echo ohne Befund' && str_contains(Akte::eintragText(Dokumente::eins($ti)), 'Echo ohne Befund'), 'Titel von Hand bleibt und steht im Akteneintrag');
+check(count(array_filter(Dokumente::liste('offen', 'echo ohne'), fn($x) => (int)$x['id'] === $ti)) === 1, 'Suche findet den Titel von Hand');
+Dokumente::titelSpeichern($ti, '', 'Anna Muster');
+check(Dokumente::titel(Dokumente::eins($ti)) !== $vorschlag && Dokumente::eins($ti)['titel_hand'] === '', 'leer = wieder der Vorschlag');
+Dokumente::titelSpeichern($ti, Dokumente::titelVorschlag(Dokumente::eins($ti)), 'Anna Muster');
+check(Dokumente::eins($ti)['titel_hand'] === '', 'der Vorschlag selbst wird nicht als eigener Titel gemerkt');
+Dokumente::titelSpeichern($ti, str_repeat('ä', 400), 'Anna Muster');
+check(mb_strlen(Dokumente::titel(Dokumente::eins($ti))) <= Dokumente::TITEL_MAX, 'Titel begrenzt');
+
+// --- Dringendes bleibt unter „Zu vidieren“, bis es ärztlich gesehen ist (Entscheidung des Nutzers 21.12.2026) ---
+Speicher::setzen('dringend_arzt', '1');
+$zuSehen = fn(string $wer = 'erika') => array_map(fn($x) => (int)$x['id'], Dokumente::liste('vidieren', '', $wer));
+Dokumente::setzen($ti, ['dringend' => 1, 'status' => 'offen']);
+check(in_array($ti, $zuSehen(), true), 'dringend: unter „Zu vidieren“');
+$zahlV = Dokumente::zahlen('erika')['vidieren'];
+Dokumente::erledigen($ti, 'Anna Muster');
+check(in_array($ti, $zuSehen(), true) && Dokumente::zahlen('erika')['vidieren'] === $zahlV && Dokumente::dringendOffen(Dokumente::eins($ti)), 'erledigt, aber ungesehen: bleibt unter „Zu vidieren“');
+Speicher::setzen('aufbewahren', '1');
+Dokumente::aufraeumen(time() + 40 * 86400);
+check(Dokumente::eins($ti) !== null, 'Aufräumen lässt Ungesehenes liegen');
+Dokumente::vidieren($ti, '', $erika);
+check(!in_array($ti, $zuSehen(), true) && Dokumente::eins($ti)['status'] === 'erledigt', 'nach „Gesehen“ weg, Dokument bleibt erledigt');
+// Ein Vermerk öffnet das schon erledigte Dokument wieder, sonst erführe die Anmeldung nichts davon
+$inOffen = fn() => in_array($ti, array_map(fn($x) => (int)$x['id'], Dokumente::liste('offen')), true);
+check(!$inOffen(), 'ohne Vermerk nicht in „Offen“');
+Dokumente::setzen($ti, ['vidiert_zeit' => 0]);
+Dokumente::vidieren($ti, 'Patient anrufen', $erika);
+$d = Dokumente::eins($ti);
+check($d['status'] === 'vidiert' && (int)$d['erledigt'] === 0 && $d['erledigt_von'] === '' && $d['vidiert_notiz'] === 'Patient anrufen' && $inOffen() && str_contains(json_encode(Dokumente::verlauf($ti), JSON_UNESCAPED_UNICODE), 'wieder offen'), 'mit Vermerk wieder in „Offen“');
+Dokumente::setzen($ti, ['vidiert_zeit' => 0, 'status' => 'erledigt', 'erledigt' => time(), 'abgelegt' => time()]);
+Dokumente::vidieren($ti, 'Nur ablegen', $erika);
+check(Dokumente::eins($ti)['status'] === 'erledigt', '„Nur ablegen“ an einem abgelegten Dokument: nichts mehr zu tun');
+// Dringend und jemand anderem vorgelegt: jede Ärztin darf „Gesehen“ drücken
+$hansP = ['login' => 'hans', 'name' => 'Dr. med. Hans Muster'];
+Dokumente::setzen($ti, ['vidiert_zeit' => 0, 'vidiert_notiz' => '', 'status' => 'offen', 'erledigt' => 0, 'abgelegt' => 0]);
+Dokumente::anArzt($ti, 'erika', 'Bitte ansehen', $anna, $personen);
+check(in_array($ti, $zuSehen('hans'), true), 'dringend steht auch bei Hans');
+Dokumente::vidieren($ti, '', $hansP);
+check(Dokumente::eins($ti)['status'] === 'arzt' && !in_array($ti, $zuSehen('hans'), true) && in_array($ti, $zuSehen(), true), 'ohne Vermerk bleibt es bei Erika liegen');
+Dokumente::setzen($ti, ['vidiert_zeit' => 0]);
+Dokumente::vidieren($ti, 'Termin vereinbaren', $hansP);
+check(Dokumente::eins($ti)['status'] === 'vidiert' && Dokumente::eins($ti)['vidiert_name'] === 'Dr. med. Hans Muster', 'mit Vermerk zurück an die Anmeldung');
+Dokumente::setzen($ti, ['vidiert_zeit' => 0, 'status' => 'arzt', 'arzt' => 'erika']);
+Speicher::setzen('dringend_arzt', '');
+wirft(fn() => Dokumente::vidieren($ti, 'x', $hansP), 'abgeschaltet: nur die gewählte Ärztin');
+Speicher::setzen('dringend_arzt', '1');
+Dokumente::setzen($ti, ['vidiert_zeit' => 0, 'vidiert_notiz' => '', 'status' => 'erledigt', 'erledigt' => time()]);
+Speicher::setzen('dringend_ab', (string)(time() + 3600));
+check(!in_array($ti, $zuSehen(), true), 'vor dem Update Erledigtes kommt nicht zurück');
+Speicher::setzen('dringend_ab', '0');
+Dokumente::setzen($ti, ['dringend' => 0]);
+Speicher::setzen('aufbewahren', '0');
+
+// --- Aufbereitung: viel Fehlertext, Zeitgrenze, höchstens drei Anläufe ---
+$pr = new ReflectionMethod(Verarbeitung::class, 'programm');
+$beginn = microtime(true);
+$pr->invoke(null, ['/bin/sh', '-c', 'i=0; while [ $i -lt 4000 ]; do echo "Fehlerzeile mit etwas laengerem Text zum Fuellen der Leitung" >&2; i=$((i+1)); done; echo fertig'], 20);
+check(microtime(true) - $beginn < 10, 'viel Fehlertext blockiert nicht');
+$beginn = microtime(true);
+try { $aus = $pr->invoke(null, ['/bin/sleep', '30'], 1); } catch (\Throwable $e) { $aus = $e; }
+check(microtime(true) - $beginn < 8, 'hängendes Programm wird abgebrochen');
+$tv = Dokumente::anlegen('scan', dk_text_pdf([['Dokument, dessen Aufbereitung immer wieder abbricht, mit genug Text fuer die Suche.']]), 'x');
+Dokumente::setzen($tv, ['versuche' => Verarbeitung::VERSUCHE_MAX]);
+Verarbeitung::aufbereiten($tv);
+check(in_array(Dokumente::eins($tv)['status'], ['offen', 'lesen'], true), 'nach drei Anläufen ohne Aufbereitung in den Posteingang');
+// Nicht lesbare Scans: sichtbar, ansehen, noch einmal einlesen, löschen; alte Vorschaubilder verschwinden
+$sf = Verarbeitung::scanFehler();
+check(count($sf) >= 1 && is_file(Verarbeitung::scanFehlerPfad($sf[0]['name'])), 'nicht lesbarer Scan steht in der Liste');
+wirft(fn() => Verarbeitung::scanFehlerPfad('../dokumente.db'), 'Pfad außerhalb');
+Verarbeitung::scanFehlerWeg($sf[0]['name'], false);
+check(count(Verarbeitung::scanFehler()) === count($sf) - 1, 'Scan gelöscht');
+file_put_contents(Speicher::ordner('vorschau') . '/alt.png', 'x'); touch(Speicher::ordner('vorschau') . '/alt.png', time() - 20 * 86400);
+file_put_contents(Speicher::ordner('vorschau') . '/neu.png', 'x');
+check(Verarbeitung::vorschauAufraeumen() >= 1 && !is_file(Speicher::ordner('vorschau') . '/alt.png') && is_file(Speicher::ordner('vorschau') . '/neu.png'), 'nur alte Vorschaubilder weg');
+check(!array_key_exists('text', Dokumente::liste('', '', '')[0]), 'Listen ohne den erkannten Text');
 echo "dokumente: Fachlogik ok\n";

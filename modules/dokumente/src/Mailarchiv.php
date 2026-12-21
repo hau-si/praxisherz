@@ -212,7 +212,7 @@ final class Mailarchiv {
             $sql .= " AND (absender || ' ' || betreff || ' ' || zusammenfassung || ' ' || p_nachname || ' ' || p_vorname || ' ' || herkunft || ' ' || mail || ' ' || text) LIKE ? ESCAPE '\\'";
             $werte[] = '%' . addcslashes(mb_substr($wort, 0, 60), '%_\\') . '%';
         }
-        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND $sql ORDER BY " . (in_array($wo, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "(dringend = 1 AND status != 'erledigt') DESC, eingang DESC") . ', id DESC LIMIT ' . max(1, min(1000, $max)));
+        $s = Speicher::pdo()->prepare('SELECT ' . Dokumente::spalten([]) . " FROM dokumente WHERE mail_ordner > 0 AND $sql ORDER BY " . (in_array($wo, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "(dringend = 1 AND status != 'erledigt') DESC, eingang DESC") . ', id DESC LIMIT ' . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
@@ -227,6 +227,20 @@ final class Mailarchiv {
             $z['ordner'][(int)$r['o']] = ($z['ordner'][(int)$r['o']] ?? 0) + (int)$r['n'];
             if ((int)$r['o'] === $eingang) $z['eingang'] += (int)$r['n'];
             if ((int)$r['dringend'] === 1 && (int)$r['o'] !== $spam) $z['dringend'] += (int)$r['n'];
+        }
+        return $z;
+    }
+
+    /** Wie zahlen(), für Knopf und Überblick: ohne offene E-Mails, die als Anliegen im Telefon stehen und dort schon gezählt werden (nur wenn die Person sie dort lesen darf). */
+    public static function zaehler(\PraxisherzModul $k): array {
+        $z = self::zahlen();
+        if ($z['eingang'] === 0 || self::telefonZugang($k) !== 'link') return $z;
+        $s = Speicher::pdo()->prepare("SELECT id, dringend, mail FROM dokumente WHERE mail_ordner = ? AND status NOT IN ('erledigt','papierkorb')");
+        $s->execute([self::fest('eingang')]);
+        foreach ($s as $d) {
+            if (!self::istAnliegen(self::mail($d))) continue;
+            $z['eingang']--;
+            if ((int)$d['dringend'] === 1) $z['dringend']--;
         }
         return $z;
     }
@@ -361,7 +375,8 @@ final class Mailarchiv {
 
     /**
      * Stand aus dem Telefon übernehmen: mail-stand/*.json {kennung, stand: antwort | erledigt | offen | papierkorb, zeit, name, text (nur bei antwort)}.
-     * Antworten stehen danach im Verlauf der E-Mail und in der Suche; erledigt und Papierkorb gelten auch hier. Liefert die Zahl.
+     * bleibt = das Telefon behält das Anliegen trotz zurueck/ (dort arbeitet schon jemand daran). Antworten stehen danach im Verlauf der E-Mail und in
+     * der Suche; erledigt und Papierkorb gelten auch hier. Liefert die Zahl.
      */
     public static function telefonStand(): int {
         $n = 0;
@@ -396,6 +411,11 @@ final class Mailarchiv {
                         $m['telefon'] = 'offen';
                         self::mailSetzen($id, $m);
                         if ($d['status'] === 'erledigt') Dokumente::oeffnen($id, $wer !== '' ? $wer : 'Telefon');
+                        break;
+                    case 'bleibt':      // weiter ein Anliegen im Telefon; Ordner und Stand hier bleiben
+                        if ($m['telefon'] !== 'zurueck') break;
+                        $m['telefon'] = 'offen';
+                        self::mailSetzen($id, $m);
                         break;
                     case 'papierkorb':
                         $m['telefon'] = 'papierkorb';
@@ -443,7 +463,7 @@ final class Mailarchiv {
     /** Eine E-Mail von der KI einordnen lassen. Hinaus gehen nur Betreff und Text, nie Absender, Adresse oder zugeordneter Patient. */
     public static function einordnen(\PraxisherzModul $k, int $id): void {
         $z = Ki::zustand($k);
-        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist nicht eingeschaltet (Einstellungen → KI).');
+        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist ausgeschaltet. Ein Admin schaltet sie unter Einstellungen → KI ein.');
         $d = self::eins($id);
         $m = self::mail($d);
         $e = Ki::laden();
@@ -545,8 +565,8 @@ final class Mailarchiv {
     public static function exportHindernis(\PraxisherzModul $k): string {
         [$ziel] = self::rechnungsZiel();
         $a = $k->verbindung('ablage');
-        if ($ziel === '') return 'Der Rechnungsausgang ist noch nicht eingestellt (Einstellungen → E-Mails).';
-        if (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true)) return 'Der Netzwerkspeicher für den Rechnungsausgang ist nicht (mehr) freigegeben (Einrichtung → Verbindungen → Netzwerkspeicher).';
+        if ($ziel === '') return 'Der Ordner für Rechnungen ist noch nicht gewählt.';
+        if (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true)) return 'Der Netzwerkspeicher für Rechnungen ist nicht (mehr) freigegeben: Dort fehlt der Haken bei „Dokumente“.';
         return '';
     }
 
@@ -588,11 +608,35 @@ final class Mailarchiv {
         return $neu;
     }
 
+    /**
+     * Liegt die E-Mail bei den Anliegen im Telefon? Dann wird sie nur dort beantwortet (Entscheidung des Nutzers 21.12.2026). '' = nein (auch ohne Modul
+     * Telefon), 'link' = ja, und die Person darf dorthin, 'ohne' = ja, aber ihr fehlt im Telefon das Recht auf die Anliegen. Nach dem Einsortieren gilt
+     * sie so lange weiter als Anliegen, bis das Telefon zurueck/<kennung>.json gelesen hat; behält es sie, meldet es „bleibt“.
+     */
+    public static function imTelefon(\PraxisherzModul $k, array $m): string {
+        return self::istAnliegen($m) ? self::telefonZugang($k) : '';
+    }
+
+    /** Ein Wunsch, den das Telefon einen Tag lang nicht gelesen hat, zählt nicht mehr (Modul entfernt): Dann wird hier geantwortet. */
+    private static function istAnliegen(array $m): bool {
+        if ($m['kennung'] === '' || $m['telefon'] !== 'zurueck') return $m['kennung'] !== '' && $m['telefon'] === 'offen';
+        $t = @filemtime(Faxen::$austausch . '/zurueck/' . $m['kennung'] . '.json');
+        return $t !== false && time() - $t < 86400;
+    }
+
+    private static function telefonZugang(\PraxisherzModul $k): string {
+        if (!isset($k->menue()['apps']['/telefon/'])) return Anliegen::moeglich() ? 'ohne' : '';
+        // Wer im Telefon Anliegen lesen darf, legt das Telefon als Liste von Anmeldenamen ab; ohne Liste (ältere Fassung) zählt der Zugang zum Modul.
+        $d = json_decode((string)@file_get_contents(Faxen::$austausch . '/anliegen-personen.json', false, null, 0, 65536), true);
+        return !is_array($d['personen'] ?? null) || in_array($k->benutzer(), $d['personen'], true) ? 'link' : 'ohne';
+    }
+
     /** Antwort an den Absender (E-Mail-Verbindung der Basis, selber Gesprächsfaden). Der Text steht danach im Verlauf der E-Mail. */
     public static function antworten(\PraxisherzModul $k, int $id, string $text, array $wer, string $praxis, bool $erledigt): void {
         $d = self::eins($id);
         $m = self::mail($d);
         if (!filter_var($m['von'], FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Zu dieser E-Mail gibt es keine gültige Absenderadresse.');
+        if (self::imTelefon($k, $m) !== '') throw new \InvalidArgumentException('Diese E-Mail steht bei den Anliegen im Telefon. Bitte dort beantworten, damit niemand doppelt antwortet.');
         $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
         if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::ANTWORT_MAX . ' Zeichen.');
         $betreff = trim((string)$d['betreff']);

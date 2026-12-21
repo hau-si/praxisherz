@@ -73,21 +73,40 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Liefert die Zahl.
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Liefert die Zahl.
      */
     private static function zurueckgenommen(string $ax): int {
         $n = 0;
         foreach (@glob($ax . '/zurueck/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
-            @unlink($f);
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
-            if ($id === '' || self::ort($id) !== 'offen') continue;
+            if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');
-            if ($s['status'] !== 'neu' || $s['wv'] !== null || $s['patient'] !== null || is_array($s['mail']) || is_file(self::pfad($id, 'offen', '.kommentare'))) continue;
-            self::$mailStill = true;
-            try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { /* bleibt hier */ } finally { self::$mailStill = false; }
+            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && !is_file(self::pfad($id, 'offen', '.kommentare'));
+            if ($weg) {
+                self::$mailStill = true;
+                try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { $weg = false; } finally { self::$mailStill = false; }
+            }
+            if (!$weg) self::mailMelden($id, 'bleibt');
+            @unlink($f);
         }
         return $n;
+    }
+
+    /**
+     * Dokumente sagen, wer hier Anliegen lesen darf (dokumente_telefon/anliegen-personen.json {personen: [Anmeldenamen]}): Nur diese Personen bekommen
+     * dort „Im Telefon beantworten“. Schreibt nur bei einer Änderung; ohne Personenliste der Basis nichts.
+     */
+    public static function personenMelden(array $personen): void {
+        if (!$personen || !@is_dir(self::$austauschDokumente) || is_link(self::$austauschDokumente)) return;
+        $l = [];
+        foreach ($personen as $p) if ($p['admin'] || in_array('vorgaenge', $p['rechte'], true)) $l[] = $p['login'];
+        sort($l);
+        $neu = (string)json_encode(['personen' => $l]);
+        $datei = self::$austauschDokumente . '/anliegen-personen.json';
+        if (@file_get_contents($datei) === $neu) return;
+        try { self::schreiben($datei, $neu, 0660); } catch (\Throwable) { /* nächster Aufruf */ }
     }
 
     public static function spamMelden(string $id, bool $spam): void {
