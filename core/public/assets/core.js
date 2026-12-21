@@ -237,8 +237,21 @@ document.addEventListener('DOMContentLoaded', function () {
 document.addEventListener('click', function (e) {
   const b = e.target.closest('[data-copy]');
   if (!b) return;
-  const text = b.dataset.copy, done = () => { const old = b.textContent; b.textContent = 'Kopiert'; setTimeout(() => { b.textContent = old; }, 1500); };
-  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, () => {});
+  // Zwischenablage des Browsers; lehnt er ab (kein https, keine Erlaubnis), Ersatzweg über ein verstecktes Feld. Klappt beides nicht,
+  // sagt der Knopf das, statt still nichts zu tun (Meldung des Nutzers 21.12.2026: Webmenü-Passwort der Telefone).
+  const text = b.dataset.copy, alt = b.textContent;
+  const zeigen = (wort) => { b.textContent = wort; setTimeout(() => { b.textContent = alt; }, 1800); };
+  const ersatz = () => {
+    const feld = document.createElement('textarea');
+    feld.value = text; feld.setAttribute('readonly', ''); feld.className = 'kopier-feld';
+    document.body.appendChild(feld); feld.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (_) { ok = false; }
+    feld.remove();
+    zeigen(ok ? 'Kopiert' : 'Kopieren nicht möglich');
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => zeigen('Kopiert'), ersatz);
+  else ersatz();
 });
 document.addEventListener('change', function (e) {
   const f = e.target.closest('form[data-auto]');

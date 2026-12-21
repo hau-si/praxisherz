@@ -1309,3 +1309,6 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .umfang-liste li:last-child { border-bottom: 0; }
 .umfang-liste li > .muted { display: block; margin-top: 2px; }
 .umfang-liste li > .check { margin-top: 6px; }
+
+/* Ersatzweg beim Kopieren (core.js, data-copy): Feld außerhalb des sichtbaren Bereichs */
+.kopier-feld { position: fixed; left: -9999px; top: 0; opacity: 0; }

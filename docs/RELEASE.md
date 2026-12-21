@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.423
+
+- **Kopieren-Knöpfe (`data-copy`) mit Ersatzweg** (Meldung des Nutzers 21.12.2026: Webmenü-Passwort der Telefone ließ sich nicht
+  übernehmen): Lehnt der Browser die Zwischenablage ab, kopiert `core.js` über ein verstecktes Feld (`.kopier-feld`); klappt beides
+  nicht, zeigt der Knopf „Kopieren nicht möglich“ statt still nichts zu tun. `core.js?v=55`, `core.css?v=113`. Nicht in allen Browsern geprüft.
+
 ## 0.22.0-beta.422
 
 - **Strg + Klick öffnet nicht mehr die Tastaturhilfe:** Zwei schnelle Klicks mit gedrückter Strg-Taste (z. B. mehrere E-Mails wählen) zählten

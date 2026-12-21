@@ -319,6 +319,20 @@ try {
     $meldung = $fehler = null;
     $zugang = null;
     $cfg = Anlage::laden();
+    // Zugangsdaten eines Telefons (SIP-Passwort, Webmenü-Passwort, Admin-PIN, Adressen fürs Webmenü); nur nach frischer Bestätigung aufrufen.
+    $zugangLaden = function (string $nr) use (&$cfg, $k): array {
+        $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k), 'admin' => Anlage::nebenstelleAdmin($cfg, $nr, $k)];
+        foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) {
+            $zugang['port'] = (int)($n['port'] ?? 5060);
+            // Adresse fürs Webmenü: aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen
+            $adr = (string)(Anlage::status()['adressen'][$nr] ?? '');
+            $ip = $adr !== '' ? (string)preg_replace('/:[0-9]+$/', '', $adr) : (string)(Anlage::provStand()[(string)($n['mac'] ?? '')]['ip'] ?? '');
+            $zugang['ip'] = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? $ip : '';
+            $zugang['eigene'] = (string)(Anlage::provStand()['#' . $nr]['eigene'] ?? '');
+            $zugang['webmenue'] = preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', (string)($n['webmenue'] ?? '')) ? (string)$n['webmenue'] : '';
+        }
+        return $zugang;
+    };
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && $rel === '/sms') {
         // SMS an Patienten: eigene Aktionen (Recht „Anliegen“ ist oben geprüft).
         if (!$k->csrfGueltig($_POST['praxisherz-csrf'] ?? null)) { http_response_code(403); echo 'Sitzung abgelaufen. Bitte die Seite neu laden.'; exit; }
@@ -573,19 +587,12 @@ try {
                 Anlage::firmwareLoeschen((string)($_POST['modell'] ?? ''), $k);
                 $meldung = 'Firmware gelöscht. Die Telefone dieses Modells bekommen keine Firmware-Adresse mehr.';
             } elseif ($aktion === 'zugang-zeigen') {
-                // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey).
-                if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($base . '/einstellungen?b=telefone'), true, 303); exit; }
+                // Heikle Anzeige: Passwort eines Telefons nur nach frischer Bestätigung (Passwort+OTP oder Passkey). Nach der Bestätigung
+                // öffnet sich dasselbe Telefon mit den Zugangsdaten wieder (Wunsch des Nutzers 21.12.2026), über ?tel=&zugang=.
                 $nr = (string)($_POST['nummer'] ?? '');
-                $zugang = ['nummer' => $nr, 'passwort' => Anlage::nebenstellePasswort($cfg, $nr, $k), 'admin' => Anlage::nebenstelleAdmin($cfg, $nr, $k)];
-                foreach ($cfg['nebenstellen'] as $n) if ($n['nummer'] === $nr) {
-                    $zugang['port'] = (int)($n['port'] ?? 5060);
-                    // Adresse fürs Webmenü: aus der Anmeldung an der Anlage, sonst aus dem letzten Abruf der Einstellungen
-                    $adr = (string)(Anlage::status()['adressen'][$nr] ?? '');
-                    $ip = $adr !== '' ? (string)preg_replace('/:[0-9]+$/', '', $adr) : (string)(Anlage::provStand()[(string)($n['mac'] ?? '')]['ip'] ?? '');
-                    $zugang['ip'] = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? $ip : '';
-                    $zugang['eigene'] = (string)(Anlage::provStand()['#' . $nr]['eigene'] ?? '');
-                    $zugang['webmenue'] = preg_match('/^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/D', (string)($n['webmenue'] ?? '')) ? (string)$n['webmenue'] : '';
-                }
+                $zurueck = $base . '/einstellungen?b=telefone' . (preg_match('/^[0-9]{2,8}$/D', $nr) ? '&tel=' . rawurlencode($nr) . '&zugang=' . rawurlencode($nr) : '');
+                if (!$k->frischBestaetigt(900)) { header('Location: ' . $k->bestaetigenAdresse($zurueck), true, 303); exit; }
+                $zugang = $zugangLaden($nr);
             } else {
                 $r = Anlage::speichern($neu, $k);
                 $stimmeAlt = ($cfg['kienzlefon']['google']['stimme'] ?? '') . '|' . ($cfg['kienzlefon']['google']['tempo'] ?? '');
@@ -733,6 +740,12 @@ try {
         EinstAnsicht::$zeitenZentral = $k->verbindung('zeiten') !== null;
         $inhalt = EinstAnsicht::sprachmenue($daten, $k->csrf(), $meldung, $fehler, (string)($cfg['kienzlefon']['wartemusik'] ?? 'klingelzeichen'));
     } elseif ($rel === '/einstellungen') {
+        // Rückweg nach der Bestätigung aus „Zugang und Webmenü“: nur Admin, nur mit frischer Bestätigung, nur ein vorhandenes Telefon.
+        $zNr = (string)($_GET['zugang'] ?? '');
+        if ($zugang === null && $admin && preg_match('/^[0-9]{2,8}$/D', $zNr) && $k->frischBestaetigt(900)
+            && in_array($zNr, array_map(fn($n) => (string)$n['nummer'], $cfg['nebenstellen']), true)) {
+            try { $zugang = $zugangLaden($zNr); } catch (RuntimeException $e) { $fehler ??= $e->getMessage(); }
+        }
         $leitung = $admin && preg_match('/^[a-z0-9]{1,12}$/D', (string)($_GET['leitung'] ?? '')) ? (string)$_GET['leitung'] : null;
         $server = preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')) ?: 'Adresse des Servers';
         $tv = $k->verbindung('t2med') ?? [];

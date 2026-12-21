@@ -668,7 +668,7 @@ final class EinstAnsicht extends Ansicht {
         if ($zugang) {
             $zugangHtml = '<div class="card tf-zugang"><h3>Zugang für Telefon ' . $h($zugang['nummer']) . '</h3><dl><dt>Server (Registrar)</dt><dd><code>' . $h($server) . '</code>, Port ' . (int)($zugang['port'] ?? 5060) . ', UDP</dd>'
                 . '<dt>Benutzer</dt><dd><code>' . $h($zugang['nummer']) . '</code></dd><dt>Passwort</dt><dd><code>' . $h($zugang['passwort']) . '</code></dd>'
-                . (($zugang['admin']['passwort'] ?? '') !== '' ? '<dt>Webmenü des Telefons</dt><dd>Benutzer <code>admin</code>, Passwort <code>' . $h($zugang['admin']['passwort']) . '</code></dd>'
+                . (($zugang['admin']['passwort'] ?? '') !== '' ? '<dt>Webmenü des Telefons</dt><dd>Benutzer <code>admin</code>, Passwort <code>' . $h($zugang['admin']['passwort']) . '</code> <button type="button" class="small secondary" data-copy="' . $h($zugang['admin']['passwort']) . '">Kopieren</button></dd>'
                     . '<dt>Admin-PIN am Telefon</dt><dd><code>' . $h($zugang['admin']['pin']) . '</code></dd>' : '') . '</dl>'
                 . self::webmenueLinks($zugang)
                 . '<p class="muted">Webmenü-Passwort und Admin-PIN setzt die automatische Einrichtung (mit MAC-Adresse) beim nächsten Start des Telefons.</p>'

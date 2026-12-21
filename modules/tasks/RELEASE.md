@@ -1,5 +1,11 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.44
+
+- Test `tests/einteilung.php`: Die Wochenaufgabe wird mit festem Anlegedatum angelegt. Der Test hing vom Tag des Laufs ab und scheiterte
+  ab dem 21.12.2026 („Wochenaufgabe am Freitag nachmittags“), weil eine nach dem abgefragten Freitag angelegte Aufgabe dort nicht ansteht.
+  Nur Test, am Modul nichts geändert.
+
 ## 0.1.0-beta.43
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten).

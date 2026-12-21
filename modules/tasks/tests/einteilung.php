@@ -61,7 +61,7 @@ check($bes[$empfang] === ['Anna (Vormittag)', 'Ben (Nachmittag)'] && $bes[$labor
 $ab = Aufgaben::speichern(0, ['titel' => 'Telefon vom AB umstellen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
 $kasse = Aufgaben::speichern(0, ['titel' => 'Kasse abrechnen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
 $post = Aufgaben::speichern(0, ['titel' => 'Post holen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage, 'pflicht' => '0']);
-$woche = Aufgaben::speichern(0, ['titel' => 'Wochenabschluss', 'ziel' => "platz:$empfang", 'intervall' => 'woche']);
+$woche = Aufgaben::speichern(0, ['titel' => 'Wochenabschluss', 'ziel' => "platz:$empfang", 'intervall' => 'woche'], (int)strtotime('2026-12-01 08:00'));   // fest angelegt: sonst hängt der Test vom Tag des Laufs ab
 $frei = Aufgaben::speichern(0, ['titel' => 'Wartezimmer ordnen', 'ziel' => "platz:$empfang", 'intervall' => 'tag', 'wochentage' => $alleTage]);
 $labAufgabe = Aufgaben::speichern(0, ['titel' => 'Kühlschrank ablesen', 'ziel' => "platz:$labor", 'intervall' => 'tag', 'wochentage' => $alleTage]);
 check((int)Aufgaben::aufgabe($post)['pflicht'] === 0 && (int)Aufgaben::aufgabe($ab)['pflicht'] === 1, 'Pflicht/optional gespeichert');

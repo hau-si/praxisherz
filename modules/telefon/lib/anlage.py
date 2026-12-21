@@ -1542,6 +1542,8 @@ SNOM_VORLAGE = '''<?xml version="1.0" encoding="utf-8"?>
     <user_pass idx="1" perm="R">{passwort}</user_pass>
     <user_outbound idx="1" perm="R"></user_outbound>
     <language perm="">Deutsch</language>
+    <web_language perm="">Deutsch</web_language>
+    <ui_theme perm="">Dark</ui_theme>
     <timezone perm="">GER+1</timezone>
     <tone_scheme perm="">GER</tone_scheme>
     <call_waiting perm="">on</call_waiting>{direkt}{zeit}{admin}{klingel}{abruf}{update}

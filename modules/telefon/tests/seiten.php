@@ -158,6 +158,12 @@ check(preg_match('#Benutzer <code>admin</code>, Passwort <code>([A-Za-z0-9]{20})
 check(!str_contains($o, 'http://admin:') && str_contains($o, 'data-copy="' . ($am[1] ?? 'x') . '">Webmenü-Passwort kopieren'), 'Webmenü-Link ohne Passwort, Passwort zum Kopieren');
 $gespeichert = (string)file_get_contents($dir . '/daten/anlage.json');
 check(!str_contains($gespeichert, $am[1] ?? 'x') && str_contains($gespeichert, '"admin": "v1:'), 'Admin-Zugang verschlüsselt gespeichert');
+// Rückweg nach der Bestätigung (Wunsch des Nutzers 21.12.2026): GET ?tel=&zugang= zeigt den Zugang nur Admins mit frischer Bestätigung.
+$o = aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&zugang=201', '', 'admin', [], time());
+check(str_contains($o, 'Zugang für Telefon 201') && str_contains($o, 'data-copy="' . ($am[1] ?? 'x') . '">Kopieren</button>'), 'Nach der Bestätigung öffnet sich der Zugang wieder, mit Kopieren-Knopf');
+check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&zugang=201', '', 'admin'), 'Zugang für Telefon'), 'Rückweg ohne frische Bestätigung zeigt nichts');
+check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&zugang=201', 'nebenstellen', 'benutzer', [], time()), 'Zugang für Telefon'), 'Rückweg nur für Admins');
+check(!str_contains(aufruf($dir, '/telefon/einstellungen?b=telefone&tel=201&zugang=299', '', 'admin', [], time()), 'Zugang für Telefon'), 'Rückweg nur für vorhandene Telefone');
 check(str_contains(aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'netz-speichern', 'praxisherz-csrf' => 'falsch']), '#CODE=403'), 'CSRF');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'sprachmenue-speichern', 'praxisherz-csrf' => $csrf, 'aktiv' => '1', 'tts' => 'piper']);
 check(str_contains($o, 'zuerst die eingehende Telefonleitung'), 'Sprachmenü braucht die Telefonleitung');

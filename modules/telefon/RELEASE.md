@@ -1,5 +1,16 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.171
+
+- **Snom-Telefone: dunkles Farbschema und Webmenü auf Deutsch** (Wunsch des Nutzers 21.12.2026): Die Einstellungsdatei setzt
+  `ui_theme` = Dark (Snom: Einstellungen → Darstellung → „UI Color Theme“) und `web_language` = Deutsch. Beides als Vorgabe
+  (`perm=""`), am Telefon weiter änderbar; wirkt nach „Einstellungen neu laden“. Wert `Dark` nach dem Snom-Wiki (Seite `ui_theme`),
+  nicht am echten Telefon geprüft.
+- **„Zugang und Webmenü“ nach der Admin-Bestätigung** (Wunsch des Nutzers 21.12.2026): Nach der Bestätigung (Passwort/Passkey) öffnet
+  sich dasselbe Telefon wieder mit den Zugangsdaten (`?tel=<nr>&zugang=<nr>`; nur Admin, nur mit frischer Bestätigung, nur vorhandene
+  Telefone; `$zugangLaden` im Router). Neben dem Webmenü-Passwort steht ein Knopf „Kopieren“. Das Kopieren hat in der Basis jetzt
+  einen Ersatzweg (Basis beta.423).
+
 ## 0.1.0-beta.170
 
 - **Empfänger der Antwort auf ein E-Mail-Anliegen wählbar** (Wunsch des Nutzers 20.12.2026): vorgewählt ist die Adresse, von der der Patient
