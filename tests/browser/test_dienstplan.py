@@ -104,7 +104,8 @@ class Dienstplan(unittest.TestCase):
 
     def ziehen(self, pg, von, nach):
         self.ruhig(pg)
-        von.scroll_into_view_if_needed()
+        # In die Mitte: am Rand des Fensters rollt die Seite beim Ziehen von selbst weiter (so gewollt), das Ziel wanderte dann unter dem Zeiger weg
+        von.evaluate('e => e.scrollIntoView({block: "center"})')
         a, b = von.bounding_box(), nach.bounding_box()
         pg.mouse.move(a['x'] + 20, a['y'] + 12)
         pg.mouse.down()

@@ -91,6 +91,7 @@
         if (a.ok) { location.href = a.url; return; }
         throw new Error('HTTP ' + a.status);
       }
+      sendet = false;   // schon vor dem Einsetzen: „Rückgängig“ und der nächste Schritt gehen ab jetzt
       einsetzen(t, a.url, true, fokus);
     } catch (e) {
       if (P.meldung) P.meldung('Nicht gespeichert: Der Server antwortet nicht. Bitte die Seite neu laden und noch einmal versuchen.', false, dp.contains(form) ? form : dp.firstElementChild);
