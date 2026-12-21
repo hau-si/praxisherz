@@ -690,7 +690,7 @@ drei Wochen, wer ganztägig genehmigt abwesend ist. Nie die Art der Abwesenheit,
 (Vertretung beim Vidieren) und beachtet sie nicht mehr, wenn `bis` vor heute liegt.
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
-Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
+Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan nur, solange die Basis keine Bereiche führt (sonst `$k->bereiche()`; für Hintergrunddienste gemerkt).
 Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
 heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (nach einer Pause oder zu einer Uhrzeit),
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.

@@ -692,6 +692,19 @@ final class Urlaub {
         return $f > 0.001 ? $f : 0.0;
     }
 
+    /** Genehmigung bzw. Eintrag gleich wieder zurücknehmen: ein Antrag ist danach wieder offen, ein direkt eingetragener Eintrag gestrichen; seine Dienste kommen zurück. */
+    public static function zuruecknehmen(int $id, array $wer): int {
+        $a = self::eintrag($id);
+        $weg = Dienst::weggefallen($id);
+        if (!$a || $a['status'] !== 'genehmigt' || !$weg) throw new InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+        if ($weg['antrag'] ?? false) {
+            self::pdo()->prepare('UPDATE abwesenheiten SET status = \'beantragt\', antwort = \'\', e_login = \'\', e_name = \'\', e_zeit = 0, gesehen = 0 WHERE id = ? AND status = \'genehmigt\'')->execute([$id]);
+            Personal::merken((int)$a['mitarbeiter'], $wer, self::ARTEN[$a['art']] . ' ' . self::spanne((string)$a['von'], (string)$a['bis']) . ': Genehmigung zurückgenommen');
+            self::abwesendMelden();
+        } else self::loeschen($id, $wer);
+        return Dienst::zurueckholen($id);
+    }
+
     /** Eigenen Antrag zurückziehen, solange er nicht entschieden ist. */
     public static function zurueckziehen(int $id, int $eigene, array $wer): void {
         $a = self::eintrag($id);
