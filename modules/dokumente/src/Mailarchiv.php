@@ -212,7 +212,7 @@ final class Mailarchiv {
             $sql .= " AND (absender || ' ' || betreff || ' ' || zusammenfassung || ' ' || p_nachname || ' ' || p_vorname || ' ' || herkunft || ' ' || mail || ' ' || text) LIKE ? ESCAPE '\\'";
             $werte[] = '%' . addcslashes(mb_substr($wort, 0, 60), '%_\\') . '%';
         }
-        $s = Speicher::pdo()->prepare("SELECT * FROM dokumente WHERE mail_ordner > 0 AND $sql ORDER BY " . (in_array($wo, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "(dringend = 1 AND status != 'erledigt') DESC, eingang DESC") . ', id DESC LIMIT ' . max(1, min(1000, $max)));
+        $s = Speicher::pdo()->prepare('SELECT ' . Dokumente::spalten([]) . " FROM dokumente WHERE mail_ordner > 0 AND $sql ORDER BY " . (in_array($wo, ['erledigt', 'papierkorb'], true) ? 'geaendert DESC' : "(dringend = 1 AND status != 'erledigt') DESC, eingang DESC") . ', id DESC LIMIT ' . max(1, min(1000, $max)));
         $s->execute($werte);
         return $s->fetchAll();
     }
@@ -443,7 +443,7 @@ final class Mailarchiv {
     /** Eine E-Mail von der KI einordnen lassen. Hinaus gehen nur Betreff und Text, nie Absender, Adresse oder zugeordneter Patient. */
     public static function einordnen(\PraxisherzModul $k, int $id): void {
         $z = Ki::zustand($k);
-        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist nicht eingeschaltet (Einstellungen → KI).');
+        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist ausgeschaltet. Ein Admin schaltet sie unter Einstellungen → KI ein.');
         $d = self::eins($id);
         $m = self::mail($d);
         $e = Ki::laden();
@@ -545,8 +545,8 @@ final class Mailarchiv {
     public static function exportHindernis(\PraxisherzModul $k): string {
         [$ziel] = self::rechnungsZiel();
         $a = $k->verbindung('ablage');
-        if ($ziel === '') return 'Der Rechnungsausgang ist noch nicht eingestellt (Einstellungen → E-Mails).';
-        if (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true)) return 'Der Netzwerkspeicher für den Rechnungsausgang ist nicht (mehr) freigegeben (Einrichtung → Verbindungen → Netzwerkspeicher).';
+        if ($ziel === '') return 'Der Ordner für Rechnungen ist noch nicht gewählt.';
+        if (!$a || !in_array($ziel, array_column((array)($a['ziele'] ?? []), 'id'), true)) return 'Der Netzwerkspeicher für Rechnungen ist nicht (mehr) freigegeben: Dort fehlt der Haken bei „Dokumente“.';
         return '';
     }
 
@@ -588,11 +588,19 @@ final class Mailarchiv {
         return $neu;
     }
 
+    /**
+     * Liegt die E-Mail bei den Anliegen im Telefon (und darf die Person dorthin)? Dann wird sie nur dort beantwortet (Entscheidung des Nutzers 21.12.2026).
+     */
+    public static function imTelefon(\PraxisherzModul $k, array $m): bool {
+        return $m['telefon'] === 'offen' && $m['kennung'] !== '' && isset($k->menue()['apps']['/telefon/']);
+    }
+
     /** Antwort an den Absender (E-Mail-Verbindung der Basis, selber Gesprächsfaden). Der Text steht danach im Verlauf der E-Mail. */
     public static function antworten(\PraxisherzModul $k, int $id, string $text, array $wer, string $praxis, bool $erledigt): void {
         $d = self::eins($id);
         $m = self::mail($d);
         if (!filter_var($m['von'], FILTER_VALIDATE_EMAIL)) throw new \InvalidArgumentException('Zu dieser E-Mail gibt es keine gültige Absenderadresse.');
+        if (self::imTelefon($k, $m)) throw new \InvalidArgumentException('Diese E-Mail steht bei den Anliegen im Telefon. Bitte dort beantworten, damit niemand doppelt antwortet.');
         $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
         if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::ANTWORT_MAX . ' Zeichen.');
         $betreff = trim((string)$d['betreff']);

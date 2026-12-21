@@ -255,8 +255,8 @@ final class Wissen {
     public static function dringendUeberfaellig(?int $jetzt = null): int {
         $h = self::dringendStunden();
         if ($h < 1) return 0;
-        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM dokumente WHERE dringend = 1 AND vidiert_zeit = 0 AND status IN ('offen', 'arzt') AND eingang < ?");
-        $s->execute([($jetzt ?? time()) - $h * 3600]);
+        $s = Speicher::pdo()->prepare("SELECT COUNT(*) FROM dokumente WHERE " . Dokumente::dringendSql() . " AND (status != 'erledigt' OR ? = '1') AND eingang < ?");
+        $s->execute([Speicher::wert('dringend_arzt'), ($jetzt ?? time()) - $h * 3600]);
         return (int)$s->fetchColumn();
     }
 

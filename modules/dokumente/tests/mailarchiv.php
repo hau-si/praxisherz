@@ -131,7 +131,7 @@ Dokumente::aufraeumen();
 check(Dokumente::eins($m4) !== null, 'erledigte E-Mails werden nicht nach 30 Tagen gelöscht');
 
 // ---- Rechnungsausgang ----
-check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht eingestellt'), 'ohne Ziel kein Export');
+check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht gewählt'), 'ohne Ziel kein Export');
 wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'fremd', 'Rechnungen', 'vorschlag', 30), 'unbekanntes Ziel');
 wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'nas1', '../etc', 'vorschlag', 30) ?? throw new RuntimeException('x'), 'Unterordner mit ..');
 Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung/Rechnungen', 'vorschlag', 30);

@@ -19,7 +19,7 @@
 .dk-dokkopf { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .dk-dokname { flex: 1; min-width: 0; }
 .dk-dokkopf .button { flex: none; }
-.dk-dokkopf h2 { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.dk-dokkopf h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; min-width: 0; }
 .dk-dokkopf p { margin: 2px 0 0; font-size: 13px; }
 .dk-seiten { display: flex; flex-direction: column; gap: 14px; background: #e3ebe8; border-radius: 12px; padding: 10px; }
 .dk-seite { margin: 0; }
@@ -56,11 +56,9 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-vidiert { border: 1px solid #bfe0d2; background: #e5f3ed; color: #16503f; border-radius: 12px; padding: 12px 14px; }
 .dk-vidiert strong { display: flex; align-items: center; gap: 6px; }
 .dk-vorlage p, .dk-vidiert p { margin: 4px 0 0; }
-.dk-vidieren { border-color: #2d6aa8; }
 .dk-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: 14px; }
 .dk-dl dt { color: #5c6e69; } .dk-dl dd { margin: 0; }
 .dk-zus { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
-.dk-zusk { border-color: #bfe0d2; }
 /* Liste ausgeblendet (Knopf am Dokument, gemerkt im Browser): das Dokument bekommt die Breite */
 .dk-raster.dk-ohne-liste { grid-template-columns: minmax(0, 1fr); }
 .dk-raster.dk-ohne-liste > .vg-spalte { display: none; }
@@ -70,7 +68,8 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 html.dk-lesen { overflow: hidden; }
 html.dk-lesen .dk-arbeit { position: fixed; inset: 0; z-index: 900; background: #eef4f1; overflow-y: auto; padding: 0 16px 16px; }
 html.dk-lesen .dk-pk, html.dk-lesen .dk-rechts, html.dk-lesen .dk-dokkopf { display: none; }
-html.dk-lesen .dk-flaeche { grid-template-columns: minmax(0, 1fr); }
+html.dk-lesen .dk-innen { display: block; }
+html.dk-lesen .dk-gesehen, html.dk-lesen .dk-hinweise, html.dk-lesen .dk-grund, html.dk-lesen .dk-zurliste { display: none; }
 html.dk-lesen .dk-dok { padding: 0; border: 0; background: none; box-shadow: none; }
 html.dk-lesen .dk-seiten { display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 html.dk-lesen .dk-seiten.eine { grid-template-columns: minmax(0, 1100px); justify-content: center; }
@@ -85,10 +84,6 @@ html.dk-lesen .dk-lesekopf { display: grid; grid-template-columns: minmax(200px,
 .dk-lk-knoepfe { display: flex; gap: 8px; align-items: center; }
 .dk-lk-knoepfe form { margin: 0; }
 .dk-lk-tasten kbd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; border: 1px solid #cad8d2; border-radius: 4px; padding: 0 4px; background: #fbfcfb; }
-@media (min-width: 1251px) {
-  /* Zusammenfassung und Knöpfe bleiben beim Rollen durch die Seiten stehen */
-  .dk-rechts { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
-}
 @media (max-width: 1100px) {
   html.dk-lesen .dk-seiten { grid-template-columns: minmax(0, 1fr); }
   html.dk-lesen .dk-lesekopf { grid-template-columns: minmax(0, 1fr); gap: 8px; position: static; }
@@ -119,15 +114,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-warnung { border: 1px solid #ecd28a; background: #fff8e6; color: #6b4d00; border-radius: 12px; padding: 12px 14px; width: 100%; }
 .dk-warnung p { margin: 4px 0 8px; font-size: 14px; }
 .dk-zieh { outline: 2px dashed #12695d; outline-offset: -4px; }
-@media (max-width: 1250px) {
-  .dk-raster { grid-template-columns: 280px minmax(0, 1fr); }
-  .dk-flaeche { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 760px) {
-  .dk-raster { grid-template-columns: minmax(0, 1fr); }
-  .dk .vg-spalte { position: static; max-height: 320px; }
-  .dk-zwei { grid-template-columns: 1fr; }
-}
+@media (max-width: 760px) { .dk-zwei { grid-template-columns: 1fr; } }
 /* Ausgang: Umschalter Fax | E-Mail an Patienten über der rechten Spalte – gewählt = grün mit Haken, sonst weißer Knopf; beide Hälften gleich breit */
 .dk-weg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid #1f6f5c; border-radius: 12px; overflow: hidden; background: #ffffff; }
 .dk-weg > form { margin: 0; display: flex; min-width: 0; }
@@ -281,22 +268,17 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-aktionen form.inline { margin: 0; }
 .dk-aktionen .button, .dk-aktionen button.button, .dk-aktknopf { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 .dk-akt { position: static; }
-.dk-aktknopf { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; background: #e6eefb; color: #1f4f82; font-weight: 600; cursor: pointer; list-style: none; user-select: none; }
+.dk-aktknopf { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-weight: 600; cursor: pointer; list-style: none; user-select: none; }
+.dk .dk-aktionen form.inline > button.button.secondary { border: 1px solid #cad8d2; background: #ffffff; }
+.dk .vg-marken .tag svg { vertical-align: -3px; margin-right: 4px; }
 .dk-aktknopf::-webkit-details-marker { display: none; }
-.dk-aktknopf.secondary { background: #dce5e2; color: #315f53; }
-.dk-aktknopf.primary { background: #12695d; color: #ffffff; }
 .dk-aktknopf .ico { width: 18px; height: 18px; }
 .dk-akt[open] > .dk-aktknopf { outline: 2px solid #12695d; outline-offset: 1px; }
 .dk-aktfeld { position: absolute; left: 0; top: 100%; z-index: 20; width: min(420px, 100%); margin-top: -4px; padding: 14px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 .dk-aktfeld form { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .dk-aktfeld .dk-klein { margin: 0 0 8px; }
 .dk-aktende { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.dk-akttrenn { width: 1px; height: 24px; background: #dce5e2; margin: 0 4px; }
-.dk-akt > summary.ib { list-style: none; user-select: none; }
-.dk-akt > summary.ib::-webkit-details-marker { display: none; }
-.dk-akt[open] > summary.ib { outline: 2px solid #12695d; outline-offset: 1px; }
 .dk-akt.rechts > .dk-aktfeld { left: auto; right: 0; }
-.dk-akttitel { margin: 0 0 8px; font-weight: 600; font-size: 14px; }
 .dk-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dk-fold > summary::-webkit-details-marker { display: none; }
 .dk-fold > summary h3 { margin: 0; }
@@ -305,10 +287,9 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-fold[open] > summary { margin-bottom: 10px; }
 .dk-foldinfo { font-size: 13px; color: #5c6e69; text-align: right; overflow-wrap: anywhere; }
 html.dk-lesen .dk-aktionen { display: none; }
-@media (max-width: 760px) { .dk-vier { grid-template-columns: 1fr 1fr; } .dk-aktfeld { width: 100%; } }
+@media (max-width: 760px) { .dk-vier { grid-template-columns: 1fr 1fr; } }
 /* Der Rahmen der Basis bringt den Seitenrand schon mit: kein zweiter Rand um den Inhalt (sonst steht alles weiter rechts als in den anderen Modulen) */
 main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; }
-@media (max-width: 760px) { .dk-dokkopf { flex-wrap: wrap; } .dk-dokkopf .dk-dokname { order: -1; flex-basis: 100%; } }
 
 /* Patient im Telefonbuch suchen (ein Feld, Trefferliste darunter) */
 .dk-psuche { margin-bottom: 10px; }
@@ -380,8 +361,6 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-mverschieben { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .dk-feldgruppe { border: 1px solid #dce5e2; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; display: grid; gap: 6px; }
 .dk-feldgruppe legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
-@media (max-width: 1250px) { .dk-raster.dk-mail { grid-template-columns: 200px 280px minmax(0, 1fr); } }
-@media (max-width: 900px) { .dk-raster.dk-mail { grid-template-columns: minmax(0, 1fr); } .dk-ordner { position: static; } }
 
 /* Sortierung „älteste zuerst“ eingeschaltet (Knopf im Spaltenkopf) */
 .vg-kopf .ib.an { background: #eef4f1; color: #315f53; border-color: #315f53; }
@@ -395,3 +374,121 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-tel li span { display: block; color: #5c6e69; font-size: 13px; }
 .dk-telk textarea { width: 100%; font: inherit; font-size: 14px; }
 .dk-telk h3 .ico { width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; }
+
+/* Dokument nach Entwurf A (21.12.2026): eine Karte mit großem Titel, Knopfzeile, Hinweisen; darunter links die Seiten, rechts die Zusammenfassung.
+   Umgebrochen wird nach der Breite der Karte, nicht des Fensters (Seitenleiste und Liste nehmen unterschiedlich viel Platz). */
+.dk-dok { padding: 16px; container-type: inline-size; }
+.dk-titelzeile { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dk-titelzeile h2:has(.dk-titelfeld) { flex: 1; }
+.dk-dokkopf .dk-titelzeile .ib { flex: none; }
+button.dk-titel { min-height: 0; margin: 0; padding: 0 0 2px; border: 0; border-bottom: 2px dashed #cad8d2; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: text; }
+button.dk-titel:hover { border-bottom-color: #12695d; background: none; }
+input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inherit; font-size: 20px; font-weight: 700; padding: 4px 8px; }
+.dk-aktende { gap: 8px; }
+.dk-grund { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 10px; font-size: 14px; color: #6b4d00; }
+.dk-grund svg { width: 18px; height: 18px; flex: none; }
+.dk-gesehen { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 10px; border: 1px solid #b7d3ef; background: #e6eefb; border-radius: 12px; }
+.dk-gesehen input[name=notiz] { flex: 1 1 240px; min-width: 0; margin: 0; }
+.dk-gesehen .vg-chips { flex-basis: 100%; margin: 0; }
+.dk-hinweise { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.dk-hinweise > * { margin: 0; padding: 10px 14px; }
+.dk-innen { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+.dk-innen > .dk-rechts { gap: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
+@container (min-width: 860px) { .dk-innen { grid-template-columns: minmax(0, 1fr) 300px; } }
+@container (min-width: 1100px) { .dk-innen { grid-template-columns: minmax(0, 1fr) 360px; } }
+.dk-zusk { margin: 0 0 12px; padding: 14px; border-radius: 12px; background: #e5f3ed; }
+.dk-zusk h3, .dk-telk h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+.dk-zusk .dk-kernk { margin-top: 10px; }
+.dk-zusk .dk-kernk h4 { color: #315f53; }
+.dk-telk { margin: 0 0 12px; padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; }
+.dk-telk form { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.dk-innen .dk-fold { border-top: 1px solid #dce5e2; padding: 10px 0; }
+.dk-innen .dk-fold > summary { min-height: 28px; }
+.dk-innen .dk-fold > summary h3 { font-size: 14px; color: #315f53; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dk-innen .dk-fold > summary h3::before { color: #12695d; }
+.dk-innen .dk-fold > .dk-klein { margin: 0 0 8px; }
+.dk-innen .dk-fold form:not(.inline) { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+/* Menü „Mehr“: Symbol und Wort je Zeile, was Angaben braucht, klappt darunter auf */
+.dk-mehr > .dk-aktfeld { width: min(340px, 100%); padding: 6px; box-sizing: border-box; }
+.dk-menu { list-style: none; margin: 0; padding: 0; }
+.dk-aktionen .dk-menu form.inline { display: block; }
+.dk-menu li > a, .dk .dk-menu li > button, .dk .dk-menu li > form.inline > button, .dk-unter > summary { justify-content: flex-start; text-align: left; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; box-sizing: border-box; margin: 0; padding: 8px 10px; border: 0; border-radius: 8px; background: none; box-shadow: none;
+  color: #1d2b27; font: inherit; font-size: 14px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; list-style: none; }
+.dk-unter > summary::-webkit-details-marker { display: none; }
+.dk-menu li > a:hover, .dk .dk-menu li > button:hover, .dk .dk-menu li > form.inline > button:hover, .dk-unter > summary:hover { background: #eef4f1; }
+.dk-menu svg { width: 18px; height: 18px; flex: none; color: #315f53; }
+.dk .dk-menu li > form.inline > button.rot, .dk-menu button.rot svg { color: #993d2b; }
+.dk-unter > div { padding: 4px 10px 12px 38px; }
+.dk-mtrenn { height: 1px; background: #dce5e2; margin: 4px 0; }
+/* Wahl mehrerer Dokumente: sichtbares Kästchen je Zeile */
+.dk-wahlmodus .dk-zeile[data-id] { padding-left: 38px; position: relative; }
+.dk-wahlmodus .dk-zeile[data-id]::after { content: ""; position: absolute; left: 12px; top: 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; }
+.dk-wahlmodus .dk-zeile.gewaehlt[data-id]::after { content: "✓"; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 12px; text-align: center; }
+/* Nicht lesbare Scans */
+.dk-scanfehler { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #ecd28a; background: #fff8e6; border-radius: 10px; font-size: 14px; }
+.dk-scanfehler > summary { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #6b4d00; cursor: pointer; list-style: none; }
+.dk-scanfehler > summary svg { width: 18px; height: 18px; }
+.dk-scanfehler ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.dk-scanfehler li { display: flex; align-items: center; gap: 6px; }
+.dk-scanfehler li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dk-scanfehler li small { display: block; color: #5c6e69; font-size: 12px; }
+/* E-Mail in derselben Karte */
+.dk-mailinhalt { min-width: 0; }
+.dk-mailinhalt .dk-mailtext { margin-top: 0; max-height: none; }
+.dk-mki { margin: 0 0 10px; }
+.dk-mantworten, .dk-alspdf { border-top: 1px solid #dce5e2; margin-top: 10px; padding: 10px 0 0; }
+.dk-mantworten > summary, .dk-alspdf > summary { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 14px; font-weight: 600; color: #315f53; cursor: pointer; list-style: none; }
+.dk-mantworten > summary::-webkit-details-marker, .dk-alspdf > summary::-webkit-details-marker { display: none; }
+.dk-mantworten > summary svg, .dk-alspdf > summary svg { width: 18px; height: 18px; }
+.dk-mantworten form { justify-items: start; }
+.dk-alspdf .dk-seiten { margin-top: 10px; }
+/* Fax-Fehler: erst was war und die rettenden Knöpfe */
+.dk-dringend .dk-knopfzeile, .dk-vorlage .dk-knopfzeile { margin: 10px 0 0; }
+.dk-knopfzeile form { margin: 0; }
+.dk-ohnestrich { border-top: 0; margin: 0; padding: 0; }
+.dk-zurliste { display: none; }
+@container (max-width: 699px) {
+  /* Schmale Karte: Zusammenfassung vor die Seiten, alles Zugeklappte dahinter */
+  .dk-innen { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dk-innen > .dk-rechts { display: contents; }
+  .dk-innen .dk-zusk, .dk-innen .dk-telk { order: -1; margin: 0; }
+  .dk-innen .dk-fold { padding: 10px 0 0; }
+}
+@container (max-width: 520px) { .dk-aktfeld, .dk-mehr > .dk-aktfeld { width: 100%; } }
+@media (max-width: 1600px) { .dk-raster { grid-template-columns: 280px minmax(0, 1fr); } .dk-raster.dk-mail { grid-template-columns: 190px 280px minmax(0, 1fr); } }
+@media (max-width: 1400px) { .dk-raster.dk-mail { grid-template-columns: 280px minmax(0, 1fr); } .dk-mail > .dk-ordner { grid-column: 1 / -1; position: static; } }
+@media (max-width: 1250px) { .dk-ausgang { grid-template-columns: minmax(0, 1fr); } .dk-ausgang > .dk-rechts { order: -1; } }
+@media (max-width: 1400px) {
+  /* Ordner als eine Reihe zum Wischen über Liste und Nachricht */
+  .dk-ordner h2 { display: none; }
+  .dk-ordner ul { display: flex; gap: 6px; overflow-x: auto; margin: 0; padding: 0 0 4px; }
+  .dk-ordner li { flex: none; }
+  .dk-ordner .dk-otrenn { display: none; }
+  .dk-o, .dk-o.unter { min-height: 38px; box-sizing: border-box; border: 1px solid #dce5e2; border-radius: 999px; padding: 6px 12px; }
+  .dk-o > span:first-of-type { overflow: visible; }
+  .dk-oneu { display: inline-block; margin: 6px 14px 0 0; vertical-align: top; }
+}
+@media (max-width: 1000px) {
+  /* Tablet und Handy: Liste oder Eintrag, nie beides untereinander */
+  .dk-raster, .dk-raster.dk-mail { grid-template-columns: minmax(0, 1fr); }
+  .dk-nur > .dk-arbeit, .dk-mit > .vg-spalte, .dk-mit > .dk-ordner { display: none; }
+  .dk .vg-spalte { position: static; max-height: none; }
+  .dk .vg-liste { max-height: none; overflow: visible; }
+  .dk .vg-reiter { flex-wrap: nowrap; overflow-x: auto; }
+  .dk .vg-reiter .vg-tab { flex: none; white-space: nowrap; }
+  a.dk-zurliste { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
+  .dk-zurliste svg { width: 18px; height: 18px; }
+  .dk .ib[data-dk-listeknopf] { display: none; }
+  .dk .patient-karte { flex-wrap: wrap; }
+  .dk .pk-knoepfe { width: 100%; justify-content: flex-start; }
+}
+@media (max-width: 760px) {
+  .dk-dok { padding: 12px; }
+  .dk-dokkopf { flex-wrap: wrap; }
+  .dk-dokkopf .dk-dokname { flex: 1 1 100%; }
+  html.dk-lesen .dk-arbeit { padding-bottom: 72px; }
+}
+@media (max-width: 1100px) {
+  html.dk-lesen .dk-lk-zus { max-height: none; }
+  html.dk-lesen .dk-lk-knoepfe { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; justify-content: space-between; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #ffffff; border-top: 1px solid #dce5e2; }
+}

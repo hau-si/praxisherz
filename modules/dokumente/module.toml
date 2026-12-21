@@ -135,6 +135,8 @@ purpose = "Aufgaben zum Dokument auch an einen Arbeitsplatz geben und in „Mein
 
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]
+# Seitenbilder und Zwischendateien entstehen von selbst neu.
+exclude = ["/var/lib/praxisherz/dokumente/vorschau", "/var/lib/praxisherz/dokumente/arbeit"]
 
 [setup]
 overview = "bin/setup-overview"
