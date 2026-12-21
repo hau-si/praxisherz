@@ -365,6 +365,50 @@ def _anfrage(pfad: Path, grenze: int, fehler: str) -> dict:
     return d
 
 
+BEFEHLE = ('erneut', 'loeschen')
+MODUL = re.compile(r'[a-z][a-z0-9-]{1,28}')
+
+
+def befehl_schreiben(tun: str, modul: str) -> None:
+    """Vom root-Dienst der Verbindungen: Aufgegebenes eines Moduls noch einmal versuchen oder löschen (praxisherz-ablage-lauschen führt aus)."""
+    if tun not in BEFEHLE or not MODUL.fullmatch(modul):
+        raise ValueError('Unbekannte Auswahl.')
+    dateien.schreiben(STATE, f'befehl-{modul}.json', json.dumps({'tun': tun, 'modul': modul}).encode('utf-8'), 0o644)
+
+
+def _befehle() -> bool:
+    """Wartende Befehle ausführen (nur unter der Sperre aufrufen); True, wenn es welche gab."""
+    da = sorted(STATE.glob('befehl-*.json')) if STATE.is_dir() else []
+    for p in da:
+        try:
+            d = json.loads(dateien.lesen(p, 1024).decode('utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        p.unlink(missing_ok=True)
+        ordner = SPOOL / str(d.get('modul')) / 'fehlgeschlagen'
+        if d.get('tun') not in BEFEHLE or not MODUL.fullmatch(str(d.get('modul'))) or ordner.parent.is_symlink() or ordner.is_symlink() or not ordner.is_dir():
+            continue
+        if d['tun'] == 'erneut':
+            _zurueck(ordner)
+            continue
+        for f in list(ordner.iterdir()):
+            if f.suffix in ('.daten', '.json') and (f.is_symlink() or not f.is_dir()):
+                f.unlink(missing_ok=True)
+    return bool(da)
+
+
+def _zurueck(ordner: Path) -> None:
+    """Aufgegebenes zurück in den Ausgang; die Frist beginnt neu. „.daten“ kommt vor „.json“: ein Auftrag steht nie ohne seine Datei im Ausgang."""
+    for f in sorted(ordner.iterdir()):
+        ziel = ordner.parent / f.name
+        if f.suffix in ('.daten', '.json') and f.is_file() and not f.is_symlink() and not os.path.lexists(ziel):
+            try:
+                os.utime(f)              # die Dateien gehören dem Modul; mit Schreibrecht der Gruppe ist „jetzt“ erlaubt
+            except OSError:
+                pass
+            os.rename(f, ziel)
+
+
 LISTEN_EXT = re.compile(r'^[a-z0-9]{2,5}$')
 LISTEN_MAX = 20     # Dateien je Durchlauf und Modul
 
@@ -519,12 +563,18 @@ def lauschen_nur() -> dict:
                    and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and (p / 'lauschen.anfrage').is_file()] if SPOOL.is_dir() else []
     hol_dirs = [p for p in sorted(SPOOL.iterdir()) if p.is_dir() and not p.is_symlink()
                 and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and hat_holen(p)] if SPOOL.is_dir() else []
-    if not module_dirs and not hol_dirs:
+    befehle = STATE.is_dir() and any(STATE.glob('befehl-*.json'))
+    if not module_dirs and not hol_dirs and not befehle:
         return {}
     sperre = _sperre(False)
     if sperre is None:
         return {}
     try:
+        if befehle and _befehle():
+            try:
+                _status(json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {}))
+            except (OSError, ValueError):
+                pass
         targets = load_targets()
         for p in hol_dirs:                  # Lesezugriff der Module (Bilder zurückholen): wartet nicht auf den stündlichen Durchlauf
             holen(p, targets)
@@ -589,9 +639,7 @@ def _aufgegebenes_zurueck() -> None:
         ordner = module_dir / 'fehlgeschlagen'
         if ordner.is_symlink() or not ordner.is_dir():
             continue
-        for f in sorted(ordner.iterdir()):               # „.daten“ kommt vor „.json“: ein Auftrag steht nie ohne seine Datei im Ausgang
-            if f.suffix in ('.daten', '.json') and f.is_file() and not f.is_symlink() and not os.path.lexists(module_dir / f.name):
-                os.rename(f, module_dir / f.name)
+        _zurueck(ordner)
     marke.write_text(str(int(time.time())))
 
 
@@ -643,6 +691,7 @@ def _abarbeiten() -> dict:
     except (OSError, ValueError):
         old = {}
     _aufgegebenes_zurueck()
+    _befehle()
     jobs: dict = {}
     tot: dict = {}
     now = int(time.time())

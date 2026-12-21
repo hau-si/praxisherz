@@ -9,6 +9,7 @@ function con_env(array $status = []): array {
     $env = new Env();
     Connections::$state = $env->dir . '/verb'; mkdir(Connections::$state);
     Connections::$unit = $env->dir . '/praxisherz-verbindungen.path'; touch(Connections::$unit);
+    Connections::$ablageStand = $env->dir . '/ablage-stand.json';
     Connections::$nachrichtenStand = $env->dir . '/nachrichten-stand.json';
     file_put_contents(Connections::$state . '/status.json', json_encode($status + [
         't2med' => ['base_url' => 'https://t2med.example.org:16567/fhir', 'launch_urls' => ['https://t2med.example.org:16567/fhir'], 'pin' => false, 'api_key_gesetzt' => true, 'zertifikat' => ''],

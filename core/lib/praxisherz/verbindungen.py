@@ -1856,6 +1856,12 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return f'Ziel „{d.get("name", "")}“ gespeichert.'
+    if action == 'ablage-aufgegeben':          # der Dienst ph-ablage führt aus; er allein hat Zugriff auf die Ordner der Module
+        try:
+            ablage.befehl_schreiben(str(req.get('tun') or ''), str(req.get('modul') or ''))
+        except ValueError as e:
+            raise Fehler(str(e)) from None
+        return 'Die Dateien werden erneut übertragen.' if req.get('tun') == 'erneut' else 'Die Dateien werden gelöscht.'
     if action == 'ziel-loeschen':
         before = len(config['ablage'])
         config['ablage'] = [t for t in config['ablage'] if t['id'] != req.get('id')]

@@ -755,4 +755,29 @@ function test_mehrere_absender(): void {
     try { $k->mailSenden('patient@example.org', 'x', 'x', null, 'ffffffff'); throw new LogicException('unbekannter Absender angenommen'); } catch (InvalidArgumentException) {}
 }
 
+function test_liegengebliebenes_und_volle_platte(): void {
+    [$env, $c] = con_env();
+    $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c);
+    $punkte = fn() => array_column(array_filter($o->core(), fn($i) => $i['state'] === 'error'), 'hint', 'title');
+    $liegt = 'Dateien liegen noch auf dem Server statt auf dem Netzwerkspeicher'; $voll = 'Festplatte des Servers fast voll';
+    check(!isset($punkte()[$liegt]) && !isset($punkte()[$voll]), 'ohne Anlass kein Punkt');
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, $c);
+    check(!str_contains($b->get('/verwaltung/verbindungen?v=ablage')->body, 'ablage-liegt'), 'ohne Stand keine Karte');
+    $stand = fn(int $seit, array $weg) => file_put_contents(Connections::$ablageStand, json_encode(['wartend' => ['kasse' => ['zahl' => 1, 'bytes' => 2097152, 'seit' => $seit]], 'aufgegeben' => $weg]));
+    $stand(time() - 600, []);
+    check(!isset($punkte()[$liegt]), 'seit zehn Minuten wartend ist noch kein Problem');
+    $p = $b->get('/verwaltung/verbindungen?v=ablage')->body;
+    check(str_contains($p, '<strong>Kasse</strong>: 1 Datei (') && str_contains($p, 'wartet') && !str_contains($p, 'Erneut versuchen'), 'wartende Dateien angezeigt');
+    $stand(time() - 90000, ['kasse' => ['zahl' => 3, 'bytes' => 1048576, 'seit' => 1], '../x' => ['zahl' => 9]]);
+    check(str_starts_with($punkte()[$liegt] ?? '', '4 Dateien ('), 'Punkt im Überblick: ' . json_encode($punkte()));
+    $p = $b->get('/verwaltung/verbindungen?v=ablage')->body;
+    check(str_contains($p, 'aufgegeben') && str_contains($p, 'data-loeschen="Diese Dateien löschen?"') && !str_contains($p, '../x'), 'Aufgegebenes mit Knöpfen');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'ablage-aufgegeben', 'tun' => 'erneut', 'modul' => 'kasse']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/verbindungen?v=ablage' && req_v($env) === ['action' => 'ablage-aufgegeben', 'tun' => 'erneut', 'modul' => 'kasse'], 'Erneut versuchen: ' . $r->header('Location'));
+    check($b->post('/verwaltung/verbindungen', ['aktion' => 'ablage-aufgegeben', 'tun' => 'loeschen', 'modul' => '../x'])->status === 422, 'fremdes Modul abgelehnt');
+    \Praxisherz\Core\Overview::$platte = ['frei' => 3 * 1073741824, 'gesamt' => 200 * 1073741824];
+    check(str_contains($punkte()[$voll] ?? '', 'Nur noch 3'), 'Warnung vor voller Platte');
+}
+
 run_tests();

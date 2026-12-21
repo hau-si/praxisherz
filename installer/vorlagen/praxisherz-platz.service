@@ -1,0 +1,14 @@
+# Praxisherz: freien Platz auf der Festplatte prüfen; wird er knapp, eine E-Mail schicken.
+[Unit]
+Description=Praxisherz freien Speicherplatz prüfen
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/praxisherz/core/current/bin/praxisherz-verbindungen platz
+TimeoutStartSec=120
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/praxisherz/verbindungen

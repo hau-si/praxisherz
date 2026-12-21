@@ -401,6 +401,26 @@ class Ablage(Umgebung):
         self.ab.process()
         self.assertTrue((d / 'fehlgeschlagen' / 'auftrag-0002.json').exists(), 'nur einmal')
 
+    def test_aufgegebenes_erneut_oder_loeschen(self):
+        self.targets(self.SMB)
+        self.ab.process()                               # einmaliges Zurückholen ist damit vorbei
+        for tun, da in (('erneut', True), ('loeschen', False)):
+            d = self.job()
+            (d / 'fehlgeschlagen').mkdir(exist_ok=True)
+            for f in list(d.glob('auftrag*')):
+                os.rename(f, d / 'fehlgeschlagen' / f.name)
+            self.ab.process()
+            self.vb.dispatch({}, {'action': 'ablage-aufgegeben', 'tun': tun, 'modul': 'kasse'})
+            self.ab.lauschen_nur()
+            self.assertEqual(json.loads((self.t / 'state-ablage/status.json').read_text())['aufgegeben'], {}, 'Anzeige sofort neu')
+            self.assertEqual((d / 'auftrag-0001.json').exists(), da)
+            self.assertEqual(list((d / 'fehlgeschlagen').iterdir()), [])
+            if da:
+                self.assertEqual(self.ab.process()['kasse/auftrag-0001']['zustand'], 'abgelegt')
+        for falsch in ('../x', 'Kasse', ''):
+            with self.assertRaises(self.vb.Fehler):
+                self.vb.dispatch({}, {'action': 'ablage-aufgegeben', 'tun': 'loeschen', 'modul': falsch})
+
     def test_ausgetauschte_datei_laedt_nie_den_schluessel_hoch(self):
         """Das Modul ersetzt die Datei nach der Prüfung durch einen Verweis auf die Zugangsdaten des Dienstes, dazu Verweis und Pipe von Anfang an."""
         self.targets(self.SMB)
