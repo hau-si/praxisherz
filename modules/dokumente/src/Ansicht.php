@@ -17,7 +17,7 @@ class Ansicht {
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
         'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-teil' => 'Vermerkt. Der Rest fehlt noch in der Akte: bitte den Knopf oben drücken.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
-        'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'neu-lesen-spaeter' => 'Die KI ist gerade nicht da. Das Dokument wartet auf sie und wird von selbst neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
+        'gewaehlt' => 'Patient zugeordnet.', 'patient-stimmt' => 'Patient bestätigt.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'neu-lesen-spaeter' => 'Die KI ist gerade nicht da. Das Dokument wartet auf sie und wird von selbst neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
         'stapel' => 'Die gewählten Dokumente sind bearbeitet.', 'regel-weg' => 'Regel gelöscht.', 'vidiert-abgelegt' => 'Vidiert und in die T2med-Akte gelegt.',
         'wiedervorlage' => 'Auf Wiedervorlage gelegt. Bis dahin steht das Dokument unter „Später“.', 'wiedervorlage-weg' => 'Die Wiedervorlage ist aufgehoben.',
@@ -348,16 +348,24 @@ class Ansicht {
         $darf = self::$r['eingang'] && $status !== 'papierkorb' && !(int)$d['dok_ok'];
         $hindernis = Akte::an() ? Akte::hindernis($k) : '';
         $mehr = '';
-        if ($status !== 'papierkorb' && $d['p_stand'] === 'ki' && in_array('patient', Dokumente::unsicher($d), true)) $mehr .= '<span class="tag warn" title="Die KI war sich beim Patienten nicht sicher. Bitte mit dem Dokument vergleichen.">bitte prüfen</span>';
-        $suchen = $darf && Akte::an() && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden';
-        if ($suchen && $hindernis === '') {
-            $erneut = in_array($d['p_stand'], ['mehrdeutig', 'unbekannt'], true);
-            $mehr .= self::form('patient-suchen', $id, '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon" title="' . (Akte::gdt($k) ? 'Der Patient wird für das Ablegen in T2med übernommen (mit Patientennummer).' : 'Praxisherz sucht genau diesen Patienten in T2med.') . '">'
+        $erneut = in_array($d['p_stand'], ['mehrdeutig', 'unbekannt'], true);
+        $suchen = $darf && Akte::an() && $hindernis === '' && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && $d['p_stand'] !== 'gefunden';
+        // Unklar, bis jemand „Patient stimmt“ anklickt (gilt dann für das ganze Dokument, Akte::zweifel) oder den Patienten ändert.
+        // Schon vor der Suche in T2med warnen, damit der Klick mit offenen Augen geschieht.
+        $passt = $status !== 'papierkorb' && $d['p_nachname'] !== '' && !$erneut ? Akte::zweifel($d) : '';
+        $unklar = $passt !== '' || ($status !== 'papierkorb' && !$erneut && in_array('patient', Dokumente::unsicher($d), true));
+        if ($passt === '' && $unklar) $passt = 'Die KI war sich beim Patienten nicht sicher. Bitte mit dem Dokument vergleichen.';
+        $gesehen = '<input type="hidden" name="gesehen" value="' . dk_h(Akte::patientMarke($d)) . '">';
+        if ($suchen) {
+            $mehr .= self::form('patient-suchen', $id, ($erneut ? '' : $gesehen) . '<button class="button ' . ($d['p_stand'] === 'mehrdeutig' ? 'secondary' : 'primary') . ' mit-icon" title="' . (Akte::gdt($k) ? 'Der Patient wird für das Ablegen in T2med übernommen (mit Patientennummer).' : 'Praxisherz sucht genau diesen Patienten in T2med.') . '">'
                 . self::ico($erneut ? 'suche' : 'haken') . ($erneut ? 'Noch einmal suchen' : 'Patient stimmt') . '</button>', 'inline');
+        } elseif ($unklar && (self::$r['eingang'] || self::$r['vidieren'])) {
+            $mehr .= self::form('patient-stimmt', $id, $gesehen . '<button class="button primary mit-icon" title="Danach fragt Praxisherz an diesem Dokument nicht mehr.">' . self::ico('haken') . 'Patient stimmt</button>', 'inline');
         }
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
-        // Noch kein Patient: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
-        if ($darf) $mehr .= '<button type="button" class="' . ($name === '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : '') . '</button>';
+        // Noch kein Patient oder unklar: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
+        $gross = $name === '' ? 'Patient eintragen' : ($unklar || $suchen ? 'Patient ändern' : '');
+        if ($darf) $mehr .= '<button type="button" class="' . ($gross !== '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . $gross . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
         $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
             . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';
@@ -365,9 +373,7 @@ class Ansicht {
         // „Anrufen“ steht in der Karte (core.js); ein Anruf dort wird wie bisher als Telefonat am Dokument vermerkt (dokumente.js, ph-angerufen)
         if (isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb' && self::patientTelefon($d) !== '')
             $o .= self::form('telefonat', $id, '<input type="hidden" name="an" value="' . dk_h(mb_substr($name, 0, 80)) . '">', 'dk-telefonat');
-        $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] && $status !== 'papierkorb' ? Wissen::patientPasst($d) : '';
-        if ($passt !== '') $o .= '<div class="dk-pruefen" role="alert"><p><strong>' . self::ico('warnung') . 'Bitte prüfen</strong> ' . dk_h($passt) . '</p>'
-            . (self::ablegbar($d) && $hindernis === '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required form="dk-akte-form"> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '') . '</div>';
+        if ($passt !== '') $o .= '<div class="dk-pruefen" role="alert"><p><strong>' . self::ico('warnung') . 'Bitte prüfen</strong> ' . dk_h($passt) . '</p></div>';
         if (!$darf) return $o;
         if ($d['p_stand'] === 'mehrdeutig') {
             $wahl = '';

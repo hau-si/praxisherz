@@ -367,7 +367,24 @@ check($fhir->dokumente[0][1] === 'tok-erfunden' && $fhir->dokumente[0][3] === Do
 check($fhir->eintraege[0][1] === 'n' && str_contains($fhir->eintraege[0][2], 'KH Beispielstadt') && str_contains($fhir->eintraege[0][2], 'Kolonkarzinom'), 'Eintrag mit Titel und Zusammenfassung');
 Dokumente::patientSpeichern($idFoto, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970'], 'Anna Muster');
 Akte::zuordnen($k, $idFoto);
-check(str_contains(wirft(fn() => Akte::ablegen($k, $idFoto, true, 'Anna Muster'), 'Patient passt nicht zum Text'), 'ausdrücklich bestätigen'), 'Patient steht nicht im Text: Ablage nur mit Bestätigung');
+check(str_contains(wirft(fn() => Akte::ablegen($k, $idFoto, true, 'Anna Muster'), 'Patient passt nicht zum Text'), '„Patient stimmt“ anklicken'), 'Patient steht nicht im Text: Ablage nur mit Bestätigung');
+// Einmal „Patient stimmt“ gilt überall für dieses Dokument, bis der Patient geändert wird
+$dp = Dokumente::eins($idFoto);
+check(str_contains(wirft(fn() => Akte::bestaetigen($idFoto, 'Anna Muster', 'jemand|anders'), 'fremde Marke'), 'inzwischen geändert') && Akte::zweifel(Dokumente::eins($idFoto)) !== '', 'Klick auf einen veralteten Patienten gilt nicht');
+Akte::bestaetigen($idFoto, 'Anna Muster', Akte::patientMarke($dp));
+check(Akte::zweifel(Dokumente::eins($idFoto)) === '' && Akte::antwortHindernis($k, Dokumente::eins($idFoto)) === '', 'bestätigt: keine Warnung, auch nicht für die Antwort');
+check(Akte::zweifel(['p_nachname' => 'Anders', 'p_pid' => 'p-1'] + Dokumente::eins($idFoto)) !== '', 'anderer Patient: neu prüfen');
+Dokumente::setzen($idFoto, ['p_bestaetigt' => '']);
+// Knopf der Karte: suchen und bestätigen in einem; KI unsicher ohne T2med: wie von Hand eingetragen
+Dokumente::setzen($idFoto, ['p_stand' => 'ki', 'p_pid' => '', 'p_nummer' => '']);
+check(Akte::stimmt($k, $idFoto, 'Anna Muster', Akte::patientMarke(Dokumente::eins($idFoto))) === 'gefunden' && Akte::zweifel(Dokumente::eins($idFoto)) === '', '„Patient stimmt“ sucht und bestätigt');
+$kernVor = Dokumente::eins($idFoto)['kern'];
+Dokumente::setzen($idFoto, ['p_stand' => 'ki', 'p_bestaetigt' => '', 'kern' => json_encode(['sicher' => ['patient' => 'niedrig']])]);
+check(in_array('patient', Dokumente::unsicher(Dokumente::eins($idFoto)), true), 'KI unsicher');
+Akte::bestaetigen($idFoto, 'Anna Muster');
+check(Dokumente::unsicher(Dokumente::eins($idFoto)) === [] && Dokumente::eins($idFoto)['p_stand'] === 'hand', 'von Hand bestätigt: nicht mehr unsicher');
+Dokumente::setzen($idFoto, ['kern' => $kernVor, 'p_bestaetigt' => '']);
+Akte::zuordnen($k, $idFoto);
 Akte::ablegen($k, $idFoto, true, 'Anna Muster', null, true);
 check(str_contains(implode('|', array_column(Dokumente::verlauf($idFoto), 'text')), 'trotz Hinweis bestätigt'), 'Bestätigung steht im Verlauf');
 check(str_contains($fhir->eintraege[1][2], 'Vidiert: Dr. med. Erika Beispiel') && str_contains($fhir->eintraege[1][2], 'Kein Handlungsbedarf'), 'Vermerk der Ärztin steht im Eintrag');

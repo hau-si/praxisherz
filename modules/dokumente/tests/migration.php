@@ -13,8 +13,8 @@ $spalten = static fn(PDO $p): array => array_column($p->query('PRAGMA table_info
 
 Speicher::$data = "$dir/neu";
 $soll = $spalten(Speicher::pdo());
-check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar', 'zus_ki', 'zus_von'], $soll) && Speicher::VERSION >= 18, 'neue Datenbank mit allen Spalten');
-foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar'], 17 => ['zus_ki', 'zus_von'], 18 => []] as $alt => $fehlen) {
+check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar', 'zus_ki', 'zus_von', 'p_bestaetigt'], $soll) && Speicher::VERSION >= 20, 'neue Datenbank mit allen Spalten');
+foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar', 'p_bestaetigt'], 17 => ['zus_ki', 'zus_von', 'p_bestaetigt'], 18 => ['p_bestaetigt']] as $alt => $fehlen) {
     mkdir("$dir/v$alt", 0700);
     Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v$alt/dokumente.db"));
     $p = new PDO("sqlite:$dir/v$alt/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);

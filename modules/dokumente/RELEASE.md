@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.67
+
+- „Patient stimmt“ und „Patient ändern“ stehen als große Knöpfe in der Patientenkarte. Einmal bestätigt, verschwindet die rote Warnung, und an diesem Dokument fragt nichts mehr nach, auch nicht beim Antworten auf ein Fax. Erst wenn der Patient geändert wird, prüft Praxisherz neu (Datenbank 20).
+
 ## 0.1.0-beta.66
 
 - Früheres Fax-Telefonbuch kommt nicht von selbst zurück, entfallene Einträge stehen zur Entscheidung unter Ausgang → Verzeichnis, „Empfänger

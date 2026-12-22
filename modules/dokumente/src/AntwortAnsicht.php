@@ -89,7 +89,7 @@ final class AntwortAnsicht extends Ansicht {
                 $o .= '</div>';
             } elseif (in_array($f['akte_stand'], ['offen', 'laeuft'], true)) $o .= '<p class="dk-faxweg">' . self::ico('ordner') . '<span>' . $was . ' ist angekommen und wird in die Akte geschrieben.</span></p>';
             elseif ($f['akte_stand'] === 'hand') {
-                $passt = $d['p_stand'] === 'gefunden' ? Wissen::patientPasst($d) : '';
+                $passt = $d['p_stand'] === 'gefunden' ? Akte::zweifel($d) : '';
                 $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Antwort angekommen, aber noch nicht in der Akte</strong><p>' . dk_h($f['akte_fehler']) . '</p>'
                     . (self::$r['eingang'] || self::$r['vidieren'] ? self::form('antwort-akte', $id, $fid . ($passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
                         . '<button class="button primary mit-icon"' . (Akte::antwortUnklar($f) ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>')
@@ -156,7 +156,7 @@ final class AntwortAnsicht extends Ansicht {
         $o = '<fieldset class="dk-af-wahl" data-dk-af-akte><legend>Danach in die Akte</legend><div class="vg-chips">';
         foreach (Antwort::AKTE as $w => $text) $o .= '<label class="dk-chipwahl"><input type="radio" name="akte" value="' . $w . '"' . ($w === $wahl ? ' checked' : '') . '> ' . $text . '</label>';
         $o .= '</div>';
-        $passt = $d['p_stand'] === 'gefunden' ? Wissen::patientPasst($d) : '';
+        $passt = $d['p_stand'] === 'gefunden' ? Akte::zweifel($d) : '';
         $grund = Akte::antwortHindernis($k, $d, true);
         if ($grund !== '') $o .= '<p class="dk-grund" data-dk-af-aktegrund>' . self::ico('info') . '<span>' . dk_h($grund) . '</span></p>';
         elseif ($passt !== '') $o .= '<p class="dk-klein">' . dk_h($passt) . '</p><label class="dk-haken"><input type="checkbox" name="trotzdem" value="1"' . (!empty($alt['trotzdem']) ? ' checked' : '') . '> Der Patient stimmt – ich habe das Dokument geprüft</label>';

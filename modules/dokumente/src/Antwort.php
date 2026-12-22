@@ -336,6 +336,7 @@ final class Antwort {
         if ($akte !== '') {
             $grund = Akte::antwortHindernis($k, $d, $trotzdem);
             if ($grund !== '') throw new \InvalidArgumentException($grund . ' Oder „Nichts“ für die Akte wählen.');
+            if ($trotzdem) Akte::bestaetigen($id, $wer['name']);
             // Per GDT geht der Eintrag später an diesen PC; kennt Praxisherz ihn nicht, bleibt nach der Übertragung der Knopf „Antwort in die Akte“.
             if (Akte::gdt($k)) { try { $platz = ['id' => \PraxisherzGdt::platzHier($k), 'name' => (string)($k->arbeitsplatz()['name'] ?? '')]; } catch (\Throwable) { $platz = null; } }
         }

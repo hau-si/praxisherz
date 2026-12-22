@@ -2,6 +2,7 @@
 
 ## 0.22.0-beta.443
 
+- Dokumente 0.1.0-beta.67: „Patient stimmt“ gilt nach einem Klick für das ganze Dokument.
 - Bereich und Telefon je PC lassen sich wieder speichern (Einrichtung → Arbeitsplätze). Bisher kam „gespeichert“, die Auswahl war danach leer.
 - Derselbe Fehler behoben an drei weiteren Stellen: Umfang der Sicherung (gewählte Teile und Netzwerkordner), Absenderadresse je Modul (Verbindungen
   → E-Mail) und Notizen zu Vertretungsanfragen. Wer dort seit dem 20.12.2026 gespeichert hat, sollte die Auswahl einmal prüfen.

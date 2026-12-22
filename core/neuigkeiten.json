@@ -3,6 +3,12 @@
     "version": "0.22.0-beta.443",
     "punkte": [
       {
+        "titel": "Patient einmal bestätigen genügt",
+        "text": "„Patient stimmt“ steht groß in der Patientenkarte. Nach dem Klick verschwindet die Warnung, und beim Antworten wird nicht noch einmal gefragt.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
         "titel": "Bereich und Telefon je PC speichern wieder",
         "text": "Die Auswahl unter Einrichtung → Arbeitsplätze bleibt jetzt erhalten.",
         "link": "/hilfe/arbeitsplatz#zuordnung",

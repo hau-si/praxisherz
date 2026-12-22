@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 19;
+    public const VERSION = 20;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -244,6 +244,8 @@ final class Speicher {
             $pdo->exec('INSERT OR IGNORE INTO fax_melden (nummer, name, notiz, symbol, telefon, gemeldet) SELECT nummer, name, notiz, symbol, telefon, CASE WHEN gemeldet = 0 THEN 0 ELSE -1 END FROM fax_kontakte');
             $pdo->exec('DROP TABLE fax_kontakte');
         }
+        // „Patient stimmt“ einmal bestätigt (Akte::patientMarke): gilt überall für dieses Dokument, bis der Patient geändert wird
+        if ($v < 20) $pdo->exec("ALTER TABLE dokumente ADD COLUMN p_bestaetigt TEXT NOT NULL DEFAULT ''");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

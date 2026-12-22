@@ -319,7 +319,7 @@ try {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
-            'antwort-akte', 'antwort-ohne' => $r['eingang'] ? 'eingang' : 'vidieren',
+            'antwort-akte', 'antwort-ohne', 'patient-stimmt' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
@@ -395,7 +395,10 @@ try {
                     if ($d && $d['p_nachname'] !== '' && $d['p_geb'] !== '' && Akte::an() && Akte::hindernis($k) === '') dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
                     dk_weiter($zurueck, 'gespeichert');
                 case 'patient-suchen':
-                    dk_weiter($zurueck, Akte::zuordnen($k, $id, $wer['name']));
+                    dk_weiter($zurueck, isset($_POST['gesehen']) ? Akte::stimmt($k, $id, $wer['name'], $text('gesehen')) : Akte::zuordnen($k, $id, $wer['name']));
+                case 'patient-stimmt':
+                    Akte::bestaetigen($id, $wer['name'], $text('gesehen'));
+                    dk_weiter($zurueck, 'patient-stimmt');
                 case 'patient-waehlen':
                     Akte::waehlen($id, $text('pid'), $wer['name']);
                     dk_weiter($zurueck, 'gewaehlt');

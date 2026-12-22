@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.443 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.66, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.87, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.153, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.189, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.443 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.67, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.87, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.153, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.189, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -121,6 +121,10 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 
 - **Bereiche (Empfang, Labor …) gehören der Basis:** `core/php/Bereiche.php`, Einrichtung → Arbeitsplätze, Reiter „Bereiche“ (`?ansicht=bereiche`) und „PCs“ (Karte `#zuordnung`: Bereich und Telefon je PC), Aktionen `bereich-speichern|bereich-loeschen|pc-zuordnen` an `/verwaltung/arbeitsplaetze` (nur Admin). Module lesen über den Kopf `X-Praxisherz-Arbeitsplatz` (`$k->bereiche()`, `$k->arbeitsplatz()['bereich'|'telefon']`). Austausch im Ordner der Verbindung `arbeitsplatz` (`tasks/bereiche.json`, `telefon/telefone.json` → Basis; `telefon/pc-telefon.json` → Telefon), Format in `docs/MODUL-SCHNITTSTELLE.md`. **Neue Module, die Bereiche oder PCs brauchen, nur darüber; keine eigene Liste.**
 - **Regel:** Dienstplan (Personal) > eigene Wahl für heute > Wochenplan in Aufgaben (nur ohne Personal, `Dienstplan::aktiv`). Der Bereich des PCs ist nur ein Vorschlag mit einem Klick (`Einteilung::pcVorschlag`). Telefon: `pc-telefon.json` ersetzt „@<PC>“ in `plaetze.json`. Der Personal-Dienstplan bekommt die Bereiche weiter über `plaetze.json` von Aufgaben (ohne Aufgaben keine Bereiche im Dienstplan – offen). Nur Tests, nicht auf der VM.
+
+### „Patient stimmt“ gilt für das ganze Dokument (Dokumente beta.67; Wünsche des Nutzers 22.12.2026)
+
+- `dokumente.p_bestaetigt` = `Akte::patientMarke` des bestätigten Patienten. **Ob der Patient zum Text passt, nur über `Akte::zweifel($d)` fragen, nie direkt über `Wissen::patientPasst`** – sonst fragt eine Stelle nach der Bestätigung erneut. `Akte::bestaetigen|stimmt` prüfen die Marke des angezeigten Patienten (`gesehen`); KI-Vorschlag bestätigt ⇒ `p_stand = hand`. Große Knöpfe „Patient stimmt“ | „Patient ändern“ in der Karte, solange etwas unklar ist (`Ansicht::patientBereich`), danach runder Stift.
 
 ### Kennungen in Formularfeldern der Basis (Basis beta.443; Meldung des Nutzers 22.12.2026 „Bereich und Telefon je PC verwirft alle Änderungen“)
 

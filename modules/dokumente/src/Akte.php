@@ -115,6 +115,7 @@ final class Akte {
             if (is_array($p) && ($p['id'] ?? '') === $pid) {
                 self::uebernehmen($id, $p);
                 Dokumente::vermerken($id, $wer, 'Patient aus den Treffern gewählt');
+                Dokumente::setzen($id, ['p_bestaetigt' => self::patientMarke(Dokumente::eins($id) ?? $d)]);      // von Hand gewählt = bestätigt
                 return;
             }
         }
@@ -132,7 +133,7 @@ final class Akte {
     public static function nachVidieren(\PraxisherzModul $k, int $id, bool $vermerkIstAufgabe = false): bool {
         $d = Dokumente::eins($id);
         if (!$d || !self::autoAn() || $d['status'] !== 'vidiert' || $d['p_stand'] !== 'gefunden' || $d['p_pid'] === '' || ($d['vidiert_notiz'] !== '' && !$vermerkIstAufgabe) || $d['wieder'] !== '' || $d['akte_unklar'] !== ''
-            || self::hindernis($k) !== '' || Wissen::patientPasst($d) !== '' || Dokumente::unsicher($d)) return false;
+            || self::hindernis($k) !== '' || self::zweifel($d) !== '' || Dokumente::unsicher($d)) return false;
         $aufgabe = Dokumente::aufgabeOffen($id);
         try {
             self::ablegen($k, $id, Speicher::wert('eintrag') === '1', 'Von selbst nach dem Vidieren');
@@ -191,8 +192,37 @@ final class Akte {
     public static function antwortHindernis(\PraxisherzModul $k, array $d, bool $trotzdem = false): string {
         if (!self::an($k)) return 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.';
         if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') return 'Für die Akte bitte zuerst oben den Patienten bestätigen.';
-        $zweifel = Wissen::patientPasst($d);
+        $zweifel = self::zweifel($d);
         return $zweifel !== '' && !$trotzdem ? $zweifel . ' Bitte den Patienten prüfen und bestätigen.' : '';
+    }
+
+    /** Passt der Patient nicht zum Text? '' = passt, schon einmal für genau diesen Patienten bestätigt oder mit ihm abgelegt. Überall diese Prüfung nehmen. */
+    public static function zweifel(array $d): string {
+        return (int)$d['dok_ok'] || ($d['p_bestaetigt'] !== '' && $d['p_bestaetigt'] === self::patientMarke($d)) ? '' : Wissen::patientPasst($d);
+    }
+
+    /**
+     * „Patient stimmt“: ein Mensch hat es geprüft; danach fragt an diesem Dokument nichts mehr (auch nicht beim Antworten), bis der Patient geändert wird.
+     * $gesehen = Marke des angezeigten Patienten: Hat ihn inzwischen jemand geändert, gilt der Klick nicht.
+     */
+    public static function bestaetigen(int $id, string $wer, ?string $gesehen = null): void {
+        $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if ($gesehen !== null && $gesehen !== self::patientMarke($d)) throw new \InvalidArgumentException('Der Patient wurde inzwischen geändert. Bitte noch einmal prüfen.');
+        $offen = in_array('patient', Dokumente::unsicher($d), true);
+        if ($d['p_nachname'] === '' || (self::zweifel($d) === '' && !$offen)) return;
+        // Vorschlag der KI von Hand bestätigt: ab jetzt wie von Hand eingetragen (die KI ändert ihn nicht mehr, kein „bitte prüfen“)
+        Dokumente::setzen($id, ['p_bestaetigt' => self::patientMarke($d)] + ($d['p_stand'] === 'ki' ? ['p_stand' => 'hand'] : []));
+        Dokumente::vermerken($id, $wer, 'Patient bestätigt');
+    }
+
+    /** Knopf „Patient stimmt“ an der Karte: in T2med suchen; ist es derselbe Mensch wie angezeigt, ist er damit auch bestätigt. */
+    public static function stimmt(\PraxisherzModul $k, int $id, string $wer, string $gesehen): string {
+        $vor = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if ($gesehen !== self::patientMarke($vor)) throw new \InvalidArgumentException('Der Patient wurde inzwischen geändert. Bitte noch einmal prüfen.');
+        $stand = self::zuordnen($k, $id, $wer);
+        $d = Dokumente::eins($id);
+        if ($stand === 'gefunden' && $d && mb_strtolower($d['p_nachname']) === mb_strtolower($vor['p_nachname']) && $d['p_geb'] === $vor['p_geb']) self::bestaetigen($id, $wer);
+        return $stand;
     }
 
     /** Für welchen Patienten wurde „Der Patient stimmt“ bestätigt? */
@@ -270,6 +300,7 @@ final class Akte {
             $damals = !empty($a['trotzdem']) && ($a['patient'] ?? null) === self::patientMarke($d);
             $grund = self::antwortHindernis($k, $d, $trotzdem || $damals) ?: self::hindernis($k);
             if ($grund !== '') throw new \InvalidArgumentException($grund);
+            if ($trotzdem) self::bestaetigen((int)$d['id'], $wer);
             $titel = 'Antwort: ' . Dokumente::titel($d);
             $text = in_array($f['akte'], ['text', 'beides'], true) && !(int)$f['akte_ein'] ? self::antwortText($f) : '';
             $teile = [];
@@ -371,8 +402,9 @@ final class Akte {
         if ($grund !== '') throw new \RuntimeException($grund);
         if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Bitte bestätigen Sie zuerst oben den Patienten.');
         // Passt der Patient zum Text? Sonst nur mit ausdrücklicher Bestätigung (falsche Akte ist der teuerste Fehler).
-        $zweifel = (int)$d['dok_ok'] ? '' : Wissen::patientPasst($d);
-        if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte den Patienten prüfen und die Ablage ausdrücklich bestätigen.');
+        $zweifel = self::zweifel($d);
+        if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte prüfen und oben „Patient stimmt“ anklicken.');
+        if ($zweifel !== '') self::bestaetigen($id, $wer);
         $u = self::unklar($d, $jetzt);
         if ($u !== null && $u['frisch']) throw new \InvalidArgumentException('Das Dokument wird gerade in die Akte gelegt. Bitte einen Augenblick warten.');
         if ($u !== null && $nachgesehen !== $u['zeit']) throw new \InvalidArgumentException(self::DOK_UNKLAR);
