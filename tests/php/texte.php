@@ -84,6 +84,8 @@ check(str_contains((new Praxisherz\Core\TexteSeite($t6, 'x', 'Praxis', ['telefon
 $env7 = new Env(); $t7 = new Texte($env7->db);
 $s7 = static fn(array $module): string => (new Praxisherz\Core\TexteSeite($t7, 'x', 'Praxis', $module))->seite('', '', false, null);
 check(str_contains($s7(['telefon', 'karte']), 'Die bisherigen Texte aus Telefon sind noch nicht hier') && !str_contains($s7(['telefon']), 'data-tx-ordnen') && !str_contains($s7(['telefon']), '<button class="primary tx-speichern">'), 'wartendes Modul sperrt');
+$ohneAdmin = (new Praxisherz\Core\TexteSeite($t7, 'x', 'Praxis', ['telefon'], '', false))->seite('', '', false, null);
+check(str_contains($s7(['telefon']), 'href="/verwaltung/module"') && str_contains($ohneAdmin, 'den Admin fragen') && !str_contains($ohneAdmin, '/verwaltung/module'), 'Verweis auf die Module nur für Admins');
 check(!str_contains($s7(['karte', 'kasse']), 'data-tx-wartet') && str_contains($s7(['kasse']), '<button class="primary tx-speichern">') && $t6->wartend(['telefon', 'dokumente']) === [], 'ohne Telefon und Dokumente nichts gesperrt; gescheiterte Übernahme sperrt nicht (dort muss man kürzen können)');
 $wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} ' . str_repeat('a', 250)), 'Einladung mit längstem Link zu lang', 'Zeichen kürzen');
 $wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} und {{link}}'), 'Link zweimal', 'nur einmal');

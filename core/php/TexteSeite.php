@@ -15,7 +15,7 @@ final class TexteSeite {
     private array $wartet;
 
     /** @param list<string> $module installierte Module und „karte“ */
-    public function __construct(private Texte $t, private string $csrf, private string $praxis, private array $module, private string $telefon = '') { $this->wartet = $t->wartend($module); }
+    public function __construct(private Texte $t, private string $csrf, private string $praxis, private array $module, private string $telefon = '', private bool $admin = true) { $this->wartet = $t->wartend($module); }
 
     public static function adresse(string $weg = '', string $id = '', bool $neu = false): string {
         $q = http_build_query(array_filter(['weg' => $weg, 'id' => $id, 'neu' => $neu ? '1' : '']));
@@ -48,7 +48,7 @@ final class TexteSeite {
         }
         $weg0 = array_intersect($this->t->nichtUebernommen(), $this->module);
         $o = $weg0 ? '<p class="error">Die bisherigen Texte aus ' . implode(' und ', array_map(static fn($m) => Texte::ORTE[$m] ?? $m, $weg0)) . ' ließen sich nicht übernehmen: Zusammen sind es zu viele oder zu lange Texte. Dort ist noch alles gespeichert. Bitte hier Texte löschen oder kürzen, dann kommen sie von selbst.</p>' : '';
-        if ($this->wartet) $o .= '<p class="notice" data-tx-wartet>' . self::wartetText($this->wartet) . ' Ist das Modul noch nicht auf dem neuen Stand, bitte unter <a href="/verwaltung/module">Einrichtung → Module</a> aktualisieren.</p>';
+        if ($this->wartet) $o .= '<p class="notice" data-tx-wartet>' . self::wartetText($this->wartet) . ' Ist das Modul noch nicht auf dem neuen Stand, bitte ' . ($this->admin ? 'unter <a href="/verwaltung/module">Einrichtung → Module</a> aktualisieren' : 'den Admin fragen') . '.</p>';
         $o .= '<div class="tx' . ($selbst ? ' tx-auf' : '') . '"><section class="card tx-liste"><div class="tx-kopf"><nav class="vg-chips" aria-label="Texte für">';
         foreach (['' => 'Alle'] + Texte::WEGE as $w => $name) $o .= '<a class="vg-chip' . ($w === $weg ? ' on" aria-current="true' : '') . '" href="' . V::h(self::adresse($w)) . '">' . $name . '</a>';
         $o .= '</nav>' . '<a class="ib haupt" href="' . V::h(self::adresse($weg, '', true)) . '" title="Neuer Text" aria-label="Neuer Text">' . V::icon('st:plus') . '</a>' . '</div>';

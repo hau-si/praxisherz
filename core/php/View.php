@@ -220,7 +220,6 @@ final class View {
         return (string)json_encode((object)Ziele::wege(!empty($nav['admin']), (array)($nav['basis'] ?? []), $module), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 
-    /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
     /**
      * Rechte für die Suchziele der Module: Modul → Anfang der Adresse → Rechte, von denen eines genügt ('' = nur Admins des Moduls). Es gilt der längste
      * passende Anfang; ohne Zeile sieht das Ziel, wer das Modul öffnen darf. Neue Seite mit eigenem Recht ⇒ hier eintragen.
@@ -250,6 +249,7 @@ final class View {
         return $noetig === null || array_intersect(explode(' ', $noetig), $rechte) !== [];
     }
 
+    /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
     private static function suchIndex(array $nav): string {
         $seiten = $einst = $vorg = [];
         $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];

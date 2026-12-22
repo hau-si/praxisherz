@@ -376,7 +376,7 @@ final class Web {
             }
         }
         $module = array_filter(array_unique([...array_keys(Texte::ORTE), ...array_column(Texte::FEST, 'modul')]), fn($m) => $m === 'karte' || $this->modules->has($m));
-        $seite = new TexteSeite($t, (string)$this->session['csrf'], $this->config->practice, array_values($module), Texte::telefonAus($this->address()['contact']));
+        $seite = new TexteSeite($t, (string)$this->session['csrf'], $this->config->practice, array_values($module), Texte::telefonAus($this->address()['contact']), (int)$this->session['user_admin'] === 1);
         $st = $this->connections?->status();
         if ($get && $st && $st['service'] && !$st['pending'] && $t->veraltet((string)($st['texte']['stand'] ?? ''))) { $t->nochmal(); $this->texteAbgleich(true); }
         $neu = $get ? $r->get('neu', 2) === '1' : ($eingabe['aktion'] ?? '') === 'speichern' && $id === '';

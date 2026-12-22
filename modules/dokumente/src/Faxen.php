@@ -141,7 +141,8 @@ final class Faxen {
         $name = self::zeile($name, 80);
         $n = self::nummer($nummer);
         if ($name === '' || $n === '' || self::zurFaxnummer($nummer)) return;
-        Speicher::pdo()->prepare('INSERT OR IGNORE INTO fax_melden (nummer, name) VALUES (?, ?)')->execute([$n, $name]);
+        // Steht die Nummer noch als früherer, im Verzeichnis entfallener Eintrag da (−1), gilt jetzt der ausdrückliche Wunsch.
+        Speicher::pdo()->prepare('INSERT INTO fax_melden (nummer, name) VALUES (?, ?) ON CONFLICT (nummer) DO UPDATE SET name = excluded.name, gemeldet = 0 WHERE gemeldet < 0')->execute([$n, $name]);
         self::buchMelden();
     }
 
@@ -151,6 +152,9 @@ final class Faxen {
      */
     public static function buchMelden(int $max = 200): int {
         $pdo = Speicher::pdo();
+        // Früher Übergebenes, das im Verzeichnis steht, ist erledigt: Wird es dort später gelöscht, taucht es nicht wieder als „entfallen“ auf.
+        $alt = $pdo->query('SELECT nummer FROM fax_melden WHERE gemeldet < 0')->fetchAll();
+        if ($alt && self::zentralWege() !== null) foreach (array_keys(self::bekannt($alt)) as $nr) $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([(string)$nr]);
         $offen = $pdo->query('SELECT * FROM fax_melden WHERE gemeldet >= 0 ORDER BY nummer LIMIT ' . max(1, min(1000, $max)))->fetchAll();
         if (!$offen) return 0;
         $da = self::bekannt($offen);
