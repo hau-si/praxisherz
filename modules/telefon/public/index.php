@@ -304,7 +304,7 @@ try {
                 $weiter = tf_basis() . ($ziel === 'sms' ? '/sms' : '/?akte=1');
                 if ($ziel === 'patient') $weiter = Patientenaufruf::lage($k, $p)['ziel'] ?: Patientenaufruf::adresse($kontext);      // Meldung oder „Anlegen“ zeigt die Seite
                 $json(['ok' => true, 'akte' => true, 'weiter' => $weiter, 'kontext' => $kontext, 'vorname' => (string)($p['vorname'] ?? ''), 'nachname' => (string)($p['nachname'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''),
-                    'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? '')]);
+                    'name' => trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')), 'geburtsdatum' => (string)($p['geburt'] ?? ''), 'geschlecht' => (string)($p['geschlecht'] ?? '')]);
             }
             $json(['fehler' => 'Kein Aufruf aus T2med offen. Bitte frisch aus der Patientenakte starten.'], 422);
         } catch (InvalidArgumentException | RuntimeException $e) {

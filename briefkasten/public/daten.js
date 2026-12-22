@@ -1,6 +1,7 @@
 /*
  * Praxisherz-Briefkasten: „Stimmen Ihre Daten?“ am Tablet der Praxis. Alles steht auf einer Seite: Handynummer und E-Mail (je „Ändern“),
- * bei Privatpatienten der Weg der Rechnungen, darunter nur die noch offenen Fragen mit Ja/Nein (nie vorgewählt).
+ * bei Privatpatienten der Weg der Rechnungen, darunter nur die noch offenen Fragen mit Ja/Nein (nie vorgewählt) und, solange offen, die Abrechnung
+ * über die Verrechnungsstelle mit dem ganzen Einwilligungstext der Praxis. Eine Unterschrift gilt für alles mit „Ja“; wofür, steht darüber.
  * Die Angaben kommen im verschlüsselten Auftrag des Tablets und lassen sich nur mit dem Geburtsdatum lesen (PBKDF2-SHA-256 → AES-256-GCM);
  * der Briefkasten kennt sie nie. Die Antwort geht verschlüsselt wie ein ausgefüllter Fragebogen an die Praxis. Texte nur als Text.
  */
@@ -38,13 +39,19 @@
   }
   function email(t) { t = String(t).trim(); return t.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@.]{2,}$/.test(t) ? t : ''; }
 
-  /** Was fehlt oder nicht stimmt, bevor die Antwort hinausgeht: {feld, text} oder null. z = {handy, email, fragen, rechnung, unterschrift}. */
+  var NAMEN = {email: 'E-Mail', sms: 'SMS', erinnerung: 'Erinnerungen'};
+  /** Wozu der Patient „Ja“ gesagt hat, in Worten: dafür gilt die Unterschrift. */
+  function zugestimmt(a, z) {
+    var o = Object.keys(a.fragen).filter(function (f) { return z.fragen[f] === 'ja'; }).map(function (f) { return NAMEN[f] || a.fragen[f]; });
+    if (a.abrechnung && z.abrechnung === 'ja') o.push(a.abrechnung.name);
+    return o;
+  }
+  /** Was fehlt oder nicht stimmt, bevor die Antwort hinausgeht: {feld, text} oder null. z = {handy, email, fragen, rechnung, abrechnung, unterschrift}. */
   function pruefen(a, z) {
     if (z.handy && !handy(z.handy)) return {feld: 'handy', text: a.texte.handy};
     if (z.email && !email(z.email)) return {feld: 'email', text: a.texte.email};
     if (a.rechnung && z.rechnung === 'mail' && !z.email && !a.email) return {feld: 'rechnung', text: a.texte.rechnung_adresse};
-    var ja = Object.keys(z.fragen).some(function (f) { return z.fragen[f] === 'ja'; });
-    if (ja && !z.unterschrift) return {feld: 'unterschrift', text: 'Bitte unterschreiben Sie noch Ihr „Ja“.'};
+    if (zugestimmt(a, z).length && !z.unterschrift) return {feld: 'unterschrift', text: 'Bitte unterschreiben Sie noch Ihr „Ja“.'};
     return null;
   }
   /** Kurzer Hinweis unter „Rechnungen“ (erzwingt nichts). */
@@ -74,7 +81,7 @@
     var basis = main.getAttribute('data-basis') || '';
     var id = main.getAttribute('data-id') || '';
     var tablet = F.tabletLesen();
-    var z = {handy: '', email: '', fragen: {}, rechnung: '', unterschrift: ''};
+    var z = {handy: '', email: '', fragen: {}, rechnung: '', abrechnung: '', unterschrift: ''};
     var ruhe = null, fertig = false, sendet = false;
     function zurueck() { F.tabletZurueck(tablet); }
     function wecken(dauer) { clearTimeout(ruhe); if (tablet) ruhe = setTimeout(zurueck, typeof dauer === 'number' ? dauer : RUHE); }
@@ -184,7 +191,7 @@
       s.appendChild(angaben);
 
       /** Reihe mit Knöpfen, von denen einer gilt; noch einmal tippen nimmt die Wahl zurück (eine Frage darf offen bleiben). */
-      function wahlZeile(feld, text, wahl, gewaehlt, setzen, klasse) {
+      function wahlZeile(feld, text, wahl, gewaehlt, setzen, klasse, wohin) {
         var zeile = el('div', 'dt-zeile ' + klasse);
         var links = el('div', 'dt-wert');
         var name = el('p', 'dt-frage', text);
@@ -203,7 +210,7 @@
           g.appendChild(k);
         });
         zeile.appendChild(links); zeile.appendChild(g);
-        s.appendChild(zeile);
+        (wohin || s).appendChild(zeile);
         return links;
       }
       if (a.rechnung) {
@@ -212,12 +219,39 @@
         melder.hinweis = el('p', 'dt-hinweis'); melder.hinweis.setAttribute('role', 'status'); melder.hinweis.hidden = true;
         r.appendChild(melder.hinweis);
       }
-      function hinweise() { if (!melder.hinweis) return; var t = rechnungHinweis(a, z); melder.hinweis.textContent = t; melder.hinweis.hidden = !t; }
+      function hinweise() { gilt(); if (!melder.hinweis) return; var t = rechnungHinweis(a, z); melder.hinweis.textContent = t; melder.hinweis.hidden = !t; }
       Object.keys(a.fragen).forEach(function (f) {
         wahlZeile(f, a.fragen[f], [['ja', 'Ja'], ['nein', 'Nein']], '', function (w) { if (w) z.fragen[f] = w; else delete z.fragen[f]; }, 'dt-einw');
       });
       if (a.hinweis) s.appendChild(el('p', 'dt-klausel', a.hinweis));
-      var feld = a.unterschrift ? unterschriftFeld(function () { melden('', ''); }) : null;
+      if (a.abrechnung) {
+        var pvs = el('section', 'dt-pvs'), text = el('div', 'dt-text');
+        pvs.appendChild(el('h2', '', a.abrechnung.name));
+        // Der ganze Text der Verrechnungsstelle, wörtlich; der Kasten rollt für sich
+        text.tabIndex = 0; text.setAttribute('role', 'region'); text.setAttribute('aria-label', 'Einwilligungstext');
+        text.appendChild(el('h3', '', a.abrechnung.titel));
+        a.abrechnung.text.split(/\n{2,}/).forEach(function (t) { if (t.trim()) text.appendChild(el('p', '', t.trim())); });
+        // Tablets zeigen keinen Rollbalken: solange unten noch Text kommt, sagt es ein Hinweis; Lesen zählt als Lebenszeichen
+        var mehr = el('p', 'dt-mehr', 'Der Text geht unten weiter – bitte wischen');
+        var rest = function () { mehr.classList.toggle('zu', text.scrollHeight - text.clientHeight - text.scrollTop < 8); };
+        text.addEventListener('scroll', function () { rest(); if (!fertig) wecken(); });
+        window.addEventListener('resize', rest);
+        setTimeout(rest, 0);
+        pvs.appendChild(text); pvs.appendChild(mehr);
+        wahlZeile('abrechnung', a.abrechnung.frage, [['ja', 'Ja'], ['nein', 'Nein']], '', function (w) {
+          z.abrechnung = w;
+          if (w === 'ja' && feld.lesen()) { feld.leeren(); nochmal = true; }      // unterschrieben wird, was dann auch darüber steht
+        }, 'dt-einw', pvs);
+        s.appendChild(pvs);
+      }
+      var nochmal = false, wofuer = a.unterschrift ? el('p', 'dt-gilt') : null;
+      function gilt() {
+        if (!wofuer) return;
+        var ja = zugestimmt(a, z);
+        wofuer.textContent = ja.length ? 'Ihre Unterschrift gilt für: ' + ja.join(', ') + (nochmal ? '. Bitte noch einmal unterschreiben.' : '') : 'Unterschrift nur nötig, wenn Sie „Ja“ wählen.';
+      }
+      if (wofuer) { wofuer.setAttribute('role', 'status'); s.appendChild(wofuer); }
+      var feld = a.unterschrift ? unterschriftFeld(function () { nochmal = false; gilt(); melden('', ''); }) : null;
       if (feld) { s.appendChild(feld.feld); s.appendChild(meldFeld('unterschrift')); }
 
       var fuss = el('div', 'dt-fuss');
@@ -266,7 +300,8 @@
       c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Feld für Ihre Unterschrift');
       var platz = el('span', 'dt-platz', 'Hier unterschreiben');
       var ctx = null, strich = false, zeichnen = false, vorher = null;
-      var neu = knopf('Neu', 'dt-neu', function () { strich = false; ctx.clearRect(0, 0, c.width, c.height); platz.hidden = false; neu.hidden = true; });
+      function leerMachen() { strich = false; ctx.clearRect(0, 0, c.width, c.height); platz.hidden = false; neu.hidden = true; }
+      var neu = knopf('Neu', 'dt-neu', leerMachen);
       neu.setAttribute('aria-label', 'Unterschrift löschen und neu schreiben');
       neu.hidden = true;
       feld.appendChild(c); feld.appendChild(platz); feld.appendChild(neu);
@@ -294,7 +329,7 @@
         if (!strich) { strich = true; platz.hidden = true; neu.hidden = false; begonnen(); }
       });
       ['pointerup', 'pointercancel'].forEach(function (n) { c.addEventListener(n, function () { zeichnen = false; }); });
-      return {feld: feld, richten: richten, lesen: function () {
+      return {feld: feld, richten: richten, leeren: leerMachen, lesen: function () {
         if (!strich) return '';
         var aus = el('canvas'), faktor = Math.min(1, 600 / c.width);
         aus.width = Math.round(c.width * faktor); aus.height = Math.round(c.height * faktor);
@@ -306,7 +341,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {lesen: lesen, handy: handy, email: email, pruefen: pruefen, rechnungHinweis: rechnungHinweis};
+  if (typeof module === 'object' && module.exports) module.exports = {lesen: lesen, handy: handy, email: email, pruefen: pruefen, zugestimmt: zugestimmt, rechnungHinweis: rechnungHinweis};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

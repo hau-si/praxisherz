@@ -200,8 +200,8 @@
       return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
     });
     const kennung = (form) => {
-      const teil = (n) => { const f = form.querySelector('input[type=hidden][name=' + n + ']'); return f ? f.value : ''; };
-      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten
+      const teil = (n) => { const f = form.querySelector('input[type=hidden][name=' + n + ']:not([data-wechselt])'); return f ? f.value : ''; };
+      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten; data-wechselt = füllt erst ein Skript (gewählter Patient)
     };
     document.addEventListener('submit', (e) => {
       const form = e.target;
@@ -242,7 +242,8 @@
         if (w[2] === 'c') { if ((el.type === 'checkbox' || el.type === 'radio') && el.value === w[4] && el.checked !== !!w[3]) { el.checked = !!w[3]; neu = true; } }
         else if (w[2] === 'm') { if (el.tagName === 'SELECT') Array.prototype.forEach.call(el.options, (o) => { const an = w[3].indexOf(o.value) !== -1; if (o.selected !== an) { o.selected = an; neu = true; } }); }
         else if (el.type !== 'checkbox' && el.type !== 'radio' && el.value !== w[3]) { el.value = w[3]; neu = el.value === w[3]; }
-        if (neu) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+        // data-wieder: Skripte der Module laufen erst danach und erkennen daran, dass dieser Wert von der Person stammt und kein vorbelegter ist
+        if (neu) { el.setAttribute('data-wieder', ''); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
       });
       form.removeEventListener('submit', halt, true);
       delete form.submit;
@@ -1713,6 +1714,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function neueId() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
     /** Geburtsdatum immer als JJJJ-MM-TT (manche Module kennen es nur als TT.MM.JJJJ). */
     function iso(t) { var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(t || '').trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(t || ''); }
+    /** Geschlecht wie im Verzeichnis (male | female | other, '' = nicht bekannt); manche Module kennen es als m | w | d. */
+    function geschlecht(g) { return { male: 'male', female: 'female', other: 'other', m: 'male', w: 'female', d: 'other' }[String(g || '')] || ''; }
     function lesen() {
       try {
         var p = JSON.parse(sessionStorage.getItem(KEY) || 'null');
@@ -1728,7 +1731,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var id = neueId();
       var p = { id: id, zeit: Date.now(), modul: String(d.modul), pfad: String(d.pfad).replace(/\/$/, ''), ref: String(d.ref), csrf: String(d.csrf || ''),
         name: String(d.name || '').slice(0, 120), vorname: String(d.vorname || '').slice(0, 80), nachname: String(d.nachname || '').slice(0, 80),
-        geburtsdatum: iso(d.geburtsdatum).slice(0, 10), nummer: String(d.nummer || '').slice(0, 12) };
+        geburtsdatum: iso(d.geburtsdatum).slice(0, 10), nummer: String(d.nummer || '').slice(0, 12), geschlecht: geschlecht(d.geschlecht) };
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
       return id;
     }
@@ -1740,7 +1743,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function ersatz(p) {
       var w = String(p.name || '').trim().split(/\s+/), nach = p.nachname || w.pop() || '';
       if (!nach) { vergessen(); return null; }
-      return waehlen({ quelle: p.nummer && p.geburtsdatum ? 'telefonbuch' : 'hand', vorname: p.nachname ? p.vorname : w.join(' '), nachname: nach, geburtsdatum: p.geburtsdatum, nummer: p.nummer }, Number(p.zeit));
+      return waehlen({ quelle: p.nummer && p.geburtsdatum ? 'telefonbuch' : 'hand', vorname: p.nachname ? p.vorname : w.join(' '), nachname: nach, geburtsdatum: p.geburtsdatum, nummer: p.nummer, geschlecht: p.geschlecht }, Number(p.zeit));
     }
     /** Gilt der Patient mit dieser Kennung noch (nicht entfernt, kein neuer Patient aus T2med)? */
     function gilt(id) { var p = lesen(); return !!p && p.id === id; }
@@ -1766,7 +1769,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     }
     /**
      * Patient ohne T2med wählen (Telefonbuch oder von Hand; Praxisherz.patientWahl): gilt wie ein Aufruf aus T2med für alle Module dieses Tabs,
-     * aber ohne Modul und ohne Zugang zu T2med (holen() übergibt nichts). d = {quelle: telefonbuch|hand, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}.
+     * aber ohne Modul und ohne Zugang zu T2med (holen() übergibt nichts). d = {quelle: telefonbuch|hand, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer,
+     * geschlecht male|female|other|''}. geprueft = im Verzeichnis schon nachgesehen, ob das Geschlecht dort steht.
      * seit = Zeitpunkt der ersten Wahl (ms), nur beim Ersatz nach abgelaufenem Zugang; sonst jetzt.
      */
     function waehlen(d, seit) {
@@ -1774,7 +1778,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var vor = String(d.vorname || '').trim().slice(0, 80), nach = String(d.nachname || '').trim().slice(0, 80);
       var p = { id: id, zeit: seit > 0 ? seit : Date.now(), quelle: d.quelle === 'telefonbuch' ? 'telefonbuch' : 'hand', modul: '', pfad: '', ref: '', csrf: '',
         vorname: vor, nachname: nach, name: (vor + ' ' + nach).trim().slice(0, 120),
-        geburtsdatum: /^\d{4}-\d{2}-\d{2}$/.test(geb || '') ? geb : '', nummer: /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer).replace(/^0+(?=\d)/, '') : '' };
+        geburtsdatum: /^\d{4}-\d{2}-\d{2}$/.test(geb || '') ? geb : '', nummer: /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer).replace(/^0+(?=\d)/, '') : '', geschlecht: geschlecht(d.geschlecht) };
+      if (d.geprueft) p.geprueft = true;
+      try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
+      return p;
+    }
+    /** Geschlecht zum gewählten Patienten nachtragen (aus dem Verzeichnis, auch „steht dort nicht“ = ''); null, wenn inzwischen ein anderer gewählt ist. */
+    function geschlechtMerken(id, g) {
+      var p = lesen();
+      if (!p || p.id !== id) return null;
+      p.geschlecht = geschlecht(g); p.geprueft = true;
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
       return p;
     }
@@ -1784,12 +1797,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
      * Ein Eintrag oder Dokument dieses Patienten wurde ausdrücklich geöffnet (Verzeichnis, Untersuchung, Fragebogen …): Er gilt ab jetzt im Tab.
      * Ist es derselbe wie bisher (Patientennummer, sonst Name und Geburtsdatum), ändert sich nichts – ein Zugang zu T2med bleibt erhalten.
      * Seiten nennen ihn im Attribut data-ph-oeffnet = JSON {quelle, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}. Nur Einträge mit Geburtsdatum.
+     * geschlecht nennt nur das Verzeichnis selbst; es wird auch beim schon gewählten Patienten nachgetragen (was T2med geschickt hat, geht vor).
      */
     function oeffnen(d) {
       if (!d || !String(d.nachname || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.geburtsdatum || '')) return lesen();
       var alt = lesen();
-      if (alt && derselbe(alt, d)) return alt;
-      var p = waehlen({ quelle: d.nummer && d.quelle !== 'hand' ? 'telefonbuch' : 'hand', vorname: d.vorname, nachname: d.nachname, geburtsdatum: d.geburtsdatum, nummer: d.nummer });
+      if (alt && derselbe(alt, d)) return geschlecht(d.geschlecht) && (alt.quelle || !alt.geschlecht) ? geschlechtMerken(alt.id, d.geschlecht) : alt;
+      var p = waehlen({ quelle: d.nummer && d.quelle !== 'hand' ? 'telefonbuch' : 'hand', vorname: d.vorname, nachname: d.nachname, geburtsdatum: d.geburtsdatum, nummer: d.nummer, geschlecht: d.geschlecht });
       melden(p);
       return p;
     }
@@ -1808,7 +1822,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         }
       } catch (e) { /* ohne sessionStorage */ }
     }
-    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen, oeffnen: oeffnen, derselbe: derselbe, alleVergessen: alleVergessen };
+    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen, oeffnen: oeffnen, derselbe: derselbe, geschlechtMerken: geschlechtMerken, alleVergessen: alleVergessen };
   })();
   // Datenschutz: Der Patient steht nur im sessionStorage dieses Tabs und verschwindet auf der Anmeldeseite (Abmelden, „Benutzer wechseln“, Abmeldung bei
   // Untätigkeit) und sobald eine andere Person angemeldet ist. Läuft vor den Skripten der Module (core.js steht im Kopf an erster Stelle).
@@ -1839,12 +1853,14 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
    * „Telefonbuch“ bzw. „Von Hand“, Klick auf Marke oder Name öffnet die Akte über die Patientennummer. Der Patient gilt für alle Module dieses Tabs.
    * ziel = Element, das die Karte aufnimmt; o = {modul, csrf (Marke des Moduls, für „Akte öffnen“), ablage (Satz, wenn das Modul ohne Aufruf aus der
    * Akte ablegen kann; nur mit Nummer und Geburtsdatum gezeigt), waehlen(p, beimLaden) (Modul übernimmt den Patienten; auch beim Laden, wenn der Tab schon
-   * einen hat), entfernen()}. Liefert {neu: zeichnen}.
+   * einen hat; p.geschlecht = male|female|other|''), geschlecht(p) (freiwillig: Es stand noch nicht am Patienten des Tabs und kam eben aus dem
+   * Verzeichnis – das Modul füllt nur ein leeres Feld), entfernen()}. Liefert {neu: zeichnen}.
    */
   /*
    * Patient im Verzeichnis suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
    * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
-   * GET /patienten/wahl?q= der Basis (Recht „core:patienten“). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
+   * GET /patienten/wahl?q= der Basis (Recht „core:patienten“). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt,
+   * geschlecht};
    * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
    */
   window.Praxisherz.telefonbuchSuche = function (feld, o) {
@@ -1931,7 +1947,21 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       ziel.appendChild(karte);
       if (o.ablage && p.nummer && p.geburtsdatum) { var a = el('p', 'ph-ablage'); a.appendChild(sym('haken')); a.appendChild(document.createTextNode(' ' + o.ablage)); ziel.appendChild(a); }
     }
-    function nehmen(d) { var p = PH.waehlen(d); gewaehlt(p); if (o.waehlen) o.waehlen(p); }
+    function melden(p, beimLaden) { if (o.waehlen) { if (beimLaden) o.waehlen(p, true); else o.waehlen(p); } nachsehen(p); }
+    function nehmen(d) { var p = PH.waehlen(d); gewaehlt(p); melden(p); }
+    // Patient ohne Geschlecht im Tab (z. B. aus einer Liste geöffnet, T2med-Zugang abgelaufen): einmal im Verzeichnis nachsehen, nur bei gleicher
+    // Patientennummer und gleichem Geburtsdatum.
+    function nachsehen(p) {
+      if (!o.geschlecht || !telPfad || !window.fetch || p.geschlecht || p.geprueft || !p.nummer || !p.geburtsdatum) return;
+      fetch('/patienten/wahl?q=' + encodeURIComponent(p.nummer), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d || !Array.isArray(d.treffer)) return;
+          var t = d.treffer.length === 1 ? d.treffer[0] : null;
+          var neu = PH.geschlechtMerken(p.id, t && String(t.nummer).replace(/^0+/, '') === p.nummer && t.geburt === p.geburtsdatum ? t.geschlecht : '');
+          if (neu && neu.geschlecht) o.geschlecht(neu);
+        }).catch(function () { /* ohne Vorbelegung weiter */ });
+    }
     function leer() {
       ziel.replaceChildren();
       var karte = el('section', 'patient-karte ph-wahl'); karte.setAttribute('aria-label', 'Patient wählen');
@@ -1967,19 +1997,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (!telPfad) return;
       var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
         leer: 'Das Verzeichnis ist noch leer (Praxis → Verzeichnis → Liste einlesen). Bitte von Hand eingeben.',
-        waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
+        waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer, geschlecht: t.geschlecht, geprueft: true }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
     function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
     var start = zeichnen();
-    if (start && o.waehlen) o.waehlen(start, true);   // true = schon im Tab gewählt (nicht eben angeklickt)
+    if (start) melden(start, true);   // true = schon im Tab gewählt (nicht eben angeklickt)
     // Der Tab bekam gerade einen anderen Patienten (Zugang zu T2med abgelaufen, Eintrag geöffnet): Karte und Modul ziehen nach.
     // Zeichnet ein Modul seine Karte neu, gilt nur die jüngste Auswahl an diesem Platz.
     var ich = ziel.phWahl = {};
     document.addEventListener('ph-gewaehlt', function (e) {
       if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle) return;
       gewaehlt(e.detail);
-      if (o.waehlen) o.waehlen(e.detail, true);
+      melden(e.detail, true);
     });
     return { neu: zeichnen };
   };
@@ -3586,7 +3616,11 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       p.disabled = true;
       schicken('/patienten/karte', { modul: k.von, csrf: k.marke, rid: k.rid, patient: k.wer, aktion: v.privat ? 'privat-weg' : 'privat' }, '', false).then(function (j) {
         if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
-        if (karte.isConnected && karte.phKarte === was) markenTeil(karte, k, stand, true);
+        if (!karte.isConnected || karte.phKarte !== was) return;
+        // „Rechnungsversand“ und „Abrechnung über PVS“ hängen an der Versicherung: Zeile und Tafel mitziehen; eine offene Tafel bleibt offen
+        var kasten = karte.querySelector('.pk-mehr'), tafel = karte.querySelector('.pk-tafel');
+        if (kasten && k.ohne.indexOf('einwilligung') < 0) einwilligungTeil(karte, k, stand, kasten, tafel && !tafel.hidden ? (v.privat ? 'Marke „Privat“ entfernt.' : 'Als privat versichert markiert.') : undefined);
+        markenTeil(karte, k, stand, true);
       }, function (f) { p.disabled = false; P.meldung(f.message, false); });
     });
     m.appendChild(p);
@@ -3719,19 +3753,34 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     teil.appendChild(start); if (haupt && ziele.length > 1) teil.appendChild(mehr);
     karte.appendChild(teil); platzieren(karte);
   }
+  /**
+   * Datenschutz kommt aus der Signatur und aus dem Fragebogen: Es gilt die neuere gültige Unterschrift; ein Widerruf (ende) nimmt alle davor zurück, auch die des
+   * anderen Moduls. Gilt keine, steht das Jüngste da. Widerrufen wird überall, wo noch eine gültig ist.
+   */
+  function datenschutz(stand) {
+    var alle = stand.module.filter(function (x) { return x.j.datenschutz; }), z = function (x, f) { return x.j.datenschutz[f] || 0; };
+    if (!alle.length) return null;
+    var ende = Math.max.apply(null, alle.map(function (x) { return z(x, 'ende'); }));
+    var gilt = alle.filter(function (x) { return x.j.datenschutz.stufe === 'ok' && (!ende || z(x, 'zeit') > ende); }).sort(function (a, b) { return z(b, 'zeit') - z(a, 'zeit'); });
+    var wahl = gilt[0] || alle.slice().sort(function (a, b) { return Math.max(z(b, 'zeit'), z(b, 'ende')) - Math.max(z(a, 'zeit'), z(a, 'ende')) || z(b, 'ende') - z(a, 'ende'); })[0];
+    var d = Object.assign({}, wahl.j.datenschutz), weg = alle.filter(function (x) { return x.j.datenschutz.widerrufen; });
+    if (!gilt.length) alle.forEach(function (x) { d.anfragen = d.anfragen || x.j.datenschutz.anfragen; });
+    d.widerrufen = gilt.length > 0 && weg.length > 0;
+    return { d: d, weg: weg };
+  }
   /** Zeile und Tafel der Einwilligungen; nach einem Schritt wird nur dieser Teil neu gezeichnet (eine angefangene SMS bleibt stehen). */
   function einwilligungTeil(karte, k, stand, box, meldung, rueck) {
-    var v = stand.verzeichnis, ds = null, arten = [], was = karte.phKarte;
+    var v = stand.verzeichnis, ds = datenschutz(stand), arten = [], was = karte.phKarte;
     Array.prototype.forEach.call(karte.querySelectorAll('.pk-einw, .pk-tafel'), function (e) { e.remove(); });
     smsFrage(karte, stand);
-    stand.module.forEach(function (x) { if (x.j.datenschutz) ds = x; });
     if (v) arten.push({ titel: 'Versand per E-Mail', d: v.mail, art: 'mail', fuer: 'email' });
     if (v && v.sms) arten.push({ titel: 'Nachrichten per SMS', d: v.sms, art: 'mail', fuer: 'sms' });
     if (v && v.erinnerung) arten.push({ titel: 'Erinnerungen', d: v.erinnerung, art: 'mail', fuer: 'erinnerung' });
-    if (ds) arten.push({ titel: 'Datenschutz', d: ds.j.datenschutz, art: 'datenschutz' });
+    if (v && v.abrechnung) arten.push({ titel: 'Abrechnung über PVS', d: v.abrechnung, art: 'mail', fuer: 'abrechnung' });      // nur bei Privatversicherten
+    if (ds) arten.push({ titel: 'Datenschutz', d: ds.d, art: 'datenschutz' });
     if (v) arten.push({ titel: 'Rechnungsversand', d: v.rechnung, art: 'rechnung' });
     if (!arten.length) return;
-    var alle = el('button', 'pk-einw'), oben = arten.filter(function (a) { if (a.fuer === 'erinnerung' || (a.fuer === 'sms' && a.d.stufe !== 'err')) return false; return a.art !== 'rechnung' || (k.ohne.indexOf('rechnung') < 0 && a.d.stufe !== 'ok'); });   // der Rechnungsweg ist keine Einwilligung: in der Zeile nur, solange er offen ist; SMS nur bei „nein“, Erinnerungen nur in der Tafel
+    var alle = el('button', 'pk-einw'), oben = arten.filter(function (a) { if (a.fuer === 'erinnerung' || (a.fuer === 'sms' && a.d.stufe !== 'err')) return false; return a.art !== 'rechnung' || (k.ohne.indexOf('rechnung') < 0 && a.d.stufe && a.d.stufe !== 'ok'); });   // der Rechnungsweg ist keine Einwilligung: in der Zeile nur, solange er offen ist (bei gesetzlich Versicherten nie); SMS nur bei „nein“, Erinnerungen nur in der Tafel
     alle.type = 'button';
     alle.title = 'Einwilligungen: ' + arten.map(function (a) { return a.d.marke; }).join(', ') + '. Klick zeigt seit wann, woher und die nächsten Schritte.';
     alle.appendChild(el('span', 'pk-einw-titel', 'Einwilligungen'));
@@ -3744,7 +3793,6 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
         b.disabled = true;
         los().then(function (j) {
           if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
-          if (j.datenschutz && ds) ds.j.datenschutz = j.datenschutz;
           // Inzwischen ein anderer Patient in dieser Karte: Der Stand ist gemerkt, gezeichnet wird nichts.
           if (karte.isConnected && karte.phKarte === was && box.isConnected) einwilligungTeil(karte, k, stand, box, j.meldung || 'Vermerkt.', j.rueckgaengig);
         }, function (f) { b.disabled = false; melden.className = 'pk-stand schlecht'; melden.textContent = f.message; });
@@ -3762,8 +3810,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       if (a.art === 'mail') {
         if (d.anfragen) s.appendChild(schritt('Anfragen', '', basis('anfordern')));
         if (d.muendlich) s.appendChild(schritt('Mündlich zugestimmt', 'Nur mündlich vermerken?', basis('muendlich', a.fuer)));
+        if (d.papier) s.appendChild(schritt('Liegt unterschrieben vor', 'Unterschrift liegt vor?', basis('papier', a.fuer)));
         var neinWort = a.fuer !== 'email' && d.stufe !== 'ok';   // noch nie zugestimmt: ablehnen statt widerrufen
         if (d.widerrufen) s.appendChild(schritt(neinWort ? 'Abgelehnt' : 'Widerrufen', neinWort ? '' : 'Wirklich widerrufen?', basis('widerrufen', a.fuer)));
+        if (d.papier !== undefined && d.zurueck) s.appendChild(schritt('Zurücksetzen', 'Zurücksetzen?', basis('einw-zurueck', a.fuer)));
       } else if (a.art === 'rechnung') {
         if (d.anfragen) s.appendChild(schritt('Anfragen', '', basis('anfordern')));
         if (d.zurueck) s.appendChild(schritt('Rückgängig: ' + d.zurueck, '', basis('rechnung-zurueck')));
@@ -3771,7 +3821,11 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
       } else {
         if (d.ansehen) { var an = el('a', 'button secondary', 'Ansehen'); an.href = d.ansehen; an.target = '_blank'; an.rel = 'noopener'; s.appendChild(an); }
         if (d.anfragen) { var un = el('a', 'button secondary', 'Unterschreiben lassen'); un.href = d.anfragen; s.appendChild(un); }
-        if (d.widerrufen) s.appendChild(schritt('Widerrufen', 'Wirklich widerrufen?', function () { return schicken(ds.m.pfad + '/patient-karte', { aktion: 'widerrufen', patient: k.wer }, ds.m.csrf, false); }));
+        if (d.widerrufen) s.appendChild(schritt('Widerrufen', 'Wirklich widerrufen?', function () {
+          return ds.weg.reduce(function (p, x) {
+            return p.then(function () { return schicken(x.m.pfad + '/patient-karte', { aktion: 'widerrufen', patient: k.wer }, x.m.csrf, false); }).then(function (j) { if (j.datenschutz) x.j.datenschutz = j.datenschutz; return j; });
+          }, Promise.resolve());
+        }));
       }
       z.appendChild(s); feld.appendChild(z);
     });

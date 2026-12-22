@@ -26,6 +26,9 @@ final class Daten {
     /** Kann der Briefkasten auf dem Webspace die Seite (meldet er mit jedem Abgleich, Briefkasten ab 0.1.0-beta.18)? */
     public static function moeglich(): bool { return Speicher::wert('bk_daten') === '1'; }
 
+    /** Einwilligungstext der Verrechnungsstelle für das Tablet: nur, wenn der Briefkasten ihn zeigen kann (ab 0.1.0-beta.20). */
+    private static function abrechnung(): ?array { return Speicher::wert('bk_abrechnung') === '1' ? Abrechnung::quelle()['text'] : null; }
+
     /** Feld „pruefen“ für die Patientenkarte; null = kein Tablet gekoppelt. */
     public static function stand(\PraxisherzModul $k, array $patient, string $praxis): ?array {
         if (!Postfach::eingerichtet()) return null;
@@ -134,7 +137,7 @@ final class Daten {
         if (!self::moeglich()) throw new \InvalidArgumentException('Dafür braucht der Briefkasten auf dem Webspace die neue Fassung (Fragebogen → Einstellungen → Briefkasten).');
         if (Einladungen::einstellungen()['pruefung_sperre'] && Pruefung::veraendert()) throw new \InvalidArgumentException('Gesperrt: Der Briefkasten auf dem Webspace wurde verändert (Fragebogen → Einstellungen → Briefkasten).');
         if (self::bogenDort((string)$t['id'])) throw new \InvalidArgumentException('Am Tablet „' . $t['name'] . '“ steht noch ein Fragebogen. Bitte erst ausfüllen lassen oder im Fragebogen vom Tablet nehmen.');
-        $a = \PraxisherzDaten::auftrag($patient);
+        $a = \PraxisherzDaten::auftrag($patient, self::abrechnung());
         if (!$a) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis (Praxis → Verzeichnis).');
         $p = $a['patient'];
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['geburtsdatum'])) throw new \InvalidArgumentException('Im Verzeichnis fehlt das Geburtsdatum; der Patient muss es am Tablet eingeben.');
@@ -181,6 +184,7 @@ final class Daten {
         $f = \PraxisherzDaten::pruefen([], ['handy' => 'x', 'email' => 'x'])['fehler'];
         return ['titel' => $a['titel'], 'gruss' => $a['gruss'], 'handy' => $a['handy_anzeige'], 'email' => $a['email'], 'fragen' => (object)$a['fragen'], 'email_stand' => $a['email_stand'],
             'rechnung' => $a['rechnung'], 'unterschrift' => $a['unterschrift'], 'knopf' => $a['knopf'], 'hinweis' => $a['hinweis'],
+            'abrechnung' => is_array($a['abrechnung'] ?? null) ? ['name' => \PraxisherzDaten::ABRECHNUNG] + $a['abrechnung'] : null,
             'texte' => ['handy' => $f['handy'], 'email' => $f['email']] + ($a['rechnung'] !== null ? ['rechnung_adresse' => \PraxisherzDaten::RECHNUNG_ADRESSE, 'rechnung_nein' => \PraxisherzDaten::RECHNUNG_NEIN] : [])];
     }
 
@@ -239,7 +243,7 @@ final class Daten {
                 unset($x['antwort']);
                 self::merken($k, (string)$alt['id'], $x);
             }
-            if ($bild !== '' && $antwort['fragen']) self::nachweis($k, $e, $auftrag, $antwort, $bild, $zeit);
+            if ($bild !== '' && ($antwort['fragen'] || ($antwort['abrechnung'] ?? '') !== '')) self::nachweis($k, $e, $auftrag, $antwort, $bild, $zeit);
             $pdo->commit();
         } catch (\Throwable $x) {
             $pdo->rollBack();
@@ -256,20 +260,44 @@ final class Daten {
             $b[] = ['id' => $f, 'typ' => 'text', 'frage' => $name, 'akte' => false];
             $w[$f] = $f === 'handy' ? \PraxisherzDaten::handyAnzeige($wert) : $wert;
         }
-        $b[] = ['id' => 'hinweis', 'typ' => 'info', 'text' => $auftrag['hinweis'] !== '' ? $auftrag['hinweis'] : \PraxisherzDaten::HINWEIS];
+        if ($antwort['fragen']) $b[] = ['id' => 'hinweis', 'typ' => 'info', 'text' => $auftrag['hinweis'] !== '' ? $auftrag['hinweis'] : \PraxisherzDaten::HINWEIS];
         foreach ($auftrag['fragen'] as $art => $text) {
             if (!isset($antwort['fragen'][$art])) continue;
             $b[] = ['id' => 'einw' . substr($art, 0, 5), 'typ' => 'janein', 'frage' => $text, 'kurz' => 'Einwilligung ' . ['email' => 'E-Mail', 'sms' => 'SMS', 'erinnerung' => 'Erinnerungen'][$art]];
             $w['einw' . substr($art, 0, 5)] = $antwort['fragen'][$art];
         }
-        $b[] = ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Unterschrift'];
+        // Abrechnung über die Verrechnungsstelle: Text und Frage wörtlich, wie der Patient sie gelesen hat (Pdf druckt den Text zum „Ja“ mit)
+        if (($antwort['abrechnung'] ?? '') !== '' && is_array($auftrag['abrechnung'] ?? null)) {
+            foreach (self::stuecke($auftrag['abrechnung']['text']) as $n => $t) $b[] = ['id' => 'pvsinfo' . ($n ?: ''), 'typ' => 'info', 'frage' => $n ? '' : mb_substr($auftrag['abrechnung']['titel'], 0, 300), 'text' => $t];
+            $b[] = ['id' => 'pvs', 'typ' => 'janein', 'frage' => mb_substr($auftrag['abrechnung']['frage'], 0, 300), 'kurz' => \PraxisherzDaten::ABRECHNUNG, Abrechnung::FELD => true];
+            $w['pvs'] = $antwort['abrechnung'];
+        }
+        // Wofür die Unterschrift gilt, wie am Tablet darüber stand (daten.js, zugestimmt)
+        $ja = array_values(array_filter(array_map(static fn(array $x): string => ($w[$x['id']] ?? '') === 'ja' ? (string)$x['kurz'] : '', array_filter($b, static fn($x) => $x['typ'] === 'janein'))));
+        $b[] = ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Unterschrift' . ($ja ? ' – sie gilt für: ' . implode(', ', $ja) : '')];
         $w['unterschrift'] = $bild;
         $bogen = Boegen::pruefen(['einleitung' => '', 'bausteine' => $b, 'kuerzel' => 'FB', 'akte' => true, 'symbol' => 'unterschrift']);
+        foreach ($bogen['bausteine'] as $n => $x) {
+            if (str_starts_with($x['id'], 'pvsinfo')) $bogen['bausteine'][$n]['zu'] = 'pvs';
+            if ($x['id'] === 'pvs') $bogen['bausteine'][$n]['frage'] = $auftrag['abrechnung']['frage'];     // ungekürzt, auch wenn sie samt Antworttext länger ist als sonst erlaubt
+        }
         $inhalt = ['antworten' => Boegen::antwortenPruefen($bogen, $w), 'geburtsdatum' => $e['geburtsdatum'], 'sprache' => 'de'];
         Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert, geschlecht, nummer, platz)
             VALUES (?, 0, \'Einwilligungen\', ?, \'\', ?, ?, \'\', \'\', \'\', \'\', \'\', \'ausgefuellt\', \'tablet\', ?, ?, \'Daten prüfen\', ?, ?, 1, ?, \'\', ?, ?)')->execute([rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '='),
             (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $e['name'], $e['geburtsdatum'], (int)$e['ablauf'], (int)$e['erstellt'], $zeit,
             $k->verschluesseln((string)json_encode($inhalt, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), 'antworten'), time(), (string)$e['nummer'], (string)$e['platz']]);
+    }
+
+    /** Langen Text ungekürzt auf mehrere Hinweise verteilen (je höchstens 6000 Zeichen), möglichst zwischen Absätzen. @return list<string> */
+    private static function stuecke(string $text): array {
+        $o = [''];
+        foreach (explode("\n\n", $text) as $abs) {
+            foreach (mb_str_split($abs, 5900) as $n => $t) {
+                $i = count($o) - 1;
+                if ($o[$i] !== '' && ($n > 0 || mb_strlen($o[$i] . $t) > 5900)) $o[] = $t; else $o[$i] .= ($o[$i] !== '' ? "\n\n" : '') . $t;
+            }
+        }
+        return array_values(array_filter($o, static fn($x) => trim($x) !== ''));
     }
 
     /** Offene Meldung abschicken und die Zeile löschen, wenn nichts mehr zu tun ist. */

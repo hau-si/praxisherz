@@ -20,11 +20,11 @@ final class Texte {
     /** Art des Anliegens im Telefon; an einem Anliegen stehen die Texte seiner Art und die für „alle“. */
     public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail'];
     /** Beschriftung der Knöpfe zum Einfügen und Beispiel für die Vorschau (erfundener Patient). */
-    public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Max Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
+    public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Herr Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
         'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''],
         'anhang' => ['Hinweis zum Anhang', 'Die PDF-Datei ist mit einem Passwort geschützt.'], 'passwort' => ['Hinweis zum Passwort', 'Das Passwort bekommen Sie per SMS.'],
         'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['Name des Fragebogens', 'den Fragebogen „Aufnahme“']];
-    public const PLATZHALTER = ['anrede' => '„Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
+    public const PLATZHALTER = ['anrede' => '„Guten Tag Frau Nachname“ oder „Guten Tag Herr Nachname“; ist das Geschlecht nicht sicher bekannt oder der Patient minderjährig: „Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum'];
     /** Ein Fax geht an eine Einrichtung, nicht an den Patienten: nur Angaben der Praxis. */
     public const PLATZHALTER_FAX = ['praxis', 'praxis_telefon', 'datum'];
@@ -67,7 +67,7 @@ final class Texte {
 
     /**
      * Feste Begleittexte beim Versand aus einem Modul: nicht löschbar, Weg und Ort stehen fest. „pflicht“ = Platzhalter, ohne die die Nachricht
-     * unbrauchbar wäre, „laengen“ = Höchstlänge eingesetzter Werte (die Grenze gilt für den fertigen Text), „einmal“ = höchstens einmal erlaubt. Absichtlich gibt es keinen Platzhalter für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
+     * unbrauchbar wäre, „laengen“ = Höchstlänge eingesetzter Werte (die Grenze gilt für den fertigen Text), „einmal“ = höchstens einmal erlaubt. Absichtlich gibt es keinen Platzhalter für Anrede und Name des Patienten und für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
      */
     public const FEST = [
         'rechnung_mail' => ['titel' => 'Rechnung im Anhang', 'modul' => 'kasse', 'ort' => 'Kasse', 'weg' => 'mail', 'betreff' => 'Ihre Rechnung',
@@ -215,7 +215,7 @@ final class Texte {
         $betreff = trim((string)preg_replace('/\s+/u', ' ', $betreff));
         $text = self::text($text);
         $erlaubt = array_keys($f['platzhalter']);
-        self::pruefen($f['titel'], $text, self::ZEICHEN[$f['weg']], $erlaubt);
+        self::pruefen($f['titel'], $text, self::ZEICHEN[$f['weg']], $erlaubt, 'gibt es hier nicht (diese Nachricht nennt aus Datenschutz weder Namen noch Anliegen).');
         foreach ($f['einmal'] ?? [] as $p) if (preg_match_all('/\{\{\s*' . $p . '\s*\}\}/', $text) > 1) throw new Problem('„' . $f['titel'] . '“: {{' . $p . '}} darf nur einmal vorkommen.', 422);
         if (isset($f['laengen']) && ($n = mb_strlen(self::einsetzen($text, array_map(static fn(int $l): string => str_repeat('x', $l), $f['laengen'])))) > self::ZEICHEN[$f['weg']])
             throw new Problem('„' . $f['titel'] . '“: Mit Link und Name der Praxis kann die Nachricht bis zu ' . $n . ' Zeichen lang werden, erlaubt sind ' . self::ZEICHEN[$f['weg']] . '. Bitte ' . ($n - self::ZEICHEN[$f['weg']]) . ' Zeichen kürzen.', 422);

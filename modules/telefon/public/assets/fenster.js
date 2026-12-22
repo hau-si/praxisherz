@@ -649,6 +649,18 @@
     hinweis('fremd', 'Das Telefon ist in einem anderen Fenster offen. Ein laufendes Gespräch bleibt dort, neue Anrufe kommen nach dem Übernehmen hier an.', '',
       [['Hier übernehmen', function () { abgegeben = false; hinweisWeg('fremd'); if (lockDa) anmelden(true); else start({ steal: true }); }]]);
   }
+  /** Ist das andere Fenster inzwischen zu (auch nach einem Absturz des Browsers), übernimmt dieses von selbst – sonst klingelte es nirgends mehr. */
+  function nachsehen() {
+    if (!abgegeben || !angemeldet) return;
+    var weiter = function () { if (!abgegeben) return; abgegeben = false; hinweisWeg('fremd'); anmelden(); };
+    var frei = function () { post('zugang', { fenster: ID, vorher: vorher }, true).then(function (z) { if (!z.belegt) weiter(); }).catch(function () {}); };
+    if (lockDa || !navigator.locks) { frei(); return; }
+    navigator.locks.request('ph-telefonfenster', { ifAvailable: true }, function (lock) {
+      if (!lock || !abgegeben) return null;                 // noch in einem anderen Tab dieses Browsers offen
+      lockDa = true; frei();
+      return new Promise(function () {});
+    }).catch(function () { lockDa = false; verdraengt(); });
+  }
   /** Ein anderes Fenster hat übernommen: hier abmelden, ein laufendes Gespräch aber zu Ende führen lassen. */
   function verdraengt() {
     if (abgegeben || weggeben) return;
@@ -738,6 +750,6 @@
     else { fehlendes(); if (!ton.geprueft) hinweis('pruefen', 'Neuer Rechner: Mikrofon und Headset einmal prüfen.', '', [['Prüfen', function () { tonAuf(true); }]]); }
   });
   if (lief) hinweis('lief', 'Das Gespräch wurde beim Neuladen beendet.', '', [['Verstanden', function () { hinweisWeg('lief'); }, true]]);
-  setInterval(lebt, 15000);
+  setInterval(lebt, 15000); setInterval(nachsehen, 10000);
   start({ ifAvailable: true });
 })();

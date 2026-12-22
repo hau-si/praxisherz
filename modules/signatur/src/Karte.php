@@ -71,6 +71,17 @@ final class Karte {
         return $s->fetchAll();
     }
 
+    /** Ältere Datenschutzerklärungen ohne Prüfwerte bekommen sie, sobald sie über den früheren Schlüssel gefunden sind: Nur damit gelten Widerrufe zwischen Signatur und Fragebogen. */
+    private static function zuordnen(array $patient): void {
+        $wo = self::wo($patient);
+        if ($wo === null) return;
+        $s = Seite::pdo()->prepare("SELECT e.vorgang_id FROM einwilligungen e WHERE e.nummer_hash = '' AND e.person_hash = '' AND " . $wo[0]);      // erst lesen: Schreiben sperrt die Datenbank
+        $s->execute($wo[1]);
+        [$nr, $person] = self::werte($patient['nummer'], $patient['vorname'], $patient['nachname'], $patient['geburtsdatum']);
+        if ($patient['nur_nummer'] ?? false) $person = '';
+        foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) Seite::pdo()->prepare('UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE vorgang_id = ?')->execute([$nr, $person, (int)$id]);
+    }
+
     /** Letzte Datenschutzerklärung dieses Patienten. */
     private static function letzte(array $patient): ?array {
         $wo = self::wo($patient);
@@ -89,6 +100,8 @@ final class Karte {
 
     /** Feld „datenschutz“ der Karte; ohne eingeschaltete Vorlage dafür fehlt es. */
     public static function mehr(bool $darf, string $base, array $patient): array {
+        self::zuordnen($patient);             // vor den Rückwegen: Der Fragebogen braucht Gültigkeit und Widerrufe auch ohne Recht hier und ohne eingeschaltete Vorlage
+        Datenschutz::abgleichen();
         if (!$darf || !(int)Seite::pdo()->query("SELECT COUNT(*) FROM vorlagen WHERE art = 'datenschutz' AND ablauf = 1 AND aktiv = 1")->fetchColumn()) return [];
         $e = self::letzte($patient);
         $tag = static fn(int $z): string => date('d.m.Y', $z);
@@ -101,16 +114,18 @@ final class Karte {
             'kurz' => $gilt ? 'Datenschutz' : '',
             'text' => $gilt ? 'Gültig bis ' . $tag((int)$e['bis']) . ($pdf ? '' : ' – das PDF ist hier nicht mehr gespeichert') : ($zurueck ? 'Widerrufen am ' . $tag($zurueck) : ($e ? 'Abgelaufen am ' . $tag((int)$e['bis']) : ($unklar ? 'Nicht zugeordnet – eine ältere Unterschrift zeigt die Signatur, wenn der Patient aus T2med aufgerufen wird' : 'Keine Unterschrift bekannt'))),
             'seit' => $e ? $tag((int)$e['unterschrieben']) : '', 'quelle' => $e ? 'Unterschrift am Pad' : '', 'ansehen' => $pdf ? $base . '/ansehen/' . (int)$e['vorgang_id'] : '',
-            'anfragen' => $gilt ? '' : $base . '/', 'widerrufen' => $gilt]];
+            'anfragen' => $gilt ? '' : $base . '/', 'widerrufen' => $gilt, 'zeit' => (int)($e['unterschrieben'] ?? 0), 'ende' => $zurueck]];
     }
 
     public static function widerrufen(bool $darf, array $patient): string {
         if (!$darf) throw new \InvalidArgumentException('Dafür fehlt das Recht „Vorgänge“ in der Signatur.');
+        self::zuordnen($patient);
         $e = self::letzte($patient);
         if (!$e || (int)$e['widerrufen'] || (int)$e['bis'] <= time()) throw new \InvalidArgumentException('Es gibt keine gültige Datenschutzerklärung.');
         // „bis“ bleibt nicht in der Zukunft: auch die Dokumentliste zeigt sie danach nicht mehr als gültig.
         [$wo, $werte] = self::wo($patient);
         Seite::pdo()->prepare('UPDATE einwilligungen AS e SET widerrufen = ?, bis = ? WHERE e.bis > CAST(? AS INTEGER) AND ' . $wo)->execute([time(), time() - 1, time(), ...$werte]);
+        Datenschutz::melden();
         return 'Widerruf der Datenschutzerklärung vermerkt.';
     }
 }

@@ -144,6 +144,49 @@ class DatenTest(unittest.TestCase):
         self.assertEqual(padauftrag.ablauf(self.c, self.c.execute('SELECT * FROM vorgaenge').fetchone(), f, self.ordner), 'abgebrochen')
         self.assertIn('raeumen', f.log)
 
+    def test_verrechnungsstelle(self):
+        absatz = 'Erfundener Absatz der Verrechnungsstelle Beispiel mit *Sternen* und einigen Wörtern dazu.'
+        text = 'Einwilligung\n\n' + '\n\n'.join(f'{i}. {absatz}' for i in range(20)) + '\n\nLetzter Satz.'
+        b = [self.KONTAKT, self.frage('email'), {'id': 'pvs', 'typ': 'text', 'woertlich': True, 'text': text},
+             {'id': 'einw_abrechnung', 'typ': 'einzel', 'frage': 'Ich willige in die Abrechnung ein. ' * 5, 'optionen': ['Ja', 'Nein'], 'pflicht': False}]
+        seiten = paddaten.pvs_seiten(b)
+        self.assertGreater(len(seiten), 2)
+        self.assertEqual(' '.join(' '.join(z) for z in seiten).split(), text.split())     # nichts fehlt
+        start = padformular.antworten_start(b)
+        self.assertEqual((start['einw_abrechnung'], paddaten.hauptknopf(b, start)), (None, ('Weiter', 'Weiter')))
+        self.assertNotIn('o:einw_abrechnung:0', paddaten.zeichne(b, start)['knoepfe'])     # nie ohne den Text davor
+        breit = paddaten.RECHTS - padseiten.RAND
+        self.assertTrue(all(padseiten.schrift(paddaten.PVS_SCHRIFT).getlength(z) <= breit for s in seiten for z in s))
+        lang = 'Mehr: https://www.beispiel.example.org/' + 'einwilligung-' * 15 + 'ende'      # überlange Adresse bleibt lesbar, kein Zeichen fehlt
+        teile = padseiten.umbrechen(lang, padseiten.schrift(paddaten.PVS_SCHRIFT), breit)
+        self.assertTrue(len(teile) > 2 and all(padseiten.schrift(paddaten.PVS_SCHRIFT).getlength(z) <= breit for z in teile))
+        self.assertEqual(''.join(teile).replace(' ', ''), lang.replace(' ', ''))
+        lesen = ['Weiter'] * (len(seiten) + 1)
+        # Ja: Unterschrift nötig, sie nennt, wofür sie gilt; der Nachweis enthält Text, Antwort und Zweck
+        erg, f, z, a = self.lauf([*lesen, 'o:einw_abrechnung:0', 'Weiter', 'Zurück', 'Weiter', 'OK'], b)
+        self.assertEqual((erg, a['einw_abrechnung']), ('unterschrieben', 0))
+        for teil in (text, 'Ja', 'Die Unterschrift gilt für: Abrechnung über die PVS.'):
+            self.assertIn(teil, z['text'])
+        self.assertTrue(os.path.exists(os.path.join(self.ordner, '1.pdf')))
+        # Nein oder keine Antwort: ohne Unterschrift; Überspringen verwirft eine Antwort und geht vom Text direkt ans Ende
+        erg, f, _, a = self.lauf([*lesen, 'o:einw_abrechnung:1', 'Fertig'], b)
+        self.assertEqual((erg, a['einw_abrechnung'], 'start' in f.log), ('bestaetigt', 1, False))
+        self.assertEqual(self.lauf([*lesen, 'Fertig'], b)[0], 'bestaetigt')
+        erg, f, z, a = self.lauf(['Weiter', 'Überspringen'], b)
+        self.assertEqual((erg, a.get('einw_abrechnung')), ('bestaetigt', None))
+        self.assertNotIn('Absatz', z['text'])
+        # Zurück aus dem Text zu den Angaben; mit einem anderen „Ja“ führt Überspringen zur Unterschrift, die nur dafür gilt
+        erg, _, z, a = self.lauf(['Weiter', 'Zurück', 'o:einw_email:0', 'Weiter', 'Überspringen', 'OK'], b)
+        self.assertEqual(erg, 'unterschrieben')
+        self.assertIn('Die Unterschrift gilt für: E-Mail.', z['text'])
+        self.assertNotIn('Absatz', z['text'])
+        for nr in range(len(seiten) + 1):
+            k = list(paddaten.zeichne_pvs(b, start, nr)['knoepfe'].items())
+            for i, (n, r) in enumerate(k):
+                self.assertTrue(r[0] >= 0 and r[0] + r[2] <= padseiten.BREITE and r[1] + r[3] <= padseiten.HOEHE, n)
+                for m, q in k[i + 1:]:
+                    self.assertTrue(r[0] + r[2] <= q[0] or q[0] + q[2] <= r[0] or r[1] + r[3] <= q[1] or q[1] + q[3] <= r[1], f'{n} über {m}')
+
     def test_volle_seite_passt(self):
         lang = 'Dürfen wir Ihnen Unterlagen und Rechnungen per E-Mail schicken, wenn Sie es wünschen? (verschlüsselt)'
         b = [self.KONTAKT, self.rechnung()] + [{**self.frage(x), 'frage': lang} for x in ('email', 'sms', 'erinnerung')] + [{'id': 'hinweis', 'typ': 'text', 'text': lang}]

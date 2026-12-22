@@ -1821,6 +1821,14 @@ final class App {
 
     /** Telefon, E-Mail, Anschrift und Namen frisch aus T2med für die Übergabe an Signatur; ohne T2med-Zugang leer. */
     public function patientKontakt(array $visit): array {
+        $k = $this->patientKontaktT2med($visit);
+        // Kennt T2med das Geschlecht nicht oder kam der Patient nicht von dort: aus dem Verzeichnis (für die Anrede in Signatur), nur bei sicherem Treffer
+        if (!in_array($k['geschlecht'], ['male', 'female', 'other'], true) && class_exists('PraxisherzPatienten') && method_exists('PraxisherzPatienten', 'geschlecht'))
+            $k['geschlecht'] = \PraxisherzPatienten::geschlecht(['nummer' => (string)($visit['patient_nummer'] ?? ''), 'nachname' => (string)$visit['patient_name'], 'geburtsdatum' => (string)$visit['patient_birthdate']]) ?: 'unknown';
+        return $k;
+    }
+
+    private function patientKontaktT2med(array $visit): array {
         $ergebnis = [
             'vorname' => '', 'nachname' => '', 'geschlecht' => 'unknown', 'telefon' => '', 'email' => '', 'adresse' => '',
             'geburtsdatum' => (string)$visit['patient_birthdate'], 'hinweis' => '',

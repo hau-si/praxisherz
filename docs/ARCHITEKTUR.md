@@ -165,7 +165,7 @@ Basis zentral. Ein Zugang, den nur ein Modul nutzt, bleibt im Modul.**
   **Patientenverzeichnis der Basis** (Praxis → Verzeichnis) oder von Hand. So ein Patient hat keinen Zugang zu T2med; mit Patientennummer können Module die Akte öffnen (GDT) und, wenn die Praxis es einschaltet, über die
   Anmeldung der Basis (Device Flow) ohne geöffnete Akte ablegen.
 - **Patientenverzeichnis der Basis** (seit Basis 0.22.0-beta.358, Wunsch des Nutzers 17.12.2026): Telefonbuch (Patienten aus der
-  CSV-Liste der T2med-Patientensuche oder von Hand, feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die
+  CSV-Liste der T2med-Patientensuche oder von Hand, feste Nummern), Geschlecht, Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die
   Einwilligung in den Versand per E-Mail stehen an einer Stelle: `/var/lib/praxisherz/patienten/patienten.sqlite` (ph-core, Gruppe
   ph-patienten, 0640). Das ist die einzige Stelle, an der die Basis selbst Patientendaten hält; sie geht mit der Sicherung mit, Protokolle
   nennen nie Inhalte. Module mit der Verbindung `patienten` lesen die Datei nur (`PraxisherzPatienten`) und melden Änderungen als Datei

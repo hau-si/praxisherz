@@ -40,6 +40,14 @@ const EVA = ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'ge
 const MAX = ['nummer' => '78', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01'];
 foreach ([[EVA, '0170 1234567', 'eva@example.org'], [MAX, '', '']] as [$p, $tel, $mail])
     $basis(static fn() => Verzeichnis::speichern(0, ['nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'tel' => array_filter([$tel]), 'email' => $mail], 'patient', 'Test'));
+// Aufruf aus T2med ohne Geschlecht: Anrede aus dem Verzeichnis, was T2med schickt, geht vor
+$basis(static function (): void { $e = Verzeichnis::nachPatientennummer('77'); Verzeichnis::speichern((int)$e['rid'], ['nummer' => '77', 'vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '1980-05-06', 'tel' => ['0170 1234567'], 'geschlecht' => 'female'], 'patient', 'Test'); });
+foreach (['unknown' => 'female', 'other' => 'other'] as $t2 => $sollG) {
+    $c = bin2hex(random_bytes(32));
+    Speicher::pdo()->prepare("INSERT INTO starts (hash, patient, geburtsdatum, kontext, bis, laedt, telefon, email, adresse, vorname, nachname, geschlecht, pid, nummer) VALUES (?, 'Eva Beispiel', '1980-05-06', 'k', ?, 0, '', '', '', 'Eva', 'Beispiel', ?, 'p', '77')")
+        ->execute([hash('sha256', $c), time() + 60, $t2]);
+    check(\PraxisherzSignatur\Start::einloesen($c)['geschlecht'] === $sollG, "Start aus T2med mit „{$t2}“");
+}
 $pdo = Speicher::pdo();
 $zahl = static fn(string $t): int => (int)$pdo->query("SELECT COUNT(*) FROM $t")->fetchColumn();
 /** Wie padauftrag.py: Antworten am Pad, dann Ende. */
@@ -193,6 +201,26 @@ $s = Daten::stand($k, true, EVA); $post();
 if ($s['vergleich'] !== null) { Daten::uebernehmen($k, true, EVA, $s['vergleich']['kennung'], static fn() => $fhir); $post(); }
 check(PraxisherzDaten::auftrag(EVA)['rechnung']['wert'] === 'post', 'Rechnungsweg gespeichert');
 check(Daten::bloecke(PraxisherzDaten::auftrag(EVA))[1]['vorwahl'] === 1, 'beim nächsten Mal vorbelegt');
+
+// Abrechnung über die PVS: Text aus dem Austauschordner des Fragebogens, wörtlich; „ja“ nur mit Unterschrift; ohne Text kein Punkt
+\PraxisherzSignatur\Datenschutz::$austausch = "$dir/austausch"; mkdir("$dir/austausch");
+check(Daten::abrechnungText() === null, 'ohne Datei kein Text');
+$pt = ['titel' => 'Einwilligung', 'text' => "Erster **Absatz**.\n\n- Zweiter Absatz.", 'frage' => 'Ich willige ein.'];
+file_put_contents("$dir/austausch/abrechnung-fragebogen.json", json_encode(['format' => 2] + $pt)); check(Daten::abrechnungText() === null, 'fremdes Format');
+file_put_contents("$dir/austausch/abrechnung-fragebogen.json", json_encode(['format' => 1] + $pt)); check(Daten::abrechnungText() === $pt, 'Text gelesen');
+Daten::starten($k, true, EVA, $ziel);
+$pb = array_column(json_decode($pdo->query('SELECT bloecke FROM vorgaenge WHERE status = "am_pad"')->fetchColumn(), true), null, 'id');
+check($pb['pvs']['text'] === "Einwilligung\n\n" . $pt['text'] && $pb['pvs']['woertlich'] === true && $pb['einw_abrechnung']['frage'] === $pt['frage'] && !isset($pb['einw_abrechnung']['vorwahl']), 'Bausteine: ' . json_encode($pb));
+$pad('bestaetigt', ['einw_abrechnung' => 0]);
+Daten::einsammeln($k); $post();
+check(PraxisherzDaten::auftrag(EVA, $pt)['abrechnung'] === $pt, '„ja“ ohne Unterschrift zählt nie');
+Daten::starten($k, true, EVA, $ziel); $pad('unterschrieben', ['einw_abrechnung' => 0]);
+Daten::einsammeln($k); $pm = $post();
+check(!str_contains((string)json_encode($pm), 'Absatz') && $basis(static fn() => Verzeichnis::einwilligungen(Verzeichnis::nachPatientennummer('77'))['abrechnung']['schriftlich']), 'unterschrieben: im Verzeichnis, ohne den Text');
+Daten::starten($k, true, EVA, $ziel);
+check(!str_contains((string)$pdo->query('SELECT bloecke FROM vorgaenge WHERE status = "am_pad"')->fetchColumn(), 'Ich willige ein.'), 'danach kein Punkt mehr');
+$pad('bestaetigt'); Daten::einsammeln($k); $post();
+unlink("$dir/austausch/abrechnung-fragebogen.json");
 
 // Am Pad abgebrochen, Verbindung weg, alt
 Daten::starten($k, true, MAX, $ziel);

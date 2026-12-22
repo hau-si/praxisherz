@@ -126,9 +126,11 @@ foreach (['aushang' => '/verwaltung/zeiten?ansicht=aushang', 'karten' => '/verwa
 }
 // Praxis → Patienten: erfundenes Verzeichnis (Telefonbuch, Kontakte, Versandwünsche)
 Praxisherz\Core\Verzeichnis::einstellungenSpeichern(['ortsvorwahl' => '030']);
-$pid = Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'tel' => ['030 1234580', '0170 1234567'],
+$pid = Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'geschlecht' => 'male', 'tel' => ['030 1234580', '0170 1234567'],
     'tel_art' => ['', 'Mobil'], 'email' => 'max.mustermann@example.org', 'rechnung' => 'mail', 'dokumente' => 'mail', 'passwort' => 'sms'], 'patient', 'Clara Beispiel');
 Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'muendlich', 'Clara Beispiel');
+Praxisherz\Core\Verzeichnis::versicherungSetzen($pid, 'privat', 'Clara Beispiel');       // zeigt auch „Abrechnung über PVS“
+Praxisherz\Core\Verzeichnis::einwilligungSetzen($pid, 'ja', 'hand', 'Clara Beispiel', null, 'abrechnung');
 foreach ([['4712', 'Erika', 'Musterfrau', '12.05.1985', '030 1234590'], ['4713', 'Erik', 'Musterfrau', '30.09.1983', '030 1234590'], ['4714', 'Jonas', 'Beispiel', '03.02.1992', '0171 7654321']] as [$nr, $v, $n, $g, $t]) {
     Praxisherz\Core\Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $v, 'nachname' => $n, 'geburt' => $g, 'tel' => [$t]], 'patient', 'Clara Beispiel');
 }

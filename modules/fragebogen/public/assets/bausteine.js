@@ -237,7 +237,7 @@
     });
     return o;
   }
-  var JE_ANTWORT = ['versand', 'dokversand', 'einwilligung', 'einwilligung_sms', 'einwilligung_erinnerung'];
+  var JE_ANTWORT = ['versand', 'dokversand', 'einwilligung', 'einwilligung_sms', 'einwilligung_erinnerung', 'einwilligung_abrechnung'];
   /**
    * Antworten neu ordnen, ergänzen oder entfernen: neu = [{o: Antwort, alt: bisherige Stelle oder -1}]. Bedeutungen je Antwort, die vorbelegte Antwort und die Bedingungen
    * der Folgefragen wandern mit. Liefert die Kennungen der Fragen, deren Antwort entfallen ist.
@@ -274,8 +274,17 @@
     });
   }
 
+  /** Ja/Nein-Frage zur Abrechnung über die Verrechnungsstelle? Ohne eigene Wahl entscheidet der Wortlaut (gleich in Abrechnung::zaehlt). */
+  function abrechnung(b) {
+    if (b.typ !== 'janein') return false;
+    var t = b.frage || '';
+    return typeof b.einwilligung_abrechnung === 'boolean' ? b.einwilligung_abrechnung : /(^|[^A-Za-z0-9_ÄÖÜäöüß])PVS($|[^A-Za-z0-9_ÄÖÜäöüß])|Verrechnungsstelle/i.test(t) && /willige/i.test(t);
+  }
+  /** Zählt die Unterschrift als Datenschutz-Unterschrift? Gleiche Regel wie Boegen::zaehltDatenschutz. */
+  function datenschutz(b) { return b.typ === 'unterschrift' && (typeof b.datenschutz === 'boolean' ? b.datenschutz : /datenschutz/i.test(b.frage || '')); }
+
   var FB = {FACH: FACH, vorgeben: vorgeben, vorgabenWeg: vorgabenWeg, zusammenfassen: zusammenfassen, gliedern: gliedern, verbinden: verbinden, familie: familie, bewegen: bewegen,
-    abschnittBewegen: abschnittBewegen, entfernen: entfernen, einfuegen: einfuegen, neueId: neueId, kopieren: kopieren, antwortenSetzen: antwortenSetzen, abschnitteVorschlagen: abschnitteVorschlagen};
+    abschnittBewegen: abschnittBewegen, entfernen: entfernen, einfuegen: einfuegen, neueId: neueId, kopieren: kopieren, antwortenSetzen: antwortenSetzen, abschnitteVorschlagen: abschnitteVorschlagen, datenschutz: datenschutz, abrechnung: abrechnung};
   if (typeof window !== 'undefined') window.FbBausteine = FB;
   if (typeof module === 'object' && module.exports) module.exports = FB;
 })();

@@ -1,5 +1,17 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.92
+
+- Schon erteilte Einwilligungen und der festgelegte Rechnungsweg erscheinen nur als Zustand mit „Ändern“; „Weiter“ genügt. Ein Widerruf oder „Nein“
+  aus der Zwischenzeit geht vor. Nicht bei festen Links. Braucht Briefkasten 0.1.0-beta.20.
+- Eine Unterschrift im Fragebogen zählt als Datenschutz-Unterschrift (Haken am Baustein, vorgewählt, wenn die Frage „Datenschutz“ enthält); schon
+  ausgefüllte, noch gespeicherte Bögen werden nachgetragen.
+- Einwilligung in die Abrechnung über die PVS geht mit Unterschrift ins Verzeichnis, auch aus schon ausgefüllten Bögen. Am Tablet fragt „Daten
+  prüfen“ danach, mit dem Text aus dem eigenen Bogen der Praxis; Nachweis als PDF.
+- Geschlecht aus dem Verzeichnis vorbelegt, auch in den Scores. Scores rechnen nach einem Patientenwechsel nicht mehr mit dem Geschlecht des vorigen
+  Patienten.
+- Datenbank Fassung 20. Nicht auf echtem Handy, Tablet, mit T2med oder auf der VM geprüft.
+
 ## 0.1.0-beta.91
 
 - Am Ende jedes Fragebogens wird die anonyme Bewertung der Praxis angeboten: per Link, QR-Code, fester Link und am Tablet, solange die Bewertung

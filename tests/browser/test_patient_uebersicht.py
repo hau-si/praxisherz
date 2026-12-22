@@ -2,6 +2,7 @@
 Notiz und Aufgabe ohne neues Laden, Rückgängig, Handy ohne seitliches Rollen; der Patient nie in einer Adresse oder im Speicher des Browsers.
 Aufruf: python3 -B -m unittest -v tests/browser/test_patient_uebersicht.py"""
 import contextlib
+import hashlib
 import os
 import pathlib
 import shutil
@@ -146,6 +147,39 @@ class PatientUebersicht(unittest.TestCase):
             self.assertEqual(antwort.status, 200, z)
             if 'tag=' in z:
                 self.assertEqual(pg.locator('#vg-date').input_value(), z.split('tag=')[1])
+
+    def test_datenschutz_aus_dem_fragebogen(self):
+        """Ohne Attrappen: Unterschrift im Fragebogen neuer als die am Pad; „Ansehen“ öffnet den Bogen; der Widerruf gilt in beiden Modulen."""
+        signatur = next(pathlib.Path(f'{self.tmp}/module/signatur').glob('*.*q*l*'), None) or next(pathlib.Path(f'{self.tmp}/module/signatur').glob('*.db'))
+        dbs = [f'{self.tmp}/module/fragebogen/fragebogen.db', str(signatur)]
+        jetzt = int(time.time())
+        with contextlib.closing(sqlite3.connect(dbs[0])) as db:
+            db.execute('INSERT INTO datenschutz (einladung, nummer_hash, unterschrieben) VALUES (?, ?, ?)', ('V' * 22, hashlib.sha256(b'nummer|4711').hexdigest(), jetzt - 86400))
+            db.commit()
+        with contextlib.closing(sqlite3.connect(dbs[1])) as db:
+            vorher = db.execute('SELECT vorgang_id, bis FROM einwilligungen').fetchall()
+        pg = self.oeffnen()
+        karte = pg.locator('.patient-karte').first
+        karte.locator('.pk-einw').click()
+        zeile = karte.locator('.pk-zeile', has=pg.locator('strong', has_text='Datenschutz'))
+        self.assertEqual(zeile.locator('.tag').inner_text(), 'Ja')
+        self.assertIn('aus dem Fragebogen', zeile.inner_text())
+        self.assertIn('Gültig bis', zeile.inner_text())
+        self.assertEqual(zeile.get_by_role('link', name='Ansehen').get_attribute('href'), '/fragebogen/pdf/' + 'V' * 22)
+        self.bild(pg, 'uebersicht-datenschutz')
+        zeile.get_by_role('button', name='Widerrufen').click()
+        zeile.locator('.loeschen-frage button').first.click()
+        zeile.locator('.tag', has_text='Offen').wait_for()
+        self.assertIn('Widerrufen am', zeile.inner_text())
+        with contextlib.closing(sqlite3.connect(dbs[1])) as db:
+            self.assertGreater(db.execute('SELECT COUNT(*) FROM einwilligungen WHERE widerrufen > 0').fetchone()[0], 0)
+            db.execute('UPDATE einwilligungen SET widerrufen = 0')         # für die anderen Tests zurück
+            db.executemany('UPDATE einwilligungen SET bis = ? WHERE vorgang_id = ?', [(b, v) for v, b in vorher])
+            db.commit()
+        with contextlib.closing(sqlite3.connect(dbs[0])) as db:
+            db.execute('DELETE FROM datenschutz')
+            db.commit()
+        self.fertig(pg)
 
     def test_notiz(self):
         pg = self.oeffnen()

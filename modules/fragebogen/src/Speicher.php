@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 18;
+    public const VERSION = 20;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -205,6 +205,39 @@ final class Speicher {
             $pdo->exec('CREATE TABLE IF NOT EXISTS entwuerfe (id INTEGER PRIMARY KEY AUTOINCREMENT, bogen_id INTEGER NOT NULL DEFAULT 0, stand INTEGER NOT NULL DEFAULT 1, daten TEXT NOT NULL,
                 geaendert INTEGER NOT NULL, geaendert_von TEXT NOT NULL DEFAULT \'\')');
             $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS entwurf_bogen ON entwuerfe (bogen_id) WHERE bogen_id > 0');
+        }
+        if ($v < 19) {
+            // Datenschutz-Unterschriften (Datenschutz): nur Prüfwerte und Zeiten, bleiben nach dem Löschen des Bogens. ds_offen = noch nicht angesehen (auch alle vorhandenen Bögen).
+            $pdo->exec("CREATE TABLE IF NOT EXISTS datenschutz (einladung TEXT PRIMARY KEY, nummer_hash TEXT NOT NULL DEFAULT '', person_hash TEXT NOT NULL DEFAULT '',
+                unterschrieben INTEGER NOT NULL, widerrufen INTEGER NOT NULL DEFAULT 0)");
+            $pdo->exec('CREATE INDEX IF NOT EXISTS datenschutz_nummer ON datenschutz (nummer_hash)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS datenschutz_person ON datenschutz (person_hash)');
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('ds_offen', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN ds_offen INTEGER NOT NULL DEFAULT 1');
+            // Mitgeliefertes Muster „Datenschutzerklärung“: seine Frage heißt nur „Ihre Unterschrift“; auch in Entwürfen, verschickten und ausgefüllten Bögen und in den Teilen eines Sammelbogens
+            $muster = array_map('intval', $pdo->query("SELECT id FROM boegen WHERE muster = 'datenschutz'")->fetchAll(\PDO::FETCH_COLUMN));
+            $kennzeichnen = static function (mixed &$bogen): void {
+                if (!is_array($bogen['bausteine'] ?? null)) return;
+                foreach ($bogen['bausteine'] as &$b) if (($b['typ'] ?? '') === 'unterschrift' && ($b['id'] ?? '') === 'unterschrift') $b += ['datenschutz' => true];
+            };
+            $je = static fn(string $spalte): string => "$spalte IN (SELECT id FROM boegen WHERE muster = 'datenschutz')";
+            foreach ([['boegen', 'daten', $je('id')], ['entwuerfe', 'daten', $je('bogen_id')], ['einladungen', 'bogen', $je('bogen_id')], ['einladungen', 'teile', "teile <> ''"]] as [$tab, $feld, $wo]) {
+                foreach ($pdo->query("SELECT id, $feld AS json FROM $tab WHERE $wo")->fetchAll() as $z) {
+                    $d = json_decode((string)$z['json'], true);
+                    if (!is_array($d)) continue;
+                    if ($feld === 'teile') { foreach ($d as &$t) if (in_array((int)($t['bogen_id'] ?? 0), $muster, true)) $kennzeichnen($t['bogen']); unset($t); }
+                    elseif ($tab === 'entwuerfe') $kennzeichnen($d['daten']);
+                    else $kennzeichnen($d);
+                    $neu = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    if ($neu !== '' && $neu !== $z['json']) $pdo->prepare("UPDATE $tab SET $feld = ? WHERE id = ?")->execute([$neu, $z['id']]);
+                }
+            }
+        }
+        if ($v < 20) {
+            // Einwilligung zur Verrechnungsstelle (Abrechnung::nachtragen): schon ausgefüllte Bögen einmal nachtragen; neue meldet Zentral gleich
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('pvs_offen', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN pvs_offen INTEGER NOT NULL DEFAULT 0');
+            $pdo->exec("UPDATE einladungen SET pvs_offen = 1 WHERE status IN ('ausgefuellt', 'abgelegt') AND antworten <> ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

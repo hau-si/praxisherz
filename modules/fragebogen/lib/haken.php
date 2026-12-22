@@ -9,6 +9,9 @@ try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
         Boegen::musterAnlegen();
+        // Datenschutz-Unterschriften schon ausgefüllter Bögen merken, bevor abgelaufene gelöscht werden
+        try { PraxisherzFragebogen\Datenschutz::nachtragen(fb_modul(), 100000); PraxisherzFragebogen\Datenschutz::abgleichen(); } catch (Throwable) { /* der Abgleich holt es nach */ }
+        try { PraxisherzFragebogen\Abrechnung::nachtragen(fb_modul(), 100000); PraxisherzFragebogen\Abrechnung::bereitstellen(); } catch (Throwable) { /* ebenso */ }
         Einladungen::aufraeumen();
         echo "Fragebogen bereit.\n";
         exit(0);

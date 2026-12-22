@@ -38,11 +38,15 @@ final class Textbausteine {
         Speicher::setzen(self::SCHLUESSEL, '');
     }
 
-    /** Texte für einen Weg (fax|mail), Platzhalter eingesetzt. $patient = vorname, nachname (nur E-Mail). @return list<array{id:string,titel:string,text:string}> */
+    /** Texte für einen Weg (fax|mail), Platzhalter eingesetzt. $patient = vorname, nachname, geburtsdatum, nummer; sicher = von der Praxis zugeordnet, absender = Name des Absenders (nur E-Mail). @return list<array{id:string,titel:string,text:string}> */
     public static function liste(string $weg = 'fax', array $patient = []): array {
         $k = dk_modul();
-        $name = trim(($patient['vorname'] ?? '') . ' ' . ($patient['nachname'] ?? ''));
-        $werte = ['vorname' => (string)($patient['vorname'] ?? ''), 'nachname' => (string)($patient['nachname'] ?? ''), 'anrede' => trim('Guten Tag ' . $name)];
+        // „Frau/Herr“ nur, wenn der zugeordnete Patient selbst geschrieben hat; schreibt jemand anderes, bleibt es bei „Guten Tag“
+        $neu = method_exists(\PraxisherzModul::class, 'anrede');      // ältere Basis: neutral
+        $von = trim((string)($patient['absender'] ?? ''));
+        $selbst = $von !== '' && $neu && \PraxisherzModul::selbst($von, $patient);
+        $anrede = $von !== '' && $neu && !$selbst ? 'Guten Tag' : ($neu ? \PraxisherzModul::anrede($patient, $selbst && ($patient['sicher'] ?? false)) : trim('Guten Tag ' . trim(($patient['vorname'] ?? '') . ' ' . ($patient['nachname'] ?? ''))));
+        $werte = ['vorname' => (string)($patient['vorname'] ?? ''), 'nachname' => (string)($patient['nachname'] ?? ''), 'anrede' => $anrede];
         return array_map(static fn(array $t): array => ['id' => $t['id'], 'titel' => $t['titel'], 'text' => $k->textEinsetzen($t['text'], $weg === 'fax' ? [] : $werte)], ($weg === 'fax' ? self::alt() : null) ?? $k->texte($weg));
     }
 

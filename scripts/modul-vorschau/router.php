@@ -72,6 +72,8 @@ putenv('PRAXISHERZ_AUSTAUSCH=' . $daten . '/austausch');
 putenv('PRAXISHERZ_DOKUMENTE_TELEFON=' . $daten . '/austausch/dokumente_telefon');
 // Dienstplan (Personal) und Arbeitsplätze (Aufgaben) teilen sich einen Austauschordner.
 putenv('PRAXISHERZ_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_qm');   // QM liest die Zahlen der Patientenbefragung
+putenv('PRAXISHERZ_AUSTAUSCH_SIGNATUR=' . $daten . '/austausch/fragebogen_signatur');   // Datenschutz-Unterschrift in Fragebogen und Signatur
+putenv('PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN=' . $daten . '/austausch/fragebogen_signatur');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_TASKS_AUSTAUSCH=' . $daten . '/austausch/personal_tasks');
 putenv('PRAXISHERZ_PERSONAL_AUSTAUSCH_HOMEPAGE=' . $daten . '/austausch/homepage_personal');   // Stellen, Lehrplätze und Bewerbungen

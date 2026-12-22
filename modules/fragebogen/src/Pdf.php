@@ -4,7 +4,7 @@ namespace PraxisherzFragebogen;
 
 /**
  * Kleiner PDF-Schreiber für den ausgefüllten Fragebogen (A4, Helvetica mit WinAnsi, Unterschriften als JPEG über GD).
- * Ohne Fremdbibliothek; Zeichen außerhalb von Windows-1252 werden zu „?“.
+ * Ohne Fremdbibliothek; Zeichen außerhalb von Windows-1252 werden durch ähnliche ersetzt (ERSATZ), sonst zu „?“.
  */
 final class Pdf {
     private const BREIT = 595.0;
@@ -23,7 +23,18 @@ final class Pdf {
     private array $bilder = [];
     private bool $deckung = false;      // Zeichnung mit durchscheinenden Strichen: Grafikzustand /Gz nötig
 
+    /** Häufige Zeichen aus Word und PDF, die Windows-1252 nicht kennt; der Wortlaut bleibt lesbar. */
+    private const ERSATZ = ["\u{2010}" => '-', "\u{2011}" => '-', "\u{2012}" => '–', "\u{2015}" => '—', "\u{2212}" => '-', "\u{FB00}" => 'ff', "\u{FB01}" => 'fi', "\u{FB02}" => 'fl', "\u{FB03}" => 'ffi', "\u{FB04}" => 'ffl',
+        "\u{2610}" => '[ ]', "\u{25A1}" => '[ ]', "\u{2611}" => '[x]', "\u{2612}" => '[x]', "\u{2713}" => '[x]', "\u{2714}" => '[x]', "\u{2264}" => '<=', "\u{2265}" => '>=', "\u{2192}" => '->', "\u{2190}" => '<-', "\u{21D2}" => '=>',
+        "\u{25CF}" => '•', "\u{25CB}" => '•', "\u{25AA}" => '•', "\u{25A0}" => '•', "\u{2043}" => '-', "\u{F0B7}" => '•', "\u{2032}" => "'", "\u{2033}" => '"', "\u{1E9E}" => 'SS', "\u{2002}" => ' ', "\u{2003}" => ' ', "\u{2007}" => ' ', "\u{2009}" => ' ',
+        "\u{202F}" => ' ', "\u{2028}" => "\n", "\u{2029}" => "\n", "\u{AD}" => '', "\u{200B}" => '', "\u{200C}" => '', "\u{200D}" => '', "\u{2060}" => '', "\u{FEFF}" => '',
+        "a\u{308}" => 'ä', "o\u{308}" => 'ö', "u\u{308}" => 'ü', "A\u{308}" => 'Ä', "O\u{308}" => 'Ö', "U\u{308}" => 'Ü', "e\u{301}" => 'é'];
+    private const BUCHSTABEN = ['Ł' => 'L', 'ł' => 'l', 'Ő' => 'Ö', 'ő' => 'ö', 'Ű' => 'Ü', 'ű' => 'ü', 'Ą' => 'A', 'ą' => 'a', 'Ć' => 'C', 'ć' => 'c', 'Č' => 'C', 'č' => 'c', 'Ď' => 'D', 'ď' => 'd', 'Đ' => 'D', 'đ' => 'd', 'Ę' => 'E', 'ę' => 'e',
+        'Ě' => 'E', 'ě' => 'e', 'Ğ' => 'G', 'ğ' => 'g', 'İ' => 'I', 'ı' => 'i', 'Ń' => 'N', 'ń' => 'n', 'Ň' => 'N', 'ň' => 'n', 'Ř' => 'R', 'ř' => 'r', 'Ś' => 'S', 'ś' => 's', 'Ş' => 'S', 'ş' => 's', 'Ș' => 'S', 'ș' => 's', 'Ť' => 'T', 'ť' => 't',
+        'Ţ' => 'T', 'ţ' => 't', 'Ț' => 'T', 'ț' => 't', 'Ů' => 'U', 'ů' => 'u', 'Ź' => 'Z', 'ź' => 'z', 'Ż' => 'Z', 'ż' => 'z', 'Ă' => 'A', 'ă' => 'a', 'Ā' => 'A', 'ā' => 'a', 'Ē' => 'E', 'ē' => 'e', 'Ī' => 'I', 'ī' => 'i', 'Ū' => 'U', 'ū' => 'u'];
+
     private static function ansi(string $s): string {
+        $s = strtr($s, self::ERSATZ + self::BUCHSTABEN);
         $s = (string)preg_replace('/[\x00-\x09\x0B-\x1F\x7F]/u', ' ', $s);
         $a = @mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
         return is_string($a) ? $a : (string)preg_replace('/[^\x20-\x7E\n]/', '?', $s);
@@ -269,6 +280,15 @@ final class Pdf {
         return $pdf . 'trailer << /Size ' . (count($obj) + 1) . " /Root 1 0 R >>\nstartxref\n$start\n%%EOF\n";
     }
 
+    private static function zeilenHoehe(string $text, float $gr): float { return count(self::umbrechen($text, $gr, false, self::BREIT - 2 * self::RAND)) * $gr * 1.35; }
+
+    /** Höhe einer Unterschrift samt Überschrift (Bild 200 breit, siehe fragebogen()). */
+    private static function unterschriftHoehe(array $b, array $antworten): float {
+        $png = is_string($w = $antworten[$b['id']] ?? null) ? Boegen::png($w) : null;
+        [$x, $y] = $png !== null ? (@getimagesizefromstring($png) ?: [1, 0]) : [1, 0];
+        return min(400.0, 3 + self::zeilenHoehe((string)$b['frage'], 10) + ($y > 0 ? 200 * $y / max(1, $x) + 6 : 15));
+    }
+
     /** Ausgefüllter Fragebogen als PDF. */
     public static function fragebogen(array $e, array $inhalt, string $praxis): string {
         $p = new self();
@@ -301,11 +321,23 @@ final class Pdf {
         foreach ($kurz['gross'] as $t) $p->text($t, 12, false, 0, '0.6 0.15 0.1');
         foreach ($kurz['normal'] as $t) $p->text($t, 11);
         $p->linie();
-        foreach ($bogen['bausteine'] ?? [] as $b) {
+        $nachweis = Abrechnung::imNachweis($bogen, $inhalt);
+        $bogen['bausteine'] = array_values($bogen['bausteine'] ?? []);
+        foreach ($bogen['bausteine'] as $nr => $b) {
+            // Einwilligung zur Verrechnungsstelle: der ganze Text gehört zum Nachweis, nicht nur das „Ja“
+            if ($b['typ'] === 'info' && in_array($b['id'], $nachweis, true)) {
+                $p->abstand(5);
+                if (trim((string)($b['frage'] ?? '')) !== '') $p->text((string)$b['frage'], 11, true);
+                foreach (preg_split('/\n/', (string)($b['text'] ?? '')) ?: [] as $zeile) { if (trim($zeile) === '') $p->abstand(4); else $p->text($zeile, 9.5); }
+                continue;
+            }
             if ($b['typ'] === 'info' || $b['typ'] === 'ergebnis') continue;
             if (!array_key_exists($b['id'], $antworten) && isset($b['wenn'])) continue;     // ausgeblendete Folgefrage
             $gemalt = $b['typ'] === 'zeichnung' && !empty($antworten[$b['id']]['striche']);
             if ($gemalt) $p->platz(230 * Zeichenbild::vorlage($b)['h'] / 360 + 50);      // Frage und Bild auf dieselbe Seite
+            // Unterschrift nie ohne ihre Überschrift und möglichst mit dem „Ja“ zur Verrechnungsstelle auf derselben Seite
+            $u = ($bogen['bausteine'][$nr + 1]['typ'] ?? '') === 'unterschrift' && Abrechnung::antwort($b, $antworten[$b['id']] ?? null) === 'ja' ? $bogen['bausteine'][$nr + 1] : null;
+            if ($b['typ'] === 'unterschrift' || $u) $p->platz(self::unterschriftHoehe($u ?? $b, $antworten) + ($u ? 14.85 + self::zeilenHoehe((string)$b['frage'], 10) + 3 : 0));
             $p->abstand(3);
             $p->text((string)$b['frage'], 10, false, 0, '0.3 0.36 0.35');
             $w = $antworten[$b['id']] ?? null;
@@ -314,7 +346,7 @@ final class Pdf {
             if ($gemalt) $p->zeichnung($b, $w);
             elseif ($b['typ'] === 'unterschrift' && is_string($w) && ($png = Boegen::png($w)) !== null) $p->bild($png, 200, 8);
             elseif ($b['typ'] === 'unterschrift' && is_string($w) && $w !== '') $p->text(self::BILD_ZU_GROSS, 10, false, 8, '0.6 0.15 0.1');   // gespeichert vor der Prüfung der Bildmaße: nie als „unterschrieben“ ausgeben
-            else $p->text(Boegen::antwortText($b, $w), 11, true, 8);
+            else $p->text(Boegen::antwortText($b, $w) . Bekannt::zusatz($inhalt, $b['id']), 11, true, 8, Bekannt::zaehltNicht($inhalt, $b['id']) ? '0.6 0.15 0.1' : '0 0 0');
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $p->text('Übersetzung (maschinell): ' . $uebersetzt[$b['id']], 10, false, 8, '0.1 0.3 0.55');
         }
         return $p->ausgeben('Fragebogen „' . $e['titel'] . '“ · ' . $e['name'] . ' · Praxisherz');

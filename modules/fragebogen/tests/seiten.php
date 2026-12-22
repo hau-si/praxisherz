@@ -578,6 +578,28 @@ $foNeu('fremd@example.org');
 check(str_ends_with($foPost(['kontakt' => '1']), 'ok=zugeordnet') && !str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $foId, 'einladen,lesen'), 'wurden nicht übernommen'), 'mit Haken');
 db($dir)->exec("DELETE FROM einladungen WHERE id = '$foId'");
 
+// Nur bestätigter Stand (Bekannt): vor der Freigabe neu mit dem Verzeichnis verglichen, Abweichung sichtbar
+$beId = str_repeat('B', 22);
+$beFrage = ['id' => 'einw', 'typ' => 'auswahl', 'frage' => 'Unterlagen per E-Mail?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein'], 'bekannt' => 0, 'thema' => 'email'];
+$beNeu = static function (string $stand) use ($dir, $beId, $beFrage, $fk): string {
+    (new PDO("sqlite:$dir/patienten/patienten.sqlite"))->exec("UPDATE patienten SET einw = '$stand', einw_quelle = 'hand' WHERE nummer = '99'");
+    db($dir)->exec("DELETE FROM einladungen WHERE id = '$beId'");
+    db($dir)->prepare("INSERT INTO einladungen (id, bogen_id, titel, bogen, name, geburtsdatum, nummer, schluessel, geheim, status, ablauf, erstellt, erstellt_von, ausgefuellt, antworten, geb_ok, geaendert) VALUES (?, 0, 'Aufnahme', ?, 'Frieda Neuling', '1990-05-04', '99', '', '', 'ausgefuellt', 0, ?, 'anna', ?, ?, 0, 0)")
+        ->execute([$beId, json_encode(['bausteine' => [$beFrage]]), time(), time(), $fk->verschluesseln((string)json_encode(['antworten' => ['einw' => 0], 'bestaetigt' => ['einw']]), 'antworten')]);
+    aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', ['praxisherz-csrf' => CSRF, 'aktion' => 'freigeben', 'id' => $beId]);
+    return aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $beId, 'einladen,lesen');
+};
+$o = $beNeu('ja');
+check(str_contains($o, '>Ja (bestätigt)<') && !str_contains($o, 'nur den gezeigten Stand bestätigt'), 'bestätigt, Stand unverändert');
+$o = $beNeu('nein');
+$beNeu('ja');
+(new PDO("sqlite:$dir/patienten/patienten.sqlite"))->exec("UPDATE patienten SET einw = 'nein' WHERE nummer = '99'");
+db($dir)->exec("UPDATE einladungen SET zentral_offen = 0 WHERE id = '$beId'");
+aufruf($dir, '/fragebogen/', 'einladen,lesen', 'mitarbeiter', ['praxisherz-csrf' => CSRF, 'aktion' => 'versand-melden', 'id' => $beId]);
+check(str_contains(aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $beId, 'einladen,lesen'), '>Ja (bestätigt)<'), 'erneut weitergegeben: der Vermerk von damals bleibt');
+check(str_contains($o, 'Der Patient hat nur den gezeigten Stand bestätigt') && str_contains($o, 'nicht übernommen: im Verzeichnis steht inzwischen: abgelehnt'), 'inzwischen widerrufen: Hinweis am Bogen');
+db($dir)->exec("DELETE FROM einladungen WHERE id = '$beId'");
+
 // Editor: Entwurf speichert von selbst, gilt erst nach „Übernehmen“
 $edF = static fn(array $m) => $post($m + ['id' => '0', 'entwurf' => '0', 'stand' => '0', 'version' => '0', 'titel' => 'Editorprobe', 'aktiv' => '1', 'als_vers' => 'gesetzlich', 'als_vertr' => '0']);
 $edB = static fn(array $b) => json_encode(['bausteine' => $b], JSON_UNESCAPED_UNICODE);

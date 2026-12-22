@@ -115,7 +115,7 @@ final class PatientenSeite {
         $marke = Web::moduleCsrf($this->csrf, 'core');
         $sicher = ((string)$e['nummer'] !== '' || (string)$e['geburt'] !== '') && ((string)$e['nummer'] !== '' || !Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']]));
         $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
-            'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
+            'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer'], 'geschlecht' => (string)$e['geschlecht']], JSON_UNESCAPED_UNICODE)) . '"' : '';
         $karte = Symbole::patientKarte(['vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'nummer' => (string)$e['nummer'], 'geburtsdatum' => (string)$e['geburt'], 'modul' => 'core', 'csrf' => $marke,
             'quelle' => 'telefonbuch', 'sicher' => $sicher, 'ohne' => ['offen', 'notiz', 'uebersicht'], 'id' => 'pu-karte',
             'info' => implode(' · ', array_filter([$e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer']))],
@@ -226,10 +226,10 @@ final class PatientenSeite {
             $quelle = $e['quelle'] === 't2med' ? ['buch', 'T2med-Liste'] : ['neutral', 'Von Hand'];
             // Einen Patienten im Verzeichnis öffnen wählt ihn für alle Module dieses Tabs (core.js, data-ph-oeffnet); die Mülltonne nimmt nur die Wahl zurück.
             $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
-                'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
+                'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer'], 'geschlecht' => (string)$e['geschlecht']], JSON_UNESCAPED_UNICODE)) . '"' : '';
             $o .= '<div class="patient-karte"' . $tab . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
                 . '<div class="pk-text"><strong>' . V::h(Verzeichnis::name($e)) . '</strong><span>' . V::h(implode(' · ', array_filter([
-                    $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer',
+                    $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer', $e['geschlecht'] !== '' ? strtolower(Verzeichnis::GESCHLECHT[$e['geschlecht']] ?? '') : '',
                     (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
                 . '<div class="pk-knoepfe"><a class="button secondary pk-knopf" href="' . V::h(self::uebersichtAdresse((int)$e['rid'])) . '">' . V::icon('person') . 'Übersicht</a>' . $this->privat($e) . '<button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div>';
         }
@@ -242,7 +242,9 @@ final class PatientenSeite {
         $handyVorschlag = $e && $e['handy'] === '' ? Verzeichnis::handyVon($e) : '';
         $o .= '<section class="card"><h2>' . V::icon('person') . ' ' . ($e ? 'Patient' : 'Neuer Patient') . '</h2>' . $this->form('speichern', '<input type="hidden" name="art" value="patient"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '">'
             . '<div class="vz-zwei">' . V::input('vorname', 'Vorname', 'text', (string)($e['vorname'] ?? ''), 'maxlength="80"') . V::input('nachname', 'Nachname', 'text', (string)($e['nachname'] ?? ''), 'maxlength="80" required')
-            . V::input('geburt', 'Geburtsdatum', 'text', self::datum((string)($e['geburt'] ?? '')), 'maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric"') . '<div>' . $nrFeld . '</div></div>'
+            . V::input('geburt', 'Geburtsdatum', 'text', self::datum((string)($e['geburt'] ?? '')), 'maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric"') . '<div>' . $nrFeld . '</div>'
+            . '<div><span class="vz-wt">Geschlecht ' . V::hilfe('Kommt beim Einlesen aus der Spalte „Geschlecht“ der Liste aus T2med. Von Hand gewählt bleibt es auch danach so. Der Fragebogen zeigt damit die passenden Fragen, die Unterschrift die passende Anrede.') . '</span>'
+            . self::seg('geschlecht', Verzeichnis::GESCHLECHT, (string)($e['geschlecht'] ?? '')) . ($e ? self::her($e, 'geschlecht') : '') . '</div></div>'
             . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
             . '<div><label>E-Mail<input type="email" name="email" maxlength="' . Verzeichnis::EMAIL_MAX . '" value="' . V::h((string)($e['email'] ?? '')) . '" placeholder="name@example.org" autocomplete="off"></label>' . ($e ? self::her($e, 'email') : '') . '</div></div>'
             . self::nummernFelder($e['nummern'] ?? [], 'patient')
@@ -266,21 +268,24 @@ final class PatientenSeite {
             . '<button class="pk-privat' . ($an ? ' an' : '') . '" title="' . ($an ? 'Privat versichert – Klick entfernt die Marke' : 'Als privat versichert markieren') . '">' . ($an ? 'Privat' : '+ Privat') . '</button>', '', 'inline');
     }
 
-    /** Karte „Einwilligungen“: E-Mail (mit Fragebogen anfordern), SMS, Erinnerungen und wann die Daten zuletzt geprüft wurden. */
+    /** Karte „Einwilligungen“: E-Mail (mit Fragebogen anfordern), SMS, Erinnerungen, bei Privatversicherten Abrechnung über die PVS und wann die Daten zuletzt geprüft wurden. */
     private function einwilligung(array $e): string {
         $zeilen = '';
         foreach (Verzeichnis::einwilligungen($e) as $art => $a) {
-            if ($art === 'email') continue;
+            if ($art === 'email' || ($art === 'abrechnung' && !Verzeichnis::abrechnungGefragt($e))) continue;
+            $papier = $art === 'abrechnung';       // mündlich reicht nicht: nur Unterschrift oder unterschriebenes Papier
             $f = '<input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="fuer" value="' . $art . '">';
             $quelle = Verzeichnis::EINW_QUELLE[$a['quelle']] ?? '?';
             [$stufe, $marke, $text] = match ($a['stand']) {
-                'ja' => ['ok', 'Ja', $quelle . ', seit ' . date('d.m.Y', $a['zeit']) . (!$a['schriftlich'] && $a['wer'] !== '' ? ', vermerkt von ' . $a['wer'] : '')],
+                'ja' => ['ok', 'Ja', ($papier && $a['quelle'] === 'hand' ? 'Liegt unterschrieben vor' : $quelle) . ', seit ' . date('d.m.Y', $a['zeit']) . (!$a['schriftlich'] && $a['wer'] !== '' ? ', vermerkt von ' . $a['wer'] : '')],
                 'nein' => ['err', 'Nein', $quelle . ', seit ' . date('d.m.Y', $a['zeit'])],
                 default => ['warn', 'Offen', 'Noch nicht gefragt'],
             };
             $k = '';
-            if ($a['stand'] !== 'ja') $k .= $this->form('einwilligung', $f . '<input type="hidden" name="stand" value="ja"><input type="hidden" name="quelle" value="muendlich"><button class="secondary" data-frage="Nur mündlich vermerken?">Mündlich zugestimmt</button>', '', 'inline');
+            if ($papier && $a['stand'] !== 'ja') $k .= $this->form('einwilligung', $f . '<input type="hidden" name="stand" value="ja"><input type="hidden" name="quelle" value="hand"><button class="secondary" data-frage="Unterschrift liegt vor?">Liegt unterschrieben vor</button>', '', 'inline');
+            elseif ($a['stand'] !== 'ja') $k .= $this->form('einwilligung', $f . '<input type="hidden" name="stand" value="ja"><input type="hidden" name="quelle" value="muendlich"><button class="secondary" data-frage="Nur mündlich vermerken?">Mündlich zugestimmt</button>', '', 'inline');
             if ($a['stand'] !== 'nein') $k .= $this->form('einwilligung', $f . '<input type="hidden" name="stand" value="nein"><input type="hidden" name="quelle" value="hand"><button class="secondary"' . ($a['stand'] === 'ja' ? ' data-frage="Wirklich widerrufen?">Widerrufen' : '>Abgelehnt') . '</button>', '', 'inline');
+            if ($papier && $a['stand'] !== '') $k .= $this->form('einwilligung', $f . '<input type="hidden" name="stand" value=""><input type="hidden" name="quelle" value="hand"><button class="secondary" data-frage="Zurücksetzen?">Zurücksetzen</button>', '', 'inline');
             $zeilen .= '<div class="vz-einw"><h4>' . V::h(Verzeichnis::EINW_ARTEN[$art][1]) . '</h4><p><span class="tag ' . $stufe . '">' . $marke . '</span> ' . V::h($text) . '</p><div class="vz-reihe">' . $k . '</div></div>';
         }
         $g = PatientenKarte::geprueft($e);
@@ -342,7 +347,7 @@ final class PatientenSeite {
             . '<p class="muted">Auch große Listen (80 000 Patienten und mehr, bis ' . intdiv(Verzeichnis::IMPORT_MAX, 1_000_000) . ' MB).</p></div>'
             . '<div data-vz-lauf hidden><progress class="progress" data-vz-balken max="100" value="0"></progress><p data-vz-status role="status" aria-live="polite"></p></div>'
             . '<p class="error" data-vz-fehler role="alert" hidden></p>'
-            . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
+            . '<p class="muted">Gebraucht werden die Spalten Patientennummer, Vorname, Nachname, Geburtsdatum, Geschlecht, „E-Mail“ und „Telefon (…)“ – in der Patientensuche von T2med vor dem Ausgeben einblenden. Alles andere in der Datei wird nicht gespeichert; '
             . 'die Datei selbst wird nach dem Einlesen gelöscht. Die Nummern bleiben, wie sie in T2med stehen.'
             . ($st['zeit'] > 1 ? ' Zuletzt eingelesen am ' . date('d.m.Y, H:i', $st['zeit']) . ' Uhr.' : '') . '</p></section>';
     }
@@ -364,6 +369,9 @@ final class PatientenSeite {
                 ($v['kontakt_bleibt'] ?? 0) > 0 ? self::zahl((int)$v['kontakt_bleibt']) . ' in Praxisherz eingetragene Adressen bleiben (Regel unter Einstellungen)' : '')
             : '<tr><td><span class="tag warn">!</span></td><td colspan="2">Die Datei hat keine Spalte mit E-Mail-Adressen. In T2med in der Patientensuche die Spalte „E-Mail“ einblenden und die Liste neu ausgeben, '
                 . 'dann kommen auch die Adressen mit. Vorhandene Adressen in Praxisherz bleiben.</td></tr>';
+        // Geschlecht: nie ein Konflikt, wird still ergänzt (ohne Vermerk „geändert“)
+        $t .= ($v['geschlecht_spalte'] ?? false) ? $zeile(($v['mit_geschlecht'] ?? 0) > 0 ? 'ok' : 'warn', (int)($v['mit_geschlecht'] ?? 0), 'mit Geschlecht', 'wird ohne Rückfrage ergänzt')
+            : '<tr><td><span class="tag warn">!</span></td><td colspan="2">Die Datei hat keine Spalte „Geschlecht“ (für Fragebogen und Anrede). Vorhandene Angaben bleiben.</td></tr>';
         $t .= '</tbody></table>';
         $neben = [];
         if ($v['verstorben'] > 0) $neben[] = self::zahl($v['verstorben']) . ' Verstorbene werden ausgelassen';
@@ -414,6 +422,7 @@ final class PatientenSeite {
             . '<li>Neue Liste aus T2med einfach wieder unter „Liste einlesen“ hochladen (z. B. einmal im Monat). Erkannt wird jeder Patient an seiner <strong>Patientennummer</strong>.</li>'
             . '<li><strong>Neu</strong> in T2med: wird ergänzt. <strong>Unverändert</strong> seit dem letzten Einlesen: bleibt, wie er ist – auch mit Ihren Änderungen.</li>'
             . '<li><strong>In T2med geändert</strong> und hier nicht von Hand bearbeitet: Name, Geburtsdatum, Telefonnummern und E-Mail kommen aus T2med.</li>'
+            . '<li><strong>Geschlecht:</strong> wird immer still ergänzt, nie als Konflikt. Von Hand gewähltes bleibt, ein leeres in T2med löscht nichts.</li>'
             . '<li><strong>Konflikt:</strong> hier von Hand bearbeitet und in T2med anders – es gilt die Regel unten (oder Ihre Wahl beim Einlesen).</li>'
             . '<li>Handynummer für SMS, Wünsche (Rechnung, Dokumente, Passwort), Einwilligungen und Verlauf ändert das Einlesen nie.</li>'
             . '<li>Vor dem Übernehmen zeigt Praxisherz immer, was sich ändern würde; eingelesen wird erst nach Ihrer Bestätigung.</li></ul></details>';

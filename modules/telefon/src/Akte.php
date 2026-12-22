@@ -85,7 +85,7 @@ final class Akte {
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
         $start = ['kontext' => $g['kontext'], 'basis' => '', 'token' => '', 'ziel' => self::ziel($ziel), 'bis' => $jetzt + self::START_GUELTIG,
-            'patient' => ['id' => '', 'nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'telefone' => $p['telefon'] !== '' ? [$p['telefon']] : []]];
+            'patient' => ['id' => '', 'nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'telefone' => $p['telefon'] !== '' ? [$p['telefon']] : [], 'geschlecht' => (string)$p['geschlecht']]];
         self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode($start), 'akte'));
         return ['url' => 'https://' . $host . ($ziel === 'patient' ? Patientenaufruf::pfad() : tf_basis() . '/') . '#launch=' . $code . '&m=telefon'];
     }
@@ -167,7 +167,7 @@ final class Akte {
         if (($d['art'] ?? '') === 'gdt' || \PraxisherzGdt::alsGdt($k, $d)) {
             $g = \PraxisherzGdt::uebernehmen($k, Anlage::$data, $d, $jetzt);
             $q = $g['patient'];
-            $p = ['id' => '', 'nummer' => $q['nummer'], 'vorname' => $q['vorname'], 'nachname' => $q['nachname'], 'geburt' => $q['geburtsdatum'], 'telefone' => $q['telefon'] !== '' ? [$q['telefon']] : []];
+            $p = ['id' => '', 'nummer' => $q['nummer'], 'vorname' => $q['vorname'], 'nachname' => $q['nachname'], 'geburt' => $q['geburtsdatum'], 'telefone' => $q['telefon'] !== '' ? [$q['telefon']] : [], 'geschlecht' => (string)$q['geschlecht']];
             self::dateiSchreiben(self::benutzerDatei($k->benutzer()), $k->verschluesseln((string)json_encode(['patient' => $p, 'kontext' => $g['kontext'], 'basis' => '',
                 'token' => '', 'seit' => $jetzt, 'bis' => min($jetzt + self::SITZUNG, $d['bis'])]), 'akte'));
             return $p + ['kontext' => $g['kontext']];
@@ -370,7 +370,7 @@ final class Akte {
             : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
         $p = $s['patient'];
         self::inDieAkte($k, $t2med, $id, $kuerzel, self::eintragText($text), $jetzt, ['kontext' => (string)$s['kontext'], 'token' => (string)$s['token'], 'bis' => (int)$s['bis'], 'basis' => (string)$s['basis'],
-            'patient' => ['pid' => (string)($p['id'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''), 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']]]);
+            'patient' => ['pid' => (string)($p['id'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''), 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'geschlecht' => (string)($p['geschlecht'] ?? '')]]);
     }
 
     private static function eintragText(string $text): string {

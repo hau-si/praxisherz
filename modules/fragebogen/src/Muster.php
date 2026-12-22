@@ -99,7 +99,7 @@ final class Muster {
                     ['id' => 'befund', 'typ' => 'janein', 'frage' => 'Dürfen wir Befunde und Arztbriefe mit Ihrer Hausärztin bzw. Ihrem Hausarzt austauschen?', 'pflicht' => true],
                     ['id' => 'erinnern', 'typ' => 'janein', 'frage' => 'Möchten Sie an Termine per SMS oder E-Mail erinnert werden?'],
                     ['id' => 'ort', 'typ' => 'text', 'frage' => 'Ort', 'pflicht' => true],
-                    ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Ihre Unterschrift', 'hilfe' => 'Bitte mit dem Finger oder der Maus im Feld unterschreiben.', 'pflicht' => true],
+                    ['id' => 'unterschrift', 'typ' => 'unterschrift', 'frage' => 'Ihre Unterschrift', 'hilfe' => 'Bitte mit dem Finger oder der Maus im Feld unterschreiben.', 'pflicht' => true, 'datenschutz' => true],
                 ]],
             'checkup' => ['titel' => 'Gesundheitsuntersuchung', 'kurz' => 'Fragen zur Vorsorge (Check-up), etwa 8 Minuten', 'aktiv' => true,
                 'einleitung' => "Bitte beantworten Sie vor Ihrer Gesundheitsuntersuchung diese Fragen. So bleibt im Gespräch mehr Zeit für Ihre Anliegen.",

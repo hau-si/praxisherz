@@ -67,7 +67,7 @@ final class Patientenaufruf {
         $l = self::lage($k, $p);
         if ($l['art'] === 'ziel') return;      // war inzwischen schon da
         if ($l['art'] !== 'neu') throw new \InvalidArgumentException($l['meldung']);
-        $m = ['patient' => ['nummer' => ltrim((string)$p['nummer'], '0'), 'vorname' => (string)$p['vorname'], 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)$p['geburt']],
+        $m = ['patient' => ['nummer' => ltrim((string)$p['nummer'], '0'), 'vorname' => (string)$p['vorname'], 'nachname' => (string)$p['nachname'], 'geburtsdatum' => (string)$p['geburt'], 'geschlecht' => (string)($p['geschlecht'] ?? '')],
             'anlegen' => true, 'nur_nummer' => true, 'wer' => $k->name()];
         foreach ((array)($p['telefone'] ?? []) as $t) $m += [Sms::handy((string)$t) !== '' ? 'handy' : 'telefon' => (string)$t];      // je Art die erste Nummer
         if (!\PraxisherzPatienten::melden($m)) throw new \RuntimeException('Das Verzeichnis nimmt gerade nichts an. Bitte versuchen Sie es noch einmal oder fragen Sie den Admin.');

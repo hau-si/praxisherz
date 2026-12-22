@@ -28,8 +28,8 @@ final class Rechnungsversand {
         $antworten = is_array($inhalt['antworten'] ?? null) ? $inhalt['antworten'] : [];
         $bausteine = is_array($e['bogen']['bausteine'] ?? null) ? $e['bogen']['bausteine'] : [];
         $frage = null; $art = '';
-        foreach ($bausteine as $b) {
-            if (($b['typ'] ?? '') !== 'auswahl' || !is_array($b['versand'] ?? null)) continue;
+        foreach (Bekannt::reihenfolge($bausteine, $inhalt) as $b) {
+            if (($b['typ'] ?? '') !== 'auswahl' || !is_array($b['versand'] ?? null) || Bekannt::zaehltNicht($inhalt, (string)$b['id'])) continue;
             $w = $antworten[$b['id']] ?? null;
             if (is_int($w) && isset(Boegen::VERSAND[(string)($b['versand'][$w] ?? '')])) { $frage = (string)$b['id']; $art = (string)$b['versand'][$w]; break; }
         }

@@ -29,7 +29,8 @@ final class Mappe {
             }
             if (!$t2) throw new \InvalidArgumentException('Der Patient aus T2med ist nicht mehr geöffnet (höchstens 4 Stunden). Bitte in T2med erneut „Fragebogen“ klicken.');
             $g = (string)($t2['geschlecht'] ?? '');
-            // Kennt T2med kein Geschlecht (oder „divers“), gilt für Formeln die Wahl in der Mappe.
+            if ($g === '' && $wahl === '') $g = Zentral::geschlecht((string)($t2['nummer'] ?? ''), (string)$t2['name'], (string)$t2['geburtsdatum']);
+            // Kennt T2med kein Geschlecht (oder „divers“), gilt für Formeln die Wahl in der Mappe, ohne Wahl das Verzeichnis.
             return ['schluessel' => 'p:' . hash('sha256', (string)$t2['pid']), 'pid' => (string)$t2['pid'], 'name' => (string)$t2['name'], 'geburtsdatum' => (string)$t2['geburtsdatum'],
                 'geschlecht' => $g === 'w' || $g === 'm' ? $g : $wahl, 'alter' => Boegen::alter((string)$t2['geburtsdatum'], $jetzt), 'kontext' => $kontext, 'nummer' => ltrim((string)($t2['nummer'] ?? ''), '0'), 'bis' => (int)$t2['bis']];
         }

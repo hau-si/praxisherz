@@ -395,33 +395,43 @@ def _formular(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str,
 
 
 def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, jetzt, leerlauf: int, vorschau: Vorschau) -> str:
-    """„Daten prüfen“ (paddaten): eine Seite, nur nach einem „Ja“ die Unterschrift. Endet als „unterschrieben“ (mit PDF als Nachweis) oder „bestaetigt“;
+    """„Daten prüfen“ (paddaten): eine Seite, dazu bei Bedarf der Text der Verrechnungsstelle, nur nach einem „Ja“ die Unterschrift.
+    Endet als „unterschrieben“ (mit PDF als Nachweis) oder „bestaetigt“;
     src/Daten.php übernimmt die Antworten. Abbruch und Zeitablauf beenden den Vorgang, er wartet nicht auf einen zweiten Versuch.
     Geänderte Angaben gehen erst nach „Übernehmen“ in der Patientenkarte weiter, nie von hier aus nach T2med. Inhalte nie ins Protokoll."""
     vid = int(vorgang['id'])
     bloecke = _bloecke(vorgang)
     antworten = padformular.antworten_start(bloecke)
-    sign = padseiten.unterschriftsseite('Ihre Einwilligung', vorgang['patient'])
+    pvs = len(paddaten.pvs_seiten(bloecke))
+    letzte = pvs + 1 if pvs else 0                # 0 = Angaben, danach der Text der Verrechnungsstelle, zuletzt ihre Frage
+    stelle, sign = 0, None
     beim_sign, tastatur, hinweis = False, None, ''
     zuletzt = jetzt()
 
     def zeigen() -> dict:
+        nonlocal sign
         if tastatur is not None:
             s, art = padformular.zeichne_tastatur(tastatur['feld'], tastatur['wert'], tastatur['modus'], tastatur['hinweis'],
                                                   'Handynummer' if tastatur['feld'] == 'telefon' else 'E-Mail-Adresse'), 'tastatur'
         elif beim_sign:
+            sign = padseiten.unterschriftsseite('Ihre Einwilligung', vorgang['patient'], wofuer='Gilt für: ' + paddaten.zugestimmt(bloecke, antworten))
             s, art = sign, 'unterschrift'
+        elif stelle:
+            s, art = paddaten.zeichne_pvs(bloecke, antworten, stelle - 1), 'text'
         else:
             s, art = paddaten.zeichne(bloecke, antworten, hinweis), 'text'
         geraet.zeige(s['bild'])
-        vorschau.seite(s['bild'], 2 if beim_sign else 1, 2 if paddaten.ja(bloecke, antworten) else 1, art)
+        vorschau.seite(s['bild'], letzte + 2 if beim_sign else stelle + 1, letzte + (2 if paddaten.ja(bloecke, antworten) else 1), art)
         ids = geraet.knoepfe(s['knoepfe'])
         if beim_sign:
             geraet.unterschrift_starten(sign['feld'])
         return {ids[n]: n for n in ids}
 
     def fertig(status: str) -> str:
-        c.execute('UPDATE vorgaenge SET antworten=?, text=? WHERE id=?', (json.dumps(antworten, ensure_ascii=False), padformular.text_mit_antworten(bloecke, antworten), vid))
+        text = padformular.text_mit_antworten(paddaten.nachweis(bloecke, antworten), antworten)
+        if status == 'unterschrieben':
+            text += '\n\nDie Unterschrift gilt für: ' + paddaten.zugestimmt(bloecke, antworten) + '.'
+        c.execute('UPDATE vorgaenge SET antworten=?, text=? WHERE id=?', (json.dumps(antworten, ensure_ascii=False), text, vid))
         if not status_setzen(c, vid, status, '', zeit=int(jetzt())):
             geraet.raeumen()                      # im selben Augenblick am PC abgebrochen
             return 'abgebrochen'
@@ -476,14 +486,24 @@ def _daten(c: sqlite3.Connection, vorgang: sqlite3.Row, geraet, ausgabe: str, je
         elif taste.startswith('o:'):
             paddaten.antippen(bloecke, antworten, taste)
         elif taste in ('Weiter', 'Fertig'):
-            hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten)
-            if not sperrt:
+            hinweis, sperrt = paddaten.rechnung_hinweis(bloecke, antworten) if stelle == 0 else ('', False)
+            if not sperrt and stelle < letzte:
+                stelle += 1
+            elif not sperrt:
                 if taste == 'Fertig':
                     return fertig('bestaetigt')
                 beim_sign = True
+        elif taste == 'Überspringen':              # Verrechnungsstelle bleibt offen
+            antworten.pop(paddaten.PVS_FRAGE, None)
+            if not paddaten.ja(bloecke, antworten):
+                return fertig('bestaetigt')
+            stelle, beim_sign = letzte, True
         elif taste == 'Zurück':
-            geraet.unterschrift_abbrechen()
-            beim_sign = False
+            if beim_sign:
+                geraet.unterschrift_abbrechen()
+                beim_sign = False
+            else:
+                stelle = max(0, stelle - 1)
         elif taste == 'Löschen':
             geraet.unterschrift_neu()
             continue

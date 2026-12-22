@@ -118,6 +118,29 @@ check(!str_contains($m->festerText('fragebogen_sms', ['link' => 'https://example
 check(!$m->darfTexte() && $modul(['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => [], 'basis' => ['texte']]))])->darfTexte(), 'Recht zum Ändern');
 check(PraxisherzModul::texteAdresse('abcd1234') === '/verwaltung/texte?id=abcd1234' && PraxisherzModul::texteAdresse('neu', 'sms') === '/verwaltung/texte?weg=sms&neu=1' && PraxisherzModul::texteAdresse('signatur') === '/verwaltung/texte#signatur', 'Adressen');
 
+// --- Anrede an Patienten: Frau/Herr nur, wenn sicher bekannt; sonst neutral ---
+$an = static fn(array $p, bool $s = true): string => PraxisherzModul::anrede($p + ['vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburtsdatum' => '1980-05-05', 'geschlecht' => 'female'], $s);
+check($an([]) === 'Guten Tag Frau Beispiel' && $an(['geschlecht' => 'male']) === 'Guten Tag Herr Beispiel' && $an(['geburtsdatum' => '', 'geburt' => '1980-05-05']) === 'Guten Tag Frau Beispiel', 'Anrede: ' . $an([]));
+foreach (['other', '', 'unknown', 'w'] as $g) check($an(['geschlecht' => $g]) === 'Guten Tag Eva Beispiel', "neutral bei „{$g}“");
+check($an([], false) === 'Guten Tag Eva Beispiel' && $an(['geburtsdatum' => '']) === 'Guten Tag Eva Beispiel' && $an(['geburtsdatum' => '05.05.1980']) === 'Guten Tag Eva Beispiel', 'nicht sicher oder ohne Geburtsdatum: neutral');
+check($an(['geburtsdatum' => date('Y-m-d', strtotime('-18 years +1 day'))]) === 'Guten Tag Eva Beispiel' && $an(['geburtsdatum' => date('Y-m-d', strtotime('-18 years'))]) === 'Guten Tag Frau Beispiel', 'Minderjährige neutral');
+check($an(['nachname' => '']) === 'Guten Tag Eva' && PraxisherzModul::anrede([]) === 'Guten Tag', 'ohne Namen');
+$vz = $env->dir . '/verzeichnis'; mkdir($vz);
+$z = Praxisherz\Core\Verzeichnis::class; $z::$ordner = $vz; $z::$nurLesen = false; $z::zuruecksetzen();
+$z::speichern(0, ['vorname' => 'Eva', 'nachname' => 'Beispiel', 'geburt' => '05.05.1980', 'nummer' => '812', 'geschlecht' => 'female'], 'patient', 'Test');
+$z::zuruecksetzen(); PraxisherzPatienten::$ordner = $vz;
+check(PraxisherzModul::anrede(['vorname' => 'Eva', 'nachname' => 'Beispiel', 'nummer' => '812']) === 'Guten Tag Frau Beispiel', 'mit Patientennummer aus dem Verzeichnis ergänzt');
+check(PraxisherzModul::anrede(['vorname' => 'Eva', 'nachname' => 'Beispiel']) === 'Guten Tag Eva Beispiel' && PraxisherzModul::anrede(['vorname' => 'Otto', 'nachname' => 'Anders', 'nummer' => '812']) === 'Guten Tag Otto Anders'
+    && $an(['nummer' => '812', 'geburtsdatum' => '1981-01-01', 'geschlecht' => '']) === 'Guten Tag Eva Beispiel', 'ohne Nummer oder andere Person: nicht ergänzt');
+$eva = ['vorname' => 'Eva', 'nachname' => 'Beispiel'];
+check(PraxisherzModul::selbst('Beispiel, Dr. Eva', $eva) && !PraxisherzModul::selbst('Otto Beispiel', $eva) && !PraxisherzModul::selbst('Beispiel', $eva) && !PraxisherzModul::selbst('E. Beispiel', $eva) && !PraxisherzModul::selbst('', $eva), 'Absender ist der Patient selbst');
+PraxisherzPatienten::$ordner = $env->dir . '/keins';
+// Nachrichten mit Link oder Passwort nennen keinen Namen – auch nicht auf Wunsch
+foreach (Texte::FEST as $id => $f) {
+    check(!array_intersect(['anrede', 'vorname', 'nachname'], array_keys($f['platzhalter'])) && !preg_match('/\{\{(anrede|vorname|nachname)\}\}/', $f['betreff'] . $f['text']), "$id nennt keinen Namen");
+    $wirft(fn() => $t->festSpeichern($id, $f['betreff'], '{{anrede}}, ' . $f['text']), "$id mit Anrede", 'aus Datenschutz');
+}
+
 // --- Recht: wer bisher durfte, darf weiter ---
 $env5 = new Env();
 [$uA] = $env5->user('anna'); [$uB] = $env5->user('berta'); [$uC] = $env5->user('carla');

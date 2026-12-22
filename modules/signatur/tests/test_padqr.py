@@ -123,6 +123,35 @@ class Dienst(Basis):
         paddienst.FRAGEBOGEN = os.path.join(self.t, 'fehlt')
         self.assertFalse(paddienst.pads_melden(self.c), 'ohne Austauschordner (Fragebogen nicht installiert) nichts tun')
 
+    def test_datenschutz_abgleichen(self):
+        """Gültigkeit und Widerrufe gehen ohne geöffnete Patientenkarte an den Fragebogen; gestartet wird nur, wenn etwas fehlt oder neu ist."""
+        paddienst.DATENSCHUTZ.update(proc=None, zuletzt=-60.0, stand=None)
+        self.addCleanup(paddienst.DATENSCHUTZ.update, proc=None, zuletzt=-60.0, stand=None)
+        uhr, fertig = [0.0], [0]
+        proc = type('P', (), {'poll': lambda s: fertig[0]})()
+
+        def lauf():
+            return paddienst.datenschutz_abgleichen(jetzt=lambda: uhr[0], starten=lambda: proc)
+        eigene, andere = (os.path.join(self.t, f'datenschutz-{n}.json') for n in ('signatur', 'fragebogen'))
+        self.assertTrue(lauf(), 'eigene Datei fehlt')
+        self.assertFalse(lauf(), 'Abstand abwarten')
+        uhr[0] = 61
+        self.assertTrue(lauf(), 'fehlt immer noch')
+        open(eigene, 'w').close()
+        uhr[0] = 200
+        self.assertFalse(lauf(), 'nichts Neues')
+        open(andere, 'w').close()
+        fertig[0] = None
+        self.assertTrue(lauf(), 'der Fragebogen hat etwas gemeldet')
+        os.utime(andere, (1, 1))
+        self.assertFalse(lauf(), 'läuft noch: nicht doppelt')
+        fertig[0] = 0
+        self.assertTrue(lauf(), 'danach die nächste Meldung')
+        self.assertFalse(lauf())
+        paddienst.FRAGEBOGEN = os.path.join(self.t, 'fehlt')
+        uhr[0] = 999
+        self.assertFalse(lauf(), 'ohne Fragebogen nichts')
+
     def test_einsammeln(self):
         ordner = os.path.join(self.t, 'pad-qr')
         os.makedirs(ordner)

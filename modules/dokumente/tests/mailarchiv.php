@@ -305,6 +305,28 @@ check(str_contains($s, 'data-dk-ordner') && str_contains($s, 'data-dk-ziel="' . 
     && str_contains($s, 'Vorschlag der KI') && str_contains($s, 'Alle so einsortieren') && str_contains($s, 'value="mail-vorschlag"') && str_contains($s, 'In den Rechnungsausgang') && str_contains($s, 'value="an-arzt"')
     && str_contains($s, 'value="wiedervorlage"') && str_contains($s, 'value="aufgabe"') && str_contains($s, 'Sanitätshaus Beispiel'), 'Seite: Ordner, Ziehen, Vorschlag, Rechnungsausgang, Aktionen des Dokuments');
 check(!preg_match('/style="|onclick=|<style/i', $s) && !str_contains($s, 'value="drehen"'), 'keine Inline-Stile, kein Drehen bei E-Mails');
+// Anrede in den Texten der Praxis: Frau/Herr nur beim zugeordneten Patienten, der selbst geschrieben hat
+$m7 = $neu(['von' => 'max@example.org', 'name' => 'Max Mustermann', 'betreff' => 'Frage', 'text' => 'Eine Frage.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 4);
+$telefonKey = (string)file_get_contents("$dir/ax/telefon-schluessel.pem"); unlink("$dir/ax/telefon-schluessel.pem");      // ohne Modul Telefon wird hier geantwortet
+$cfgVor = (string)file_get_contents("$dir/verbindungen/dokumente.json");
+file_put_contents("$dir/verbindungen/dokumente.json", json_encode(['texte' => ['liste' => [['id' => 'abcd1234', 'titel' => 'Termin', 'text' => '{{anrede}}, bitte rufen Sie an.', 'art' => 'alle', 'wege' => ['mail'], 'orte' => ['dokumente']]]]] + json_decode($cfgVor, true)));
+$kT = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin'], "$dir/verbindungen", "$dir/schluessel");
+$GLOBALS['dk_test_modul'] = $kT;
+mkdir("$dir/vz"); $z = 'Praxisherz\\Core\\Verzeichnis'; require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$z::$ordner = "$dir/vz"; $z::$nurLesen = false; $z::zuruecksetzen();
+$z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'nummer' => '4711', 'geschlecht' => 'male'], 'patient', 'Test');
+$z::zuruecksetzen(); PraxisherzPatienten::$ordner = "$dir/vz";
+$text = static function (array $f) use ($m7, $kT): string {
+    Dokumente::setzen($m7, $f);
+    return preg_match('/data-dk-antwort="([^"]*bitte rufen Sie an\.)"/', MailAnsicht::seite('', ['id' => (string)$m7], [], $kT), $x) ? $x[1] : '';
+};
+$pt = ['p_vorname' => 'Max', 'p_nachname' => 'Mustermann', 'p_geb' => '1970-04-01', 'p_nummer' => '4711', 'p_stand' => 'telefonbuch'];
+check($text($pt) === 'Guten Tag Herr Mustermann, bitte rufen Sie an.', 'zugeordneter Patient: ' . $text($pt));
+check($text(['p_stand' => 'ki'] + $pt) === 'Guten Tag Max Mustermann, bitte rufen Sie an.', 'nur von der KI erkannt: neutral');
+check($text(['p_vorname' => 'Lena', 'p_nummer' => ''] + $pt) === 'Guten Tag, bitte rufen Sie an.', 'ein Angehöriger schreibt: ohne Namen');
+file_put_contents("$dir/verbindungen/dokumente.json", $cfgVor); file_put_contents("$dir/ax/telefon-schluessel.pem", $telefonKey);
+$GLOBALS['dk_test_modul'] = $k; PraxisherzPatienten::$ordner = null;
+Dokumente::setzen($m7, ['status' => 'papierkorb']);
 $s = MailAnsicht::seite('', ['o' => 'erledigt'], [], $k);
 check(str_contains($s, 'Rückfrage') && str_contains($s, 'Antwort der Praxis') && str_contains($s, 'der Befund kommt per Fax'), 'Erledigt zeigt die Antwort');
 $s = MailAnsicht::seite('', ['q' => 'atemnot'], [], $k);

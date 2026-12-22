@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.22.0-beta.450",
+    "punkte": [
+      {
+        "titel": "Geschlecht im Verzeichnis",
+        "text": "Es kommt aus der Liste von T2med und belegt Fragebogen, Signatur und Sonographie vor. Bitte die Liste einmal neu einlesen.",
+        "link": "/verwaltung/patienten?ansicht=einlesen",
+        "admin": true
+      },
+      {
+        "titel": "Einwilligungen nur bestätigen",
+        "text": "Was der Patient schon erlaubt hat, sieht er im Fragebogen als Zustand mit der Taste „Ändern“.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Abrechnung über PVS",
+        "text": "Bei Privatpatienten zeigt das Verzeichnis, ob die Einwilligung unterschrieben ist. „Daten prüfen“ fragt danach, wenn sie fehlt.",
+        "link": "/verwaltung/patienten"
+      },
+      {
+        "titel": "Persönliche Anrede",
+        "text": "SMS und E-Mail-Antworten beginnen mit „Guten Tag Frau …“ oder „Guten Tag Herr …“, wenn der Patient sicher erkannt ist.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.449",
     "punkte": [
       {

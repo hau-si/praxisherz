@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.20
+
+- **Schon erteilte Einwilligungen** und der gespeicherte Rechnungsweg stehen im Fragebogen nur als Zustand mit „Ändern“ (elf Sprachen); „Weiter“ genügt.
+- **„Stimmen Ihre Daten?“ am Tablet:** Einwilligung in die Abrechnung über die Verrechnungsstelle mit vollem Text und Unterschrift.
+
 ## 0.1.0-beta.19
 
 - **Am Ende jedes Fragebogens** wird die anonyme Bewertung der Praxis angeboten (elf Sprachen, die Bewertung selbst ist auf Deutsch), auch am Tablet und bei

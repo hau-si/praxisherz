@@ -55,6 +55,19 @@ check($frage($a, ['aktion' => 'rechnung-zurueck'])->status === 422, 'nur einmal'
 $frage($a, ['aktion' => 'rechnung-post']);
 Verzeichnis::melden(['format' => 1, 'patient' => MAX, 'rechnung' => 'postdup'], 'fragebogen');
 check(Verzeichnis::rechnungVorher(Verzeichnis::eintrag($rid)) === null && $frage($a, ['aktion' => 'rechnung-zurueck'])->status === 422, 'danach anderswo geändert: kein Rückweg');
+// Gesetzlich versichert, nichts festgelegt: neutral statt offen, festlegbar bleibt es; privat oder unbekannt wie bisher
+$re = static fn(): array => json_decode($frage($a, [])->body, true)['verzeichnis']['rechnung'];
+Verzeichnis::rechnungSetzen($rid, '', 'Test');
+Verzeichnis::versicherungSetzen($rid, '', 'Test');
+$offen = $re();
+check($offen['stufe'] === 'warn' && $offen['marke'] === 'Rechnungsweg offen' && $offen['stand'] === '', 'Versicherung unbekannt: offen');
+Verzeichnis::versicherungSetzen($rid, 'gesetzlich', 'Test');
+check($re()['stufe'] === '' && $re()['stand'] === 'Nicht nötig' && $re()['text'] === 'gesetzlich versichert' && $re()['anfragen'] === $offen['anfragen'], 'gesetzlich: nicht nötig: ' . json_encode($re(), JSON_UNESCAPED_UNICODE));
+Verzeichnis::rechnungSetzen($rid, 'post', 'Test');
+check($re()['stufe'] === 'ok' && $re()['stand'] === Verzeichnis::RECHNUNG['post'], 'gesetzlich, aber festgelegt');
+Verzeichnis::rechnungSetzen($rid, '', 'Test'); Verzeichnis::versicherungSetzen($rid, 'privat', 'Test');
+check($re()['stufe'] === 'warn', 'privat: offen');
+Verzeichnis::versicherungSetzen($rid, '', 'Test'); Verzeichnis::rechnungSetzen($rid, 'postdup', 'Test');
 // Widerruf erledigt eine offene Anforderung: sonst verschickt der Fragebogen danach noch einen Einwilligungsbogen
 $frage($a, ['aktion' => 'muendlich']);
 check($frage($a, ['aktion' => 'anfordern'])->status === 200 && (int)Verzeichnis::eintrag($rid)['anfrage'] > 0, 'angefordert');
@@ -85,6 +98,16 @@ check($v['erinnerung']['stufe'] === 'ok' && $v['erinnerung']['wer'] !== '', 'Eri
 check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'post'])->status === 422, 'unbekannte Art');
 check(json_decode($frage($a, ['aktion' => 'privat'])->body, true)['verzeichnis']['privat'] === true && json_decode($frage($a, ['aktion' => 'privat-weg'])->body, true)['verzeichnis']['privat'] === false, 'Privat gesetzt und entfernt');
 check($frage($b, ['aktion' => 'privat'])->status === 422 && Verzeichnis::eintrag($rid)['versicherung'] === '', 'ohne Recht auf das Verzeichnis keine Marke');
+// Abrechnung über die PVS: nur bei Privat, Papier statt mündlich, zurücksetzbar
+$pvs = static fn(string $aktion): array => json_decode($frage($a, ['aktion' => $aktion, 'fuer' => 'abrechnung'])->body, true)['verzeichnis']['abrechnung'] ?? [];
+check($v['abrechnung'] === null, 'nicht privat: kein Punkt');
+$frage($a, ['aktion' => 'privat']);
+$v = json_decode($frage($a, [])->body, true)['verzeichnis']['abrechnung'];
+check($v['stufe'] === 'warn' && $v['marke'] === 'PVS offen' && $v['papier'] && !$v['muendlich'] && !$v['zurueck'], 'offen: ' . json_encode($v));
+check($frage($a, ['aktion' => 'muendlich', 'fuer' => 'abrechnung'])->status === 422 && $frage($a, ['aktion' => 'papier', 'fuer' => 'sms'])->status === 422, 'mündlich gibt es hier nicht, Papier nur hier');
+check(($v = $pvs('papier'))['stufe'] === 'ok' && $v['text'] === 'Liegt unterschrieben vor' && $v['zurueck'] && !$v['papier'], 'Papier: ' . json_encode($v));
+check($pvs('widerrufen')['stufe'] === 'err' && $pvs('einw-zurueck')['marke'] === 'PVS offen', 'abgelehnt, zurückgesetzt');
+$frage($a, ['aktion' => 'privat-weg']);
 $jetzt = strtotime('2026-12-22 15:00');
 $g = static fn(string $wann): array => PatientenKarte::geprueft(['geprueft' => strtotime($wann)], $jetzt);
 check($g('2026-12-22 09:12')['marke'] === 'Daten geprüft heute 09:12' && $g('2026-12-22 09:12')['stufe'] === 'ok' && $g('2026-03-04 10:00')['marke'] === 'Daten geprüft 04.03.2026'
@@ -144,7 +167,7 @@ check(str_starts_with($ruf('kasse', ['vorgang' => $id('kasse', '/rechnung=([a-f0
 check($j['zeilen'][0]['kurz'] === '2 Rechnungen' && $j['zeilen'][0]['stufe'] === '' && $j['anzahl'] === 1 && $ruf('telefon', [])[1]['mehrzahl'] === 'Anliegen', 'kurzer Wortlaut; normal Offenes ohne Farbe');
 // Telefon: Nummern und Texte nur mit Recht, SMS nur an die Nummer aus dem Verzeichnis
 [, $j] = $ruf('telefon', []);
-check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_contains($j['sms']['texte'][0]['text'], 'Max Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
+check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_contains($j['sms']['texte'][0]['text'], 'Guten Tag Herr Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
 foreach (['waehlen', 'vorgaenge', 'patienten'] as $r) { $nur = $ruf('telefon', [], 'mitarbeiter', $r)[1]; check(!isset($nur['anrufen']) && !isset($nur['sms']) && !isset($nur['telefone']), "nur $r: keine Nummer aus dem Verzeichnis"); }
 $nur = $ruf('telefon', [], 'mitarbeiter', 'waehlen,patienten')[1];
 check(isset($nur['anrufen']) && !isset($nur['sms']), 'nur wählen');
@@ -185,7 +208,7 @@ $sig->exec('BEGIN');
 $alt = $sig->query("SELECT rowid AS id, schluessel, nummer_hash, person_hash, vorgang_id FROM einwilligungen WHERE original IN (SELECT id FROM vorlagen WHERE art = 'datenschutz')")->fetchAll(PDO::FETCH_ASSOC);
 $sig->exec("UPDATE einwilligungen SET nummer_hash = '', person_hash = '', schluessel = 'h:" . hash('sha256', 'max mustermann|01.04.1970') . "'"); $sig->exec('COMMIT');
 check($ruf('signatur', [])[1]['datenschutz']['stufe'] === 'ok' && $ruf('signatur', ['patient' => ['nummer' => '', 'vorname' => 'Moritz'] + MAX])[1]['datenschutz']['marke'] === 'Datenschutz offen', 'früherer Schlüssel aus Name und Geburtsdatum');
-$sig->exec("UPDATE einwilligungen SET schluessel = 'p:unbekannt-1'");
+$sig->exec("UPDATE einwilligungen SET schluessel = 'p:unbekannt-1', nummer_hash = '', person_hash = ''");
 $d = $ruf('signatur', [])[1]['datenschutz'];
 check($d['marke'] === 'Datenschutz prüfen' && $d['stufe'] === 'warn' && !$d['widerrufen'], 'nicht zuzuordnen: prüfen, nie „keine Unterschrift bekannt“');
 foreach ($alt as $z) $sig->prepare('UPDATE einwilligungen SET schluessel = ?, nummer_hash = ?, person_hash = ? WHERE rowid = ?')->execute([$z['schluessel'], $z['nummer_hash'], $z['person_hash'], $z['id']]);
@@ -194,5 +217,15 @@ check($ruf('signatur', [])[1]['datenschutz']['stufe'] === 'ok' && $ruf('signatur
 check($ruf('signatur', ['aktion' => 'widerrufen'], 'mitarbeiter', 'vorlagen')[0] === 422, 'Widerruf nur mit Recht');
 [$c, $s] = $ruf('signatur', ['aktion' => 'widerrufen']);
 check($c === 200 && $s['datenschutz']['stufe'] !== 'ok' && $ruf('signatur', [])[1]['datenschutz']['stufe'] !== 'ok', 'Datenschutz widerrufen');
+// Fragebogen: ältere Unterschrift als der Widerruf in der Signatur gilt nicht, eine neuere schon; ohne Unterschrift kein Feld
+check(!isset($ruf('fragebogen', [])[1]['datenschutz']), 'Fragebogen ohne Datenschutz-Unterschrift');
+$fbd = new PDO("sqlite:$dir/module/fragebogen/fragebogen.db"); $fbd->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$ein = $fbd->prepare('INSERT INTO datenschutz (einladung, nummer_hash, unterschrieben) VALUES (?, ?, ?)');
+$ein->execute([str_repeat('V', 22), hash('sha256', 'nummer|4711'), time() - 3600]);
+check($ruf('fragebogen', [])[1]['datenschutz']['marke'] === 'Datenschutz widerrufen', 'Widerruf der Signatur geht vor');
+$ein->execute([str_repeat('W', 22), hash('sha256', 'nummer|4711'), time() + 5]);
+$d = $ruf('fragebogen', [])[1]['datenschutz'];
+check($d['stufe'] === 'ok' && $d['quelle'] === 'aus dem Fragebogen' && str_contains($d['text'], 'Gültig bis') && !preg_match('/4711|ustermann|1970/', json_encode($d)), 'neuere Unterschrift im Fragebogen: ' . json_encode($d, JSON_UNESCAPED_UNICODE));
+check(!isset($ruf('fragebogen', [], 'mitarbeiter', 'vorlagen')[1]['datenschutz']) && $ruf('fragebogen', ['aktion' => 'widerrufen'], 'mitarbeiter', 'einladen')[0] === 422, 'Rechte im Fragebogen');
 check($ruf('sono', ['aktion' => 'widerrufen'])[0] === 422, 'unbekannter Schritt');
 echo "Patientenkarte in Ordnung.\n";

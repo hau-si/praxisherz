@@ -213,7 +213,7 @@ Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signat
 ```php
 $k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
 $k->texte('sms', 'karte');              // … für die Patientenkarte
-$k->textEinsetzen($t['text'], ['anrede' => 'Guten Tag Max Mustermann']);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
+$k->textEinsetzen($t['text'], ['anrede' => PraxisherzModul::anrede($patient)]);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
 $k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
 $k->signatur();                         // unter jede E-Mail an Patienten, auch aus Hintergrunddiensten
 $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Adresse zum Ändern (Text-ID, 'neu' mit Weg, 'signatur' oder Kennung eines festen Textes)
@@ -224,6 +224,9 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
   oder `{{passwort}}` lassen sich nicht wegspeichern.
   Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
   nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
+- **Anrede immer über `PraxisherzModul::anrede($patient, $sicher)`** (`vorname`, `nachname`, `geburtsdatum`, `geschlecht` = `male|female|other`, `nummer`): „Guten Tag Frau/Herr Nachname“, sonst neutral
+  „Guten Tag Vorname Nachname“. Das Geschlecht kommt nur aus dem Aufruf von T2med oder dem sicher zugeordneten Eintrag im Verzeichnis, nie aus Vornamen; Minderjährige und Unsicheres (`$sicher = false`) bleiben
+  neutral. Bei E-Mails prüft `PraxisherzModul::selbst($absender, $patient)`, ob der Patient selbst geschrieben hat. Feste Begleittexte (Link, Passwort) und Betreffzeilen nennen keinen Namen.
 - Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
 - Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
 - Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
@@ -484,7 +487,9 @@ PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): arr
 
 Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
 Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
-Signatur `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
+Signatur und Fragebogen `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen, zeit, ende}; `zeit` = Unterschrift, `ende` = letzter Widerruf, Unix-Zeit, 0 = keiner). Die Karte
+zeigt die neuere gültige Unterschrift; ein Widerruf gilt für alle davor, auch die des anderen Moduls (Austausch unten). Ein Modul liefert das Feld nur, wenn `PraxisherzKarte::DATENSCHUTZ_MEHRERE` da ist
+(ältere Karten kennen nur eine Quelle). Schritte (Telefon `sms`, Signatur und Fragebogen `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
 Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
 Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
 einem Schritt, bleibt der Schritt trotzdem erfolgreich. Ein Schritt darf eine Zuordnung
@@ -555,8 +560,8 @@ Wortlaut und Regeln stehen einmal in `PraxisherzDaten` (Modulhilfe):
 
 | Methode | Zweck |
 |---|---|
-| `auftrag($patient): ?array` | Was das Gerät zeigt; `null` = kein sicherer Treffer. `patient`, `name`, `gruss`, `titel`, `handy`, `handy_anzeige`, `email`, `fragen` (`email`, `sms`, `erinnerung` => Wortlaut, nur offene, **nie vorwählen**), `email_stand` ja/nein/offen, `rechnung` (`null` oder `{wert, wahl}`, nur bei „Privat“, `wert` vorbelegen), `unterschrift` (Fragen offen), `alles_da`, `knopf` „Alles stimmt“/„Fertig“, `hinweis` |
-| `pruefen($auftrag, $roh): array` | `{antwort: {handy, email, fragen, rechnung}, fehler: {feld: Hinweis}}`; leer = unverändert bzw. unbeantwortet |
+| `auftrag($patient, $abrechnung = null): ?array` | Was das Gerät zeigt; `null` = kein sicherer Treffer. `patient`, `name`, `gruss`, `titel`, `handy`, `handy_anzeige`, `email`, `fragen` (`email`, `sms`, `erinnerung` => Wortlaut, nur offene, **nie vorwählen**), `email_stand` ja/nein/offen, `rechnung` (`null` oder `{wert, wahl}`, nur bei „Privat“, `wert` vorbelegen), `unterschrift` (Fragen offen), `abrechnung` (`null` oder `{titel, text, frage}`: Text ganz zeigen, nie vorwählen, unbeantwortet möglich; `$abrechnung` = Text der Praxis, geprüft mit `abrechnungText($roh)`), `alles_da`, `knopf` „Alles stimmt“/„Fertig“, `hinweis` |
+| `pruefen($auftrag, $roh): array` | `{antwort: {handy, email, fragen, rechnung, abrechnung}, fehler: {feld: Hinweis}}`; leer = unverändert bzw. unbeantwortet |
 | `rechnungHinweis($auftrag, $antwort): string` | kurzer Hinweis bei „per E-Mail“ ohne Adresse oder mit „Nein“; erzwingt nichts |
 | `vergleich($auftrag, $antwort): array` | geänderte Angaben als Zeilen; `$auftrag` frisch holen |
 | `meldung($auftrag, $antwort, $unterschrieben, $wer, $zeit): array` | gleich nach der Antwort melden: `geprueft` und die Antworten („ja“ nur mit Unterschrift, „nein“ immer); `$zeit` = wann der Patient geantwortet hat |
@@ -581,6 +586,40 @@ nur mündlich Bestätigtes wird also noch einmal gefragt. Die Meldungen übernim
   alten Schlüssel verworfen (kein alter geheimer Teil mehr, seit Fragebogen beta.65/Homepage beta.40). Die Online-Anfrage nimmt nur das Paket
   mit der Liste `anliegen` an (Plugin ab 0.8.0).
 
+### Schon Festgelegtes nur bestätigen (Bausteinfelder `bekannt` und `thema`)
+
+Steht beim Patienten im Verzeichnis schon „ja“ zu einer Einwilligung oder ein Rechnungsweg, fragt der Bogen nicht noch einmal, sondern zeigt den Stand mit „Ändern“; „Weiter“ bestätigt ihn
+(`src/Bekannt.php`, `formular.js`). Nur bei sicher erkanntem Patienten (`Verzeichnis::sicher`, ohne Patientennummer kein Namensvetter), nie an festen Links.
+
+- **Am Baustein `auswahl` der Einladung**, gesetzt beim Anlegen, nie in Vorlagen, Export oder Import: `bekannt` = Nummer der Antwort, die schon gilt (0 = erste), `thema` = `email` | `sms` |
+  `erinnerung` | `rechnung` für die übersetzte Beschriftung; hat eine Frage mehrere Bedeutungen, stehen sie mit Leerzeichen getrennt da (`email sms`), und statt der Beschriftung erscheint die Frage selbst. Nur diese beiden Felder gehen an den Briefkasten: nie Name,
+  Kontakt, Zeit oder Quelle. `bekannt` gibt es bei Einwilligungen nur für „ja“ und nur, wenn genau eine Antwort passt; der Rechnungsweg passt als `rechnung` + `passwort`: `post`, `postdup`,
+  `mail`+`sms` = `emailsms`, `mail`+`geb` = `emailgeb`, `mail` ohne Passwortweg = `email`. „nein“, offen oder mehrdeutig: normale Frage.
+- **Im Paket** (verschlüsselt, neben `antworten`): `bestaetigt` = Liste der Kennungen, die der Patient nur gezeigt bekommen und nicht geändert hat. Ihre Antwort steht wie jede andere in `antworten`.
+  Was dort fehlt, hat er bewusst beantwortet. Ein älterer Briefkasten kennt die Felder nicht, zeigt die normale Frage und schickt kein `bestaetigt`.
+- **Beim Übernehmen** gilt eine bloße Bestätigung nur, wenn das Verzeichnis noch denselben Stand hat (geprüft beim Abholen, vor der Freigabe und vor jeder erneuten Meldung). Sonst steht sie im
+  Inhalt der Einladung unter `ueberholt` (Kennung → Grund), geht weder ans Verzeichnis noch an die Kasse und ist in Ansicht, PDF und Akte vermerkt. Meldungen, die die Basis noch nicht übernommen hat
+  (`\PraxisherzPatienten::wartend($patient)`), und eine andere bewusste Antwort im selben Bogen zählen dabei schon. Ist das Verzeichnis gerade nicht lesbar (`Verzeichnis::bereit()`), stehen die Kennungen
+  unter `ungeprueft`; der Abgleich vergleicht und meldet später. Nur bestätigte Wünsche (Rechnungsweg, Dokumente) meldet das Modul nie ans Verzeichnis, nur bestätigte Einwilligungen mit `bestaetigt` (siehe
+  „Patientenverzeichnis“). „Erneut an die Kasse geben“ ändert den Vermerk am Bogen nicht mehr. Mit Unterschrift wird aus einer mündlichen
+  Zustimmung auch dann eine schriftliche, wenn sie nur bestätigt wurde.
+- **Abrechnung über die Verrechnungsstelle:** Hier gibt es `bekannt` auch am Baustein `janein` (Wert `ja`, `thema` = `abrechnung`), und zwar bei einem „ja“ mit Unterschrift oder von Hand (Papier). Der
+  Einwilligungstext davor und die eigene Unterschrift dazu tragen dann `zu` = Kennung der Frage: Sie entfallen, solange der Patient nicht „Ändern“ tippt, und werden auch beim Prüfen der Antwort nicht verlangt.
+  Das kann der Briefkasten erst mit der Fähigkeit `abrechnung` in seiner Antwort auf den Abgleich (`bk_abrechnung`); sonst bleibt es die normale Frage.
+
+### Abrechnung über die privatärztliche Verrechnungsstelle (PVS)
+
+- **Bedeutung `einwilligung_abrechnung` am Baustein** (`src/Abrechnung.php`): bei `auswahl` eine Liste je Antwort (`ja` | `nein` | `''`), bei `janein` true | false. Fehlt sie bei `janein`, zählt die Frage, wenn ihr
+  Text „PVS“ oder „Verrechnungsstelle“ und „willige“ enthält (gleich in `bausteine.js`). Sie steht in Export und Import und geht nie an den Briefkasten.
+- **„ja“ gilt nur mit Unterschrift:** gibt es eine Unterschrift mit Bedingung auf diese Frage, dann genau diese, sonst die des Bogens – nie eine zum
+  Datenschutz oder eine mit Bedingung auf eine andere Frage, außer sie nennt selbst die Verrechnungsstelle.
+- **Einwilligungstext** = die Hinweise (`info`) direkt vor der Frage ab dem ersten, der die Verrechnungsstelle nennt oder schon zur Erklärung gehört (Einwilligung, Entbindung von der
+  Schweigepflicht, Abtretung). Nennt keiner die Verrechnungsstelle, gibt es keinen Text. Bei einer Auswahlfrage steht der Wortlaut der zustimmenden Antwort mit in `frage`. Der Text gehört der Verrechnungsstelle der Praxis und wird nie verändert oder gekürzt; das PDF
+  enthält ihn bei „ja“ im Wortlaut. Er steht nie in einer Meldung, im Protokoll oder in einem KI-Auftrag.
+- **Austausch** `fragebogen_signatur/abrechnung-fragebogen.json` (Fragebogen → Signatur, 0660, nur bei einer Änderung neu geschrieben, ohne Text gelöscht):
+  `{"format": 1, "titel", "text", "frage"}`, höchstens 12 000 Zeichen Text; keine Patientendaten. Quelle ist der gewählte bzw. (automatisch) ein eingeschalteter Bogen, bevorzugt ein Aufnahmebogen.
+  Beide Module geben ihn an `PraxisherzDaten::auftrag($patient, $text)`; das Feld `abrechnung` des Auftrags ist nur bei Privatversicherten ohne „ja“ oder „nein“ gesetzt, sonst `null`.
+
 ## Anzeige am Unterschriftenpad (Fragebogen → Signatur)
 
 Das Pad gehört dem Modul Signatur. Andere Module zeigen dort etwas nur über den Austauschordner `fragebogen_signatur`:
@@ -588,6 +627,20 @@ Signatur schreibt `pads.json` (`{"pads": [Namen], "zeit"}`, nur eingerichtete Pa
 (`{"format": "praxisherz-pad-qr", "version": 1, "praxis", "titel", "host", "bis", "qr": [Zeilen aus 0/1]}`, erst unter Punktnamen, dann umbenennen, 0660).
 Der Pad-Dienst benennt ihn in `.laeuft` um, zeigt den QR-Code auf dem ersten freien Pad und löscht den Auftrag danach; keine Patientendaten im Auftrag.
 „Vom Pad nehmen“: wartende Aufträge (`.json`) löscht das Modul selbst, für angezeigte legt es `<kennung>.weg` ab; der Pad-Dienst beendet dann die Anzeige.
+
+## Datenschutz-Unterschrift (Fragebogen ↔ Signatur)
+
+Auch eine Unterschrift im Fragebogen zählt als Datenschutz-Unterschrift. Merkmal am Baustein `unterschrift`: `datenschutz` (true|false); fehlt es, zählt der Baustein, wenn seine Frage
+„Datenschutz“ enthält (`Boegen::zaehltDatenschutz`). Es steht in Export und Import (`praxisherz-fragebogen`) und geht nie an den Briefkasten. Gezählt wird nur bei geprüftem Patienten; Fragebogen
+merkt dauerhaft Prüfwerte und Tag, keine Inhalte. Austausch im Ordner `fragebogen_signatur` (Dateien 0660, erst unter anderem Namen, dann umbenennen, geschrieben nur bei einer Änderung):
+
+- `datenschutz-signatur.json` (Signatur → Fragebogen): `{"format": 1, "monate": 24, "widerrufe": [{"zeit", "nummer", "person"}]}`; `monate` = eingestellte Gültigkeitsdauer (1–120).
+- `datenschutz-fragebogen.json` (Fragebogen → Signatur): `{"format": 1, "widerrufe": […]}`.
+
+`nummer` = SHA-256 über `nummer|<Patientennummer>`, `person` = SHA-256 über `person|<Namensteile>|<JJJJ-MM-TT>` (Teile aus `Verzeichnis::namensTeile`, mit Leerzeichen getrennt), '' = nicht bekannt (`Karte::werte` bzw. `Datenschutz::werte`).
+Ein Widerruf gilt für jede Unterschrift davor, auch die des anderen Moduls; beide übernehmen ihn in die eigene Datenbank. Fehlt die Signatur, gilt die Unterschrift im Fragebogen ohne Ablauf.
+Die Signatur schreibt ihre Datei auch ohne geöffnete Karte (Pad-Dienst, `haken.php datenschutz`). Läuft sie (frische `pads.json`), hat aber noch nichts gemeldet, zeigt der Fragebogen „Datenschutz prüfen“ statt „unterschrieben“.
+Wird ein noch nicht abgelegter Bogen von Hand gelöscht, zählt seine Unterschrift nicht mehr; nach der Ablage und nach der Aufbewahrungsfrist bleibt der Stand.
 
 ## Link zur Praxisbewertung (Fragebogen → Homepage)
 
@@ -881,6 +934,11 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   (ohne Titel, Reihenfolge egal; zweiter Vorname oder „von“ nur auf einer Seite geht auch); `null` = keiner oder nicht eindeutig.
   Python (Hilfsprogramme ohne PHP) liest die Datei `/var/lib/praxisherz/patienten/patienten.sqlite` selbst nur mit `mode=ro`
   (Beispiel `modules/telefon/lib/anrufername.agi`); Tests setzen den Ordner über `PRAXISHERZ_PATIENTEN_ORDNER`.
+- **Geschlecht (Fassung 9):** `$e['geschlecht']` = `male` | `female` | `other` | `''` (nicht bekannt), aus der Spalte „Geschlecht“ der Liste aus T2med oder von
+  Hand, nie geraten. `\PraxisherzPatienten::geschlecht(['nummer', 'vorname', 'nachname', 'geburtsdatum'])` liefert es nur bei einem sicheren Treffer
+  (weder Nummer noch Geburtsdatum oder Name widersprechen, ohne Nummer nur Name **und** Geburtsdatum; ältere Basis: Methode fehlt, vorher `method_exists` prüfen). Module füllen damit nur leere Felder, eine Angabe aus dem
+  Aufruf von T2med oder eine Wahl von Hand geht vor; bei einem anderen Patienten nie die alte stehen lassen. Nicht an KI-Dienste, nicht in Protokolle.
+  Beim Ergebnis per GDT ergänzt die Basis ein fehlendes Geschlecht selbst.
 - **Schreiben** nie in die Datei, nur als Meldung: `\PraxisherzPatienten::melden($m)` legt eine Datei `<JJJJMMTT-HHMMSS>-<12 Hex>.json`
   (0640) in `/var/spool/praxisherz/patienten` ab; die Basis übernimmt sie (`praxisherz-patienten.path`) und löscht sie. Das meldende
   Modul ergibt sich aus dem Besitzer der Datei (`ph-<modul>`), nie aus dem Inhalt. Aufbau (höchstens 16 KB):
@@ -899,10 +957,16 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359).
   Seit Fassung 7 des Verzeichnisses außerdem `einwilligung_sms` und `einwilligung_erinnerung` (ja|nein, Regeln wie `einwilligung`), `geprueft: true` (nur `fragebogen` und
   `signatur`: Der Patient hat seine Daten bestätigt) und `versicherung` privat|gesetzlich. `zeit` (Unix-Zeit, freiwillig) = wann der Patient geantwortet hat, wenn die Meldung später kommen kann:
-  Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer. `rechnung` post|postdup|mail,
+  Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer.
+  Seit Fassung 9 auch `einwilligung_abrechnung` (ja|nein) = Datenweitergabe und Abrechnung über die privatärztliche Verrechnungsstelle: „ja“ nur aus `fragebogen` und `signatur` (die es nur mit Unterschrift
+  melden), nie mündlich; mit `zeit` nie über einen neueren Stand, auch nicht mit „nein“. Gezeigt wird sie nur bei `versicherung` = privat (`Verzeichnis::abrechnungGefragt`); von Hand trägt die Praxis nur
+  „Liegt unterschrieben vor“ (Quelle `hand`), „Abgelehnt“ oder Zurücksetzen ein.
+  `bestaetigt` (Liste der Felder `einwilligung`, `einwilligung_sms`, `einwilligung_erinnerung`, freiwillig) = Der Patient hat dieses „ja“ nur bestätigt: Es gilt nur, solange im Verzeichnis noch „ja“ steht,
+  macht aus einer mündlichen dann eine schriftliche Zustimmung und hebt nie ein „nein“ oder „zurückgesetzt“ auf, auch wenn die Meldung später kommt. `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
   Mit `nur_nummer: true` zählt allein die Patientennummer (Aufruf aus T2med): Name und Geburtsdatum ordnen dann nie zu, und bei abweichendem Geburtsdatum oder doppelter Nummer ändert sich nichts.
+  Nur beim Anlegen mit `nur_nummer` zählt auch `patient.geschlecht` (male|female|other); an einem vorhandenen Eintrag ändert keine Meldung das Geschlecht.
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Schickt eines der beiden trotzdem `einw_quelle = muendlich` (Fragebogen: fester Link, dessen Kontakt das
   Verzeichnis nicht belegt), gilt auch ihr „ja“ nur als mündlich. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
@@ -917,7 +981,7 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
   `anfrage: "erledigt"`. Ausgefüllt und unterschrieben meldet es Wünsche, Kontakt und `einwilligung` (gilt dann als schriftlich).
   Bedeutungen je Antwort: Fragebogen `auswahl` mit `versand`, `dokversand` (mail|nein), `einwilligung` (ja|nein); Signatur `einzel` genauso.
-- **Recht:** Die Seite Praxis → Verzeichnis und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
+- **Recht:** Die Seite Praxis → Verzeichnis und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum, Geschlecht)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 
 ### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.405)
@@ -1142,9 +1206,9 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
 - Jedes Paar braucht einen Austauschordner (`[[exchange]]` in beiden `module.toml`). Ein neues Modul mit Patient: in `PraxisherzUebergabe::MODULE` aufnehmen
   und mit allen anderen anmelden.
 - **Patient aus dem Telefonbuch oder von Hand (Basis ab 0.22.0-beta.264):** `Praxisherz.patient.waehlen({quelle: telefonbuch|hand, vorname, nachname,
-  geburtsdatum JJJJ-MM-TT, nummer})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
+  geburtsdatum JJJJ-MM-TT, nummer, geschlecht male|female|other|''})` speichert in `ph-patient` zusätzlich `quelle`, `vorname`, `nachname` (ohne `modul`, `pfad`, `ref`, `csrf`); `holen()` übergibt
   so einen Patienten nie. Die Suche fragt seit Basis 0.22.0-beta.358 die Basis: `GET /patienten/wahl?q=<Text>` (Recht der Basis „Patienten“, sonst 403 mit `fehler`)
-  → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
+  → `{treffer: [{nummer, vorname, nachname, geburt, geschlecht}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
   gibt, sagt `body[data-verzeichnis]`. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
   (`einladungen.nummer`, DB 12) mit einem Zugang ohne Aufruf über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.

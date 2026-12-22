@@ -141,7 +141,7 @@ try {
         if (isset($p['fehler'])) $json(['error' => $p['fehler']], 502);
         Import::ausT2med($p);
         // Für den Browser: Patient dieses Tabs merken (andere Module übernehmen ihn mit diesem Kontext).
-        $pat = ['kontext' => (string)$p['kontext'], 'name' => (string)($p['name'] ?? ''), 'geburtsdatum' => (string)($p['geburtsdatum'] ?? ''), 'nummer' => (string)($p['nummer'] ?? '')];                                   // übernommene Bilder dieser Patientennummer bekommen Name und Geburtsdatum
+        $pat = ['kontext' => (string)$p['kontext'], 'name' => (string)($p['name'] ?? ''), 'geburtsdatum' => (string)($p['geburtsdatum'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''), 'geschlecht' => (string)($p['geschlecht'] ?? '')];                                   // übernommene Bilder dieser Patientennummer bekommen Name und Geburtsdatum
         // Gibt es für diesen Patienten schon eine offene Untersuchung, geht es dorthin (z. B. zum Übertragen); sonst zu „Neue Untersuchung“.
         $s = Speicher::pdo()->prepare("SELECT id FROM studien WHERE kontext = ? AND status IN ('warteliste', 'bilder', 'befund') ORDER BY CASE status WHEN 'warteliste' THEN 1 ELSE 0 END, erstellt DESC LIMIT 1");
         $s->execute([$p['kontext']]);
@@ -338,7 +338,8 @@ try {
                     if ($kontext !== '' && !$patient) throw new InvalidArgumentException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte erneut aus T2med öffnen.');
                     $geraet = (int)($_POST['geraet'] ?? 0);
                     if ($geraet <= 0 && Geraete::fuerPlatz($k->arbeitsplatz()) === -1) throw new InvalidArgumentException('Bitte das Gerät wählen, an dem untersucht wird.');
-                    $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? ''], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : (($_POST['pquelle'] ?? '') === 'telefonbuch' && trim((string)($_POST['nummer'] ?? '')) !== '' ? 'telefonbuch' : 'hand'), $wer, $patient ? $kontext : '');
+                    $neu = Studien::anlegen($patient ?? ['name' => $_POST['name'] ?? '', 'geburtsdatum' => $_POST['geburtsdatum'] ?? '', 'nummer' => $_POST['nummer'] ?? '',
+                        'geschlecht' => Start::geschlecht(is_string($_POST['geschlecht'] ?? null) ? $_POST['geschlecht'] : '')], (string)($_POST['art'] ?? ''), $geraet, $patient ? 't2med' : (($_POST['pquelle'] ?? '') === 'telefonbuch' && trim((string)($_POST['nummer'] ?? '')) !== '' ? 'telefonbuch' : 'hand'), $wer, $patient ? $kontext : '');
                     if ($patient) Import::ausT2med($patient);           // nur geprüfte Daten aus T2med, nie von Hand eingegebene
                     Geraete::wahlMerken($k->arbeitsplatz(), $geraet);
                     sono_weiter(Ansicht::u('/', ['id' => $neu]), 'Der Patient steht jetzt auf der Warteliste des Geräts.', '', true);

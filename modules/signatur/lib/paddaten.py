@@ -1,6 +1,8 @@
 """Seite „Stimmen Ihre Daten?“ am Pad (Vorgang der Art „daten“, src/Daten.php): Handynummer und E-Mail, bei Privatpatienten der Weg der Rechnungen und die
-offenen Fragen – alles auf einer Seite. Nur ein „Ja“ braucht eine Unterschrift; sonst endet alles mit einem Tipp auf „Alles stimmt“ bzw. „Fertig“.
-Tastflächen heißen wie in padformular (e:, o:); der Hauptknopf ist 'Weiter' (zur Unterschrift) oder 'Fertig' (nie vom PC aus auslösbar)."""
+offenen Fragen – alles auf einer Seite. Danach, solange offen, die Abrechnung über die Verrechnungsstelle: ihr Einwilligungstext Seite für Seite, dann die
+Frage. Nur ein „Ja“ braucht eine Unterschrift; sonst endet alles mit einem Tipp auf „Alles stimmt“ bzw. „Fertig“.
+Tastflächen heißen wie in padformular (e:, o:); „Überspringen“ lässt die Verrechnungsstelle offen; der Hauptknopf ist
+'Weiter' (zur Unterschrift) oder 'Fertig' (nie vom PC aus auslösbar)."""
 from __future__ import annotations
 
 import re
@@ -15,6 +17,10 @@ RECHTS = ps.BREITE - ps.RAND
 LINIE = (202, 216, 210)
 FELD_H, WAHL_H, FRAGE_ZEILE, HINWEIS_ZEILE = 74, 72, 34, 28
 JA_NEIN = 132
+# Bausteine der Verrechnungsstelle (src/Daten.php): Einwilligungstext und Frage
+PVS_SCHRIFT, PVS_ZEILE = 26, 37
+PVS_TEXT, PVS_FRAGE = 'pvs', 'einw_abrechnung'
+NAMEN = {'einw_email': 'E-Mail', 'einw_sms': 'SMS', 'einw_erinnerung': 'Erinnerungen', PVS_FRAGE: 'Abrechnung über die PVS'}
 # Gleiche Regeln und gleicher Wortlaut wie Verzeichnis::handy|email und PraxisherzDaten::pruefen der Basis (Test in tests/signatur.php).
 KEIN_HANDY = 'Das ist keine Handynummer (z. B. 0170 1234567).'
 KEINE_MAIL = 'Die E-Mail-Adresse stimmt so nicht.'
@@ -48,6 +54,57 @@ def ja(bloecke: list[dict], antworten: dict) -> bool:
     return any(b['id'].startswith('einw_') and antworten.get(b['id']) == 0 for b in bloecke)
 
 
+def zugestimmt(bloecke: list[dict], antworten: dict) -> str:
+    """Wozu der Patient „Ja“ gesagt hat, in Worten: dafür gilt die Unterschrift."""
+    return ', '.join(NAMEN.get(b['id'], str(b['frage'])) for b in bloecke if b['id'].startswith('einw_') and antworten.get(b['id']) == 0)
+
+
+def nachweis(bloecke: list[dict], antworten: dict) -> list[dict]:
+    """Bausteine für den Text des PDFs: die Verrechnungsstelle nur, wenn der Patient dazu geantwortet hat – dann mit dem ganzen Text."""
+    return [b for b in bloecke if b['id'] not in (PVS_TEXT, PVS_FRAGE) or antworten.get(PVS_FRAGE) is not None]
+
+
+def pvs_seiten(bloecke: list[dict]) -> list[list[str]]:
+    """Zeilen des Einwilligungstexts je Seite; [] = die Verrechnungsstelle ist hier kein Thema."""
+    b = _block(bloecke, PVS_TEXT)
+    if b is None or _block(bloecke, PVS_FRAGE) is None:
+        return []
+    zeilen = ps.umbrechen(str(b['text']), ps.schrift(PVS_SCHRIFT), RECHTS - ps.RAND)
+    je = (ps.HOEHE - ps.KOPF - ps.FUSS - 10) // PVS_ZEILE
+    return [zeilen[i:i + je] for i in range(0, len(zeilen), je)]
+
+
+def zeichne_pvs(bloecke: list[dict], antworten: dict, nr: int) -> dict:
+    """Seite nr (ab 0) zur Verrechnungsstelle: erst der Text, zuletzt die Frage mit Ja/Nein (nie vorgewählt)."""
+    texte = pvs_seiten(bloecke)
+    bild = Image.new('RGB', (ps.BREITE, ps.HOEHE), 'white')
+    d = ImageDraw.Draw(bild)
+    ps.kopfzeile(d, NAMEN[PVS_FRAGE], f'Seite {nr + 1} von {len(texte) + 1}')
+    if nr < len(texte):
+        for i, z in enumerate(texte[nr]):
+            d.text((ps.RAND, ps.KOPF + i * PVS_ZEILE), z, font=ps.schrift(PVS_SCHRIFT), fill=ps.DUNKEL)
+        tasten = ps._knopfreihe(['Abbrechen', 'Zurück', 'Überspringen', 'Weiter'], 'Weiter')
+        for n, r in tasten.items():
+            ps.knopf(d, r, n, n == 'Weiter')
+        return {'bild': bild, 'knoepfe': tasten}
+    y = ps.KOPF
+    for z in ps.umbrechen(_block(bloecke, PVS_FRAGE)['frage'], ps.schrift(30, True), RECHTS - ps.RAND):
+        d.text((ps.RAND, y), z, font=ps.schrift(30, True), fill=ps.DUNKEL)
+        y += 42
+    tasten = {}
+    b = (RECHTS - ps.RAND - 24) // 2
+    for n, o in enumerate(('Ja', 'Nein')):
+        r = (ps.RAND + n * (b + 24), min(y + 24, UNTEN - 170), b, 100)
+        _taste(d, r, o, antworten.get(PVS_FRAGE) == n)
+        tasten[f'o:{PVS_FRAGE}:{n}'] = r
+    d.text((ps.RAND, UNTEN - 44), 'Freiwillig: Es geht auch ohne Antwort weiter.', font=ps.schrift(24), fill=ps.GRAU)
+    name, text = ('Weiter', 'Zur Unterschrift') if ja(bloecke, antworten) else ('Fertig', 'Fertig')
+    reihe = ps._knopfreihe(['Abbrechen', 'Zurück', name], name)
+    for n, r in reihe.items():
+        ps.knopf(d, r, text if n == name else n, n == name)
+    return {'bild': bild, 'knoepfe': tasten | reihe}
+
+
 def rechnung_hinweis(bloecke: list[dict], antworten: dict) -> tuple[str, bool]:
     """(Hinweis unter „Rechnungen“, sperrt): Neu gewählt „Per E-Mail“ geht nur mit Adresse; sonst nur ein Hinweis (wie PraxisherzDaten::rechnungHinweis)."""
     b = _block(bloecke, 'rechnung')
@@ -62,6 +119,8 @@ def rechnung_hinweis(bloecke: list[dict], antworten: dict) -> tuple[str, bool]:
 
 def hauptknopf(bloecke: list[dict], antworten: dict) -> tuple[str, str]:
     """(Name der Tastfläche, Beschriftung)."""
+    if pvs_seiten(bloecke):
+        return 'Weiter', 'Weiter'
     if ja(bloecke, antworten):
         return 'Weiter', 'Weiter zur Unterschrift'
     offen = any(b['id'].startswith('einw_') for b in bloecke) or (_block(bloecke, 'rechnung') is not None and antworten.get('rechnung') is None)
@@ -99,7 +158,7 @@ def zeichne(bloecke: list[dict], antworten: dict, hinweis: str = '') -> dict:
     bild = Image.new('RGB', (ps.BREITE, ps.HOEHE), 'white')
     d = ImageDraw.Draw(bild)
     ps.kopfzeile(d, str(kontakt.get('titel', '')), _kuerzen(str(kontakt.get('gruss', '')), ps.schrift(26), 620))
-    fragen = [(b, ps.umbrechen(b['frage'], ps.schrift(27), RECHTS - ps.RAND - 2 * JA_NEIN - 60)) for b in bloecke if b['id'].startswith('einw_')]
+    fragen = [(b, ps.umbrechen(b['frage'], ps.schrift(27), RECHTS - ps.RAND - 2 * JA_NEIN - 60)) for b in bloecke if b['id'].startswith('einw_') and b['id'] != PVS_FRAGE]
     satz = ps.umbrechen((_block(bloecke, 'hinweis') or {}).get('text', ''), ps.schrift(22), RECHTS - ps.RAND) if _block(bloecke, 'hinweis') else []
     rechnung = _block(bloecke, 'rechnung')
     hoehen = [FELD_H] * 2 + ([WAHL_H] if rechnung else []) + [max(64, len(z) * FRAGE_ZEILE) for _, z in fragen]

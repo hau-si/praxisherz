@@ -27,4 +27,10 @@ assert.deepStrictEqual(F.antwortenSetzen(l, l[2], [{o: o[1], alt: 1}, {o: {text:
 assert.deepStrictEqual([l[2].versand, l[2].vorwahl, l[3].wenn.wert], [['email', '', ''], 2, 0]);
 // Vorschlag für Abschnitte: nichts geht verloren, Reihenfolge bleibt
 const v = F.abschnitteVorschlagen([{id: 'g', typ: 'text', frage: 'Weshalb kommen Sie?'}, {id: 'm', typ: 'email', frage: 'E-Mail?'}, {id: 'r', typ: 'rauchen', frage: 'Rauchen Sie?'}, {id: 'u', typ: 'unterschrift', frage: 'Unterschrift'}]);
+assert.deepStrictEqual([{typ: 'unterschrift', frage: 'Einverständnis mit der Datenschutzerklärung'}, {typ: 'unterschrift', frage: 'Datenschutz', datenschutz: false}, {typ: 'unterschrift', frage: 'Ihre Unterschrift'},
+  {typ: 'unterschrift', frage: 'Ihre Unterschrift', datenschutz: true}, {typ: 'janein', frage: 'Datenschutz gelesen?'}].map(F.datenschutz), [true, false, false, true, false]);
 assert.strictEqual(ids(v), 'Anlass:g Kontakt:m Gesundheit:r Abschluss:u');
+// Abrechnung über die Verrechnungsstelle: gleiche Regel wie Abrechnung::zaehlt
+const pvsText = 'Ich willige in die Abrechnung über die PVS ein.';
+assert.deepStrictEqual([{typ: 'janein', frage: pvsText}, {typ: 'janein', frage: 'Privatärztliche Verrechnungsstelle: Ich willige ein.'}, {typ: 'janein', frage: 'Kennen Sie die PVS?'}, {typ: 'janein', frage: 'Ich willige in PVSX ein'},
+  {typ: 'janein', frage: pvsText, einwilligung_abrechnung: false}, {typ: 'janein', frage: 'Einverstanden?', einwilligung_abrechnung: true}, {typ: 'unterschrift', frage: pvsText}].map((b) => !!F.abrechnung(b)), [true, true, false, false, false, true, false]);

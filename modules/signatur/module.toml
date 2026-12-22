@@ -4,7 +4,7 @@
 [module]
 id = "signatur"
 name = "Signatur"
-version = "0.1.0-beta.106"
+version = "0.1.0-beta.107"
 core_api = "18"
 description = "Verträge, Aufklärungen und Datenschutzerklärungen am Unterschriftenpad unterschreiben lassen, auch zeitversetzt, und als PDF in T2med ablegen."
 
@@ -50,7 +50,7 @@ purpose = "Patient aus T2med im selben Browser-Tab weitergeben (mit T2med-Zugang
 
 [[exchange]]
 module = "fragebogen"
-purpose = "QR-Code eines Fragebogens auf dem Unterschriftenpad zeigen (Auftrag aus dem Modul Fragebogen)"
+purpose = "QR-Code eines Fragebogens am Pad zeigen; Gültigkeit und Widerruf der Datenschutz-Unterschrift (nur Prüfwerte)"
 
 [[exchange]]
 module = "personal"

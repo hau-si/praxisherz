@@ -233,6 +233,10 @@ http {{ access_log off; client_body_temp_path {t}/tmp; proxy_temp_path {t}/tmp; 
     def rx(cls, cmd: str) -> str:
         return subprocess.run([ASTERISK, '-C', str(cls.etc / 'asterisk.conf'), '-rx', cmd], capture_output=True, text=True, timeout=20).stdout
 
+    def setUp(self):
+        # Fenster des vorigen Tests gelten sonst noch bis zu 50 s als offen (der Browser wird dort hart geschlossen)
+        (self.t / 'daten/pc-fenster.json').unlink(missing_ok=True)
+
     def fenster(self, pc: str, breit=(900, 640), sitzung='an', vorher=''):
         c = self.browser[pc].new_context(ignore_https_errors=True, viewport={'width': breit[0], 'height': breit[1]}, locale='de-DE')
         self.addCleanup(c.close)
@@ -720,6 +724,20 @@ WebSocket.prototype.send = function (d) {
         self.ruf(b, '202')
         self.lage(a, 'klingelt')
 
+    def test_anderes_fenster_abgestuerzt(self):
+        """Offen in einem anderen Browser, der abgestürzt ist: Dieses Fenster übernimmt von selbst, sobald kein Lebenszeichen mehr kommt."""
+        self.zuordnen(pc_a='Empfang', pc_b='Labor')
+        b = self.fenster('pc-b')
+        b.locator('body[data-stand="bereit"]').wait_for(timeout=15000)
+        (self.t / 'daten/pc-fenster.json').write_text(json.dumps({'202': {'id': 'f' * 32, 'zeit': int(time.time()) - 35}}))
+        a = self.fenster('pc-a')
+        a.locator('body[data-stand="fremd"]').wait_for(timeout=10000)
+        a.locator('body[data-stand="bereit"]').wait_for(timeout=40000)
+        self.assertEqual(a.locator('[data-ff-h="fremd"]').count(), 0)
+        self.addCleanup(self.rx, 'channel request hangup all')
+        self.ruf(b, '202')
+        self.lage(a, 'klingelt')
+
     def test_abgemeldet(self):
         a, b = self.paar()
         self.anruf_aussen('0301234568', '202')
@@ -894,7 +912,7 @@ WebSocket.prototype.send = function (d) {
         self.rx('dialplan reload')
         self.lage(s, '')
         self.rx('channel originate Local/s@ph-test-an extension s@ph-test')
-        self.lage(s, 'klingelt')
+        self.lage(s, 'klingelt', 25000)   # die Warteschlange sagt zuerst den Platz an (rund 7 s), erst danach klingelt es
         self.assertTrue(s.locator('[data-ff="annehmen"]').is_hidden())
         self.assertIn('Bitte am Telefon abheben', s.locator('.ff-anruf').inner_text())
         self.assertLessEqual(s.evaluate('document.documentElement.scrollWidth'), 390)

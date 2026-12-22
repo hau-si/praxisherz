@@ -61,6 +61,11 @@ final class Boegen {
         return preg_match('/notfall|dieser person|angehörig|kontaktperson|vertrauensperson|betreuer|bevollmächtig|ansprechpartner|hausarzt|hausärzt/iu', ($b['frage'] ?? '') . ' ' . ($b['kurz'] ?? '') . ' ' . ($b['id'] ?? '')) === 1;
     }
 
+    /** Zählt dieser Baustein als Datenschutz-Unterschrift? Im Editor festgelegt (Feld datenschutz), sonst wenn die Frage „Datenschutz“ enthält. */
+    public static function zaehltDatenschutz(array $b): bool {
+        return ($b['typ'] ?? '') === 'unterschrift' && (is_bool($b['datenschutz'] ?? null) ? $b['datenschutz'] : preg_match('/datenschutz/iu', (string)($b['frage'] ?? '')) === 1);
+    }
+
     public static function text(mixed $w, int $max, bool $zeilen = false): string {
         $w = is_string($w) ? trim($w) : (is_int($w) || is_float($w) ? (string)$w : '');
         if (!mb_check_encoding($w, 'UTF-8')) throw new \InvalidArgumentException('Ungültige Zeichen im Text.');
@@ -93,6 +98,10 @@ final class Boegen {
             $hilfe = self::text($b['hilfe'] ?? '', 300);
             if ($hilfe !== '') $n['hilfe'] = $hilfe;
             if ($typ !== 'info' && $typ !== 'ergebnis') $n['pflicht'] = ($b['pflicht'] ?? false) === true || ($b['pflicht'] ?? '') === '1';
+            // Datenschutz-Unterschrift nur, wenn jemand den Haken gesetzt oder entfernt hat; sonst entscheidet der Wortlaut (zaehltDatenschutz)
+            if ($typ === 'unterschrift' && is_bool($b['datenschutz'] ?? null)) $n['datenschutz'] = $b['datenschutz'];
+            // Abrechnung über die Verrechnungsstelle an Ja/Nein-Fragen ebenso (Abrechnung::zaehlt); an Auswahlfragen siehe unten
+            if ($typ === 'janein' && is_bool($b[Abrechnung::FELD] ?? null)) $n[Abrechnung::FELD] = $b[Abrechnung::FELD];
             $ein = is_array($b['eintrag'] ?? null) ? $b['eintrag'] : [];
             if ($typ !== 'info' && $typ !== 'unterschrift' && isset(self::EINTRAGSARTEN[(string)($ein['art'] ?? '')])) {
                 $ueber = self::text($ein['titel'] ?? '', 21);
@@ -146,7 +155,7 @@ final class Boegen {
                     if (array_filter($vs)) $n['versand'] = $vs;
                 }
                 // Dokumentenversand und Einwilligung in den Versand per E-Mail: je Antwort eine Bedeutung, geht ins Verzeichnis der Basis.
-                foreach (['dokversand' => self::DOKVERSAND] + array_fill_keys(array_keys(self::EINW_FELDER), self::EINWILLIGUNG) as $feld => $erlaubt) {
+                foreach (['dokversand' => self::DOKVERSAND] + array_fill_keys([...array_keys(self::EINW_FELDER), Abrechnung::FELD], self::EINWILLIGUNG) as $feld => $erlaubt) {
                     if ($typ !== 'auswahl' || !is_array($b[$feld] ?? null)) continue;
                     $vs = [];
                     foreach (array_keys($opt) as $oi) $vs[] = isset($erlaubt[(string)($b[$feld][$oi] ?? '')]) ? (string)$b[$feld][$oi] : '';
@@ -563,8 +572,8 @@ final class Boegen {
         $aus = [];
         foreach ($bogen['bausteine'] as $b) {
             if ($b['typ'] === 'ergebnis') continue;
-            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b['quelle'], $b['ohne_stufe'],
-                $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt']);
+            unset($b['kurz'], $b['akte'], $b['eintrag'], $b['nur'], $b['t2med'], $b['versand'], $b['dokversand'], $b['einwilligung'], $b['einwilligung_sms'], $b['einwilligung_erinnerung'], $b[Abrechnung::FELD], $b['quelle'], $b['ohne_stufe'],
+                $b['immer_privat'], $b['arzt'], $b['arzt_nein'], $b['versfrage'], $b['abschnitt'], $b['datenschutz']);
             if (isset($b['optionen'])) $b['optionen'] = array_map(static fn($o) => ['text' => $o['text']], $b['optionen']);
             $aus[] = Fachbaustein::fuerBriefkasten($b);
         }
@@ -653,7 +662,7 @@ final class Boegen {
             // Größe und Gewicht immer gleich benannt und in cm/kg (damit sie später als Messwert nach T2med passen).
             if (isset($b['t2med'], $mess[$b['t2med']])) { $dazu($b['eintrag'] ?? null, self::T2MED[$b['t2med']][0] . ': ' . str_replace('.', ',', (string)$mess[$b['t2med']]) . ' ' . self::T2MED[$b['t2med']][1]); continue; }
             if (Fachbaustein::ist($b['typ'])) { $dazu($b['eintrag'] ?? null, Fachbaustein::zeile($b, $antworten[$b['id']])); continue; }
-            $t = self::antwortKurz($b, $antworten[$b['id']]);
+            $t = self::antwortKurz($b, $antworten[$b['id']]) . Bekannt::zusatz($inhalt, $b['id']);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
             $dazu($b['eintrag'] ?? null, ($b['kurz'] ?? $b['frage']) . ': ' . str_replace("\n", ' / ', $t));
         }
@@ -710,6 +719,7 @@ final class Boegen {
             if (Fachbaustein::ist($b['typ'])) { $je[$kz][] = self::VON_PATIENT . Fachbaustein::zeile($b, $antworten[$b['id']]); continue; }
             $t = trim(str_replace("\n", ' / ', self::antwortKurz($b, $antworten[$b['id']])));
             if ($t === '' || $t === '–' || $antworten[$b['id']] === '' || $antworten[$b['id']] === []) continue;   // leer = kein eigener Eintrag
+            $t .= Bekannt::zusatz($inhalt, $b['id']);
             if (isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']])) $t .= ' [Übersetzung: ' . $uebersetzt[$b['id']] . ']';
             $je[$kz][] = self::VON_PATIENT . (($b['kurz'] ?? '') !== '' ? $b['kurz'] . ': ' : '') . $t;
         }

@@ -560,12 +560,23 @@
       var frage = el('textarea'); frage.rows = 2; frage.maxLength = 300; frage.value = b.frage || '';
       frage.className = 'fb-bs-frage';
       frage.placeholder = b.typ === 'info' ? 'Überschrift (freiwillig)' : (b.typ === 'ergebnis' ? 'Name des Rechenfelds, z. B. CAT-Wert' : 'Was soll der Patient beantworten?');
-      frage.addEventListener('input', function () { b.frage = frage.value.replace(/\n/g, ' '); });
+      frage.addEventListener('input', function () {
+        b.frage = frage.value.replace(/\n/g, ' ');
+        if (b.typ === 'unterschrift' && typeof b.datenschutz !== 'boolean') dsFeld.querySelector('input').checked = F.datenschutz(b);
+        if (b.typ === 'janein' && typeof b.einwilligung_abrechnung !== 'boolean') { pvsFeld.querySelector('input').checked = F.abrechnung(b); pvsStand(); }
+      });
+      var dsFeld = b.typ === 'unterschrift' ? haken('Zählt als Datenschutz-Unterschrift', F.datenschutz(b), function (v) { b.datenschutz = v; }) : null;
+      var pvsFeld = b.typ === 'janein' ? haken('Einwilligung zur Abrechnung über die PVS (Verrechnungsstelle)', F.abrechnung(b), function (v) { b.einwilligung_abrechnung = v; pvsStand(); }) : null;
+      function pvsStand() { kBed.d.querySelector('.fb-stand').textContent = ' (' + (F.abrechnung(b) ? 'Abrechnung über PVS' : 'nichts') + ')'; }
       frage.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
       kasten.appendChild(feld(b.typ === 'info' ? 'Überschrift' : (b.typ === 'ergebnis' ? 'Name' : 'Frage'), frage, true));
       kasten.appendChild(artWahl(b));
 
       var mehr = el('div', 'fb-bs-mehr');
+      if (dsFeld) {
+        dsFeld.setAttribute('data-fb-datenschutz', ''); mehr.appendChild(dsFeld);
+        mehr.appendChild(el('p', 'muted klein breit', 'Ist der Haken gesetzt, steht der Patient nach dem Unterschreiben in der Patientenkarte unter „Datenschutz“ als unterschrieben. Vorbelegt, wenn die Frage „Datenschutz“ enthält.'));
+      }
       if (b.typ === 'info') {
         var text = el('textarea'); text.rows = 8; text.maxLength = 6000; text.value = b.text || '';
         text.addEventListener('input', function () { b.text = text.value; });
@@ -771,8 +782,13 @@
       }
       }
       var kBed = null;
+      if (pvsFeld) {
+        kBed = klapp(b, 'bedeutung', 'Einwilligung', F.abrechnung(b) ? 'Abrechnung über PVS' : 'nichts', F.abrechnung(b));
+        pvsFeld.setAttribute('data-fb-abrechnung', ''); kBed.innen.appendChild(pvsFeld);
+        kBed.innen.appendChild(el('p', 'muted klein breit', 'Die Antwort steht dann im Verzeichnis, „Ja“ nur mit Unterschrift. Der Einwilligungstext gehört als Hinweis direkt vor diese Frage, die Unterschrift dahinter (bei „Ja“). Vorbelegt, wenn die Frage „PVS“ oder „Verrechnungsstelle“ und „willige“ enthält.'));
+      }
       if (b.typ === 'auswahl') {
-        var hat = ['versand', 'dokversand', 'einwilligung', 'einwilligung_sms', 'einwilligung_erinnerung'].some(function (f) { return Array.isArray(b[f]); });
+        var hat = ['versand', 'dokversand', 'einwilligung', 'einwilligung_sms', 'einwilligung_erinnerung', 'einwilligung_abrechnung'].some(function (f) { return Array.isArray(b[f]); });
         kBed = klapp(b, 'bedeutung', 'Einwilligung, Versand, vorbelegte Antwort', hat || typeof b.vorwahl === 'number' ? 'eingestellt' : 'nichts', hat);
         (function (mehr) {
           // Vorbelegte Antwort: Der Patient sieht sie schon gewählt und kann sie ändern.
@@ -802,7 +818,8 @@
       [['dokversand', ' Dokumentenversand: Die Antwort legt im Verzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
        ['einwilligung', ' Einwilligung in den Versand per E-Mail (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']],
        ['einwilligung_sms', ' Einwilligung in Nachrichten per SMS (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']],
-       ['einwilligung_erinnerung', ' Einwilligung in Erinnerungen an Termine und Vorsorge (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
+       ['einwilligung_erinnerung', ' Einwilligung in Erinnerungen an Termine und Vorsorge (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']],
+       ['einwilligung_abrechnung', ' Einwilligung zur Abrechnung über die PVS (Verrechnungsstelle; „Ja“ zählt nur mit Unterschrift, der Text gehört als Hinweis davor)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
         var feldName = art[0];
         var an = el('input'); an.type = 'checkbox'; an.checked = Array.isArray(b[feldName]);
         var lab = el('label', 'fb-check breit'); lab.appendChild(an); lab.appendChild(document.createTextNode(art[1]));

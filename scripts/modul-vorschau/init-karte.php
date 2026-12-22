@@ -9,7 +9,7 @@ $db->exec("UPDATE invoice_inbox SET patient_name='Mustermann, Max', patient_birt
 spl_autoload_register(static function (string $c) use ($root): void { if (str_starts_with($c, 'Praxisherz\\Core\\') && is_file($f = $root . '/core/php/' . substr($c, 16) . '.php')) require $f; });
 $v = Praxisherz\Core\Verzeichnis::class; $v::$ordner = "$module/patienten";
 $e = $v::nachPatientennummer('4711');
-$v::speichern((int)$e['rid'], ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'tel' => ['030 1234580', '0151 23456789'], 'tel_art' => ['Privat', ''], 'handy' => '0151 23456789', 'email' => 'max@example.org', 'rechnung' => 'mail'], 'patient', 'Anna Beispiel');
+$v::speichern((int)$e['rid'], ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'geschlecht' => 'male', 'tel' => ['030 1234580', '0151 23456789'], 'tel_art' => ['Privat', ''], 'handy' => '0151 23456789', 'email' => 'max@example.org', 'rechnung' => 'mail'], 'patient', 'Anna Beispiel');
 $v::einwilligungSetzen((int)$e['rid'], 'ja', 'fragebogen', 'Fragebogen');
 $v::notizSpeichern((int)$e['rid'], 'Hört schlecht, bitte laut sprechen.', 'Anna Beispiel', '', strtotime('-40 days'));
 putenv("PRAXISHERZ_DATEN=$module/signatur"); putenv("PRAXISHERZ_SUITE_HILFE=$root/core/php/modul/Praxisherz.php");
@@ -45,6 +45,8 @@ $vorlage = (string)$dk->query("SELECT datei FROM dokumente WHERE p_nummer = '471
 $rein($dk, 'dokumente', ['quelle' => 'fax', 'eingang' => $tag(11), 'datei' => $vorlage, 'status' => 'erledigt', 'art' => 'facharzt', 'kurz' => 'Kardiologie', 'p_vorname' => 'Max', 'p_nachname' => 'Mustermann', 'p_geb' => '1970-04-01', 'p_nummer' => '4711', 'p_stand' => 'gefunden',
     'vidiert_von' => 'berta', 'vidiert_name' => 'Dr. med. Berta Beispiel', 'vidiert_zeit' => $tag(9), 'abgelegt' => $tag(9), 'erledigt' => $tag(9), 'erledigt_von' => 'Carla Muster']);
 $rein($dk, 'faxe', ['status' => 'gesendet', 'quelle' => 'hochladen', 'titel' => 'Beispiel', 'datei' => 'vorschau.pdf', 'erstellt' => $tag(12), 'fertig' => $tag(12), 'von' => 'Carla Muster', 'weg' => 'mail', 'patient' => json_encode($wer + ['quelle' => 'telefonbuch'], JSON_UNESCAPED_UNICODE)]);
+if (!is_dir("$module/austausch/fragebogen_signatur")) mkdir("$module/austausch/fragebogen_signatur", 0700, true);      // Datenschutz-Unterschrift: Gültigkeit und Widerruf
+PraxisherzSignatur\Datenschutz::$austausch = "$module/austausch/fragebogen_signatur"; PraxisherzSignatur\Datenschutz::melden();      // sonst der Pad-Dienst
 $fb = new PDO('sqlite:' . (glob("$module/fragebogen/*.db") ?: glob("$module/fragebogen/*.sqlite"))[0], null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $rein($fb, 'einladungen', ['id' => str_repeat('V', 22), 'bogen_id' => 1, 'titel' => 'Aufnahmebogen', 'bogen' => '{}', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'schluessel' => 'x', 'geheim' => 'x', 'status' => 'abgelegt', 'wege' => 'sms', 'ablauf' => $tag(5),
     'erstellt' => $tag(20), 'ausgefuellt' => $tag(19), 'abgelegt' => $tag(18), 'abgelegt_von' => 'Carla Muster', 'geaendert' => $tag(18), 'geb_ok' => 1]);

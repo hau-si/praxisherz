@@ -124,6 +124,7 @@ final class Seite {
         $m = filter_var($wert, FILTER_VALIDATE_INT);
         if ($m === false || $m < 1 || $m > 120) throw new \InvalidArgumentException('Gültigkeit: bitte 1 bis 120 Monate.');
         self::einstellungSetzen('einwilligung_monate', (string)$m);
+        Datenschutz::melden();             // gilt auch für Unterschriften im Fragebogen
     }
 
     /** Schlüssel des Patienten für Einwilligungen: T2med-ID, sonst Prüfsumme aus Name und Geburtsdatum (ohne Geburtsdatum keiner). */

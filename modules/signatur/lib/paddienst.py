@@ -26,6 +26,9 @@ PADS_GEMELDET = {'inhalt': None, 'zeit': 0.0}
 KASSE = os.environ.get('PRAXISHERZ_AUSTAUSCH', '/var/spool/praxisherz/austausch/kasse_signatur')
 UEBERGABE_GUELTIG = 120  # Sekunden, gleich Uebergabe::GUELTIG
 UEBERGABE = {'zuletzt': 0.0}
+# Datenschutz-Unterschriften: Gültigkeit und Widerrufe mit dem Fragebogen abgleichen (PHP: lib/haken.php datenschutz, src/Datenschutz.php).
+DATENSCHUTZ = {'proc': None, 'zuletzt': -60.0, 'stand': None}
+DATENSCHUTZ_TAKT = 60.0  # Sekunden Abstand, wenn die eigene Datei danach immer noch fehlt
 ABLAGE_TAKT = 10.0  # Sekunden zwischen zwei Ablage-Läufen (PHP: lib/haken.php ablage)  # Vorgänge, deren PDF sich nicht erzeugen ließ (nicht bei jedem Durchlauf erneut versuchen)
 
 
@@ -111,6 +114,26 @@ def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
     return True
 
 
+def datenschutz_abgleichen(jetzt=time.monotonic, starten=None) -> bool:
+    """Startet den Abgleich, wenn die eigene Datei im Austauschordner fehlt oder der Fragebogen seine geändert hat; nie doppelt."""
+    proc = DATENSCHUTZ['proc']
+    if not os.path.isdir(FRAGEBOGEN) or (proc is not None and proc.poll() is None):
+        return False
+    DATENSCHUTZ['proc'] = None
+    try:
+        stand = os.stat(os.path.join(FRAGEBOGEN, 'datenschutz-fragebogen.json')).st_mtime_ns
+    except FileNotFoundError:
+        stand = None
+    fehlt = not os.path.isfile(os.path.join(FRAGEBOGEN, 'datenschutz-signatur.json'))
+    if not (stand is not None and stand != DATENSCHUTZ['stand']) and not (fehlt and jetzt() - DATENSCHUTZ['zuletzt'] >= DATENSCHUTZ_TAKT):
+        return False
+    DATENSCHUTZ.update(zuletzt=jetzt(), stand=stand)
+    starten = starten or (lambda: subprocess.Popen(['/usr/bin/php', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'haken.php'), 'datenschutz'],
+                                                   env={**os.environ, 'PRAXISHERZ_SIGNATUR_AUSTAUSCH_FRAGEBOGEN': FRAGEBOGEN}))
+    DATENSCHUTZ['proc'] = starten()
+    return True
+
+
 def einmal(c, starten=None) -> None:
     """Ein Durchlauf: beendete Prozesse abräumen, für freie Pads den ältesten Vorgang „am Pad“ starten."""
     starten = starten or (lambda vid: subprocess.Popen([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'padauftrag.py'), str(vid)]))
@@ -130,6 +153,7 @@ def einmal(c, starten=None) -> None:
     try:
         pads_melden(c)
         qr_einsammeln(c)
+        datenschutz_abgleichen()
     except OSError as exc:
         padauftrag.log(f'Austausch mit Fragebogen: {exc}')
     pdf_nachholen(c)

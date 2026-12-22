@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.156
+
+- Das Geschlecht geht mit an die Signatur (Anrede).
+
 ## 2.3.4-beta.155
 
 - Patientenübersicht: offene Rechnungen und Zahlungen (nur mit dem Recht „kassieren“); die Vorgänge lassen sich für einen bestimmten Tag öffnen.

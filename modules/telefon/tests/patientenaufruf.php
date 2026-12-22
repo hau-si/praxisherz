@@ -33,6 +33,8 @@ final class AufrufT2med extends T2med {
             'name' => [['use' => 'official', 'family' => $nach, 'given' => [$vor]]], 'birthDate' => $geb, 'telecom' => array_map(fn($t) => ['system' => 'phone', 'value' => $t], $this->tel)])]]]];
     }
 }
+$mitG = static fn(?string $g): string => T2med::patienten(['entry' => [['resource' => ['resourceType' => 'Patient', 'id' => 'p1', 'gender' => $g]]]])[0]['geschlecht'];
+check([$mitG('female'), $mitG('other'), $mitG('unknown'), $mitG(null)] === ['female', 'other', '', ''], 'Geschlecht aus T2med');
 $basis = 'https://t2med.example.org/aps/fhir/api/r4';
 $t = new AufrufT2med(['base_url' => $basis, 'launch_urls' => [], 'api_key' => 'test-schluessel']);
 $umgebung = static fn(array $rechte, bool $verzeichnis): array => ['PRAXISHERZ_BENUTZER' => 'bea', 'PRAXISHERZ_NAME' => 'Bea%20Beispiel', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_CSRF' => str_repeat('d', 32),
@@ -78,7 +80,7 @@ check(Patientenaufruf::lage($k, $p('6001', 'Nele', 'Neu', ''))['art'] === 'meldu
 
 // ---- Anlegen: Meldung an die Basis, einmal, streng nach Nummer
 $dienst = static function () use ($dir): array { return zentral("$dir/patienten", static function ($v) use ($dir) { $v::$meldungen = "$dir/meldungen"; $v::$besitzerVon = static fn() => 'telefon'; return $v::meldungen(['telefon']); }); };
-$neu = ['telefone' => ['030 5550100', '0171 5550101', '0171 5550102']] + $p('006001', 'Nele', 'Neu', '2001-01-01');
+$neu = ['geschlecht' => 'female', 'telefone' => ['030 5550100', '0171 5550101', '0171 5550102']] + $p('006001', 'Nele', 'Neu', '2001-01-01');
 wirft(fn() => Patientenaufruf::anlegen($person(['vorgaenge'], false), $neu), 'fehlt Ihnen das Recht');
 wirft(fn() => Patientenaufruf::anlegen($k, $p('4711', geb: '1961-02-01')), 'nichts geöffnet');
 Patientenaufruf::anlegen($k, $neu);
@@ -88,7 +90,7 @@ check(count($datei) === 2 && !preg_match('/6001|Neu|2001-01/', basename($datei[0
 $e = $dienst();
 check(($e['neu'] ?? 0) === 1 && ($e['gleich'] ?? 0) === 1, 'einmal angelegt: ' . json_encode($e));
 $e = V::nachPatientennummer('6001');
-check($e['vorname'] === 'Nele' && $e['geburt'] === '2001-01-01' && $e['handy'] === '+491715550101' && str_contains((string)json_encode(V::eintrag((int)$e['rid'])), '5550100'), 'Angaben aus T2med: ' . json_encode($e));
+check($e['vorname'] === 'Nele' && $e['geburt'] === '2001-01-01' && $e['geschlecht'] === 'female' && $e['handy'] === '+491715550101' && str_contains((string)json_encode(V::eintrag((int)$e['rid'])), '5550100'), 'Angaben aus T2med: ' . json_encode($e));
 check(Patientenaufruf::lage($k, $neu)['ziel'] === '/verwaltung/patienten?id=' . $e['rid'] . '&ansicht=uebersicht', 'danach die Übersicht');
 Patientenaufruf::anlegen($k, $neu);
 check(glob("$dir/meldungen/*.json") === [], 'schon da: keine weitere Meldung');

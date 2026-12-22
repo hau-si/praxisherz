@@ -119,13 +119,36 @@ final class Antworttexte {
         return array_map(static fn($t) => ['id' => $t['id'], 'titel' => $t['titel'], 'text' => self::einsetzen($t['text'], $v, $praxis, null, $patient, $weg === 'mail' ? Vorgaenge::MAIL_MAX : self::MAX_TEXT)], $texte);
     }
 
+    /**
+     * Anrede zu einem Anliegen: „Guten Tag Frau/Herr Nachname“ nur beim gewählten oder sicher zugeordneten Patienten, sonst neutral mit Vor- und Nachname. Eine E-Mail
+     * redet immer den Absender an – schreibt ein Angehöriger, mit dessen Namen. Ebenso eine Homepage-Anfrage, wenn der Treffer von selbst zugeordnet ist und anders heißt.
+     * Nennt ein Anrufer einen anderen Namen, bleibt es beim Namen des Patienten nur, wenn auch das Geburtsdatum passt (Sprache oft falsch verstanden), sonst „Guten Tag“. $d = Angaben des Anliegens (Einsender), $patient = Eintrag aus Verzeichnis oder T2med.
+     */
+    public static function anrede(array $d, ?array $patient = null): string {
+        $lesbar = static fn(array $q, string $f): string => is_scalar($q[$f] ?? null) && !in_array(trim((string)$q[$f]), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$q[$f]) : '';
+        $ein = ['vorname' => $lesbar($d, 'vorname'), 'nachname' => $lesbar($d, 'nachname')];
+        $name = trim(implode(' ', $ein));
+        $neu = method_exists(\PraxisherzModul::class, 'anrede');      // ältere Basis: neutral
+        $quelle = $d['quelle'] ?? '';
+        $mail = $quelle === 'email';
+        $gruende = is_array($patient['gruende'] ?? null) ? $patient['gruende'] : null;      // null = von Hand gewählt
+        // Passt der genannte Name in allen Teilen (Christian ≠ Christiane)? Was fehlt, zählt nicht.
+        $passt = $name === '' || ($neu && $patient !== null && \PraxisherzModul::selbst($mail ? $name : ($ein['vorname'] ?: $lesbar($patient, 'vorname')) . ' ' . ($ein['nachname'] ?: $lesbar($patient, 'nachname')), $patient));
+        if ($patient === null || (!$passt && ($mail || ($quelle === 'homepage' && $gruende !== null)))) return trim('Guten Tag ' . $name);
+        $p = array_merge($patient, array_filter(['vorname' => $lesbar($patient, 'vorname') ?: $ein['vorname'], 'nachname' => $lesbar($patient, 'nachname') ?: $ein['nachname']]));
+        // Nur über Nummer und Nachname gefunden: Es kann auch ein anderes Familienmitglied sein. Ebenso eine E-Mail ohne Namen des Absenders.
+        if ($neu && !$passt && $gruende !== null && !in_array('geburt', $gruende, true)) return 'Guten Tag';
+        $sicher = !($mail && $name === '') && ($passt || $gruende === null) && ($gruende === null || in_array('geburt', $gruende, true) || $ein['vorname'] !== '');
+        return $neu ? \PraxisherzModul::anrede($p, $sicher) : trim('Guten Tag ' . trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? '')));
+    }
+
     /** Platzhalter einsetzen; leere Werte fallen weg (doppelte Leerzeichen und Satzzeichen werden bereinigt). */
     public static function einsetzen(string $text, array $v, array $praxis, ?int $jetzt = null, ?array $patient = null, int $max = self::MAX_TEXT): string {
         $d = is_array($v['daten'] ?? null) ? $v['daten'] : [];
+        $anrede = self::anrede($d, $patient);
         // Zugeordneter Patient (gewählt oder sicher erkannt) gilt für den Namen: ohne Whisper steht im Anliegen sonst „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
         foreach (['vorname', 'nachname'] as $f) if (is_scalar($patient[$f] ?? null) && trim((string)$patient[$f]) !== '') $d[$f] = trim((string)$patient[$f]);
         $w = static fn(string $k): string => is_scalar($d[$k] ?? null) && !in_array(trim((string)$d[$k]), ['', 'unbekannt', Vorgaenge::OHNE_TEXT], true) ? trim((string)$d[$k]) : '';
-        $name = trim($w('vorname') . ' ' . $w('nachname'));
         $telefon = self::praxisTelefon((string)($praxis['contact'] ?? ''));
         // Bei mehreren Anliegen (anliegen_liste) Medikamente und Fachrichtungen aus allen Anliegen zusammennehmen.
         $meds = [$w('medikamente')];
@@ -137,7 +160,7 @@ final class Antworttexte {
         }
         $med = implode(', ', array_filter(array_map('trim', preg_split('/\n+/', implode("\n", $meds)) ?: [])));
         $fachText = implode(', ', array_unique(array_filter($fach, fn($f) => $f !== '' && $f !== 'unbekannt')));
-        $werte = ['anrede' => 'Guten Tag' . ($name !== '' ? ' ' . $name : ''), 'vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'medikamente' => $med,
+        $werte = ['anrede' => $anrede, 'vorname' => $w('vorname'), 'nachname' => $w('nachname'), 'medikamente' => $med,
             'fachrichtung' => $fachText, 'praxis' => trim((string)($praxis['name'] ?? '')) ?: 'Praxis', 'praxis_telefon' => $telefon,
             'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y', $jetzt ?? time())];
         return mb_substr(tf_modul()->textEinsetzen($text, $werte), 0, $max);

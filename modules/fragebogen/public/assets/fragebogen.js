@@ -8,6 +8,7 @@
   var csrf = meta ? meta.getAttribute('content') : '';
   var basis = (location.pathname.match(/^\/[a-z0-9-]+/) || ['/fragebogen'])[0];
   var SCHLUESSEL = 'fb-patient';
+  var gWer = '', gHand = false, gezeigt = false;      // Patient, für den „Geschlecht“ gerade gilt; hat jemand es für ihn von Hand gewählt?
   var wegPatient = '';      // Patient, für den „Gesetzlich | Privat | Vertretung“ gerade gewählt ist ('' = noch keiner)
 
   function el(tag, klasse, text) {
@@ -37,8 +38,27 @@
     return (knopf.getAttribute('data-geb') || '') !== '' && knopf.getAttribute('data-geb') === p.geburtsdatum && norm(knopf.getAttribute('data-name')) === norm(p.name);
   }
 
+  function gFeld() { return document.querySelector('[data-fb-feld="geschlecht"]'); }
+  /** „Geschlecht“ für den gewählten Patienten (T2med w|m|d, Verzeichnis male|female|other); ein anderer Patient übernimmt nie das alte. null = kein Patient.
+   *  beimLaden: Nach einer Fehlermeldung hat core.js die Eingaben schon wieder eingetragen (data-wieder) – die Wahl von eben gehört zu diesem Patienten. */
+  function geschlechtSetzen(wer, beimLaden) {
+    var i = gFeld();
+    if (!i) return;
+    var g = wer ? {male: 'm', female: 'w', other: 'd', m: 'm', w: 'w', d: 'd'}[wer.geschlecht] || '' : '';
+    var ist = wer && wer.name ? [String(wer.nummer || '').replace(/^0+/, ''), wer.name, wer.geburtsdatum || ''].join('|') : '';
+    if (beimLaden && ist && !gWer && (gHand || i.hasAttribute('data-wieder'))) { gWer = ist; gHand = i.value !== g; }
+    i.removeAttribute('data-wieder');
+    if (ist !== gWer || (wer && wer.kontext && g)) { gWer = ist; gHand = false; i.value = g; } else geschlechtErgaenzen(g);
+  }
+  /** Nur ein leeres Feld füllen, das niemand von Hand gestellt hat. */
+  function geschlechtErgaenzen(g) { var i = gFeld(); if (i && !i.value && !gHand && g) i.value = {male: 'm', female: 'w', other: 'd'}[g] || g; }
+  document.addEventListener('change', function (e) { if (e.target && e.target === gFeld()) gHand = true; });
+
   function zeigen() {
     var p = patient();
+    if (p) geschlechtSetzen(p, !gezeigt);
+    else { var tab = window.Praxisherz && window.Praxisherz.patient && window.Praxisherz.patient.lesen(); if (!tab || !tab.quelle) geschlechtSetzen(null); }
+    gezeigt = true;
     var karte = document.getElementById('fb-patient');
     if (karte) {
       while (karte.firstChild) karte.removeChild(karte.firstChild);
@@ -52,9 +72,8 @@
     document.querySelectorAll('[data-fb-kontext]').forEach(function (i) { i.value = p ? p.kontext : ''; });
     document.querySelectorAll('[data-fb-feld]').forEach(function (i) {
       var f = i.getAttribute('data-fb-feld');
-      if (f === 'geschlecht') {
-        if (p) i.value = p.geschlecht || '';
-      } else if (f === 'name' || f === 'geburtsdatum') {
+      if (f === 'geschlecht') return;
+      if (f === 'name' || f === 'geburtsdatum') {
         if (p) { i.value = p[f] || ''; i.readOnly = f === 'name' || !!p[f]; } else { i.value = ''; i.readOnly = false; }
       } else if (p && !i.value && p[f]) {
         i.value = p[f];
@@ -62,7 +81,7 @@
     });
     document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = ''; });
     // Der Patient steht nur oben in der Karte (Wahl des Nutzers 19.12.2026). Darunter hängen Handynummer und E-Mail, dazu Geburtsdatum
-    // und Geschlecht nur, solange sie fehlen. Ohne Patienten bleibt der Streifen zu (außer bei der Anmeldung zur Lehrpraxis: E-Mail).
+    // und Geschlecht nur, solange sie fehlen (oder eben von Hand gewählt wurden). Ohne Patienten bleibt der Streifen zu (außer bei der Anmeldung zur Lehrpraxis: E-Mail).
     var kurz = function () {
       var felder = document.querySelector('[data-fb-felder]');
       var n = document.querySelector('[data-fb-feld="name"]');
@@ -74,11 +93,11 @@
       var fest = n.value !== '';
       felder.classList.toggle('kurz', fest);
       felder.classList.toggle('kurz-geb', fest && !!g && g.value !== '' && g.readOnly);
-      felder.classList.toggle('kurz-geschlecht', fest && !!p && !!s && s.value !== '');
+      felder.classList.toggle('kurz-geschlecht', fest && !!s && s.value !== '' && !gHand);
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
-    // Handynummer und E-Mail aus dem Verzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
+    // Handynummer, E-Mail und Geschlecht aus dem Verzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
     // Die Antwort gilt nur, solange noch derselbe Patient gewählt ist.
     /** Aufnahmebogen, der zum gewählten Patienten passt (privat oder gesetzlich), nach vorn; gesperrt oder angehakt wird nichts. '' = kein Patient. */
     var passende = function (art) {
@@ -105,6 +124,8 @@
             var i = document.querySelector('[data-fb-feld="' + f + '"]');
             if (i && !i.value && j[f]) { i.value = j[f]; i.dispatchEvent(new Event('input', {bubbles: true})); }
           });
+          geschlechtErgaenzen(j.geschlecht);
+          kurz();
         }).catch(function () { /* ohne Vorbelegung weiter */ });
     };
     // Bögen aus einem festen Link, die auf diesen Namen und dieses Geburtsdatum warten (Entwurf C): Die Karte fragt, zugeordnet wird nur mit „Ja“.
@@ -151,16 +172,18 @@
     if (!p && karte && karte.hasAttribute('data-wahl') && window.Praxisherz && window.Praxisherz.patientWahl) {
       var feld = function (n) { return document.querySelector('[data-fb-feld="' + n + '"]'); };
       window.Praxisherz.patientWahl(karte, {modul: 'fragebogen', csrf: csrf,
-        waehlen: function (w) {
+        waehlen: function (w, beimLaden) {
           if (feld('name')) feld('name').value = w.name;
           if (feld('geburtsdatum')) { feld('geburtsdatum').value = w.geburtsdatum; feld('geburtsdatum').readOnly = !!w.geburtsdatum; }
           document.querySelectorAll('[data-fb-nummer]').forEach(function (i) { i.value = w.nummer || ''; });
           ['telefon', 'email'].forEach(function (n) { var i = feld(n); if (i) i.value = ''; });
+          geschlechtSetzen(w, beimLaden);
           kurz();
           kontaktHolen(w);
           wartendHolen(w);
         },
         entfernen: function () {
+          geschlechtSetzen(null);
           wartendHolen(null);
           passende('');
           wegPatient = '';
@@ -289,7 +312,7 @@
         laden.remove();
         if (a.ok && a.j.patient) {
           // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono übernehmen ihn beim Öffnen).
-          if (PH) a.j.patient.ph = PH.merken({ modul: 'fragebogen', pfad: basis, ref: a.j.patient.kontext, csrf: csrf, name: a.j.patient.name, geburtsdatum: a.j.patient.geburtsdatum, nummer: a.j.patient.nummer || '' });
+          if (PH) a.j.patient.ph = PH.merken({ modul: 'fragebogen', pfad: basis, ref: a.j.patient.kontext, csrf: csrf, name: a.j.patient.name, geburtsdatum: a.j.patient.geburtsdatum, nummer: a.j.patient.nummer || '', geschlecht: a.j.patient.geschlecht });
           patientSetzen(a.j.patient);
           // Knopf „Scores“ in T2med: gleich auf die Score-Seite (der Patient steht im Speicher dieses Tabs)
           if (a.j.patient.ziel === 'scores' && location.pathname.replace(/\/$/, '') !== basis + '/scores') location.replace(basis + '/scores');

@@ -269,7 +269,7 @@ final class Ansicht {
             } else {
                 $ue = isset($uebersetzt[$b['id']]) && is_string($uebersetzt[$b['id']]) ? '<small class="fb-uebers">Übersetzung' . ($von !== '' && $von !== 'Deutsch' ? ' aus dem ' . fb_h(preg_replace('/sch$/u', 'schen', $von) ?? $von) : '') . ' (maschinell): '
                     . nl2br(fb_h($uebersetzt[$b['id']])) . '</small>' : '';
-                $o .= '<tr><td>' . fb_h($b['frage']) . '</td><td class="' . ($w === null ? 'leer' : '') . '">' . nl2br(fb_h(Boegen::antwortText($b, $w))) . $ue . '</td></tr>';
+                $o .= '<tr><td>' . fb_h($b['frage']) . '</td><td class="' . ($w === null ? 'leer' : '') . '">' . nl2br(fb_h(Boegen::antwortText($b, $w) . Bekannt::zusatz($inhalt, $b['id']))) . $ue . '</td></tr>';
             }
         }
         return $o . '</table>';
@@ -339,6 +339,7 @@ final class Ansicht {
             }
             $o .= '</div>' . Kurzfassung::html($e['bogen'], $inhalt);
             if (FesteLinks::ohneKontakt($e)) $o .= '<p class="fb-warnung">Über den festen Link ausgefüllt. E-Mail, Handynummer und Einwilligungen daraus stimmen nicht mit dem Verzeichnis überein und wurden nicht übernommen.</p>';
+            if (($bh = Bekannt::hinweis($e, $inhalt)) !== '') $o .= '<p class="fb-warnung">' . fb_h($bh) . '</p>';
             if (($rv = Rechnungsversand::text($e, $inhalt)) !== '') {
                 $o .= '<p class="muted klein">Rechnungsversand laut Patient: <strong>' . fb_h($rv) . '</strong>'
                     . (!FesteLinks::anKasse($e) ? '' : ((int)$e['geb_ok'] === 1 ? (is_dir(Rechnungsversand::$austausch) ? (is_file(Rechnungsversand::$austausch . '/versand/' . substr(hash('sha256', (string)$e['id']), 0, 16) . '.json') ? ' – liegt für die Kasse bereit (sie nimmt die Wahl beim Öffnen der Startseite, des Patienten oder der Rechnung an).' : ' – von der Kasse übernommen oder dort schon gelöscht.') : ' – das Modul Kasse ist nicht installiert.') : ' – geht nach der Freigabe an die Kasse.')) . '</p>';
@@ -979,8 +980,26 @@ final class Ansicht {
             . '<label>Fragebogen zur Einwilligung<select name="bogen"><option value="0"' . ($eb === 0 ? ' selected' : '') . '>– keiner –</option>';
         foreach (Boegen::alle() as $b) $o .= '<option value="' . (int)$b['id'] . '"' . ((int)$b['id'] === $eb ? ' selected' : '') . (!$b['aktiv'] ? ' disabled' : '') . '>' . fb_h($b['titel']) . (!$b['aktiv'] ? ' (ausgeschaltet)' : '') . '</option>';
         $o .= '</select></label><p class="muted klein">Der Bogen braucht eine Frage mit der Bedeutung „Einwilligung“ und eine Unterschrift (wie das Muster „Versand und Einwilligung“). '
-            . 'Der Text des Musters ist ein Vorschlag und nicht rechtlich geprüft.</p><button class="primary">Speichern</button></form></section>';
+            . 'Der Text des Musters ist ein Vorschlag und nicht rechtlich geprüft.</p><button class="primary">Speichern</button></form>' . self::pvsText() . '</section>';
         $o .= ScoreAnsicht::einstellungenKarte();
         return $o . '</div>';
+    }
+
+    /** „Abrechnung über die PVS“ bei „Daten prüfen“: aus welchem Fragebogen der Einwilligungstext kommt und was dafür fehlt. */
+    private static function pvsText(): string {
+        $q = Abrechnung::quelle(); $wahl = Abrechnung::wahl();
+        $o = self::form('pvs-bogen', [], 'fb-pvs') . '<h3>Abrechnung über die PVS' . self::hilfe('Für Privatpatienten, die dazu noch nichts entschieden haben: „Daten prüfen“ (Tablet und Unterschriftenpad) zeigt den Einwilligungstext Ihrer Verrechnungsstelle und lässt ihn unterschreiben. '
+            . 'Der Text kommt wörtlich aus Ihrem Fragebogen: der Hinweis vor der Ja/Nein-Frage zur Verrechnungsstelle. Antwort und Datum stehen im Verzeichnis, der unterschriebene Text geht als PDF in die Akte.') . '</h3>'
+            . '<label>Einwilligungstext aus<select name="bogen"><option value="0"' . ($wahl === 0 ? ' selected' : '') . '>automatisch' . ($wahl === 0 && $q['text'] ? ' (' . fb_h($q['bogen']['titel']) . ')' : '') . '</option>';
+        foreach (Boegen::alle() as $b) {
+            if (Abrechnung::text($b) === null && $b['id'] !== $wahl) continue;
+            $o .= '<option value="' . $b['id'] . '"' . ($b['id'] === $wahl ? ' selected' : '') . (!$b['aktiv'] && $b['id'] !== $wahl ? ' disabled' : '') . '>' . fb_h($b['titel']) . (!$b['aktiv'] ? ' (ausgeschaltet)' : '') . '</option>';
+        }
+        $o .= '</select></label>';
+        if ($q['text']) $o .= '<p>' . self::tag('Text vorhanden', 'ok') . ' ' . fb_h('„' . $q['text']['titel'] . '“, ' . number_format(mb_strlen($q['text']['text']), 0, ',', '.') . ' Zeichen, aus „' . $q['bogen']['titel'] . '“.') . '</p>'
+            . '<details class="how"><summary>Text ansehen</summary><p>' . nl2br(fb_h($q['text']['text'])) . '</p><p><strong>' . fb_h($q['text']['frage']) . '</strong></p></details>';
+        else $o .= '<p>' . self::tag('Text fehlt', 'warn') . ' ' . fb_h($q['grund']) . ' „Daten prüfen“ fragt deshalb nicht nach der PVS.</p>';
+        if ($q['text'] && Daten::moeglich() && Speicher::wert('bk_abrechnung') !== '1') $o .= '<p>' . self::tag('Tablet', 'warn') . ' Am Tablet erscheint die Frage erst mit der neuen Fassung des Briefkastens auf dem Webspace.</p>';
+        return $o . '<button class="primary">Speichern</button></form>';
     }
 }

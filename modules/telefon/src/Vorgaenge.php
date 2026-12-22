@@ -1784,10 +1784,11 @@ final class Vorgaenge {
     }
 
     /** Vorschlag für die Antwort auf eine E-Mail (ohne Gesundheitsangaben; vor dem Senden änderbar). */
-    public static function mailVorlage(array $v): string {
+    public static function mailVorlage(array $v, ?array $patient = null): string {
+        // Ohne Namen des Absenders bleibt es bei „Guten Tag“ (vielleicht schreibt ein Angehöriger)
         $d = (array)($v['daten'] ?? []);
         $name = trim((string)($d['vorname'] ?? '') . ' ' . (string)($d['nachname'] ?? ''));
-        return 'Guten Tag' . ($name !== '' ? ' ' . $name : '') . ",\n\nvielen Dank für Ihre Nachricht. ";
+        return Antworttexte::anrede($d, $name !== '' ? $patient : null) . ",\n\nvielen Dank für Ihre Nachricht. ";
     }
 
     public const EMPFAENGER_MAX = 6;

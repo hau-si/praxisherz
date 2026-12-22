@@ -186,10 +186,12 @@
     }
     function hand() { try { return JSON.parse(sessionStorage.getItem('sc-patient') || 'null') || {}; } catch (e) { return {}; } }
     function handSetzen(p) { try { sessionStorage.setItem('sc-patient', JSON.stringify(p)); } catch (e) { /* egal */ } }
+    /** Von Hand gewähltes Geschlecht zum Patienten aus T2med (steht dort keins): gilt nur für ihn, nie für den nächsten. */
+    function gewaehlt(t) { var h = hand(); return (t ? h.fuer === t.kontext : !h.fuer) ? h.geschlecht || '' : ''; }
     function patientRef() {
       var t = t2med(), h = hand();
-      return t ? {kontext: t.kontext, geschlecht: h.geschlecht || ''}
-        : {name: h.name || '', geburtsdatum: h.geburtsdatum || '', geschlecht: h.geschlecht || '', nummer: h.quelle === 'telefonbuch' ? h.nummer || '' : '', quelle: h.quelle || ''};
+      return t ? {kontext: t.kontext, geschlecht: gewaehlt(t)}
+        : {name: h.name || '', geburtsdatum: h.geburtsdatum || '', geschlecht: gewaehlt(null), nummer: h.quelle === 'telefonbuch' ? h.nummer || '' : '', quelle: h.quelle || ''};
     }
 
     function laden() {
@@ -217,14 +219,21 @@
       window.Praxisherz.patientWahl(wahlBox, {modul: 'fragebogen', csrf: csrf, ablage: D.ohneAkte ? 'Scores werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '',
         waehlen: function (w) {
           var h = hand();
-          var neu = {name: w.name || '', geburtsdatum: w.geburtsdatum || '', nummer: w.nummer || '', quelle: w.quelle || '', geschlecht: h.geschlecht || ''};
-          if (neu.name === (h.name || '') && neu.geburtsdatum === (h.geburtsdatum || '') && neu.nummer === (h.nummer || '') && neu.quelle === (h.quelle || '')) return;
+          var neu = {name: w.name || '', geburtsdatum: w.geburtsdatum || '', nummer: w.nummer || '', quelle: w.quelle || ''};
+          var g = {male: 'm', female: 'w'}[w.geschlecht] || '';
+          if (neu.name === (h.name || '') && neu.geburtsdatum === (h.geburtsdatum || '') && neu.nummer === (h.nummer || '') && neu.quelle === (h.quelle || '')) { if (g && !h.geschlecht) { h.geschlecht = g; handSetzen(h); laden(); } return; }
+          // Geschlecht aus dem Verzeichnis; sonst bleibt nur, was vor der ersten Wahl eingestellt war – nie das des vorigen Patienten
+          neu.geschlecht = g || (h.name || h.fuer ? '' : h.geschlecht || '');
           handSetzen(neu); schliessen(); laden();
         },
-        entfernen: function () { handSetzen({geschlecht: hand().geschlecht || ''}); schliessen(); laden(); }});
+        geschlecht: function (w) {
+          var h = hand(), g = {male: 'm', female: 'w'}[w.geschlecht] || '';
+          if (g && !h.geschlecht && h.name === w.name) { h.geschlecht = g; handSetzen(h); laden().then(rechnen); }
+        },
+        entfernen: function () { handSetzen({}); schliessen(); laden(); }});
       // Kein Patient im Tab gewählt, aber noch ein Name aus früherer Eingabe: vergessen, damit Karte und Mappe zusammenpassen
       var ph = window.Praxisherz.patient && window.Praxisherz.patient.lesen();
-      if (!(ph && ph.quelle) && (hand().name || hand().geburtsdatum)) { handSetzen({geschlecht: hand().geschlecht || ''}); schliessen(); laden(); }
+      if (!(ph && ph.quelle) && (hand().name || hand().geburtsdatum)) { handSetzen({}); schliessen(); laden(); }
     }
     function patientZeichnen() {
       var karte = leeren(document.getElementById('sc-patient'));
@@ -252,8 +261,8 @@
     function geschlechtWahl(text) {
       var l = el('label', '', text);
       var s = el('select');
-      [['', 'bitte wählen'], ['w', 'weiblich'], ['m', 'männlich']].forEach(function (o) { var x = el('option', '', o[1]); x.value = o[0]; x.selected = (hand().geschlecht || '') === o[0]; s.appendChild(x); });
-      s.addEventListener('change', function () { var h = hand(); h.geschlecht = s.value; handSetzen(h); laden().then(rechnen); });
+      [['', 'bitte wählen'], ['w', 'weiblich'], ['m', 'männlich']].forEach(function (o) { var x = el('option', '', o[1]); x.value = o[0]; x.selected = (stand.patient.geschlecht || '') === o[0]; s.appendChild(x); });
+      s.addEventListener('change', function () { var h = hand(), t = t2med(); if (t) h = {fuer: t.kontext}; else if (h.fuer) h = {}; h.geschlecht = s.value; handSetzen(h); laden().then(rechnen); });
       l.appendChild(s);
       return l;
     }
@@ -442,7 +451,7 @@
       }
       var p = stand.patient;
       if (s.braucht.indexOf('alter') >= 0) karte.appendChild(festZeile('Alter', p.alter !== null ? p.alter + ' Jahre' : null, p.t2med));
-      if (s.braucht.indexOf('geschlecht') >= 0) karte.appendChild(festZeile('Geschlecht', {w: 'weiblich', m: 'männlich'}[p.geschlecht] || null, p.t2med && !hand().geschlecht));
+      if (s.braucht.indexOf('geschlecht') >= 0) karte.appendChild(festZeile('Geschlecht', {w: 'weiblich', m: 'männlich'}[p.geschlecht] || null, p.t2med && !gewaehlt(t2med())));
       var felder = el('div', 'sc-felder');
       felderZeichnen(felder, s.felder, antworten, rechnen, herkunft);
       karte.appendChild(felder);

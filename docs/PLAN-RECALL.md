@@ -1,0 +1,64 @@
+# Plan: Recall (Patienten erinnern)
+
+Stand 22.12.2026, Entwurf. Noch nichts gebaut. Wunsch des Nutzers: Erinnerungsfunktion, die sich auf die Einwilligung des Patienten beruft
+und bevorzugt per E-Mail schreibt, sonst per SMS.
+
+## Grundsätze
+
+- **Ohne „ja“ bei „Erinnerungen“ geht nie eine Nachricht hinaus.** Geprüft wird beim Vormerken, noch einmal unmittelbar vor dem Versand.
+  Ein Widerruf stoppt alles Offene.
+- **Weg:** gültige E-Mail-Adresse und E-Mail nicht abgelehnt ⇒ E-Mail; sonst gültige Handynummer und SMS nicht abgelehnt ⇒ SMS; sonst auf die
+  Liste „Bitte anrufen“. Kommt die E-Mail als unzustellbar zurück ⇒ SMS bzw. Liste, nie beides gleichzeitig.
+- **Nachricht neutral:** Praxis, Bitte um einen Termin, Rückweg (Telefon oder Link zur Terminbuchung), Hinweis zum Abbestellen. Nie Diagnose,
+  Befund oder DMP im Text, in SMS und Betreff auch nicht der Anlass.
+- **Versand:** Vorgabe erst nach Klick, einzeln oder „Alle fälligen schicken“; automatisch als Option je Anlass (Wünsche des Nutzers 22.12.2026),
+  einschaltbar nur durch den Admin. Automatisch: Tagesliste am Morgen, Versand erst einige Stunden später, bis dahin anhalten oder Einzelne abwählen.
+- **Abbestellen mit einem Klick** in jeder Nachricht (Wunsch des Nutzers): Link auf den Briefkasten mit zufälliger Kennung (dort kein Name, kein
+  Anlass), ohne Anmeldung und Geburtsdatum. Die Seite trägt den Widerruf beim Öffnen ein und bietet „War ein Versehen“ an. Reines Abrufen durch
+  Virenscanner und Linkvorschauen darf nichts abbestellen (erst das Skript der sichtbaren Seite meldet). E-Mails zusätzlich mit
+  `List-Unsubscribe` und `List-Unsubscribe-Post` (Knopf „Abbestellen“ im Mailprogramm). Abgleich jede Minute, dazu unmittelbar vor jedem Versand;
+  ist der Briefkasten nicht erreichbar, wartet der automatische Versand. Folge: „Erinnerungen: nein“ im Verzeichnis (Quelle „vom Patienten
+  abbestellt“), alles Offene gestoppt; E-Mail- und SMS-Einwilligung bleiben. Gehört in Stufe 1.
+- Kein Anlass wird geraten. Fachliche Abstände trägt die Praxis selbst ein bzw. bestätigt die Vorschläge vor dem Einschalten.
+
+## Woher der Anlass kommt
+
+T2med gibt über die dokumentierte Schnittstelle keine Liste fälliger Untersuchungen und keine Termine heraus. Deshalb:
+
+1. **Am Patienten mit einem Klick:** Knopf „Erinnern“ in Patientenkarte und Übersicht (3, 6, 12, 24, 36 Monate oder Datum, Anlass aus der Liste).
+2. **Aus Praxisherz:** abgeschlossene Sonographie (Kontrolle in …), ausgefüllte Gesundheitsuntersuchung ⇒ Vorschlag, nie von selbst.
+3. **Liste aus T2med (CSV) – Hauptweg für viele Patienten (Wunsch des Nutzers 22.12.2026, in Stufe 1):** Patientensuche in T2med, Datei auf
+   die Recall-Seite ziehen, Anlass und Termin wählen. Gleiche Datei und gleicher Einleser wie im Verzeichnis (`Verzeichnis::csvLesen`).
+   - Zuordnung nur über die Patientennummer, Geburtsdatum als Gegenprobe; wer im Verzeichnis fehlt, wird mit angelegt (Kontaktdaten nach den
+     Regeln des Verzeichnisses), Verstorbene fallen weg.
+   - Vorschau vor dem Übernehmen mit Zahlen: per E-Mail | per SMS | bitte anrufen | ohne Einwilligung | abgelehnt | schon vorgemerkt.
+     Einzelne lassen sich abwählen.
+   - „Ohne Einwilligung“ bekommt keine Erinnerung; die Liste bleibt für den nächsten Besuch (Marke an der Patientenkarte: Einwilligung erfragen).
+   - Dieselbe Liste später noch einmal einlesen: gleicher Anlass wird nicht doppelt vorgemerkt; wer kürzlich erinnert wurde, wird angezeigt.
+   - Die Datei wird nach dem Lesen gelöscht; der Anlass (z. B. eine Diagnosesuche in T2med) steht nie in der Nachricht.
+4. **Alter und Geschlecht** aus dem Verzeichnis (z. B. Aortenscreening Männer ab 65): Vorschlagsliste zum Durchsehen, weil Praxisherz nicht weiß,
+   ob die Untersuchung schon gemacht wurde.
+5. **Später Termine:** Erinnerung an den Termin selbst erst, wenn T2med Termine über die Schnittstelle anbietet.
+
+## Aufbau
+
+- Daten in der Basis beim Verzeichnis (Tabelle `recall`: Patient, Anlass, fällig, Stand, Weg, gesendet, zweite Erinnerung, wer), weil dort
+  Einwilligung und Kontakt liegen und alle Module den Knopf brauchen. Module melden über `PraxisherzPatienten::melden`.
+- Seite Praxis → Recall: „Diese Woche fällig“ | „Bitte anrufen“ | „Geschickt“ | „Einstellungen“ (Anlässe mit Abstand und Text).
+- Versand über den Nachrichten-Ausgang: Monatsgrenzen für SMS, Absenderadresse, „Rückgängig“ und Rückmeldung bei Fehlern wie überall.
+  Zeitfenster nur an Praxistagen zu Sprechzeiten; Höchstzahl je Tag, damit das Telefon nicht überläuft.
+- Höchstens eine zweite Erinnerung (Vorgabe nach 4 Wochen), danach „Bitte anrufen“ oder erledigt. Mehrere Anlässe eines Patienten = eine Nachricht.
+- Erledigt: von Hand, oder wenn der Patient über den Link antwortet („Termin vereinbart“).
+- Eigenes Recht `core:recall` (MFA vorgewählt). Protokolle ohne Namen und Anlass. Verstorbene bzw. im Verzeichnis entfernte Patienten fallen weg.
+
+## Stufen
+
+1. CSV aus T2med mit Vorschau, Knopf „Erinnern“, Liste, Versand per Klick mit Einwilligungsprüfung und Weg E-Mail → SMS → Anruf, Abbestellen mit einem Klick, Anlässe und Texte.
+2. Vorschläge aus Sonographie, Gesundheitsuntersuchung, Alter und Geschlecht; automatischer Versand als Option (Vorgabe aus).
+3. Antwort über den Link, zweite Erinnerung, Auswertung (geschickt, Termin vereinbart).
+4. Terminerinnerung, sobald T2med Termine bereitstellt.
+
+## Offen
+
+- Anlässe und Abstände der Praxis; Texte und Einwilligung nicht rechtlich geprüft (auch: gilt eine mündliche Zustimmung für Erinnerungen?).
+- Gestaltung: vor dem Bau drei Entwürfe zeigen.

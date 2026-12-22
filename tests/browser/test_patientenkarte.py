@@ -249,7 +249,7 @@ class Patientenkarte(unittest.TestCase):
         feld.press_sequentially('Bitte heute noch.')
         feld.press('Home')
         karte.get_by_text('Rezept versandt').click()
-        self.assertTrue(feld.input_value().startswith('Guten Tag Max Mustermann') and feld.input_value().endswith('Bitte heute noch.'), feld.input_value())
+        self.assertTrue(feld.input_value().startswith('Guten Tag Herr Mustermann') and feld.input_value().endswith('Bitte heute noch.'), feld.input_value())
         # Esc schließt nur das Feld; der Entwurf übersteht auch einen Schritt an den Einwilligungen
         entwurf = feld.input_value()
         feld.press('Escape')
@@ -437,6 +437,86 @@ class Patientenkarte(unittest.TestCase):
                          [('pruefen', 'pad:3'), ('pruefen-weg', 'k1'), ('pruefen', 'pad:3')])
         self.fertig()
 
+    def test_datenschutz_aus_zwei_modulen(self):
+        """Signatur und Fragebogen: die neuere gültige gilt, ein Widerruf danach geht vor; widerrufen wird in beiden."""
+        def ds(zeit, ende=0, **f):
+            ok = zeit > ende
+            marke = 'Datenschutz unterschrieben' if ok else 'Datenschutz widerrufen'
+            return {'stufe': 'ok' if ok else 'warn', 'marke': marke, 'kurz': 'Datenschutz' if ok else '', 'text': '', 'seit': f'Tag {zeit}',
+                    'ansehen': '', 'anfragen': '', 'widerrufen': ok, 'zeit': zeit, 'ende': ende, **f}
+        pad = {'quelle': 'Unterschrift am Pad'}
+        bogen = {'quelle': 'aus dem Fragebogen', 'ansehen': '/fragebogen/pdf/x'}
+        leer = ds(0, marke='Datenschutz offen', text='Keine Unterschrift bekannt', seit='', anfragen='/signatur/', quelle='')
+        faelle = (  # Signatur, Fragebogen, Zustand, Quelle, Knöpfe
+            (leer, ds(20, **bogen), 'Ja', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Widerrufen']),
+            (None, ds(20, **bogen), 'Ja', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Widerrufen']),
+            (ds(30, **pad), ds(20, **bogen), 'Ja', 'Tag 30 · Unterschrift am Pad', ['Widerrufen']),
+            (ds(10, 25, anfragen='/signatur/', **pad), ds(20, **bogen), 'Offen', 'Tag 10 · Unterschrift am Pad', ['Unterschreiben lassen']),
+            (ds(10, 15, anfragen='/signatur/', **pad), ds(20, **bogen), 'Ja', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Widerrufen']),
+            (leer, ds(20, 40, **bogen), 'Offen', 'Tag 20 · aus dem Fragebogen', ['Ansehen', 'Unterschreiben lassen']),
+            (leer, None, 'Offen', '', ['Unterschreiben lassen']))
+        for sig, fb, stand, seit, knoepfe in faelle:
+            with self.subTest(sig=sig and sig['zeit'], fb=fb and fb['zeit'], stand=stand):
+                pg, lage = self.neu(), {'signatur': sig, 'fragebogen': fb}
+
+                def modul(route, *, lage=lage):
+                    name = route.request.url.split('/')[3]
+                    ein = json.loads(route.request.post_data)
+                    if ein.get('aktion') == 'widerrufen':
+                        lage[name] = dict(lage[name], stufe='warn', marke='Datenschutz widerrufen', kurz='', widerrufen=False, ende=99)
+                    feld = {'datenschutz': lage[name]} if lage[name] else {}
+                    route.fulfill(json={'zeilen': [], 'anzahl': 0, 'ok': True, 'meldung': 'Vermerkt.', **feld})
+                for name in lage:
+                    pg.route(f'**/{name}/patient-karte', modul)
+                pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+                karte = pg.locator('.patient-karte').first
+                karte.locator('.pk-einw').click()
+                zeile = karte.locator('.pk-zeile', has=pg.locator('strong', has_text='Datenschutz'))
+                self.assertEqual(zeile.count(), 1)
+                self.assertEqual(zeile.locator('.tag').inner_text(), stand)
+                self.assertIn(seit, zeile.locator('.pk-seit').inner_text())
+                self.assertEqual(zeile.locator('.pk-schritte > *').all_inner_texts(), knoepfe)
+                if seit.startswith('Tag 30'):       # beide gültig: ein Klick widerruft beide
+                    zeile.get_by_role('button', name='Widerrufen').click()
+                    zeile.locator('.loeschen-frage button').first.click()
+                    zeile.locator('.tag', has_text='Offen').wait_for()
+                    self.assertEqual(sorted(a for a, k in self.gesendet if '"widerrufen"' in k), ['/fragebogen/patient-karte', '/signatur/patient-karte'])
+                    self.assertIn('Datenschutz widerrufen', karte.locator('.pk-einw').inner_text())
+                self.fertig()
+
+    def test_rechnungsversand_gesetzlich(self):
+        """Gesetzlich versichert ohne Festlegung: neutral, nicht in der Zeile der offenen Punkte, weiter festlegbar; „Privat“ macht ihn wieder offen."""
+        pg, art = self.neu(), {'v': 'gesetzlich'}
+
+        def basis(route):
+            ein, a = json.loads(route.request.post_data), route.fetch()
+            if ein.get('aktion') == 'privat':
+                art['v'] = 'privat'
+            j = a.json()
+            j['verzeichnis']['privat'] = art['v'] == 'privat'
+            unnoetig = {'stufe': '', 'marke': 'Rechnungsversand nicht nötig', 'kurz': 'Rechnungsversand nicht nötig', 'stand': 'Nicht nötig',
+                        'text': 'gesetzlich versichert', 'anfragen': True}
+            offen = {'stufe': 'warn', 'marke': 'Rechnungsweg offen', 'kurz': 'Rechnungsweg offen', 'stand': '', 'text': 'Nicht festgelegt'}
+            j['verzeichnis']['rechnung'].update(unnoetig if art['v'] == 'gesetzlich' else offen)
+            route.fulfill(response=a, json=j)
+        pg.route('**/patienten/karte', basis)
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        self.assertNotIn('Rechnung', karte.locator('.pk-einw').inner_text())
+        karte.locator('.pk-einw').click()
+        zeile = karte.locator('.pk-zeile', has_text='Rechnungsversand')
+        self.assertEqual(zeile.locator('.pk-wie').inner_text(), 'Nicht nötig gesetzlich versichert')
+        self.assertEqual(zeile.locator('.tag').get_attribute('class').split(), ['tag'])
+        self.assertEqual(zeile.get_by_role('button', name='Anfragen').count(), 1)
+        if os.environ.get('PH_BILD'):
+            pg.screenshot(path=os.environ['PH_BILD'])
+        karte.locator('.pk-einw').click()
+        karte.get_by_role('button', name='+ Privat').click()
+        karte.locator('.pk-einw', has_text='Rechnungsweg offen').wait_for()
+        self.assertTrue(karte.locator('.pk-privat.an').evaluate('(e) => e === document.activeElement'))
+        karte.locator('.pk-privat.an').click()        # für die anderen Tests zurück
+        self.fertig()
+
     def test_privat_und_keine_sms(self):
         """Marke „Privat“ mit einem Klick hin und zurück; „keine SMS“ fragt vor dem Senden nach, ohne zu sperren."""
         pg = self.neu()
@@ -466,6 +546,36 @@ class Patientenkarte(unittest.TestCase):
         zeile.locator('.loeschen-frage button').first.click()
         karte.get_by_text('Mündliche Zustimmung vermerkt').wait_for()
         self.assertIsNone(karte.locator('.pk-sms button[type=submit]').get_attribute('data-frage'))
+        self.fertig()
+
+    def test_abrechnung_pvs(self):
+        """„Abrechnung über PVS“ nur bei Privat: Papier mit Rückfrage, ablehnen, zurücksetzen; nie „mündlich“."""
+        pg = self.neu()
+        pg.route('**/signatur/patient-karte', self.antworten('{"zeilen": [], "anzahl": 0}'))
+        pg.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = pg.locator('.patient-karte').first
+        karte.locator('.pk-einw').click()
+        zeile = karte.locator('.pk-zeile', has_text='Abrechnung über PVS')
+        karte.locator('.pk-zeile', has_text='Erinnerungen').wait_for()
+        self.assertEqual(zeile.count(), 0)
+        karte.get_by_role('button', name='+ Privat').click()
+        zeile.wait_for()                                             # die offene Tafel zieht mit
+        self.assertEqual(zeile.get_by_role('button', name='Mündlich zugestimmt').count(), 0)
+        if os.environ.get('PH_BILDER'):
+            karte.screenshot(path=os.environ['PH_BILDER'] + '/karte-pvs-offen.png')
+        zeile.get_by_role('button', name='Liegt unterschrieben vor').click()
+        zeile.get_by_text('Unterschrift liegt vor?').wait_for()
+        zeile.locator('.loeschen-frage button').first.click()
+        zeile.get_by_text('Liegt unterschrieben vor').wait_for()
+        zeile.get_by_role('button', name='Zurücksetzen').wait_for()
+        if os.environ.get('PH_BILDER'):
+            karte.screenshot(path=os.environ['PH_BILDER'] + '/karte-pvs-ja.png')
+        zeile.get_by_role('button', name='Zurücksetzen').click()
+        zeile.locator('.loeschen-frage button').first.click()
+        zeile.get_by_role('button', name='Liegt unterschrieben vor').wait_for()
+        karte.locator('.pk-privat.an').click()
+        karte.get_by_role('button', name='+ Privat').wait_for()
+        zeile.wait_for(state='detached')
         self.fertig()
 
     def test_spaete_antwort_nach_patientenwechsel(self):

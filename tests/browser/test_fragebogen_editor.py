@@ -1,6 +1,7 @@
 """Editor eines Fragebogens (Editor 1): Folgefrage an der Antwort, Rückgängig, Entwurf bis „Übernehmen“, fertige Gruppen, Kopieren, Abschnitte, Suche und
 Patientenansicht je Weg, am Handy (390) und am PC (1440). Nur erfundene Fragen. Ohne Playwright übersprungen."""
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -129,6 +130,62 @@ class Editor(unittest.TestCase):
         fragen = [{'id': f'f{i}', 'typ': 'text', 'frage': f'Beispielfrage {i}'} for i in range(40)]
         aus = subprocess.run(['php', '-r', code, '--', f'{self.tmp}/module/fragebogen', json.dumps(fragen)], cwd=wege.ROOT, check=True, capture_output=True, text=True).stdout
         return json.loads(aus)[0]
+
+    def test_datenschutz_unterschrift(self):
+        """Haken „Zählt als Datenschutz-Unterschrift“: folgt dem Wortlaut, bis jemand ihn setzt; übersteht das Speichern."""
+        for breite in (390, 1440):
+            with self.subTest(breite=breite):
+                pg = self.seite('/fragebogen/vorlagen?neu=1', breite)
+                pg.fill('input[name=titel]', f'Datenschutz {breite}')
+                pg.locator('[data-fb-neu]').click()
+                haken = pg.locator('[data-fb-datenschutz] input')
+                self.assertEqual(haken.count(), 0, 'nur bei Unterschriften')
+                pg.keyboard.type('Ihre Unterschrift')
+                pg.get_by_label('Weitere Arten').select_option('unterschrift')
+                self.assertFalse(haken.is_checked())
+                pg.locator('.fb-bs-frage').fill('Einverständnis mit der Datenschutzerklärung')
+                self.assertTrue(haken.is_checked(), 'vorbelegt nach dem Wortlaut')
+                self.gespeichert(pg)
+                if os.environ.get('PH_BILDER'):
+                    pg.screenshot(path=f"{os.environ['PH_BILDER']}/editor-datenschutz-{breite}.png", full_page=True)
+                self.passt(pg)
+                haken.uncheck()
+                pg.locator('.fb-bs-frage').fill('Datenschutz gelesen')
+                self.assertFalse(haken.is_checked(), 'abgeschaltet bleibt abgeschaltet')
+                pg.wait_for_timeout(300)
+                self.gespeichert(pg)
+                pg.reload(wait_until='networkidle')
+                self.assertIs(self.daten(pg)[0]['datenschutz'], False)
+                pg.locator('[data-fb-uebernehmen]').click()
+                pg.wait_for_url('**ok=bogen**')
+                self.assertEqual(self.fehler, [])
+
+    def test_abrechnung_pvs(self):
+        """Haken „Abrechnung über die PVS“ an Ja/Nein-Fragen: folgt dem Wortlaut, abschaltbar, übersteht das Speichern."""
+        for breite in (390, 1440):
+            with self.subTest(breite=breite):
+                pg = self.seite('/fragebogen/vorlagen?neu=1', breite)
+                pg.fill('input[name=titel]', f'PVS {breite}')
+                pg.locator('[data-fb-neu]').click()
+                pg.keyboard.type('Einverstanden?')
+                pg.get_by_role('button', name='Ja/Nein').or_(pg.get_by_label('Ja/Nein')).first.click()
+                haken = pg.locator('[data-fb-abrechnung] input')
+                self.assertFalse(haken.is_checked())
+                pg.locator('.fb-bs-frage').fill('Ich willige in die Abrechnung über die Beispiel PVS ein.')
+                self.assertTrue(haken.is_checked(), 'vorbelegt nach dem Wortlaut')
+                klapp = pg.locator('details', has=pg.locator('[data-fb-abrechnung]')).last
+                self.assertIn('(Abrechnung über PVS)', klapp.locator('summary').first.inner_text())
+                klapp.locator('summary').first.click()
+                self.gespeichert(pg)
+                if os.environ.get('PH_BILDER'):
+                    pg.screenshot(path=f"{os.environ['PH_BILDER']}/editor-pvs-{breite}.png", full_page=True)
+                self.passt(pg)
+                haken.uncheck()
+                pg.wait_for_timeout(300)
+                self.gespeichert(pg)
+                pg.reload(wait_until='networkidle')
+                self.assertIs(self.daten(pg)[0]['einwilligung_abrechnung'], False)
+                self.assertEqual(self.fehler, [])
 
     def test_langer_bogen(self):
         nr = self.langer_bogen('Langer Bogen')

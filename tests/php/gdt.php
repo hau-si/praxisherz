@@ -83,6 +83,24 @@ function test_weg_und_ablage(): void {
     try { PraxisherzUebergabe::schreiben('sono', 'kasse', $g['kontext'], 'x', time() + 60); check(false, 'GDT-Kontext übergeben'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'GDT'), 'Übergabe mit GDT ohne Datenordner abgelehnt'); }
 }
 
+/** Patient aus dem Verzeichnis statt aus einem Auftrag: Das Ergebnis bekommt sein Geschlecht dort, nur bei passendem Geburtsdatum; Bekanntes geht vor. */
+function test_geschlecht_aus_dem_verzeichnis(): void {
+    $dir = tmpdir(); mkdir("$dir/erg", 0770);
+    $k = gdt_modul($dir, 'gdt', "$dir/erg");
+    PraxisherzPatienten::$ordner = "$dir/patienten"; PraxisherzPatienten::verzeichnis();
+    $v = Praxisherz\Core\Verzeichnis::class; $v::$nurLesen = false;
+    $v::speichern(0, ['nummer' => '815', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburt' => '02.03.1960', 'geschlecht' => 'female'], 'patient', 'Test');
+    $g = static function (array $p) use ($k, $dir): string {
+        $id = PraxisherzGdt::senden($k, 'sono', $p + ['nummer' => '815', 'nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1960-03-02'], 'Befund');
+        return json_decode((string)file_get_contents("$dir/erg/gdt-$id.json"), true)['patient']['geschlecht'];
+    };
+    check([$g([]), $g(['geschlecht' => 'unknown']), $g(['geschlecht' => 'male']), $g(['geburtsdatum' => '1961-03-02'])] === ['female', 'female', 'male', 'unknown'], 'Geschlecht im GDT-Ergebnis');
+    check((PraxisherzKarte::patient(['nummer' => '815'])['geschlecht'] ?? null) === 'female' && PraxisherzPatienten::geschlecht(['nummer' => '816']) === '', 'Patientenkarte und kein Treffer');
+    PraxisherzPatienten::$ordner = "$dir/keine";
+    check($g([]) === 'unknown', 'ohne Verzeichnis unbekannt');
+    PraxisherzPatienten::$ordner = null;
+}
+
 /** Rückschrieb mit Vorrang Device Flow (Basis beta.361): nur wenn für das Modul „ohne Aufruf“ freigegeben und die Anmeldung da ist; sonst GDT. */
 function test_vorrang_device_flow(): void {
     $dir = tmpdir();

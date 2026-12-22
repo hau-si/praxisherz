@@ -38,9 +38,18 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.449 (Agent 2.22.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.91, Briefkasten 0.1.0-beta.19, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.192, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.450 (Agent 2.22.0), Dokumente (`dokumente`) 0.1.0-beta.71, Sono (`sono`) 0.1.0-beta.53, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.92, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.156, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.107, Telefon 0.1.0-beta.193, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Geschlecht, Anreden, PVS, bestätigte Einwilligungen (Basis beta.450, Fragebogen beta.92, Signatur beta.107, Telefon beta.193, Dokumente beta.71, Sono beta.53, Kasse beta.156, Briefkasten beta.20; Wünsche des Nutzers 22.12.2026)
+
+- **Geschlecht:** Verzeichnis Fassung 9 `patienten.geschlecht` ('' | male | female | other), nur feste Wörter aus der CSV, nie aus Anrede oder Vornamen geraten; zählt nicht zur Prüfsumme und ist nie ein Konflikt. Module lesen es über `PraxisherzPatienten::geschlecht()` bzw. `patientWahl`. **Beim Patientenwechsel nie das alte Geschlecht stehen lassen.**
+- **Anrede:** nur `PraxisherzModul::anrede($patient, $sicher)`; „Frau/Herr“ erst ab 18, mit Geburtsdatum und sicherer Zuordnung, bei fremden Absendern nie (`selbst`). Nachrichten, die aus Datenschutz keinen Namen nennen, bleiben ohne.
+- **Abrechnung über PVS:** vierte Einwilligung `abrechnung` (`einw_abrechnung*`, Meldung `einwilligung_abrechnung`), nur bei Privat sichtbar, mündlich nie; Fragebogen `src/Abrechnung.php` (Erkennung am Wortlaut, „Ja“ nur mit der zugehörigen Unterschrift, **Text der PVS nie ändern**), Text für „Daten prüfen“ aus dem Bogen der Praxis über `fragebogen_signatur/abrechnung-fragebogen.json`. Datenschutz bei „Daten prüfen“ bewusst nicht (Nutzer).
+- **Bestätigte Einwilligungen:** Fragebogen `src/Bekannt.php` (Baustein `bekannt`, `thema`; Paket `bestaetigt`); bloß Bestätigtes hebt nie ein „Nein“ auf, die Basis vergleicht beim Übernehmen noch einmal (`PraxisherzPatienten::wartend`). Nie bei festen Links.
+- **Datenschutz-Unterschrift:** `Datenschutz.php` in Fragebogen und Signatur (Austausch nur mit Prüfwerten), Haken am Unterschrift-Baustein.
+- **Recall** ist nur geplant (`docs/PLAN-RECALL.md`): Versand nach Klick, automatisch als Option, Abbestellen mit einem Klick, CSV aus T2med; vor dem Bau drei Entwürfe zeigen.
 
 ### PC als Telefon, Tischtelefon vom PC, Rückruf aus der Warteschlange, T2med-Aufruf „Patientenübersicht“ (Basis beta.449, Agent 2.22.0, Telefon beta.192; Wahl des Nutzers 22.12.2026: Entwurf C)
 

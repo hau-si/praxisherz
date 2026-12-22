@@ -6,6 +6,7 @@ import pathlib
 import secrets
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -232,6 +233,70 @@ class DatenPruefen(unittest.TestCase):
         tb.get_by_text('Hier erscheint').wait_for(timeout=15000)
         self.assertEqual(fehler, [])
         self.assertFalse([a for a in adressen if 'ustermann' in a or '4711' in a or '1970' in a or '7654321' in a], 'Angaben zum Patienten in einer Adresse')
+
+
+    def test_verrechnungsstelle(self):
+        """Nach dem ganzen Weg: Nur die Abrechnung über die PVS ist noch offen – voller Text, Ja mit Unterschrift, Nachweis mit dem Text."""
+        subprocess.run(['php', 'scripts/modul-vorschau/init-daten.php', self.module, 'pvs'], env=self.env, check=True, **STILL)
+        fehler = []
+        ctx = self.browser.new_context(viewport={'width': 1024, 'height': 768}, has_touch=True)
+        self.addCleanup(ctx.close)
+        tb, pc = ctx.new_page(), self.browser.new_page(viewport={'width': 1440, 'height': 1000})
+        self.addCleanup(pc.close)
+        tb.on('pageerror', lambda e: fehler.append(str(e)))
+        tb.on('console', lambda m: fehler.append(m.text) if 'Content Security Policy' in m.text else None)
+        tb.goto(self.koppel)
+        tb.get_by_text('Hier erscheint').wait_for(timeout=15000)
+        pc.goto(self.url + '/sono/?id=3', wait_until='networkidle')
+        karte = self.schicken(pc)
+        tb.get_by_text('Kurze Prüfung').wait_for(timeout=15000)
+        self.geburtsdatum(tb, '01', '04', '1970')
+        pvs = tb.locator('.dt-pvs')
+        pvs.wait_for()
+        self.assertIn('Abrechnung über die PVS', pvs.inner_text())
+        self.assertNotIn('Datenschutz', tb.locator('main').inner_text())
+        self.assertEqual(pvs.locator('[aria-pressed=true]').count(), 0)
+        text = pvs.locator('.dt-text')
+        self.assertIn('Letzter Satz des Textes.', text.inner_text())
+        self.assertGreater(text.evaluate('e => e.scrollHeight - e.clientHeight'), 50, 'Text rollt')
+        self.bild(tb, 'pvs-offen')
+        for b, h in ((1024, 768), (768, 1024), (390, 844)):
+            tb.set_viewport_size({'width': b, 'height': h})
+            self.assertLessEqual(tb.evaluate('document.documentElement.scrollWidth - document.documentElement.clientWidth'), 0, b)
+        tb.set_viewport_size({'width': 1024, 'height': 768})
+        mehr = pvs.locator('.dt-mehr')
+        self.assertTrue(mehr.is_visible())
+        text.evaluate('e => { e.scrollTop = e.scrollHeight; }')
+        mehr.wait_for(state='hidden')
+        text.evaluate('e => { e.scrollTop = 0; }')
+        pvs.get_by_role('button', name='Ja', exact=True).click()
+        tb.get_by_text('Ihre Unterschrift gilt für: Abrechnung über die PVS').wait_for()
+        tb.get_by_role('button', name='Fertig').click()
+        tb.get_by_text('Bitte unterschreiben Sie noch').wait_for()
+        feld = tb.locator('.dt-unterschrift canvas')
+        feld.scroll_into_view_if_needed()
+        r = feld.bounding_box()
+        tb.mouse.move(r['x'] + 60, r['y'] + r['height'] * .6)
+        tb.mouse.down()
+        for i in range(1, 30):
+            tb.mouse.move(r['x'] + 60 + i * 7, r['y'] + r['height'] * (.6 if i % 2 else .3))
+        tb.mouse.up()
+        self.bild(tb, 'pvs-ja')
+        tb.get_by_role('button', name='Fertig').click()
+        tb.get_by_text('Vielen Dank!').wait_for(timeout=10000)
+        karte.locator('.pk-wartet').wait_for(state='detached', timeout=25000)
+        self.assertEqual(self.verzeichnis()['einw']['abrechnung'], ['ja', True])
+        # Nachweis im Fragebogen: PDF mit dem vollen Text
+        c = sqlite3.connect(next(pathlib.Path(f'{self.module}/fragebogen').glob('fragebogen.db')))
+        ident = c.execute("SELECT id FROM einladungen WHERE titel = 'Einwilligungen' ORDER BY ausgefuellt DESC, rowid DESC").fetchone()[0]
+        c.close()
+        a = pc.request.get(f'{self.url}/fragebogen/pdf/{ident}')
+        self.assertEqual((a.status, a.body()[:5]), (200, b'%PDF-'))
+        if shutil.which('pdftotext'):
+            t = ' '.join(subprocess.run(['pdftotext', '-layout', '-', '-'], input=a.body(), capture_output=True, check=True).stdout.decode().split())
+            for teil in ('Beispiel PVS (erfunden)', '9. Dieser Absatz', 'Letzter Satz des Textes.', 'entbinde die Praxis'):
+                self.assertIn(teil, t)
+        self.assertEqual(fehler, [])
 
 
 if __name__ == '__main__':

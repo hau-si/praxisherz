@@ -131,6 +131,15 @@ pruefe($app->receiptRecipient($besuch, $zahlung['id'])['email'] === 'max@example
 $kontakt = $app->patientKontakt($besuch);
 pruefe([$kontakt['email'], $kontakt['telefon'], $kontakt['vorname'], $kontakt['nachname'], $kontakt['geschlecht'], $kontakt['hinweis']]
     === ['max@example.org', '0123 4567', 'Max', 'Mustermann', 'male', ''], 'Kontaktdaten für Signatur falsch');
+// Ohne Zugang zu T2med: Geschlecht aus dem Verzeichnis, nur bei passendem Geburtsdatum
+class_exists('PraxisherzPatienten');
+$gOrdner = sys_get_temp_dir() . '/ks-geschlecht-' . bin2hex(random_bytes(4)); $gVorher = PraxisherzPatienten::$ordner;
+PraxisherzPatienten::$ordner = $gOrdner; PraxisherzPatienten::verzeichnis();
+$gV = 'Praxisherz\\Core\\Verzeichnis'; $gV::$nurLesen = false;
+$gV::speichern(0, ['nummer' => '4790', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'geburt' => '02.03.1960', 'geschlecht' => 'female'], 'patient', 'Test');
+$gBesuch = ['patient_name' => 'Erika Beispiel', 'patient_nummer' => '4790', 'patient_birthdate' => '1960-03-02', 'oauth_cipher' => ''] + $besuch;
+pruefe($app->patientKontakt($gBesuch)['geschlecht'] === 'female' && $app->patientKontakt(['patient_birthdate' => '1961-03-02'] + $gBesuch)['geschlecht'] === 'unknown', 'Geschlecht aus dem Verzeichnis');
+PraxisherzPatienten::$ordner = $gVorher ?? "$gOrdner/keine"; $gV::zuruecksetzen(); exec('rm -r ' . escapeshellarg($gOrdner));
 pruefe($netz->anSumup() === $sumupVorher, 'E-Mail-Vorschlag fragt SumUp');
 $link = 'https://receipts-ng.sumup.com/v0.1/receipts/tx-cl-1?mid=' . NetzNachbau::HAENDLER . '&format=svg';
 $netz->belegLinks = [['rel' => 'receipt', 'href' => $link]];

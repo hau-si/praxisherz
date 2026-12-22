@@ -151,6 +151,7 @@ final class Einladungen {
             if (!$bogen['bausteine']) throw new \InvalidArgumentException('Für diese Wahl hat „' . $x['titel'] . '“ keine Fragen.');
             $titelHier = (string)($bogen['titel'] ?? $x['titel']);
             unset($bogen['titel']);
+            if (!$lehr) $bogen = Bekannt::setzen($bogen, Zentral::patient(['name' => $name, 'geburtsdatum' => $geb, 'nummer' => $nummer]));      // schon Festgelegtes nur bestätigen lassen
             $teile[] = ['bogen_id' => $x['id'], 'titel' => $titelHier, 'bogen' => $bogen];
         }
         $titel = $teile[0]['titel'];
@@ -380,6 +381,7 @@ final class Einladungen {
         if (!$e) return;
         if (in_array($e['status'], ['neu', 'offen'], true)) throw new \InvalidArgumentException('Offene Einladungen bitte erst zurückziehen.');
         if ($e['status'] === 'zurueckgezogen' && (int)$e['weg_offen'] === 1) throw new \InvalidArgumentException('Die Einladung wird gerade aus dem Briefkasten entfernt. Bitte in einer Minute erneut.');
+        Datenschutz::verworfen($e);
         Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$id]);
     }
 
@@ -529,7 +531,7 @@ final class Einladungen {
         if (($d['id'] ?? '') !== $e['id']) throw new \InvalidArgumentException('Kennung passt nicht.');
         if (($e['vertretung'] ?? '') === Daten::MARKE) { Daten::antwort($k, $e, $d, $zeit); return; }
         $unklar = [];
-        $antworten = Boegen::antwortenPruefen($e['bogen'], $d['antworten'] ?? null, $unklar);
+        $antworten = Boegen::antwortenPruefen(Bekannt::ohneEntfallenes($e['bogen'], $d), $d['antworten'] ?? null, $unklar);
         $geb = (string)($d['geburtsdatum'] ?? '');
         $gebOk = $e['geburtsdatum'] === '' ? -1 : ($geb === $e['geburtsdatum'] ? 1 : 0);
         $sprache = (string)($d['sprache'] ?? 'de');
@@ -542,6 +544,7 @@ final class Einladungen {
             Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', ausgefuellt = ?, abgelegt = ?, geheim = \'\', geaendert = ? WHERE id = ?')->execute([$zeit, time(), time(), $e['id']]);
             return;
         }
+        if ($nur = Bekannt::ausPaket($e['bogen'], $antworten, $d['bestaetigt'] ?? null)) $inhalt = Bekannt::pruefen($e, $inhalt + ['bestaetigt' => $nur]);
         $teile = json_decode((string)($e['teile'] ?? ''), true);
         if (is_array($teile) && $teile) {
             self::aufteilen($k, $e, $teile, $inhalt, $gebOk, $zeit);
@@ -616,6 +619,8 @@ final class Einladungen {
      * @return array{ok:bool, meldung:string, neu:int, verworfen:int}
      */
     public static function abgleichen(\PraxisherzModul $k, string $praxis): array {
+        try { Datenschutz::nachtragen($k); Datenschutz::abgleichen(); } catch (\Throwable) { /* beim nächsten Abgleich erneut */ }       // vor dem Aufräumen
+        try { Abrechnung::nachtragen($k); Abrechnung::bereitstellen(); } catch (\Throwable) { /* ebenso */ }
         self::aufraeumen();
         try { Vertretung::auftraege($k, $praxis); } catch (\Throwable) { /* Vertretungsanfragen nie den Abgleich der Patientenbögen stören lassen */ }
         if (!Postfach::eingerichtet()) return ['ok' => true, 'meldung' => 'aus', 'neu' => 0, 'verworfen' => 0];
@@ -653,6 +658,7 @@ final class Einladungen {
             $quittung = [];
             Speicher::setzen('quittung', '[]');
             if (Speicher::wert('bk_daten') !== (($antwort['daten'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_daten', ($antwort['daten'] ?? false) === true ? '1' : '');
+            if (Speicher::wert('bk_abrechnung') !== (($antwort['abrechnung'] ?? false) === true ? '1' : '')) Speicher::setzen('bk_abrechnung', ($antwort['abrechnung'] ?? false) === true ? '1' : '');
             // Feste Links: Eingänge ohne Patient ablegen; fehlt dort noch ein Bogen, gleich noch eine Runde
             $festeOffen = FesteLinks::standMerken($antwort['feste'] ?? null, $feste);
             $fl = FesteLinks::uebernehmen($k, $antwort['feste_antworten'] ?? null);
@@ -723,6 +729,7 @@ final class Einladungen {
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
         FesteLinks::aufraeumen($e['ohne_tage'], $jetzt);
         Daten::aufraeumen($jetzt);
+        Datenschutz::aufraeumen($jetzt);
         Start::aufraeumen($pdo, $jetzt);
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
     }

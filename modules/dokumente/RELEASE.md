@@ -1,5 +1,9 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.71
+
+- Texte in der Antwort auf eine E-Mail: Anrede mit „Frau/Herr“, wenn der zugeordnete Patient selbst schreibt.
+
 ## 0.1.0-beta.70
 
 - Patientenübersicht: offene, dringende und vorgelegte Dokumente, Wiedervorlagen und Post an den Patienten. Wer nur vidiert, sieht nur Vorgelegtes.

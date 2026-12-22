@@ -26,6 +26,16 @@ body.daten [hidden]{display:none}
 .dt-meldung{margin:.25rem 0 0;color:#a12a1c;font-weight:600;font-size:.95rem}
 .dt-hinweis{margin:.2rem 0 0;color:#315f53;font-size:.9rem}
 .dt-klausel{margin:.5rem 0;color:var(--grau);font-size:.85rem;line-height:1.4}
+.dt-pvs{margin-top:.8rem}
+.dt-pvs h2{font-size:1.2rem;margin:0 0 .4rem}
+.dt-text{max-height:15rem;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:.7rem .9rem;border:1.5px solid var(--linie);border-radius:12px;background:#fbfdfc;line-height:1.45}
+.dt-text h3{font-size:1rem;margin:0 0 .4rem;overflow-wrap:anywhere}
+.dt-text p{margin:0 0 .6rem;white-space:pre-line;overflow-wrap:anywhere}
+.dt-text p:last-child{margin:0}
+.dt-mehr{margin:.3rem 0 0;font-size:.9rem;color:#5c6e69;text-align:center}
+.dt-mehr.zu{visibility:hidden}
+.dt-text:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
+.dt-gilt{margin:.6rem 0 .35rem;font-weight:600;line-height:1.35}
 .dt-unterschrift{position:relative;height:7rem;border:1.5px dashed #9bb3ad;border-radius:14px;background:#fbfdfc;touch-action:none}
 .dt-unterschrift canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
 .dt-platz{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--grau);pointer-events:none}

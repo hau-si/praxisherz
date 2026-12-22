@@ -361,6 +361,37 @@ final class PraxisherzModul {
     }
 
     /**
+     * Anrede für Nachrichten an Patienten (Platzhalter {{anrede}}): „Guten Tag Frau Nachname“ bzw. „Guten Tag Herr Nachname“, sonst neutral „Guten Tag Vorname Nachname“
+     * (ohne Namen „Guten Tag“). $p = vorname, nachname, geburtsdatum (oder geburt), geschlecht, nummer – aus dem Aufruf von T2med oder dem sicher zugeordneten Eintrag im
+     * Verzeichnis; mit Patientennummer ergänzt das Verzeichnis Fehlendes. Neutral bleibt es bei Minderjährigen (oft lesen die Eltern), ohne Geburtsdatum und mit
+     * $sicher = false (Patient oder Empfänger nicht sicher). Nie an KI-Dienste geben.
+     */
+    public static function anrede(array $p, bool $sicher = true): string {
+        $t = static fn(string $f): string => is_scalar($p[$f] ?? null) ? trim((string)$p[$f]) : '';
+        $nach = $t('nachname');
+        $neutral = trim('Guten Tag ' . trim($t('vorname') . ' ' . $nach));
+        if (!$sicher || $nach === '') return $neutral;
+        $geschlecht = $t('geschlecht'); $geburt = $t('geburtsdatum') ?: $t('geburt');
+        if ($t('nummer') !== '' && ($geburt === '' || !in_array($geschlecht, ['male', 'female', 'other'], true)) && ($k = PraxisherzPatienten::verzeichnis())) {
+            try { $e = $k::sicher(['nummer' => $t('nummer'), 'vorname' => $t('vorname'), 'nachname' => $nach, 'geburtsdatum' => $geburt]); } catch (PDOException) { $e = null; }
+            if ($geburt === '') $geburt = (string)($e['geburt'] ?? '');
+            if (!in_array($geschlecht, ['male', 'female', 'other'], true)) $geschlecht = (string)($e['geschlecht'] ?? '');
+        }
+        $wort = ['female' => 'Frau', 'male' => 'Herr'][$geschlecht] ?? '';
+        $erwachsen = preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geburt) && $geburt > '1900-01-01' && $geburt <= date('Y-m-d', strtotime('-18 years'));
+        return $wort !== '' && $erwachsen ? "Guten Tag $wort $nach" : $neutral;
+    }
+
+    /** Hat der Patient selbst geschrieben? Nur wenn der Name des Absenders in allen Teilen (ohne Titel, Reihenfolge egal) passt – sonst schreibt vielleicht ein Angehöriger. */
+    public static function selbst(string $absender, array $p): bool {
+        PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        if (!class_exists($k, false)) return false;
+        $teile = $k::namensTeile('', $absender);
+        return count($teile) > 1 && $teile === $k::namensTeile((string)($p['vorname'] ?? ''), (string)($p['nachname'] ?? ''));
+    }
+
+    /**
      * Fester Begleittext (Texte::FEST: rechnung_mail, dokument_mail, fragebogen_sms, fragebogen_mail) mit eingesetzten Werten. Wird er dabei länger, als der Weg
      * erlaubt (SMS 320 Zeichen), gilt die mitgelieferte Fassung – verschicken geht vor. @return array{betreff:string,text:string}
      */
@@ -1877,11 +1908,13 @@ final class PraxisherzGdt {
         if ($pdf !== '' && !str_starts_with($pdf, '%PDF-')) throw new RuntimeException('Anhang ist kein PDF.');
         if ($text === '' && $pdf === '') throw new RuntimeException('Nichts an T2med zu übergeben.');
         $s = static fn($x, int $n) => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', (string)$x)), 0, $n);
+        $g = (string)($patient['geschlecht'] ?? '');
+        if (!in_array($g, ['male', 'female', 'other'], true)) $g = PraxisherzPatienten::geschlecht(['nummer' => $nr] + $patient);     // Patient aus dem Verzeichnis statt aus T2med
         $id = bin2hex(random_bytes(8));
         $inhalt = json_encode(['format' => 1, 'art' => 'gdt', 'aktion' => $aktion, 'platz' => $platz, 'zeit' => $jetzt ?? time(),
             'patient' => ['nummer' => $nr, 'nachname' => $s($patient['nachname'] ?? '', 80), 'vorname' => $s($patient['vorname'] ?? '', 80),
                 'geburtsdatum' => preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? '')) ? $patient['geburtsdatum'] : '',
-                'geschlecht' => in_array($patient['geschlecht'] ?? '', ['male', 'female', 'other', 'unknown'], true) ? $patient['geschlecht'] : 'unknown'],
+                'geschlecht' => $g !== '' ? $g : 'unknown'],
             'titel' => $s($titel, self::TITEL_MAX), 'text' => $text, 'pdf' => $pdf === '' ? '' : base64_encode($pdf)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
         $tmp = $ordner . '/.gdt-' . $id . '.tmp';
         if (@file_put_contents($tmp, $inhalt) === false) throw new RuntimeException('GDT-Ergebnis nicht abgelegt.');
@@ -2460,10 +2493,22 @@ final class PraxisherzPatienten {
     }
 
     /**
-     * Änderung melden (Kontakt, Wünsche, Einwilligung). $m = ['patient' => [nummer, vorname, nachname, geburtsdatum], 'email', 'handy',
+     * Geschlecht laut Verzeichnis: male | female | other, '' = nicht bekannt, kein Zugang oder der Patient ist nicht sicher derselbe. Nur zum Füllen
+     * leerer Felder; Angaben aus dem Aufruf von T2med gehen vor. Ältere Basis: ''.
+     */
+    public static function geschlecht(array $patient): string {
+        $k = self::verzeichnis();
+        if (!$k) return '';
+        try { $g = (string)($k::sicher($patient)['geschlecht'] ?? ''); } catch (\PDOException) { return ''; }
+        return in_array($g, ['male', 'female', 'other'], true) ? $g : '';
+    }
+
+    /**
+     * Änderung melden (Kontakt, Wünsche, Einwilligung). $m = ['patient' => [nummer, vorname, nachname, geburtsdatum, geschlecht (nur beim Anlegen mit nur_nummer)], 'email', 'handy',
      * 'rechnung' (post|postdup|mail), 'dokumente' (nein|mail), 'passwort' (sms|geb), 'einwilligung' (geschickt|ja|nein), 'einw_quelle'
-     * ('muendlich' bei mündlicher Zustimmung), 'einwilligung_sms' und 'einwilligung_erinnerung' (ja|nein, gleiche Regeln), 'geprueft' (true, nur Fragebogen
-     * und Signatur: der Patient hat seine Daten bestätigt), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
+     * ('muendlich' bei mündlicher Zustimmung), 'einwilligung_sms' und 'einwilligung_erinnerung' (ja|nein, gleiche Regeln), 'einwilligung_abrechnung'
+     * (ja|nein, Abrechnung über die PVS: „ja“ nur aus Fragebogen und Signatur und nur, wenn dafür unterschrieben wurde; mit 'zeit' nie über einen neueren Stand), 'geprueft' (true, nur Fragebogen
+     * und Signatur: der Patient hat seine Daten bestätigt), 'bestaetigt' (Liste der Einwilligungsfelder, die der Patient nur bestätigt hat: gelten nur, solange dort noch „ja“ steht), 'versicherung' (privat|gesetzlich), 'wer' (Name der Person), 'anlegen' (true = unbekannten Patienten anlegen)]. Schriftliche
      * Einwilligungen nimmt die Basis nur von Fragebogen und Signatur an. false = Ordner fehlt (Verbindung nicht angemeldet).
      */
     public static function melden(array $m): bool {
@@ -2475,6 +2520,23 @@ final class PraxisherzPatienten {
         if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie
         return @rename("$dir/.$name.neu", "$dir/$name.json");
+    }
+
+    /**
+     * Meldungen zu diesem Patienten (nummer, vorname, nachname, geburtsdatum), die die Basis noch nicht übernommen hat, älteste zuerst. Wer beides braucht, liest
+     * zuerst hier und dann das Verzeichnis: So geht nichts verloren, was die Basis gerade übernimmt.
+     * @return list<array>
+     */
+    public static function wartend(array $patient): array {
+        $k = self::verzeichnis();
+        $o = [];
+        foreach ($k ? array_slice(@glob((self::$meldungen ?? (getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN') ?: '/var/spool/praxisherz/patienten')) . '/*.json') ?: [], 0, 500) : [] as $datei) {
+            $m = is_link($datei) ? null : json_decode((string)@file_get_contents($datei, false, null, 0, 16384), true);
+            if (!is_array($m) || !is_array($m['patient'] ?? null)) continue;
+            $p = array_map(static fn($x) => is_scalar($x) ? (string)$x : '', $m['patient']);
+            if ($k::dieselbePerson($p, $patient)) $o[] = $m;
+        }
+        return $o;
     }
 }
 
@@ -2490,10 +2552,12 @@ final class PraxisherzKarte {
     /** Übersicht des Patienten: höchstens so viele offene Vorgänge und Zeilen „Zuletzt“ je Modul. */
     public const MAX_OFFEN = 20;
     public const MAX_VERLAUF = 60;
+    /** Die Karte nimmt „datenschutz“ von mehreren Modulen und zeigt die neuere gültige Unterschrift. */
+    public const DATENSCHUTZ_MEHRERE = true;
 
     /**
      * Anfrage beantworten und beenden. $zeilen: fn(array $patient, string $vorgang): array – Liste aus zeile(), Dringendes zuerst. $mehr: fn(array $patient): array –
-     * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string|array (Meldung).
+     * weitere Felder (Telefon: anrufen, sms; Signatur und Fragebogen: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string|array (Meldung).
      * $mehrzahl: Wort für mehrere Vorgänge des Moduls – die Karte fasst sie zusammen („3 Anliegen“).
      * $pruefen: fn(array $patient): ?array – Feld „pruefen“ für „Daten prüfen“ (ziele, laeuft, vergleich, ende; docs/MODUL-SCHNITTSTELLE.md). Dieses Feld und die
      * Schritte pruefen* gibt es nur mit dem Recht auf das Verzeichnis; null = das Modul hat gerade kein Gerät.
@@ -2556,7 +2620,7 @@ final class PraxisherzKarte {
     }
 
     /**
-     * Angaben der Karte prüfen: nummer, vorname, nachname, geburtsdatum (JJJJ-MM-TT). Fehlt etwas, ergänzt es das Verzeichnis bei einem sicheren Treffer.
+     * Angaben der Karte prüfen: nummer, vorname, nachname, geburtsdatum (JJJJ-MM-TT), geschlecht. Fehlt etwas, ergänzt es das Verzeichnis bei einem sicheren Treffer.
      * null = weder Patientennummer noch Name mit Geburtsdatum oder zwei Patienten mit diesen Angaben (dann wird nichts gesucht – nie raten).
      * nur_nummer = es gibt noch jemanden mit diesem Namen und Geburtsdatum: Vorgänge zählen nur mit gleicher Patientennummer.
      */
@@ -2573,7 +2637,7 @@ final class PraxisherzKarte {
         } catch (PDOException) { $e = null; $mehrere = false; }
         if ($mehrere && $a['nummer'] === '') return null;
         if ($e && $a['vorname'] === '') $a['nachname'] = '';          // ganzer Name in einem Feld (Kasse): die beiden Teile aus dem Verzeichnis
-        if ($e) foreach (['nummer' => 'nummer', 'vorname' => 'vorname', 'nachname' => 'nachname', 'geburtsdatum' => 'geburt'] as $f => $s) if ($a[$f] === '') $a[$f] = $k::angaben([$f => $e[$s]])[$f];
+        if ($e) foreach (['nummer' => 'nummer', 'vorname' => 'vorname', 'nachname' => 'nachname', 'geburtsdatum' => 'geburt', 'geschlecht' => 'geschlecht'] as $f => $s) if ($a[$f] === '') $a[$f] = $k::angaben([$f => $e[$s]])[$f];
         return $a + ['nur_nummer' => $mehrere];
     }
 
@@ -2631,6 +2695,12 @@ final class PraxisherzDaten {
         'sms' => 'Dürfen wir Ihnen Nachrichten per SMS schicken, z. B. wenn Ihr Rezept fertig ist?',
         'erinnerung' => 'Dürfen wir Sie per SMS oder E-Mail an Termine und Vorsorge erinnern?',
     ];
+    /**
+     * Abrechnung über die Verrechnungsstelle (nur Privatpatienten, eigener Punkt neben den Fragen). Der Einwilligungstext gehört der Verrechnungsstelle der
+     * Praxis und steht nie im Programm: Er kommt aus ihrem Fragebogen (abrechnungText). Der Nachweis enthält ihn immer ganz.
+     */
+    public const ABRECHNUNG = 'Abrechnung über die PVS';
+    public const ABRECHNUNG_MAX = 12000;
     public const HINWEIS = 'Freiwillig, jederzeit für die Zukunft widerrufbar. E-Mail und SMS laufen über andere Anbieter.';
     public const RECHNUNG = ['mail' => 'Per E-Mail', 'post' => 'Per Post', 'postdup' => 'Per Post mit Duplikat'];
     public const RECHNUNG_ADRESSE = 'Für Rechnungen per E-Mail brauchen wir Ihre E-Mail-Adresse.';
@@ -2640,9 +2710,10 @@ final class PraxisherzDaten {
      * Was das Gerät für diesen Patienten zeigt; null = nicht sicher im Verzeichnis. $patient wie in PraxisherzKarte (nummer, vorname, nachname, geburtsdatum).
      * Liefert patient, name, handy (+49…), handy_anzeige, email, fragen [Schlüssel => Wortlaut, nur offene], email_stand (ja|nein|offen),
      * rechnung (null, außer bei Privatpatienten: ['wert' => mail|post|postdup|'', 'wahl' => RECHNUNG]), unterschrift (Fragen offen), alles_da
-     * („Alles stimmt“ mit einem Tipp), knopf, titel, gruss, hinweis. Offen ist eine Frage, solange es weder ein schriftliches Ja noch ein Nein gibt.
+     * („Alles stimmt“ mit einem Tipp), knopf, titel, gruss, hinweis, abrechnung (null oder ['titel', 'text', 'frage'] aus $abrechnung: nur bei Privatpatienten
+     * ohne „Ja“ oder „Nein“ dazu). Offen ist eine Frage, solange es weder ein schriftliches Ja noch ein Nein gibt.
      */
-    public static function auftrag(array $patient): ?array {
+    public static function auftrag(array $patient, ?array $abrechnung = null): ?array {
         $v = PraxisherzPatienten::verzeichnis();
         if (!$v) return null;
         $e = $v::sicher($patient);
@@ -2653,11 +2724,23 @@ final class PraxisherzDaten {
         $handy = $v::handyVon($e);
         $wert = isset(self::RECHNUNG[$e['rechnung']]) ? (string)$e['rechnung'] : '';
         $rechnung = $e['versicherung'] === 'privat' ? ['wert' => $wert, 'wahl' => self::RECHNUNG] : null;
-        $da = !$fragen && ($rechnung === null || $wert !== '');
+        $abrechnung = $rechnung !== null && ($einw['abrechnung']['stand'] ?? '?') === '' ? self::abrechnungText($abrechnung) : null;
+        $da = !$fragen && $abrechnung === null && ($rechnung === null || $wert !== '');
         return ['patient' => ['nummer' => (string)$e['nummer'], 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'], 'geburtsdatum' => (string)$e['geburt']],
             'name' => $name, 'handy' => $handy, 'handy_anzeige' => self::handyAnzeige($handy), 'email' => (string)$e['email'], 'fragen' => $fragen,
-            'email_stand' => isset($fragen['email']) ? 'offen' : $einw['email']['stand'], 'rechnung' => $rechnung, 'unterschrift' => $fragen !== [], 'alles_da' => $da,
+            'email_stand' => isset($fragen['email']) ? 'offen' : $einw['email']['stand'], 'rechnung' => $rechnung, 'unterschrift' => $fragen !== [] || $abrechnung !== null, 'abrechnung' => $abrechnung, 'alles_da' => $da,
             'knopf' => $da ? 'Alles stimmt' : 'Fertig', 'titel' => self::TITEL, 'gruss' => 'Guten Tag ' . $name, 'hinweis' => $fragen ? self::HINWEIS : ''];
+    }
+
+    /** Text der Verrechnungsstelle prüfen: titel, text und frage nicht leer und nicht zu lang (gekürzt wird nie); null = nicht brauchbar. */
+    public static function abrechnungText(mixed $roh): ?array {
+        $o = [];
+        foreach (['titel' => 300, 'text' => self::ABRECHNUNG_MAX, 'frage' => 600] as $f => $max) {
+            $t = is_array($roh) && is_string($roh[$f] ?? null) ? trim(str_replace("\r", '', $roh[$f])) : '';
+            if ($t === '' || mb_strlen($t) > $max || !mb_check_encoding($t, 'UTF-8')) return null;
+            $o[$f] = $t;
+        }
+        return $o;
     }
 
     /** +491701234567 → 0170 1234567; andere Länder unverändert. */
@@ -2666,20 +2749,21 @@ final class PraxisherzDaten {
     }
 
     /**
-     * Antwort vom Gerät prüfen. $roh = ['handy' => …, 'email' => …, 'fragen' => ['email' => 'ja'|'nein', …], 'rechnung' => …]; leer oder fehlend = unverändert
+     * Antwort vom Gerät prüfen. $roh = ['handy' => …, 'email' => …, 'fragen' => ['email' => 'ja'|'nein', …], 'rechnung' => …, 'abrechnung' => 'ja'|'nein']; leer oder fehlend = unverändert
      * bzw. unbeantwortet. Liefert ['antwort' => bereinigt, 'fehler' => [Feld => Hinweis für den Patienten]]; Ungültiges steht nie in „antwort“.
      */
     public static function pruefen(array $auftrag, array $roh): array {
         PraxisherzPatienten::verzeichnis();
         $k = 'Praxisherz\\Core\\Verzeichnis';
         $text = static fn(string $f): string => is_string($roh[$f] ?? null) ? mb_substr(trim($roh[$f]), 0, 120) : '';
-        $a = ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => '']; $fehler = [];
+        $a = ['handy' => '', 'email' => '', 'fragen' => [], 'rechnung' => '', 'abrechnung' => '']; $fehler = [];
         if (($t = $text('handy')) !== '' && ($a['handy'] = $k::handy($t)) === '') $fehler['handy'] = 'Das ist keine Handynummer (z. B. 0170 1234567).';
         if (($t = $text('email')) !== '' && ($a['email'] = $k::email($t)) === '') $fehler['email'] = 'Die E-Mail-Adresse stimmt so nicht.';
         foreach (array_keys($auftrag['fragen'] ?? []) as $art) {
             $w = is_array($roh['fragen'] ?? null) ? ($roh['fragen'][$art] ?? '') : '';
             if ($w === 'ja' || $w === 'nein') $a['fragen'][$art] = $w;
         }
+        if (is_array($auftrag['abrechnung'] ?? null) && in_array($w = $text('abrechnung'), ['ja', 'nein'], true)) $a['abrechnung'] = $w;
         $w = $text('rechnung');
         if (is_array($auftrag['rechnung'] ?? null) && isset(self::RECHNUNG[$w])) {
             if ($w === 'mail' && $a['email'] === '' && (string)($auftrag['email'] ?? '') === '') $fehler['rechnung'] = self::RECHNUNG_ADRESSE;
@@ -2721,7 +2805,14 @@ final class PraxisherzDaten {
             $w = $antwort['fragen'][$art] ?? '';
             if ($w === 'nein' || ($w === 'ja' && $unterschrieben)) $m[$feld] = $w;
         }
+        $w = is_array($auftrag['abrechnung'] ?? null) ? ($antwort['abrechnung'] ?? '') : '';
+        if ($w === 'nein' || ($w === 'ja' && $unterschrieben)) $m['einwilligung_abrechnung'] = $w;
         return $m;
+    }
+
+    /** Braucht diese Antwort eine Unterschrift (mindestens ein „Ja“)? */
+    public static function brauchtUnterschrift(array $antwort): bool {
+        return in_array('ja', $antwort['fragen'] ?? [], true) || ($antwort['abrechnung'] ?? '') === 'ja';
     }
 
     /** Meldung für „Übernehmen“: nur die geänderten Angaben (handy, email, rechnung); null = nichts zu melden. */

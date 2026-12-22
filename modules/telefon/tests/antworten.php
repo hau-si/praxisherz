@@ -378,6 +378,46 @@ Akte::vergessen($kp);
 $ohne = ['typ' => 'rezeptbestellung', 'daten' => ['vorname' => Vorgaenge::OHNE_TEXT, 'nachname' => Vorgaenge::OHNE_TEXT]];
 check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis']) === 'Guten Tag, Ihr Rezept liegt bereit.', 'ohne Name keine Platzhalter im Text');
 check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis'], null, ['vorname' => 'Max', 'nachname' => 'Mustermann']) === 'Guten Tag Max Mustermann, Ihr Rezept liegt bereit.', 'Name vom zugeordneten Patienten');
+// Anrede mit „Frau/Herr“: nur beim gewählten oder sicher zugeordneten erwachsenen Patienten, E-Mails nur, wenn er selbst schreibt
+$erika = ['vorname' => 'Erika', 'nachname' => 'Mustermann', 'geburt' => '1970-03-04', 'geschlecht' => 'female', 'nummer' => ''];
+$satz = static fn(array $d, ?array $p): string => Antworttexte::einsetzen('{{anrede}}, {{vorname}} {{nachname}}', ['typ' => 'termin', 'daten' => $d], [], null, $p);
+check($satz([], $erika) === 'Guten Tag Frau Mustermann, Erika Mustermann' && $satz([], ['geschlecht' => 'male'] + $erika) === 'Guten Tag Herr Mustermann, Erika Mustermann', 'gewählter Patient: ' . $satz([], $erika));
+check($satz(['vorname' => 'Erika', 'nachname' => 'Mustermann', 'geschlecht' => 'female', 'geburtsdatum' => '04.03.1970'], null) === 'Guten Tag Erika Mustermann, Erika Mustermann', 'nicht zugeordnet: neutral, auch wenn das Anliegen ein Geschlecht nennt');
+check(str_starts_with($satz([], ['geschlecht' => ''] + $erika), 'Guten Tag Erika Mustermann,') && str_starts_with($satz([], ['geburt' => date('Y-m-d', strtotime('-8 years'))] + $erika), 'Guten Tag Erika Mustermann,'), 'Geschlecht unbekannt oder Kind: neutral');
+check(str_starts_with($satz(['nachname' => 'Mustermann'], $erika + ['gruende' => ['nummer', 'name']]), 'Guten Tag Erika Mustermann,') && str_starts_with($satz(['nachname' => 'Mustermann'], $erika + ['gruende' => ['nummer', 'geburt']]), 'Guten Tag Frau Mustermann,')
+    && str_starts_with($satz(['vorname' => 'Erika', 'nachname' => 'Mustermann'], $erika + ['gruende' => ['nummer', 'name']]), 'Guten Tag Frau Mustermann,'), 'nur Nummer und Nachname: vielleicht jemand aus der Familie');
+$post = static fn(string $vor, string $nach): array => ['daten' => ['quelle' => 'email', 'vorname' => $vor, 'nachname' => $nach]];
+check(str_starts_with(Vorgaenge::mailVorlage($post('Erika', 'Mustermann'), $erika), "Guten Tag Frau Mustermann,\n\nvielen Dank") && str_starts_with(Vorgaenge::mailVorlage($post('Otto', 'Mustermann'), $erika), "Guten Tag Otto Mustermann,\n")
+    && str_starts_with(Vorgaenge::mailVorlage($post('Erika', 'Mustermann')), "Guten Tag Erika Mustermann,\n") && str_starts_with(Vorgaenge::mailVorlage($post('', ''), $erika), "Guten Tag,\n"), 'Antwort per E-Mail: Patient selbst, Angehöriger, nicht zugeordnet, ohne Namen');
+check($satz($post('Otto', 'Mustermann')['daten'], $erika) === 'Guten Tag Otto Mustermann, Erika Mustermann' && str_starts_with($satz($post('', '')['daten'], $erika), 'Guten Tag Erika Mustermann,'), 'Texte in der E-Mail: gleiche Regel, übrige Platzhalter unverändert');
+$html = Ansicht::sms(['patient' => $erika + ['telefone' => ['0170 1234567']], 'bereit' => true] + $kontext, null, null);
+check(str_contains($html, 'data-sms-text="Guten Tag Frau Mustermann, Ihr Rezept ist heute per Post'), 'Seite SMS');
+$ordnerVor = PraxisherzPatienten::$ordner;
+zentral("$dir/patienten-anrede", static fn($z) => $z::speichern(0, ['vorname' => 'Erika', 'nachname' => 'Mustermann', 'geburt' => '04.03.1970', 'nummer' => '816', 'geschlecht' => 'female', 'handy' => '0170 7654321'], 'patient', 'Test'));
+check(str_starts_with($satz([], ['nummer' => '816', 'geschlecht' => ''] + $erika), 'Guten Tag Frau Mustermann,'), 'T2med ohne Geschlecht: aus dem Verzeichnis');
+mkdir("$dir/v-anrede"); file_put_contents("$dir/v-anrede/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));
+$kRecht = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHERZ_ROLLE' => 'benutzer', 'PRAXISHERZ_RECHTE' => 'patienten,vorgaenge'], "$dir/v-anrede", "$dir/schluessel");
+check(str_starts_with(Karte::mehr($kRecht, ['nummer' => '816', 'vorname' => 'Erika', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-03-04'])['sms']['texte'][0]['text'] ?? '', 'Guten Tag Frau Mustermann, '), 'SMS aus der Patientenkarte');
+// Von selbst zugeordnet, aber der genannte Name ist ein anderer (Namenssuche trifft auch Namensanfänge): nie „Frau/Herr“ des Treffers
+$zu = static function (array $p, array $d) use ($dir, $satz): string {
+    static $n = 0;
+    zentral("$dir/patienten-zu" . ++$n, static fn($z) => $z::speichern(0, $p + ['nummer' => '901', 'geburt' => '01.02.1960', 'handy' => '0170 1234567', 'tel' => ['0170 1234567']], 'patient', 'Test'));
+    $e = PraxisherzTelefon\Verzeichnis::zuordnen(PraxisherzTelefon\Verzeichnis::zumAnliegen($d))['p'];
+    check($e !== null && $e['sicher'], 'sicherer Treffer: ' . json_encode($d));
+    return strstr($satz($d, $e), ',', true);
+};
+$tf = ['telefon' => '0170 1234567'];
+$chr = ['vorname' => 'Christiane', 'nachname' => 'Beispiel', 'geschlecht' => 'female'];
+$hans = ['vorname' => 'Hans', 'nachname' => 'Beispiel', 'geschlecht' => 'male'];
+foreach ([[$chr, ['vorname' => 'Christian', 'nachname' => 'Beispiel'] + $tf, 'Guten Tag'], [$chr, ['vorname' => 'Christian', 'nachname' => 'Beispiel', 'geburtsdatum' => '05.06.1958'] + $tf, 'Guten Tag'],
+    [['vorname' => 'Paula', 'nachname' => 'Muster', 'geschlecht' => 'female'], ['quelle' => 'homepage', 'vorname' => 'Paul', 'nachname' => 'Muster'] + $tf, 'Guten Tag Paul Muster'],
+    [$hans, ['vorname' => 'Maria', 'nachname' => 'Beispiel', 'geburtsdatum' => '01.02.1960'] + $tf, 'Guten Tag Hans Beispiel'],
+    [$hans, ['quelle' => 'homepage', 'vorname' => 'Maria', 'nachname' => 'Beispiel', 'geburtsdatum' => '01.02.1960'] + $tf, 'Guten Tag Maria Beispiel'],
+    [$hans, ['quelle' => 'homepage', 'vorname' => 'Hans', 'nachname' => 'Beispiel'] + $tf, 'Guten Tag Herr Beispiel'], [$chr, ['vorname' => 'Christiane', 'nachname' => 'Beispiel'] + $tf, 'Guten Tag Frau Beispiel'],
+    [$hans, ['geburtsdatum' => '01.02.1960'] + $tf, 'Guten Tag Herr Beispiel']] as [$p, $d, $soll])
+    check(($ist = $zu($p, $d)) === $soll, "zugeordnet: $ist statt $soll");
+check($satz(['vorname' => 'Otto', 'nachname' => 'Mustermann'], $erika) === 'Guten Tag Frau Mustermann, Erika Mustermann', 'von Hand gewählter Patient gilt');
+if ($ordnerVor !== null) zentral($ordnerVor, static fn() => null);
 // Erkannte Arten und Mischsymbol (Wunsch des Nutzers 19.12.2026)
 $basis = ['typ' => 'sonstiges', 'daten' => ['_kienzlefon' => ['ivr_kategorie' => 'rezept_ueberweisung']], 'kommentare' => []];
 check(Ansicht::erkannteArten($basis) === ['rezeptbestellung'], 'einfacher Ablauf ohne Weiteres: Rezept');

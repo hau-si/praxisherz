@@ -1623,19 +1623,23 @@ Einladungen::zurueckziehen($vE['id']);
 $ewDir = sys_get_temp_dir() . '/fb-zentral-' . bin2hex(random_bytes(4));
 mkdir("$ewDir/spool", 0770, true);
 $V::$ordner = "$ewDir/patienten"; $V::$meldungen = "$ewDir/spool"; $V::$nurLesen = false; $V::zuruecksetzen();
-$ewRid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org'], 'patient', 'Test');
-$ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => ['0151 2345678']], 'patient', 'Test');
+$ewRid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org', 'geschlecht' => 'male'], 'patient', 'Test');
+$ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => ['0151 2345678'], 'geschlecht' => 'female'], 'patient', 'Test');
 $V::anfordern($ewRid, 'Carla', time() - 60); $V::anfordern($ewOhne, 'Carla', time() - 60);
 $V::zuruecksetzen();
 \PraxisherzPatienten::$ordner = "$ewDir/patienten"; \PraxisherzPatienten::$meldungen = "$ewDir/spool";
 // Vorbelegung beim Schicken: Handynummer und E-Mail aus dem Verzeichnis (Nummer, sonst Name + Geburtsdatum; Festnetz nie)
-check($Z::kontakt('4711', '', '') === ['telefon' => '', 'email' => 'max@example.org', 'versicherung' => ''] && $Z::kontakt('004712', 'egal', '') === ['telefon' => '+491512345678', 'email' => '', 'versicherung' => ''], 'Kontakt über die Patientennummer');
+check($Z::kontakt('4711', '', '') === ['telefon' => '', 'email' => 'max@example.org', 'versicherung' => '', 'geschlecht' => 'm'] && $Z::kontakt('004712', 'egal', '') === ['telefon' => '+491512345678', 'email' => '', 'versicherung' => '', 'geschlecht' => ''], 'Kontakt über die Patientennummer');
 check($Z::kontakt('', 'Erika Musterfrau', '1985-05-12')['telefon'] === '+491512345678' && $Z::kontakt('', 'Musterfrau Erika', '1985-05-12')['telefon'] === '+491512345678', 'Kontakt über Name und Geburtsdatum');
-check($Z::kontakt('', 'Erika Musterfrau', '1985-05-13') === ['telefon' => '', 'email' => '', 'versicherung' => ''] && $Z::kontakt('9999', '', '') === ['telefon' => '', 'email' => '', 'versicherung' => ''] && $Z::kontakt("47'11", '', '') === ['telefon' => '', 'email' => '', 'versicherung' => ''], 'unbekannt oder ungültig: nichts');
+check($Z::kontakt('', 'Erika Musterfrau', '1985-05-13') === ['telefon' => '', 'email' => '', 'versicherung' => '', 'geschlecht' => ''] && $Z::kontakt('9999', '', '') === ['telefon' => '', 'email' => '', 'versicherung' => '', 'geschlecht' => ''] && $Z::kontakt("47'11", '', '') === ['telefon' => '', 'email' => '', 'versicherung' => '', 'geschlecht' => ''], 'unbekannt oder ungültig: nichts');
+// Geschlecht: nur bei einem sicheren Treffer (Nummer und Geburtsdatum bzw. Name und Geburtsdatum)
+check($Z::kontakt('4711', 'Max Mustermann', '1970-04-01')['geschlecht'] === 'm' && $Z::kontakt('', 'Musterfrau Erika', '1985-05-12')['geschlecht'] === 'w'
+    && $Z::geschlecht('4711', 'Max Mustermann', '1971-04-01') === '' && $Z::geschlecht('', 'Eva Musterfrau', '1985-05-12') === '', 'Geschlecht aus dem Verzeichnis');
 $vorher = (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn();
 check($Z::auftraege($k, 'Praxis Dr. Beispiel') === 2 && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM einladungen')->fetchColumn() === $vorher + 2, 'beide angeforderten Fragebögen angelegt und geschickt');
 $ewNeu = Speicher::pdo()->query("SELECT * FROM einladungen ORDER BY erstellt DESC, rowid DESC LIMIT 2")->fetchAll();
 $wege = array_column($ewNeu, 'wege', 'email');
+check(array_column($ewNeu, 'geschlecht', 'name') == ['Max Mustermann' => 'm', 'Erika Musterfrau' => 'w'], 'angeforderter Bogen kennt das Geschlecht');
 check(($wege['max@example.org'] ?? '') === 'email' && in_array('sms', $wege, true), 'zuerst per E-Mail, ohne E-Mail-Adresse per SMS: ' . json_encode($wege));
 $mails = array_filter(glob("$dir/ausgang/*/*.json") ?: glob("$dir/ausgang/*.json") ?: [], fn($f) => str_contains((string)file_get_contents($f), 'Einwilligung'));
 check($mails && str_contains((string)file_get_contents(array_values($mails)[0]), 'nur mit Ihrer Einwilligung elektronisch'), 'Text: Dokumente nur nach Einwilligung elektronisch');
@@ -1661,6 +1665,188 @@ check($Z::melden($ewE, ['antworten' => $ewA]) === true, 'Wahl gemeldet');
 $V::meldungen(['fragebogen']);
 $ewP = $V::eintrag($ewRid);
 check($V::ohneRueckfrage($ewP) && $ewP['rechnung'] === 'mail' && $ewP['dokumente'] === 'mail' && $ewP['passwort'] === 'sms' && $ewP['handy'] === '+491701234567', 'Einwilligung aus dem Fragebogen gilt ohne Rückfrage: ' . json_encode(array_intersect_key($ewP, array_flip(['einw', 'einw_quelle', 'rechnung', 'dokumente', 'passwort', 'handy']))));
+// ---- Schon Festgelegtes nur bestätigen (Bekannt): Stand aus dem Verzeichnis in der Einladung, Paket, Abgleich beim Abholen ----
+$alsBekannt = static function (callable $f) use ($V, $ewDir): mixed {
+    $V::$ordner = "$ewDir/patienten"; $V::$meldungen = "$ewDir/spool"; $V::$nurLesen = false; $V::$besitzerVon = static fn() => 'fragebogen'; $V::zuruecksetzen();
+    try { return $f(); } finally { $V::$nurLesen = true; $V::$besitzerVon = null; $V::zuruecksetzen(); }
+};
+// herkunft leeren: sonst gilt der nachgestellte Stand als eben erst eingetragen, und in derselben Sekunde geht ein „Nein“ vor
+$bkStand = static fn(array $w) => $alsBekannt(static function () use ($w, $ewDir) { $db = new PDO("sqlite:$ewDir/patienten/patienten.sqlite"); $db->prepare('UPDATE patienten SET ' . implode(' = ?, ', array_keys($w)) . " = ?, herkunft = '' WHERE nummer = '4711'")->execute(array_values($w)); });
+$bkFelder = static function (string $id): array { $o = []; foreach (Einladungen::eins($id)['bogen']['bausteine'] as $b) if (isset($b['bekannt'])) $o[$b['id']] = [$b['bekannt'], $b['thema'] ?? '']; return $o; };
+$bkMax = ['nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01'];
+$bkAnlegen = static fn(array $wen = [], int|array|null $bogen = null) => Einladungen::anlegen($k, $bogen ?? $ewB['id'], $wen + $bkMax, false, 'anna')['id'];
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'einw_zeit' => time() - 86400, 'einw_sms' => 'ja', 'einw_sms_quelle' => 'hand', 'einw_erinnerung' => 'nein', 'einw_erinnerung_quelle' => 'hand', 'rechnung' => 'mail', 'passwort' => 'sms']);
+$bkId = $bkAnlegen();
+check($bkFelder($bkId) === ['rgversand' => [0, 'rechnung'], 'einw' => [0, 'email']], 'Einwilligung und Rechnungsweg als bekannt gekennzeichnet: ' . json_encode($bkFelder($bkId)));
+$bkFb = Boegen::fuerBriefkasten(Einladungen::eins($bkId)['bogen']);
+$bkRoh = (string)json_encode($bkFb, JSON_UNESCAPED_UNICODE);
+check(str_contains($bkRoh, '"bekannt":0') && !str_contains($bkRoh, 'Mustermann') && !str_contains($bkRoh, 'max@') && !str_contains($bkRoh, '4711') && !str_contains($bkRoh, '1701234567') && !str_contains($bkRoh, 'muendlich') && !str_contains($bkRoh, '"versand"')
+    && !str_contains($bkRoh, '"einwilligung"'), 'an den Briefkasten geht nur die Nummer der Antwort');
+check(!isset(array_column(Boegen::pruefen(Einladungen::eins($bkId)['bogen'])['bausteine'], null, 'id')['einw']['bekannt']), 'eingelesene Bögen können keinen Stand mitbringen');
+check($bkFelder($bkAnlegen(['nummer' => ''])) !== [] && $bkFelder($bkAnlegen(['nummer' => '', 'geburtsdatum' => '1970-04-02'])) === [] && $bkFelder($bkAnlegen(['geburtsdatum' => '1970-04-02'])) === [] && $bkFelder($bkAnlegen(['nummer' => '9999'])) === []
+    && $bkFelder($bkAnlegen(['nummer' => '', 'name' => 'Moritz Mustermann'])) === [], 'nur ein sicherer Treffer');
+$bkZwilling = $alsBekannt(static fn() => $V::speichern(0, ['nummer' => '4799', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970'], 'patient', 'Test'));
+check($bkFelder($bkAnlegen(['nummer' => ''])) === [] && $bkFelder($bkAnlegen()) !== [], 'Namensvetter mit gleichem Geburtsdatum: nur über die Patientennummer');
+$alsBekannt(static function () use ($ewDir) { (new PDO("sqlite:$ewDir/patienten/patienten.sqlite"))->exec("DELETE FROM patienten WHERE nummer = '4799'"); });
+foreach ([['mail', 'geb', 1], ['mail', '', null], ['post', 'sms', 2], ['postdup', '', 3], ['', '', null]] as [$r, $pw, $soll]) {
+    $bkStand(['rechnung' => $r, 'passwort' => $pw]);
+    check(($bkFelder($bkAnlegen())['rgversand'][0] ?? null) === $soll, "Rechnungsweg $r/$pw: genau eine passende Antwort");
+}
+$bkStand(['rechnung' => 'mail', 'passwort' => 'sms', 'einw' => 'nein']);
+check(!isset($bkFelder($bkAnlegen())['einw']), '„nein“ bleibt eine normale Frage');
+$bkStand(['einw' => 'geschickt']);
+check(!isset($bkFelder($bkAnlegen())['einw']), '„geschickt“ bleibt eine normale Frage');
+$bkStand(['einw' => 'ja']);
+$bkZwei = Boegen::speichern(0, 'Zwei gleiche Antworten', '', true, Boegen::pruefen(['bausteine' => [
+    ['id' => 'v', 'typ' => 'auswahl', 'frage' => 'Rechnungen?', 'optionen' => [['text' => 'A'], ['text' => 'B']], 'versand' => ['emailsms', 'emailsms']],
+    ['id' => 'e', 'typ' => 'auswahl', 'frage' => 'E-Mail und SMS?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein'], 'einwilligung_sms' => ['ja', 'nein']],
+    ['id' => 'f', 'typ' => 'auswahl', 'frage' => 'E-Mail und Erinnerung?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein'], 'einwilligung_erinnerung' => ['ja', 'nein']]]]), 'Test');
+check($bkFelder($bkAnlegen([], $bkZwei)) === ['e' => [0, 'email sms']], 'zwei passende Antworten oder nur eine von zwei Zustimmungen: normale Frage: ' . json_encode($bkFelder($bkAnlegen([], $bkZwei))));
+
+/** Ausgefüllt über den echten Briefkasten; liefert Einladung und Inhalt. */
+$bkHin = static function (string $id, array $antworten, ?array $nur, string $geb = '1970-04-01', ?callable $dazwischen = null) use ($k, $url, $repo): array {
+    Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+    [, $auf] = bk($url, "/f/$id/oeffnen", ['code' => '']);
+    $b = browser($repo, $auf['ticket'], $auf['bits'], ['v' => 1, 'id' => $id, 'geburtsdatum' => $geb, 'sprache' => 'de', 'antworten' => $antworten] + ($nur === null ? [] : ['bestaetigt' => $nur]), $auf['schluessel'], $id);
+    $sp = bk($url, "/f/$id/senden", ['ticket' => $auf['ticket'], 'zahl' => $b['zahl'], 'webseite' => '', 'paket' => $b['paket']], time() + 10);
+    check($sp[0] === 200, 'gesendet: ' . json_encode($sp));
+    if ($dazwischen) $dazwischen();
+    Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel');
+    $e = Einladungen::eins($id);
+    return [$e, Einladungen::antworten($k, $e), $auf];
+};
+$bild = imagecreatetruecolor(40, 20); ob_start(); imagepng($bild); $bkPng = 'data:image/png;base64,' . base64_encode((string)ob_get_clean());
+$bkA = ['rgversand' => 0, 'dokversand' => 0, 'ewmail' => 'max@example.org', 'ewhandy' => '0170 1234567', 'einw' => 0, 'unterschrift' => $bkPng];
+$bkAnsicht = static function (array $e, array $in): string { $m = new ReflectionMethod(\PraxisherzFragebogen\Ansicht::class, 'antworten'); return (string)$m->invoke(null, $e, $in); };
+// Unverändert bestätigt und unterschrieben: aus der mündlichen Zustimmung wird eine schriftliche
+[$e, $in, $auf] = $bkHin($bkAnlegen(), $bkA, ['rgversand', 'einw', 'dokversand', 'gibtsnicht']);
+check(($auf['bogen']['bausteine'][array_search('einw', array_column($auf['bogen']['bausteine'], 'id'), true)]['bekannt'] ?? null) === 0, 'der Briefkasten reicht den Stand durch');
+check(($in['bestaetigt'] ?? null) === ['rgversand', 'einw'] && !isset($in['ueberholt']), 'nur Fragen mit gezeigtem Stand gelten als bestätigt: ' . json_encode($in['bestaetigt'] ?? null));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check($V::einwilligungen($V::eintrag($ewRid))['email']['schriftlich'] === true, 'bestätigt und unterschrieben: schriftlich');
+check(str_contains($bkAnsicht($e, $in), 'Ja, ich willige ein (bestätigt)') && str_contains(Boegen::akteText($e['bogen'], $in, 'T'), '(bestätigt)'), 'Ansicht und Akte nennen die Bestätigung');
+check(\PraxisherzFragebogen\Bekannt::hinweis($e, $in) === '', 'kein Hinweis ohne Abweichung');
+$pdfText = static function (string $pdf) use ($dir): string { file_put_contents("$dir/bekannt.pdf", $pdf); return (string)shell_exec('pdftotext -layout ' . escapeshellarg("$dir/bekannt.pdf") . ' -'); };
+if (trim((string)shell_exec('command -v pdftotext')) !== '') check(str_contains($pdfText(\PraxisherzFragebogen\Pdf::fragebogen($e, $in, 'Praxis')), 'Ja, ich willige ein (bestätigt)'), 'PDF nennt die Bestätigung');
+// Zwischen Ausfüllen und Abholen widerrufen bzw. geändert: das Verzeichnis geht vor, sichtbar vermerkt
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+[$e, $in] = $bkHin($bkAnlegen(), $bkA, ['rgversand', 'einw'], '1970-04-01', fn() => $bkStand(['einw' => 'nein', 'einw_quelle' => 'hand', 'einw_zeit' => 1, 'rechnung' => 'post']));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+$ewP = $V::eintrag($ewRid);
+check($ewP['einw'] === 'nein' && $ewP['rechnung'] === 'post' && array_keys($in['ueberholt'] ?? []) === ['rgversand', 'einw'], 'Widerruf geht vor: ' . json_encode([$ewP['einw'], $ewP['rechnung'], $in['ueberholt'] ?? null], JSON_UNESCAPED_UNICODE));
+check(str_contains(\PraxisherzFragebogen\Bekannt::hinweis($e, $in), 'abgelehnt') && str_contains($bkAnsicht($e, $in), 'nicht übernommen: im Verzeichnis steht inzwischen: Brief') && str_contains(Boegen::akteText($e['bogen'], $in, 'T'), 'nicht übernommen')
+    && \PraxisherzFragebogen\Rechnungsversand::text($e, $in) === '', 'in Ansicht und Akte vermerkt, keine Wahl für die Kasse');
+// Bewusst beantwortet (oder älterer Briefkasten ohne das Feld) gilt wie bisher
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+[$e, $in] = $bkHin($bkAnlegen(), $bkA, null, '1970-04-01', fn() => $bkStand(['einw' => 'nein', 'einw_quelle' => 'hand', 'einw_zeit' => 1, 'rechnung' => 'post']));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check(!isset($in['bestaetigt']) && $V::eintrag($ewRid)['einw'] === 'ja' && $V::eintrag($ewRid)['rechnung'] === 'mail' && !str_contains($bkAnsicht($e, $in), 'bestätigt'), 'bewusst beantwortet gilt wie bisher');
+[$e, $in] = $bkHin($bkAnlegen(), ['einw' => 1, 'rgversand' => 2] + $bkA, ['einw', 'rgversand']);
+check(!isset($in['bestaetigt']) && $Z::wahl($e, $in)['einwilligung'] === 'nein', 'geänderte Antwort zählt nie als bloße Bestätigung');
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+// Falsches Geburtsdatum: erst die Freigabe meldet, dann mit dem Stand von diesem Tag
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+[$e, $in] = $bkHin($bkAnlegen(), $bkA, ['rgversand', 'einw'], '1970-04-02');
+check((int)$e['geb_ok'] === 0 && !isset($in['ueberholt']), 'falsches Geburtsdatum: noch nichts gemeldet');
+$bkStand(['einw' => 'nein']);
+$in = \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, $in);
+check(isset($in['ueberholt']['einw']) && !isset($in['ueberholt']['rgversand']) && Einladungen::antworten($k, Einladungen::eins($e['id']))['ueberholt'] === $in['ueberholt'] && !isset($Z::wahl($e, $in)['einwilligung']), 'vor der Freigabe neu geprüft und gespeichert');
+\PraxisherzPatienten::$ordner = "$ewDir/gibtsnicht";
+$bkP = \PraxisherzFragebogen\Bekannt::pruefen($e, $in);
+check(($bkP['ungeprueft'] ?? null) === ['rgversand', 'einw'] && !isset($bkP['ueberholt']) && !isset($Z::wahl($e, $bkP)['einwilligung']) && !str_contains(\PraxisherzFragebogen\Bekannt::hinweis($e, $bkP), 'gilt nicht mehr'), 'ohne Verzeichnis zählt eine bloße Bestätigung noch nicht');
+\PraxisherzPatienten::$ordner = "$ewDir/patienten"; $V::zuruecksetzen();
+// Verzeichnis beim Abholen nicht lesbar (fehlt bzw. nach einem Update noch nicht umgestellt): Bestätigung und Unterschrift werden nachgeholt
+$bkVersion = static fn(int $n) => (new PDO("sqlite:$ewDir/patienten/patienten.sqlite"))->exec("PRAGMA user_version = $n");
+$bkKasse = "$dir/bk-kasse"; $bkAltKasse = \PraxisherzFragebogen\Rechnungsversand::$austausch;
+if (!is_dir($bkKasse)) mkdir($bkKasse);
+\PraxisherzFragebogen\Rechnungsversand::$austausch = $bkKasse;
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+$bkId = $bkAnlegen();
+[$e, $in] = $bkHin($bkId, $bkA, ['rgversand', 'einw'], '1970-04-01', function () use ($bkVersion, $V): void { $bkVersion($V::FASSUNG - 1); $V::zuruecksetzen(); });
+check(($in['ungeprueft'] ?? null) === ['rgversand', 'einw'] && (int)Einladungen::eins($bkId)['zentral_offen'] === 1 && !glob("$ewDir/spool/*.json") && !glob("$bkKasse/versand/*.json") && str_contains($bkAnsicht($e, $in), 'noch nicht übernommen')
+    && str_contains(\PraxisherzFragebogen\Bekannt::hinweis($e, $in), 'von selbst nachgeholt'), 'nicht lesbar: gemerkt statt verloren: ' . json_encode($in['ungeprueft'] ?? null));
+check($Z::nachholen($k) === 0 && (int)Einladungen::eins($bkId)['zentral_offen'] === 1, 'bleibt gemerkt, solange es nicht geht');
+$bkVersion($V::FASSUNG); $V::zuruecksetzen();
+check($Z::nachholen($k) === 1 && (int)Einladungen::eins($bkId)['zentral_offen'] === 0 && count(glob("$bkKasse/versand/*.json") ?: []) === 1, 'nachgeholt, auch für die Kasse');
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+$in = Einladungen::antworten($k, Einladungen::eins($bkId));
+check($V::einwilligungen($V::eintrag($ewRid))['email']['schriftlich'] && !isset($in['ungeprueft']) && !isset($in['ueberholt']), 'die Unterschrift macht die Zustimmung schriftlich');
+\PraxisherzFragebogen\Rechnungsversand::$austausch = $bkAltKasse;
+// Später widerrufen und noch einmal weitergegeben: keine Meldung, aber der Bogen behält den Nachweis von damals
+$bkStand(['einw' => 'nein', 'rechnung' => 'post']);
+$bkP = \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, $in, true);
+check(isset($bkP['ueberholt']['einw']) && !isset($Z::wahl($e, $bkP)['einwilligung']) && Einladungen::antworten($k, Einladungen::eins($bkId)) === $in, 'erneutes Melden ändert den Vermerk am Bogen nicht');
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+check(isset(\PraxisherzFragebogen\Bekannt::auffrischen($k, $e, $bkP, true)['ueberholt']['einw']), 'einmal Überholtes lebt nicht wieder auf');
+// Zwei Bögen im selben Abgleich: In A bewusst „Nein“ und Brief, danach B nur bestätigt. Die Meldung aus A liegt noch im Ordner.
+$bkZweiter = $bkAnlegen();
+[$e] = $bkHin($bkAnlegen(), ['einw' => 1, 'rgversand' => 2] + $bkA, []);
+check(count(glob("$ewDir/spool/*.json") ?: []) === 1 && $V::eintrag($ewRid)['einw'] === 'ja', 'Meldung aus A wartet');
+check($bkFelder($bkAnlegen()) === ['rgversand' => [2, 'rechnung']], 'ein neuer Bogen kennt das wartende „Nein“ und den neuen Weg schon');
+[$e, $in] = $bkHin($bkZweiter, $bkA, ['rgversand', 'einw']);
+check(array_keys($in['ueberholt'] ?? []) === ['rgversand', 'einw'], 'die Bestätigung in B gilt nicht: ' . json_encode($in['ueberholt'] ?? null, JSON_UNESCAPED_UNICODE));
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check($V::eintrag($ewRid)['einw'] === 'nein' && $V::eintrag($ewRid)['rechnung'] === 'post', '„Nein“ und Brief bleiben');
+// Auch wenn B die Meldung aus A nicht sehen konnte: Die Basis vergleicht beim Übernehmen, in jeder Reihenfolge
+foreach ([['a', 'b'], ['b', 'a']] as $folge) {
+    $bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'einw_zeit' => 1, 'rechnung' => 'mail', 'passwort' => 'sms']);
+    $bkE = ['ausgefuellt' => time() - 60] + $e;
+    check($Z::melden($bkE, ['antworten' => ['einw' => 1, 'rgversand' => 2] + $bkA]), 'A gemeldet');
+    rename(glob("$ewDir/spool/*.json")[0], "$ewDir/spool/{$folge[0]}.json.x");
+    check($Z::melden(['ausgefuellt' => time()] + $e, ['antworten' => $bkA, 'bestaetigt' => ['rgversand', 'einw']]), 'B gemeldet');
+    $bkB = json_decode((string)file_get_contents(glob("$ewDir/spool/*.json")[0]), true);
+    check($bkB['bestaetigt'] === ['einwilligung'] && !isset($bkB['rechnung']) && !isset($bkB['passwort']), 'nur Bestätigtes ist gekennzeichnet, Wünsche fehlen: ' . json_encode($bkB));
+    rename(glob("$ewDir/spool/*.json")[0], "$ewDir/spool/{$folge[1]}.json");
+    rename("$ewDir/spool/{$folge[0]}.json.x", "$ewDir/spool/{$folge[0]}.json");
+    $alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+    check($V::eintrag($ewRid)['einw'] === 'nein' && $V::eintrag($ewRid)['rechnung'] === 'post', 'Reihenfolge ' . implode($folge) . ': das bewusste „Nein“ gilt');
+}
+// Eine Frage mit zwei Bedeutungen nur bestätigt, dieselbe Sache einzeln bewusst verneint
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'einw_sms' => 'ja', 'einw_sms_quelle' => 'hand']);
+$bkDoppelt = Boegen::speichern(0, 'Doppelte Bedeutung', '', true, Boegen::pruefen(['bausteine' => [
+    ['id' => 'c', 'typ' => 'auswahl', 'frage' => 'E-Mail und SMS?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein'], 'einwilligung_sms' => ['ja', 'nein']],
+    ['id' => 'e', 'typ' => 'auswahl', 'frage' => 'E-Mail?', 'optionen' => [['text' => 'Ja'], ['text' => 'Nein']], 'einwilligung' => ['ja', 'nein']],
+    ['id' => 'u', 'typ' => 'unterschrift', 'frage' => 'Unterschrift']]]), 'Test');
+[$e, $in] = $bkHin($bkAnlegen([], $bkDoppelt), ['c' => 0, 'e' => 1, 'u' => $bkPng], ['c']);
+check(array_keys($in['ueberholt'] ?? []) === ['c'] && str_contains($in['ueberholt']['c'], 'anders beantwortet') && $Z::wahl($e, $in)['einwilligung'] === 'nein' && !isset($Z::wahl($e, $in)['einwilligung_sms']), 'das bewusste „Nein“ geht vor');
+unset($in['ueberholt']);
+check($Z::wahl($e, $in)['einwilligung'] === 'nein', 'auch ohne Vergleich zählt Bewusstes zuerst');
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check($V::eintrag($ewRid)['einw'] === 'nein' && $V::eintrag($ewRid)['einw_sms'] === 'ja', 'im Verzeichnis: „Nein“, SMS unverändert');
+Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$bkDoppelt]);
+// Sammelbogen: neue Kennungen, danach je Bogen wieder die eigenen
+$bkStand(['einw' => 'ja', 'einw_quelle' => 'muendlich', 'rechnung' => 'mail', 'passwort' => 'sms']);
+$bkId = $bkAnlegen([], [$bkZwei, $ewB['id']]);
+$bkTeile = json_decode((string)Einladungen::eins($bkId)['teile'], true);
+$bkSb = array_flip($bkTeile[1]['ids']);
+[$e, $in] = $bkHin($bkId, [array_flip($bkTeile[0]['ids'])['e'] => 0] + array_combine(array_map(fn($x) => $bkSb[$x], array_keys($bkA)), $bkA), [$bkSb['einw'], array_flip($bkTeile[0]['ids'])['e']]);
+$bk2 = Speicher::pdo()->prepare('SELECT id FROM einladungen WHERE gruppe = ? AND id <> ?'); $bk2->execute([$bkId, $bkId]);
+$in2 = Einladungen::antworten($k, Einladungen::eins((string)$bk2->fetchColumn()));
+check(($in['bestaetigt'] ?? null) === ['e'] && ($in2['bestaetigt'] ?? null) === ['einw'] && !isset($in2['ueberholt']), 'Sammelbogen teilt die Bestätigungen auf: ' . json_encode([$in['bestaetigt'] ?? null, $in2['bestaetigt'] ?? null]));
+// Angeforderter Bogen: der Vermerk „geschickt“ nimmt eine mündliche Zustimmung nicht zurück
+$alsBekannt(static function () use ($ewDir, $ewRid) { (new PDO("sqlite:$ewDir/patienten/patienten.sqlite"))->exec('UPDATE patienten SET anfrage = ' . (time() - 60) . " WHERE rid = $ewRid"); });
+check($Z::auftraege($k, 'Praxis Dr. Beispiel', time() + 1) === 1, 'angeforderter Bogen verschickt');
+$bkId = (string)Speicher::pdo()->query("SELECT id FROM einladungen WHERE erstellt_von = 'Verzeichnis' ORDER BY rowid DESC LIMIT 1")->fetchColumn();
+$alsBekannt(static fn() => $V::meldungen(['fragebogen']));
+check(isset($bkFelder($bkId)['einw']) && $V::eintrag($ewRid)['einw'] === 'ja', 'angeforderter Bogen zeigt den Stand');
+// Formular des Patienten: Zeile statt Frage, Folgefragen, Widerspruch im zweiten Bogen, alle Sprachen
+$bkJs = json_decode((string)shell_exec('node -e ' . escapeshellarg(<<<'JS'
+    const f = require(process.argv[1]), bg = JSON.parse(process.argv[2]);
+    const b = Object.fromEntries(bg.bausteine.map(x => [x.id, x])), a = {rgversand: 0, einw: 0}, aus = {};
+    aus.zeile = [f.alsZeile(bg, a, {}, b.einw), f.alsZeile(bg, a, {}, b.dokversand), f.alsZeile(bg, {}, {einw: true}, b.einw), f.alsZeile(bg, {einw: 1}, {einw: true}, b.einw)];
+    aus.nur = [f.bestaetigte(bg, a, {}), f.bestaetigte(bg, a, {einw: true}), f.bestaetigte(bg, {rgversand: 0, einw: 1}, {})];
+    const zwei = {bausteine: [b.einw, Object.assign({}, b.einw, {id: 'einw2'})]};
+    aus.streit = [f.alsZeile(zwei, {einw: 1}, {einw: true}, zwei.bausteine[1]), f.alsZeile(zwei, {einw: 0}, {einw: true}, zwei.bausteine[1])];
+    const c = Object.assign({}, b.einw, {id: 'c', thema: 'email sms'}), drei = {bausteine: [c, b.einw]};
+    aus.streit.push(f.alsZeile(drei, {einw: 1}, {einw: true}, c));
+    aus.worte = Object.keys(f.WOERTER).filter(c => ['titel', 'hinweis', 'aendern', 'bestaetigt', 'email', 'sms', 'erinnerung', 'rechnung'].every(w => f.WOERTER[c]['b_' + w]) && f.WOERTER[c].b_hinweis.includes('{w}')).length === Object.keys(f.SPRACHEN).length;
+    process.stdout.write(JSON.stringify(aus));
+JS) . ' ' . escapeshellarg($repo . '/briefkasten/public/formular.js') . ' ' . escapeshellarg((string)json_encode($bkFb))), true);
+check($bkJs === ['zeile' => [true, false, false, true], 'nur' => [['rgversand', 'einw'], ['rgversand'], ['rgversand']], 'streit' => [false, true, false], 'worte' => true], 'formular.js: ' . json_encode($bkJs));
+$bkStand(['einw_sms' => '', 'einw_erinnerung' => '']);
+Speicher::pdo()->prepare('DELETE FROM boegen WHERE id = ?')->execute([$bkZwei]);
+(new PDO("sqlite:$dir/bk/daten/briefkasten.sqlite"))->exec("DELETE FROM zaehler WHERE name LIKE 'ab:%'");      // Zugriffsbremse des Briefkastens: Platz für die folgenden Tests
+$V::$nurLesen = false; $V::$besitzerVon = fn() => 'fragebogen'; $V::zuruecksetzen();
 // Ohne Adresse: Rückmeldung mit Grund
 $V::speichern($ewOhne, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => [], 'handy' => ''], 'patient', 'Test');
 $pdoZ = new PDO("sqlite:$ewDir/patienten/patienten.sqlite"); $pdoZ->exec("UPDATE patienten SET anfrage = 5 WHERE rid = $ewOhne"); $pdoZ = null;
@@ -2072,7 +2258,7 @@ check($F::zumBogen($fb)['name'] === $l['name'] && $F::zumBogen($fb)['schluessel'
 // Fester Link gegen das Verzeichnis: Abweichende Adresse, Nummer und Einwilligungen nur nach Bestätigung und nie als „schriftlich“
 $alsBasis(static function () use ($V) {
     $V::speichern(0, ['nummer' => '901', 'vorname' => 'Lea', 'nachname' => 'Muster', 'geburt' => '01.02.1980', 'tel' => ['0170 1111111'], 'email' => 'lea@example.org'], 'patient', 'Test');
-    $V::speichern(0, ['nummer' => '902', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburt' => '01.02.1980'], 'patient', 'Test');
+    $V::speichern(0, ['nummer' => '902', 'vorname' => 'Tom', 'nachname' => 'Muster', 'geburt' => '01.02.1980', 'geschlecht' => 'male'], 'patient', 'Test');
 });
 $foRv = \PraxisherzFragebogen\Rechnungsversand::$austausch . '/versand/';
 $foBau = static function (string $id, string $name, string $mail, string $handy) use ($k, $ewB, $ewA): array {
@@ -2103,6 +2289,7 @@ $alsBasis(static function () use ($V, $foM) {
 });
 $fo = $foBau(str_repeat('c', 22), 'Tom Muster', 'tom@example.org', '0170 2222222');
 check($F::zuordnen($k, $fo['id'], $foTom, 'Anna') === true && ($foM = $foMeld())['email'] === 'tom@example.org' && $foM['einw_quelle'] === 'muendlich', 'bekannter Patient ohne Adresse: übernommen, aber nicht schriftlich');
+check(Einladungen::eins($fo['id'])['geschlecht'] === 'm', 'nach dem Zuordnen: Geschlecht aus dem Verzeichnis');
 $fo = $foBau(str_repeat('d', 22), 'Lea Muster', 'FREMD@example.org', '+49 170 1111111');
 check($F::zuordnen($k, $fo['id'], $foLea, 'Anna') === true && !isset(($foM = $foMeld())['einw_quelle']) && $foM['einwilligung'] === 'ja', 'alles wie im Verzeichnis: wie eine Einladung');
 Speicher::pdo()->exec("DELETE FROM einladungen WHERE titel = 'Versand' AND bogen_id = 0");

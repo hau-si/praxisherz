@@ -603,7 +603,7 @@ class Ansicht {
         $chips = '';
         $anliegen = Sms::alsAnliegen($p ?? $buch);
         foreach ($c['texte'] as $t) {
-            $fertig = Antworttexte::einsetzen((string)$t['text'], $anliegen, (array)$c['praxis']);
+            $fertig = Antworttexte::einsetzen((string)$t['text'], $anliegen, (array)$c['praxis'], null, $p ?? $buch);
             $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h($fertig) . '" title="' . $h($fertig) . '">' . $h((string)$t['titel']) . '</button>';
         }
         $o .= ($chips !== '' ? '<div><strong>Vorlagen</strong> ' . self::texteLink('ändern', '', 'sms') . '<div class="vg-chips tf-sms-texte" role="group" aria-label="Vorlagen">' . $chips . '</div></div>' : '')
@@ -1354,9 +1354,9 @@ class Ansicht {
         $texte = Antworttexte::fuer($v, (array)($sms['praxis_daten'] ?? ['name' => $praxis]), 'mail', $patient);
         $chips = '';
         // Beginnt der Text schon mit einer Anrede, steht sie nicht noch einmal davor
-        foreach ($texte as $t) $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h((str_starts_with($t['text'], 'Guten Tag') ? '' : Vorgaenge::mailVorlage($v)) . $t['text']) . '"' . self::offenMarke($t['text']) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
+        foreach ($texte as $t) $chips .= '<button type="button" class="vg-chip" data-sms-text="' . $h((str_starts_with($t['text'], 'Guten Tag') ? '' : Vorgaenge::mailVorlage($v, $patient)) . $t['text']) . '"' . self::offenMarke($t['text']) . ' title="' . $h($t['text']) . '">' . $h($t['titel']) . '</button>';
         $kiChips = '';
-        foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('ki') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
+        foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v, $patient) . $t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('ki') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
         $kiAn = Ki::zustand()['antwort'];
         $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && $kiAn && Ki::teile($v, 'lokal');
         $kiFolgt = $kiKnopf ? Ki::folgt(tf_modul(), 'kisms', (string)$v['id']) : '';
@@ -1371,7 +1371,7 @@ class Ansicht {
             . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('ki') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . $kiFehlt
-            . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(self::entwurf($v, 'text') ?: Vorgaenge::mailVorlage($v)) . '</textarea>'
+            . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(self::entwurf($v, 'text') ?: Vorgaenge::mailVorlage($v, $patient)) . '</textarea>'
             . '<div class="tf-mail-sig">' . nl2br($h(Antworttexte::signatur())) . '<br>' . self::texteLink('Signatur ändern', 'signatur') . (tf_modul()->darfTexte() ? ' · ' . self::texteLink('Texte ändern', '', 'mail') : '') . '</div>'
             . ($offen ? self::haken('erledigt', 'Danach als erledigt markieren', true, '') : '')
             . '<button class="primary mit-icon" type="submit">' . self::sym('senden') . '<span data-senden-text>' . ($offen ? 'Senden und erledigt' : 'E-Mail senden') . '</span></button>'

@@ -65,7 +65,7 @@
         if (j.ziel) {
           // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Fragebogen übernehmen ihn beim Öffnen).
           if (PH && j.patient && j.patient.kontext) {
-            try { sessionStorage.setItem(SO_PH, PH.merken({ modul: 'sono', pfad: basis, ref: j.patient.kontext, csrf: csrf, name: j.patient.name, geburtsdatum: j.patient.geburtsdatum, nummer: j.patient.nummer })); } catch (e) { /* ohne sessionStorage */ }
+            try { sessionStorage.setItem(SO_PH, PH.merken({ modul: 'sono', pfad: basis, ref: j.patient.kontext, csrf: csrf, name: j.patient.name, geburtsdatum: j.patient.geburtsdatum, nummer: j.patient.nummer, geschlecht: j.patient.geschlecht })); } catch (e) { /* ohne sessionStorage */ }
           }
           location.replace(j.ziel);
           return;
@@ -642,6 +642,11 @@
       document.querySelectorAll('[data-so-handtext], [data-so-handfelder]').forEach(function (e) { e.hidden = !an; });
       var name = feld('name'); if (name) name.required = an;
     };
+    // Geschlecht aus dem Verzeichnis (Prostata/Uterus im Befund, Warteliste, GDT): unsichtbar mitgeschickt
+    var geschlecht = function (g) {
+      var i = feld('geschlecht'); if (!i && form) { i = document.createElement('input'); i.type = 'hidden'; i.name = 'geschlecht'; form.appendChild(i); }
+      if (i) i.value = g;
+    };
     window.Praxisherz.patientWahl(ziel, {
       modul: 'sono', csrf: csrf, ablage: ziel.getAttribute('data-ablage') || '',
       waehlen: function (p, beimLaden) {
@@ -652,9 +657,11 @@
         if (feld('nummer')) feld('nummer').value = p.nummer || '';
         var q = feld('pquelle'); if (!q && form) { q = document.createElement('input'); q.type = 'hidden'; q.name = 'pquelle'; form.appendChild(q); }
         if (q) q.value = p.quelle === 'telefonbuch' ? 'telefonbuch' : '';
+        geschlecht(p.geschlecht || '');
         zeigen(false);
       },
-      entfernen: function () { ['name', 'geburtsdatum', 'nummer', 'pquelle'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
+      geschlecht: function (p) { if (formular && feld('geschlecht') && !feld('geschlecht').value) geschlecht(p.geschlecht); },
+      entfernen: function () { ['name', 'geburtsdatum', 'nummer', 'pquelle', 'geschlecht'].forEach(function (n) { if (feld(n)) feld(n).value = ''; }); zeigen(true); }
     });
   })();
   // ---- Bilder aus dem Netzwerkordner: warten, bis die Basis sie geholt hat, dann neu laden -----------------------------------

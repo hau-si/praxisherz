@@ -23,6 +23,17 @@ final class Daten {
     private const BEANTWORTET = ['bestaetigt', 'unterschrieben', 'uebertragen'];
     private const WER = 'Patient (Unterschriftenpad)';
 
+    /**
+     * Einwilligungstext der Verrechnungsstelle aus dem Fragebogen der Praxis (Austauschordner fragebogen_signatur, abrechnung-fragebogen.json): titel, text, frage;
+     * null = keiner, dann fragt das Pad nicht danach. Steht nie fest im Programm.
+     */
+    public static function abrechnungText(): ?array {
+        $datei = Datenschutz::$austausch . '/abrechnung-fragebogen.json';
+        if (!@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 65536) return null;
+        $d = json_decode((string)@file_get_contents($datei), true);
+        return is_array($d) && ($d['format'] ?? 0) === 1 && method_exists('PraxisherzDaten', 'abrechnungText') ? \PraxisherzDaten::abrechnungText($d) : null;
+    }
+
     /** Eingerichtete Pads für die Patientenkarte und Einrichtung → Arbeitsplätze → PCs. @return list<array{id:string,name:string}> */
     public static function geraete(): array {
         return array_map(static fn(array $p): array => ['id' => 'pad:' . (int)$p['id'], 'name' => (string)$p['name']], Seite::pads(true));
@@ -66,7 +77,7 @@ final class Daten {
         $pad = preg_match('/^pad:([1-9][0-9]{0,9})$/D', $ziel, $m) ? Seite::pad((int)$m[1]) : null;
         if (!$pad || !(int)$pad['aktiv']) throw new \InvalidArgumentException('Dieses Unterschriftenpad gibt es nicht mehr.');
         if (!Pad::status()['installiert']) throw new \InvalidArgumentException('Die Pad-Software fehlt noch (Signatur → Einstellungen).');
-        $a = \PraxisherzDaten::auftrag($patient);
+        $a = \PraxisherzDaten::auftrag($patient, self::abrechnungText());
         if ($a === null) throw new \InvalidArgumentException('Der Patient steht nicht eindeutig im Verzeichnis.');
         self::einsammeln($k);
         $alt = self::zeilen($k, $patient);
@@ -186,6 +197,9 @@ final class Daten {
         }
         foreach ($a['fragen'] as $art => $text) $b[] = ['id' => 'einw_' . $art, 'typ' => 'einzel', 'frage' => $text, 'optionen' => ['Ja', 'Nein'], 'pflicht' => false];
         if ($a['hinweis'] !== '') $b[] = ['id' => 'hinweis', 'typ' => 'text', 'text' => $a['hinweis']];
+        // Verrechnungsstelle: eigene Seiten am Pad (paddaten.zeichne_pvs); „woertlich“ = Text nie als Auszeichnung lesen, er gehört ungekürzt in den Nachweis
+        if (is_array($p = $a['abrechnung'] ?? null)) array_push($b, ['id' => 'pvs', 'typ' => 'text', 'woertlich' => true, 'text' => $p['titel'] . "\n\n" . $p['text']],
+            ['id' => 'einw_abrechnung', 'typ' => 'einzel', 'frage' => $p['frage'], 'optionen' => ['Ja', 'Nein'], 'pflicht' => false]);
         return $b;
     }
 
@@ -196,7 +210,8 @@ final class Daten {
         $fragen = [];
         foreach (array_keys($a['fragen']) as $art) if (is_int($w = $antworten['einw_' . $art] ?? null)) $fragen[$art] = $w === 0 ? 'ja' : 'nein';
         $w = $antworten['rechnung'] ?? null;
-        return ['handy' => $neu('telefon', $a['handy_anzeige']), 'email' => $neu('email', $a['email']), 'fragen' => $fragen,
+        $pvs = is_array($a['abrechnung'] ?? null) && is_int($antworten['einw_abrechnung'] ?? null) ? ($antworten['einw_abrechnung'] === 0 ? 'ja' : 'nein') : '';
+        return ['handy' => $neu('telefon', $a['handy_anzeige']), 'email' => $neu('email', $a['email']), 'fragen' => $fragen, 'abrechnung' => $pvs,
             'rechnung' => is_array($a['rechnung']) && is_int($w) ? (string)(array_keys($a['rechnung']['wahl'])[$w] ?? '') : ''];
     }
 

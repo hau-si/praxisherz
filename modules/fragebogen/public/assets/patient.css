@@ -89,6 +89,14 @@ main[dir=rtl] .schrift{float:left;margin:-.2rem .8rem .4rem 0}
 .sprachen .sprache[aria-pressed=true]{border-color:var(--gruen);background:var(--sanft)}
 main[dir=rtl] .option{text-align:right}
 main[dir=rtl] .schloss::before{content:""}
+/* Schon Festgelegtes: Stand je Zeile, „Weiter“ genügt */
+.bekannt{list-style:none;margin:0 0 1rem;padding:0;display:flex;flex-direction:column;gap:.6rem}
+.bekannt li{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .9rem;padding:.8rem 1rem;border-radius:14px;background:var(--sanft)}
+.bekannt .stand{flex:1 1 12rem;min-width:0;overflow-wrap:anywhere}.bekannt p{margin:0}
+.bekannt .was::before{content:"✓ ";color:var(--gruen);font-weight:800}
+.bekannt .wortlaut{margin-top:.2rem;font-size:.9rem;color:#315f53}
+.bekannt .aendern{font:inherit;font-weight:650;min-height:2.75rem;min-width:44px;margin-inline-start:auto;padding:.4rem 1.1rem;border:1.5px solid #9bb3ad;border-radius:12px;background:#fff;color:var(--gruen);cursor:pointer}
+.bekannt .aendern:focus-visible{outline:3px solid #12695d55;outline-offset:2px}
 /* Zwischenspeichern auf dem Handy; Angaben zur Person am festen Link */
 .merken{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 1rem;margin:-.4rem 1.25rem .6rem;font-size:.9rem;color:var(--grau)}
 .merken button.klein{margin:0;min-height:2.75rem;font-size:.9rem;text-align:start}

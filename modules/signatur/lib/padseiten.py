@@ -23,7 +23,7 @@ def schrift(groesse: int, fett: bool = False) -> ImageFont.FreeTypeFont:
 
 
 def umbrechen(text: str, font: ImageFont.FreeTypeFont, breite: int) -> list[str]:
-    """Bricht Text an Wortgrenzen um; leere Zeilen bleiben als Absatzabstand erhalten."""
+    """Bricht Text an Wortgrenzen um, überlange Wörter (z. B. Internetadressen) hart; leere Zeilen bleiben als Absatzabstand erhalten."""
     zeilen: list[str] = []
     for absatz in text.split('\n'):
         if not absatz.strip():
@@ -37,6 +37,12 @@ def umbrechen(text: str, font: ImageFont.FreeTypeFont, breite: int) -> list[str]
             else:
                 zeilen.append(aktuell)
                 aktuell = wort
+            while len(aktuell) > 1 and font.getlength(aktuell) > breite:
+                n = len(aktuell) - 1
+                while n > 1 and font.getlength(aktuell[:n]) > breite:
+                    n -= 1
+                zeilen.append(aktuell[:n])
+                aktuell = aktuell[n:]
         zeilen.append(aktuell)
     return zeilen
 
@@ -90,13 +96,17 @@ def textseiten(titel: str, text: str) -> list[dict]:
     return out
 
 
-def unterschriftsseite(titel: str, patient: str, beschriftung: str = 'Unterschrift', zurueck: bool = True) -> dict:
-    """Seite mit Unterschriftsfeld: 'feld' ist das Rechteck für die Unterschrift."""
+def unterschriftsseite(titel: str, patient: str, beschriftung: str = 'Unterschrift', zurueck: bool = True, wofuer: str = '') -> dict:
+    """Seite mit Unterschriftsfeld: 'feld' ist das Rechteck für die Unterschrift; wofuer = Zeile darüber, wofür sie gilt."""
     bild = Image.new('RGB', (BREITE, HOEHE), 'white')
     d = ImageDraw.Draw(bild)
     kopfzeile(d, titel, patient)
     d.text((RAND, KOPF + 6), t('Bitte unterschreiben Sie im Feld und bestätigen Sie mit „OK“.'), font=schrift(30), fill=DUNKEL)
-    feld = (RAND, KOPF + 70, BREITE - 2 * RAND, HOEHE - KOPF - FUSS - 100)
+    dazu = umbrechen(wofuer, schrift(28, True), BREITE - 2 * RAND) if wofuer else []
+    for i, z in enumerate(dazu):
+        d.text((RAND, KOPF + 50 + i * 38), z, font=schrift(28, True), fill=DUNKEL)
+    tiefer = len(dazu) * 38
+    feld = (RAND, KOPF + 70 + tiefer, BREITE - 2 * RAND, HOEHE - KOPF - FUSS - 100 - tiefer)
     d.rounded_rectangle((feld[0], feld[1], feld[0] + feld[2], feld[1] + feld[3]), radius=16, outline=GRUEN, width=4, fill=(250, 252, 252))
     ly = feld[1] + feld[3] - 70
     d.line((feld[0] + 30, ly, feld[0] + feld[2] - 30, ly), fill=GRAU, width=2)

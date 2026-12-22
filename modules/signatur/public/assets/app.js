@@ -8,6 +8,12 @@
     var el = document.getElementById(id);
     if (el && el.tagName === 'DETAILS') { el.open = true; el.scrollIntoView(); }
   }
+  function anredeWert(g) { return /^(male|female|other)$/.test(String(g || '')) ? g : ''; }
+  /** Unter 18 bleibt die Anrede ohne „Herr/Frau“ (wie PraxisherzModul::anrede), außer jemand wählt sie von Hand. */
+  function minderjaehrig(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    return !!m && new Date(+m[1] + 18, +m[2] - 1, +m[3]) > new Date();
+  }
   // Weitere Patientendaten (aus T2med oder der Kasse) in die Felder eintragen; das Aufklappfeld öffnet sich, sobald etwas drinsteht.
   function kontaktFuellen(d) {
     var geb = String(d.geburtsdatum || '');
@@ -15,8 +21,10 @@
     if (m) geb = m[3] + '.' + m[2] + '.' + m[1];
     var feldWert = function (id, w) { var f = document.getElementById(id); if (f && w) { f.value = w; return true; } return false; };
     feldWert('n-vorname', String(d.vorname || '').slice(0, 80)); feldWert('n-nachname', String(d.nachname || '').slice(0, 80));
-    var g = String(d.geschlecht || ''), gf = document.getElementById('n-geschlecht');
-    if (gf && (g === 'male' || g === 'female')) gf.value = g; else if (gf && g === 'other') gf.value = 'other';
+    // Auch leeren: Stand im Tab noch ein anderer Patient, darf seine Anrede nicht stehen bleiben.
+    var gf = document.getElementById('n-geschlecht');
+    if (gf && gf.hasAttribute('data-wieder')) gf.removeAttribute('data-wieder');      // nach einer Fehlermeldung: die Wahl von eben
+    else if (gf) gf.value = minderjaehrig(d.geburtsdatum) ? '' : anredeWert(d.geschlecht);
     // Übernahme in T2med nur, wenn der Aufruf aus T2med kam (Patienten-ID vorhanden): Ausgangswerte merken, Häkchen anbieten.
     if (/^[A-Za-z0-9._-]{1,64}$/.test(String(d.patient_id || ''))) {
       feldWert('n-patient-id', d.patient_id); feldWert('n-telefon-alt', String(d.telefon || '').slice(0, 40)); feldWert('n-email-alt', String(d.email || '').slice(0, 254));
@@ -108,7 +116,7 @@
     if (!ph && PH) {
       var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]');
       ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, vorname: d.vorname, nachname: d.nachname,
-        geburtsdatum: d.geburtsdatum, nummer: d.nummer })
+        geburtsdatum: d.geburtsdatum, nummer: d.nummer, geschlecht: d.geschlecht })
         : (PH.lesen() || {}).id || '';
     }
     try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d, ph: ph || '' })); } catch (e) { /* ohne sessionStorage */ }
@@ -349,18 +357,26 @@
     if (!ziel || !karte || !anzeige || !name || !form || !window.Praxisherz || !window.Praxisherz.patientWahl) return;
     var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]'), wahl = null;
     var setzen = function (id, w) { var f = document.getElementById(id); if (f) f.value = w; };
-    var fuellen = function (p) {
+    var fuellen = function (p, beimLaden) {
       var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
       setzen('n-patient', p.name); setzen('n-vorname', p.vorname); setzen('n-nachname', p.nachname);
       setzen('n-geburtsdatum', m ? m[3] + '.' + m[2] + '.' + m[1] : ''); setzen('n-nummer', p.nummer || '');
+      // Anrede: laut Verzeichnis; ein anderer Patient übernimmt nie die des vorigen, beim selben bleibt eine von Hand gewählte
+      var ist = [p.nummer || '', p.name, p.geburtsdatum || ''].join('|');
+      if (beimLaden && !wer && vonHand) wer = ist;      // nach einer Fehlermeldung: die Eingaben von eben stehen wieder da
+      else if (ist !== wer) { wer = ist; vonHand = false; setzen('n-geschlecht', anredeFuer(p)); } else anrede(p);
       einwilligungenLaden();
     };
-    var leeren = function () { ['n-patient', 'n-vorname', 'n-nachname', 'n-geburtsdatum', 'n-nummer'].forEach(function (id) { setzen(id, ''); }); einwilligungenLaden(); };
+    var wer = '', feldG = document.getElementById('n-geschlecht'), vonHand = !!feldG && feldG.hasAttribute('data-wieder');
+    var anredeFuer = function (p) { return p.geburtsdatum && !minderjaehrig(p.geburtsdatum) ? anredeWert(p.geschlecht) : ''; };
+    var anrede = function (p) { if (feldG && !feldG.value && !vonHand) feldG.value = anredeFuer(p); };
+    if (feldG) feldG.addEventListener('change', function () { vonHand = true; });
+    var leeren = function () { ['n-patient', 'n-vorname', 'n-nachname', 'n-geburtsdatum', 'n-nummer', 'n-geschlecht'].forEach(function (id) { setzen(id, ''); }); wer = ''; vonHand = false; einwilligungenLaden(); };
     var umschalten = function () {
       var eigener = !anzeige.hidden;   // Patient aus T2med oder der Kasse
       ziel.hidden = eigener; karte.hidden = !eigener; name.required = eigener;
-      if (eigener) { setzen('n-nummer', ''); return; }
-      if (!wahl) wahl = window.Praxisherz.patientWahl(ziel, { modul: 'signatur', csrf: csrfMeta ? csrfMeta.content : '', ablage: ziel.getAttribute('data-ablage') || '', waehlen: fuellen, entfernen: leeren });
+      if (eigener) { setzen('n-nummer', ''); wer = ''; vonHand = false; return; }
+      if (!wahl) wahl = window.Praxisherz.patientWahl(ziel, { modul: 'signatur', csrf: csrfMeta ? csrfMeta.content : '', ablage: ziel.getAttribute('data-ablage') || '', waehlen: fuellen, geschlecht: anrede, entfernen: leeren });
       else wahl.neu();
     };
     new MutationObserver(umschalten).observe(anzeige, { attributes: true, attributeFilter: ['hidden'] });

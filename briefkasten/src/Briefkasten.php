@@ -32,7 +32,7 @@ final class Briefkasten {
     public const EINLADUNGEN_MAX = 5000;
     public const TABLETS_MAX = 20;
     public const AUFTRAG_MAX = 4 * 3600;    // so lange darf ein Auftrag am Tablet höchstens stehen
-    public const AUFTRAG_ZEICHEN = 8000;    // Geheimtext eines Auftrags (die Art „daten“ trägt die vorbelegten Angaben, doppelt verschlüsselt)
+    public const AUFTRAG_ZEICHEN = 60000;    // Geheimtext eines Auftrags (die Art „daten“ trägt die vorbelegten Angaben, doppelt verschlüsselt)
     public const DATEN_MINDEST = 2;         // „Stimmen Ihre Daten?“: Alles stimmt mit einem Tipp – weniger Wartezeit als bei einem Fragebogen
     /** Kennung der Bewertung in Ticket und Verschlüsselung (statt der Kennung einer Einladung). */
     public const BEWERTUNG_ID = 'bewertung-------------';
@@ -217,6 +217,7 @@ final class Briefkasten {
             'bewertungen_mehr' => (int)$this->pdo->query('SELECT COUNT(*) FROM bewertungen')->fetchColumn() > count($bewertungen), 'umfrage' => $this->umfrage() !== null,
             // Feste Links, die hier liegen (Kennung → Stand); fehlt das Feld, kann dieser Briefkasten keine festen Links
             'feste' => (object)array_column($this->pdo->query('SELECT id, stand FROM feste')->fetchAll(), 'stand', 'id'), 'feste_antworten' => $feste, 'feste_mehr' => $festeMehr,
+            'abrechnung' => true,   // dort auch mit dem Einwilligungstext der Verrechnungsstelle (größerer Auftrag)
             'daten' => true];       // kann die Seite „Stimmen Ihre Daten?“ (/d/<id>); fehlt das Feld, bietet der Praxisserver sie nicht an
     }
 

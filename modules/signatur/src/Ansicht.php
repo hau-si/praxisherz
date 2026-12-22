@@ -227,10 +227,10 @@ final class Ansicht {
                     . self::druckWeg(Druck::vorwahl())
                     . '<button class="primary mit-icon us-korb-los" type="submit">' . self::sym('senden') . ' Ans Pad schicken</button>'
                     . '<details class="fold us-kontakt" id="n-kontakt"><summary><h3>Weitere Patientendaten' . self::hilfe('Für die Platzhalter im Dokument, z. B. Anschrift oder Geburtsdatum. Bei Patienten aus T2med oder dem Verzeichnis sind sie schon ausgefüllt.') . '</h3></summary><div class="us-body">'
-                    . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="nummer" id="n-nummer" value=""><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
+                    . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="nummer" id="n-nummer" value="" data-wechselt><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
                     . '<label for="n-vorname">Vorname</label><input id="n-vorname" name="vorname" maxlength="80">'
                     . '<label for="n-nachname">Nachname</label><input id="n-nachname" name="nachname" maxlength="80">'
-                    . '<label for="n-geschlecht">Anrede (aus T2med)</label><select id="n-geschlecht" name="geschlecht"><option value="">Keine Angabe (Guten Tag …)</option><option value="male">Herr</option><option value="female">Frau</option><option value="other">Divers oder unbestimmt (Guten Tag …)</option></select>'
+                    . '<label for="n-geschlecht">Anrede (aus T2med oder dem Verzeichnis)</label><select id="n-geschlecht" name="geschlecht"><option value="">Keine Angabe (Guten Tag …)</option><option value="male">Herr</option><option value="female">Frau</option><option value="other">Divers oder unbestimmt (Guten Tag …)</option></select>'
                     . '<label for="n-geburtsdatum">Geburtsdatum</label><input id="n-geburtsdatum" name="geburtsdatum" maxlength="20" placeholder="TT.MM.JJJJ">'
                     . '<label for="n-telefon">Telefon</label><input id="n-telefon" name="telefon" maxlength="40" inputmode="tel">'
                     . '<label for="n-email">E-Mail</label><input id="n-email" name="email" type="email" maxlength="254">'

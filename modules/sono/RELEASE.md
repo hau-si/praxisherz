@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.53
+
+- Geschlecht aus dem Verzeichnis: Prostata oder Uterus erscheinen auch ohne Aufruf aus T2med passend.
+
 ## 0.1.0-beta.52
 
 - Patientenübersicht: Warteliste, fehlende Befunde und frühere Untersuchungen des Patienten.

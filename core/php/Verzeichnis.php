@@ -5,7 +5,7 @@ namespace Praxisherz\Core;
 /**
  * Zentrales Telefon- und Patientenverzeichnis der Basis (Praxis → Verzeichnis; Wunsch des Nutzers 17.12.2026: Telefonbuch, Kontaktdaten und
  * Versandwunsch zentral statt in Telefon und Kasse). Patienten (aus der CSV-Liste der Patientensuche von T2med oder von Hand) und feste
- * Nummern (Apotheken, Labor …) mit Name, Geburtsdatum, Telefonnummern, Handy, E-Mail, Wünschen für Rechnungen und Dokumente und der
+ * Nummern (Apotheken, Labor …) mit Name, Geburtsdatum, Geschlecht, Telefonnummern, Handy, E-Mail, Wünschen für Rechnungen und Dokumente und der
  * Einwilligung in den Versand per E-Mail.
  *
  * Gespeichert in /var/lib/praxisherz/patienten/patienten.sqlite (Besitzer ph-core, Gruppe ph-patienten, 0640; Journal, kein WAL): Module mit
@@ -16,7 +16,7 @@ namespace Praxisherz\Core;
  */
 final class Verzeichnis {
     public const MAX_PATIENTEN = 200000;
-    public const FASSUNG = 8;
+    public const FASSUNG = 9;
     /** Kennung eines neuen Eintrags: höher als jede, die es gibt oder gab (meta rid_max, Auslöser patient_rid). */
     private const RID_NEU = "(SELECT MAX(COALESCE((SELECT MAX(rid) FROM patienten), 0), COALESCE((SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rid_max'), 0)) + 1)";
     /** Wünsche des Patienten: Rechnungen, Dokumente, Passwort der verschlüsselten E-Mail. */
@@ -29,13 +29,18 @@ final class Verzeichnis {
     public const UMGESTELLT = self::FASSUNG . '.1';
     public const EINW_QUELLE = ['fragebogen' => 'Fragebogen', 'signatur' => 'Unterschrift am Pad', 'muendlich' => 'Mündlich', 'hand' => 'Von Hand'];
     /**
-     * Die drei Einwilligungen des Patienten (Fassung 7): Kennung => [Spalte des Stands (dazu _quelle, _zeit, _wer), Name, Feld der Meldung]. „email“ ist die
-     * bisherige Einwilligung (einw), nur sie kennt den Stand „geschickt“. Module lesen sie über einwilligungen().
+     * Die Einwilligungen des Patienten (Fassung 7, „abrechnung“ Fassung 9): Kennung => [Spalte des Stands (dazu _quelle, _zeit, _wer), Name, Feld der Meldung]. „email“ ist die
+     * bisherige Einwilligung (einw), nur sie kennt den Stand „geschickt“. „abrechnung“ = Datenweitergabe und Abrechnung über die privatärztliche
+     * Verrechnungsstelle samt Entbindung von der Schweigepflicht: nur bei Privatversicherten von Bedeutung (abrechnungGefragt) und nie mündlich.
+     * Module lesen sie über einwilligungen().
      */
     public const EINW_ARTEN = ['email' => ['einw', 'Versand per E-Mail', 'einwilligung'], 'sms' => ['einw_sms', 'Nachrichten per SMS', 'einwilligung_sms'],
-        'erinnerung' => ['einw_erinnerung', 'Erinnerungen', 'einwilligung_erinnerung']];
+        'erinnerung' => ['einw_erinnerung', 'Erinnerungen', 'einwilligung_erinnerung'],
+        'abrechnung' => ['einw_abrechnung', 'Abrechnung über PVS', 'einwilligung_abrechnung']];
     /** Versicherung (Fassung 7): nur von Hand oder durch eine ausdrückliche Meldung, nie aus Rechnungen geschlossen (die gibt es auch für gesetzlich Versicherte). */
     public const VERSICHERUNG = ['' => 'Nicht festgelegt', 'privat' => 'Privat', 'gesetzlich' => 'Gesetzlich'];
+    /** Geschlecht (Fassung 9, Kennungen wie in FHIR): aus der Spalte der Liste aus T2med oder von Hand, nie aus Anrede oder Vornamen geraten. */
+    public const GESCHLECHT = ['' => 'Unbekannt', 'female' => 'Weiblich', 'male' => 'Männlich', 'other' => 'Divers'];
     /** Patientendaten erneut prüfen nach so vielen Monaten (0 = nie). */
     public const PRUEFUNG_VORGABE = 12;
     public const PRUEFUNG_MAX = 60;
@@ -191,23 +196,39 @@ final class Verzeichnis {
      * Bereichen neu geschrieben (art = Bereich bzw. „Fax …“).
      * Fassung 7 (Wunsch des Nutzers 22.12.2026, „Daten prüfen“): Einwilligungen für SMS (einw_sms) und Erinnerungen (einw_erinnerung) je mit _quelle,
      * _zeit, _wer; geprueft = Zeit, zu der der Patient seine Daten zuletzt bestätigt hat, geprueft_quelle (fragebogen | signatur | hand); versicherung.
+     * Fassung 8: Notizzettel. Fassung 9: geschlecht ('' | male | female | other) und die Einwilligung in die Abrechnung
+     * über die Verrechnungsstelle (einw_abrechnung mit _quelle, _zeit, _wer).
      */
     private static function schema(\PDO $pdo): void {
-        if ((int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG) return;
+        $fertig = static fn(): bool => (int)$pdo->query('PRAGMA user_version')->fetchColumn() >= self::FASSUNG;
+        if ($fertig()) return;
+        // Nach dem Update öffnen Seiten und Dienste die Datei gleichzeitig: Umstellen darf nur einer, die anderen warten und finden sie fertig vor.
+        if (strtolower((string)$pdo->query('PRAGMA journal_mode')->fetchColumn()) === 'wal') $pdo->exec('PRAGMA journal_mode = DELETE');      // geht nur außerhalb der Transaktion
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if (!$fertig()) self::umstellen($pdo);
+            $pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            try { $pdo->exec('ROLLBACK'); } catch (\PDOException) { /* SQLite hat schon zurückgenommen */ }
+            throw $e;
+        }
+    }
+
+    private static function umstellen(\PDO $pdo): void {
         $hat = static fn(string $tabelle): array => array_column($pdo->query("PRAGMA table_info($tabelle)")->fetchAll(), 'name');
         $p = $hat('patienten');
         foreach (['art' => "'patient'", 'quelle' => "'t2med'", 'hand' => '0', 'gruppe' => "''", 'notiz' => "''", 't2stand' => "''", 'email' => "''", 'handy' => "''", 'rechnung' => "''",
             'dokumente' => "''", 'passwort' => "''", 'einw' => "''", 'einw_quelle' => "''", 'einw_zeit' => '0', 'einw_wer' => "''", 'herkunft' => "''", 'geaendert' => '0', 'anfrage' => '0', 'anfrage_stand' => "''", 'kurz' => "''", 'symbol' => "''",
             'einw_sms' => "''", 'einw_sms_quelle' => "''", 'einw_sms_zeit' => '0', 'einw_sms_wer' => "''", 'einw_erinnerung' => "''", 'einw_erinnerung_quelle' => "''", 'einw_erinnerung_zeit' => '0',
-            'einw_erinnerung_wer' => "''", 'geprueft' => '0', 'geprueft_quelle' => "''", 'versicherung' => "''"] as $spalte => $vorgabe) {
+            'einw_erinnerung_wer' => "''", 'geprueft' => '0', 'geprueft_quelle' => "''", 'versicherung' => "''", 'geschlecht' => "''",
+            'einw_abrechnung' => "''", 'einw_abrechnung_quelle' => "''", 'einw_abrechnung_zeit' => '0', 'einw_abrechnung_wer' => "''"] as $spalte => $vorgabe) {
             if (!in_array($spalte, $p, true)) $pdo->exec("ALTER TABLE patienten ADD COLUMN $spalte " . ($vorgabe === '0' ? 'INTEGER' : 'TEXT') . " NOT NULL DEFAULT $vorgabe");
         }
         $pdo->exec('CREATE TABLE IF NOT EXISTS verlauf (rid INTEGER NOT NULL, zeit INTEGER NOT NULL, wer TEXT NOT NULL, text TEXT NOT NULL)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS verlauf_rid ON verlauf(rid)');
-        if (strtolower((string)$pdo->query('PRAGMA journal_mode')->fetchColumn()) === 'wal') $pdo->exec('PRAGMA journal_mode = DELETE');
         if (!in_array('art', $hat('telefone'), true)) $pdo->exec("ALTER TABLE telefone ADD COLUMN art TEXT NOT NULL DEFAULT ''");
         $imp = $hat('imp');
-        if ($imp && !in_array('email', $imp, true)) $pdo->exec("ALTER TABLE imp ADD COLUMN email TEXT NOT NULL DEFAULT ''");
+        foreach (['email', 'geschlecht'] as $sp) if ($imp && !in_array($sp, $imp, true)) $pdo->exec("ALTER TABLE imp ADD COLUMN $sp TEXT NOT NULL DEFAULT ''");
         $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_schluessel ON telefone(schluessel)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS telefone_rid ON telefone(rid)');
         $pdo->exec('CREATE INDEX IF NOT EXISTS patienten_nummer ON patienten(nummer)');
@@ -297,6 +318,9 @@ final class Verzeichnis {
 
     /** Module (PraxisherzPatienten der Modulhilfe): nur lesend öffnen, nie das Schema ändern, nie schreiben. */
     public static bool $nurLesen = false;
+
+    /** Lässt sich das Verzeichnis gerade lesen? false: Datei fehlt, gesperrt oder nach einem Update noch nicht umgestellt – dann nie „Patient unbekannt“ daraus schließen. */
+    public static function bereit(): bool { try { return self::db() !== null; } catch (\PDOException) { return false; } }
 
     private static function db(): ?\PDO {
         if (self::$lesen) return self::$lesen;
@@ -429,9 +453,9 @@ final class Verzeichnis {
 
     /**
      * Patientenwahl der anderen Module (Bauteil der Basis, Praxisherz.patientWahl): nur Patienten, jedes Wort muss passen –
-     * Ziffernfolge bis 12 Stellen = Patientennummer, TT.MM.JJJJ = Geburtsdatum, sonst Namensteil. Liefert nur Nummer, Namen und
-     * Geburtsdatum (keine Telefonnummern, keine festen Nummern). Ohne passenden Namensteil nur bei genauer Nummer oder genauem Datum.
-     * @return list<array{nummer:string,vorname:string,nachname:string,geburt:string}>
+     * Ziffernfolge bis 12 Stellen = Patientennummer, TT.MM.JJJJ = Geburtsdatum, sonst Namensteil. Liefert nur Nummer, Namen,
+     * Geburtsdatum und Geschlecht (keine Telefonnummern, keine festen Nummern). Ohne passenden Namensteil nur bei genauer Nummer oder genauem Datum.
+     * @return list<array{nummer:string,vorname:string,nachname:string,geburt:string,geschlecht:string}>
      */
     public static function patientWahl(string $q, int $max = 10): array {
         $db = self::db();
@@ -452,9 +476,9 @@ final class Verzeichnis {
             }
         }
         if (count($wo) < 2) return [];
-        $st = $db->prepare('SELECT nummer, vorname, nachname, geburt FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
+        $st = $db->prepare('SELECT nummer, vorname, nachname, geburt, geschlecht FROM patienten WHERE ' . implode(' AND ', $wo) . ' ORDER BY nachname, vorname, geburt LIMIT ' . max(1, min(20, $max)));
         $st->execute($werte);
-        return array_map(fn($z) => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt']], $st->fetchAll());
+        return array_map(fn($z) => ['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburt' => (string)$z['geburt'], 'geschlecht' => (string)$z['geschlecht']], $st->fetchAll());
     }
 
     /** Patient mit dieser Patientennummer (mit oder ohne führende Nullen) samt Telefonnummern; null, wenn keiner oder mehrere. */
@@ -728,7 +752,7 @@ final class Verzeichnis {
 
     /**
      * Eintrag anlegen ($rid = 0) oder ändern. Feste Nummer: name, gruppe, notiz, tel[]. Patient: vorname, nachname, geburt (TT.MM.JJJJ),
-     * nummer, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
+     * nummer, geschlecht, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
      * bestätigt hat (nummer_aendern = 1); sie entscheidet über den Abgleich mit der Liste aus T2med. Ein Patient aus T2med gilt danach als
      * „von Hand geändert“. $wer steht im Verlauf (ohne Werte).
      */
@@ -738,7 +762,7 @@ final class Verzeichnis {
         if ($rid > 0 && (!$alt || $alt['art'] !== $art)) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         $nummern = self::nummernPruefen($p);
         $notiz = self::text($p['notiz'] ?? '', 200);
-        [$handy, $rechnung, $dokumente, $passwort] = ['', '', '', ''];
+        [$handy, $rechnung, $dokumente, $passwort, $geschlecht] = ['', '', '', '', ''];
         if ($art === 'fest') {
             [$vor, $nach, $geb, $nr, $gruppe, $mail] = ['', self::text($p['name'] ?? '', 80), '', '', self::text($p['gruppe'] ?? '', 40), ''];
             if ($nach === '') throw new \InvalidArgumentException('Bitte einen Namen eintragen.');
@@ -776,6 +800,7 @@ final class Verzeichnis {
             $rechnung = self::wahl($p, 'rechnung', self::RECHNUNG, (string)($alt['rechnung'] ?? ''));
             $dokumente = self::wahl($p, 'dokumente', self::DOKUMENTE, (string)($alt['dokumente'] ?? ''));
             $passwort = self::wahl($p, 'passwort', self::PASSWORT, (string)($alt['passwort'] ?? ''));
+            $geschlecht = self::wahl($p, 'geschlecht', self::GESCHLECHT, (string)($alt['geschlecht'] ?? ''));
         }
         $db = self::schreiben();
         if ($art === 'patient' && $nr !== '') {
@@ -791,16 +816,21 @@ final class Verzeichnis {
             $vorher = $feld === 'wunsch' ? ($alt ? $alt['rechnung'] . '|' . $alt['dokumente'] . '|' . $alt['passwort'] : '||') : (string)($alt[$feld] ?? '');
             if ($wert !== $vorher) { $herkunft[$feld] = ['hand', $jetzt]; $was[] = $text; }
         }
+        if ($geschlecht !== (string)($alt['geschlecht'] ?? '')) {
+            // Von Hand gewählt: bleibt auch beim Einlesen. Zurück auf „Unbekannt“: Die nächste Liste aus T2med darf es wieder füllen.
+            if ($geschlecht === '') unset($herkunft['geschlecht']); else $herkunft['geschlecht'] = ['hand', $jetzt];
+            $was[] = 'Geschlecht';
+        }
         $db->beginTransaction();
         if ($alt) {
             if ($nr !== (string)$alt['nummer']) $was[] = 'Patientennummer';
             if ([$vor, $nach, $geb] !== [(string)$alt['vorname'], (string)$alt['nachname'], (string)$alt['geburt']]) $was[] = 'Name/Geburtsdatum';
-            $db->prepare('UPDATE patienten SET nummer = ?, vorname = ?, nachname = ?, geburt = ?, suchname = ?, gruppe = ?, notiz = ?, email = ?, hand = ?, handy = ?, rechnung = ?, dokumente = ?, passwort = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+            $db->prepare('UPDATE patienten SET nummer = ?, vorname = ?, nachname = ?, geburt = ?, suchname = ?, gruppe = ?, notiz = ?, email = ?, hand = ?, handy = ?, rechnung = ?, dokumente = ?, passwort = ?, geschlecht = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
                 ->execute([$nr, $vor, $nach, $geb, self::suchname($vor, $nach), $gruppe, $notiz, $mail, $alt['quelle'] === 't2med' ? 1 : (int)$alt['hand'], $handy, $rechnung, $dokumente, $passwort,
-                    (string)json_encode($herkunft), $jetzt, $rid]);
+                    $geschlecht, (string)json_encode((object)$herkunft), $jetzt, $rid]);
         } else {
-            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, (string)json_encode($herkunft), $jetzt]);
+            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, geschlecht, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, $geschlecht, (string)json_encode((object)$herkunft), $jetzt]);
             $rid = (int)$db->lastInsertId();
             $was = ['Angelegt'];
         }
@@ -915,13 +945,14 @@ final class Verzeichnis {
 
     /**
      * Eine Einwilligung von Hand setzen (ja | nein | '' = zurücksetzen), z. B. nach mündlicher Zustimmung (quelle muendlich) oder einem Papierformular
-     * (hand). $art = email | sms | erinnerung (EINW_ARTEN). Fragebogen und Signatur melden sie selbst (meldungen()). Eine schriftliche Zustimmung wird
-     * nie durch eine mündliche ersetzt.
+     * (hand). $art = email | sms | erinnerung | abrechnung (EINW_ARTEN). Fragebogen und Signatur melden sie selbst (meldungen()). Eine schriftliche Zustimmung wird
+     * nie durch eine mündliche ersetzt; für die Abrechnung über die PVS reicht eine mündliche nie (von Hand nur mit unterschriebenem Papier).
      */
     public static function einwilligungSetzen(int $rid, string $stand, string $quelle, string $wer, ?int $zeit = null, string $art = 'email'): void {
         $e = self::eintrag($rid);
         if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
         if (!isset(self::EINW_ARTEN[$art]) || !array_key_exists($stand, self::EINW) || ($stand === 'geschickt' && $art !== 'email') || ($stand !== '' && !isset(self::EINW_QUELLE[$quelle]))) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        if ($art === 'abrechnung' && $stand === 'ja' && $quelle === 'muendlich') throw new \InvalidArgumentException('Für die Abrechnung über die PVS reicht eine mündliche Zustimmung nicht.');
         if ($stand === 'ja' && !in_array($quelle, self::EINW_MODULE, true) && self::einwilligungen($e)[$art]['schriftlich']) throw new \InvalidArgumentException('Der Patient hat schon schriftlich eingewilligt.');
         $zeit ??= time();
         $sp = self::EINW_ARTEN[$art][0];
@@ -940,12 +971,13 @@ final class Verzeichnis {
     /** Wortlaut für den Verlauf. */
     private static function einwText(string $art, string $stand, string $quelle): string {
         $was = $art === 'email' ? 'Einwilligung' : 'Einwilligung ' . self::EINW_ARTEN[$art][1];
+        if ($art === 'abrechnung' && $stand === 'ja' && $quelle === 'hand') return $was . ' (liegt unterschrieben vor)';
         return match ($stand) { '' => $was . ' zurückgesetzt', 'nein' => $was . ' abgelehnt (' . self::EINW_QUELLE[$quelle] . ')',
             'geschickt' => 'Fragebogen zur Einwilligung geschickt', default => $was . ' (' . self::EINW_QUELLE[$quelle] . ')' };
     }
 
     /**
-     * Die drei Einwilligungen eines Eintrags: email | sms | erinnerung => [stand '' | geschickt (nur email) | ja | nein, quelle, zeit, wer, schriftlich].
+     * Die Einwilligungen eines Eintrags: email | sms | erinnerung | abrechnung => [stand '' | geschickt (nur email) | ja | nein, quelle, zeit, wer, schriftlich].
      * schriftlich = „ja“ aus Fragebogen oder Signatur (der Patient hat selbst gewählt und unterschrieben).
      * @return array<string, array{stand:string, quelle:string, zeit:int, wer:string, schriftlich:bool}>
      */
@@ -957,6 +989,11 @@ final class Verzeichnis {
                 'schriftlich' => $stand === 'ja' && in_array($quelle, self::EINW_MODULE, true)];
         }
         return $o;
+    }
+
+    /** Nach der Abrechnung über die PVS wird nur bei Privatversicherten gefragt; sonst zeigt sie niemand an (ein vorhandener Stand bleibt gespeichert). */
+    public static function abrechnungGefragt(array $e): bool {
+        return (string)($e['versicherung'] ?? '') === 'privat';
     }
 
     /** Versicherung setzen (privat | gesetzlich | '' = Marke entfernen). */
@@ -1125,16 +1162,16 @@ final class Verzeichnis {
         return count($treffer) === 1 ? self::eintrag((int)$treffer[0]['rid']) : null;
     }
 
-    /** Angaben zu einem Patienten bereinigt: nummer ohne führende Nullen, vorname, nachname, geburtsdatum JJJJ-MM-TT. */
+    /** Angaben zu einem Patienten bereinigt: nummer ohne führende Nullen, vorname, nachname, geburtsdatum JJJJ-MM-TT, geschlecht ('' = nicht bekannt). */
     public static function angaben(array $p): array {
         $t = static fn(string $k): string => self::text(is_scalar($p[$k] ?? null) ? (string)$p[$k] : '', 80);
         $nr = ltrim($t('nummer'), '0');
-        return ['nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', $nr) ? $nr : '', 'vorname' => $t('vorname'), 'nachname' => $t('nachname'), 'geburtsdatum' => self::datum($t('geburtsdatum'))];
+        return ['nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', $nr) ? $nr : '', 'vorname' => $t('vorname'), 'nachname' => $t('nachname'), 'geburtsdatum' => self::datum($t('geburtsdatum')), 'geschlecht' => self::geschlecht($t('geschlecht'))];
     }
 
     /** Eintrag des Verzeichnisses in der Form von angaben(). */
     private static function alsAngaben(array $e): array {
-        return self::angaben(['nummer' => $e['nummer'], 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']]);
+        return self::angaben(['nummer' => $e['nummer'], 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt'], 'geschlecht' => (string)($e['geschlecht'] ?? '')]);
     }
 
     /**
@@ -1244,8 +1281,9 @@ final class Verzeichnis {
                 $st->execute([$nr]);
                 if ($st->fetchColumn() !== false) return 'nummer';
             }
-            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?)")
-                ->execute(['m:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), (string)json_encode(['angelegt' => [$modul, $jetzt]]), $jetzt]);
+            // Das Geschlecht zählt nur hier: beim Anlegen mit den Angaben aus T2med. An einem vorhandenen Eintrag ändert es keine Meldung.
+            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, geschlecht, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?, ?)")
+                ->execute(['m:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $nurNummer ? self::geschlecht($t('geschlecht', 20)) : '', (string)json_encode(['angelegt' => [$modul, $jetzt]]), $jetzt]);
             $e = self::eintrag((int)$db->lastInsertId());
             $neu = true;
         }
@@ -1282,8 +1320,22 @@ final class Verzeichnis {
             // „ja“ schriftlich nur aus Fragebogen und Signatur, sonst nur ausdrücklich mündlich; ein „nein“ des Patienten gilt immer
             // (der Fragebogen meldet „mündlich“, wenn der Kontakt eines festen Links nicht belegt ist)
             $quelle = in_array($modul, self::EINW_MODULE, true) && !($einw === 'ja' && ($m['einw_quelle'] ?? '') === 'muendlich') ? $modul : (($m['einw_quelle'] ?? '') === 'muendlich' || $einw === 'nein' ? 'muendlich' : '');
+            if ($art === 'abrechnung') {
+                // Verrechnungsstelle: „ja“ nur mit Unterschrift aus Fragebogen oder Signatur (die melden es nur dann; ein nicht belegter Kontakt ändert daran nichts).
+                if ($einw === 'ja' && !in_array($modul, self::EINW_MODULE, true)) continue;
+                if (in_array($modul, self::EINW_MODULE, true)) $quelle = $modul;
+                // Nie über einen neueren Stand, auch nicht mit „nein“ (Nachtrag alter Bögen); derselbe Stand noch einmal ist nichts Neues.
+                $da = max($alle[$art]['zeit'], (int)($h[$sp][1] ?? 0));
+                if ($mitZeit && ($da > $seit || ($da === $seit && $alle[$art]['stand'] === $einw))) continue;
+            }
             // „geschickt“ überschreibt keine erteilte Einwilligung; mündlich keine schriftliche
             if ($quelle === '' || ($einw === 'geschickt' && $alle[$art]['stand'] === 'ja') || ($einw === 'ja' && $quelle === 'muendlich' && $alle[$art]['schriftlich'])) continue;
+            // Nur bestätigt (der Patient sah den gespeicherten Stand und hat ihn nicht geändert): gilt nur, solange hier noch „ja“ steht
+            if ($einw === 'ja' && $alle[$art]['stand'] !== 'ja' && is_array($m['bestaetigt'] ?? null) && in_array($feld, $m['bestaetigt'], true)) {
+                $was[] = self::EINW_ARTEN[$art][1] . ': „Ja“ nur bestätigt, nicht übernommen, inzwischen geändert';
+                $spaet = true;
+                continue;
+            }
             // Ein älteres „Ja“ hebt nie einen Widerruf auf, der danach vermerkt wurde (auch nicht „zurückgesetzt“); ein „Nein“ gilt immer.
             if ($einw === 'ja' && $mitZeit && in_array($alle[$art]['stand'], ['nein', ''], true) && max($alle[$art]['zeit'], (int)($h[$sp][1] ?? 0)) >= $seit) {
                 $was[] = self::EINW_ARTEN[$art][1] . ': „Ja“ vom ' . date('d.m.Y H:i', $seit) . ' nicht übernommen, danach geändert';
@@ -1486,7 +1538,24 @@ final class Verzeichnis {
         // Jede Spalte mit „mail“ im Namen (E-Mail, Email, E-Mail-Adresse, Mailadresse, E-Mail (privat) …); die erste gültige Adresse gilt
         foreach ($kopf as $i => $name) if (!isset($tel[$i]) && preg_match('/mail/iu', (string)$name)) $mail[] = $i;
         $spalte["\0email"] = $mail;
+        $spalte["\0geschlecht"] = self::geschlechtSpalte($kopf);
         return [$spalte, $tel];
+    }
+
+    /** Stelle der Spalte „Geschlecht“ in der Kopfzeile; null = die Liste enthält sie nicht. */
+    private static function geschlechtSpalte(array $kopf): ?int {
+        foreach ($kopf as $i => $name) if (preg_match('/^(geschlecht|gender)\b/iu', trim((string)$name))) return (int)$i;
+        return null;
+    }
+
+    /** Geschlecht aus einer fremden Schreibweise: male | female | other, '' = nicht bekannt. Nur feste Wörter, nie geraten; X = unbestimmt (wie auf der Versichertenkarte, in FHIR „other“). */
+    public static function geschlecht(string $roh): string {
+        return match (mb_strtolower(trim($roh, " \t.\"'"))) {
+            'm', 'männlich', 'maennlich', 'mann', 'male' => 'male',
+            'w', 'f', 'weiblich', 'frau', 'female' => 'female',
+            'd', 'x', 'divers', 'unbestimmt', 'other' => 'other',
+            default => '',
+        };
     }
 
     /** Eine Zeile der Liste: Patient als Array, sonst 'leer', 'ohne_nummer' oder 'verstorben'. */
@@ -1503,13 +1572,15 @@ final class Verzeichnis {
         }
         $mail = '';
         foreach ((array)($spalte["\0email"] ?? []) as $i) if (($mail = self::emailAus(self::utf8((string)($z[$i] ?? '')))) !== '') break;
+        $g = $spalte["\0geschlecht"] ?? null;
         return ['nummer' => $nr, 'vorname' => $feld('Vorname'), 'nachname' => trim($feld('Namensvorsatz') . ' ' . $feld('Nachname')),
-            'geburt' => self::datum($feld('Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE), 'email' => $mail];
+            'geburt' => self::datum($feld('Geburtsdatum')), 'nummern' => array_slice(array_values($nummern), 0, self::MAX_TELEFONE), 'email' => $mail,
+            'geschlecht' => $g === null ? '' : self::geschlecht(self::utf8((string)($z[$g] ?? '')))];
     }
 
     /**
      * CSV aus T2med lesen (Patientensuche → Export): Trennzeichen ; (auch , oder Tab), Textfelder in Anführungszeichen, UTF-8 mit oder
-     * ohne BOM (sonst Windows-1252). Gebraucht werden die Spalten Patientennummer, Vorname, Nachname; dazu Geburtsdatum, Namensvorsatz,
+     * ohne BOM (sonst Windows-1252). Gebraucht werden die Spalten Patientennummer, Vorname, Nachname; dazu Geburtsdatum, Geschlecht, Namensvorsatz,
      * „E-Mail“ (erste gültige Adresse) und alle Spalten „Telefon (…)“. Die Nummern bleiben, wie sie in T2med stehen. Verstorbene und Zeilen ohne Patientennummer
      * fallen weg. Liefert zeilen (nach Patientennummer), verstorben, ohne_nummer, doppelt. Für kleine Listen und Tests; das Einlesen
      * selbst geht zeilenweise über importLesen.
@@ -1591,14 +1662,14 @@ final class Verzeichnis {
         if (!$f) throw new \InvalidArgumentException('Es liegt keine Liste zum Einlesen bereit. Bitte die Datei noch einmal hochladen.');
         if ((int)$s['stelle'] === 0) {
             // Leeren statt verwerfen: DROP TABLE lehnt SQLite ab („table is locked“), solange auf der Verbindung noch eine Abfrage offen ist.
-            $db->exec('CREATE TABLE IF NOT EXISTS imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL, email TEXT NOT NULL DEFAULT \'\')');
+            $db->exec('CREATE TABLE IF NOT EXISTS imp (nummer TEXT PRIMARY KEY, vorname TEXT NOT NULL, nachname TEXT NOT NULL, geburt TEXT NOT NULL, nummern TEXT NOT NULL, stand TEXT NOT NULL, unklar INTEGER NOT NULL, email TEXT NOT NULL DEFAULT \'\', geschlecht TEXT NOT NULL DEFAULT \'\')');
             $db->exec('DELETE FROM imp');
             if (fread($f, 3) !== "\xEF\xBB\xBF") rewind($f);
             fgetcsv($f, null, $trenn, '"', '');                       // Kopfzeile, schon beim Hochladen geprüft
         } else fseek($f, (int)$s['stelle']);
         $vorwahl = self::einstellungen()['ortsvorwahl'];
-        $neu = $db->prepare('INSERT OR IGNORE INTO imp (nummer, vorname, nachname, geburt, nummern, stand, unklar, email) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-        $ers = $db->prepare('UPDATE imp SET vorname = ?, nachname = ?, geburt = ?, nummern = ?, stand = ?, unklar = ?, email = ? WHERE nummer = ?');
+        $neu = $db->prepare('INSERT OR IGNORE INTO imp (nummer, vorname, nachname, geburt, nummern, stand, unklar, email, geschlecht) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $ers = $db->prepare('UPDATE imp SET vorname = ?, nachname = ?, geburt = ?, nummern = ?, stand = ?, unklar = ?, email = ?, geschlecht = ? WHERE nummer = ?');
         $ende = microtime(true) + $dauer;
         $fertig = true;
         $db->beginTransaction();
@@ -1608,10 +1679,10 @@ final class Verzeichnis {
             else {
                 $unklar = 0;
                 foreach ($p['nummern'] as $t) if (self::schluessel($t['original'], $vorwahl) === null) $unklar++;
-                // Prüfsumme ohne E-Mail wie bisher, damit Listen ohne Adresse nicht als geändert gelten
+                // Prüfsumme ohne E-Mail wie bisher, damit Listen ohne Adresse nicht als geändert gelten; das Geschlecht zählt nie dazu (geschlechtErgaenzen)
                 $pruef = [$p['vorname'], $p['nachname'], $p['geburt'], $p['nummern']];
                 if ($p['email'] !== '') $pruef[] = $p['email'];
-                $werte = [$p['vorname'], $p['nachname'], $p['geburt'], (string)json_encode($p['nummern']), hash('sha256', (string)json_encode($pruef)), $unklar, $p['email']];
+                $werte = [$p['vorname'], $p['nachname'], $p['geburt'], (string)json_encode($p['nummern']), hash('sha256', (string)json_encode($pruef)), $unklar, $p['email'], $p['geschlecht']];
                 $neu->execute([$p['nummer'], ...$werte]);
                 if ($neu->rowCount() === 0) { $s['doppelt']++; $ers->execute([...$werte, $p['nummer']]); }      // die letzte Zeile gilt
                 else $s['gesehen']++;
@@ -1696,7 +1767,8 @@ final class Verzeichnis {
         $o = ['zeilen' => $zahl('SELECT COUNT(*) FROM imp'), 'neu' => 0, 'gleich' => $zahl("SELECT COUNT(*) FROM imp i JOIN patienten p ON $zu WHERE p.t2stand = i.stand"),
             'geaendert' => 0, 'abweichend' => 0, 'fehlen' => 0, 'verstorben' => (int)$s['verstorben'], 'ohne_nummer' => (int)$s['ohne_nummer'], 'doppelt' => (int)$s['doppelt'],
             'ohne_telefon' => $zahl("SELECT COUNT(*) FROM imp WHERE nummern = '[]'"), 'unklar' => $zahl('SELECT IFNULL(SUM(unklar), 0) FROM imp'), 'beispiele' => [], 'fehlende' => [],
-            'mit_email' => $zahl("SELECT COUNT(*) FROM imp WHERE email <> ''"), 'email_spalten' => self::emailSpalten((array)($s['kopf'] ?? [])), 'kontakt_bleibt' => 0];
+            'mit_email' => $zahl("SELECT COUNT(*) FROM imp WHERE email <> ''"), 'email_spalten' => self::emailSpalten((array)($s['kopf'] ?? [])), 'kontakt_bleibt' => 0,
+            'mit_geschlecht' => $zahl("SELECT COUNT(*) FROM imp WHERE geschlecht <> ''"), 'geschlecht_spalte' => self::geschlechtSpalte((array)($s['kopf'] ?? [])) !== null];
         $kontakt = self::regeln()['kontakt'];
         // E-Mail nach der Regel: in Praxisherz eingetragene (Herkunft vermerkt) bleibt bei „eigen“; eine leere Adresse aus T2med löscht sie nie.
         $mailWahl = static function (string $hier, array $h, string $t2) use ($kontakt): array {
@@ -1716,11 +1788,12 @@ final class Verzeichnis {
                 $db->exec("DELETE FROM patienten WHERE rid IN (SELECT p.rid $fehlt)");
             }
         }
-        $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?)");
+        $neuP = $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, t2stand, email, geschlecht) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 't2med', 0, ?, ?, ?)");
         $aendern = $db->prepare("UPDATE patienten SET vorname = ?, nachname = ?, geburt = ?, suchname = ?, quelle = 't2med', hand = ?, t2stand = ?, email = ?, herkunft = ? WHERE rid = ?");
+        $ohneG = $db->prepare("UPDATE patienten SET geschlecht = '' WHERE rid = ?");
         $merken = $db->prepare("UPDATE patienten SET quelle = 't2med', hand = ?, t2stand = ? WHERE rid = ?");
         $telefone = $db->prepare('SELECT original, art FROM telefone WHERE rid = ? ORDER BY rowid');
-        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
+        $stapel = $db->prepare("SELECT i.rowid AS zeile, i.nummer, i.vorname, i.nachname, i.geburt, i.nummern, i.stand, i.email, i.geschlecht, p.rid, p.vorname AS p_vorname, p.nachname AS p_nachname, p.geburt AS p_geburt, p.email AS p_email, p.herkunft AS p_herkunft, p.quelle, p.hand, p.t2stand
             FROM imp i LEFT JOIN patienten p ON $zu WHERE i.rowid > CAST(? AS INTEGER) AND (p.rid IS NULL OR p.t2stand <> i.stand) ORDER BY i.rowid LIMIT 1000");
         for ($nach = 0; ; ) {
             $stapel->execute([$nach]);
@@ -1734,7 +1807,7 @@ final class Verzeichnis {
                 if ($z['rid'] === null) {
                     $o['neu']++;
                     if ($anwenden) {
-                        $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand, $c['email']]);
+                        $neuP->execute(['nr:' . $nr, $nr, $c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $stand, $c['email'], (string)$z['geschlecht']]);
                         self::nummernSchreiben($db, (int)$db->lastInsertId(), $c['nummern'], $vorwahl, true);
                     }
                     continue;
@@ -1757,6 +1830,7 @@ final class Verzeichnis {
                     $o['geaendert']++;
                     [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                     if ($anwenden) {
+                        if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
                         $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                         self::nummernSchreiben($db, $rid, $c['nummern'], $vorwahl);
                     }
@@ -1776,15 +1850,33 @@ final class Verzeichnis {
                 // E-Mail nach der Regel; beim Zusammenführen bleibt die eigene auch ohne vermerkte Herkunft, wenn T2med keine hat
                 [$mail, $h] = $mailWahl($a['email'], $herkunft, $c['email']);
                 if ($wahl === 'beide' && $c['email'] === '' && $a['email'] !== '') $mail = $a['email'];
+                if (self::anderePerson($a, $c)) { unset($h['geschlecht']); $ohneG->execute([$rid]); }
                 $aendern->execute([$c['vorname'], $c['nachname'], $c['geburt'], self::suchname($c['vorname'], $c['nachname']), $wahl === 'beide' && (count($nummern) > count($c['nummern']) || $mail !== $c['email']) ? 1 : 0, $stand, $mail, (string)json_encode((object)$h), $rid]);
                 self::nummernSchreiben($db, $rid, $nummern, $vorwahl);
             }
         }
         if ($anwenden) {
+            self::geschlechtErgaenzen($db, $zu);
             $db->prepare('INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)')->execute(['stand', (string)time()]);
             $db->commit();
         }
         return $o;
+    }
+
+    /**
+     * Geschlecht aus der gelesenen Liste still übernehmen, auch bei Unveränderten und von Hand Geänderten – es ist nie ein Konflikt. Von Hand
+     * gewähltes bleibt, ein leeres in T2med löscht nichts. Nur bei derselben Person: gleiches Geburtsdatum oder (hier berichtigt) gleicher Vor- und
+     * Nachname; fehlt das Geburtsdatum, gleicher Nachname (Einträge, bei denen die eigene Fassung gegen T2med behalten wurde).
+     */
+    private static function geschlechtErgaenzen(\PDO $db, string $zu): void {
+        $db->exec("UPDATE patienten AS p SET geschlecht = i.geschlecht FROM imp i WHERE i.geschlecht <> '' AND $zu AND p.geschlecht <> i.geschlecht
+            AND instr(p.herkunft, '\"geschlecht\":[\"hand\"') = 0 AND CASE WHEN p.geburt <> '' AND i.geburt <> '' THEN p.geburt = i.geburt OR (p.vorname = i.vorname AND p.nachname = i.nachname) ELSE p.nachname = i.nachname END");
+    }
+
+    /** Steht in der Liste hinter der Patientennummer jemand anderes als im Verzeichnis? Dann gilt auch ein von Hand gewähltes Geschlecht nicht weiter. */
+    private static function anderePerson(array $a, array $c): bool {
+        [$vor, $nach] = [$a['vorname'] !== $c['vorname'], $a['nachname'] !== $c['nachname']];
+        return $a['geburt'] !== '' && $c['geburt'] !== '' ? $a['geburt'] !== $c['geburt'] && ($vor || $nach) : $vor && $nach;
     }
 
     /** Namen der Spalten, aus denen die E-Mail-Adresse gelesen wird (für die Anzeige beim Prüfen). */

@@ -106,7 +106,7 @@ final class Kurzfassung {
                 $texte[] = $art === 'warnzeichen' ? $name . ($w === 'nein' ? ': nein' : '') : ucfirst((string)$w);
             } elseif (in_array($b['typ'], ['auswahl', 'mehrfach'], true)) {
                 foreach (is_array($w) ? $w : ($w === null ? [] : [$w]) as $i) {
-                    if (is_int($i) && ($b['optionen'][$i]['arzt'] ?? false)) $texte[] = (string)$b['optionen'][$i]['text'];
+                    if (is_int($i) && ($b['optionen'][$i]['arzt'] ?? false)) $texte[] = $b['optionen'][$i]['text'] . Bekannt::zusatz($inhalt, $b['id']);
                     elseif (is_string($i) && !self::nichts($i)) $texte[] = self::einzeilig($i);
                 }
                 if ($texte && $art === 'warnzeichen' && $b['typ'] === 'auswahl') $texte = [$name . ': ' . $texte[0]];

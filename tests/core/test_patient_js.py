@@ -63,6 +63,18 @@ var P = window.Praxisherz.patient, out = {};
   var neu = P.oeffnen({ quelle: 'telefonbuch', vorname: 'Erika', nachname: 'Beispiel', geburtsdatum: '1980-01-01', nummer: '0055' });
   out.anderer = [neu.name, neu.nummer, neu.quelle, P.gilt(t2), P.gilt(neu.id)];
   out.nummerNull = P.oeffnen({ quelle: 'telefonbuch', vorname: 'E.', nachname: 'Beispiel', geburtsdatum: '1980-01-01', nummer: '55' }).id === neu.id;
+  // Geschlecht: Schreibweisen der Module, Nachtrag nur für den gewählten Patienten, T2med geht vor
+  var nr = { quelle: 'telefonbuch', vorname: 'Erika', nachname: 'Beispiel', geburtsdatum: '1980-01-01', nummer: '55' };
+  out.gLeer = P.lesen().geschlecht;
+  out.gOeffnen = P.oeffnen(Object.assign({ geschlecht: 'female' }, nr)).geschlecht;
+  out.gBleibt = P.oeffnen(nr).geschlecht;
+  out.gFremd = P.geschlechtMerken('0000000000000000', 'male') === null && P.lesen().geschlecht;
+  out.gNeu = P.waehlen({ quelle: 'hand', nachname: 'Muster', geburtsdatum: '1950-01-01' }).geschlecht;
+  out.gUnsinn = P.waehlen({ quelle: 'hand', nachname: 'Muster', geburtsdatum: '1950-01-01', geschlecht: 'Frau' }).geschlecht;
+  P.merken({ modul: 'fragebogen', pfad: '/fragebogen', ref: 'ctx-11', csrf: 's', name: 'Erika Beispiel', geburtsdatum: '1980-01-01', nummer: '55', geschlecht: 'd' });
+  out.gT2med = P.oeffnen(Object.assign({ geschlecht: 'female' }, nr)).geschlecht;
+  var alt11 = P.lesen(); alt11.zeit = Date.now() - 5 * 3600 * 1000; sessionStorage.setItem('ph-patient', JSON.stringify(alt11));
+  out.gErsatz = P.lesen().geschlecht;
   ['sg-patient', 'fb-patient', 'ks-patient', 'ks-auswahl-7', 'praxisherz.eingaben'].forEach(function (k) { sessionStorage.setItem(k, 'x'); });
   sessionStorage.setItem('dk-lesen', '1'); sessionStorage.setItem('praxisherz-launch', 'y');
   P.alleVergessen();
@@ -110,6 +122,8 @@ class TabPatient(unittest.TestCase):
         self.assertIs(o['derselbe'], True, 'derselbe Patient behält den T2med-Zugang')
         self.assertTrue(o['ohneGeb'], 'ohne Geburtsdatum wählt das Öffnen niemanden')
         self.assertEqual(o['anderer'], ['Erika Beispiel', '55', 'telefonbuch', False, True])
+        self.assertEqual([o[k] for k in ('gLeer', 'gOeffnen', 'gBleibt', 'gFremd', 'gNeu', 'gUnsinn', 'gT2med', 'gErsatz')],
+                         ['', 'female', 'female', 'female', '', '', 'other', 'other'], 'Geschlecht am Patienten des Tabs')
         self.assertTrue(o['nummerNull'], 'führende Nullen der Patientennummer zählen nicht')
         self.assertEqual(o['rest'], ['dk-lesen', 'praxisherz-launch'], 'Abmelden leert alles zu Patienten, sonst nichts')
 

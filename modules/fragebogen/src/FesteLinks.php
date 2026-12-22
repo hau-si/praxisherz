@@ -363,8 +363,10 @@ final class FesteLinks {
         $fest = (array)json_decode((string)$e['fest'], true);
         if ($ohne) $fest['kontakt'] = 'nein';
         if (array_intersect(['anders', 'neu'], array_column($v, 'stand'))) $fest['muendlich'] = true;
-        $s = Speicher::pdo()->prepare("UPDATE einladungen SET vertretung = '', name = ?, geburtsdatum = ?, nummer = ?, pid = ?, geb_ok = 1, freigegeben_von = ?, geaendert = ?, fest = ? WHERE id = ? AND vertretung = ?");
-        $s->execute([$name, $geb, $nummer, $pid, $geb === $e['geburtsdatum'] ? '' : $wer, time(), (string)json_encode($fest), $id, self::MARKE]);
+        // Hat der Patient im Bogen kein Geschlecht angegeben: aus T2med, sonst aus dem Verzeichnis
+        $g = Boegen::geschlecht((string)($p['geschlecht'] ?? '')) ?: Zentral::geschlecht($nummer, $name, $geb);
+        $s = Speicher::pdo()->prepare("UPDATE einladungen SET vertretung = '', geschlecht = CASE WHEN geschlecht = '' THEN ? ELSE geschlecht END, name = ?, geburtsdatum = ?, nummer = ?, pid = ?, geb_ok = 1, freigegeben_von = ?, geaendert = ?, fest = ? WHERE id = ? AND vertretung = ?");
+        $s->execute([$g, $name, $geb, $nummer, $pid, $geb === $e['geburtsdatum'] ? '' : $wer, time(), (string)json_encode($fest), $id, self::MARKE]);
         if ($s->rowCount() !== 1) throw new \InvalidArgumentException('Dieser Fragebogen ist schon zugeordnet oder gelöscht.');
         $e = Einladungen::eins($id);
         $inhalt = Einladungen::antworten($k, $e);

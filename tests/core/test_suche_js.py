@@ -10,6 +10,8 @@ WURZEL = Path(__file__).resolve().parents[2]
 # Suchtext → Adresse, die unter den ersten drei Einstellungen stehen muss
 FAELLE = {
     'notizzettel': '/verwaltung/patienten',
+    'pvs': '/verwaltung/patienten',
+    'verrechnungsstelle': '/verwaltung/patienten',
     'patientenübersicht aus t2med': '/verwaltung/t2med?reiter=drittanbieter',
     'sichtschutz': '/verwaltung/sicherheit?bereich=karte',
     'praxislogo': '/verwaltung/praxis#logo',

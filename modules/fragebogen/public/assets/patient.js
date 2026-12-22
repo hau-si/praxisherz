@@ -244,6 +244,22 @@
     es: ['Puede continuar más tarde.', 'Borrar mis datos de este teléfono', '¿Borrar de verdad?', 'Ya ha empezado. Introduzca su fecha de nacimiento para continuar donde lo dejó.', 'Ya ha empezado.', 'Continuar', 'La fecha de nacimiento no coincide con los datos guardados.', '¿Ha sido tratado/a alguna vez en nuestra consulta?', 'No, es la primera vez', '¿Quién es usted?', 'Sus datos', '¿Rellena el cuestionario para otra persona, por ejemplo para su hijo? Entonces indique los datos de esa persona.', 'Nombre', 'Apellidos', 'Fecha de nacimiento', 'Sexo', 'femenino', 'masculino', 'otro', 'Calle y número', 'Código postal', 'Ciudad', 'Número de móvil', 'Correo electrónico', 'opcional', '¿Qué tipo de seguro médico tiene?', 'Público', 'Privado', 'Rellene también: {f}']
   };
   Object.keys(MERKWOERTER).forEach(function (c) { MERKFOLGE.forEach(function (k, i) { WOERTER[c][k] = MERKWOERTER[c][i]; }); });
+  /** Schon Festgelegtes nur bestätigen (b_…); Reihenfolge wie BEKANNTFOLGE. */
+  var BEKANNTFOLGE = 'b_titel b_hinweis b_aendern b_bestaetigt b_email b_sms b_erinnerung b_rechnung b_abrechnung'.split(' ');
+  var BEKANNTWOERTER = {
+    de: ['Bei uns gespeichert', 'Stimmt das noch? Dann tippen Sie einfach auf „{w}“.', 'Ändern', 'bestätigt', 'Unterlagen und Rechnungen per E-Mail', 'Nachrichten per SMS', 'Erinnerungen per SMS oder E-Mail', 'Rechnungen', 'Abrechnung über die PVS'],
+    en: ['What we have on file', 'Is this still correct? Then simply tap “{w}”.', 'Change', 'confirmed', 'Documents and invoices by email', 'Messages by text message (SMS)', 'Reminders by text message or email', 'Invoices', 'Billing through the PVS (private medical billing service)'],
+    tr: ['Bizde kayıtlı olanlar', 'Hâlâ doğru mu? O zaman “{w}” düğmesine dokunmanız yeterli.', 'Değiştir', 'onaylandı', 'Belgeler ve faturalar e-posta ile', 'SMS ile mesajlar', 'SMS veya e-posta ile hatırlatmalar', 'Faturalar', 'PVS (özel hekim faturalama kurumu) üzerinden faturalama'],
+    ar: ['المحفوظ لدينا', 'هل ما زال هذا صحيحًا؟ إذن اضغط ببساطة على «{w}».', 'تغيير', 'تم التأكيد', 'المستندات والفواتير عبر البريد الإلكتروني', 'رسائل عبر SMS', 'تذكيرات عبر SMS أو البريد الإلكتروني', 'الفواتير', 'إصدار الفواتير عبر PVS (هيئة الفوترة الطبية الخاصة)'],
+    ru: ['Сохранено у нас', 'Всё ещё верно? Тогда просто нажмите «{w}».', 'Изменить', 'подтверждено', 'Документы и счета по электронной почте', 'Сообщения по СМС', 'Напоминания по СМС или электронной почте', 'Счета', 'Выставление счетов через PVS (частную расчётную службу)'],
+    uk: ['Збережено в нас', 'Усе ще правильно? Тоді просто натисніть «{w}».', 'Змінити', 'підтверджено', 'Документи та рахунки електронною поштою', 'Повідомлення через СМС', 'Нагадування через СМС або електронну пошту', 'Рахунки', 'Виставлення рахунків через PVS (приватну розрахункову службу)'],
+    pl: ['Zapisane u nas', 'Czy to nadal aktualne? Wystarczy nacisnąć „{w}”.', 'Zmień', 'potwierdzono', 'Dokumenty i rachunki e-mailem', 'Wiadomości SMS', 'Przypomnienia SMS-em lub e-mailem', 'Rachunki', 'Rozliczenie przez PVS (prywatne biuro rozliczeń lekarskich)'],
+    ro: ['Înregistrat la noi', 'Mai este corect? Atunci apăsați pur și simplu pe „{w}”.', 'Modificați', 'confirmat', 'Documente și facturi prin e-mail', 'Mesaje prin SMS', 'Mementouri prin SMS sau e-mail', 'Facturi', 'Facturare prin PVS (serviciul privat de decontare medicală)'],
+    fr: ['Enregistré chez nous', 'Est-ce toujours exact ? Appuyez simplement sur « {w} ».', 'Modifier', 'confirmé', 'Documents et factures par e-mail', 'Messages par SMS', 'Rappels par SMS ou e-mail', 'Factures', 'Facturation par la PVS (organisme de facturation médicale privée)'],
+    it: ['Salvato da noi', 'È ancora corretto? Allora tocchi semplicemente «{w}».', 'Modifica', 'confermato', 'Documenti e fatture via e-mail', 'Messaggi via SMS', 'Promemoria via SMS o e-mail', 'Fatture', 'Fatturazione tramite la PVS (ufficio di fatturazione medica privata)'],
+    es: ['Guardado en nuestra consulta', '¿Sigue siendo correcto? Entonces pulse simplemente «{w}».', 'Cambiar', 'confirmado', 'Documentos y facturas por correo electrónico', 'Mensajes por SMS', 'Recordatorios por SMS o correo electrónico', 'Facturas', 'Facturación a través de la PVS (servicio privado de facturación médica)']
+  };
+  Object.keys(BEKANNTWOERTER).forEach(function (c) { BEKANNTFOLGE.forEach(function (k, i) { WOERTER[c][k] = BEKANNTWOERTER[c][i]; }); });
   var SP = 'de';
   function t(k, werte) {
     var s = (WOERTER[SP] || WOERTER.de)[k] || WOERTER.de[k] || k;
@@ -600,10 +616,11 @@
     return String(w) === String(wenn.wert);
   }
 
-  function folge(bogen, antworten) {
+  /** offen (freiwillig): siehe „Schon Festgelegtes“; Text und Unterschrift zu einer nur bestätigten Frage (Feld „zu“) entfallen. */
+  function folge(bogen, antworten, offen) {
     // Antworten auf inzwischen ausgeblendete Fragen zählen nicht (nach „Zurück“ anders geantwortet); der Praxisserver rechnet ebenso.
     var o = [], gilt = {};
-    (bogen.bausteine || []).forEach(function (b) { if (sichtbar(b, gilt)) { o.push(b); if (antworten[b.id] !== undefined) gilt[b.id] = antworten[b.id]; } });
+    (bogen.bausteine || []).forEach(function (b) { if (sichtbar(b, gilt) && !(b.zu && entfaellt(bogen, antworten, offen || {}, b.zu))) { o.push(b); if (antworten[b.id] !== undefined) gilt[b.id] = antworten[b.id]; } });
     return o;
   }
 
@@ -636,17 +653,45 @@
   }
 
   /** Erste sichtbare Frage ohne gültige Antwort (Pflicht, Grenzen): {pos, text}, sonst null. Letzte Prüfung vor dem Absenden. */
-  function ersterFehler(bogen, antworten) {
+  function ersterFehler(bogen, antworten, offen) {
     var o = null;
-    folge(bogen, antworten).some(function (b, i) { var x = pruefen(b, antworten[b.id]); if (x) o = {pos: i, text: x}; return !!x; });
+    folge(bogen, antworten, offen).some(function (b, i) { var x = pruefen(b, antworten[b.id]); if (x) o = {pos: i, text: x}; return !!x; });
     return o;
   }
 
   /** Nur die Antworten sichtbarer Bausteine (versteckte werden nicht mitgeschickt). */
-  function auswahl(bogen, antworten) {
+  function auswahl(bogen, antworten, offen) {
     var o = {};
-    folge(bogen, antworten).forEach(function (b) { if (b.typ !== 'info' && !leer(b, antworten[b.id])) o[b.id] = FACH[b.typ] ? FACH[b.typ].senden(antworten[b.id]) : antworten[b.id]; });
+    folge(bogen, antworten, offen).forEach(function (b) { if (b.typ !== 'info' && !leer(b, antworten[b.id])) o[b.id] = FACH[b.typ] ? FACH[b.typ].senden(antworten[b.id]) : antworten[b.id]; });
     return o;
+  }
+
+  // ---- Schon Festgelegtes: nur bestätigen -----------------------------------------------------------------------------------
+  // Baustein „auswahl“ mit bekannt = Nummer der Antwort bzw. „janein“ mit bekannt = 'ja', die beim Patienten schon gilt (setzt der Praxisserver), thema = email|sms|erinnerung|rechnung|abrechnung
+  // (mehrere mit Leerzeichen). Bausteine mit zu = Kennung einer solchen Frage (ihr Einwilligungstext, ihre Unterschrift) kommen erst nach „Ändern“.
+  // offen[id] = true: Der Patient hat die Frage selbst beantwortet („Ändern“); sonst gilt der gezeigte Stand als bestätigt.
+
+  /** Gibt es zu diesem Baustein einen bekannten Stand, den die Seite zeigen kann? */
+  function istBekannt(b) { return b.typ === 'janein' ? b.bekannt === 'ja' : b.typ === 'auswahl' && typeof b.bekannt === 'number' && !!(b.optionen || [])[b.bekannt]; }
+  /** Geht es in beiden Fragen (auch) um dieselbe Sache? */
+  function gleichesThema(a, b) { return (a.thema || '').split(' ').some(function (x) { return x && (b.thema || '').split(' ').indexOf(x) >= 0; }); }
+  /** Zeigt die Frage mit dieser Kennung nur den bekannten Stand? Dann ist ihr Text schon gelesen und unterschrieben. */
+  function entfaellt(bogen, antworten, offen, id) {
+    var liste = bogen.bausteine || [], b = liste.filter(function (x) { return x.id === id; })[0];
+    return !!b && istBekannt(b) && !offen[id] && (leer(b, antworten[id]) || antworten[id] === b.bekannt)
+      && !liste.some(function (x) { return x.id !== id && gleichesThema(x, b) && istBekannt(x) && offen[x.id] && antworten[x.id] !== x.bekannt; });
+  }
+  /** Dieselbe Sache in einer anderen Frage (auch eines anderen Bogens, Sammelbogen) schon bewusst anders beantwortet? Dann fragt auch dieser Baustein ganz normal. */
+  function widersprochen(bogen, antworten, offen, b) {
+    return folge(bogen, antworten, offen).some(function (x) { return x.id !== b.id && gleichesThema(x, b) && istBekannt(x) && offen[x.id] && antworten[x.id] !== x.bekannt; });
+  }
+  /** Steht dieser Baustein als Zeile mit „Ändern“ da (statt als Frage)? */
+  function alsZeile(bogen, antworten, offen, b) {
+    return istBekannt(b) && (offen[b.id] ? !leer(b, antworten[b.id]) : !widersprochen(bogen, antworten, offen, b));
+  }
+  /** Nur bestätigte Bausteine (gezeigt, nicht geändert): ihre Kennungen gehen mit den Antworten an die Praxis. */
+  function bestaetigte(bogen, antworten, offen) {
+    return folge(bogen, antworten, offen).filter(function (b) { return istBekannt(b) && !offen[b.id] && antworten[b.id] === b.bekannt; }).map(function (b) { return b.id; });
   }
 
   function antwortText(b, w, bogen) {
@@ -709,8 +754,8 @@
     return o;
   }
   /** Weiter an der gemerkten Stelle, aber nie hinter einer Unterschrift, die noch fehlt (Unterschriften werden nicht gemerkt). */
-  function merkStelle(bogen, antworten, pos) {
-    var f = folge(bogen, antworten), n = Math.max(0, Math.min(pos, f.length));
+  function merkStelle(bogen, antworten, pos, offen) {
+    var f = folge(bogen, antworten, offen), n = Math.max(0, Math.min(pos, f.length));
     for (var i = 0; i < n; i++) if (f[i].typ === 'unterschrift' && leer(f[i], antworten[f[i].id])) return i;
     return n;
   }
@@ -762,7 +807,8 @@
     var fest = main.getAttribute('data-name') || '';      // fester Link der Praxis ohne Einladung; die Kennung kommt mit dem Bogen
     var adresse = basis + (fest ? '/n/' + fest : '/f/' + id);
     var abdruckSoll = (location.hash || '').replace(/^#/, '');
-    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null};
+    var z = {daten: null, antworten: {}, geb: '', pos: -1, fertig: false, aufgabe: null, zahl: null, stamm: {}, roh: {}, vorbelegt: {}, getippt: false, alle: null, offen: {}, jetzt: ''};
+    // offen = selbst beantwortete Fragen mit schon bekanntem Stand, jetzt = gerade mit „Ändern“ geöffnete Frage
     var tablet = VORSCHAU ? null : tabletLesen();
     if (!VORSCHAU) merkAufraeumen();
     // roh = Eingaben auf „Ihre Angaben“ (auch halbfertig), vorbelegt = was davon in Antworten vorgetragen wurde; m.offen = seit dem letzten Merken getippt
@@ -794,7 +840,7 @@
       if (!Object.keys(antworten).length && !fest) return;
       m.offen = false;
       if (m.geb !== geb) { m.geb = geb; m.salz = krypto.getRandomValues(new Uint8Array(16)); m.seit = m.seit || Math.floor(Date.now() / 1000); m.schluessel = merkSchluessel(abdruckSoll, id, geb, m.salz); }
-      var lauf = m.lauf, salz = b64(m.salz), schluessel = m.schluessel, inhalt = {antworten: antworten, pos: z.pos, sprache: SP, stamm: fest ? z.stamm : undefined, roh: fest ? z.roh : undefined, vorbelegt: fest ? z.vorbelegt : undefined, angaben: m.angaben || undefined};
+      var lauf = m.lauf, salz = b64(m.salz), schluessel = m.schluessel, inhalt = {antworten: antworten, offen: Object.keys(z.offen).length ? z.offen : undefined, pos: z.pos, sprache: SP, stamm: fest ? z.stamm : undefined, roh: fest ? z.roh : undefined, vorbelegt: fest ? z.vorbelegt : undefined, angaben: m.angaben || undefined};
       inhalt = JSON.parse(JSON.stringify(inhalt));      // Stand von jetzt, verschlüsselt wird gleich danach
       m.kette = m.kette.then(async function () {
         var paket = await merkPacken(inhalt, await schluessel);
@@ -832,7 +878,7 @@
         if (!sicher) { sicher = true; k.textContent = t('m_sicher'); setTimeout(function () { sicher = false; k.textContent = t('m_loeschen'); }, 4000); return; }
         merkVergessen();
         m.seit = 0;
-        z.antworten = {}; z.stamm = {}; z.roh = {}; z.vorbelegt = {}; z.getippt = false; z.geb = ''; z.pos = -1;
+        z.antworten = {}; z.offen = {}; z.jetzt = ''; z.stamm = {}; z.roh = {}; z.vorbelegt = {}; z.getippt = false; z.geb = ''; z.pos = -1;
         startSeite();
       });
       return k;
@@ -931,12 +977,13 @@
         sprachSetzen(inhalt.sprache);
         sprachAnzeigen();
         z.antworten = inhalt.antworten || {};
+        z.offen = inhalt.offen || {};
         if (fest) {
           z.stamm = inhalt.stamm || {}; z.roh = inhalt.roh || {}; z.vorbelegt = inhalt.vorbelegt || {};
           if (gebGueltig(z.stamm.geburtsdatum)) stammAnwenden();
           if (inhalt.angaben || !gebGueltig(z.stamm.geburtsdatum)) { stammSeite(); return; }
         }
-        z.pos = merkStelle(z.daten.bogen, z.antworten, inhalt.pos || 0);
+        z.pos = merkStelle(z.daten.bogen, z.antworten, inhalt.pos || 0, z.offen);
         frage();
       };
       if (!ohneGeb) g.addEventListener('keydown', function (e) { if (e.key === 'Enter') los(); });
@@ -1171,11 +1218,34 @@
     }
 
     function weiterGehen() {
-      var f = folge(z.daten.bogen, z.antworten);
+      var f = folge(z.daten.bogen, z.antworten, z.offen);
+      if (z.jetzt) {
+        // Mit „Ändern“ geöffnet: zurück zu den übrigen Zeilen, falls dort noch mehr steht
+        z.jetzt = '';
+        if ([f[z.pos - 1], f[z.pos + 1]].some(function (x) { return x && alsZeile(z.daten.bogen, z.antworten, z.offen, x); })) { frage(); return; }
+      }
       z.pos++;
       if (z.pos >= f.length) uebersicht(); else frage();
     }
+    /** „Ändern“ an Zeile i. Gehören ein Text oder eine Unterschrift dazu, beginnt der Patient beim Text und antwortet neu; sonst öffnet sich nur die Frage. */
+    function aendern(b, i) {
+      z.pos = i;
+      if (!(z.daten.bogen.bausteine || []).some(function (x) { return x.zu === b.id; })) { z.jetzt = b.id; frage(); return; }
+      z.offen[b.id] = true; delete z.antworten[b.id];
+      folge(z.daten.bogen, z.antworten, z.offen).some(function (x, n) { if (x.id !== b.id && x.zu !== b.id) return false; z.pos = n; return true; });
+      frage();
+    }
+    /** Vom Text einer geöffneten, noch nicht neu beantworteten Einwilligung zurück: Dann gilt wieder der gespeicherte Stand. */
+    function dochNicht() {
+      var f = folge(z.daten.bogen, z.antworten, z.offen), x = f[z.pos], b = x && x.zu && f.filter(function (y) { return y.id === x.zu; })[0];
+      if (!b || x.typ !== 'info' || !istBekannt(b) || !z.offen[b.id] || !leer(b, z.antworten[b.id]) || (f[z.pos - 1] && f[z.pos - 1].zu === b.id)) return false;
+      delete z.offen[b.id]; z.antworten[b.id] = b.bekannt;
+      z.pos = folge(z.daten.bogen, z.antworten, z.offen).indexOf(b);
+      return true;
+    }
     function zurueckGehen() {
+      if (z.jetzt) { z.jetzt = ''; frage(); return; }
+      if (dochNicht()) { frage(); return; }
       z.pos--;
       if (z.pos < 0) { z.pos = -1; if (fest) stammSeite(); else startSeite(); } else frage();
     }
@@ -1189,16 +1259,73 @@
         if (e.origin !== location.origin || e.source !== window.parent || !d || d.typ !== 'fb-vorschau') return;
         z.daten = {praxis: d.praxis, titel: d.titel, bogen: d.bogen, ablauf: Math.floor(Date.now() / 1000) + 14 * 86400};
         z.antworten = d.antworten || {};
+        z.offen = {}; z.jetzt = '';
         z.pos = -1;
-        folge(z.daten.bogen, z.antworten).forEach(function (b, i) { if (b.id === d.frage) z.pos = i; });
+        folge(z.daten.bogen, z.antworten, z.offen).forEach(function (b, i) { if (b.id === d.frage) z.pos = i; });
         if (z.pos < 0) startSeite(); else frage();
       });
       window.parent.postMessage({typ: 'fb-vorschau-da'}, location.origin);
     }
 
+    /** Eine gemerkte andere Antwort (Zwischenstand einer älteren Seite) hat der Patient selbst gegeben. Bestätigtes, dem der Patient inzwischen an anderer Stelle widersprochen hat, gilt nicht mehr: Die Frage kommt noch einmal. */
+    function bekanntPruefen() {
+      (z.daten.bogen.bausteine || []).forEach(function (b) { if (istBekannt(b) && !leer(b, z.antworten[b.id]) && z.antworten[b.id] !== b.bekannt) z.offen[b.id] = true; });
+      (z.daten.bogen.bausteine || []).forEach(function (b) {
+        if (istBekannt(b) && !z.offen[b.id] && z.antworten[b.id] === b.bekannt && widersprochen(z.daten.bogen, z.antworten, z.offen, b)) delete z.antworten[b.id];
+      });
+    }
+    function zeileHier(i) {
+      var x = folge(z.daten.bogen, z.antworten, z.offen)[i];
+      return x && alsZeile(z.daten.bogen, z.antworten, z.offen, x) ? x : null;
+    }
+
+    /** Schon Festgelegtes: alle aufeinanderfolgenden Punkte auf einem Bildschirm, je Zeile der Stand und „Ändern“. „Weiter“ genügt. */
+    function bekanntSeite() {
+      var bg = z.daten.bogen, von = z.pos, bis = z.pos, zeilen = [], b;
+      while (von > 0 && zeileHier(von - 1)) von--;
+      z.pos = von;
+      // Der gezeigte Stand gilt als Antwort; daran können Folgefragen hängen, deshalb nach jeder Zeile neu nachsehen.
+      for (bis = von; (b = zeileHier(bis)); bis++) {
+        if (!z.offen[b.id]) z.antworten[b.id] = b.bekannt;
+        zeilen.push(b);
+      }
+      bis--;
+      melden(zeilen[0].id);
+      var f = folge(bg, z.antworten, z.offen), fragen = f.filter(function (x) { return x.typ !== 'info'; });
+      var erste = fragen.indexOf(zeilen[0]) + 1;
+      leeren();
+      kopf(titel(), t('frage', {n: zeilen.length > 1 ? erste + '–' + (erste + zeilen.length - 1) : erste, m: fragen.length}), von / f.length);
+      var s = el('section', 'inhalt');
+      s.appendChild(el('h2', '', t('b_titel')));
+      s.appendChild(el('p', 'hinweis', t('b_hinweis', {w: t('weiter')})));
+      var liste = el('ul', 'bekannt');
+      zeilen.forEach(function (x, i) {
+        var li = el('li'), k, text = el('div', 'stand'), zeile = el('p', 'was'), name = x.thema && WOERTER.de['b_' + x.thema] ? t('b_' + x.thema) : '';
+        zeile.appendChild(el('span', '', (name || txt(bg, x, 'frage')) + ': '));
+        zeile.appendChild(el('b', '', antwortText(x, z.antworten[x.id], bg)));
+        text.appendChild(zeile);
+        if (name) text.appendChild(el('p', 'wortlaut', txt(bg, x, 'frage')));
+        if (x.hilfe) text.appendChild(el('p', 'wortlaut', txt(bg, x, 'hilfe')));
+        k = knopf(t('b_aendern'), 'aendern', function () { aendern(x, von + i); });
+        k.setAttribute('aria-label', t('b_aendern') + ': ' + (name || txt(bg, x, 'frage')));
+        li.appendChild(text);
+        li.appendChild(k);
+        liste.appendChild(li);
+      });
+      s.appendChild(liste);
+      main.appendChild(s);
+      schloss();
+      m.angaben = false; m.jetzt = null;
+      merkZeile();
+      merkSchreiben();
+      unten(zurueckGehen, function () { z.pos = bis; weiterGehen(); }, t('weiter'));
+    }
+
     /** Karte der Frage z.pos; meldung = Hinweis, warum sie noch einmal erscheint. */
     function frage(meldung) {
-      var f = folge(z.daten.bogen, z.antworten);
+      bekanntPruefen();
+      if (!z.jetzt && !meldung && zeileHier(z.pos)) { bekanntSeite(); return; }
+      var f = folge(z.daten.bogen, z.antworten, z.offen);
       if (z.pos >= f.length) { uebersicht(); return; }
       var b = f[z.pos];
       melden(b.id);
@@ -1213,10 +1340,18 @@
       if (b.hilfe) s.appendChild(el('p', 'hinweis', txt(bg, b, 'hilfe')));
       var meld = el('p', 'fehler', meldung || '');
       meld.hidden = !meldung;
+      // Mit „Ändern“ geöffnet: Der zweite Tipp eines Doppeltipps trifft sonst die Antwort, die an derselben Stelle erscheint.
+      if (z.jetzt) {
+        var geoeffnet = Date.now();
+        s.addEventListener('click', function (e) { if (Date.now() - geoeffnet < 500) { e.stopPropagation(); e.preventDefault(); } }, true);
+      }
+      var vorherWert = z.antworten[b.id], vorherOffen = z.offen[b.id];
       // Ein Tipp auf eine Antwort geht nach kurzer Zeit weiter: je Karte nur einmal (Doppeltipp) und nur, solange sie noch zu sehen ist.
       var gegangen = false;
       var einmalWeiter = function () { if (gegangen || !s.isConnected) return; gegangen = true; weiterGehen(); };
-      var setzen = function (w) { if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w; };
+      // Frage mit schon bekanntem Stand: ab der ersten eigenen Antwort (auch derselben) gilt sie als bewusst beantwortet, nicht nur als bestätigt.
+      var bewusst = function () { if (istBekannt(b)) z.offen[b.id] = true; };
+      var setzen = function (w) { if (w !== z.antworten[b.id]) bewusst(); if (leer(b, w)) delete z.antworten[b.id]; else z.antworten[b.id] = w; };
       // Vorbelegte Antwort der Praxis: gilt, solange der Patient nichts anderes gewählt hat.
       if (b.typ === 'auswahl' && z.antworten[b.id] === undefined && typeof b.vorwahl === 'number' && (b.optionen || [])[b.vorwahl]) setzen(b.vorwahl);
       var wert = z.antworten[b.id];
@@ -1286,6 +1421,7 @@
           k.appendChild(el('span', '', o.t));
           k.setAttribute('aria-pressed', String(wert === o.w));
           k.addEventListener('click', function () {
+            bewusst();
             setzen(o.w);
             eigenAn = false;
             if (sonstFeld) sonstFeld.hidden = true;
@@ -1416,16 +1552,28 @@
       var weiter = function () {
         sonstLeer = null;
         if (lesen) setzen(lesen());
+        if (!leer(b, z.antworten[b.id])) bewusst();
         if (sonstLeer) { meld.textContent = t('sonstiges_fehlt'); meld.hidden = false; sonstFeld.focus(); return; }
         var f2 = pruefen(b, z.antworten[b.id]);
         if (f2) { meld.textContent = f2; meld.hidden = false; return; }
         weiterGehen();
       };
-      var fuss = unten(function () { if (lesen) setzen(lesen()); zurueckGehen(); }, weiter, sofort && !b.pflicht && leer(b, wert) ? t('ueberspringen') : t('weiter'));
+      var zurueck = function () {
+        sonstLeer = null;
+        var w = lesen ? lesen() : z.antworten[b.id];
+        if (sonstLeer && istBekannt(b)) {      // leeres „Sonstiges“ ist keine Antwort: Der Stand von vorher bleibt
+          if (vorherWert === undefined) delete z.antworten[b.id]; else z.antworten[b.id] = vorherWert;
+          if (vorherOffen) z.offen[b.id] = true; else delete z.offen[b.id];
+        } else if (lesen) setzen(w);
+        zurueckGehen();
+      };
+      var fuss = unten(zurueck, weiter, sofort && !b.pflicht && leer(b, wert) ? t('ueberspringen') : t('weiter'));
     }
 
     function uebersicht() {
-      var f = folge(z.daten.bogen, z.antworten);
+      z.jetzt = '';
+      bekanntPruefen();
+      var f = folge(z.daten.bogen, z.antworten, z.offen), nurBestaetigt = bestaetigte(z.daten.bogen, z.antworten, z.offen);
       z.pos = f.length;
       leeren();
       kopf(titel(), t('fast'), 1);
@@ -1447,8 +1595,8 @@
         var k = el('button', 'zeile');
         k.type = 'button';
         k.appendChild(el('span', 'f', txt(z.daten.bogen, b, 'frage')));
-        k.appendChild(el('span', 'a', antwortText(b, z.antworten[b.id], z.daten.bogen)));
-        k.addEventListener('click', function () { z.pos = i; frage(); });
+        k.appendChild(el('span', 'a', antwortText(b, z.antworten[b.id], z.daten.bogen) + (nurBestaetigt.indexOf(b.id) >= 0 ? ' (' + t('b_bestaetigt') + ')' : '')));
+        k.addEventListener('click', function () { if (zeileHier(i)) { aendern(b, i); return; } z.pos = i; frage(); });
         li.appendChild(k);
         dl.appendChild(li);
       });
@@ -1462,7 +1610,7 @@
       merkSchreiben();
       var u = unten(function () { z.pos = f.length - 1; frage(); }, async function () {
         // Fehlt noch etwas, nie absenden: Die Praxis müsste den ganzen Bogen verwerfen.
-        var offen = ersterFehler(z.daten.bogen, z.antworten);
+        var offen = ersterFehler(z.daten.bogen, z.antworten, z.offen);
         if (offen) { z.pos = offen.pos; frage(offen.text); return; }
         if (VORSCHAU) { status.textContent = 'Das ist nur die Vorschau: Hier wird nichts gesendet.'; return; }
         var k = u.querySelector('.haupt');
@@ -1470,7 +1618,9 @@
         status.textContent = t('sendet');
         try {
           var zahl = await z.aufgabe;
-          var inhalt = {v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten), gesendet: new Date().toISOString()};
+          var inhalt = {v: 1, id: id, geburtsdatum: z.geb, sprache: SP, antworten: auswahl(z.daten.bogen, z.antworten, z.offen), gesendet: new Date().toISOString()};
+          var nur = bestaetigte(z.daten.bogen, z.antworten, z.offen);
+          if (nur.length) inhalt.bestaetigt = nur;
           if (fest) { inhalt.stamm = z.stamm; inhalt.stand = z.daten.stand; }
           var paket = await verschluesseln(inhalt, z.daten.schluessel, id);
           var r = await fetch(adresse + '/senden', {method: 'POST', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json'},
@@ -1569,7 +1719,7 @@
 
   if (typeof window !== 'undefined') window.PraxisherzFormular = {verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, b64: b64, vonB64: vonB64, tabletLesen: tabletLesen, tabletZurueck: tabletZurueck, schriftLesen: schriftLesen, schriftSetzen: schriftSetzen, schriftWahl: schriftWahl};
   if (typeof module === 'object' && module.exports) {
-    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
+    module.exports = {fuerPatient: fuerPatient, alterAm: alterAm, merkSchluessel: merkSchluessel, merkPacken: merkPacken, merkOeffnen: merkOeffnen, merkBis: merkBis, merkAntworten: merkAntworten, merkStelle: merkStelle, verschluesseln: verschluesseln, abdruck: abdruck, rechnen: rechnen, nullBits: nullBits, sichtbar: sichtbar, folge: folge, pruefen: pruefen, ersterFehler: ersterFehler, auswahl: auswahl, istBekannt: istBekannt, alsZeile: alsZeile, bestaetigte: bestaetigte, antwortText: antwortText, sprachSetzen: sprachSetzen, txt: txt, t: t, WOERTER: WOERTER, schriftStufe: schriftStufe, SPRACHEN: SPRACHEN, GRENZEN: GRENZEN, ZEICHNEN: ZEICHNEN, ausduennen: ausduennen};
   }
   /** Am Tablet der Praxis keine Links aus der Seite heraus: Fußzeile zeigt nur den Hinweis auf die Anmeldung. */
   function fussTablet() {

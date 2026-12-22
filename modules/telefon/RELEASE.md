@@ -1,5 +1,13 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.193
+
+- Anrede in SMS und E-Mail-Antworten mit „Frau/Herr“, wenn der Patient sicher zugeordnet ist und selbst schreibt oder anruft. Schreibt jemand
+  anderes, steht dessen Name oder nur „Guten Tag“.
+- Geschlecht aus T2med geht beim Anlegen eines Patienten ins Verzeichnis.
+- Telefon am PC: Stürzte der Browser ab, in dem das Telefonfenster offen war, blieb ein neu geöffnetes Fenster auf „in einem anderen Fenster
+  offen“ stehen, bis jemand „Hier übernehmen“ anklickte; so lange klingelte es dort nicht. Jetzt übernimmt es nach spätestens etwa einer Minute von selbst.
+
 ## 0.1.0-beta.192
 
 - PC oder Mac als Telefon: Telefonfenster mit Annehmen, Stumm, Halten, Weiterverbinden, Tasten, Wahl von Mikrofon, Lautsprecher und Klingeln,

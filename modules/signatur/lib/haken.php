@@ -9,7 +9,13 @@ try {
     if ($haken === 'install' || $haken === 'update') {
         Speicher::pdo();
         try { \PraxisherzSignatur\Daten::melden(sg_modul()); } catch (Throwable) { /* die Seite meldet die Pads beim nächsten Öffnen */ }
+        try { \PraxisherzSignatur\Datenschutz::abgleichen(); } catch (Throwable) { /* die Patientenkarte holt es nach */ }
         echo "Signatur bereit.\n";
+        exit(0);
+    }
+    if ($haken === 'datenschutz') {
+        // Gültigkeit und Widerrufe mit dem Fragebogen abgleichen; vom Pad-Dienst angestoßen, damit es nicht am Öffnen einer Patientenkarte hängt.
+        \PraxisherzSignatur\Datenschutz::abgleichen();
         exit(0);
     }
     if ($haken === 'ablage') {

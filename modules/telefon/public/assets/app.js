@@ -255,7 +255,7 @@ document.addEventListener('click', (e) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
       if (r.j.akte) {
         // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
-        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, vorname: r.j.vorname, nachname: r.j.nachname, nummer: r.j.nummer, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
+        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, vorname: r.j.vorname, nachname: r.j.nachname, nummer: r.j.nummer, geburtsdatum: r.j.geburtsdatum, geschlecht: r.j.geschlecht})); } catch (e) { /* ohne sessionStorage */ } }
         location.replace(r.j.weiter);      // „Zurück“ führt nicht noch einmal zum verbrauchten Aufruf
       }
     }).catch(() => zeige('Keine Verbindung zum Server. Bitte erneut aus T2med starten.', true));

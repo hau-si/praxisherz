@@ -20,7 +20,7 @@ class T2med extends \PraxisherzFhir {
     /**
      * Patienten aus einem Bundle: id, Patientennummer (genau eine, sonst ''), Vor- und Nachname (offizieller Name zuerst, alte und
      * Geburtsnamen übersprungen), Geburtsdatum (JJJJ-MM-TT) und Telefonnummern.
-     * @return list<array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}>
+     * @return list<array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>,geschlecht:string}>
      */
     public static function patienten(array $bundle): array {
         $out = [];
@@ -43,14 +43,15 @@ class T2med extends \PraxisherzFhir {
                 if (is_array($c) && in_array($c['system'] ?? '', ['phone', 'sms'], true) && ($c['use'] ?? '') !== 'old' && is_string($c['value'] ?? null) && preg_match('/^[0-9 +()\/.-]{3,40}$/D', trim($c['value']))) $tel[] = trim($c['value']);
             }
             $geb = is_string($p['birthDate'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $p['birthDate']) ? $p['birthDate'] : '';
-            $out[] = ['id' => $p['id'], 'nummer' => count(array_unique($nummern)) === 1 ? $nummern[0] : '', 'vorname' => $vorname, 'nachname' => $nachname, 'geburt' => $geb, 'telefone' => array_values(array_unique($tel))];
+            $ges = in_array($p['gender'] ?? '', ['male', 'female', 'other'], true) ? $p['gender'] : '';
+            $out[] = ['id' => $p['id'], 'nummer' => count(array_unique($nummern)) === 1 ? $nummern[0] : '', 'vorname' => $vorname, 'nachname' => $nachname, 'geburt' => $geb, 'telefone' => array_values(array_unique($tel)), 'geschlecht' => $ges];
         }
         return $out;
     }
 
     /**
      * Patient zum Kontext eines Aufrufs aus T2med (Akte, aus der die Mitarbeiterin „Akteneintrag aus Telefon“ geklickt hat).
-     * @return array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>}
+     * @return array{id:string,nummer:string,vorname:string,nachname:string,geburt:string,telefone:list<string>,geschlecht:string}
      */
     public function patientZumKontext(string $basis, string $kontext, string $token): array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');

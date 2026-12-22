@@ -382,7 +382,7 @@ def text_mit_antworten(bloecke: list[dict], antworten: dict) -> str:
         typ, bid = b.get('typ'), b.get('id')
         w = antworten.get(bid)
         if typ == 'text':
-            teile.append(ohne_auszeichnung(str(b.get('text', ''))))
+            teile.append(str(b.get('text', '')) if b.get('woertlich') else ohne_auszeichnung(str(b.get('text', ''))))
         elif typ == 'patientendaten':
             alt = b.get('werte') or {}
             zeilen = []

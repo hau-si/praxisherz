@@ -107,7 +107,7 @@ check([$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend']] === [0, 3, 0,
 check(Verzeichnis::eintrag($neu) !== null && Verzeichnis::eintrag($neu)['quelle'] === 'hand', 'von Hand angelegter Patient bleibt');
 // Patientenwahl der anderen Module: nur Patienten, nur Nummer/Namen/Geburtsdatum, alle Wörter müssen passen
 $w = Verzeichnis::patientWahl('mustermann');
-check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['nummer', 'vorname', 'nachname', 'geburt'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
+check(count($w) === 1 && $w[0]['nachname'] === 'Mustermann' && array_keys($w[0]) === ['nummer', 'vorname', 'nachname', 'geburt', 'geschlecht'], 'Patientenwahl nach Name ohne Telefonnummern: ' . json_encode($w));
 $w = Verzeichnis::patientWahl('Neu 02.02.2001');
 check(count($w) === 1 && $w[0]['vorname'] === 'Nora' && $w[0]['geburt'] === '2001-02-02', 'Patientenwahl nach Name und Geburtsdatum');
 check(Verzeichnis::patientWahl('Neu 03.02.2001') === [] && Verzeichnis::patientWahl('Apotheke') === [] && Verzeichnis::patientWahl('x') === [], 'Patientenwahl: falsches Datum, feste Nummern und zu kurze Wörter finden nichts');
@@ -208,6 +208,14 @@ $r = $hoch($gross(79500, 3000));
 $v = Verzeichnis::abgleich(true, 't2med', true);
 check($v['neu'] === 0 && $v['geaendert'] === 2566 && $v['gleich'] === 79500 - 198 - 2566 && $v['fehlen'] === 498, 'große Liste erneut: ' . json_encode(array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])));
 check(Verzeichnis::stand()['patienten'] === 79302 && Verzeichnis::nachNummer('0170 5000010')['nummer'] === '10' && Verzeichnis::nachNummer('0170 0000010') === null && Verzeichnis::nachNummer('0170 0079999') === null, 'Änderungen übernommen, Fehlende entfernt');
+// Bestand ohne Geschlecht (vor Fassung 9 eingelesen): dieselbe große Liste ergänzt es bei allen, ohne dass sich sonst etwas ändert
+(new PDO('sqlite:' . Verzeichnis::datei()))->exec("UPDATE patienten SET geschlecht = ''"); Verzeichnis::zuruecksetzen();
+$r = $hoch($gross(79500, 3000));
+$g0 = microtime(true);
+$v = Verzeichnis::abgleich(true);
+$ohne = (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query("SELECT COUNT(*) FROM patienten WHERE art = 'patient' AND geschlecht <> 'male'")->fetchColumn();
+check($v['gleich'] === 79302 && $v['geaendert'] === 0 && $v['abweichend'] === 0 && $v['mit_geschlecht'] === 79302 && $ohne === 0, 'große Liste: Geschlecht bei allen still ergänzt: ' . json_encode([$ohne, array_diff_key($v, ['beispiele' => 1, 'fehlende' => 1])]));
+check(microtime(true) - $g0 < 15, sprintf('Ergänzen dauert zu lange: %.1f s', microtime(true) - $g0));
 $dauer = microtime(true) - $start;
 check($dauer < 100, sprintf('große Liste dauert zu lange: %.1f s', $dauer));
 check(memory_get_peak_usage(true) < 200 * 1048576, 'Speicher: ' . intdiv(memory_get_peak_usage(true), 1048576) . ' MB');
@@ -588,6 +596,14 @@ check($ew()['sms']['stand'] === 'nein' && (int)Verzeichnis::eintrag($pa)['geprue
 check(str_contains(implode(' | ', array_column(Verzeichnis::verlauf($pa), 'text')), 'nicht übernommen, danach geändert'), 'und der Verlauf sagt es');
 (new PDO('sqlite:' . Verzeichnis::datei()))->exec('UPDATE patienten SET einw_sms_zeit = einw_sms_zeit - 7200, herkunft = \'{}\' WHERE rid = ' . (int)$pa); Verzeichnis::zuruecksetzen();
 check($ole(['einwilligung_sms' => 'ja', 'zeit' => time() - 3600], 'signatur') === 'ok' && $ew()['sms']['schriftlich'] && abs($ew()['sms']['zeit'] - time() + 3600) < 5, 'Widerruf war davor: „Ja“ gilt, mit der Zeit der Antwort');
+// Nur bestätigt (Fragebogen): macht aus „mündlich“ „schriftlich“, hebt aber nie ein „Nein“ oder eine Rücknahme auf, egal wie spät die Antwort war
+Verzeichnis::einwilligungSetzen($pa, '', 'hand', 'Carla', null, 'sms');
+Verzeichnis::einwilligungSetzen($pa, 'ja', 'muendlich', 'Carla', null, 'sms');
+check($ole(['einwilligung_sms' => 'ja', 'bestaetigt' => ['einwilligung_sms'], 'zeit' => time() + 5], 'fragebogen') === 'ok' && $ew()['sms']['schriftlich'], 'bestätigt: schriftlich');
+$ole(['einwilligung_sms' => 'nein', 'zeit' => time() - 60], 'fragebogen');
+check($ole(['einwilligung_sms' => 'ja', 'bestaetigt' => ['einwilligung_sms'], 'zeit' => time() + 5], 'fragebogen') === 'gleich' && $ew()['sms']['stand'] === 'nein', 'bestätigt: „Nein“ bleibt');
+check($ole(['einwilligung_sms' => 'ja', 'bestaetigt' => ['einwilligung'], 'zeit' => time() + 5], 'fragebogen') === 'ok' && $ew()['sms']['stand'] === 'ja', 'bewusst beantwortet gilt');
+check(Verzeichnis::bereit(), 'Verzeichnis lesbar');
 $ole(['einwilligung_sms' => 'nein', 'zeit' => time() + 86400], 'telefon');
 check($ew()['sms']['stand'] === 'nein' && $ew()['sms']['zeit'] <= time(), '„nein“ gilt, nie mit einer Zeit in der Zukunft');
 $texte = implode(' | ', array_column(Verzeichnis::verlauf($pa), 'text'));
@@ -622,4 +638,126 @@ check($b->post('/verwaltung/patienten', ['aktion' => 'pruefung', 'zahl' => '2', 
     && preg_match('/name="zahl"[^>]*value="2"/', $b->get('/verwaltung/patienten?ansicht=einstellungen')->body) === 1, 'Intervall über die Seite');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'pruefung', 'zahl' => '9', 'einheit' => 'jahre']);
 check($r->status === 422 && str_contains($r->body, 'id="pruefung"') && Verzeichnis::pruefMonate() === 24, 'zu lang: Fehler auf der Seite der Einstellungen');
+
+// ---- Fassung 9: Geschlecht -----------------------------------------------------------------------------------------------------------
+foreach (['m' => 'male', 'M' => 'male', 'Männlich' => 'male', 'MÄNNLICH' => 'male', 'Mann' => 'male', 'male' => 'male', 'w' => 'female', 'f' => 'female', ' weiblich ' => 'female', 'Frau' => 'female', 'Female' => 'female', 'W.' => 'female',
+    'd' => 'other', 'Divers' => 'other', 'x' => 'other', 'unbestimmt' => 'other', 'unbekannt' => '', '' => '', '?' => '', 'Herr' => '', '1' => '', 'Mai' => ''] as $roh => $soll)
+    check(Verzeichnis::geschlecht((string)$roh) === $soll, "Geschlecht „{$roh}“: " . Verzeichnis::geschlecht((string)$roh));
+check($l6['zeilen'][4719]['geschlecht'] === 'female', 'Spalte „Geschlecht“ der Liste aus T2med');
+$gl = static function (array $z, bool $spalte = true): array {
+    Verzeichnis::importAblegen('Patientennummer;Anrede;Vorname;Nachname;Geburtsdatum;' . ($spalte ? 'Geschlecht;' : '') . "Telefon (Privat)\n" . implode("\n", $z) . "\n");
+    return Verzeichnis::abgleich();
+};
+$ges = static fn(string $nr): string => (string)Verzeichnis::nachPatientennummer($nr)['geschlecht'];
+// Liste ohne die Spalte: geht wie bisher, nichts aus Anrede oder Vornamen geraten
+$v = $gl(['8101;Frau;Pia;Probe;01.01.1990;030 1234501', '8102;Herr;Udo;Probe;02.02.1980;030 1234502', '8103;;Kim;Probe;03.03.1970;030 1234503'], false);
+check($v['geschlecht_spalte'] === false && $v['mit_geschlecht'] === 0 && $v['neu'] === 3, 'ohne Spalte: ' . json_encode($v));
+Verzeichnis::abgleich(true);
+check([$ges('8101'), $ges('8102'), $ges('8103')] === ['', '', ''], 'nie geraten');
+// Datei der Fassung 8: Lesen allein sieht kein Verzeichnis, die Basis stellt um und behält alles
+$alt = new PDO('sqlite:' . Verzeichnis::datei());
+$alt->exec('ALTER TABLE patienten DROP COLUMN geschlecht; ALTER TABLE imp DROP COLUMN geschlecht; PRAGMA user_version = 8'); $alt = null;
+$vorher = Verzeichnis::stand()['patienten'];
+Verzeichnis::zuruecksetzen(); Verzeichnis::$nurLesen = true;
+check(Verzeichnis::finden('8101', '', '', '') === null, 'Module: Datei der Fassung 8 gilt bis zur Umstellung als kein Verzeichnis');
+Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
+check($ges('8101') === '' && Verzeichnis::stand()['patienten'] === $vorher && (int)(new PDO('sqlite:' . Verzeichnis::datei()))->query('PRAGMA user_version')->fetchColumn() === 9, 'Fassung 8 umgestellt, alles bleibt');
+// Nur das Geschlecht fehlt: nie ein Konflikt, auch nicht bei von Hand Geänderten und von Hand Angelegten
+$udo = (int)Verzeichnis::nachPatientennummer('8102')['rid'];
+Verzeichnis::speichern($udo, ['nummer' => '8102', 'vorname' => 'Udo', 'nachname' => 'Probe', 'geburt' => '02.02.1980', 'tel' => ['030 1234502', '0170 5550199']], 'patient', 'Test');
+$eva = Verzeichnis::speichern(0, ['nummer' => '8104', 'vorname' => 'Eva', 'nachname' => 'Hand', 'geburt' => '04.04.1964', 'tel' => ['030 1234504']], 'patient', 'Test');
+$drei = ['8101;Frau;Pia;Probe;01.01.1990;W;030 1234501', '8102;Herr;Udo;Probe;02.02.1980;männlich;030 1234502', '8103;;Kim;Probe;03.03.1970;unbekannt;030 1234503', '8104;Frau;Eva;Hand;04.04.1964;weiblich;030 1234504'];
+$v = $gl($drei);
+check($v['geschlecht_spalte'] && $v['mit_geschlecht'] === 3 && [$v['neu'], $v['gleich'], $v['geaendert'], $v['abweichend']] === [0, 4, 0, 0], 'nur das Geschlecht ist neu: nichts zu fragen: ' . json_encode($v));
+$s = $ab->get('/verwaltung/patienten?ansicht=pruefen')->body;
+check(str_contains($s, '>3</span></td><td>mit Geschlecht</td>') && !str_contains($s, 'keine Spalte „Geschlecht“'), 'Vorschau nennt die Zahl');
+Verzeichnis::abgleich(true, 't2med');
+check([$ges('8101'), $ges('8102'), $ges('8103'), $ges('8104')] === ['female', 'male', '', 'female'] && (int)Verzeichnis::eintrag($udo)['hand'] === 1 && count(Verzeichnis::eintrag($udo)['nummern']) === 2, 'still ergänzt, eigene Änderungen bleiben');
+check(!isset(Verzeichnis::herkunft(Verzeichnis::eintrag($eva))['geschlecht']) && !str_contains((string)json_encode(Verzeichnis::verlauf($udo), JSON_UNESCAPED_UNICODE), 'Geschlecht'), 'kein Vermerk beim Einlesen');
+// Leeres in T2med löscht nichts; ein anderer Wert aus T2med gilt, von Hand gewähltes bleibt
+$v = $gl(['8101;;Pia;Probe;01.01.1990;;030 1234501', '8102;;Udo;Probe;02.02.1980;d;030 1234502']);
+check($v['abweichend'] === 0 && $v['mit_geschlecht'] === 1, 'leer');
+Verzeichnis::abgleich(true, 't2med');
+check($ges('8101') === 'female' && $ges('8102') === 'other', 'leeres löscht nie, T2med ändert sein eigenes');
+$felder = ['nummer' => '8102', 'vorname' => 'Udo', 'nachname' => 'Probe', 'geburt' => '02.02.1980', 'tel' => ['030 1234502']];
+Verzeichnis::speichern($udo, $felder + ['geschlecht' => 'male'], 'patient', 'Test');
+check(Verzeichnis::herkunft(Verzeichnis::eintrag($udo))['geschlecht'][0] === 'hand' && str_contains(Verzeichnis::verlauf($udo)[0]['text'], 'Geschlecht') && !str_contains(json_encode(Verzeichnis::verlauf($udo)), 'male'), 'von Hand: Herkunft und Verlauf ohne Wert');
+Verzeichnis::speichern($udo, $felder, 'patient', 'Test');
+check($ges('8102') === 'male', 'Formular ohne das Feld ändert nichts');
+foreach (['t2med', 'beide', 'hand'] as $wahl) { Verzeichnis::speichern($udo, $felder, 'patient', 'Test'); $v = $gl(['8102;;Udo;Probe-' . $wahl . ';02.02.1980;w;030 1234502']); check($v['abweichend'] === 1 && !str_contains((string)json_encode($v['beispiele']), 'female'), 'Konflikt nur wegen des Namens'); Verzeichnis::abgleich(true, $wahl); check($ges('8102') === 'male', "von Hand gewählt bleibt ($wahl)"); }
+Verzeichnis::speichern($udo, $felder + ['geschlecht' => ''], 'patient', 'Test');
+$gl(['8102;;Udo;Probe;02.02.1980;w;030 1234502']); Verzeichnis::abgleich(true, 't2med');
+check($ges('8102') === 'female', 'zurück auf „Unbekannt“: T2med darf wieder füllen');
+wirft(fn() => Verzeichnis::speichern($udo, $felder + ['geschlecht' => 'x'], 'patient'), 'fremder Wert', 'Ungültige Auswahl');
+// Nummer hier an jemand anderen vergeben und die eigene Fassung behalten: dessen Geschlecht kommt nicht mit
+$anders = Verzeichnis::speichern(0, ['nummer' => '8105', 'vorname' => 'Ada', 'nachname' => 'Anders', 'geburt' => '05.05.1955'], 'patient', 'Test');
+$gl(['8105;;Bert;Fremd;06.06.1966;m;030 1234505']); Verzeichnis::abgleich(true, 'hand');
+check($ges('8105') === '', 'andere Person hinter der Nummer');
+// … und mit „T2med übernehmen“ gilt das von Hand gewählte der früheren Person nicht weiter, auch wenn T2med keins kennt
+$ada = ['nummer' => '8105', 'vorname' => 'Ada', 'nachname' => 'Anders', 'geburt' => '05.05.1955', 'geschlecht' => 'female'];
+foreach ([["m", "t2med", "male", "15"], ["", "beide", "", "25"]] as [$g, $wahl, $soll, $tel]) {
+    Verzeichnis::speichern($anders, $ada, 'patient', 'Test');
+    $gl(["8105;;Bert;Fremd;06.06.1966;$g;030 12345$tel"]); Verzeichnis::abgleich(true, $wahl);
+    check($ges('8105') === $soll && Verzeichnis::nachPatientennummer('8105')['nachname'] === 'Fremd' && !isset(Verzeichnis::herkunft(Verzeichnis::eintrag($anders))['geschlecht']), "andere Person übernommen ($wahl): " . $ges('8105'));
+}
+// Dieselbe Person mit hier berichtigtem Geburtsdatum: wird ergänzt; von Hand gewähltes bleibt auch, wenn T2med das Geburtsdatum ändert
+$gl(['8106;;Ina;Datum;02.02.1980;;030 1234506']); Verzeichnis::abgleich(true, 't2med');
+$ina = (int)Verzeichnis::nachPatientennummer('8106')['rid'];
+$inaF = ['nummer' => '8106', 'vorname' => 'Ina', 'nachname' => 'Datum', 'geburt' => '02.02.1981', 'tel' => ['030 1234506']];
+Verzeichnis::speichern($ina, $inaF, 'patient', 'Test');
+$gl(['8106;;Ina;Datum;02.02.1980;w;030 1234506']); Verzeichnis::abgleich(true, 'hand');
+check($ges('8106') === 'female' && Verzeichnis::eintrag($ina)['geburt'] === '1981-02-02', 'Geburtsdatum hier berichtigt: trotzdem ergänzt');
+Verzeichnis::speichern($ina, ['geschlecht' => 'other'] + $inaF, 'patient', 'Test');
+$gl(['8106;;Ina;Datum;03.02.1980;w;030 1234506']); Verzeichnis::abgleich(true, 't2med');
+check($ges('8106') === 'other' && Verzeichnis::eintrag($ina)['geburt'] === '1980-02-03', 'gleicher Name, neues Geburtsdatum: von Hand gewähltes bleibt');
+// Zwei Prozesse stellen eine Datei der Fassung 8 gleichzeitig um: Der zweite wartet und findet sie fertig vor (früher „duplicate column name“)
+$gleich = sys_get_temp_dir() . '/ph-gleich-' . bin2hex(random_bytes(4)); mkdir($gleich, 0700);
+Verzeichnis::zuruecksetzen(); copy(Verzeichnis::datei(), "$gleich/patienten.sqlite");
+$alt = new PDO("sqlite:$gleich/patienten.sqlite");
+$alt->exec('ALTER TABLE patienten DROP COLUMN geschlecht; ALTER TABLE imp DROP COLUMN geschlecht; PRAGMA user_version = 8');
+$alt->exec('BEGIN IMMEDIATE');
+$code = 'require $argv[1]; Praxisherz\\Core\\Verzeichnis::$ordner = $argv[2]; echo Praxisherz\\Core\\Verzeichnis::finden("8106", "", "", "")["vorname"];';
+$p = proc_open([PHP_BINARY, '-r', $code, '--', dirname(__DIR__, 2) . '/core/php/bootstrap.php', $gleich], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rohre);
+usleep(1500000);
+check(proc_get_status($p)['running'], 'der zweite wartet');
+$alt->exec("ALTER TABLE patienten ADD COLUMN geschlecht TEXT NOT NULL DEFAULT ''; ALTER TABLE imp ADD COLUMN geschlecht TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 9");
+$alt->exec('COMMIT'); $alt = null;
+$aus = stream_get_contents($rohre[1]) . stream_get_contents($rohre[2]); proc_close($p);
+check($aus === 'Ina', 'gleichzeitig umgestellt: ' . $aus);
+array_map('unlink', glob("$gleich/*") ?: []); rmdir($gleich);
+// Meldungen: nur beim Anlegen mit den Angaben aus T2med
+$gm = static fn(string $nr, array $mehr, string $g = 'female'): string => Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => $nr, 'vorname' => 'Tea', 'nachname' => 'Meldung' . $nr, 'geburtsdatum' => '1991-01-01', 'geschlecht' => $g]] + $mehr, 'telefon');
+check($gm('8201', ['anlegen' => true, 'nur_nummer' => true]) === 'neu' && $ges('8201') === 'female', 'Aufruf aus T2med legt mit Geschlecht an');
+check($gm('8201', ['anlegen' => true, 'nur_nummer' => true], 'male') === 'gleich' && $ges('8201') === 'female' && $gm('8202', ['anlegen' => true]) === 'neu' && $ges('8202') === '', 'sonst meldet kein Modul das Geschlecht');
+// Weitergabe
+$wahlG = json_decode($b->get('/patienten/wahl?q=8201')->body, true)['treffer'][0];
+check($wahlG === ['nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '1991-01-01', 'geschlecht' => 'female'], 'Suche der Module: ' . json_encode($wahlG));
+$tea = (int)Verzeichnis::nachPatientennummer('8201')['rid'];
+$s = $b->get('/verwaltung/patienten?id=' . $tea)->body;
+check(preg_match('/name="geschlecht" value="female" checked/', $s) === 1 && str_contains($s, 'weiblich') && str_contains($s, '&quot;geschlecht&quot;:&quot;female&quot;'), 'Seite: gezeigt und wählbar');
+$r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$tea, 'nummer' => '8201', 'vorname' => 'Tea', 'nachname' => 'Meldung8201', 'geburt' => '01.01.1991', 'geschlecht' => 'other']);
+check($r->status === 303 && $ges('8201') === 'other', 'über die Seite geändert');
+check(str_contains($ab->get('/verwaltung/patienten?ansicht=einlesen')->body, 'Geburtsdatum, Geschlecht, „E-Mail“'), 'Text zum Einlesen nennt es');
+$gl(['8101;;Pia;Probe;01.01.1990;030 1234501'], false);
+check(str_contains($ab->get('/verwaltung/patienten?ansicht=pruefen')->body, 'keine Spalte „Geschlecht“'), 'Vorschau: Spalte fehlt');
+Verzeichnis::importAbbrechen();
+
+// ---- Fassung 9: Abrechnung über PVS (nur Privat, nie mündlich) ------------------------------------------------------------------------------
+$pv = Verzeichnis::speichern(0, ['nummer' => '9101', 'vorname' => 'Uwe', 'nachname' => 'Beispiel', 'geburt' => '04.04.1964'], 'patient', 'Test');
+$uwe = static fn(array $m, string $modul = 'fragebogen'): string => Verzeichnis::melden(['format' => 1, 'patient' => ['nummer' => '9101', 'vorname' => 'Uwe', 'nachname' => 'Beispiel', 'geburtsdatum' => '1964-04-04']] + $m, $modul);
+$pe = static fn(): array => Verzeichnis::einwilligungen(Verzeichnis::eintrag($pv))['abrechnung'];
+$seite = static fn(): string => $b->get('/verwaltung/patienten?id=' . $pv)->body;
+check(!str_contains($seite(), 'Abrechnung über PVS') && !Verzeichnis::abrechnungGefragt(Verzeichnis::eintrag($pv)), 'nicht privat: kein Thema');
+Verzeichnis::versicherungSetzen($pv, 'privat', 'Test');
+$s = $seite();
+check(str_contains($s, 'Abrechnung über PVS') && str_contains($s, 'Liegt unterschrieben vor') && str_contains($s, 'data-frage="Unterschrift liegt vor?"'), 'privat: Zeile mit Papier statt mündlich');
+$setzen = static fn(string $stand, string $quelle = 'hand') => $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pv, 'fuer' => 'abrechnung', 'stand' => $stand, 'quelle' => $quelle]);
+check($setzen('ja', 'muendlich')->status === 422 && $pe()['stand'] === '', 'mündlich abgelehnt');
+check($setzen('ja')->status === 303 && $pe()['stand'] === 'ja' && $pe()['quelle'] === 'hand' && str_contains($seite(), 'liegt unterschrieben vor'), 'Papier: ' . json_encode($pe()));
+check($setzen('nein')->status === 303 && $pe()['stand'] === 'nein' && $setzen('')->status === 303 && $pe()['stand'] === '', 'abgelehnt, zurückgesetzt');
+check($uwe(['einwilligung_abrechnung' => 'ja'], 'telefon') === 'gleich' && $uwe(['einwilligung_abrechnung' => 'ja', 'einw_quelle' => 'muendlich'], 'kasse') === 'gleich' && $pe()['stand'] === '', 'andere Module melden nie „ja“');
+check($uwe(['einwilligung_abrechnung' => 'ja'], 'signatur') === 'ok' && $pe()['schriftlich'], 'vom Pad: schriftlich');
+check($uwe(['einwilligung_abrechnung' => 'nein', 'zeit' => time() - 3600]) === 'gleich' && $pe()['stand'] === 'ja', 'ältere Antwort geht nie über einen neueren Stand');
+Verzeichnis::versicherungSetzen($pv, 'gesetzlich', 'Test');
+check($pe()['schriftlich'] && !str_contains($seite(), 'name="fuer" value="abrechnung"') && !str_contains($seite(), 'Liegt unterschrieben vor'), 'nicht mehr privat: Stand bleibt, wird nicht gezeigt');
 echo "patienten ok\n";

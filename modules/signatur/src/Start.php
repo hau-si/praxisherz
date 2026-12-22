@@ -108,6 +108,9 @@ final class Start {
         if ($z && (string)$z['fehler'] !== '') return ['fehler' => (string)$z['fehler']];
         if (!$z) return null;
         unset($z['laedt'], $z['fehler']);
+        // Kennt T2med das Geschlecht nicht: aus dem Verzeichnis (Anrede), nur bei sicherem Treffer
+        if (!in_array($z['geschlecht'], ['male', 'female', 'other'], true) && class_exists('PraxisherzPatienten') && method_exists('PraxisherzPatienten', 'geschlecht'))
+            $z['geschlecht'] = \PraxisherzPatienten::geschlecht(['nummer' => (string)$z['nummer'], 'vorname' => (string)$z['vorname'], 'nachname' => (string)$z['nachname'], 'geburtsdatum' => (string)$z['geburtsdatum']]) ?: (string)$z['geschlecht'];
         return $z;
     }
 

@@ -1,5 +1,18 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.450
+
+- Verzeichnis (Fassung 9): Geschlecht aus der T2med-Liste (Spalte „Geschlecht“), am Patienten wählbar. Von Hand Gewähltes bleibt, Leeres löscht
+  nichts, ein Unterschied ist nie ein Konflikt. Die Liste danach einmal neu einlesen.
+- Verzeichnis: eigene Einwilligung „Abrechnung über PVS“, nur bei Privatpatienten sichtbar. „Eingewilligt“ nur mit Unterschrift aus Fragebogen oder
+  Signatur oder von Hand mit „Liegt unterschrieben vor“.
+- Anrede in Nachrichten: „Guten Tag Frau/Herr …“ bei bekanntem Geschlecht, ab 18 Jahren und sicherer Zuordnung, sonst wie bisher.
+- Patientenkarte: Die Datenschutz-Unterschrift aus dem Fragebogen zählt mit. Der Rechnungsversand gilt bei gesetzlich Versicherten nicht mehr als
+  offen.
+- „Daten prüfen“ fragt Privatpatienten nach der Einwilligung in die Abrechnung über die PVS, solange sie fehlt. Plan für Erinnerungen (Recall):
+  docs/PLAN-RECALL.md.
+- Nicht mit einer echten T2med-Liste und nicht auf der VM geprüft; Einwilligungen nicht rechtlich geprüft.
+
 ## 0.22.0-beta.449
 
 - T2med: neuer Aufruf „Patientenübersicht“ (Aktion telefon-patient, GDT-Gerät PHTP): ein Klick in der Akte öffnet die Übersicht dieses Patienten.

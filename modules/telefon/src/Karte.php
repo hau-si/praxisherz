@@ -59,7 +59,7 @@ final class Karte {
         if ($handy) {
             $wer = Sms::alsAnliegen($e);
             $out['sms'] = ['kennung' => (string)array_key_first($handy), 'anzeige' => (string)reset($handy)[1], 'max' => Antworttexte::MAX_TEXT, 'aendern' => $k->darfTexte() ? \PraxisherzModul::texteAdresse('', 'sms') : '',
-                'texte' => array_map(static fn($t) => ['titel' => (string)$t['titel'], 'text' => Antworttexte::einsetzen((string)$t['text'], $wer, $k->praxis())], $k->texte('sms', 'karte'))];
+                'texte' => array_map(static fn($t) => ['titel' => (string)$t['titel'], 'text' => Antworttexte::einsetzen((string)$t['text'], $wer, $k->praxis(), null, $e)], $k->texte('sms', 'karte'))];
         }
         return $out;
     }

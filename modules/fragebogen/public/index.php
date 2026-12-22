@@ -279,10 +279,14 @@ try {
         // „Daten prüfen“ kennt erst die Basis mit PraxisherzDaten; Basis und Module werden getrennt aktualisiert, die Karte muss auch dazwischen antworten.
         $pruefen = $r['einladen'] && class_exists('PraxisherzDaten') ? ['aktionen' => Daten::aktionen($k, $wer, $praxis), 'pruefen' => static fn(array $p): ?array => Daten::stand($k, $p, $praxis)] : [];
         if (defined('PraxisherzKarte::MAX_VERLAUF')) $pruefen['uebersicht'] = static fn(array $p): array => \PraxisherzFragebogen\Uebersicht::daten($r, $base, $p);      // Übersicht des Patienten
+        if (defined('PraxisherzKarte::DATENSCHUTZ_MEHRERE')) {           // ältere Karten kennen nur die Signatur und zeigten sonst die falsche
+            $pruefen['mehr'] = static fn(array $p): array => \PraxisherzFragebogen\Datenschutz::karte($r, $base, $p);
+            $pruefen['aktionen'] = ($pruefen['aktionen'] ?? []) + ['widerrufen' => static fn(array $p): string => \PraxisherzFragebogen\Datenschutz::widerrufen($r['lesen'], $p)];
+        }
         PraxisherzKarte::beantworten(...[$k, static fn(array $p, string $vorgang): array => \PraxisherzFragebogen\Karte::zeilen($r, $base, $p, $vorgang), 'mehrzahl' => 'Fragebögen'] + $pruefen);
     }
     if ($rel === '/kontakt') {
-        // Handynummer und E-Mail des gewählten Patienten aus dem Verzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
+        // Handynummer, E-Mail und Geschlecht des gewählten Patienten aus dem Verzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
         if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
         if (!$r['einladen']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
@@ -440,7 +444,7 @@ try {
                         $wen = FesteLinks::vorschlag($e) ?? throw new InvalidArgumentException('Der Vorschlag gilt nicht mehr. Bitte den Patienten suchen.');
                     } else {
                         $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
-                        $wen = $t2 ? ['pid' => $t2['pid'], 'nummer' => (string)($t2['nummer'] ?? ''), 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum']]
+                        $wen = $t2 ? ['pid' => $t2['pid'], 'nummer' => (string)($t2['nummer'] ?? ''), 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? '')]
                             : ['nummer' => (string)($_POST['nummer'] ?? ''), 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? '')];
                     }
                     if ($aktion === 'fest-nein') { FesteLinks::ablehnen($id, $wen); fb_weiter($base . '/?reiter=ohne&id=' . $id, 'fest-nein'); }
@@ -462,7 +466,8 @@ try {
                     if ($weg === 'tablet' && !Tablets::eins($tablet)) throw new InvalidArgumentException('Dieses Tablet gibt es nicht mehr.');
                     $t2 = Start::patient((string)($_POST['kontext'] ?? ''));
                     // Patientennummer aus einem Auftrag per GDT (ohne T2med-ID): damit geht der Bogen auch später noch per GDT zurück.
-                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'geschlecht' => (string)($t2['geschlecht'] ?? ''), 'nummer' => (string)($t2['nummer'] ?? '')]
+                    $patient = $t2 ? ['pid' => $t2['pid'], 'name' => $t2['name'], 'geburtsdatum' => $t2['geburtsdatum'], 'nummer' => (string)($t2['nummer'] ?? ''),
+                            'geschlecht' => (string)($t2['geschlecht'] ?? '') !== '' ? (string)$t2['geschlecht'] : (string)($_POST['geschlecht'] ?? '')]        // T2med kennt es nicht: Verzeichnis oder Wahl
                         : ['pid' => '', 'name' => (string)($_POST['name'] ?? ''), 'geburtsdatum' => (string)($_POST['geburtsdatum'] ?? ''), 'geschlecht' => (string)($_POST['geschlecht'] ?? ''), 'nummer' => (string)($_POST['nummer'] ?? '')];
                     $patient['telefon'] = trim((string)($_POST['telefon'] ?? '')) !== '' ? (string)$_POST['telefon'] : (string)($t2['telefon'] ?? '');
                     $patient['email'] = trim((string)($_POST['email'] ?? '')) !== '' ? (string)$_POST['email'] : (string)($t2['email'] ?? '');
@@ -572,13 +577,16 @@ try {
                     $e = Einladungen::eins($id);
                     if (!$e || (int)$e['geb_ok'] !== 1) throw new InvalidArgumentException('Erst das Geburtsdatum prüfen und freigeben.');
                     $antworten = Einladungen::antworten($k, $e);
-                    $zentral = \PraxisherzFragebogen\Zentral::meldenMerken($e, $antworten);
+                    $erneut = !empty($antworten['bestaetigt']) && (int)$e['zentral_offen'] !== 1;      // schon gemeldet: Vermerk am Bogen bleibt, wie er war
+                    $antworten = \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, $antworten, $erneut);
+                    if (!empty($antworten['ungeprueft'])) throw new InvalidArgumentException('Das Verzeichnis ist gerade nicht lesbar. Bitte gleich noch einmal versuchen.');
+                    $zentral = $erneut ? \PraxisherzFragebogen\Zentral::melden($e, $antworten) : \PraxisherzFragebogen\Zentral::meldenMerken($e, $antworten);
                     if (!\PraxisherzFragebogen\Rechnungsversand::melden($e, $antworten) && !$zentral) throw new InvalidArgumentException('Nicht weitergegeben: keine Wahl im Bogen, kein Geburtsdatum oder Kasse und Verzeichnis sind nicht erreichbar.');
                     fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'versand-gemeldet');
                 case 'freigeben':
                     $darf($r['lesen']);
                     Einladungen::freigeben($id, $wer);
-                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
+                    if (($e = Einladungen::eins($id)) && (int)$e['geb_ok'] === 1) { \PraxisherzFragebogen\Bekannt::auffrischen($k, $e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Rechnungsversand::melden($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Zentral::meldenMerken($e, Einladungen::antworten($k, $e)); \PraxisherzFragebogen\Lehranmeldung::melden($e, Einladungen::antworten($k, $e)); }
                     // „Geprüft – freigeben und ablegen“: weiter wie „In T2med ablegen“ (gleiche Prüfungen), sonst zurück zum Bogen
                     if (($_POST['und'] ?? '') !== 'ablegen') fb_weiter($base . '/?reiter=ausgefuellt&id=' . $id, 'frei');
                     // kein break: weiter mit „ablegen“
@@ -711,6 +719,11 @@ try {
                 case 'einw-bogen':
                     $darf($r['admin']);
                     \PraxisherzFragebogen\Zentral::bogenSetzen((int)($_POST['bogen'] ?? 0));
+                    fb_weiter($base . '/einstellungen#einwilligung', 'einst');
+                case 'pvs-bogen':
+                    $darf($r['admin']);
+                    \PraxisherzFragebogen\Abrechnung::wahlSetzen((int)($_POST['bogen'] ?? 0));
+                    \PraxisherzFragebogen\Abrechnung::bereitstellen();
                     fb_weiter($base . '/einstellungen#einwilligung', 'einst');
                 case 'eintragstypen':
                     $darf($r['admin']);

@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.107
+
+- Anrede aus dem Verzeichnis vorbelegt, unter 18 Jahren neutral. Nach einem Aufruf aus T2med bleibt nie die Anrede des vorigen Patienten stehen;
+  Eingaben überstehen eine Fehlermeldung.
+- „Daten prüfen“ am Pad: Einwilligung in die Abrechnung über die PVS mit vollem Text und Unterschrift. Lange Wörter werden am Pad umbrochen.
+- Gültigkeit und Widerruf der Datenschutz-Unterschrift gelten gemeinsam mit dem Fragebogen.
+- Nicht am echten Pad geprüft.
+
 ## 0.1.0-beta.106
 
 - „Daten prüfen“ am Unterschriftenpad; offene Unterschriften und Einwilligungen in der Patientenübersicht. Nicht am Pad geprüft.

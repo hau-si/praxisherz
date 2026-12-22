@@ -47,6 +47,7 @@ final class Sammelbogen {
                 if (isset($doppelt[$b['id']])) continue;
                 $b['id'] = $map[$b['id']];
                 foreach (['wenn', 'und'] as $w) if (isset($b[$w]['id'])) $b[$w]['id'] = $map[$b[$w]['id']] ?? $b[$w]['id'];
+                if (isset($b['zu'])) $b['zu'] = $map[$b['zu']] ?? $b['zu'];
                 if (isset($b['felder'])) $b['felder'] = array_values(array_map(static fn($f) => $map[$f] ?? $f, $b['felder']));
                 foreach (Boegen::RECHENFELDER as $felder) foreach ($felder as $f) if (isset($b[$f]) && is_string($b[$f])) $b[$f] = $map[$b[$f]] ?? $b[$f];
                 $bausteine[] = $b;
@@ -83,10 +84,13 @@ final class Sammelbogen {
         foreach ($teile as $t) {
             $hier = ['antworten' => []] + $inhalt;
             $hier['antworten'] = [];
-            unset($hier['unklar']);
+            unset($hier['unklar'], $hier['bestaetigt'], $hier['ueberholt'], $hier['ungeprueft']);
             foreach ($t['ids'] as $neu => $alt) {
                 if (array_key_exists($neu, $inhalt['antworten'] ?? [])) $hier['antworten'][$alt] = $inhalt['antworten'][$neu];
                 if (isset($inhalt['unklar'][$neu])) $hier['unklar'][$alt] = $inhalt['unklar'][$neu];
+                if (in_array($neu, $inhalt['bestaetigt'] ?? [], true)) $hier['bestaetigt'][] = $alt;
+                if (isset($inhalt['ueberholt'][$neu])) $hier['ueberholt'][$alt] = $inhalt['ueberholt'][$neu];
+                if (in_array($neu, $inhalt['ungeprueft'] ?? [], true)) $hier['ungeprueft'][] = $alt;
             }
             $hier['sprache'] = isset($t['bogen']['sprachen'][$inhalt['sprache'] ?? 'de']) ? $inhalt['sprache'] : 'de';
             $o[] = ['bogen_id' => (int)$t['bogen_id'], 'titel' => (string)$t['titel'], 'bogen' => $t['bogen'], 'inhalt' => $hier];
