@@ -100,6 +100,7 @@ $team = array_column(Aufgaben::anstehend(null, '2026-12-18'), null, 'id');
 check(isset($team[$woche]) && $team[$woche]['fenster'] === $nm, 'Wochenaufgabe am Freitag nachmittags');
 check(isset(array_column(Aufgaben::anstehend(null, '2026-12-21'), null, 'id')[$woche]) === false, 'nächster Montag: Wochenaufgabe der neuen Woche noch nicht eingeteilt');
 // Versäumt: nur Pflicht
+Speicher::pdo()->exec('UPDATE aufgaben SET erstellt = ' . strtotime('2026-12-01'));   // feste Tage: unabhängig davon, wann der Test läuft
 $v = array_column(Aufgaben::versaeumt(7, '2026-12-22')['liste'], 'id');
 check(!in_array($post, $v, true) && in_array($ab, $v, true), 'optionale Aufgaben gelten nie als versäumt');
 check(!Aufgaben::pflichtUmschalten($ab) && Aufgaben::pflichtUmschalten($ab), 'Pflicht umschalten');

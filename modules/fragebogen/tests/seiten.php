@@ -282,6 +282,11 @@ check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mi
 $o = aufruf($dir, '/fragebogen/', '', 'admin');
 check(str_contains($o, 'fb-tablet-plus') && str_contains($o, 'href="/fragebogen/einstellungen#tablets"'), 'ohne Tablet: Plus führt Admins zu den Einstellungen');
 check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'fb-tablet-plus'), 'ohne Tablet: kein Plus ohne Adminrecht');
+// QR-Code ist der Hauptweg: genau ein kräftiger Knopf, der hier auch geht (ohne Bondrucker und Pad der Bildschirm), er steht im Formular zuerst
+$wege = substr($o, (int)strpos($o, 'fb-wege-qr'), 6000);
+check((bool)preg_match('~^fb-wege-qr"><button class="primary mit-icon" name="weg" value="(druck|pad|qr)" title="[^"]*">~', $wege), 'Hauptknopf ist ein QR-Weg und nie grau');
+check(preg_match_all('~name="weg" value="(druck|pad|qr)"~', $wege, $m) === 3 && count(array_unique($m[1])) === 3, 'alle drei QR-Wege genau einmal');
+check(strpos($wege, 'value="sms"') > strpos($wege, 'fb-wege-sonst') && str_contains($wege, 'value="email"'), 'SMS und E-Mail direkt darunter');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => '']));
 check(str_contains(urldecode(ort($o)), 'Namen für das Tablet'), 'Tablet braucht einen Namen');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']));

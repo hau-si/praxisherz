@@ -435,12 +435,7 @@ final class Ansicht {
             . '<label>Name der Gruppe<input maxlength="' . Auswahl::GRUPPE_NAME_MAX . '" placeholder="z. B. Neupatient privat" data-fb-gruppe-name></label>'
             . '<button type="button" class="secondary mit-icon" data-fb-gruppe-speichern>' . self::ico('haken') . 'Gruppe speichern</button>'
             . '<p class="muted klein">Gruppen gelten für alle im Team. Gleicher Name ersetzt die Gruppe.</p></details></div>'
-            . '<div class="fb-aktionen"><button class="primary mit-icon" name="weg" value="druck"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>' . self::ico('druck') . 'QR-Code drucken</button>'
-            . '<button class="secondary mit-icon" name="weg" value="pad"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>' . self::ico('pad') . 'Am Pad</button>'
-            . self::tabletKnoepfe(null)
-            . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
-            . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
-            . '<button class="secondary mit-icon" name="weg" value="qr" title="Nur anlegen; der QR-Code steht dann hier am Bildschirm">' . self::ico('bild') . 'Am Bildschirm</button></div>'
+            . self::versandwege($n)
             . self::fehltNoch($n)
             . '<p class="muted klein">Ein Klick druckt bzw. verschickt sofort. Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal; im Link stehen keine Patientendaten.</p></aside>';
         $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
@@ -450,11 +445,35 @@ final class Ansicht {
         return $o . '</section>';
     }
 
+    /**
+     * Versandknöpfe (Wahl des Nutzers 22.12.2026: der QR-Code ist der Hauptweg). Oben der QR-Code – gedruckt, am Pad, am Bildschirm –, darunter SMS, E-Mail und
+     * Tablet; jeder Weg ist ein Klick. Groß und grün ist der erste QR-Weg, der hier wirklich geht: nie ein grauer Hauptknopf.
+     */
+    private static function versandwege(array $n): string {
+        $haupt = self::$bon ? 'druck' : (self::$pad ? 'pad' : 'qr');
+        $qr = [
+            'druck' => ['druck', 'QR-Code drucken', 'Drucken', self::$bon, 'Druckt den QR-Code auf dem Bondrucker', 'Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)'],
+            'pad' => ['pad', 'QR-Code aufs Pad', 'Pad', self::$pad, 'Der QR-Code erscheint auf dem Unterschriftenpad', 'Kein Unterschriftenpad eingerichtet (Modul Signatur)'],
+            'qr' => ['bild', 'QR-Code anzeigen', 'Bildschirm', true, 'Der QR-Code steht dann groß hier am Bildschirm', ''],
+        ];
+        $o = '';
+        // Der Hauptknopf steht auch im Quelltext zuerst: Enter im Formular löst ihn aus.
+        foreach ([$haupt => $qr[$haupt]] + $qr as $weg => [$ico, $lang, $kurz, $geht, $titel, $fehlt]) {
+            $o .= '<button class="' . ($weg === $haupt ? 'primary' : 'secondary') . ' mit-icon" name="weg" value="' . $weg . '" title="' . fb_h($geht ? $titel : $fehlt) . '"' . ($geht ? '' : ' disabled') . '>'
+                . self::ico($ico) . ($weg === $haupt ? $lang : $kurz) . '</button>';
+        }
+        return '<h4 class="fb-weg-titel">QR-Code zum Scannen</h4><div class="fb-aktionen fb-wege-qr">' . $o . '</div>'
+            . '<h4 class="fb-weg-titel">Oder schicken</h4><div class="fb-aktionen fb-wege-sonst">'
+            . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
+            . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
+            . self::tabletKnoepfe(null) . '</div>';
+    }
+
     /** Warum ein Knopf grau ist, als lesbare Zeile mit dem Weg zur Einstellung (core.js macht die Wege für Berechtigte anklickbar). */
     private static function fehltNoch(array $n): string {
         $fehlt = [];
-        if (!self::$bon) $fehlt[] = 'QR-Code drucken: kein Bondrucker zugeordnet (Praxis → Drucker).';
-        if (!self::$pad) $fehlt[] = 'Am Pad: kein Unterschriftenpad eingerichtet (' . ((self::$r['admin'] ?? false) ? '<a href="/signatur/einstellungen#pads">Signatur → Einstellungen</a>' : 'Signatur → Einstellungen') . ').';
+        if (!self::$bon) $fehlt[] = 'Drucken: kein Bondrucker zugeordnet (Praxis → Drucker).';
+        if (!self::$pad) $fehlt[] = 'Pad: kein Unterschriftenpad eingerichtet (' . ((self::$r['admin'] ?? false) ? '<a href="/signatur/einstellungen#pads">Signatur → Einstellungen</a>' : 'Signatur → Einstellungen') . ').';
         if (!$n['sms']) $fehlt[] = 'SMS noch nicht eingerichtet (Einrichtung → Verbindungen).';
         if (!$n['mail']) $fehlt[] = 'E-Mail noch nicht eingerichtet (Einrichtung → Verbindungen).';
         return $fehlt ? '<ul class="fb-fehlt muted klein"><li>' . implode('</li><li>', $fehlt) . '</li></ul>' : '';

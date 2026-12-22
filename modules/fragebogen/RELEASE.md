@@ -1,5 +1,12 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.83
+
+- **QR-Code ist der Hauptweg beim Schicken** (Wahl des Nutzers 22.12.2026): oben „QR-Code zum Scannen“ mit Drucken, Pad und Bildschirm, darunter
+  SMS, E-Mail und Tablet; jeder Weg bleibt ein Klick. Groß und grün ist der erste QR-Weg, der wirklich geht (Bondrucker, sonst Pad, sonst Bildschirm) –
+  kein grauer Hauptknopf mehr. Nur Tests und Chromium (PC, Tablet- und Handybreite), nicht auf der VM.
+- Behoben: Die Echtheitsprüfung kannte die Dateien des Briefkastens 0.1.0-beta.17 noch nicht (sie hätte „unbekannte Version“ gemeldet).
+
 ## 0.1.0-beta.82
 
 - Schalter „ohne Akte“ entfällt; ein geöffneter Bogen wählt seinen Patienten; Scores am Tablet in einer Spalte mit dem Patienten oben; klare
