@@ -121,6 +121,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
   Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.270 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
   ein eigener Kasten im Modul trägt dieselben Klassen `notice`/`error`. Fehler bleiben stehen, Erfolgsmeldungen dürfen verschwinden.
+  `core.js` rückt `p.notice`/`p.error` ans Ende des Kastens, in dem geklickt wurde (nächster `section.card` oder `[data-meldung-hier]`), und hält die Seite an
+  ihrer Stelle. Zeigt die Seite nach dem Knopfdruck schon etwas anderes (nächster Vorgang), die Meldung als `div.notice` mit `data-stelle-neu` darüber setzen:
+  Dann beginnt die Seite dort.
 - **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
   Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
   (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).

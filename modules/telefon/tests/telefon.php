@@ -430,7 +430,7 @@ check(str_contains(Ansicht::anrufeStand(['laeuft' => false, 'fehler' => 'Die Tel
 $gesendet = [];
 Anrufe::$ami = function (string $name, array $felder) use (&$gesendet) { $gesendet[] = [$name, $felder]; return [['response' => 'Success']]; };
 $cfgA = ['nebenstellen' => $neb];
-wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Telefon', 'Mein Telefon');
+wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Telefon', 'Ihr Telefon auswählen');
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '999'), 'Unbekanntes Telefon');
 Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');

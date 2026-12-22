@@ -345,5 +345,5 @@ $wege = static function (array $daten, bool $waehlen) use ($v, $praxis): array {
 $gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung'], ['typ' => 'termin']]];
 check($wege($gemischt, true) === ['*Zurückrufen', 'SMS schreiben', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
 check($wege($gemischt, false) === ['*Erledigt', 'SMS schreiben'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
-check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS: Rezept ist fertig'], 'nur Rezept: Erledigt kräftig, SMS „Rezept ist fertig“');
+check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS: Rezept ist fertig', 'Zurückrufen'], 'nur Rezept: Erledigt kräftig, SMS „Rezept ist fertig“, Zurückrufen direkt sichtbar');
 echo "antworten.php: alles in Ordnung\n";

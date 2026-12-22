@@ -141,7 +141,9 @@
       const gilt = meldung && !meldung.closest('.working') ? meldung : null;
       const kasten = gilt ? null : document.querySelector('main div.notice[role=status]');
       // Der Server zeigt auf eine andere Stelle (#anker) oder andere Auswahl: nicht dazwischengehen
-      const eigenesZiel = location.hash !== '' && location.hash !== alt.hash;
+      // data-stelle-neu = die Seite zeigt jetzt etwas anderes (z. B. den nächsten Vorgang): dort anfangen statt an der alten Stelle
+      const neueStelle = document.querySelector('main [data-stelle-neu]');
+      const eigenesZiel = !!neueStelle || (location.hash !== '' && location.hash !== alt.hash);
       const anker = alt.anker ? document.getElementById(alt.anker) : null;
       const platz = form || anker;
       document.querySelectorAll('main details').forEach((d) => { if (!d.open && alt.offen.indexOf(titel(d)) !== -1 && (!platz || d.contains(platz))) d.open = true; });
@@ -167,6 +169,7 @@
         if (gilt && platz) gilt.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       };
       halten();
+      if (neueStelle && !bewegt) neueStelle.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       // Kein Platz am Knopf (Eintrag gelöscht, Meldung in eigenem Kasten): Die Seite bleibt stehen, die Meldung schwebt kurz unten im Bild.
       const lose = gilt && !platz ? gilt : kasten;
       if (lose && !bewegt && !eigenesZiel && window.scrollY > 0 && lose.getBoundingClientRect().bottom < 0) {

@@ -285,7 +285,7 @@ final class Anrufe {
      */
     public static function warteschlange(\PraxisherzModul $k, array $cfg, bool $an): string {
         $eigen = self::meinTelefon($k, $cfg);
-        if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst „Mein Telefon“ wählen.');
+        if ($eigen === '') throw new \InvalidArgumentException(self::OHNE_TELEFON);
         $ami = null;
         $ort = self::mitglied($ami, $eigen);
         if ($ort === null) {
@@ -539,10 +539,13 @@ final class Anrufe {
         return $eigen;
     }
 
+    /** Ohne eigenes Telefon; die Seite bietet die Auswahl gleich an der Meldung an (Ansicht::meldungen). */
+    public const OHNE_TELEFON = 'Bitte zuerst Ihr Telefon auswählen.';
+
     /** Wählen: erst klingelt das eigene Telefon, nach dem Abheben wählt die Anlage die Nummer. */
     public static function waehlen(\PraxisherzModul $k, array $cfg, string $nummer): string {
         $eigen = self::meinTelefon($k, $cfg);
-        if ($eigen === '') throw new \InvalidArgumentException('Bitte zuerst oben „Mein Telefon“ wählen.');
+        if ($eigen === '') throw new \InvalidArgumentException(self::OHNE_TELEFON);
         return self::waehlenVon($cfg, $eigen, $nummer);
     }
 

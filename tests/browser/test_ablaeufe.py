@@ -103,13 +103,14 @@ class Ablaeufe(unittest.TestCase):
 
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')
-        self.assertIn('Neu5', [t.replace(' ', '') for t in self.reiter(pg)])
+        neu = lambda: next(int(t.replace(' ', '')[3:] or 0) for t in self.reiter(pg) if t.startswith('Neu'))  # Zahl der Beispieldaten nicht fest
+        vorher = neu()
+        self.assertGreater(vorher, 1)
         name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]
         pg.locator('.tf-detail form:has(input[name=aktion][value=vorgang-erledigt]) button').click()
         pg.wait_for_load_state('networkidle')
         self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
-        stand = [t.replace(' ', '') for t in self.reiter(pg)]
-        self.assertIn('Neu4', stand)
+        self.assertEqual(neu(), vorher - 1)
         self.assertNotIn(name, pg.locator('.vg-liste').inner_text().splitlines()[:1])
         pg.locator('.tf-ablage a', has_text='Erledigt').click()   # Erledigtes steht in der Ablage unter der Liste
         pg.wait_for_load_state('networkidle')

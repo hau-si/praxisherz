@@ -64,7 +64,7 @@ final class Anrufer {
 
     /** Einträge der Liste, neueste zuerst: id, zeit, ende, nummer ('' = unterdrückt), art, telefon, vorgang (Anliegen auf Band). */
     public static function liste(\PraxisherzModul $k): array {
-        $e = self::laden($k)['e'];
+        $e = array_values(array_filter(self::laden($k)['e'], fn($x) => $x['art'] !== 'erreicht'));
         usort($e, fn($a, $b) => [$b['zeit'], $b['id']] <=> [$a['zeit'], $a['id']]);
         return $e;
     }
@@ -138,8 +138,11 @@ final class Anrufer {
             $liste = self::verbuchen($k, $liste, $paket);
             $marke = Vorgaenge::offenMarke();
         }
-        // Gespräche nach draußen gehören nicht in die Liste (Wunsch: nur Anrufer); sie sind jetzt verbucht
-        $liste = array_filter($liste, fn($e) => $e['art'] !== 'erreicht' || !($e['fertig'] ?? false));
+        // Gespräche nach draußen gehören nicht in die Liste (Wunsch: nur Anrufer). Verbucht fallen sie weg – außer ein früherer Anruf dieser Nummer
+        // wartet noch (Umwandlung der Aufnahme): Er muss wissen, dass inzwischen gesprochen wurde. liste() zeigt sie nie.
+        $wartet = [];
+        foreach ($liste as $e) if (($e['pruefen'] ?? false) && $e['nummer'] !== '') $wartet[self::key($e['nummer'])] = true;
+        $liste = array_filter($liste, fn($e) => $e['art'] !== 'erreicht' || !($e['fertig'] ?? false) || isset($wartet[self::key($e['nummer'])]));
         if ($liste !== $vorher || $marke !== $d['marke']) self::speichern($k, array_values($liste), $marke);
         foreach ($dateien as $f) @unlink($f);           // erst nach dem Speichern: nichts geht verloren
     }
@@ -261,7 +264,7 @@ final class Anrufer {
                 continue;
             }
             $kurz = $x['art'] === 'aufgelegt' && $x['ende'] - $x['zeit'] < self::KURZ;
-            $weitere = $kurz ? count(array_filter($liste, fn($y) => $y['id'] !== $id && in_array($y['art'], self::OHNE_GESPRAECH, true) && self::key($y['nummer']) === $key)) : 0;
+            $weitere = $kurz ? count(array_filter($liste, fn($y) => $y['id'] !== $id && !($y['gesprochen'] ?? false) && in_array($y['art'], self::OHNE_GESPRAECH, true) && self::key($y['nummer']) === $key)) : 0;
             if ($kurz && $weitere === 0) { $liste[$id]['wartet'] = true; continue; }   // vielleicht verwählt: bleibt offen, bis dieselbe Nummer noch einmal anruft
             if (!$e['an'] || (!$e['zu'] && $x['art'] !== 'leer' && !self::telefonzeit((int)$x['zeit'], $paket))) { $liste[$id]['fertig'] = true; continue; }
             $neu = Vorgaenge::aufgelegtAnlegen($k, $x['nummer'], (int)$x['zeit'], $x['art'] === 'leer');
@@ -272,7 +275,8 @@ final class Anrufer {
         }
         // 3. Kam später ein richtiges Anliegen desselben Patienten dazu, wandert der Zähler dorthin
         foreach ($auf as $aid => $a) {
-            if (Vorgaenge::stand($aid)['selbst'] !== null) continue;     // von Hand zurückgeholt: nicht noch einmal zusammenlegen
+            $s = Vorgaenge::stand($aid);
+            if ($s['selbst'] !== null || Vorgaenge::inHand($s)) continue;     // von Hand zurückgeholt oder noch in der Hand (Rückfrage, Wiedervorlage): nur der Hinweis „vielleicht gleiches Anliegen“
             foreach ($andere as $zid => $z) {
                 $nr = (string)($a['daten']['telefon'] ?? '');
                 if (self::passt(self::key($nr), self::leute($nr), $z['wem']) !== 'ja') continue;
@@ -285,6 +289,8 @@ final class Anrufer {
         foreach ($reden as $id => $x) {
             if ($x['fertig'] ?? false) continue;
             $key = self::key($x['nummer']);
+            // frühere Anrufe dieser Nummer sind damit besprochen: Ein späteres kurzes Auflegen zählt nicht mit ihnen zusammen
+            foreach ($liste as $y) if ($y['zeit'] <= $x['zeit'] && in_array($y['art'], self::OHNE_GESPRAECH, true) && self::key($y['nummer']) === $key) $liste[$y['id']]['gesprochen'] = true;
             $leute = self::leute($x['nummer']);
             $rid = count($leute) === 1 && $leute[0]['art'] === 'patient' ? (int)$leute[0]['rid'] : 0;
             foreach ($auf + $andere as $aid => $a) {
@@ -314,13 +320,16 @@ final class Anrufer {
         return array_slice($aus, 0, 3);
     }
 
-    /** „3-mal angerufen, zuletzt 9:32“ bzw. „hat zusätzlich 2-mal angerufen, zuletzt 9:32“ ('' ohne Anrufe). */
+    /** Uhrzeit eines Anrufs wie überall: „09:32“, „gestern 09:32“, „03.12. 09:32“. */
+    public static function wann(int $t): string { return (string)preg_replace('/^heute /', '', Ansicht::wann($t)); }
+
+    /** „3-mal angerufen, zuletzt 09:32“ bzw. „hat zusätzlich 2-mal angerufen, zuletzt 9:32“ ('' ohne Anrufe). */
     public static function zaehlText(array $stand, bool $eigen): string {
         $a = $stand['anrufe'] ?? null;
         if (!is_array($a) || !$a['k']) return '';
         $n = count($a['k']);
         $t = max($a['k']);
-        $wann = (date('Y-m-d', $t) === date('Y-m-d') ? '' : date('d.m. ', $t)) . date('G:i', $t);
+        $wann = self::wann($t);
         if ($eigen) return $n === 1 ? 'einmal angerufen, ' . $wann : $n . '-mal angerufen, zuletzt ' . $wann;
         return 'hat zusätzlich ' . ($n === 1 ? 'einmal angerufen, ' : $n . '-mal angerufen, zuletzt ') . $wann;
     }
@@ -360,13 +369,14 @@ final class Anrufer {
             $heute = date('Y-m-d', $e['zeit']) === date('Y-m-d', $jetzt ?? time());
             $aus[] = ['id' => $e['id'], 'zeit' => ($heute ? '' : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(int)date('N', $e['zeit']) - 1] . ' ') . date('H:i', $e['zeit']),
                 'name' => $w['name'] !== '' ? $w['name'] : ($e['nummer'] === '' ? 'Nummer unterdrückt' : $e['nummer']), 'text' => self::ERGEBNIS[$e['art']][0], 'ton' => self::ERGEBNIS[$e['art']][1],
-                'waehlen' => $e['nummer'] !== '', 'akten' => array_map(self::akteName(...), $w['leute'])];
+                'waehlen' => $e['nummer'] !== '', 'akten' => array_map(fn($p) => self::akteName($p, count($w['leute']) > 1), $w['leute'])];
         }
         return ['ok' => true, 'an' => true, 'telefon' => ['nummer' => $telefon, 'name' => $name, 'schlange' => Anrufe::schlangeGemerkt($k, $telefon)], 'anrufer' => $aus];
     }
 
-    private static function akteName(array $p): string {
-        $g = (string)($p['geburt'] ?? '');
+    /** Name zur Auswahl; das Geburtsdatum geht nur mit, wenn man zwischen mehreren Patienten wählen muss. */
+    private static function akteName(array $p, bool $mehrere): string {
+        $g = $mehrere ? (string)($p['geburt'] ?? '') : '';
         return mb_substr(Verzeichnis::name($p), 0, 60) . (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $g) ? ', ' . date('d.m.Y', (int)strtotime($g)) : '');
     }
 

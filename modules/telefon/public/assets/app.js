@@ -523,7 +523,16 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   const felder = document.querySelectorAll('[data-ki-text]');
   if (!felder.length) return;
   const csrf = (document.querySelector('input[name="praxisherz-csrf"]') || {}).value || '';
-  let laeuft = null;   // Speichern unterwegs: ein Knopfdruck wartet darauf, damit z. B. der Akteneintrag den neuen Text hat
+  let laeuft = null;   // Speichern unterwegs: Knopfdruck und Verweis warten darauf, damit z. B. der Akteneintrag den neuen Text hat und nichts verloren geht
+  // Solange die Maustaste gedrückt ist, klappt nichts zusammen: Sonst rutscht der Knopf weg, bevor man loslässt, und der Klick geht ins Leere.
+  let gedrueckt = null; let loslassen = null;
+  const losgelassen = () => gedrueckt || Promise.resolve();
+  const los = () => { if (loslassen) { const f = loslassen; gedrueckt = null; loslassen = null; setTimeout(f, 0); } };
+  document.addEventListener('mousedown', () => { if (!gedrueckt) gedrueckt = new Promise((r) => { loslassen = r; }); }, true);
+  ['click', 'dragend', 'contextmenu'].forEach((n) => document.addEventListener(n, los, true));
+  window.addEventListener('mouseup', () => setTimeout(los, 60), true);   // ohne Klick (daneben losgelassen)
+  window.addEventListener('blur', los);
+  const offen = [];   // je Feld: beim Verlassen der Seite noch zu speichern?
   const akteNeu = (teile) => document.querySelectorAll('[data-ae]').forEach((box) => {
     const text = box.querySelector('[data-akte-text]');
     ['ki', 'text'].forEach((n) => {
@@ -538,7 +547,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     const zeigen = box.querySelector('[data-ki-zeigen]');
     const hinweis = box.querySelector('[data-ki-geaendert]');
     const wer = box.querySelector('[data-ki-wer]');
-    let feld = null; let meldung = null;
+    let feld = null; let meldung = null; let gesendet = null;
     const melden = (text, knoepfe) => {
       if (meldung) meldung.remove();
       meldung = null;
@@ -557,9 +566,10 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
       akteNeu(d.akte || {});
     };
     const senden = (daten) => {
-      const auftrag = fetch(box.dataset.ziel, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf},
+      const auftrag = fetch(box.dataset.ziel, {method: 'POST', credentials: 'same-origin', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf},
         body: JSON.stringify(Object.assign({id: box.dataset.id, was: box.dataset.kiText, stand: box.dataset.stand}, daten))})
         .then((r) => r.json().then((d) => ({status: r.status, d})))
+        .then((x) => losgelassen().then(() => x))
         .then(({status, d}) => {
           if (status === 200) { melden(''); uebernehmen(d); schliessen(); return true; }
           if (status === 409 && d.konflikt) {
@@ -580,9 +590,12 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     const speichern = () => {
       if (!feld || meldung) return;   // solange eine Frage offen ist, entscheidet der Knopf
       const text = feld.value.trim();
-      if (text === '' || text === box.dataset.roh.trim()) { schliessen(); return; }
-      senden({text});
+      if (text === '' || text === box.dataset.roh.trim()) { const f = feld; losgelassen().then(() => { if (feld === f && document.activeElement !== f) schliessen(); }); return; }
+      if (laeuft && gesendet === text) return;
+      gesendet = text;
+      senden({text}).then(() => { gesendet = null; });
     };
+    offen.push(() => { if (!feld) return false; const t = feld.value.trim(); if (t === '' || t === box.dataset.roh.trim()) return false; if (meldung) return true; speichern(); return false; });
     const oeffnen = () => {
       if (feld) return;
       feld = document.createElement('textarea');
@@ -610,6 +623,16 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     const f = e.target; const k = e.submitter;
     laeuft.then((ok) => { if (ok) f.requestSubmit(k || undefined); });
   }, true);
+  // Verweise (nächstes Anliegen in der Liste, Reiter …) warten ebenfalls; scheitert das Speichern, bleibt man auf der Seite und sieht warum
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!laeuft || !a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (a.target && a.target !== '_self')) return;
+    e.preventDefault(); e.stopPropagation();
+    laeuft.then((ok) => { if (ok) location.href = a.href; });
+  }, true);
+  // Neu laden oder Tab schließen mit offenem Feld: noch speichern; ist eine Frage offen (jemand anders hat geändert, keine Verbindung), nachfragen
+  window.addEventListener('beforeunload', (e) => { if (offen.map((f) => f()).includes(true)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => offen.forEach((f) => f()));
 })();
 
 // Nach „Erledigt“ öffnet sich das nächste Anliegen: das nächste, das in der Liste gerade zu sehen ist (Filterblasen, Suche)
@@ -626,7 +649,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     if (naechste) feld.value = new URL(naechste.href, location.href).searchParams.get('id') || feld.value;
   }, true);
   // „Antwort zurücknehmen“ gilt nur kurz
-  const rueck = document.querySelector('[data-tf-rueck]');
+  const rueck = document.querySelector('[data-tf-rueck]');   // nur der Knopf verschwindet, die Bestätigung bleibt
   if (rueck) setTimeout(() => rueck.remove(), Number(rueck.dataset.tfRueck || 120) * 1000);
 })();
 
@@ -645,6 +668,9 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   form.querySelectorAll('[data-tf-hand-patient]').forEach((x) => x.addEventListener('click', () => setzen(x.dataset.tfHandPatient, x.dataset.name, '')));
   name.addEventListener('input', () => { if (nummer.value) setzen('', '', ''); });
   if (nummer.value) setzen(nummer.value, name.value, '');
+  // Am PC gleich losschreiben: Pfeiltasten wählen die Art, Tab führt zur Notiz
+  const art = form.querySelector('input[name="art"]:checked') || form.querySelector('input[name="art"]');
+  if (art && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) art.focus({preventScroll: true, focusVisible: true});
   if (name.hasAttribute('data-tf-hand-suche') && window.Praxisherz && window.Praxisherz.telefonbuchSuche) {
     window.Praxisherz.telefonbuchSuche(name, {nach: name, nichts: 'Nicht im Verzeichnis. Der Name wird so übernommen, wie er hier steht.',
       waehlen: (p) => setzen(String(p.nummer || ''), [p.vorname, p.nachname].filter(Boolean).join(' '), (p.geburt || '').split('-').reverse().join('.'))});
@@ -798,4 +824,17 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     f.addEventListener('change', pruefen);
     f.addEventListener('input', pruefen);
   });
+})();
+
+// „Telefon auswählen“ an der Meldung: öffnet die Auswahl oben in der Leiste
+(() => {
+  document.querySelectorAll('[data-tf-telefonwahl]').forEach((k) => k.addEventListener('click', (e) => {
+    e.stopPropagation();   // sonst schließt „Klick daneben“ das Feld gleich wieder
+    const d = document.querySelector('.tf-mein-wahl');
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({block: 'center'});
+    const w = d.querySelector('select, a[href]');
+    if (w) w.focus({preventScroll: true});
+  }));
 })();

@@ -149,4 +149,28 @@ check(!Vorgaenge::lohntZusammenfassung($x('20261221_080000_web-0a', 'rezeptbeste
 check(Vorgaenge::lohntZusammenfassung($x('20261221_080000_web-0a', 'sonstiges', ['quelle' => 'homepage', 'anliegen' => $lang])) && Vorgaenge::lohntZusammenfassung($x('20261221_080000_mail-0a', 'email', ['quelle' => 'email', 'anliegen' => $lang])), 'viel Text: ja');
 check(!Vorgaenge::lohntZusammenfassung($x('20261221_080000_mail-0a', 'email', ['quelle' => 'email', 'anliegen' => 'Bitte rufen Sie mich zurück. Danke.'])) && !Vorgaenge::lohntZusammenfassung($x('20261221_080000_000001', 'sonstiges', ['anliegen' => 'Ich brauche ein Rezept.'])), 'ein, zwei Sätze: nein');
 check(Vorgaenge::dringlichkeitPruefen($x('20261221_080000_mail-0a', 'email', ['quelle' => 'email', 'anliegen' => 'Starke Brustschmerzen!'])), 'Dringlichkeit weiter auch bei kurzen Texten');
+// ---- Liste: kurze Marken, der Patientenname behält seinen Platz ----
+check(Ansicht::kurzname('Dr. med. Erika Beispiel') === 'Dr. Beispiel' && Ansicht::kurzname('Prof. Dr. med. Tom Muster') === 'Prof. Dr. Muster' && Ansicht::kurzname('Erika Beispiel') === 'Erika Beispiel' && Ansicht::kurzname('Dr. Muster') === 'Dr. Muster', 'Kurzname');
+$fehlt([]);
+$l = Vorgaenge::anlegen($anna, ['art' => 'rezept', 'text' => 'Ramipril', 'name' => 'Max Mustermann', 'telefon' => '030123456', 'dringend' => '1']);
+Vorgaenge::ruecksprache($anna, $l, 'dra', [['login' => 'dra', 'name' => 'Dr. med. Erika Beispiel', 'rechte' => ['ruecksprache']]], 'Geht das?');
+$zeile = static function (string $ich, bool $nur = false) use ($anna, $l): string {
+    $v = Vorgaenge::eins($anna, $l);
+    $h = Ansicht::start([$v], 'ruecksprache', [], $v, ['csrf' => 'tok', 'ich' => $ich, 'nur_ruecksprache' => $nur, 'waehlen' => true], null, null);
+    return preg_match('#<a class="vg-zeile .*?</a>#s', $h, $m) ? $m[0] : '';
+};
+check(str_contains($zeile('anna'), ' · bei Dr. Beispiel') && str_contains($zeile('anna'), '<span class="tag err">dringend</span>') && !str_contains($zeile('dra', true), 'bei Dr.'), 'Kurzname in der zweiten Zeile, beim Gefragten gar nicht');
+Vorgaenge::dringend($l, false);
+check(str_contains($zeile('dra'), '>für Sie</span>') && !str_contains($zeile('dra', true), 'class="tag') && !str_contains($zeile('anna'), 'class="tag'), '„für Sie“');
+Vorgaenge::dringend($l, true);
+Vorgaenge::zurueckschicken($dra, $l, 'Ja');
+check(str_contains($zeile('anna'), 'vg-zeile rot') && str_contains($zeile('anna'), '>Antwort</span>'), 'dringend mit Antwort: roter Rand, Marke „Antwort“');
+$fehlt(['anna']);
+check(str_contains($zeile('carla'), 'vg-zeile rot') && str_contains($zeile('carla'), '>Antwort vom Arzt</span>'), 'fehlt die Fragende: „Antwort vom Arzt“ auch bei dringend');
+// vergeblich angerufen: Zurückrufen ist der grüne Hauptschritt
+Vorgaenge::anrufDazu($l, ['aa' => time()]);
+$v = Vorgaenge::eins($anna, $l);
+$h = Ansicht::start([$v], 'neu', [], $v, ['csrf' => 'tok', 'ich' => 'carla', 'waehlen' => true], null, null);
+check(preg_match('#<button class="primary mit-icon" type="submit" title="030123456 anrufen">#', $h) === 1 && preg_match('#<button class="secondary mit-icon" type="submit">[^E]*<svg.*?</svg>Erledigt#s', $h) === 1, 'Hat zusätzlich angerufen: Zurückrufen in Grün');
+
 echo "anliegen.php: alles in Ordnung\n";

@@ -510,7 +510,7 @@ check(str_contains($o, 'Mein Telefon') && str_contains($o, 'keine Verbindung') &
 check(str_contains(aufruf($dir, '/telefon/anrufe/stand', 'anrufe'), 'keine Verbindung') && str_contains(aufruf($dir, '/telefon/anrufe/stand', 'waehlen'), '#CODE=403'), 'Live-Teil nur mit Recht');
 check(str_contains(aufruf($dir, '/telefon/', 'anrufe'), '/telefon/anrufe"><svg'), 'Knopf Anrufe');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'anrufen', 'praxisherz-csrf' => $csrf, 'nummer' => '0301234567']);
-check(str_contains($o, 'zuerst oben „Mein Telefon“'), 'Wählen ohne eigenes Telefon');
+check(str_contains($o, 'zuerst Ihr Telefon auswählen'), 'Wählen ohne eigenes Telefon');
 $tel = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true)['nebenstellen'][0]['nummer'];
 check(str_contains(aufruf($dir, '/telefon/anrufe/marke', 'anrufe,waehlen'), '"telefon":false') && str_contains(aufruf($dir, '/telefon/anrufe/marke', 'anrufe'), '#CODE=403'), 'Marke zum Wählen aus anderen Modulen nur mit Recht');
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe,waehlen', 'benutzer', ['aktion' => 'mein-telefon', 'praxisherz-csrf' => $csrf, 'nummer' => $tel]);
@@ -584,7 +584,7 @@ check(str_contains($o, 'Impfung ohne Termin möglich?') && str_contains($o, 'nam
     && str_contains($o, 'Anliegen<span class="zaehler" title="neue Anliegen">1</span>'), 'Arzt sieht nur die Rücksprache');
 check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $id], 0, $arzt), 'fehlt das Recht'), 'Arzt erledigt nicht selbst');
 $o = aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'praxisherz-csrf' => $csrf, 'id' => $id, 'antwort' => 'Ja, gern vormittags'], 0, $arzt);
-check(str_contains($o, 'Zurück zur Bearbeitung an admin.') && str_contains($o, 'Kein Anliegen liegt beim Arzt'), 'Zurückgeschickt');
+check(str_contains($o, ' an admin gesendet: „Ja, gern vormittags“') && str_contains($o, 'Kein Anliegen liegt beim Arzt'), 'Zurückgeschickt');
 check(str_contains(aufruf($dir, '/telefon/', 'ruecksprache', 'benutzer', ['aktion' => 'vorgang-zurueck', 'praxisherz-csrf' => $csrf, 'id' => $id, 'antwort' => 'x'], 0, $arzt), 'fehlt das Recht'), 'Nur Anliegen zur Rücksprache');
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check(($hin['hinweise'][0]['titel'] ?? '') === '1 Antwort vom Arzt', 'Hinweis „Antwort“ für die fragende Person');
@@ -611,6 +611,13 @@ $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benut
 check(str_contains($o, 'name="naechstes" value="' . $hand[1][1] . '"'), 'nächstes Anliegen im Formular');
 $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'naechstes' => $hand[1][1]], 0, $personen);
 check(str_contains($o, 'tf-zwei offen') && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'name="id" value="' . $hand[1][1] . '"'), 'nach „Erledigt“ öffnet sich das nächste Anliegen');
+check(str_contains($o, '<div class="notice tf-danach" role="status" data-stelle-neu>Als erledigt markiert') && !str_contains($o, '<p class="notice"'), 'Bestätigung steht über dem nächsten Anliegen');
+// Das offene Anliegen hat inzwischen eine Kollegin erledigt: es selbst zeigen und sagen, was war – nie still ein anderes
+$anja = ['PRAXISHERZ_BENUTZER' => 'mfa2', 'PRAXISHERZ_NAME' => 'Anja%20Muster'] + $personen;
+$o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'text' => 'Holt es ab'], 0, $anja);
+check(str_contains($o, 'Kommentar gespeichert. Dieses') && preg_match('#Dieses Anliegen hat [^<]+ inzwischen erledigt \(heute \d\d:\d\d\)#', $o) && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'Ramipril, erstes')
+    && str_contains($m[0], 'Wieder öffnen') && str_contains($o, '?bereich=erledigt" aria-current="page"'), 'von einer Kollegin erledigt: das eigene Anliegen bleibt stehen');
+check(str_contains(aufruf($dir, '/telefon/?bereich=neu&id=20200101_000000_000000', 'vorgaenge', 'benutzer', [], 0, $personen), 'Dieses Anliegen gibt es nicht mehr.'), 'gelöschtes Anliegen');
 $o = aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
 check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') && !is_file("$dir/daten/vertretung.json"), 'Kurzantworten mit Recht „vorgaenge“, Vertretung nur Admins');
 aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);

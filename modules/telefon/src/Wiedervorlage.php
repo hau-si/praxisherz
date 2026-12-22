@@ -139,8 +139,18 @@ final class Wiedervorlage {
         throw new \InvalidArgumentException('Bitte wählen, für wen die Wiedervorlage ist.');
     }
 
-    /** Ist die Wiedervorlage noch nicht dran (Reiter „Später“)? */
-    public static function spaeter(array $st, ?string $heute = null): bool { return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] > ($heute ?? self::heute()); }
+    /** Ist die Wiedervorlage noch nicht dran (Reiter „Später“)? Hat die Person seitdem vergeblich angerufen, steht das Anliegen schon vorher wieder in seinem Reiter. */
+    public static function spaeter(array $st, ?string $heute = null): bool {
+        return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] > ($heute ?? self::heute()) && !self::angerufen($st);
+    }
+
+    /** Vergeblicher Anruf, seit die Wiedervorlage gesetzt wurde (und danach kein Gespräch)? Eine neue Wiedervorlage legt das Anliegen wieder zurück. */
+    public static function angerufen(array $st): bool {
+        $a = $st['anrufe'] ?? null;
+        if (!is_array($a) || !($a['k'] ?? [])) return false;
+        $t = max($a['k']);
+        return $t > (int)($st['wv']['seit'] ?? 0) && $t > (int)($a['gespraech'] ?? 0);
+    }
 
     /** Ist sie heute dran (oder überfällig)? */
     public static function faellig(array $st, ?string $heute = null): bool { return is_array($st['wv'] ?? null) && (string)$st['wv']['tag'] <= ($heute ?? self::heute()); }

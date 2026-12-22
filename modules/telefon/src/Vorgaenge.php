@@ -956,9 +956,14 @@ final class Vorgaenge {
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             $s = self::stand($id, 'offen');
-            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . "\n";
+            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . (self::herkunft($id) === 'aufgelegt' && self::inHand($s) ? '|h' : '') . "\n";
         }
         return substr(hash('sha256', $t), 0, 16);
+    }
+
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort oder Wiedervorlage? */
+    public static function inHand(array $stand): bool {
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
     }
 
     public static function aufgelegtDa(): bool { return (glob(self::ordner() . '/*_auf-*.json.enc') ?: []) !== []; }
@@ -1006,13 +1011,15 @@ final class Vorgaenge {
 
     /**
      * „Hat aufgelegt“ in ein anderes offenes Anliegen legen: Anrufe, Kommentare, „dringend“ und Wiedervorlage wandern mit, der Eintrag liegt danach
-     * im Papierkorb. $k = eine Person hat „Zusammenlegen“ gedrückt (steht dann unter „Bearbeitung“).
+     * im Papierkorb. Ohne Person ($k null) bleibt ein Eintrag mit offener Rückfrage, ungelesener Antwort oder Wiedervorlage stehen (inHand). $k = eine Person hat „Zusammenlegen“ gedrückt (steht dann unter „Bearbeitung“).
      */
     public static function zusammenlegen(string $id, string $ziel, ?\PraxisherzModul $k = null): void {
         self::gesperrt(static function () use ($id, $ziel, $k): void {
             if ($id === $ziel || self::ort($id) !== 'offen' || self::ort($ziel) !== 'offen') throw new \InvalidArgumentException('Eines der beiden Anliegen ist nicht mehr offen.');
             if (self::herkunft($id) !== 'aufgelegt' || self::herkunft($ziel) === 'aufgelegt') throw new \InvalidArgumentException('Zusammenlegen geht nur mit einem Eintrag „Hat aufgelegt“.');
             $s = self::stand($id, 'offen');
+            if ($k === null && self::inHand($s)) return;   // von selbst nur, was niemand in der Hand hat
+            if ($s['status'] === 'ruecksprache' && self::stand($ziel, 'offen')['status'] === 'ruecksprache') throw new \InvalidArgumentException('Zu beiden Anliegen läuft eine Rückfrage. Bitte erst eine Antwort abwarten.');
             $modul = $k ?? tf_modul();
             $eigene = self::kommentare($modul, $id, 'offen');
             if ($eigene) {
@@ -1024,6 +1031,9 @@ final class Vorgaenge {
             $z = self::stand($ziel, 'offen');
             if ($s['dringend']) $z['dringend'] = true;
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
+            // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
+            if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
+            elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];
             self::standSchreiben($ziel, 'offen', $z);
             self::standSchreiben($id, 'offen', ['selbst' => ['art' => 'zusammen', 'zeit' => time(), 'ziel' => $ziel]] + $s);
             self::verschieben($id, 'papierkorb');
@@ -1031,16 +1041,17 @@ final class Vorgaenge {
         if ($k !== null) self::tat($k, $ziel, 'hat den Anruf („Hat aufgelegt“) hier dazugelegt');
     }
 
-    /** Ein Gespräch ist zustande gekommen ($art angenommen|erreicht): „Hat aufgelegt“ erledigt sich, an anderen Anliegen steht es beim Vermerk. */
+    /** Ein Gespräch ist zustande gekommen ($art angenommen|erreicht): „Hat aufgelegt“ erledigt sich (außer es hängt noch etwas daran, inHand), sonst steht es beim Vermerk. */
     public static function gesprochen(string $id, int $zeit, string $art, string $telefon = ''): void {
         self::gesperrt(static function () use ($id, $zeit, $art, $telefon): void {
             if (self::ort($id) !== 'offen') return;
             $s = self::stand($id, 'offen');
             if ($s['anrufe'] === null || !$s['anrufe']['k'] || max($s['anrufe']['k']) > $zeit) return;
             $s['anrufe']['gespraech'] = $zeit;
-            if (self::herkunft($id) === 'aufgelegt') $s['selbst'] = ['art' => $art, 'zeit' => $zeit, 'telefon' => $telefon];
+            $fertig = self::herkunft($id) === 'aufgelegt' && !self::inHand($s);
+            if ($fertig) $s['selbst'] = ['art' => $art, 'zeit' => $zeit, 'telefon' => $telefon];
             self::standSchreiben($id, 'offen', $s);
-            if (self::herkunft($id) === 'aufgelegt') self::verschieben($id, 'erledigt');
+            if ($fertig) self::verschieben($id, 'erledigt');
         });
     }
 
