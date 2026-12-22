@@ -1769,7 +1769,8 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
-    if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt', 'postfach-pruefen', 'postfach-zertifikat'):
+    if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt',
+                  'postfach-pruefen', 'postfach-zertifikat'):
         return _post_dispatch(config, action, d, req)
     if action == 'gmail':
         set_gmail(config, d)

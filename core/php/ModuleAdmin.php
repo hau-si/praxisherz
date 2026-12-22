@@ -38,7 +38,7 @@ final class ModuleAdmin {
         $last = $last !== null ? View::frisch($last) : null;
         $log = @file_get_contents(self::$state . '/module.log');
         $lines = is_string($log) ? array_slice(preg_split('/\R/', rtrim($log)), -20) : [];
-        return ['installed' => $installed, 'available' => $available, 'running' => $running, 'pending' => is_file($this->request()), 'last' => $last,
+        return ['installed' => $installed, 'available' => $available, 'zu_neu' => array_values(array_filter(array_map($clean, (array)($s['zu_neu'] ?? [])))), 'running' => $running, 'pending' => is_file($this->request()), 'last' => $last,
             'checked_at' => (int)($s['checked_at'] ?? 0), 'error' => isset($s['error']) ? mb_substr((string)$s['error'], 0, 300) : null,
             'service' => is_file(self::$unit), 'auto' => ($s['auto'] ?? true) !== false,
             'log' => array_map(static fn($l) => mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/', '', $l), 0, 300), $lines)];

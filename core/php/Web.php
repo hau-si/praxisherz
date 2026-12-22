@@ -353,6 +353,8 @@ final class Web {
         if (!$get) {
             $aktion = $r->field('aktion', 30);
             try {
+                $wartet = $t->wartend(array_keys($this->modules->all()));
+                if ($wartet && in_array($aktion, ['ordnen', 'speichern', 'loeschen', 'signatur'], true)) throw new Problem(TexteSeite::wartetText($wartet), 422);
                 switch ($aktion) {
                     case 'ordnen': $t->ordnen($r->list('ids')); break;
                     case 'speichern': $id = $t->speichern($id, $r->post); break;
@@ -1387,15 +1389,16 @@ final class Web {
     }
 
     private function moduleMenu(int $uid, bool $admin, string $login, int $sitzung = 0, bool $karte = false): string {
-        $apps = $meta = [];
-        foreach ($this->users->access($uid) as $id => $_) {
+        $apps = $meta = $rechte = [];
+        foreach ($this->users->access($uid) as $id => $a) {
             if (($p = $this->modules->webPath($id)) === null) continue;
             $apps[$p . '/'] = $this->modules->name($id);
             $meta[$p . '/'] = $id;
+            if (!$a['admin']) $rechte[$p . '/'] = $a['rights'];       // für die Suche der Seitenleiste (View::SUCHE_RECHTE); Admins des Moduls dürfen alles
         }
         // sitzung: Sekunden bis zur Abmeldung ohne Aktion (0 = gemerktes Gerät), für die Warnung in core.js.
         $ich = $this->users->find($uid);
-        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)];
+        $out = ['apps' => $apps, 'ids' => $meta, 'admin' => $admin, 'login' => $login, 'name' => (string)($ich['display'] ?? ''), 'farbe' => $this->users->farbe($uid), 'sitzung' => $sitzung, 'karte' => $karte, 'ton' => $this->tonAn($uid), 'basis' => $this->users->basisRechte($uid)] + ($rechte ? ['rechte' => $rechte] : []);
         // Module, die melden, was ansteht (`[web] hinweise`): core.js setzt ihre Zähler in die Seitenleiste.
         $out['hinweise'] = array_keys(array_filter($meta, fn($id) => $this->modules->wantsHints($id)));
         if ($admin) {
@@ -3556,6 +3559,10 @@ final class Web {
             $zeilen .= '<div class="mod-zeile" id="m-' . V::h($m['id']) . '">' . $logo . '<div><p class="mod-name">' . V::h($m['name']) . '</p>' . ($m['description'] !== '' ? '<p class="muted mod-desc">' . V::h($m['description']) . '</p>' : '') . '</div>'
                 . '<p class="muted mod-ver">' . V::h($m['version']) . '</p><span class="mod-zustand">' . $zustand . '</span><div class="mod-rechts">' . $pille . '</div>' . $more . '</div>';
         }
+        // Nach einem Rücksprung der Basis: Module, deren Schnittstelle diese Basis noch nicht kennt
+        foreach ($st['zu_neu'] ?? [] as $m) $zeilen .= '<div class="mod-zeile" id="m-' . V::h($m['id']) . '"><span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span><div><p class="mod-name">' . V::h($m['name']) . '</p>'
+            . '<p class="muted mod-desc">Diese Fassung braucht eine neuere Basis. Bitte zuerst unter <a href="/verwaltung/updates">Einrichtung → Updates</a> die Basis aktualisieren.</p></div>'
+            . '<p class="muted mod-ver">' . V::h($m['version']) . '</p><span class="mod-zustand"><span class="tag err">braucht neuere Basis</span></span><div class="mod-rechts"></div><span></span></div>';
         $weitere = '';
         foreach ($st['available'] as $m) {
             $fehlt = array_values(array_filter((array)($m['requires'] ?? []), fn($r) => !in_array($r, $da, true)));
@@ -6012,7 +6019,7 @@ final class Web {
             $apps[$p . '/'] = $this->modules->name($id);
             $s = $a['admin'] ? $this->modules->settingsUrl($id) : null;
             if ($s !== null) $settings[$s] = $this->modules->name($id);
-            $meta[$p . '/'] = ['id' => $id, 'settings' => $s, 'hinweise' => $this->modules->wantsHints($id)];
+            $meta[$p . '/'] = ['id' => $id, 'settings' => $s, 'hinweise' => $this->modules->wantsHints($id), 'rechte' => $a['admin'] ? null : $a['rights']];
         }
         $offen = $admin ? $this->openPaths() : [];
         foreach ($meta as $k => $m) $meta[$k]['todo'] = $m['settings'] !== null ? count(array_keys($offen, $m['settings'], true)) : 0;

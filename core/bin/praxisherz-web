@@ -51,13 +51,15 @@ def main(argv: list[str]) -> int:
         except manifest.Unsicher as e:
             print(f'{e} Es wird aus den installierten Modulen neu aufgebaut.', file=sys.stderr)
             try:
-                existing = manifest.check_list(manifest.installed_folders(PROGRAMS))
+                existing, _ = manifest.installiertes_verzeichnis(PROGRAMS, REGISTRY)
             except manifest.Invalid:
                 existing = {'core_api': sorted(manifest.supported_api(), key=int), 'modules': []}
         return write_all(existing)
     if argv == ['module']:
         try:
-            registry = manifest.check_list(manifest.installed_folders(PROGRAMS))
+            registry, meldungen = manifest.installiertes_verzeichnis(PROGRAMS, REGISTRY)
+            for m in meldungen:
+                print('Modul nicht lesbar – ' + m[:400], file=sys.stderr)
         except manifest.Invalid as e:
             print('Installierte Module ungültig, nichts geändert:\n  - ' + '\n  - '.join(e.errors), file=sys.stderr)
             return 1

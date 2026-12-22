@@ -373,7 +373,7 @@ document.addEventListener('click', (e) => {
 // Aufnahmen am Anliegen: Abspielen/Pause, 5 s zurück und vor, 1×/1,5× (im Browser gemerkt); Spulen in der Lautstärkekurve mit Klick, Ziehen, Finger
 // oder Pfeiltasten. Es spielt immer nur eine Aufnahme.
 (function () {
-  const kacheln = document.querySelectorAll('[data-ton]');
+  const kacheln = document.querySelectorAll('.tf-kachel[data-ton]');   // nicht <body data-ton> der Basis („Ton bei Neuem“)
   if (!kacheln.length) return;
   const zeit = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   let tempo = 1;

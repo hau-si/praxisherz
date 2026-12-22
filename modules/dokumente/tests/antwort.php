@@ -438,6 +438,12 @@ file_put_contents("$dir/bausteine/dokumente.json", json_encode(['texte' => ['lis
 $GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/bausteine", "$dir/schluessel");
 Textbausteine::aufraeumen();
 check(Speicher::wert('antwort_bausteine', '') === '' && array_column(Textbausteine::liste(), 'titel') === ['Kurz', 'Zwei'] && Textbausteine::uebergabe() === null, 'danach kommen sie aus der Basis');
+$GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/bausteine-alt", "$dir/schluessel");
+check(array_column(Textbausteine::uebergabe()['liste'] ?? [], 'titel') === ['Kurz', 'Zwei'], 'Basis vor die Übernahme zurückgesprungen: noch einmal angeboten');
+Speicher::setzen('antwort_bausteine_alt', (time() - 91 * 86400) . '|[]');
+Textbausteine::aufraeumen();
+check(Speicher::wert('antwort_bausteine_alt', '') === '', 'nach 90 Tagen endgültig weg');
+$GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/bausteine", "$dir/schluessel");
 check(Textbausteine::link('x') === '', 'ohne Recht kein Link');
 $GLOBALS['dk_test_modul'] = $merk;
 

@@ -463,7 +463,6 @@ function staffMode(data) {
   const rights = data.rights || [], can = r => rights.includes(r);
   const take = id => { const card = $(id); if (card) { card.hidden = false; panel.append(card); } };
   if (can('inbox') || can('letter')) { take('s-inbox-list'); loadInbox(); }
-  if (can('catalog')) { take('s-catalog'); loadCatalog(); }
   if (!panel.children.length && can('catalog')) { location.replace(BASE + 'igel'); return; }
   if (!panel.children.length) panel.append(el('p', 'Für diesen Zugang sind keine Bereiche freigegeben. Bitte beim Administrator melden.', 'muted'));
   show('settings');

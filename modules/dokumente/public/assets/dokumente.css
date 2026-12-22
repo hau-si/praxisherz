@@ -616,8 +616,8 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-af-ki .dk-klein { margin: 0 0 6px; }
 .dk-af-ki .vg-chips:empty { display: none; }
 .dk-af-ki .vg-chips { margin-bottom: 6px; }
-.dk-af-wahl { border: 0; margin: 0; padding: 0; min-width: 0; }
-.dk-af-wahl legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.dk-af-karte .dk-af-wahl { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dk-af-karte .dk-af-wahl > legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
 .dk-af-wahl .dk-klein, .dk-af-wahl .dk-grund { margin: 6px 0 0; }
 .dk-af-wahl .dk-haken { margin-top: 8px; }
 /* Empfänger und „Zurückfaxen“ bleiben am unteren Rand des Fensters sichtbar */

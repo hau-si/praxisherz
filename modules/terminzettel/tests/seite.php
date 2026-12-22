@@ -56,6 +56,7 @@ check($o['qr']['width_dots'] === 384 && $o['qr']['position'] === 'below' && $o['
 check($defaults['qr_position'] === 'below' && $defaults['name_size'] === '2x2' && $defaults['name_bold'] === true && $defaults['address_size'] === '1x1' && $defaults['logo_enabled'] === true && $defaults['appointment_size'] === '2x2', 'neue Vorgaben');
 $html0 = Ansicht::seite('/terminzettel', $defaults, 'tok', 'Bon-1', null, null, 'server');
 check(str_contains($html0, 'data-tip="Dieser Text steht im Kalendereintrag'), 'Tooltip Kalender-Titel fehlt');
+check(!str_contains($html0, 'href="/verwaltung/') && str_contains(Ansicht::seite('/terminzettel', $defaults, 'tok', '', null, null, 'server'), 'Bitte den Admin fragen'), 'ohne Admin-Rechte keine Links, die in „Kein Zugriff“ enden');
 
 // Kopf aus den Praxisdaten der Basis vorbelegt (erfundene Daten), gespeicherter Kopf hat Vorrang
 $praxis = ['name' => 'Praxis Beispiel', 'street' => 'Musterweg 1', 'city' => '12345 Beispielstadt', 'contact' => ''];

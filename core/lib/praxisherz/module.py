@@ -102,6 +102,30 @@ def set_status(**changes) -> dict:
     return s
 
 
+def basis_abwarten(sekunden: int = 1800, pause: float = 2) -> bool:
+    """Wartet, bis der Updater der Basis fertig ist (samt Prüfung nach dem Start und möglichem Rücksprung). Erst danach dürfen Module auf den
+    neuen Stand: Sie gehen beim Rücksprung der Basis nicht mit zurück. False = Zeit abgelaufen oder die Basis ist eine andere als dieses Programm."""
+    ende = time.time() + sekunden
+    update.STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    while True:
+        with open(update.STATE / '.sperre', 'a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                frei = update.read_status().get('state') != 'running'
+            except OSError:
+                frei = False
+        if frei:
+            break
+        if time.time() >= ende:
+            log('Module nicht aktualisiert: Das Update der Basis ist noch nicht abgeschlossen.')
+            return False
+        time.sleep(pause)
+    try:
+        return (Path(__file__).resolve().parents[2] / 'VERSION').read_text(encoding='utf-8') == (update.CORE / 'current' / 'VERSION').read_text(encoding='utf-8')
+    except OSError:
+        return False
+
+
 def auto_enabled() -> bool:
     return read_status().get('auto') is not False
 
@@ -172,6 +196,16 @@ def installed() -> dict[str, dict]:
     return out
 
 
+def zu_neu() -> dict[str, dict]:
+    """Eingespielte Module, die eine neuere Basis brauchen (z. B. nach einem Rücksprung der Basis): id → id, name, version."""
+    out = {}
+    for folder in manifest.installed_folders(PROGRAMS):
+        r = manifest.roh(folder)
+        if r['zu_neu']:
+            out[folder.parent.name] = {k: r[k] for k in ('id', 'name', 'version')}
+    return out
+
+
 def bundled() -> dict[str, dict]:
     """Mit der Basis mitgelieferte Module: id → geprüfte Beschreibung."""
     out = {}
@@ -225,7 +259,8 @@ def check() -> dict:
         newer = o if o and release.newer(o['version'], m['module']['version']) else None
         rows.append({**_summary(m), 'update': {'version': newer['version'], 'source': newer['source'], 'signed': newer['signed']} if newer else None,
                      'releases': local_releases(mid)})
-    available = [o for mid, o in sorted(offer.items()) if mid not in have]
+    neuer = zu_neu()
+    available = [o for mid, o in sorted(offer.items()) if mid not in have and mid not in neuer]
     try:
         ensure_running()
         states = service_states()
@@ -233,7 +268,7 @@ def check() -> dict:
             r['dienste'] = states.get(r['id'], [])
     except (OSError, subprocess.SubprocessError):
         pass
-    return set_status(installed=rows, available=available, checked_at=int(time.time()), error=error)
+    return set_status(installed=rows, available=available, zu_neu=[z for _, z in sorted(neuer.items())], checked_at=int(time.time()), error=error)
 
 
 def local_releases(mid: str) -> list[str]:
@@ -272,6 +307,9 @@ def validate(folder: Path, mid: str) -> dict:
     try:
         m = manifest.check_folder(folder)
     except manifest.Invalid as e:
+        r = manifest.roh(folder)
+        if r['zu_neu']:
+            raise Fehler(f'{r["name"]} {r["version"]} braucht zuerst die neue Basis (Einrichtung → Updates).') from None
         raise Fehler('module.toml ungültig: ' + '; '.join(e.errors)[:400]) from None
     if m['module']['id'] != mid:
         raise Fehler(f'Ordner enthält „{m["module"]["id"]}“, nicht „{mid}“.')
@@ -852,6 +890,9 @@ def install(mid: str, version: str | None = None) -> str:
     if not ID.match(mid) or mid == 'core':
         raise Fehler('Modul-ID ungültig.')
     have = installed().get(mid)
+    if not have and mid in zu_neu():
+        z = zu_neu()[mid]            # nie durch eine ältere Fassung ersetzen: Die Daten sind schon auf dem neueren Stand
+        raise Fehler(f'{z["name"]} {z["version"]} ist eingespielt und braucht eine neuere Basis. Bitte zuerst die Basis aktualisieren (Einrichtung → Updates).')
     current = have['module']['version'] if have else None
     work = STATE / 'arbeit' / mid
     set_status(running={'action': 'aktualisieren' if have else 'installieren', 'id': mid, 'step': 'laden', 'since': int(time.time())})

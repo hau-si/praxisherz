@@ -732,6 +732,8 @@ ul.zt-liste li:last-child { border-bottom: 0; }
 .zt-titel { display: flex; align-items: center; gap: 10px; }
 .zt-titel h2 { margin: 0; }
 .zt-reihe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+/* Datum immer ganz lesbar: In der schmalen Spalte bricht die Zeile lieber um */
+.zt-reihe:has(input[type=date]) { gap: 0 12px; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 table.zt-tab { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.zt-tab th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
 table.zt-tab th[scope=row] { color: var(--grau-11); font-size: 14px; width: 110px; }
@@ -1745,7 +1747,8 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .tx-zwischen { margin: 20px 0 0; font-size: 14px; color: var(--grau-9); }
 .tx-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 #text.card { overflow: visible; }
-#text .tx-speichern { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 0 0 8px var(--weiss); }
+/* Haftende Leiste mit eigenem Hintergrund, damit der Knopf nicht mitten auf Platzhaltern oder Vorschau liegt */
+#text .tx-leiste { position: sticky; bottom: 0; z-index: 5; width: 100%; padding: 10px 0; background: var(--weiss); border-top: 1px solid var(--grau-3); }
 .tx-form > label, .tx-form > textarea, .tx-form > fieldset, .tx-form > p { width: 100%; margin: 0; }
 .tx-form textarea { width: 100%; box-sizing: border-box; }
 .tx-zahl { margin-top: -6px; }
@@ -1767,5 +1770,6 @@ form.box.wide > h2 { margin: 28px 0 12px; }
   .tx { grid-template-columns: minmax(0, 1fr); }
   .tx-auf > .tx-liste, .tx-auf #signatur:not(:has([data-tx-offen])), .tx:not(.tx-auf) #text { display: none; }
   .tx-auf .tx-zurueck { display: inline-flex; }
-  #text .tx-speichern { bottom: calc(76px + env(safe-area-inset-bottom)); width: 100%; }
+  #text .tx-leiste { bottom: calc(64px + env(safe-area-inset-bottom)); }
+  #text .tx-speichern { width: 100%; }
 }

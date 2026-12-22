@@ -122,11 +122,12 @@ final class AntwortAnsicht extends Ansicht {
         $chips = '';
         foreach (Textbausteine::liste() as $b) $chips .= '<button type="button" class="vg-chip" data-dk-af-text="' . dk_h($b['text']) . '" title="' . dk_h($b['text']) . '">' . dk_h($b['titel']) . '</button>';
         $o .= '</div><form class="dk-rechts dk-af-karte" data-dk-af-form novalidate>';
+        // Kurz und zuerst: weiter unten läge die Wahl in niedrigen Fenstern hinter der haftenden Zeile zum Senden
+        $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-chipwahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-chipwahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
+            . '<label class="dk-haken" data-dk-af-nur' . ($n > 1 ? '' : ' hidden') . '><input type="checkbox" name="nur" value="1"> <span data-dk-af-nurtext>Nur die beantwortete Seite senden</span></label></fieldset>';
         // Am Handy steht das Fax erst unter dem Textfeld: dort die Frage in Kürze darüber
         $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3>' . (trim((string)$d['zusammenfassung']) !== '' ? '<p class="dk-af-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p>' : '') . '<div data-dk-af-handfeld></div>'
             . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen.</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . (($l = Textbausteine::link('Bausteine ändern', '', 'fax')) !== '' ? '<p class="dk-klein">' . $l . '</p>' : '') . self::ki($d, $k) . '</section>';
-        $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-chipwahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-chipwahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
-            . '<label class="dk-haken" data-dk-af-nur' . ($n > 1 ? '' : ' hidden') . '><input type="checkbox" name="nur" value="1"> <span data-dk-af-nurtext>Nur die beantwortete Seite senden</span></label></fieldset>';
         $o .= self::akteWahl($d, $k, $alt);
         $e = Antwort::absender($d);
         if ($alt !== null && $f !== null) $e = ['name' => (string)$f['name'], 'nummer' => (string)$f['nummer']];

@@ -30,6 +30,8 @@ function module_browser(Env $env, ModuleAdmin $store, string $login = 'anna'): B
 }
 
 function test_status_bereinigt(): void {
+    [$env, $m] = mod_env(['zu_neu' => [['id' => 'sono', 'name' => 'Sono', 'version' => '2.0.0']]]);
+    check(str_contains(module_browser($env, $m)->get('/verwaltung/module')->body, 'braucht neuere Basis'), 'Modul mit zu neuer Schnittstelle fehlt auf der Seite');
     [, $m] = mod_env(['available' => [['id' => '../core', 'version' => '1.0.0'], ['id' => 'gut', 'version' => 'x'], ['id' => 'telefon', 'name' => 'Telefon', 'version' => '1.0.0']]]);
     file_put_contents(ModuleAdmin::$state . '/module.log', "Zeile\x1b[31m\n");
     $s = $m->status();

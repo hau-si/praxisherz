@@ -5,15 +5,17 @@ namespace PraxisherzDokumente;
 /**
  * Textbausteine für Antworten auf Faxe: stehen zentral in der Basis (Praxis → Texte und Signatur, Weg „Fax“, zeigen in „Dokumente“). „…“ ist eine Lücke:
  * Damit wird nie gesendet (Antwort::pruefen). Bis die Basis die früheren Bausteine dieses Moduls übernommen hat (Auskunft, Schlüssel „texte“), gelten
- * diese weiter; danach löscht aufraeumen() sie.
+ * diese weiter; danach legt aufraeumen() sie beiseite (AUFHEBEN Tage): Springt die Basis auf einen Stand vor der Übernahme zurück, werden sie noch einmal angeboten.
  */
 final class Textbausteine {
     private const SCHLUESSEL = 'antwort_bausteine';
+    private const BEISEITE = 'antwort_bausteine_alt';      // „Zeit|JSON“
+    private const AUFHEBEN = 90;
 
     /** Frühere Bausteine in der Form der Basis; null = nie geändert oder schon übernommen. */
     private static function alt(): ?array {
         if (dk_modul()->texteUebernommen()) return null;
-        $l = json_decode(Speicher::wert(self::SCHLUESSEL, ''), true);
+        $l = json_decode(Speicher::wert(self::SCHLUESSEL, '') ?: (explode('|', Speicher::wert(self::BEISEITE, ''), 2)[1] ?? ''), true);
         if (!is_array($l)) return null;
         $o = [];
         foreach ($l as $b) if (is_array($b) && is_string($b['titel'] ?? null) && is_string($b['text'] ?? null)) $o[] = ['id' => '', 'titel' => $b['titel'], 'text' => $b['text'], 'art' => 'alle', 'wege' => ['fax'], 'orte' => ['dokumente']];
@@ -23,8 +25,18 @@ final class Textbausteine {
     /** Für die einmalige Übernahme in die Basis (Auskunft); null = schon übernommen. @return ?array{liste:?array,signatur:string} */
     public static function uebergabe(): ?array { return dk_modul()->texteUebernommen() ? null : ['liste' => self::alt(), 'signatur' => '']; }
 
-    /** Alte Ablage löschen, sobald die Basis sie übernommen hat (Haken verarbeiten). */
-    public static function aufraeumen(): void { if (Speicher::wert(self::SCHLUESSEL, '') !== '' && dk_modul()->texteUebernommen()) Speicher::setzen(self::SCHLUESSEL, ''); }
+    /** Alte Ablage beiseitelegen, sobald die Basis sie übernommen hat, und nach AUFHEBEN Tagen löschen (Haken verarbeiten). */
+    public static function aufraeumen(): void {
+        $w = Speicher::wert(self::SCHLUESSEL, '');
+        if ($w === '') {
+            $b = Speicher::wert(self::BEISEITE, '');
+            if ($b !== '' && (int)$b < time() - self::AUFHEBEN * 86400) Speicher::setzen(self::BEISEITE, '');
+            return;
+        }
+        if (!dk_modul()->texteUebernommen()) return;
+        Speicher::setzen(self::BEISEITE, time() . '|' . $w);
+        Speicher::setzen(self::SCHLUESSEL, '');
+    }
 
     /** Texte für einen Weg (fax|mail), Platzhalter eingesetzt. $patient = vorname, nachname (nur E-Mail). @return list<array{id:string,titel:string,text:string}> */
     public static function liste(string $weg = 'fax', array $patient = []): array {

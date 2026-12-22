@@ -85,7 +85,8 @@ try {
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/settings.js');
     check(!str_contains($js, 'renderClients') && !str_contains($js, 'CLIENT_STEPS'), 'settings.js: altes Starter-Paket der Kasse ist entfernt');
     [$code, $html] = page($root, staff_server(['inbox']) + ['REQUEST_URI' => '/kasse/settings.php']);
-    check($code === 200 && str_contains($html, 'settings.js') && str_contains($html, 'id="letter-printer-help"'), 'Einstellungen für Mitarbeiter mit Recht nicht erreichbar');
+    check($code === 200 && str_contains($html, 'settings.js') && !str_contains($html, 'id="letter-printer-help"'), 'Einstellungen für Mitarbeiter mit Recht nicht erreichbar');
+    [, $html] = page($root, ['REQUEST_URI' => '/kasse/settings.php'] + $server);
     // Drucker „vBriefversand“ als Ausklappzeile mit Schild (erledigt/fehlt), eingeordnet beim Versand.
     check(str_contains($html, 'id="letter-printer-fold"') && str_contains($html, 'id="letter-printer-tag"'), 'vBriefversand nicht einklappbar');
     $js = (string) file_get_contents(dirname(__DIR__) . '/public/assets/settings.js');
@@ -135,12 +136,15 @@ try {
     [$code, $out] = page($root, ['HTTP_ORIGIN' => 'https://fremd.example.org', 'HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $post + $server, json_encode(['action' => 'demo']));
     check($code === 403, 'Fremder Ursprung akzeptiert');
 
-    // Startseite: Zähler für offene Einrichtung nur mit Einstellungsrechten; freie Eingabe und Tageswerte.
+    // Startseite: Zähler für offene Einrichtung nur für Admins; freie Eingabe und Tageswerte.
     [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + $server, json_encode(['action' => 'setup_count']));
     $count = json_decode($out, true);
     check($code === 200 && isset($count['count'], $count['red']) && $count['count'] >= $count['red'], 'Einrichtungszähler fehlt: ' . $out);
-    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server(['kassieren']), json_encode(['action' => 'setup_count']));
-    check($code === 200 && (json_decode($out, true)['count'] ?? -1) === 0, 'Zähler ohne Einstellungsrecht nicht 0: ' . $out);
+    [$code, $out] = page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server(['kassieren', 'catalog', 'inbox']), json_encode(['action' => 'setup_count']));
+    check($code === 200 && (json_decode($out, true)['count'] ?? -1) === 0, 'Zähler ohne Admin nicht 0: ' . $out);
+    [$code, $out] = page($root, ['REQUEST_URI' => '/kasse/einstellungen'] + staff_server(['kassieren', 'inbox']));
+    check($code === 200 && str_contains($out, 'id="s-inbox-list"') && !str_contains($out, 'id="s-checklist"') && !str_contains($out, 'id="s-clients"') && !str_contains($out, 'id="s-audit"'), 'Admin-Bereiche in den Einstellungen für Mitarbeiter');
+    check(str_contains(page($root, ['REQUEST_URI' => '/kasse/einstellungen'] + $server)[1], 'id="s-audit"'), 'Protokoll fehlt dem Admin');
     // Vorgänge: Tag und Woche für jeden mit Kassenrecht, Monat und Jahr nur mit dem Recht „periods“, Excel nur mit „export“, Abhaken nur mit „paid“.
     $vg = fn(array $rights, array $in) => page($root, $post + ['HTTP_X_PRAXISHERZ_CSRF' => TEST_CSRF] + staff_server($rights), json_encode($in));
     [$code, $out] = $vg(['kassieren'], ['action' => 'vorgaenge', 'art' => 'tag', 'date' => date('Y-m-d')]);
