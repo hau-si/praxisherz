@@ -172,7 +172,7 @@ php modules/homepage/tests/oeffnung.php
 if command -v node >/dev/null; then php modules/homepage/tests/anfrage.php; node --check modules/homepage/wordpress/praxisherz-hinweise/anfrage.js; else echo 'node fehlt – Test der Online-Anfrage übersprungen.'; fi
 php modules/homepage/tests/aktualisierung.php
 if command -v node >/dev/null; then PRAXISHERZ_MLKEM_REIN=1 php modules/homepage/tests/anfrage.php; fi
-if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
+if command -v node >/dev/null; then php modules/homepage/tests/bewerbung.php; php modules/homepage/tests/texte.php; else echo 'node fehlt – Test der Bewerbungen übersprungen.'; fi
 php -l modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php >/dev/null
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/homepage/module.toml | head -1)" modules/homepage/VERSION || { echo 'modules/homepage/VERSION passt nicht zu module.toml'; exit 1; }
 for h in modules/homepage/bin/*; do sh -n "$h"; done

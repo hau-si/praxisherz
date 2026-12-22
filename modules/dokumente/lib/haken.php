@@ -79,7 +79,7 @@ try {
             sleep(4);
         }
         // Antwortvorschläge für Anfragen von Pflegeheim und Pflegedienst vorbereiten (nur Vorschläge, gesendet wird nie von selbst)
-        if (!$k->kiRuht(Ki::laden()['anbieter'])) Ki::antwortenVorbereiten($k);
+        Ki::antwortenVorbereiten($k);
         if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n";
         if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen.\n";
         exit(0);

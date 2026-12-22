@@ -136,6 +136,7 @@ final class Ki {
         Speicher::pdo()->exec("UPDATE dokumente SET ki_stand = '' WHERE ki_stand = 'wartet'");
         Speicher::pdo()->exec("DELETE FROM werte WHERE schluessel LIKE 'ki_vor:%'");
         $k->kiSchlangeNur(self::BEREICH, []);
+        $k->kiSchlangeNur(self::ANTWORT_BEREICH, []);
         $k->kiSchlangeNur(Mailarchiv::KI_BEREICH, []);
     }
 
@@ -286,6 +287,7 @@ final class Ki {
 
     // ---- Vorschläge für eine Antwort auf ein Fax (Entscheidung des Nutzers 21.12.2026) -------------------------------
     public const ANTWORT_MAX = 400;
+    public const ANTWORT_BEREICH = 'antw';     // Warteschlange der vorbereiteten Vorschläge (Modulhilfe, kiSchlange)
     public const ANTWORT_ZEIT = 90;           // so lange fragt die Seite nach, dann heißt es „beschäftigt“
     public const ANTWORT_ARTEN = ['pflegeheim', 'pflegedienst'];      // für diese Anfragen bereitet der Dienst Vorschläge vor
     public const ANTWORT_PROMPT = "Eine Einrichtung (zum Beispiel ein Pflegeheim) hat einer Arztpraxis ein Fax geschickt. Schlagen Sie bis zu drei kurze Antworten der Praxis vor, die auf dieses Fax zurückgeschrieben werden.\n"
@@ -300,11 +302,17 @@ final class Ki {
 
     /** Auftrag für Antwortvorschläge an die KI geben (dieselbe Zustimmung wie beim Erfassen: derselbe Text geht an denselben Anbieter). Liefert die Kennung. */
     public static function antwortAuftrag(\PraxisherzModul $k, array $d): string {
+        $a = self::antwortAngaben($k, $d);
+        return $k->kiText($a['anbieter'], $a['anweisung'], $a['text'], ['modell' => $a['modell'], 'json' => true]);
+    }
+
+    private static function antwortAngaben(\PraxisherzModul $k, array $d): array {
         $z = self::zustand($k);
         if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist ausgeschaltet. Ein Admin schaltet sie unter Einstellungen → KI ein.');
         if (trim((string)$d['text']) === '') throw new \InvalidArgumentException('Das Fax enthält keinen lesbaren Text (Texterkennung ohne Ergebnis).');
         $e = self::laden();
-        return $k->kiText($e['anbieter'], self::ANTWORT_PROMPT, "Text des Fax:\n" . mb_substr((string)$d['text'], 0, self::TEXT_AN_KI), ['modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true]);
+        return ['art' => 'text', 'anbieter' => $e['anbieter'], 'anweisung' => self::ANTWORT_PROMPT, 'text' => "Text des Fax:\n" . mb_substr((string)$d['text'], 0, self::TEXT_AN_KI),
+            'modell' => self::modell($z['anbieter'], $e['modell']), 'json' => true];
     }
 
     /** Gespeicherter Stand der Vorschläge: ['stand' => ''|laeuft|ok|fehler, 'job', 'zeit', 'liste']. */
@@ -345,22 +353,28 @@ final class Ki {
         return ['stand' => 'fehler', 'liste' => [], 'meldung' => $e['meldung'] !== '' ? $e['meldung'] : 'Die KI hat nicht geantwortet.'];
     }
 
-    /** Dienst: für neue Anfragen von Pflegeheim und Pflegedienst Vorschläge bereitlegen. Ein Fehlschlag zählt nicht weiter (der Knopf am Fax bleibt). Liefert die Anzahl. */
-    public static function antwortenVorbereiten(\PraxisherzModul $k, int $max = 2): int {
+    /**
+     * Dienst: für neue Anfragen von Pflegeheim und Pflegedienst Vorschläge bereitlegen. Ist die KI nicht da, wartet der Auftrag in ihrer Schlange
+     * (kein Fehlversuch); ein Fehlschlag zählt nicht weiter (der Knopf am Fax bleibt). Liefert die Anzahl.
+     */
+    public static function antwortenVorbereiten(\PraxisherzModul $k): int {
         if (!self::an($k)) return 0;
         $n = 0;
-        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE quelle = 'fax' AND antworten = '' AND status IN ('offen','arzt','vidiert') AND art IN ('" . implode("','", self::ANTWORT_ARTEN) . "') AND text != '' AND eingang > ? ORDER BY eingang, id LIMIT " . $max);
+        $s = Speicher::pdo()->prepare("SELECT id FROM dokumente WHERE quelle = 'fax' AND antworten = '' AND status IN ('offen','arzt','vidiert') AND art IN ('" . implode("','", self::ANTWORT_ARTEN) . "') AND text != '' AND eingang > ? ORDER BY eingang, id LIMIT " . self::JE_LAUF);
         $s->execute([time() - 2 * 86400]);
-        foreach ($s->fetchAll(\PDO::FETCH_COLUMN) as $id) {
+        $ids = $s->fetchAll(\PDO::FETCH_COLUMN);
+        $k->kiSchlangeNur(self::ANTWORT_BEREICH, $ids);      // Erledigtes, Gelöschtes und inzwischen per Knopf Beantwortetes
+        foreach ($ids as $id) {
             $d = (array)Dokumente::eins((int)$id);
             try {
-                $liste = self::antwortenLesen($k->kiWarten(self::antwortAuftrag($k, $d), self::ANTWORT_ZEIT), (string)$d['text']);
-                self::antwortMerken((int)$id, 'ok', '', $liste);
+                $antwort = $k->kiSchlange(self::ANTWORT_BEREICH, (string)$id, self::antwortAngaben($k, $d));
+                if ($antwort === null) continue;
+                self::antwortMerken((int)$id, 'ok', '', self::antwortenLesen($antwort, (string)$d['text']));
                 $n++;
-            } catch (\Throwable $x) {
-                if (str_contains($x->getMessage(), 'beschäftigt')) return $n;     // später erneut
+            } catch (\Throwable) {
                 self::antwortMerken((int)$id, 'fehler');
             }
+            $k->kiSchlangeWeg(self::ANTWORT_BEREICH, (string)$id);
         }
         return $n;
     }
