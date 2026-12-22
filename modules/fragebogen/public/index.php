@@ -489,11 +489,17 @@ try {
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e) throw new InvalidArgumentException('Fragebogen nicht gefunden.');
+                    if (($_POST['wahl'] ?? '') === 'da') {
+                        Uebertragung::kontaktErledigt($k, $e);
+                        fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-nein');
+                    }
                     Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''));
                     try {
                         [$p, $token] = Uebertragung::zugang($k, fb_fhir(), $e, Uebertragung::kontextFuer($e));
                         if ($p === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
                         Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token);
+                    } catch (PraxisherzUnklar $x) {
+                        throw new InvalidArgumentException($x->getMessage());
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');
                     }

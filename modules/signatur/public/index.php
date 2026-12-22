@@ -345,7 +345,7 @@ try {
                 Seite::wiederaufnehmen((int)($_POST['id'] ?? 0));
                 $meldung = 'Vorgang wieder aufgenommen.';
             } elseif ($aktion === 'ablage-erneut' && $darfVorgang) {
-                Ablage::erneut((int)($_POST['id'] ?? 0));
+                Ablage::erneut((int)($_POST['id'] ?? 0), (string)($k->arbeitsplatz()['id'] ?? ''));
                 $meldung = 'Das PDF wird in wenigen Sekunden in T2med abgelegt.';
             } elseif ($aktion === 'kontakt-uebernehmen' && $darfVorgang) {
                 $meldung = Seite::kontaktUebernehmen((int)($_POST['id'] ?? 0), sg_fhir());

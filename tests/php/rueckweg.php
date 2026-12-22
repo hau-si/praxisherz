@@ -116,8 +116,8 @@ function test_abgelehnt_und_teilablage(): void {
     $f = new WegFhir(); $f->f = ['t-aufruf|text' => new RuntimeException('abgelehnt', 422)]; $steht = [];
     $r = PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag($f, $steht));
     $d = weg_dateien($dir);
-    check(count($d) === 1 && $d[0]['pdf'] === '' && $d[0]['text'] === 'Leber: normal' && $steht === ['pdf' => 'fhir', 'text' => 'gdt'], 'nur der Rest per GDT: ' . json_encode($steht));
-    check($r['satz'] === 'Dokument über FHIR, Akteneintrag per GDT, weil es über FHIR nicht ging', 'Satz: ' . $r['satz']);
+    check(count($d) === 1 && $d[0]['pdf'] === '' && $d[0]['text'] === 'Leber: normal' && $steht === ['pdf' => 'fhir', 'kontakt' => 'fhir', 'text' => 'gdt'], 'nur der Rest per GDT: ' . json_encode($steht));
+    check($r['satz'] === 'Dokument über FHIR, Telefon und E-Mail über FHIR, Akteneintrag per GDT, weil es über FHIR nicht ging', 'Satz: ' . $r['satz']);
     // Zugang abgelehnt (403), keine Verbindung: weiter
     foreach ([[403, 'abgelehnt hat'], [PraxisherzFhir::KEINE_VERBINDUNG, 'nicht erreichbar war']] as [$code, $wort]) {
         $f = new WegFhir(); $f->f = ['t-aufruf|pdf' => new RuntimeException('x', $code)]; $steht = [];
@@ -136,6 +136,98 @@ function test_abgelehnt_und_teilablage(): void {
     $f = new WegFhir(); $f->f = ['t-aufruf|pdf' => new RuntimeException('Schlüssel falsch', 401), 'kontext' => new RuntimeException('Patient nicht eindeutig')]; $steht = [];
     try { PraxisherzRueckweg::ablegen(weg_modul($dir, false, true, true), weg_auftrag($f, $steht)); check(false, 'abgelegt'); }
     catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'Schlüssel falsch') && str_contains($e->getMessage(), 'Patient nicht eindeutig'), $e->getMessage()); }
+}
+
+/** FHIR-Zugang, der Kontexte wirklich anlegt (kontextOhneAkte der Basis), mit nachgestellten Antworten von T2med. */
+function weg_t2med(array $patient, int $status = 200): PraxisherzFhir {
+    return new class(['base_url' => 'https://t2med.example.org/fhir', 'api_key' => 'x'], $patient, $status) extends PraxisherzFhir {
+        public function __construct(array $v, private array $p, private int $st) { parent::__construct($v); }
+        protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
+            if (str_contains($url, '/Patient')) return ['status' => $this->st, 'body' => $this->st === 200 ? ['resourceType' => 'Bundle', 'entry' => array_map(static fn($p) => ['resource' => $p], $this->p)] : null];
+            throw new RuntimeException('LANR unbekannt');       // technischer Grund nach der Patientenprüfung
+        }
+    };
+}
+
+function test_patient_passt_nicht(): void {
+    $dir = tmpdir();
+    $p = static fn(string $id, string $geb, string $nr): array => ['resourceType' => 'Patient', 'id' => $id, 'birthDate' => $geb, 'name' => [['family' => 'Beispiel', 'given' => ['Erika']]],
+        'identifier' => [['system' => PraxisherzFhir::NUMMER, 'value' => $nr]]];
+    $ohnePid = ['nummer' => '4711', 'nachname' => 'Beispiel', 'vorname' => 'Erika', 'geburtsdatum' => '1985-05-12'];
+    foreach (['anderes Geburtsdatum' => [weg_t2med([$p('p1', '1990-01-01', '4711')]), []], 'andere Nummer' => [weg_t2med([$p('p1', '1985-05-12', '4712')]), []], 'T2med-ID unbekannt' => [weg_t2med([], 404), []],
+        'kein Treffer' => [weg_t2med([]), ['patient' => $ohnePid]], 'nicht eindeutig' => [weg_t2med([$p('p1', '1985-05-12', '4711'), $p('p2', '1985-05-12', '4711')]), ['patient' => $ohnePid]]] as $fall => [$f, $mehr]) {
+        $steht = [];
+        $a = ['fhir' => $f] + $mehr + weg_auftrag(new WegFhir(), $steht, ['bis' => 1]);
+        try { PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, true), $a); check(false, "$fall: abgelegt"); }
+        catch (PraxisherzPatientUnpassend $e) { check(weg_dateien($dir) === [] && $steht === [] && str_contains($e->getMessage(), 'T2med'), "$fall: " . $e->getMessage()); }
+    }
+    // technischer Grund (Arztrolle fehlt), Zugang abgelehnt: GDT darf übernehmen
+    foreach ([weg_t2med([$p('p1', '1985-05-12', '4711')]), weg_t2med([], 403)] as $f) {
+        $steht = [];
+        check(PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, true), ['fhir' => $f] + weg_auftrag(new WegFhir(), $steht, ['bis' => 1]))['weg'] === 'gdt', 'technischer Grund: per GDT');
+    }
+    // Antwort auf einen GDT-Auftrag: Patient und Nummer kommen von T2med selbst, die Datei geht an diesen Auftrag zurück
+    $k = weg_modul($dir, true, true, true);
+    $g = PraxisherzGdt::anlegen($k, "$dir/daten", ['gdt' => base64_encode("01380006302\r\n0133000" . "815\r\n0173101Beispiel\r\n0143102Erika\r\n017310312051985\r\n"), 'aktion' => 'sono', 'arbeitsplatz' => str_repeat('cd', 8)]);
+    $steht = [];
+    $r = PraxisherzRueckweg::ablegen($k, ['fhir' => weg_t2med([])] + weg_auftrag(new WegFhir(), $steht, ['kontext' => $g['kontext'], 'token' => '', 'daten' => "$dir/daten", 'patient' => []]));
+    check($r['weg'] === 'gdt' && weg_dateien($dir)[0]['patient']['nummer'] === '815', 'GDT-Auftrag wird per GDT beantwortet');
+}
+
+function test_teil_inhaltlich_abgelehnt(): void {
+    $dir = tmpdir();
+    // (a) Eintrag 422, GDT aus: die übrigen Teile gehen trotzdem, die Meldung nennt, was fehlt
+    $f = new WegFhir(); $f->f = ['t-aufruf|text' => new RuntimeException('Kürzel unbekannt.', 422)]; $steht = [];
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, false, true, false), weg_auftrag($f, $steht)); check(false, 'abgelegt'); }
+    catch (RuntimeException $e) { check($steht === ['pdf' => 'fhir', 'kontakt' => 'fhir'] && str_contains($e->getMessage(), 'Kürzel unbekannt') && str_contains($e->getMessage(), 'Nicht in der Akte: Akteneintrag.'), $e->getMessage()); }
+    // Zugang verloren (401) beim Eintrag: der Weg endet, alle offenen Teile stehen in der Meldung
+    $f = new WegFhir(); $f->f = ['t-aufruf|text' => new RuntimeException('Zugang weg.', 401)]; $steht = [];
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, false, true, false), weg_auftrag($f, $steht)); check(false, 'abgelegt'); }
+    catch (RuntimeException $e) { check($steht === ['pdf' => 'fhir'] && str_contains($e->getMessage(), 'Nicht in der Akte: Akteneintrag, Telefon und E-Mail.'), $e->getMessage()); }
+    // ungeklärt: nennt ebenso, was nicht mehr versucht wurde
+    $f = new WegFhir(); $f->f = ['t-aufruf|text' => new PraxisherzUnklar('ungeklärt')]; $steht = [];
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, true), weg_auftrag($f, $steht)); check(false, 'abgelegt'); }
+    catch (PraxisherzUnklar $e) { check(str_contains($e->getMessage(), 'Nicht mehr versucht: Telefon und E-Mail.') && weg_dateien($dir) === [], $e->getMessage()); }
+    // Hauptteil zu groß (413): er geht per GDT, der Rest weiter über FHIR
+    $haupt = static function (array $a): array { $a['teile'][0]['haupt'] = true; return $a; };
+    $f = new WegFhir(); $f->f = ['t-aufruf|pdf' => new RuntimeException('zu groß', 413)]; $steht = [];
+    $r = PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), $haupt(weg_auftrag($f, $steht)));
+    $d = weg_dateien($dir);
+    check($steht === ['pdf' => 'gdt', 'text' => 'fhir', 'kontakt' => 'fhir'] && count($d) === 1 && $d[0]['text'] === '' && $r['nicht'] === [] && str_contains($r['text'], 'Dokument per GDT') && str_contains($r['text'], 'weil'), json_encode([$steht, $r]));
+    // … ohne GDT geht gar nichts hinaus (sonst käme der Eintrag beim nächsten Versuch doppelt)
+    $f = new WegFhir(); $f->f = ['t-aufruf|pdf' => new RuntimeException('zu groß', 413)]; $steht = [];
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, false, true, false), $haupt(weg_auftrag($f, $steht))); check(false, 'abgelegt'); }
+    catch (RuntimeException $e) { check($steht === [] && $f->a === [], 'Hauptteil fehlt: nichts anderes'); }
+}
+
+function test_buendel_teils_angenommen(): void {
+    $f = static fn(array $status) => new class(['base_url' => 'https://t2med.example.org/fhir', 'api_key' => 'x'], $status) extends PraxisherzFhir {
+        public function __construct(array $v, private array $st) { parent::__construct($v); }
+        protected function anfrage(string $url, string $token, string $methode = 'GET', ?array $body = null, array $mehr = [], string $profil = self::PATIENT): array {
+            return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'entry' => array_map(static fn($s) => ['response' => ['status' => $s]], $this->st)]];
+        }
+    };
+    $f(['201 Created', '201'])->transaktionSenden('t', []);
+    foreach ([[['201', '422'], true], [['422', '201'], true], [['422', '400'], false], [['422', '503'], true]] as [$st, $unklar]) {
+        try { $f($st)->transaktionSenden('t', []); check(false, 'angenommen'); }
+        catch (RuntimeException $e) { check(($e instanceof PraxisherzUnklar) === $unklar, implode('+', $st) . ': ' . $e->getMessage()); }
+    }
+}
+
+function test_pc_dieses_browsers(): void {
+    $dir = tmpdir();
+    weg_modul($dir, true, true, false);
+    foreach ([[null, 'Diesen PC erkennen'], [false, 'meldet sich nicht'], [true, '']] as [$online, $wort]) {
+        $k = new PraxisherzModul('sono', $online === null ? [] : ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => str_repeat('ef', 8), 'name' => 'Labor', 'online' => $online]))], "$dir/verb");
+        $steht = []; $a = weg_auftrag(new WegFhir(), $steht, ['bis' => 1]); unset($a['platz']);
+        try { PraxisherzRueckweg::ablegen($k, $a); check($wort === '' && weg_dateien($dir)[0]['platz'] === str_repeat('ef', 8), 'an diesen PC'); }
+        catch (RuntimeException $e) { check($wort !== '' && str_contains($e->getMessage(), $wort) && weg_dateien($dir) === [], $e->getMessage()); }
+    }
+    // Hintergrund ohne gemerkten PC: nie an irgendeinen Agent
+    $steht = [];
+    foreach (glob("$dir/erg/gdt-*.json") as $x) unlink($x);
+    try { PraxisherzRueckweg::ablegen(weg_modul($dir, true, true, false), weg_auftrag(new WegFhir(), $steht, ['bis' => 1, 'platz' => ''])); check(false, 'ohne PC abgelegt'); }
+    catch (RuntimeException $e) { check(str_contains($e->getMessage(), 'nicht bekannt') && weg_dateien($dir) === [], $e->getMessage()); }
 }
 
 function test_gdt_kontext_und_platz(): void {

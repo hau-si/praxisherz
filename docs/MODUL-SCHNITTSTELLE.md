@@ -915,7 +915,13 @@ eingeschaltet und Patientennummer bekannt). **Neue Ablagen nie an dieser Kette v
 - Ein abgelaufener Kontext (oder einer, der in weniger als `PUFFER` = 180 Sekunden abläuft, wenn es einen Ersatz gibt) wird nicht erst versucht.
 - Weiter geht es nur, wenn **sicher nichts geschrieben** wurde (abgelaufen, abgelehnt mit 4xx, keine Verbindung). Bei ungeklärtem Ausgang (Zeitablauf
   nach dem Senden, 408, 5xx, unverständliche Antwort) wirft der FHIR-Zugriff `PraxisherzUnklar`; die Kette bricht ab, ein Mensch sieht in der Akte nach.
-  Hintergrunddienste wiederholen danach nicht von selbst. Der Code der Ausnahme ist der HTTP-Status bzw. `PraxisherzFhir::KEINE_VERBINDUNG`.
+  Hintergrunddienste wiederholen danach nicht von selbst – auch nicht, wenn der Versuch von Hand kam (am Vorgang merken). Der Code der Ausnahme ist der HTTP-Status bzw. `PraxisherzFhir::KEINE_VERBINDUNG`.
+- Zugang abgelehnt (401/403) oder keine Verbindung beendet einen FHIR-Weg für alle offenen Teile. Lehnt T2med nur **einen** Teil inhaltlich ab (z. B. 413,
+  422), sucht nur dieser Teil einen anderen Weg, die übrigen gehen weiter über FHIR. Meldungen nennen, was nicht in der Akte ist.
+- Eine Transaktion, von der T2med nur einen Teil annimmt, gilt als ungeklärt (`PraxisherzUnklar`).
+- Passt der Patient in T2med nicht (nicht gefunden, nicht eindeutig, andere Nummer, anderes Geburtsdatum), wirft der Device Flow
+  `PraxisherzPatientUnpassend`: Es geht **nichts** per GDT hinaus. Einzige Ausnahme ist die Antwort auf einen gültigen GDT-Auftrag, dessen Patient
+  von T2med selbst stammt. Technische Gründe (keine Arztrolle, Kontext abgelehnt, keine Verbindung) dürfen auf GDT ausweichen.
 - Mehrteilige Ablagen geben jeden Teil einzeln mit; was steht (`gesichert` wird sofort nach dem Schreiben gerufen), geht nie ein zweites Mal hinaus.
 - Der Patient ist immer derselbe: T2med-ID und Nummer aus dem Aufruf bzw. dem Verzeichnis, nie geraten. Module merken deshalb die Patientennummer
   des FHIR-Aufrufs am Vorgang.
@@ -924,9 +930,9 @@ eingeschaltet und Patientennummer bekannt). **Neue Ablagen nie an dieser Kette v
 |---|---|
 | `kontext`, `token`, `bis` | Aufruf aus T2med (oder GDT-Kontext `gdt-…`); leer = kein Aufruf |
 | `patient` | `pid`, `nummer`, `nachname`, `vorname` (oder `name`), `geburtsdatum`, `geschlecht` |
-| `teile` | Liste `{name, fhir: fn($fhir, $kontext, $token), gdt: {text, pdf} oder null, nicht, steht, gesichert: fn($weg, $kontext), zusatz}`; `nicht` = was per GDT wegfällt (z. B. kodierte Diagnosen), `zusatz` = Fehler nur als Hinweis |
+| `teile` | Liste `{name, fhir: fn($fhir, $kontext, $token), gdt: {text, pdf} oder null, nicht, steht, gesichert: fn($weg, $kontext), zusatz, haupt}`; `nicht` = was per GDT wegfällt (z. B. kodierte Diagnosen), `zusatz` = Fehler nur als Hinweis, `haupt` = ohne diesen Teil geht kein anderer hinaus (für Module, die nach einem Fehler alles noch einmal schicken) |
 | `fhir`, `daten`, `aktion`, `titel` | FHIR-Klasse des Moduls, Datenordner, Einstieg (Gerät) und Titel für GDT |
-| `platz` | PC für die GDT-Datei: Kennung oder Closure, die mit verständlicher Meldung wirft; ein GDT-Auftrag behält seinen PC; leer = PC der Person, im Hintergrund der nächste Agent |
+| `platz` | PC für die GDT-Datei: Kennung oder Closure, die mit verständlicher Meldung wirft; ein GDT-Auftrag behält seinen PC; ohne Angabe `PraxisherzGdt::platzHier($k)` = erkannter und verbundener PC dieses Browsers. Unbekannt = Fehler, nie irgendein Agent. Hintergrunddienste merken den PC beim Anlegen des Vorgangs |
 | `abgelaufen`, `kein_weg` | eigene Meldungen |
 
 Ergebnis: `weg` (fhir, geraet, gdt), `satz` („per GDT, weil der Zugang aus T2med abgelaufen war“), `grund`, `nicht`, `hinweise` und `text` – leer, wenn alles

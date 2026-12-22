@@ -355,12 +355,38 @@ $gw = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburts
 $bildAnlegen($gw, 1, 1);
 check(Uebertragung::hindernis($k, Studien::eins($gw)) === '' && str_contains(Uebertragung::hindernis($k, ['nummer' => ''] + Studien::eins($gw)), 'Ohne Patientennummer'), 'abgelaufen: mit GDT und Patientennummer übertragbar');
 $vorher = count($fhir->dokumente);
-Uebertragung::abschliessen($k, $fhir, $gw, 'Dr. med. Erika Beispiel', true);
+$dxB = Bausteine::normalbefund('abdomen');
+foreach (Bausteine::vorlage('abdomen')['organe'] as $o) foreach ($o['bausteine'] as $bs) if (($bs['d']['rel'] ?? '') === 'dauerhaft' && Uebertragung::dauerSeit(['nummer' => '4711'], $bs['d']['icd']) === 0) { $dxB['organe'][$o['id']]['c'] = [$bs['t']]; break 2; }
+Studien::befundSpeichern($k, $gw, $dxB, 'anna');
+check(str_contains(wirft(fn() => Uebertragung::abschliessen($k, $fhir, $gw, 'Dr. med. Erika Beispiel', true), 'PC unbekannt'), 'Diesen PC erkennen') && !glob("$dir/gdt-erg/gdt-*.json"), 'PC unbekannt: keine GDT-Datei an irgendeinen Agent');
+$kPc = new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode(['id' => str_repeat('ab', 8), 'name' => 'Sono', 'online' => true]))], "$dir/verbindungen", "$dir/schluessel");
+Uebertragung::abschliessen($kPc, $fhir, $gw, 'Dr. med. Erika Beispiel', true);
 $gs = Studien::eins($gw);
 $gj = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
 check($gs['status'] === 'uebertragen' && count($fhir->dokumente) === $vorher && str_contains($gs['akte_weg'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && $gj['patient']['nummer'] === '4711' && $gj['pdf'] !== '' && $gj['text'] !== '', 'per GDT: ' . $gs['akte_weg']);
 check(str_contains(\PraxisherzSono\Ansicht::fertig($gs, Bausteine::text($gs['art'], Studien::befund($k, $gs)), true), 'per GDT, weil'), 'Anzeige an der Untersuchung');
-Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$gw); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$gw);
+// Dauerdiagnose ging per GDT nur als Text: Die nächste Ablage über FHIR schreibt sie kodiert, danach nicht noch einmal
+$dxO = Uebertragung::offen($gs, Studien::befund($k, $gs))['diagnosen'];
+check(count($dxO) === 1 && $dxO[0]['rel'] === 'dauerhaft' && str_contains($gs['akte_weg'], 'kodierte Diagnosen') && str_contains($gj['text'], $dxO[0]['icd']) && Uebertragung::dauerSeit($gs, $dxO[0]['icd']) === 0, 'per GDT nicht als kodiert gemerkt: ' . json_encode($dxO));
+// Zweite Untersuchung über FHIR, die zusätzlichen Bilder lehnt T2med ab (413): Eintrag mit kodierter Diagnose geht trotzdem über FHIR
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx-w2', json_encode(['pid' => 'p-1', 'nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']), $k->verschluesseln('tok-w2', 't2med'), time() + 3600]);
+$gw2 = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'pid' => 'p-1'], 'abdomen', 0, 't2med', 'anna', 'ctx-w2');
+$bildAnlegen($gw2, 1, 1);
+Studien::befundSpeichern($k, $gw2, $dxB, 'anna');
+Speicher::setzen('akte_bilder', 'tiff');
+$f413 = new class(['base_url' => 'https://t2med.example.org/fhir', 'api_key' => 'x']) extends Fhir {
+    public array $dx = [];
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
+    public function bilderAblegen(string $kontext, string $token, string $tiff, string $titel, int $zeit): void { throw new RuntimeException('Das PDF ist für T2med zu groß.', 413); }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $diagnosen = [], string $procedere = '', array $weitere = []): void { $this->dx[] = $diagnosen; }
+};
+Uebertragung::abschliessen($k, $f413, $gw2, 'Dr. med. Erika Beispiel', true);
+Speicher::setzen('akte_bilder', '');
+$g2 = Studien::eins($gw2);
+check($g2['status'] === 'uebertragen' && count($f413->dx) === 1 && ($f413->dx[0][0]['icd'] ?? '') === $dxO[0]['icd'] && str_contains($g2['akte_weg'], 'Bilder als eigenes Dokument') && count(glob("$dir/gdt-erg/gdt-*.json")) === 1
+    && Uebertragung::dauerSeit($g2, $dxO[0]['icd']) > 0, 'FHIR holt die Dauerdiagnose nach, Bilder nur als Hinweis: ' . json_encode([$f413->dx, $g2['akte_weg']]));
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'ctx-w2'");
+foreach ([$gw, $gw2] as $x) { Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$x); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$x); Speicher::pdo()->exec('DELETE FROM gesendet WHERE studie = ' . (int)$x); }
 file_put_contents("$dir/verbindungen/sono.json", $vorVerb);
 $dr = Fhir::dokumentRessource('ctx-1', '%PDF-x', 'Sonographie', time());
 check($dr['resourceType'] === 'DocumentReference' && $dr['content'][0]['attachment']['contentType'] === 'application/pdf' && $dr['content'][0]['attachment']['data'] === base64_encode('%PDF-x'), 'DocumentReference');

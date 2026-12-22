@@ -199,7 +199,7 @@ final class Mappe {
         $kontext = (string)$p['kontext'];
         return ['kontext' => $kontext, 'token' => $kontext !== '' ? (string)Start::token($k, $kontext, $jetzt) : '', 'bis' => (int)($p['bis'] ?? 0),
             'patient' => ['name' => (string)$p['name']] + Uebertragung::patientFuerT2med(['pid' => $p['pid'], 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum']]),
-            'daten' => Speicher::$data, 'aktion' => 'fragebogen-scores', 'titel' => 'Scores', 'jetzt' => $jetzt, 'kein_weg' => $bitte,
+            'daten' => Speicher::$data, 'platz' => static fn(): string => \PraxisherzGdt::platzHier($k), 'aktion' => 'fragebogen-scores', 'titel' => 'Scores', 'jetzt' => $jetzt, 'kein_weg' => $bitte,
             'abgelaufen' => 'Der Zugang aus T2med ist abgelaufen. ' . $bitte];
     }
 

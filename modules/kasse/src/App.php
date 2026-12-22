@@ -1745,7 +1745,7 @@ final class App {
         $hinweis = '';
         if ($this->config->get('fhir', 'mode') !== 'mock' || self::istGdt($zugang)) {
             $steht = false;
-            $teile = [['name' => 'PDF', 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$steht): void { $steht = true; },
+            $teile = [['name' => 'PDF', 'haupt' => true, 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$steht): void { $steht = true; },
                 'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->dokument($kontext, $token, $pdf, $titel, $zeit))]];
             if ($text !== '') $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
                 'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->eintrag($kontext, $token, $kuerzel, $text, $zeit))];
@@ -2168,7 +2168,7 @@ final class App {
             try {
                 $weg = $this->inDieAkte($visit, [['name' => 'Zahlung', 'gdt' => ['text' => (string)($this->fhir->resource($visit, $zeile)['valueString'] ?? '')],
                     'fhir' => self::teil(function ($f, string $kontext, string $token) use ($visit, $zeile, &$ziel): void { $ziel = $this->fhir->write(['context_id' => $kontext] + $visit, $zeile, $token); })]],
-                    'Zahlung', fn(): string => self::gdtPlatz());
+                    'Zahlung', fn(): string => \PraxisherzGdt::platzHier(Suite::modul()));
             } catch (\PraxisherzUnklar $fehler) {
                 if ($sofort) return $this->manuellMitHinweis($zeile, 'Eintrag in T2med ungeklärt: ' . $fehler->getMessage() . ' Bitte in der Akte nachsehen und nur wenn nötig von Hand dokumentieren.');
                 $this->db->query("UPDATE payments SET doc_status = 'unknown', error_message = ? WHERE id = ?", [$fehler->getMessage(), $id]);
@@ -2221,14 +2221,6 @@ final class App {
                 throw new \RuntimeException($e->getMessage(), $e->http ?: (str_contains($e->getMessage(), '(cURL') ? \PraxisherzFhir::KEINE_VERBINDUNG : 0));
             }
         };
-    }
-
-    /** PC dieses Browsers für eine GDT-Datei ohne Auftrag; wirft mit verständlicher Meldung. */
-    private static function gdtPlatz(): string {
-        $platz = Suite::modul()->arbeitsplatz();
-        if ($platz === null || !preg_match('/^[0-9a-f]{16}$/D', $platz['id'])) throw new \InvalidArgumentException('Per GDT geht es nicht: Praxisherz kennt den PC dieses Browsers nicht (Mein Konto → Mein Arbeitsplatz → „Diesen PC erkennen“).');
-        if (!$platz['online']) throw new \RuntimeException('Per GDT geht es nicht: Der Praxisherz-Agent auf diesem PC („' . $platz['name'] . '“) meldet sich nicht.');
-        return $platz['id'];
     }
 
     /** Abschluss ohne Akteneintrag mit Hinweis an die Mitarbeiterin (Zahlung selbst ist erfolgt). */

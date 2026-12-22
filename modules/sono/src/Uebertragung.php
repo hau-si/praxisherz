@@ -226,7 +226,7 @@ final class Uebertragung {
     /**
      * Befund in die Akte über die gemeinsame Kette der Basis (PraxisherzRueckweg): Aufruf aus T2med, sonst Device Flow, sonst GDT. Jeder Teil wird für
      * sich gemerkt (dok_ok, tiff_ok, gesendet). Per GDT gehen PDF und Text (mit Diagnosen und Procedere im Text); kodierte Diagnosen und die
-     * zusätzlichen Bilder kann GDT nicht. null = nichts zu senden.
+     * zusätzlichen Bilder kann GDT nicht. Lehnt T2med die zusätzlichen Bilder ab, bleibt es beim Hinweis (sie sind auch im Befund-PDF). null = nichts zu senden.
      */
     private static function inDieAkte(\PraxisherzModul $k, Fhir $fhir, array $s, array $befund, string $pdf, array $teile, int $jetzt): ?array {
         $pdo = Speicher::pdo();
@@ -236,14 +236,14 @@ final class Uebertragung {
         $titel = $text['titel'];
         $a = [];
         if (in_array('pdf', $teile, true)) {
-            $a[] = ['name' => 'Befund-PDF', 'steht' => (bool)(int)$s['dok_ok'], 'gdt' => ['pdf' => $pdf],
+            $a[] = ['name' => 'Befund-PDF', 'haupt' => true, 'steht' => (bool)(int)$s['dok_ok'], 'gdt' => ['pdf' => $pdf],
                 'fhir' => static fn(Fhir $f, string $x, string $t) => $f->dokumentAblegen($x, $t, $pdf, $titel . ' ' . date('d.m.Y', $zeit), $jetzt),
                 'gesichert' => static fn() => $pdo->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id])];
             // Bilder zusätzlich (Einstellung „akte_bilder“); tiff_ok merkt beide Arten, damit nichts doppelt kommt
             $art = !(int)$s['tiff_ok'] ? self::bilderArt() : '';
             $bildTitel = $titel . ' Bilder ' . date('d.m.Y', $zeit);
             $bilder = $art === 'pdf' ? self::bilderPdf($s, $bildTitel) : ($art === 'tiff' ? self::tiff($s) : null);
-            if ($bilder !== null) $a[] = ['name' => 'Bilder als eigenes Dokument', 'gdt' => null,
+            if ($bilder !== null) $a[] = ['name' => 'Bilder als eigenes Dokument', 'zusatz' => true, 'gdt' => null,
                 'fhir' => static fn(Fhir $f, string $x, string $t) => $art === 'pdf' ? $f->dokumentAblegen($x, $t, $bilder, $bildTitel, $jetzt) : $f->bilderAblegen($x, $t, $bilder, $bildTitel, $jetzt),
                 'gesichert' => static fn() => $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id])];
         }
@@ -262,7 +262,8 @@ final class Uebertragung {
             if ($mehr['procedere'] !== '') $gdt .= "\nProcedere: " . $mehr['procedere'];
             $a[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $gdt], 'nicht' => $mehr['diagnosen'] ? 'kodierte Diagnosen (stehen nur im Text)' : '',
                 'fhir' => static fn(Fhir $f, string $x, string $t) => $f->eintragAblegen($x, $t, $kuerzel, $akte, $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere),
-                'gesichert' => static function () use ($pdo, $id, $s, $mehr, $jetzt): void {
+                'gesichert' => static function (string $weg) use ($pdo, $id, $s, $mehr, $jetzt): void {
+                    if ($weg === 'gdt') return;      // stehen nur im Text: nicht als kodiert gesendet merken, die nächste Ablage über FHIR holt sie nach
                     $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
                     foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
                     if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);
@@ -272,7 +273,7 @@ final class Uebertragung {
         $p = Start::patient((string)$s['kontext'], $jetzt);
         // Kontext aus einem früheren Device Flow gilt nicht als Aufruf: die Kette legt dafür einen neuen an.
         return \PraxisherzRueckweg::ablegen($k, ['kontext' => !empty($p['ohne_akte']) ? '' : (string)$s['kontext'], 'token' => (string)(Start::token($k, (string)$s['kontext'], $jetzt) ?? ''), 'bis' => $p['bis'] ?? null,
-            'patient' => self::patientFuerT2med($s), 'daten' => Speicher::$data, 'aktion' => 'sono', 'titel' => $titel . ' ' . date('d.m.Y', $zeit), 'fhir' => $fhir, 'teile' => $a, 'jetzt' => $jetzt,
+            'platz' => static fn(): string => \PraxisherzGdt::platzHier($k), 'patient' => self::patientFuerT2med($s), 'daten' => Speicher::$data, 'aktion' => 'sono', 'titel' => $titel . ' ' . date('d.m.Y', $zeit), 'fhir' => $fhir, 'teile' => $a, 'jetzt' => $jetzt,
             'abgelaufen' => 'Die Verbindung zur Patientenakte ist abgelaufen. Bitte in T2med erneut „Sono“ anklicken.']);
     }
 

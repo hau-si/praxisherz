@@ -139,10 +139,12 @@ final class Einladungen {
         }
         $json = (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($json) > self::SAMMEL_MAX) throw new \InvalidArgumentException('Zusammen sind die Fragebögen zu groß für einen Link. Bitte weniger auf einmal schicken.');
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
+        // PC, an dem der Bogen verschickt wird: dorthin geht das Ergebnis im Hintergrund, falls es per GDT zurück muss.
+        $pc = (string)($k->arbeitsplatz()['id'] ?? '');
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, platz)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
             $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer]);
+            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -360,8 +362,9 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET geb_ok = 1, freigegeben_von = ?, geaendert = ? WHERE id = ? AND status = \'ausgefuellt\' AND geb_ok = 0')->execute([$wer, time(), $id]);
     }
 
+    /** In der Akte: Meldungen und Sperren früherer Versuche sind damit erledigt. */
     public static function abgelegt(string $id, string $wer, string $pid): void {
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', abgelegt = ?, abgelegt_von = ?, pid = CASE WHEN pid = \'\' THEN ? ELSE pid END, geaendert = ? WHERE id = ?')
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', unklar = 0, auto_fehler = \'\', auto_versuch = 0, abgelegt = ?, abgelegt_von = ?, pid = CASE WHEN pid = \'\' THEN ? ELSE pid END, geaendert = ? WHERE id = ?')
             ->execute([time(), $wer, $pid, time(), $id]);
     }
 
@@ -491,9 +494,9 @@ final class Einladungen {
                 } else {
                     $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
                     $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
-                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
-                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? '')]);
+                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? '')]);
                 }
                 $neu[] = [$id, $t['inhalt']];
             }

@@ -865,6 +865,27 @@ check($wd['patient']['nummer'] === '815' && $wd['platz'] === str_repeat('ab', 8)
 $w3 = $wegVorgang('k-weg3'); $wf->f = new \PraxisherzUnklar(\PraxisherzUnklar::MELDUNG);
 \PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
 check(Seite::vorgang($w3)['ablage'] === 'fehler' && str_contains(Seite::vorgang($w3)['meldung'], 'in der Akte nachsehen') && !glob("$dir/weg_erg/gdt-*.json"), 'ungeklärt: kein zweiter Weg');
+// PC des Vorgangs unbekannt: nie an irgendeinen Agent; „Erneut ablegen“ merkt den PC dieses Browsers
+$wf->f = null; $wf->r = [];
+$w4 = $wegVorgang('k-weg4');
+Speicher::pdo()->prepare('UPDATE tokens SET bis = ? WHERE kontext = ?')->execute([time() - 1, 'k-weg4']);
+Speicher::pdo()->prepare("UPDATE vorgaenge SET platz = '' WHERE id = ?")->execute([$w4]);
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+check(Seite::vorgang($w4)['ablage'] === 'fehler' && str_contains(Seite::vorgang($w4)['meldung'], 'PC dieses Vorgangs') && !glob("$dir/weg_erg/gdt-*.json"), 'PC unbekannt: ' . Seite::vorgang($w4)['meldung']);
+\PraxisherzSignatur\Ablage::erneut($w4, str_repeat('cd', 8));
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+$wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(Seite::vorgang($w4)['ablage'] === 'erledigt' && ($wd['platz'] ?? '') === str_repeat('cd', 8), 'erneut: an diesen PC');
+// Akteneintrag inhaltlich abgelehnt (422): nur er geht per GDT, die Kontaktdaten weiter über FHIR
+$w5 = $wegVorgang('k-weg5');
+$wn = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { throw new \RuntimeException('Kürzel unbekannt', 422); }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { return ['telefon' => true, 'email' => false]; }
+};
+\PraxisherzSignatur\Ablage::lauf(fn() => $wn, null, null, $wegModul([]));
+$wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(Seite::vorgang($w5)['kontakt_status'] === 'geschrieben' && Seite::vorgang($w5)['ablage'] === 'erledigt' && $wd['pdf'] === '' && $wd['text'] !== '', 'nur der Eintrag per GDT: ' . Seite::vorgang($w5)['meldung']);
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');

@@ -141,14 +141,6 @@ final class Akte {
         }
     }
 
-    /** PC dieses Browsers für den GDT-Weg; wirft, wenn Praxisherz ihn nicht kennt oder sein Agent sich nicht meldet. @return array{id:string,name:string} */
-    public static function gdtPlatz(\PraxisherzModul $k): array {
-        $p = $k->arbeitsplatz();
-        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht das Dokument an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“. Das Dokument bleibt offen.');
-        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste). Das Dokument bleibt offen.');
-        return ['id' => $p['id'], 'name' => $p['name']];
-    }
-
     /** Text des Akteneintrags: von Hand geändert (rechts am Dokument), sonst der Vorschlag. */
     public static function eintragText(array $d): string {
         return (string)($d['akte_text'] ?? '') !== '' ? (string)$d['akte_text'] : self::vorschlag($d);
@@ -213,7 +205,7 @@ final class Akte {
             try {
                 $r = \PraxisherzRueckweg::ablegen($k, ['fhir' => static fn() => dk_fhir(), 'aktion' => 'dokumente', 'titel' => $titel, 'jetzt' => $jetzt, 'teile' => $teile,
                     'patient' => ['pid' => $d['p_pid'] === 'gdt' ? '' : $d['p_pid'], 'nummer' => $d['p_nummer'], 'nachname' => $d['p_nachname'], 'vorname' => $d['p_vorname'], 'geburtsdatum' => $d['p_geb']],
-                    'platz' => static function () use ($k, &$pc): string { $p = self::gdtPlatz($k); $pc = $p['name']; return $p['id']; }]);
+                    'platz' => static function () use ($k, &$pc): string { $id = \PraxisherzGdt::platzHier($k, 'Das Dokument bleibt offen.'); $pc = (string)($k->arbeitsplatz()['name'] ?? ''); return $id; }]);
             } catch (\Throwable $e) {
                 if ($e instanceof \Error) throw $e;
                 Dokumente::setzen($id, ['fehler' => mb_substr($e->getMessage(), 0, 300)]);

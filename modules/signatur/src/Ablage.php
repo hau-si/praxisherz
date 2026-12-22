@@ -81,7 +81,7 @@ class Ablage {
         $titel = (string)$v['titel'];
         [$kuerzel, $akte] = self::eintrag($v);
         $pdfDa = false;
-        $teile = [['name' => 'Dokument', 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$pdfDa): void { $pdfDa = true; },
+        $teile = [['name' => 'Dokument', 'haupt' => true, 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$pdfDa): void { $pdfDa = true; },
             'fhir' => static fn(Fhir $f, string $x, string $t) => $f->dokumentAblegen($x, $t, $pdf, $titel, $zeit)]];
         if ($akte !== '') $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $akte], 'fhir' => static fn(Fhir $f, string $x, string $t) => $f->eintragAblegen($x, $t, $kuerzel, $akte, $zeit)];
         // Kontaktdaten gleich mit übernehmen, wenn beim Anlegen angehakt (Wunsch des Nutzers 11.12.2026: ohne Extra-Knopf). Nur einmal von selbst;
@@ -91,7 +91,7 @@ class Ablage {
                 try { Seite::kontaktUebernehmen($vid, $f, $jetzt, $t); } catch (\InvalidArgumentException) { /* Grund steht in kontakt_meldung */ }
             }];
         $a = ['kontext' => $kontext, 'token' => (string)$token, 'bis' => $token !== null ? Speicher::tokenBis($kontext) : null, 'daten' => Speicher::$data,
-            'patient' => self::patientFuerT2med($v), 'aktion' => 'signatur', 'titel' => $titel, 'platz' => (string)($v['platz'] ?? ''), 'fhir' => \Closure::fromCallable($fhir),
+            'patient' => self::patientFuerT2med($v), 'aktion' => 'signatur', 'titel' => $titel, 'platz' => static fn(): string => (string)($v['platz'] ?? '') ?: throw new \RuntimeException('Per GDT geht es nicht: Der PC dieses Vorgangs ist nicht bekannt. Bitte an dem PC, an dem Sie arbeiten, in der Signatur erneut ablegen.'), 'fhir' => \Closure::fromCallable($fhir),
             'teile' => $teile, 'jetzt' => $jetzt, 'abgelaufen' => 'T2med-Zugang abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen und „Erneut ablegen“ wählen.'];
         if ($zugang !== null) $a['zugang'] = \Closure::fromCallable($zugang);
         if ($kontext === '' && \PraxisherzRueckweg::moeglich($k, $a) === []) { self::setzen($vid, 'unterschrieben', 'manuell', ''); return 'kein Weg in die Akte'; }
@@ -125,10 +125,11 @@ class Ablage {
         return [$kuerzel !== '' ? $kuerzel : 'SIGN', mb_substr((string)$v['titel'] . ":\n" . $akte, 0, 4000)];
     }
 
-    /** Nach einem Fehler erneut versuchen (Knopf in der Liste). */
-    public static function erneut(int $id): void {
+    /** Nach einem Fehler erneut versuchen (Knopf in der Liste). $platz = PC dieses Browsers: dorthin geht das Ergebnis, falls es per GDT zurück muss. */
+    public static function erneut(int $id, string $platz = ''): void {
         $v = Seite::vorgang($id);
         if (!$v || $v['status'] !== 'unterschrieben' || !in_array($v['ablage'], ['fehler', 'manuell'], true)) throw new \InvalidArgumentException('Dieser Vorgang kann nicht erneut abgelegt werden.');
+        if (preg_match('/^[0-9a-f]{16}$/D', $platz)) Speicher::pdo()->prepare('UPDATE vorgaenge SET platz = ? WHERE id = ?')->execute([$platz, $id]);
         self::setzen($id, 'unterschrieben', '', '');
     }
 

@@ -10,6 +10,7 @@ function check(bool $ok, string $message): void { if (!$ok) throw new RuntimeExc
 final class AkteHttp extends HttpClient {
     public array $aufrufe = [];
     public int $status = 200;
+    public ?PraxisherzKasse\TransportError $fehler = null;
     public function __construct() {}
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array {
         if ($method !== 'POST' || !str_ends_with($url, '/r4')) throw new RuntimeException('Unerwarteter Aufruf ' . $method . ' ' . $url);
@@ -17,6 +18,7 @@ final class AkteHttp extends HttpClient {
         $kontext = '';
         foreach ($body['entry'][0]['resource']['identifier'] ?? [] as $i) if (($i['system'] ?? '') === 'https://fhir.t2med.de/identifier/kontext') $kontext = $i['value'];
         $this->aufrufe[] = [$token, $kontext];
+        if ($this->fehler !== null) throw $this->fehler;
         if ($this->status !== 200) return ['status' => $this->status, 'body' => null];
         return ['status' => 200, 'body' => ['resourceType' => 'Bundle', 'type' => 'transaction-response', 'entry' => [['response' => ['status' => '201 Created', 'location' => 'Observation/obs-1/_history/1']]]]];
     }
@@ -208,6 +210,15 @@ try {
     $d = $app->document($v, $z['id']);
     check($d['doc_status'] === 'unknown' && $gdt() === 2 && $app->document($v, $z['id'])['doc_status'] === 'unknown' && $gdt() === 2, 'ungeklärt: nicht per GDT und nicht ohne Bestätigung noch einmal: ' . json_encode($d));
     $http->status = 200;
+    // T2med-Server nimmt keine Verbindung an (Zeitablauf vor dem Senden): sicher nicht geschrieben, GDT übernimmt
+    $s = stream_socket_server('tcp://127.0.0.1:0'); $port = (int)explode(':', stream_socket_get_name($s, false))[1];
+    try { (new PraxisherzKasse\HttpClient())->request('POST', "https://127.0.0.1:$port/fhir", [], ['x' => 1]); check(false, 'Antwort ohne Server'); }
+    catch (PraxisherzKasse\TransportError $e) { check($e->ambiguous === false && str_contains($e->getMessage(), 'cURL 28') && !str_contains($e->getMessage(), 'offen'), 'Zeitablauf vor dem Senden ist nicht ungeklärt: ' . $e->getMessage()); $vorSenden = $e; }
+    [$v, $z] = $bezahlt('5006', time() + 3600);
+    $http->fehler = $vorSenden;
+    $d = $app->document($v, $z['id']);
+    $http->fehler = null;
+    check($d['doc_status'] === 'written' && $gdt() === 3 && str_contains($d['akte_weg'], 'nicht erreichbar'), 'Server aus: per GDT: ' . json_encode($d));
     // Unterschriebenes Dokument der Signatur: Zugang abgelaufen, PDF und Eintrag per GDT an den PC, an dem der Besuch geöffnet wurde
     [$v, $z] = $bezahlt('5005', time() - 60);
     foreach (glob("$g/erg/gdt-*.json") as $f) unlink($f);

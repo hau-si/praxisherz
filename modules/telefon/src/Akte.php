@@ -343,20 +343,9 @@ final class Akte {
     private static function inDieAkte(\PraxisherzModul $k, T2med $t2med, string $id, string $kuerzel, string $text, int $jetzt, array $a): void {
         $basis = (string)$a['basis'];
         $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Telefon', 'jetzt' => $jetzt,
-            'platz' => static fn(): string => self::gdtPlatz($k),
+            'platz' => static fn(): string => \PraxisherzGdt::platzHier($k),
             'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis, $kontext, $token, $kuerzel, $text, $jetzt)]]]);
         Vorgaenge::akteVermerken($k, $id, $jetzt, $r['text']);
-    }
-
-    /**
-     * PC, an dem dieser Browser sitzt (Kennung des Arbeitsplatzes der Basis). Ein GDT-Eintrag ohne Aufruf geht nur dorthin, nie an einen
-     * beliebigen Agent; ohne erkannten oder ohne verbundenen PC wird nichts geschickt.
-     */
-    public static function gdtPlatz(\PraxisherzModul $k): string {
-        $p = $k->arbeitsplatz();
-        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht der Eintrag an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“ wählen oder die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
-        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste).');
-        return $p['id'];
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */

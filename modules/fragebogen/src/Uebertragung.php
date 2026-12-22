@@ -12,8 +12,6 @@ namespace PraxisherzFragebogen;
 final class Uebertragung {
     /** Nach einem Fehlschlag frühestens nach so vielen Sekunden erneut versuchen (automatisch). */
     public const PAUSE = 600;
-    /** Nach einem ungeklärten Ausgang nicht mehr von selbst (zehn Jahre sind länger als jede Aufbewahrung). */
-    private const NIE = 3650 * 86400;
     /** Vermerk, solange ein Versuch läuft; bleibt nur stehen, wenn der Lauf an diesem Bogen abgebrochen ist. */
     public const UNTERBROCHEN = 'Die automatische Ablage wurde bei diesem Bogen unterbrochen. Sie wird später erneut versucht; sonst bitte von Hand ablegen.';
 
@@ -47,14 +45,17 @@ final class Uebertragung {
         return null;
     }
 
-    /** Telefonnummer und E-Mail aus dem Bogen, die von T2med abweichen (leer = gleich oder nicht angegeben). */
-    public static function abweichend(array $e, array $inhalt, array $patient): array {
+    /**
+     * Telefonnummer und E-Mail aus dem Bogen, die von T2med abweichen (leer = gleich oder nicht angegeben). $patient = null: T2med wurde nicht
+     * gefragt (Ablage per GDT) ⇒ alle Angaben mit „unbekannt“; verglichen wird beim nächsten FHIR-Zugang (vergleichen()).
+     */
+    public static function abweichend(array $e, array $inhalt, ?array $patient): array {
         $neu = Einladungen::kontakt($e, $inhalt);
         $ziffern = static fn(string $t): string => substr((string)preg_replace('/\D/', '', (string)preg_replace('/^(\+|00)49/', '0', trim($t))), -9);
         $o = [];
         if ($neu['telefon'] !== '' && $ziffern($neu['telefon']) !== $ziffern((string)($patient['telefon'] ?? ''))) $o['telefon'] = $neu['telefon'];
         if ($neu['email'] !== '' && mb_strtolower(trim($neu['email'])) !== mb_strtolower(trim((string)($patient['email'] ?? '')))) $o['email'] = $neu['email'];
-        if ($o) $o += ['t2_telefon' => (string)($patient['telefon'] ?? ''), 't2_email' => (string)($patient['email'] ?? ''), 'wahl' => ''];
+        if ($o) $o += ['t2_telefon' => (string)($patient['telefon'] ?? ''), 't2_email' => (string)($patient['email'] ?? ''), 'wahl' => ''] + ($patient === null ? ['unbekannt' => true] : []);
         return $o;
     }
 
@@ -101,17 +102,21 @@ final class Uebertragung {
     /**
      * PDF und (falls gewünscht) Akteneintrag ablegen, über die Kette der Basis (Aufruf aus T2med, sonst Device Flow, sonst GDT); abweichende
      * Kontaktdaten zur Entscheidung merken. Wirft, wenn das PDF nicht in die Akte ging. Steht das PDF, wird es nie ein zweites Mal geschickt.
+     * Ist der Ausgang ungeklärt (PraxisherzUnklar), merkt der Bogen das (Spalte „unklar“): Der Hintergrunddienst fasst ihn nicht mehr an, egal ob
+     * von Hand oder vom Dienst abgelegt wurde; von Hand geht es weiter.
+     * $platz: null = von Hand (GDT-Datei an den PC dieses Browsers), sonst der gemerkte PC des Bogens (Hintergrund; leer = kein GDT).
      * @return array{extra:list<string>, nicht:list<string>, kontakt:bool, weg:string}
      */
-    public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $e, ?array $p, string $praxis, string $wer, bool $akte = true, ?int $jetzt = null): array {
+    public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $e, ?array $p, string $praxis, string $wer, bool $akte = true, ?int $jetzt = null, ?string $platz = null): array {
         if ($p !== null && !Start::passt($e, $p)) throw new \InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
         $inhalt = Einladungen::antworten($k, $e);
         $id = (string)$e['id'];
-        $a = self::kette($k, $e, $p, $jetzt);
+        $a = self::kette($k, $e, $p, $jetzt) + ['platz' => $platz === null ? static fn(): string => \PraxisherzGdt::platzHier($k)
+            : static fn(): string => $platz !== '' ? $platz : throw new \RuntimeException('Per GDT geht es nicht von selbst: Der PC zu diesem Bogen ist nicht bekannt. Bitte hier „In T2med ablegen“ klicken.')];
         $pdf = Pdf::fragebogen($e, $inhalt, $praxis);
         $steht = false; $benutzt = ['', ''];      // Kontext und Token des Weges, über den das PDF ging (für die Kontaktdaten)
         $extra = $nicht = [];
-        $teile = [['name' => 'PDF', 'gdt' => ['pdf' => $pdf],
+        $teile = [['name' => 'PDF', 'haupt' => true, 'gdt' => ['pdf' => $pdf],
             'fhir' => static function ($f, string $kontext, string $token) use ($pdf, $e, &$benutzt): void {
                 $f->dokumentAblegen($kontext, $token, $pdf, (string)$e['titel'], time());
                 $benutzt = [$kontext, $token];
@@ -124,7 +129,10 @@ final class Uebertragung {
             $zeilen = $text;
             foreach ($eigene as $ein) $zeilen .= "\n" . (string)($ein['titel'] ?? '') . ': ' . (string)($ein['text'] ?? '');
             $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $zeilen],
-                'fhir' => static fn($f, string $kontext, string $token) => $f->eintragAblegen($kontext, $token, $kuerzel, $text, time(), $eigene),
+                'fhir' => static function ($f, string $kontext, string $token) use ($kuerzel, $text, $eigene, &$benutzt): void {
+                    $f->eintragAblegen($kontext, $token, $kuerzel, $text, time(), $eigene);
+                    $benutzt = [$kontext, $token];
+                },
                 'gesichert' => static function (string $weg) use (&$extra, $eigene): void {
                     if ($weg !== 'gdt') $extra[] = $eigene ? 'Akteneinträge geschrieben (' . (count($eigene) + 1) . ').' : 'Akteneintrag geschrieben.';
                 }];
@@ -136,13 +144,22 @@ final class Uebertragung {
             }
         }
         $weg = ''; $satz = ''; $anders = [];
+        // Von Hand: solange es läuft (T2med antwortet manchmal erst nach vielen Sekunden), darf der Dienst denselben Bogen nicht auch abschicken.
+        if ($platz === null) self::fehler($id, self::UNTERBROCHEN, $jetzt ?? time());
         try {
             $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $fhir, 'teile' => $teile]);
             [$weg, $anders] = [$r['weg'], $r['patient']];
             $nicht = array_merge($nicht, $r['hinweise']);
             $satz = $r['satz'] !== '' && ($weg !== 'fhir' || $r['grund'] !== '') ? 'In die Akte ' . $r['satz'] . '.' : '';
-        } catch (\InvalidArgumentException | \RuntimeException $x) {
-            if (!$steht) throw $x;
+        } catch (\Throwable $x) {
+            if (!$steht) {
+                if ($x instanceof \PraxisherzUnklar) {
+                    Speicher::pdo()->prepare('UPDATE einladungen SET unklar = ? WHERE id = ?')->execute([$jetzt ?? time(), $id]);
+                    self::fehler($id, $x->getMessage(), $jetzt ?? time());
+                } elseif ($platz === null) self::fehler($id, (string)$e['auto_fehler'], (int)$e['auto_versuch']);
+                throw $x;
+            }
+            if ($x instanceof \Error) throw $x;
             $nicht[] = 'Akteneintrag: ' . $x->getMessage();      // das PDF liegt schon in der Akte und geht nicht noch einmal hinaus
         }
         $abw = [];
@@ -150,7 +167,7 @@ final class Uebertragung {
             $t2 = $p !== null && $benutzt[0] === (string)$p['kontext'] ? $p : ($anders ? Start::ohneAkte($benutzt[0], $anders, $jetzt) : null);
             $abw = $t2 !== null ? self::abweichend($e, $inhalt, $t2) : [];
             if ($abw) $abw = self::kontaktRegeln($fhir, $e, $t2, $benutzt[1], $abw, $extra, $nicht);
-        } elseif ($abw = self::abweichend($e, $inhalt, $p ?? [])) {
+        } elseif ($abw = self::abweichend($e, $inhalt, $p !== null && !\PraxisherzGdt::istKontext((string)$p['kontext']) ? $p : null)) {
             // Nur GDT: Telefonnummer und E-Mail-Adresse kann GDT nicht ändern. Mit FHIR-Zugang zur Entscheidung merken (nächster Aufruf), sonst sagen.
             if (!(\PraxisherzGdt::haken($k)['fhir'] || $k->ohneAufruf())) {
                 $satz .= ' Kontaktdaten aus dem Bogen (stehen im PDF) ändert GDT nicht: bitte in T2med vergleichen und von Hand eintragen.';
@@ -171,6 +188,7 @@ final class Uebertragung {
         $regeln = Einladungen::einstellungen();
         $namen = ['telefon' => 'Telefonnummer', 'email' => 'E-Mail-Adresse'];
         $schreiben = $zusatz = $nur = [];
+        $eintrag = false;
         foreach ($namen as $art => $_) {
             if (($abw[$art] ?? '') === '') continue;
             $regel = $regeln['kontakt_' . $art];
@@ -184,12 +202,14 @@ final class Uebertragung {
                 foreach ($schreiben as $art => $_) { $extra[] = $namen[$art] . ' in T2med ' . (in_array($art, $zusatz, true) && ($abw['t2_' . $art] ?? '') !== '' ? 'zusätzlich eingetragen.' : (($abw['t2_' . $art] ?? '') === '' ? 'eingetragen.' : 'ersetzt.')); unset($abw[$art]); }
             }
             if ($nur) {
+                $eintrag = true;
                 $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $nur['telefon'] ?? '', $nur['email'] ?? ''), time());
                 foreach ($nur as $art => $_) unset($abw[$art]);
                 $extra[] = 'Neue Kontaktdaten als Akteneintrag geschrieben.';
             }
         } catch (\InvalidArgumentException | \RuntimeException $x) {
             $nicht[] = 'Kontaktdaten: ' . $x->getMessage();
+            if ($eintrag && $x instanceof \PraxisherzUnklar) $abw['unklar'] = true;
         }
         return ($abw['telefon'] ?? '') === '' && ($abw['email'] ?? '') === '' ? [] : $abw;
     }
@@ -206,17 +226,50 @@ final class Uebertragung {
         $d = self::kontaktOffen($k, $e);
         if (!$d) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
         if (!in_array($wahl, ['ja', 'zusatz', 'nein'], true)) throw new \InvalidArgumentException('Bitte „Ersetzen“, „Zusätzlich“ oder „Nein“ wählen.');
+        unset($d['unklar']);
         self::kontaktSetzen($k, (string)$e['id'], ['wahl' => $wahl] + $d);
+    }
+
+    /** Ungeklärter Akteneintrag mit Kontaktdaten: Er steht schon in der Akte, die Frage ist erledigt. */
+    public static function kontaktErledigt(\PraxisherzModul $k, array $e): void {
+        if (empty(self::kontaktOffen($k, $e)['unklar'])) throw new \InvalidArgumentException('Hier ist nichts mehr zu entscheiden.');
+        self::kontaktSetzen($k, (string)$e['id'], null);
+    }
+
+    /**
+     * Angaben, die bei der Ablage per GDT nicht mit T2med verglichen werden konnten, jetzt vergleichen: gleich ⇒ erledigt (true), sonst gilt die
+     * Einstellung „Neue Kontaktdaten“ bzw. bleibt die (schon getroffene) Entscheidung. Meldungen in $nicht.
+     */
+    private static function vergleichen(\PraxisherzModul $k, Fhir $fhir, array $e, array $patient, string $token, array &$nicht = []): bool {
+        $d = self::kontaktOffen($k, $e);
+        if (empty($d['unbekannt'])) return $d === null;
+        $neu = self::abweichend($e, Einladungen::antworten($k, $e), $patient);
+        $extra = [];
+        if ($neu && ($d['wahl'] ?? '') === '') $neu = self::kontaktRegeln($fhir, $e, $patient, $token, $neu, $extra, $nicht);
+        elseif ($neu) $neu['wahl'] = $d['wahl'];
+        self::kontaktSetzen($k, (string)$e['id'], $neu ?: null);
+        return !$neu;
     }
 
     /** Gewählte Kontakt-Entscheidung ausführen; true = erledigt. Wirft mit verständlicher Meldung. */
     public static function kontaktAusfuehren(\PraxisherzModul $k, Fhir $fhir, array $e, array $patient, string $token): bool {
+        if (!empty(self::kontaktOffen($k, $e)['unbekannt'])) {
+            if (self::vergleichen($k, $fhir, $e, $patient, $token)) return true;
+            $e = Einladungen::eins((string)$e['id']) ?? $e;
+        }
         $d = self::kontaktOffen($k, $e);
         if (!$d || !in_array($d['wahl'] ?? '', ['ja', 'zusatz', 'nein'], true)) return false;
         $tel = (string)($d['telefon'] ?? ''); $mail = (string)($d['email'] ?? '');
         if ($d['wahl'] === 'ja') $fhir->kontaktSchreiben((string)$patient['pid'], $token, $tel, $mail);
         elseif ($d['wahl'] === 'zusatz') $fhir->kontaktSchreiben((string)$patient['pid'], $token, $tel, $mail, ['telefon', 'email']);
-        else $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $tel, $mail), time());
+        else {
+            try { $fhir->eintragAblegen((string)$patient['kontext'], $token, (string)($e['bogen']['kuerzel'] ?? 'FB'), self::kontaktText($e, $tel, $mail), time()); }
+            catch (\PraxisherzUnklar $x) {
+                // Der Eintrag kann schon in der Akte stehen: nicht von selbst wiederholen, die Frage erscheint wieder (mit „Steht schon in der Akte“).
+                self::kontaktSetzen($k, (string)$e['id'], ['wahl' => '', 'unklar' => true] + $d);
+                throw $x;
+            }
+        }
         self::kontaktSetzen($k, (string)$e['id'], null);
         return true;
     }
@@ -237,27 +290,33 @@ final class Uebertragung {
         foreach (array_unique($ids) as $id) {
             $e = Einladungen::eins((string)$id);
             if (!$e || $jetzt - (int)$e['auto_versuch'] < self::PAUSE && $e['auto_fehler'] !== '') continue;
-            $p = self::kontextFuer($e, $jetzt);
             $offen = $e['status'] === 'ausgefuellt';
-            if ($offen && self::wege($k, $e, $p, $jetzt) === []) continue;
-            if (!$offen && !in_array(self::kontaktOffen($k, $e)['wahl'] ?? '', ['ja', 'zusatz', 'nein'], true)) continue;
+            // Ausgang der letzten Ablage ungeklärt (von Hand oder hier): nie von selbst wiederholen, sonst liegt der Bogen doppelt in der Akte.
+            if ($offen && (int)$e['unklar'] > 0) continue;
+            $p = self::kontextFuer($e, $jetzt);
+            if ($offen && (($wege = self::wege($k, $e, $p, $jetzt)) === [] || ($wege === ['gdt'] && !self::platzBekannt($e, $p)))) continue;
+            $kontakt = $offen ? null : self::kontaktOffen($k, $e);
+            $gewaehlt = in_array($kontakt['wahl'] ?? '', ['ja', 'zusatz', 'nein'], true);
+            // Noch nicht mit T2med verglichene Angaben: bei gültigem Aufruf gleich vergleichen, über den Device Flow nur einmal versuchen
+            $vergleichen = !$offen && !$gewaehlt && !empty($kontakt['unbekannt'])
+                && ($p !== null && Start::token($k, (string)$p['kontext'], $jetzt) !== null || empty($kontakt['versucht']) && self::ohneAkte($k, $e) !== null);
+            if (!$offen && !$gewaehlt && !$vergleichen) continue;
+            if ($vergleichen) self::kontaktSetzen($k, (string)$id, ['versucht' => true] + $kontakt);
             $meldung = '';
-            $spaeter = 0;
             // Vor dem Versuch vormerken: Bricht der Lauf an diesem Bogen ab (z. B. Speicher erschöpft – nicht abfangbar), überspringt ihn der
             // nächste Lauf für die Pause und kommt zu den anderen Bögen. Nach dem Versuch wird der Vermerk ersetzt bzw. gelöscht.
             $vorgemerkt = $offen;      // nur wenn gleich ein PDF entsteht (dort liegt die schwere Arbeit)
             if ($vorgemerkt) self::fehler((string)$id, self::UNTERBROCHEN, $jetzt);
             try {
                 if ($offen) {
-                    $r = self::ablegen($k, $fhir, $e, $p, $praxis, 'automatisch', true, $jetzt);
+                    $r = self::ablegen($k, $fhir, $e, $p, $praxis, 'automatisch', true, $jetzt, (string)$e['platz']);
                     $o['abgelegt']++;
                     $meldung = implode(' ', $r['nicht']);       // PDF liegt; nur der Akteneintrag scheiterte (wird nicht wiederholt, steht als Hinweis da)
-                } elseif (([$t2, $token] = self::zugang($k, $fhir, $e, $p, $jetzt)) && $t2 !== null && self::kontaktAusfuehren($k, $fhir, $e, $t2, $token)) $o['kontakt']++;
-            } catch (\PraxisherzUnklar $x) {
-                // Ausgang ungeklärt: nie von selbst wiederholen, sonst liegt der Bogen doppelt in der Akte. Von Hand geht es weiter.
-                $o['fehler']++;
-                $meldung = $x->getMessage();
-                $spaeter = self::NIE;
+                } elseif (([$t2, $token] = self::zugang($k, $fhir, $e, $p, $jetzt)) && $t2 !== null) {
+                    $nicht = [];
+                    if ($vergleichen ? self::vergleichen($k, $fhir, Einladungen::eins((string)$id) ?? $e, $t2, $token, $nicht) : self::kontaktAusfuehren($k, $fhir, $e, $t2, $token)) $o['kontakt']++;
+                    $meldung = implode(' ', $nicht);
+                }
             } catch (\InvalidArgumentException | \RuntimeException $x) {
                 $o['fehler']++;
                 $meldung = $x->getMessage();
@@ -266,9 +325,14 @@ final class Uebertragung {
                 $o['fehler']++;
                 $meldung = 'Dieser Bogen lässt sich nicht automatisch ablegen (' . (new \ReflectionClass($x))->getShortName() . '). Bitte öffnen und von Hand ablegen.';
             }
-            if ($vorgemerkt || $meldung !== '' || $e['auto_fehler'] !== '') self::fehler((string)$id, $meldung, $meldung !== '' ? $jetzt + $spaeter : 0);
+            if ($vorgemerkt || $meldung !== '' || $e['auto_fehler'] !== '') self::fehler((string)$id, $meldung, $meldung !== '' ? $jetzt : 0);
         }
         return $o;
+    }
+
+    /** Weiß Praxisherz, an welchen PC die GDT-Datei dieses Bogens geht (PC des GDT-Auftrags oder der, an dem er verschickt wurde)? */
+    public static function platzBekannt(array $e, ?array $p = null): bool {
+        return (string)($e['platz'] ?? '') !== '' || ($p !== null && \PraxisherzGdt::istKontext((string)$p['kontext']));
     }
 
     /** Gültiger FHIR-Zugang für Kontaktdaten: Aufruf aus T2med, sonst Device Flow; [null, ''] = gerade keiner (GDT kann das nicht). */

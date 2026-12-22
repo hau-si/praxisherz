@@ -182,6 +182,9 @@ final class Speicher {
             // wie der Bogen in die Akte kam, wenn nicht einfach über den Aufruf aus T2med („per GDT, weil …“)
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('akte_weg', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN akte_weg TEXT NOT NULL DEFAULT ''");
+            // Ausgang der letzten Ablage ungeklärt (Zeit; 0 = nein) und PC, an dem der Bogen verschickt wurde (GDT-Datei im Hintergrund)
+            if (!in_array('unklar', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN unklar INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('platz', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN platz TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
