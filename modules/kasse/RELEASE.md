@@ -1,5 +1,9 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.149
+
+- Auskunft; mit eingeschalteter Buchhaltung steht dort auch die längere Frist der bezahlten Rechnungen.
+
 ## 2.3.4-beta.148
 
 - Schalter „ohne Akte“ entfällt (Basis entscheidet); die Einstellungen zeigen den Stand mit Link zum Zugang je Modul, an der Zahlung ohne

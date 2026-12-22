@@ -1,5 +1,19 @@
 # Release-Notizen Homepage
 
+## 0.1.0-beta.50
+
+- Terminbuchung und Homepage-Adresse aus den Praxisdaten, abweichender Link möglich und markiert; Schalter „Kachel Termin buchen zeigen“; eine
+  geänderte Terminadresse überträgt der Dienst von selbst; Auskunft. Plugin unverändert, nicht mit echtem WordPress geprüft.
+- Texte und Einstellungen der Homepage stehen jetzt in Praxisherz statt in WordPress: Homepage → Einstellungen → „Texte auf der Homepage“. Dort
+  ändern Sie Überschriften, Beschriftungen, Hinweise und Einwilligungstexte von Online-Anfrage, Bewertung, Öffnungszeiten, Urlaub und Stellen, dazu
+  Zeitraum und Vertretungspraxen der Urlaubsliste und den Platz des Kastens auf der Startseite. Alles ist mit dem Standardtext vorbelegt und je Text
+  zurücksetzbar; Angaben direkt am Kurzcode gehen weiter vor. Einwilligungstexte dürfen nicht leer sein, der Haken bleibt Pflicht; geänderte
+  Einwilligungen bitte rechtlich prüfen lassen. Der bisher in WordPress eingestellte Platz des Kastens wird einmal von selbst übernommen, auch wenn
+  Sie später eine andere Homepage verbinden. In WordPress bleiben nur der Schlüssel, „Signaturschlüssel neu lernen“ und der Schalter für die
+  automatische Aktualisierung (aus Sicherheitsgründen). Kleine Feldbezeichnungen wie „Vorname“ und technische Meldungen bleiben fest. Braucht Plugin
+  0.12.0; bei einem älteren Plugin zeigt das Modul einen Hinweis, und es gelten die bisherigen Texte. Nur mit nachgebautem WordPress geprüft, nicht
+  mit echtem WordPress und nicht auf der VM.
+
 ## 0.1.0-beta.49
 
 - Hinweise auf fehlende Sprechzeiten und falsche Uhrzeit führen direkt zur passenden Einstellung.

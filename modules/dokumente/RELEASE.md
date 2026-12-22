@@ -1,5 +1,24 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.62
+
+- Auf Faxe antworten: „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst an der größten freien Stelle. Praxis, Datum und Name stehen
+  automatisch darunter. Textbausteine und bis zu drei Vorschläge der KI helfen beim Schreiben. Was die KI nicht im Fax gelesen hat (Dosis, Tag,
+  Uhrzeit), steht als „…“ da, und solange eine Angabe fehlt, lässt sich nichts senden. „Zurückfaxen“ geht an den Absender. Ist das Fax angekommen,
+  kommt die Antwort auf Wunsch in die T2med-Akte und das Dokument ist erledigt. Klappt es nicht, bleibt das Dokument offen und meldet es rot; der
+  Text bleibt erhalten.
+- Direkt am Dokument faxen: „Senden“ faxt jedes Dokument sofort an Absender, Favoriten oder einen Eintrag aus dem Telefonbuch. In der Liste sehen
+  Sie, ob das Fax unterwegs, angekommen oder nicht angekommen ist.
+- Beim Vidieren geben Sie mit einem Tipp gleich eine Aufgabe weiter.
+- Sicherheit: Auch bei Doppelklick oder zwei Personen gleichzeitig geht nur ein Fax hinaus. Wird der Patient danach geändert, fragt Praxisherz nach,
+  bevor etwas in die Akte kommt. Antwortet T2med nicht eindeutig, sehen Sie zuerst nach, statt dass die Antwort doppelt eingetragen wird.
+  Dringendes, das noch niemand ärztlich gesehen hat, bleibt nach dem Faxen offen. Liegt Ihr Text auf Gedrucktem, warnt die Seite.
+- Noch nicht geprüft: echte Faxleitung, echtes T2med, echter KI-Dienst.
+- Ist die KI nicht da, liegen Dokumente und E-Mails trotzdem gleich offen im Posteingang, auch bei großem Rückstau. Die Angaben der KI kommen nach
+  und überschreiben nichts, was Sie selbst eingetragen haben, auch nicht, wenn Sie schneller waren als die KI.
+- Auskunft (Löschfristen, KI, E-Mail-Empfänger).
+- Vorbereitete Antwortvorschläge für Faxe warten ebenfalls auf den KI-Rechner.
+
 ## 0.1.0-beta.61
 
 - Posteingang neu geordnet: Patient oben, großer Titel zum Anklicken und Ändern (bleibt trotz KI, Regeln und Benennung, gilt auch für die Akte),

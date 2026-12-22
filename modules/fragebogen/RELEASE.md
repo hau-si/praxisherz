@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.84
+
+- Datenschutz und Impressum für den Briefkasten aus den Praxisdaten, eigene Adresse möglich und markiert; Auskunft mit den Fristen der Scores.
+  Briefkasten unverändert.
+
 ## 0.1.0-beta.83
 
 - **QR-Code ist der Hauptweg beim Schicken** (Wahl des Nutzers 22.12.2026): oben „QR-Code zum Scannen“ mit Drucken, Pad und Bildschirm, darunter

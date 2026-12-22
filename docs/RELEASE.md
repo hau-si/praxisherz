@@ -1,5 +1,19 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.436
+
+- KI-Aufträge gehen nicht mehr verloren, wenn der KI-Rechner aus ist oder ein KI-Dienst ausfällt. Sie warten bis zu drei Tage und werden der Reihe
+  nach erledigt, sobald die KI wieder da ist (Telefon zuerst, sonst nach der eingestellten Reihenfolge). Solange etwas wartet, versucht Praxisherz
+  den Rechner zu wecken, und fährt ihn abends erst herunter, wenn alles erledigt ist. Ein einzelner Auftrag, der immer wieder scheitert (z. B. eine
+  zu große Aufnahme), hält die anderen nicht auf. Vergebliche Versuche wartender Aufträge zählen nicht zur Monatsgrenze, wenn der KI-Dienst sie gar
+  nicht angenommen hat. Unter Einrichtung → Verbindungen → KI steht, wie viele Aufträge warten und warum. core_api 16.
+- Hinweis: Nach dem Update einmal sudo bash installer/install.sh ausführen. Nur mit Tests geprüft, nicht mit echtem KI-Rechner und nicht auf der VM.
+- Startseite als Morgenübersicht (PC drei Spalten, Handy eine Liste nach Wichtigkeit). Lange Spalten sind gekürzt, „Jetzt wichtig“ nie; fällt ein
+  Modul aus, bleibt der Rest sichtbar, gesperrte Module gelten nicht als Störung. Der Server-Zustand steht unter Einrichtung → Server, auf der
+  Startseite nur noch Störungen. Neu: Einrichtung → Übersichten (Löschfristen, KI, E-Mail-Empfänger) aus einer Auskunft der Module. Neu: Praxisdaten
+  → Internet als einzige Quelle für Homepage, Impressum, Datenschutz und Terminbuchung (PraxisherzModul::internet()); vorhandene Einträge werden je
+  Modul einmal übernommen. Vertretungspraxen aus dem Verzeichnis wählbar. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.435
 
 - Suche in der Seitenleiste: Ziele im Telefon an die neue Gliederung der Einstellungen angepasst (Übersicht, Warteschlange, Fax-Leitung, Anrufe nach

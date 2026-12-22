@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.46
+
+- sprechendere Hinweise; offene Befunde gelten jetzt als „zu tun“; Auskunft mit allen Löschfristen.
+
 ## 0.1.0-beta.45
 
 - Schalter „ohne Akte“ entfällt; eine geöffnete Untersuchung wählt ihren Patienten für den Tab; am Tablet eine Spalte mit lesbarer Patientenkarte

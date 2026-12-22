@@ -1,5 +1,21 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.64
+
+- Der Hinweis auf fällige Fristen nennt auf der Startseite nur noch die Zahl, keine Namen; „Urlaubsanträge offen“ statt „Anträge offen“; Auskunft.
+- Der Dienstplan ist einfacher geworden. Tippen Sie einen Tag an: Rechts daneben (am Handy unten) wählen Sie Schicht, Arbeitsplatz oder „Krank“ mit
+  einem Klick. Dienste lassen sich auf einen anderen Tag oder eine andere Person ziehen, mit der Maus oder mit dem Finger (gedrückt halten). An der
+  Tastatur wählen Sie das Ziel mit Alt + Pfeil und bestätigen mit Enter. Ist das Feld belegt, fragt der Plan, ob Sie tauschen oder dazulegen
+  möchten. Vor zu kurzer Ruhezeit oder zu vielen Stunden warnt er, bevor etwas gilt. Einzelne Änderungen nehmen Sie mit „Rückgängig“ zurück; was
+  andere inzwischen geändert haben, bleibt dabei stehen.
+- Über dem Plan stehen die Lücken der Woche. Ein Klick zeigt, wer einspringen kann und warum, zum Beispiel „frei, noch 6 Std.“; ein weiterer Klick
+  teilt ein. Fehlt durch den zusätzlichen Dienst eine vorgeschriebene Pause, trägt der Vorschlag sie gleich mit ein. Fällt jemand aus, geben Sie nur
+  an, bis wann. Danach stehen alle frei gewordenen Dienste untereinander. Ist niemand frei, schlägt der Plan vor, wessen Dienst Sie verlängern oder
+  wen Sie umsetzen können. Kolleginnen und Kollegen sehen weiterhin nur „abwesend“. Praxisherz schreibt niemanden an.
+- Sind beim Veröffentlichen noch Lücken offen, fragt der Plan nach. Arbeitsplätze, die nicht jeden Tag besetzt sein müssen, wählen Sie unter
+  Einstellungen → Dienstplan ab.
+- Nur mit Tests und in Chromium geprüft, nicht auf der VM und nicht auf einem echten Handy.
+
 ## 0.1.0-beta.63
 
 - Hinweise auf fehlenden E-Mail-Versand und fehlende Feiertage führen direkt zur passenden Einstellung.

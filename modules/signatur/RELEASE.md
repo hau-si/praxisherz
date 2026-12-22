@@ -1,5 +1,9 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.102
+
+- Auskunft für die Übersichten der Basis (Löschfristen, KI).
+
 ## 0.1.0-beta.101
 
 - Schalter „ohne Akte“ entfällt; „Ablage möglich“ nur noch bei gültiger Anmeldung bei T2med. Patient des Tabs bleibt auch nach Ablauf des

@@ -1,5 +1,14 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.185
+
+- Zusammenfassung, Text der Aufnahme und Antwortvorschläge werden nachgeholt, sobald die KI wieder da ist, auch nach einem Knopfdruck.
+- Auskunft zu Löschfristen und KI mit dem wirklich benutzten Modell und dem Grund je gesperrter Aufgabe; Angabe „Telefon läuft“ für die Startseite.
+
+## 0.1.0-beta.184
+
+- Interne Prüfung der gemerkten Zuordnung hängt nicht mehr vom Tempo des Rechners ab; am Programm selbst nichts geändert.
+
 ## 0.1.0-beta.183
 
 - Anliegen neu geordnet: Leiste mit Mein Telefon, Anrufe annehmen, Wartenden und einem Feld für Name oder Nummer; Reiter Neu, In Arbeit, Beim Arzt,
