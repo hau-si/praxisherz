@@ -570,7 +570,7 @@ final class Web {
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
                     'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
-                    'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
+                    'praxis' => ['vz' => $r->field('vz', 120), 'id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
                         'email' => $r->field('email', 140), 'fax' => $r->field('fax', 60), 'hzv' => $r->field('hzv') === '1', 'stil' => $r->field('stil', 20), 'anrede' => $r->field('anrede', 100)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
                         'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
@@ -675,6 +675,7 @@ final class Web {
     private function zeitenSeite(Zeiten $z, Request $r, ?string $fehler, ?array $eingabe): Response {
         // Stand und Antworten der Vertretungsanfragen (über den Fragebogen) übernehmen; geänderte Aufträge neu verteilen.
         if ((new Vertretungsanfrage($z, $this->db))->einsammeln() && $this->connections) $z->verteilen($this->connections, $this->config->practice);
+        if ((new FesteEintraege($this->db))->nachziehen($z) && $this->connections) $z->verteilen($this->connections, $this->config->practice);
         // Wartende Verteilung (anderer Auftrag lief gerade) oder neuer Tag: still nachholen.
         $googleDa = $this->connections && is_array($this->connections->status()['google']) && ($this->connections->status()['google']['ort'] ?? '') !== '';
         if ($this->connections && ($z->ausstehend() || $this->db->setting('zeiten.verteilt') === null) && ($this->zeitenNutzer() || $googleDa)) $z->verteilen($this->connections, $this->config->practice);
@@ -1225,6 +1226,7 @@ final class Web {
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
         $zt = new Zeiten($this->db);
         if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
+        if ((new FesteEintraege($this->db))->nachziehen($zt) && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
         $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $this->verzeichnisUmstellen();
         $this->bereiche()->einsammeln();

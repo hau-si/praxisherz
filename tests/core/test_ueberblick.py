@@ -61,7 +61,8 @@ class Ueberblick(unittest.TestCase):
 
 
     def test_auskunft(self):
-        d = {'items': [], 'auskunft': {'fristen': [{'was': 'Papierkorb', 'nach': '7 Tagen', 'link': '/kasse/a#b'}, {'was': '', 'nach': 'x'}, 'kein Objekt', {'was': 'Fremd', 'link': '/verwaltung/module'}],
+        d = {'items': [], 'auskunft': {'fristen': [{'was': 'Papierkorb', 'nach': '7 Tagen', 'link': '/kasse/a#b'}, {'was': '', 'nach': 'x'},
+                                                     'kein Objekt', {'was': 'Fremd', 'link': '/verwaltung/module'}],
              'ki': [{'aufgabe': 'Lesen', 'anbieter': 'Rechner', 'extern': 'ja', 'an': 1}],
              'mails': [{'was': 'Warnung', 'an': ['praxis@example.org', 'kein-mail', 5], 'noetig': True}]}}
         a = self.u.check_auskunft(json.dumps(d), '/kasse')

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 13;
+    public const VERSION = 14;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -226,6 +226,10 @@ final class Speicher {
         if ($v < 13) {
             // Aufgaben einer abwesenden Person für einen Tag übernehmen (Wunsch des Nutzers 21.12.2026, Uebernahme.php)
             $pdo->exec('CREATE TABLE IF NOT EXISTS uebernahme (datum TEXT NOT NULL, aufgabe INTEGER NOT NULL REFERENCES aufgaben(id) ON DELETE CASCADE, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (datum, aufgabe))');
+        }
+        if ($v < 14) {
+            // Lieferant aus dem Verzeichnis der Basis (fester Eintrag „<id>|<Bereich>“, '' = von Hand gepflegt)
+            if (!in_array('vz', array_column($pdo->query('PRAGMA table_info(lieferanten)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE lieferanten ADD COLUMN vz TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

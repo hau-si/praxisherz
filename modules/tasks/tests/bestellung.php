@@ -82,4 +82,22 @@ Bestellung::artikelLoeschen($papier);
 check(Bestellung::anzahlOffen() === 1 && Bestellung::einArtikel($papier) === null, 'Artikel gelöscht samt Meldung');
 Bestellung::lieferantLoeschen($buero);
 check(Bestellung::lieferant($buero) === null && count(Bestellung::lieferanten()) === 1, 'Lieferant gelöscht');
+
+// Lieferant aus dem Verzeichnis der Basis: Angaben kommen von dort und ziehen nach
+$vzDatei = sys_get_temp_dir() . '/tk-vz-' . bin2hex(random_bytes(4)) . '.json';
+Bestellung::$verzeichnis = $vzDatei;
+check(Bestellung::feste() === [], 'ohne Datei keine Auswahl');
+$schreib = static fn(array $e) => file_put_contents($vzDatei, json_encode(['format' => 1, 'eintraege' => (object)$e]));
+$schreib(['h:1|' => ['name' => 'Labor Beispiel', 'telefon' => '030 1234567', 'fax' => '', 'email' => 'bestellung@example.org', 'gruppe' => 'Labor'], 'h:2|' => ['name' => '']]);
+check(array_keys(Bestellung::feste()) === ['h:1|'], 'nur gültige Einträge');
+$lab = Bestellung::lieferantSpeichern(0, ['vz' => 'h:1|', 'name' => 'egal', 'kundennr' => '77', 'email' => 'falsch']);
+check(array_intersect_key(Bestellung::lieferant($lab), array_flip(['name', 'telefon', 'email', 'kundennr', 'vz'])) == ['name' => 'Labor Beispiel', 'telefon' => '030 1234567', 'email' => 'bestellung@example.org', 'kundennr' => '77', 'vz' => 'h:1|'], 'Angaben aus dem Verzeichnis');
+check(fehler(fn() => Bestellung::lieferantSpeichern(0, ['vz' => 'h:9|']), 'nicht mehr im Verzeichnis'), 'unbekannter Eintrag');
+$schreib(['h:1|' => ['name' => 'Labor Beispiel Nord', 'telefon' => '', 'email' => 'neu@example.org']]);
+Bestellung::festeNachziehen();
+check(Bestellung::lieferant($lab)['name'] === 'Labor Beispiel Nord' && Bestellung::lieferant($lab)['email'] === 'neu@example.org', 'Änderung nachgezogen');
+$schreib(['h:3|' => ['name' => 'Anderer']]);
+Bestellung::festeNachziehen();
+check(Bestellung::lieferant($lab)['vz'] === '' && Bestellung::lieferant($lab)['name'] === 'Labor Beispiel Nord', 'gelöschter Eintrag: Lieferant bleibt, von Hand änderbar');
+unlink($vzDatei);
 echo "tasks bestellung: in Ordnung\n";

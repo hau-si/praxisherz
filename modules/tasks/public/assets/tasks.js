@@ -173,6 +173,7 @@
         const jetzt = wahl.selectedOptions[0];
         if (!jetzt || jetzt.value === '' || jetzt.value === '0' || !woerter.every((w) => text(jetzt).includes(w))) wahl.value = erster;
       }
+      if (wahl.dataset.festWahl && wahl.value !== gewaehlt) wahl.dispatchEvent(new Event('change'));   // Felder aus dem Verzeichnis füllen (core.js)
       stand.textContent = woerter.length ? (treffer === 0 ? 'Nichts gefunden.' : treffer + (treffer === 1 ? ' Treffer' : ' Treffer – bitte in der Liste wählen')) : '';
     };
     feld.addEventListener('input', filtern);

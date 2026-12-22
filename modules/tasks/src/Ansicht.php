@@ -720,7 +720,18 @@ final class Ansicht {
     private static function lieferantFormular(?array $l): string {
         $w = static fn(string $k): string => (string)($l[$k] ?? '');
         $id = (int)($l['id'] ?? 0);
-        return self::form('lieferant-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#lieferanten') . '<div class="tk-felder">'
+        $feste = Bestellung::feste();
+        $vz = isset($feste[$w('vz')]) ? $w('vz') : '';
+        $wahl = '';
+        if ($feste) {
+            $wahl = '<label>Aus dem Verzeichnis<select name="vz" data-fest-wahl="name telefon email"' . (count($feste) >= 8 ? ' data-suchwahl' : '') . '><option value="">von Hand eintragen</option>';
+            foreach ($feste as $k => $f) $wahl .= '<option value="' . tk_h((string)$k) . '"' . ($k === $vz ? ' selected' : '') . ' data-suche="' . tk_h(mb_strtolower($f['name'] . ' ' . $f['gruppe'])) . '" data-fest="' . tk_h((string)json_encode($f, JSON_UNESCAPED_UNICODE)) . '">'
+                . tk_h($f['name'] . ($f['gruppe'] !== '' ? ' (' . $f['gruppe'] . ')' : '')) . '</option>';
+            $wahl .= '</select></label>';
+        }
+        return self::form('lieferant-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#lieferanten')
+            . ($wahl !== '' ? '<p class="muted small" data-fest-hinweis' . ($vz === '' ? ' hidden' : '') . '>Name, Telefon und E-Mail kommen aus dem Verzeichnis der Praxis (Praxis → Verzeichnis) und werden dort geändert.</p>' : '')
+            . '<div class="tk-felder">' . $wahl
             . self::feld('Name', 'name', $w('name'), 'text', ' maxlength="100" required') . self::feld('Kundennummer', 'kundennr', $w('kundennr'), 'text', ' maxlength="60"')
             . self::feld('E-Mail für Bestellungen', 'email', $w('email'), 'email', ' maxlength="120"') . self::feld('Telefon', 'telefon', $w('telefon'), 'tel', ' maxlength="40"')
             . self::feld('Notiz (z. B. Bestellschluss, Mindestmenge)', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">' . ($l ? 'Speichern' : 'Lieferant hinzufügen') . '</button></p></form>';

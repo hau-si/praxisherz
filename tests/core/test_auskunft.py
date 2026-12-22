@@ -13,7 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
 from praxisherz.ueberblick import check_auskunft  # noqa: E402
 
-PFADE = {'kasse': 'PraxisherzKasse', 'telefon': 'PraxisherzTelefon', 'dokumente': 'PraxisherzDokumente', 'personal': 'PraxisherzPersonal', 'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage',
+PFADE = {'kasse': 'PraxisherzKasse', 'telefon': 'PraxisherzTelefon', 'dokumente': 'PraxisherzDokumente', 'personal': 'PraxisherzPersonal',
+         'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage',
          'fragebogen': 'PraxisherzFragebogen', 'sono': 'PraxisherzSono', 'tasks': 'PraxisherzTasks', 'qm': 'PraxisherzQm', 'terminzettel': 'PraxisherzTerminzettel'}
 
 
@@ -32,7 +33,9 @@ class Auskunft(unittest.TestCase):
         self.addCleanup(shutil.rmtree, d)
         arg = ''
         if mid == 'kasse':
-            arg = "new PraxisherzKasse\\Config(PraxisherzKasse\\Config::parse(str_replace('WIRD_BEI_DER_EINRICHTUNG_ERSETZT', str_repeat('a1', 32), file_get_contents('modules/kasse/config/praxisherz-kasse.example.toml'))))"
+            arg = "new PraxisherzKasse\\Config(" \
+                "PraxisherzKasse\\Config::parse(str_replace('WIRD_BEI_DER_EINRICHTUNG_ERSETZT', str_repeat('a1', 32), " \
+                "file_get_contents('modules/kasse/config/praxisherz-kasse.example.toml'))))"
         code = f"require 'modules/{mid}/src/bootstrap.php'; echo json_encode(['auskunft' => {PFADE[mid]}\\Auskunft::sammeln({arg})]);"
         r = subprocess.run(['php', '-r', code], cwd=ROOT, capture_output=True, text=True, timeout=60,
                            env={**os.environ, 'PRAXISHERZ_DATEN': d, 'PRAXISHERZ_SUITE_HILFE': str(ROOT / 'core/php/modul/Praxisherz.php')})
@@ -50,7 +53,7 @@ class Auskunft(unittest.TestCase):
                 gut = check_auskunft(json.dumps(roh), pfad)
                 for art in ('fristen', 'ki', 'mails'):
                     self.assertEqual(len(gut[art]), len(roh['auskunft'][art]), art)
-                    for a, b in zip(gut[art], roh['auskunft'][art]):
+                    for a, b in zip(gut[art], roh['auskunft'][art], strict=True):
                         self.assertEqual({k: a[k] for k in b}, b, 'Zeile wird von der Basis verändert (Länge, Link)')
                 self.assertTrue(gut['fristen'], 'keine Löschfristen genannt')
 
@@ -60,6 +63,12 @@ class Auskunft(unittest.TestCase):
         self.assertEqual(nach[:3], [f'{t} Tagen' for t in tage])
         self.assertEqual(konstante('modules/telefon/lib/telefon-ereignisse', 'AUFBEWAHREN') // (366 * 86400), 2)
         self.assertEqual(nach[3], '2 Jahren')
+
+    def test_homepage_werte(self):
+        nach = [z['nach'] for z in self.auskunft('homepage')['auskunft']['fristen']]
+        plugin = (ROOT / 'modules/homepage/wordpress/praxisherz-hinweise/praxisherz-hinweise.php').read_text()
+        tage = [re.search(rf"define\('{n}', (\d+)\)", plugin).group(1) for n in ('PRAXISHERZ_ANFRAGE_TAGE', 'PRAXISHERZ_BEWERBUNG_TAGE')]
+        self.assertEqual(nach[:2], [f'{t} Tagen' for t in tage])
 
 
 if __name__ == '__main__':

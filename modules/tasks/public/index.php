@@ -57,6 +57,7 @@ try {
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
     AndereModule::melden();
+    if (str_starts_with($rel, '/bestellung')) Bestellung::festeNachziehen();   // Lieferanten aus Praxis → Verzeichnis der Basis
     Ansicht::$name = $wer['name'];
     Ansicht::$etikettDrucker = method_exists($k, 'etikett') && ($k->druckerRollen()['etikett'] ?? '') !== '';
     Ansicht::$etikett = method_exists($k, 'etikett') ? $k->etikett() : ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];

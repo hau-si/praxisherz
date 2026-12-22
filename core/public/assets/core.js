@@ -3050,3 +3050,23 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     if (a && l.scrollWidth > l.clientWidth) l.scrollLeft = Math.max(0, a.offsetLeft - l.offsetLeft - (l.clientWidth - a.offsetWidth) / 2);
   });
 })();
+
+/* Fester Eintrag aus dem Verzeichnis (Vertretungspraxis, Lieferant): select[data-fest-wahl="name telefon …"] füllt die Felder des Formulars und sperrt sie. */
+(() => {
+  const anwenden = (wahl, laden) => {
+    const form = wahl.form;
+    let f = null;
+    try { f = JSON.parse(wahl.selectedOptions[0]?.dataset.fest || 'null'); } catch { f = null; }
+    for (const name of wahl.dataset.festWahl.split(' ')) {
+      const feld = form.elements[name];
+      if (!feld) continue;
+      if (f) feld.value = f[name] || '';
+      else if (!laden && feld.readOnly) feld.value = '';
+      feld.readOnly = !!f;
+      feld.classList.toggle('aus-verzeichnis', !!f);
+    }
+    const hinweis = form.querySelector('[data-fest-hinweis]');
+    if (hinweis) hinweis.hidden = !f;
+  };
+  document.querySelectorAll('select[data-fest-wahl]').forEach((w) => { anwenden(w, true); w.addEventListener('change', () => anwenden(w, false)); });
+})();

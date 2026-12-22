@@ -60,6 +60,14 @@ Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=
 Die Basis gibt diesen Teil nach der Anmeldung an `<web.path>/#launch=…` weiter (core.js, über `sessionStorage` im selben Tab,
 falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 
+## Praxisdaten und Internetadressen
+
+`$k->praxis()` liefert Name und Anschrift, `$k->stammdaten()` Konto und Steuer, `$k->internet()` die Internetadressen aus Einrichtung → Praxisdaten → Internet:
+`['homepage', 'impressum', 'datenschutz', 'termin']` (`''` = nicht eingetragen; Methode fehlt bei älterer Basis). **Module führen diese Angaben nicht selbst:**
+Ein eigenes Feld heißt „abweichend“, ist leer vorbelegt und wird beim Speichern verworfen, wenn es der Basis gleicht. Hintergrunddienste haben keinen Kopf der Basis;
+sie merken sich den Stand beim Seitenaufruf (`Anfragen::praxisMerken`, `Postfach::praxisMerken`). Eigene Werte meldet das Modul in seiner Auskunft
+(`internet`, `docs/MODULE-TOML.md`), damit die Basis sie einmal übernimmt und Abweichungen zeigt. Das Praxislogo liefert die Verbindung `briefkopf`.
+
 ## Arbeitsplatz und „Akte öffnen“ (Praxisherz-Agent)
 
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
@@ -481,6 +489,10 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
 - `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
   den Reiter „PCs“, `plaetze` einmal übernommen.
+- `tasks/verzeichnis.json` (Basis → Aufgaben, 0644): `{"format": 1, "eintraege": {"<Eintrag>|<Bereich>": {"name", "telefon", "fax", "email", "gruppe"}}}` – feste
+  Einträge aus Praxis → Verzeichnis (Lieferanten, Praxen …), **nie Patienten**. So wählt ein Modul Einrichtungen aus, ohne Zugang zum
+  Verzeichnis mit den Patienten zu brauchen. Gemerkt wird der Schlüssel; Name und Nummern kommen immer aus der Datei. Neu geschrieben bei der ersten
+  Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
 
