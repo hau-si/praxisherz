@@ -1,5 +1,10 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.188
+
+- Antworttexte und Signatur kommen aus der Basis; Anrufen und SMS in jeder Patientenkarte (Rechte „Patienten suchen“ und „Wählen“ bzw. „Anliegen“),
+  Telefon direkt in der Karte wählen, SMS nach verlorener Antwort nie doppelt; „Patient ändern“ als Stift.
+
 ## 0.1.0-beta.187
 
 - Die Seiten „Anliegen“, „Anrufe“, „Statistik“ und die Einstellungen sehen ruhiger und einheitlicher aus. In der Liste stehen Name und Marke in

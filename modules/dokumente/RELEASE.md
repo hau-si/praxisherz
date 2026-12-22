@@ -1,5 +1,13 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.65
+
+- Fax-Bausteine, Begleittext und Signatur aus der Basis; offene Dokumente in der Patientenkarte, Anruf aus der Karte wird am Dokument vermerkt;
+  „Patient ändern“ als Stift.
+- Fehlt heute jemand, lassen sich seine offenen Aufgaben im Posteingang mit einem Klick übernehmen und wieder zurückgeben; ärztliche Vorlagen gehen
+  nur an die eingestellte Vertretung, und eine Vertretung ohne Konto oder Recht zählt nicht. Faxempfänger und Favoriten kommen aus dem Verzeichnis
+  der Praxis; das eigene Fax-Telefonbuch entfällt, vorhandene Einträge werden übernommen (Datenbank 19).
+
 ## 0.1.0-beta.64
 
 - Das Dokument steht in einer ruhigen Karte. Die Zusammenfassung ändern Sie direkt am Dokument; sie speichert beim Verlassen des Feldes oder mit

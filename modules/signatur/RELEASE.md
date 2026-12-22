@@ -1,5 +1,10 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.105
+
+- Offene Unterschriften und Datenschutzerklärung mit Quelle, Ansehen und Widerruf in der Patientenkarte; ältere Erklärungen werden wiedergefunden
+  (Datenbank 23).
+
 ## 0.1.0-beta.104
 
 - Startseite, Vorgänge, Editor und Einstellungen ruhiger gestaltet; Archiv und Alle stehen in einer eigenen Zeile „Ablage“.

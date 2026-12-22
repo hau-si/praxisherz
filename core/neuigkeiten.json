@@ -1,5 +1,32 @@
 [
   {
+    "version": "0.22.0-beta.441",
+    "punkte": [
+      {
+        "titel": "Was ist für diesen Patienten offen?",
+        "text": "Die Patientenkarte zeigt in jedem Modul, was noch offen ist: Rechnung, Rezeptwunsch, Brief, Fragebogen. Ein Klick führt genau dorthin.",
+        "link": ""
+      },
+      {
+        "titel": "Anrufen und SMS aus der Patientenkarte",
+        "text": "Steht die Nummer im Verzeichnis, rufen Sie an oder schicken eine SMS mit fertigem Text, ohne das Modul zu wechseln.",
+        "link": "",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Texte und Signatur an einer Stelle",
+        "text": "Alle fertigen Texte für SMS, E-Mail und Fax und die E-Mail-Signatur ändern Sie unter Praxis → Texte und Signatur.",
+        "link": "/verwaltung/texte"
+      },
+      {
+        "titel": "Kollegin fehlt: Aufgaben übernehmen",
+        "text": "Fehlt heute jemand, stehen die offenen Aufgaben oben im Posteingang. „Ich übernehme“ holt sie mit einem Klick zu Ihnen.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.440",
     "punkte": [
       {

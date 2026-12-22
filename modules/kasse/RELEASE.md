@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.152
+
+- Begleittext der Rechnung aus der Basis; offene Rechnungen in der Patientenkarte („Noch 1 weitere Rechnung offen“), Anrufen und SMS neben den
+  Umschaltern.
+
 ## 2.3.4-beta.151
 
 - Karte, Bar, Überweisung, Rechnung drucken und Verschicken sind an jeder Rechnung direkt sichtbar und je ein Klick.

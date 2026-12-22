@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.87
+
+- Einladungstexte aus der Basis; ausgefüllte und verschickte Bögen in der Patientenkarte.
+- Nach dem Ablegen öffnet sich gleich der nächste ausgefüllte Bogen, auch beim Weg über GDT; ist am abgelegten Bogen noch etwas von Hand zu tun,
+  bleibt er offen.
+
 ## 0.1.0-beta.86
 
 - Alle Versandwege (QR-Code, Drucken, Pad, SMS, E-Mail, Tablet) sind auf jeder Fenstergröße ohne Scrollen mit einem Klick erreichbar.

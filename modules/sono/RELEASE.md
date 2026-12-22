@@ -1,5 +1,9 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.51
+
+- Offene Untersuchungen in der Patientenkarte.
+
 ## 0.1.0-beta.50
 
 - Listen, Bausteine, Neue Untersuchung, Vorgänge und Einstellungen angeglichen; die Aufteilung der Befundseite bleibt. Tabellen sind am Handy

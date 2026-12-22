@@ -1,5 +1,14 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.441
+
+- Neue Seite Praxis → Texte und Signatur mit allen fertigen Texten für SMS, E-Mail und Fax und einer Signatur für alle Module (Recht „texte“,
+  einmalige Übernahme, Vorschau, Längenprüfung, Rückfrage bei Ungespeichertem). Patientenkarte in allen Modulen mit Anrufen, SMS, Einwilligungen und
+  „Offen für diesen Patienten“; Zuordnung nie geraten, Rechnungsweg mit Rückgängig, Widerruf nimmt offene Anforderungen zurück. core_api 18.
+- Nur mit Tests und in der Vorschau geprüft, nicht auf der VM, nicht mit echtem Telefon, Versand, T2med oder Pad.
+- Suche nennt „Fax: Empfänger und Favoriten“ statt „Fax-Telefonbuch“; Schnittstellen- und Gestaltungsbeschreibung ergänzt; Bildschirmfotos und
+  Bildunterschriften neu.
+
 ## 0.22.0-beta.440
 
 - Regeln für den Druck an der Kasse in der Gestaltungsbeschreibung angepasst; Schriftprüfung gilt jetzt auch für die Kasse.

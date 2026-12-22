@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.30
+
+- Nach „Gelesen“ und nach dem Vidieren öffnet sich gleich das nächste Dokument, von oben und mit Bestätigung.
+
 ## 0.1.0-beta.29
 
 - Handbuch und Patientenbefragung im gemeinsamen Aufbau, Filter am Handy zum Wischen.
