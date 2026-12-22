@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'core' / 'lib'))
-from praxisherz.ueberblick import check_auskunft  # noqa: E402
+from praxisherz.ueberblick import check_auskunft, check_output  # noqa: E402
 
 PFADE = {'kasse': 'PraxisherzKasse', 'telefon': 'PraxisherzTelefon', 'dokumente': 'PraxisherzDokumente', 'personal': 'PraxisherzPersonal',
          'signatur': 'PraxisherzSignatur', 'homepage': 'PraxisherzHomepage',
@@ -62,6 +62,27 @@ class Auskunft(unittest.TestCase):
                     for a, b in zip(gut[art], roh['auskunft'][art], strict=True):
                         self.assertEqual({k: a[k] for k in b}, b, 'Zeile wird von der Basis verändert (Länge, Link)')
                 self.assertTrue(gut['fristen'], 'keine Löschfristen genannt')
+
+    def test_ueberblick_aller_module(self):
+        """Der echte Haken setup-overview ohne jede Einrichtung (keine KI, kein T2med): Punkte, Links und Auskunft kommen unverändert in der Basis an."""
+        for ordner in sorted((ROOT / 'modules').iterdir()):
+            if ordner.name == 'beispiel' or not (ordner / 'bin/setup-overview').is_file():
+                continue
+            with self.subTest(ordner.name):
+                d = tempfile.mkdtemp()
+                self.addCleanup(shutil.rmtree, d)
+                env = {**os.environ, 'PRAXISHERZ_DATEN': d, 'PRAXISHERZ_SUITE_HILFE': str(ROOT / 'core/php/modul/Praxisherz.php')}
+                if ordner.name == 'kasse':                    # Grundwerte legt der Haken install an
+                    subprocess.run([str(ordner / 'bin/praxisherz-kasse'), 'install'], capture_output=True, timeout=60, env=env, check=True)
+                r = subprocess.run([str(ordner / 'bin/setup-overview')], capture_output=True, text=True, timeout=60, env=env)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                pfad = re.search(r'^path = "(/[^"]*)"', (ordner / 'module.toml').read_text(), re.M).group(1)
+                roh = json.loads(r.stdout)
+                gut = check_output(r.stdout, pfad)
+                self.assertEqual([p['link'] for p in gut], [p.get('link', '') for p in roh['items']], 'Link führt aus dem Modul hinaus')
+                self.assertIsNotNone(check_auskunft(r.stdout, pfad))
+                if ordner.name in ('telefon', 'dokumente'):
+                    self.assertIn('texte', check_auskunft(r.stdout, pfad), 'bisherige Texte fehlen (einmalige Übernahme)')
 
     def test_telefon_werte(self):
         nach = [z['nach'] for z in self.auskunft('telefon')['auskunft']['fristen']]

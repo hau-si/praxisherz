@@ -94,6 +94,15 @@ check(Faxen::buchMelden() === 1, 'noch nicht im Verzeichnis: nach einer Stunde n
 $buch[] = $weg(5, 51, $gemeldet[0]['name'], '040 1234567');
 Faxen::buchMelden();
 check((int)Speicher::pdo()->query('SELECT COUNT(*) FROM fax_melden')->fetchColumn() === 0 && Faxen::kontakte('Dr. Muster')[0]['nummer'] === '49401234567', 'im Verzeichnis angekommen: nichts wartet mehr');
+// Früheres Fax-Telefonbuch, schon einmal übergeben: im Verzeichnis gelöscht oder berichtigt kommt es nie von selbst zurück
+$alt = Speicher::pdo()->prepare('INSERT INTO fax_melden (nummer, name, notiz, gemeldet) VALUES (?, ?, ?, -1)');
+foreach ([['49865199001', 'Radiologie Beispiel', 'Dr. Test'], ['49865199002', 'Labor Alt', ''], [Faxen::kontakte()[0]['nummer'], 'Steht noch da', '']] as $z) $alt->execute($z);
+check(Faxen::buchMelden() === 0 && Faxen::wartend() === [] && array_column(Faxen::entfallen(), 'name') === ['Labor Alt', 'Radiologie Beispiel'], 'früher Übergebenes wird nur gezeigt: ' . json_encode(Faxen::entfallen()));
+Faxen::entfallenSetzen('49865199002', false);
+Faxen::entfallenSetzen('49865199001', true);
+$letzte = array_map(fn($f) => json_decode((string)file_get_contents($f), true)['fest'], glob(PraxisherzPatienten::$meldungen . '/*.json') ?: []);
+check(Faxen::entfallen() === [] && Faxen::wartend() === ['Radiologie Beispiel'] && in_array('Dr. Test', array_column($letzte, 'notiz'), true), 'auf Knopfdruck wieder ins Verzeichnis bzw. endgültig weg');
+Speicher::pdo()->exec('DELETE FROM fax_melden');
 check(Faxen::zuletzt()[0]['nummer'] !== '' && count(Faxen::zuletzt()) === 2, 'zuletzt gewählt');
 wirft(fn() => Faxen::senden($id, [['name' => 'x', 'nummer' => '030 111111']], [], $anna), 'unterwegs: nicht noch einmal');
 wirft(fn() => Faxen::loeschen($id), 'unterwegs: nicht löschen');

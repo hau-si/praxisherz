@@ -43,7 +43,7 @@ def check_output(raw: str, web_path: str | None) -> list[dict]:
         link = str(item.get('link', ''))
         if link and (not web_path or not (link == web_path or link.startswith(web_path.rstrip('/') + '/') or link.startswith(web_path.rstrip('/') + '#'))
                      or not re.fullmatch(r'/[A-Za-z0-9/_.#?=&%-]{0,300}', link) or '..' in link):
-            raise ValueError(f'link muss mit dem eigenen Pfad {web_path} beginnen.')
+            link = ''                       # nur Links ins eigene Modul; ein falscher kostet nur diesen Link, nicht den ganzen Überblick
         if not title:
             raise ValueError('title leer.')
         # „optional“ muss erhalten bleiben: sonst zählen freiwillige Punkte als offen (blaue Zahl am Modul trotz fertiger Einrichtung).
@@ -53,7 +53,8 @@ def check_output(raw: str, web_path: str | None) -> list[dict]:
 
 def check_auskunft(raw: str, web_path: str | None) -> dict | None:
     """Freiwilliger Schlüssel „auskunft“ (Einrichtung → Übersichten: Löschfristen, KI, automatische E-Mails). Ungültige Zeilen fallen weg; None = keine Auskunft."""
-    d = json.loads(raw).get('auskunft')
+    data = json.loads(raw)
+    d = data.get('auskunft') if isinstance(data, dict) else None
     if not isinstance(d, dict):
         return None
 
@@ -129,8 +130,10 @@ def collect() -> int:
                 raise ValueError(f'Haken endete mit Fehler {r.returncode}.')
             if len(r.stdout) > 65536:
                 raise ValueError('Ausgabe zu groß.')
-            result['items'] = check_output(r.stdout, (m.get('web') or {}).get('path'))
-            result['auskunft'] = check_auskunft(r.stdout, (m.get('web') or {}).get('path'))
+            pfad = (m.get('web') or {}).get('path')
+            # Auskunft unabhängig von den Punkten: An ihr hängt auch die einmalige Übernahme der Texte (Praxis → Texte und Signatur).
+            result['auskunft'] = check_auskunft(r.stdout, pfad)
+            result['items'] = check_output(r.stdout, pfad)
         except (ValueError, OSError, subprocess.SubprocessError) as e:
             result['fehler'] = str(e)[:200]
         _write(STATE / f'{mid}.json', result)

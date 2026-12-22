@@ -121,8 +121,9 @@ final class Post {
         $liste = [];
         foreach ($alt as $p) {
             $p += self::leer((string)($p['art'] ?? 'email'));
-            try { $pw = $p['passwort'] === '' ? '' : $k->entschluesseln((string)$p['passwort'], 'post'); } catch (\Throwable) { $pw = ''; }
-            $liste[] = array_merge(array_intersect_key($p, array_flip(['id', 'art', ...self::ZUGANG])), ['passwort' => $pw]);
+            $unlesbar = false;                      // die Basis weist dann darauf hin, dass das Passwort neu eingetragen werden muss
+            try { $pw = $p['passwort'] === '' ? '' : $k->entschluesseln((string)$p['passwort'], 'post'); } catch (\Throwable) { $pw = ''; $unlesbar = true; }
+            $liste[] = array_merge(array_intersect_key($p, array_flip(['id', 'art', ...self::ZUGANG])), ['passwort' => $pw] + ($unlesbar ? ['passwort_unlesbar' => true] : []));
         }
         $datei = self::uebergabe();
         $neu = $datei . '.neu';

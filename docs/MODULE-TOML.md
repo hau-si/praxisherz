@@ -225,7 +225,7 @@ Der Haken gibt auf der Standardausgabe aus:
 ]}
 ```
 
-`state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen. Höchstens 30 Punkte.
+`state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen (ein anderer entfällt). Höchstens 30 Punkte.
 
 ### Auskunft für „Einrichtung → Übersichten“ (freiwillig, erwünscht)
 

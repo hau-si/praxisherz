@@ -758,15 +758,15 @@ final class Dokumente {
         return $h;
     }
 
+    /** Punkte für „Einrichtung“; Links nur unter /dokumente (die Basis nimmt keine anderen an), dort führt der Hinweis weiter. */
     public static function ueberblick(): array {
         $ki = Ki::laden();
-        try { $ohneKi = !dk_modul()->kiAnbieter(); } catch (\Throwable) { $ohneKi = false; }
-        try { $t2 = Akte::hinweis(dk_modul()); } catch (\Throwable) { $t2 = ['text' => 'Zugang zu T2med gerade nicht prüfbar.', 'link' => Akte::ZUGANG]; }
+        try { $t2 = Akte::hinweis(dk_modul()); } catch (\Throwable) { $t2 = ['text' => 'Zugang zu T2med gerade nicht prüfbar.']; }
         return [
             ['title' => 'Benötigte Hardware', 'state' => 'done', 'optional' => true, 'hint' => 'Ein Scanner oder Multifunktionsgerät, das in einen Netzwerkordner scannt (Freigabe „Scaneingang“). Für Faxe das Modul Telefon mit einer Faxleitung. Für eine KI im Praxisnetz ein eigener Rechner mit Grafikkarte.'],
-            ['title' => 'KI zum Erfassen der Dokumente gewählt', 'state' => Ki::an() ? 'done' : 'open', 'optional' => true, 'link' => $ki['anbieter'] === '' && $ohneKi ? '/verwaltung/verbindungen?v=ki' : '/dokumente/einstellungen#ki',
+            ['title' => 'KI zum Erfassen der Dokumente gewählt', 'state' => Ki::an() ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#ki',
                 'hint' => $ki['anbieter'] === '' ? 'Ohne KI kommen die Dokumente aufbereitet in den Posteingang; Absender, Art und Patient tragen Sie dann von Hand ein. KI-Anbieter richten Sie unter Einrichtung → Verbindungen ein.' : (Ki::zustand()['grund'] ?: 'Eingestellt.')],
-            ['title' => 'Ablage in T2med freigeschaltet', 'state' => $t2 === null ? 'done' : 'open', 'optional' => true, 'link' => $t2['link'] ?? '/dokumente/einstellungen#t2med',
+            ['title' => 'Ablage in T2med freigeschaltet', 'state' => $t2 === null ? 'done' : 'open', 'optional' => true, 'link' => '/dokumente/einstellungen#t2med',
                 'hint' => $t2['text'] ?? 'Dokumente gehen mit einem Klick in die Akte.'],
         ];
     }

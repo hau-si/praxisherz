@@ -320,7 +320,7 @@ try {
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -574,6 +574,9 @@ try {
                     dk_weiter(preg_replace('/([?&])id=[0-9]+&?/', '$1', $zurueck) ?? $zurueck, 'fax-weg');
                 case 'kontakt-favorit':
                     Faxen::favoritSetzen((string)($_POST['nummer'] ?? ''), ($_POST['an'] ?? '') === '1');
+                    dk_weiter($zurueck, 'gespeichert');
+                case 'fax-frueher':
+                    Faxen::entfallenSetzen((string)($_POST['nummer'] ?? ''), ($_POST['an'] ?? '') === '1');
                     dk_weiter($zurueck, 'gespeichert');
                 case 'fax-einst':
                     Faxen::einstellungenSpeichern($_POST);

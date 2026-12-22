@@ -237,10 +237,11 @@ final class Speicher {
             // Übernahme für Personen, die heute fehlen (Uebernahme.php): nur Nummern, für „Rückgängig“; Aufräumen nach zwei Tagen
             $pdo->exec("CREATE TABLE uebernahmen (id INTEGER PRIMARY KEY AUTOINCREMENT, wer TEXT NOT NULL, von TEXT NOT NULL, von_name TEXT NOT NULL DEFAULT '', zeit INTEGER NOT NULL, aufgaben TEXT NOT NULL DEFAULT '', vorlagen TEXT NOT NULL DEFAULT '')");
             // Das eigene Fax-Telefonbuch gibt es nicht mehr: Empfänger stehen im Verzeichnis der Praxis. Was dort noch fehlt, wartet hier, bis es angekommen
-            // ist (Faxen::buchMelden); gemeldet = Zeit der letzten Meldung. Favoriten bleiben in fax_favoriten.
+            // ist (Faxen::buchMelden); gemeldet = Zeit der letzten Meldung. Favoriten bleiben in fax_favoriten. Schon früher Übergebene (−1) gehen nicht
+            // von selbst noch einmal hin – sie wurden im Verzeichnis vielleicht berichtigt oder gelöscht; was dort fehlt, entscheidet die Praxis (Faxen::entfallen).
             $pdo->exec("CREATE TABLE fax_melden (nummer TEXT PRIMARY KEY, name TEXT NOT NULL, notiz TEXT NOT NULL DEFAULT '', symbol TEXT NOT NULL DEFAULT '', telefon TEXT NOT NULL DEFAULT '', gemeldet INTEGER NOT NULL DEFAULT 0)");
             $pdo->exec('INSERT OR IGNORE INTO fax_favoriten (nummer) SELECT nummer FROM fax_kontakte WHERE favorit = 1');
-            $pdo->exec('INSERT OR IGNORE INTO fax_melden (nummer, name, notiz, symbol, telefon) SELECT nummer, name, notiz, symbol, telefon FROM fax_kontakte');
+            $pdo->exec('INSERT OR IGNORE INTO fax_melden (nummer, name, notiz, symbol, telefon, gemeldet) SELECT nummer, name, notiz, symbol, telefon, CASE WHEN gemeldet = 0 THEN 0 ELSE -1 END FROM fax_kontakte');
             $pdo->exec('DROP TABLE fax_kontakte');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);

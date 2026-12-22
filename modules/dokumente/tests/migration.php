@@ -31,8 +31,8 @@ foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar'], 17 => ['zus_ki', 'zus_von'
     $d = Dokumente::eins(1);
     check((int)$p->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && !array_diff($soll, $spalten($p)), "Fassung $alt: aktualisiert");
     check($d['zusammenfassung'] === 'Echo normal.' && $d['zus_ki'] === '' && $d['zus_von'] === '' && $d['akte_unklar'] === ($alt === 17 ? 'dok_ok|100|1' : ''), "Fassung $alt: Inhalt bleibt");
-    check($p->query('SELECT nummer, name, notiz, symbol, telefon, gemeldet FROM fax_melden ORDER BY nummer')->fetchAll(PDO::FETCH_NUM) === [['49305550100', 'Heim Beispiel', '', '', '', 0], ['49309876543', 'Labor Beispiel', 'Befunde', 'labor', '49309876500', 0]]
-        && $p->query('SELECT nummer FROM fax_favoriten')->fetchAll(PDO::FETCH_COLUMN) === ['49309876543'] && !$p->query("SELECT 1 FROM sqlite_master WHERE name = 'fax_kontakte'")->fetchColumn(), "Fassung $alt: Fax-Telefonbuch wartet aufs Verzeichnis, Favoriten bleiben");
+    check($p->query('SELECT nummer, name, notiz, symbol, telefon, gemeldet FROM fax_melden ORDER BY nummer')->fetchAll(PDO::FETCH_NUM) === [['49305550100', 'Heim Beispiel', '', '', '', 0], ['49309876543', 'Labor Beispiel', 'Befunde', 'labor', '49309876500', -1]]
+        && $p->query('SELECT nummer FROM fax_favoriten')->fetchAll(PDO::FETCH_COLUMN) === ['49309876543'] && !$p->query("SELECT 1 FROM sqlite_master WHERE name = 'fax_kontakte'")->fetchColumn(), "Fassung $alt: Fax-Telefonbuch: noch nicht Übergebenes wartet aufs Verzeichnis, früher Übergebenes geht nicht noch einmal hin, Favoriten bleiben");
     Dokumente::zusammenfassungSpeichern(1, 'Selbst geschrieben.', 'Anna Muster');
     $d = Dokumente::eins(1);
     check([$d['zusammenfassung'], $d['zus_ki'], $d['zus_von']] === ['Selbst geschrieben.', 'Echo normal.', 'Anna Muster'], "Fassung $alt: neue Spalten werden benutzt");

@@ -100,6 +100,7 @@ def load() -> dict:
             'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
             'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'), 'texte': data.get('texte'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
+            'postfach_offen': data['postfach_offen'] if isinstance(data.get('postfach_offen'), list) else [],
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
 
 
@@ -405,31 +406,38 @@ def test_mail_adresse(config: dict, kid: str, fid: str) -> str:
     return ' '.join(texte)
 
 
-def postfaecher_uebernehmen(config: dict, mid: str) -> list:
+def postfaecher_uebernehmen(config: dict, mid: str) -> None:
     """Einmalige Übernahme (21.12.2026): Bis Dokumente 0.1.0-beta.59 führte das Modul seine Postfächer selbst. Beim Update legt es sie als
-    post-uebergabe.json (0600, mit Passwörtern) in seinen Datenordner; die Basis prüft sie wie eine Eingabe, trägt sie ein und löscht die Datei."""
+    post-uebergabe.json (0600, mit Passwörtern) in seinen Datenordner; die Basis prüft sie wie eine Eingabe, trägt sie ein und löscht die Datei.
+    Was nicht geht, bleibt mit Server und Grund unter „postfach_offen“ stehen, bis es jemand als erledigt markiert (nie mit Passwort)."""
     pfad = DATEN / mid / 'post-uebergabe.json'
     try:
         fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
-        return []
+        return
     try:
         info = os.fstat(fd)
         roh = os.read(fd, 200001) if stat.S_ISREG(info.st_mode) and info.st_size <= 200000 else b''
     finally:
         os.close(fd)
-    notes, neu = [], 0
+    neu = 0
+    offen = config.setdefault('postfach_offen', [])
+
+    def merken(text: str) -> None:
+        offen.append({'id': secrets.token_hex(4), 'text': CONTROL.sub('', text)[:400]})
+
     try:
         liste = json.loads(roh)['postfaecher']
     except (ValueError, KeyError, TypeError):
         liste = None
     if not isinstance(liste, list):
-        notes.append('Die Postfächer aus Dokumente ließen sich nicht übernehmen. Bitte unter E-Mail und KIM neu eintragen.')
+        merken('Die Postfächer aus Dokumente ließen sich nicht übernehmen. Bitte unter E-Mail und KIM neu eintragen.')
         liste = []
     sender = {k['absender'].lower(): k for k in [config.get('mail'), *(config.get('mail_weitere') or [])] if k}
     for p in liste[:postfach.MAX]:
         if not isinstance(p, dict) or _fach(config, p.get('id')):
             continue
+        name = f'„{str(p.get("name") or p.get("nutzer") or "")[:40]}“ (Server {str(p.get("host") or "?")[:80]}, {str(p.get("adresse") or p.get("nutzer") or "?")[:80]})'
         try:
             if p.get('art') == 'email':
                 nutzer = str(p.get('nutzer') or '')
@@ -438,13 +446,14 @@ def postfaecher_uebernehmen(config: dict, mid: str) -> list:
                 p['eigen'] = not (k and k.get('benutzer') == nutzer and k.get('passwort') == p.get('passwort'))
             _fach_ablegen(config, None, postfach.setzen(None, p))
             neu += 1
+            if p.get('passwort_unlesbar') is True:
+                merken(f'Postfach {name} aus Dokumente übernommen, das gespeicherte Passwort ließ sich aber nicht lesen. Bitte dort neu eintragen.')
         except (Fehler, postfach.Fehler) as e:
-            notes.append(f'Postfach „{CONTROL.sub("", str(p.get("name") or ""))[:40]}“ aus Dokumente nicht übernommen: {e} Bitte neu eintragen.')
-    if neu:
+            merken(f'Postfach {name} aus Dokumente nicht übernommen: {e} Bitte neu eintragen.')
+    if neu or offen:
         save(config)
     with contextlib.suppress(OSError):
         os.unlink(pfad)
-    return notes
 
 
 def set_mail_wahl(config: dict, d: dict) -> None:
@@ -926,7 +935,7 @@ def distribute(config: dict) -> list[str]:
                                    'lanr': g.get('lanr', ''), 'bsnr': g.get('bsnr', '')}
         if 'postfaecher' in ids:
             # Postfächer zum Empfangen (E-Mail und KIM) mit Zugang: nur für das Modul, das sie abruft (Dokumente).
-            notes += postfaecher_uebernehmen(config, mid)
+            postfaecher_uebernehmen(config, mid)
             out['postfaecher'] = {'faecher': config.get('postfaecher') or []}
         if 'mail' in ids and config['mail']:
             out['mail'] = config['mail']
@@ -1500,6 +1509,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'mail_weitere': [{'id': k['id'], **_mail_status(k)} for k in config.get('mail_weitere') or []],
            'mail_wahl': mail_wahl_normal(config.get('mail_wahl')),
            'postfaecher': [postfach.ansicht(f) for f in config.get('postfaecher') or []],
+           'postfach_offen': config.get('postfach_offen') or [],
            'sms': {'anbieter': sms['anbieter'], 'absender': sms.get('absender', ''), 'schluessel_gesetzt': bool(sms.get('api_key'))} if sms else None,
            'letterxpress': {'username': lxp['username'], 'modus': lxp.get('modus', 'test'), 'schluessel_gesetzt': bool(lxp.get('api_key'))} if lxp else None,
            'uebersetzung': {'anbieter': ueb.get('anbieter', 'deepl'), 'gratis': ueb.get('api_key', '').endswith(':fx'),
@@ -1650,6 +1660,9 @@ def _post_dispatch(config: dict, action: str, d: dict, req: dict) -> str:
         elif action == 'kim':
             fach = set_kim(neu, d)
             text = 'KIM-Konto gespeichert.'
+        elif action == 'postfach-offen-erledigt':
+            neu['postfach_offen'] = [o for o in neu.get('postfach_offen') or [] if o.get('id') != req.get('id')]
+            text = 'Hinweis entfernt.'
         elif action == 'postfach-entfernen':
             remove_postfach(neu, req.get('id'))
             text = 'Entfernt. Schon übernommene Dokumente bleiben.'
@@ -1756,7 +1769,7 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Zugang je Modul gespeichert und an die Module verteilt.'
-    if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-pruefen', 'postfach-zertifikat'):
+    if action in ('mail-adresse', 'mail-adresse-entfernen', 'mail-pruefen', 'mail-wahl', 'kim', 'postfach-entfernen', 'postfach-offen-erledigt', 'postfach-pruefen', 'postfach-zertifikat'):
         return _post_dispatch(config, action, d, req)
     if action == 'gmail':
         set_gmail(config, d)

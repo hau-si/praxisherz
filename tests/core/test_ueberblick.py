@@ -34,27 +34,33 @@ class Ueberblick(unittest.TestCase):
 
     def test_sammeln(self):
         ok = self.module('kasse', """echo '{"items": [{"title": "Schlüssel", "state": "done", "link": "/kasse/einstellungen"}]}'\n""")
-        bad = self.module('fax', """echo '{"items": [{"title": "x", "state": "done", "link": "/verwaltung"}]}'\n""")
+        bad = self.module('fax', """echo '{"items": [{"title": "x", "state": "done", "link": "/verwaltung"}], "auskunft": {"fristen": [{"was": "Papierkorb"}]}}'\n""")
+        punkte = self.module('punkte', """echo '{"items": 1, "auskunft": {"fristen": [{"was": "Papierkorb"}]}}'\n""")
         broken = self.module('zeit', 'exit 3\n')
-        (self.t / 'modules.json').write_text(json.dumps({'modules': [ok, bad, broken, {'module': {'id': 'ohne'}, 'setup': {'overview': None}}]}))
+        (self.t / 'modules.json').write_text(json.dumps({'modules': [ok, bad, punkte, broken, {'module': {'id': 'ohne'}, 'setup': {'overview': None}}]}))
         (self.t / 'state').mkdir()
         (self.t / 'state' / 'alt.json').write_text('{}')
         (self.t / 'anfrage.json').write_text('{}')
-        self.assertEqual(self.u.collect(), 3)
+        self.assertEqual(self.u.collect(), 4)
         k = json.loads((self.t / 'state' / 'kasse.json').read_text())
         self.assertEqual(k['items'], [{'title': 'Schlüssel', 'state': 'done', 'hint': '', 'link': '/kasse/einstellungen', 'optional': False}])
-        self.assertIn('eigenen Pfad', json.loads((self.t / 'state' / 'fax.json').read_text())['fehler'])
+        f = json.loads((self.t / 'state' / 'fax.json').read_text())
+        self.assertEqual((f['fehler'], f['items'][0]['link'], f['auskunft']['fristen'][0]['was']), ('', '', 'Papierkorb'), 'ein fremder Link kostet nur diesen Link')
+        z = json.loads((self.t / 'state' / 'punkte.json').read_text())
+        self.assertTrue(z['fehler'] and z['auskunft'], 'Auskunft gilt auch, wenn die Punkte ungültig sind')
         self.assertIn('Fehler 3', json.loads((self.t / 'state' / 'zeit.json').read_text())['fehler'])
         self.assertFalse((self.t / 'state' / 'alt.json').exists(), 'Überblick eines entfernten Moduls bleibt liegen')
         self.assertFalse((self.t / 'anfrage.json').exists())
 
     def test_format(self):
         for bad in ('[]', '{"items": 1}', '{"items": [{"title": "x", "state": "fertig"}]}', '{"items": [{"state": "done"}]}',
-                    json.dumps({'items': [{'title': 'x', 'state': 'done'}] * 31}), '{"items": [{"title": "x", "state": "done", "link": "/kasse/../verwaltung"}]}'):
+                    json.dumps({'items': [{'title': 'x', 'state': 'done'}] * 31})):
             with self.subTest(bad), self.assertRaises(ValueError):
                 self.u.check_output(bad, '/kasse')
         out = self.u.check_output('{"items": [{"title": "  a\\u0007b ", "state": "open", "hint": "h"}]}', '/kasse')
         self.assertEqual(out[0]['title'], 'ab')
+        for link in ('/verwaltung/verbindungen?v=ki', '/kasse/../verwaltung', 'https://example.org', '/kasse2'):
+            self.assertEqual(self.u.check_output(json.dumps({'items': [{'title': 'x', 'state': 'open', 'link': link}]}), '/kasse')[0]['link'], '')
         self.assertIs(out[0]['optional'], False)
         out = self.u.check_output('{"items": [{"title": "x", "state": "open", "optional": true}, {"title": "y", "state": "open", "optional": "ja"}]}', '/kasse')
         self.assertEqual([i['optional'] for i in out], [True, False])   # freiwillige Punkte bleiben freiwillig (blaue Zahl an der Kasse)

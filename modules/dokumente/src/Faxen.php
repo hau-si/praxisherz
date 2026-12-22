@@ -151,14 +151,12 @@ final class Faxen {
      */
     public static function buchMelden(int $max = 200): int {
         $pdo = Speicher::pdo();
-        $offen = $pdo->query('SELECT * FROM fax_melden ORDER BY nummer LIMIT ' . max(1, min(1000, $max)))->fetchAll();
+        $offen = $pdo->query('SELECT * FROM fax_melden WHERE gemeldet >= 0 ORDER BY nummer LIMIT ' . max(1, min(1000, $max)))->fetchAll();
         if (!$offen) return 0;
-        $da = array_column(self::kontakte(), 'id', 'nummer');
-        // Die Basis vergleicht Nummern mit der Ortsvorwahl der Praxis („9876543“ = „030 9876543“): Kennt sie die Nummer so, ist der Eintrag ebenfalls angekommen.
-        $buch = self::$wege ? null : \PraxisherzPatienten::verzeichnis();
+        $da = self::bekannt($offen);
         $n = 0;
         foreach ($offen as $c) {
-            if (isset($da[$c['nummer']]) || ($buch && $buch::festZurNummer(self::anzeige((string)$c['nummer'])))) { $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([$c['nummer']]); continue; }
+            if (isset($da[$c['nummer']])) { $pdo->prepare('DELETE FROM fax_melden WHERE nummer = ?')->execute([$c['nummer']]); continue; }
             if ((int)$c['gemeldet'] > time() - 3600) continue;
             try {
                 $ok = \PraxisherzPatienten::melden(['fest' => ['name' => (string)$c['name'], 'symbol' => (string)$c['symbol'], 'notiz' => (string)$c['notiz'],
@@ -174,7 +172,33 @@ final class Faxen {
     }
 
     /** Namen der Empfänger, die noch nicht im Verzeichnis angekommen sind. @return list<string> */
-    public static function wartend(): array { return Speicher::pdo()->query('SELECT name FROM fax_melden ORDER BY name COLLATE NOCASE')->fetchAll(\PDO::FETCH_COLUMN); }
+    public static function wartend(): array { return Speicher::pdo()->query('SELECT name FROM fax_melden WHERE gemeldet >= 0 ORDER BY name COLLATE NOCASE')->fetchAll(\PDO::FETCH_COLUMN); }
+
+    /** Welche dieser Zeilen aus fax_melden kennt das Verzeichnis? Es vergleicht Nummern mit der Ortsvorwahl der Praxis („9876543“ = „030 9876543“). @return array<string,true> */
+    private static function bekannt(array $zeilen): array {
+        $da = array_column(self::kontakte(), 'id', 'nummer');
+        $buch = self::$wege ? null : \PraxisherzPatienten::verzeichnis();
+        $o = [];
+        foreach ($zeilen as $c) if (isset($da[$c['nummer']]) || ($buch && $buch::festZurNummer(self::anzeige((string)$c['nummer'])))) $o[$c['nummer']] = true;
+        return $o;
+    }
+
+    /**
+     * Einträge des früheren Fax-Telefonbuchs, die schon einmal ans Verzeichnis gingen, dort aber fehlen (gelöscht oder mit anderer Nummer). Sie kommen nie
+     * von selbst zurück; im Reiter „Verzeichnis“ entscheidet eine Person (entfallenSetzen). @return list<array{nummer:string,name:string,notiz:string}>
+     */
+    public static function entfallen(): array {
+        $z = Speicher::pdo()->query('SELECT nummer, name, notiz FROM fax_melden WHERE gemeldet < 0 ORDER BY name COLLATE NOCASE')->fetchAll();
+        if (!$z || self::zentralWege() === null) return [];
+        $da = self::bekannt($z);
+        return array_values(array_filter($z, fn($c) => !isset($da[$c['nummer']])));
+    }
+
+    /** Früheren Eintrag doch ins Verzeichnis geben oder endgültig vergessen. */
+    public static function entfallenSetzen(string $nummer, bool $behalten): void {
+        Speicher::pdo()->prepare($behalten ? 'UPDATE fax_melden SET gemeldet = 0 WHERE nummer = ? AND gemeldet < 0' : 'DELETE FROM fax_melden WHERE nummer = ? AND gemeldet < 0')->execute([$nummer]);
+        if ($behalten) self::buchMelden();
+    }
 
     /** Kleine Symbole für Empfänger (Namen aus der Symboltabelle der Basis); '' = keins. */
     public const SYMBOLE = ['' => 'Ohne', 'arztpraxis' => 'Arztpraxis', 'krankenhaus' => 'Krankenhaus', 'apotheke' => 'Apotheke', 'pflegeheim' => 'Pflegeheim', 'labor' => 'Labor',

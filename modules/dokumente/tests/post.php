@@ -169,5 +169,10 @@ Post::abgleichen();
 $p = Post::eins('aaaa1111');
 check($p['erst'] === false && $p['anliegen'] && $p['spam_abruf'] && $p['stand']['zeit'] === 5 && Post::eins('bbbb2222')['erst'] === false && (int)Speicher::pdo()->query('SELECT COUNT(*) FROM post_gesehen')->fetchColumn() === 2,
     'nach dem Umzug läuft alles ohne Neubeginn weiter');
+// Passwort aus einem fremden Schlüssel: nicht still leer übergeben
+Speicher::setzen('post', json_encode([['id' => 'cccc3333', 'passwort' => 'v1:kaputt'] + $altKim, $altKim]));
+check(Post::uebergeben() === 2, 'zweite Übergabe');
+$u = json_decode((string)file_get_contents($datei), true)['postfaecher'];
+check($u[0]['passwort'] === '' && ($u[0]['passwort_unlesbar'] ?? false) === true && !isset($u[1]['passwort_unlesbar']), 'unlesbares Passwort ist gekennzeichnet');
 
 echo "dokumente: Postfächer ok\n";

@@ -3800,6 +3800,9 @@ final class Web {
             . ($st['pending'] ? '<p class="notice" role="status">Wird übernommen … Die Seite aktualisiert sich gleich von selbst.</p>'
                 : ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : ''))
             . implode('', array_map(fn($n) => '<p class="error">' . V::h($n) . '</p>', $st['hinweise']))
+            // Postfächer aus Dokumente, die sich nicht übernehmen ließen: bleibt stehen, bis es jemand erledigt hat
+            . implode('', array_map(fn($o) => '<div class="error">' . V::h($o['text'])
+                . ' <form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('postfach-offen-erledigt', ['id' => $o['id']]) . '<button class="secondary">Erledigt</button></form></div>', $st['postfach_offen']))
             . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<p class="muted hilfe-zeile verb-intro">Zugänge, die mehrere Module brauchen – einmal eintragen.'
             . V::hilfe('Ein Modul bekommt nur die Verbindungen, die es anmeldet. Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter Einrichtung → T2med.') . '</p>';
@@ -4137,6 +4140,7 @@ final class Web {
                         + ['an' => $f('an') === '1', 'ohne_passwort' => $f('ohne_passwort') === '1', 'alles' => $f('alles') === '1']);
                     $what = 'kim'; break;
                 case 'postfach-entfernen': $c->postfach('postfach-entfernen', $f('id', 8)); $what = 'postfach entfernt'; break;
+                case 'postfach-offen-erledigt': $c->postfach('postfach-offen-erledigt', $f('id', 8)); $what = 'hinweis zum postfach erledigt'; break;
                 case 'postfach-pruefen': $c->postfach('postfach-pruefen', $f('id', 8)); $what = 'postfach pruefen'; break;
                 case 'postfach-zertifikat': $c->postfach('postfach-zertifikat', $f('id', 8), $f('abdruck', 64)); $what = 'postfach zertifikat'; break;
                 case 'mail-wahl':
