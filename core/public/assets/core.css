@@ -1623,3 +1623,8 @@ nav.unter-reiter > .ur-weiter { display: none; }
 .zt-naechste > .kartenkopf h2 { white-space: nowrap; } .zt-naechste > .kartenkopf .h-ico { display: none; }
 .zt-urlaub-knoepfe .button, .zt-urlaub-knoepfe button { padding: 0 12px; font-size: 13px; }
 @media (max-width: 760px) { .zt-wo { min-width: 640px; } }
+@media (min-width: 761px) and (max-width: 1200px) {
+  nav.unter-reiter { gap: 4px; }
+  nav.unter-reiter a, nav.unter-reiter button:not(.ur-weiter) { padding: 6px 8px; gap: 4px; }
+  nav.unter-reiter .zaehler { margin-left: 2px; padding: 0 5px; }
+}

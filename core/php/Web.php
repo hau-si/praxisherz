@@ -3669,7 +3669,7 @@ final class Web {
         'Übersetzung auf diesem Server' => ['lokal', 'sprache', 'Antworten von Patienten übersetzen, ohne dass Texte den Server verlassen'],
         'KI-Anbieter' => ['ki', 'ki', 'Zusammenfassen und Erfassen in den Modulen: eigener Server, IONOS, STACKIT, noirdoc, OpenAI'],
         'Netzwerkspeicher' => ['ablage', 'ordner', 'Ablage und Datensicherung auf dem NAS'],
-        'Google-Unternehmensprofil' => ['google', 'link', 'Öffnungszeiten und Schließtage bei Google'],
+        'Google-Unternehmensprofil' => ['google', 'arztpraxis', 'Öffnungszeiten und Schließtage bei Google'],
         'Monatsgrenzen' => ['grenzen', 'st:euro', 'Höchstens so viele SMS, Briefe und KI-Anfragen im Monat, mit Warnung per E-Mail'],
         'Wer nutzt was' => ['nutzung', 'st:liste', 'Welches Modul welche Verbindung braucht']];
 

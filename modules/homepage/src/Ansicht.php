@@ -271,7 +271,7 @@ final class Ansicht {
 
     /** Einrichtung → Google-Beiträge (Entwurf C): Regel, welche Mitteilungen automatisch als Beitrag ins Google-Profil gehen, und deren Stand. */
     private static function googleKarte(array $beitraege): string {
-        $o = '<section class="card" id="google" data-symbol="link"><h2>Google-Beiträge</h2>'
+        $o = '<section class="card" id="google" data-symbol="arztpraxis"><h2>Google-Beiträge</h2>'
             . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
             . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
         $v = self::$googleVerbindung;

@@ -16,7 +16,7 @@ BEREICHE = {
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
 FAELLE = {
     'Zahlung & T2med': 'euro', 'Einrichtung – Überblick': 'checkliste', 'Rechnungseingang': 'eingang', 'Praxis & Rechnungen': 'rechnung', 'Drucker': 'drucken',
-    'Buchhaltung': 'tabelle', 'Arbeitsplätze': 'bildschirm', 'Protokoll': 'verlauf', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'pad',
+    'Buchhaltung': 'tabelle', 'Arbeitsplätze': 'bildschirm', 'Protokoll': 'verlauf', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'import',
     'Gültigkeit von Einwilligungen': 'unterschrift', 'Drucken nach der Unterschrift': 'drucken', 'Ablage nach mehr als 4 Stunden': 'herz', 'Briefkasten': 'link',
     'Tablets': 'pad', 'Schutz und Zeiten': 'schloss', 'Eintragstypen in T2med': 'herz', 'Versand und Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',

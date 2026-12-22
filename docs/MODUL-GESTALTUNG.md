@@ -177,12 +177,13 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Benennung | `etikett` | `benennung` |
 | Regeln und Filter | `filter` | `regeln` |
 | PDF und Aufbereitung | `pdf` | `pdf`, `aufbereitung` |
-| Übernahme alter Daten | `import` | `übernehmen`, `import`, `wordpress` |
+| Übernahme alter Daten, Software einspielen | `import` | `übernehmen`, `import`, `wordpress`, `pad software` |
 | Bilder | `bild` | `bilder` |
 | Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
 | Arbeitsplätze | `bildschirm` | `arbeitspl` |
 | Geräte | `geraet` | `gerät` |
-| Verbindung ins Internet, Homepage, Google | `link` | `verbindung`, `briefkasten`, `google` |
+| Google-Unternehmensprofil | `arztpraxis` | `google` |
+| Verbindung ins Internet, Homepage | `link` | `verbindung`, `briefkasten` |
 | Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Alles andere | `einstellungen` | `einrichten` |

@@ -362,8 +362,8 @@ final class Ansicht {
         $o = '<nav class="unter-reiter" aria-label="Ansichten">';
         foreach (['' => true, 'fristen' => true, 'zeiten' => self::$r['zeiten'], 'fortbildungen' => self::$r['fortbildungen'], 'gehalt' => self::$r['gehalt'], 'lehrpraxis' => self::$r['akte'], 'bewerbungen' => self::$r['bewerbungen']] as $k => $darf) {
             if (!$darf) continue;
-            $text = self::TEAM[$k];
-            $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
+            $text = $k === 'gehalt' ? 'Gehalt' : self::TEAM[$k];   // kurz, damit alle Ansichten auch in schmalen Fenstern in eine Zeile passen
+            $o .= '<a href="' . pe_h(self::u('/team', ['ansicht' => $k])) . '"' . ($k === $ansicht ? ' class="on" aria-current="page"' : '') . ($k === 'gehalt' ? ' title="Gehalt und Kosten"' : '') . '>' . $text . ($k === 'fristen' && $dringend > 0 ? ' <span class="zaehler">' . $dringend . '</span>' : '') . ($k === 'zeiten' && ($offen = count(Zeiten::antraegeOffen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'fortbildungen' && ($offen = count(Nachweise::meldungen())) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'lehrpraxis' && ($offen = Lehrpraxis::anfragen()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '')
                 . ($k === 'bewerbungen' && ($offen = Bewerbungen::neue()) > 0 ? ' <span class="zaehler">' . $offen . '</span>' : '') . '</a>';

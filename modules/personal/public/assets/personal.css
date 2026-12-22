@@ -773,3 +773,4 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
   .pe-plan-kopf:has(> .zeitwahl) > .ib.haupt { order: -1; }
   .pe-plan-kopf:has(> .pe-dp-fuellen) > h2 { flex: 1 0 100%; }
 }
+@media (max-width: 1200px) { .pe td .tag { display: inline-block; } }

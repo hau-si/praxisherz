@@ -294,7 +294,7 @@ final class View {
 
     /** Zeichen für Kartenüberschriften: Schlagwort im Titel => Symbol. Die erste Übereinstimmung zählt. */
     private const HEADINGS = [
-        'Einrichtung' => 'start:einrichtung', 'Server-Zustand' => 'st:server', 'Ihre Module' => 'app', 'KI-' => 'ki', 'KIM' => 'mail', 'Google' => 'link', 'Übersetzung' => 'sprache',
+        'Einrichtung' => 'start:einrichtung', 'Server-Zustand' => 'st:server', 'Ihre Module' => 'app', 'KI-' => 'ki', 'KIM' => 'mail', 'Google' => 'arztpraxis', 'Übersetzung' => 'sprache',
         'Monatsgrenzen' => 'euro', 'Wer nutzt was' => 'tabelle', 'Wer das Verzeichnis nutzt' => 'tabelle', 'Virenschutz' => 'virus', 'Firewall' => 'st:mauer', 'Erpressungstrojaner' => 'schutz', 'Zugang (' => 'uhr',
         'Zeitplan' => 'uhr', 'Protokoll' => 'verlauf', 'Diagnose' => 'puls', 'Passkeys' => 'schluessel', 'Schlüsselblatt' => 'schluessel', 'Authenticator' => 'schutz', 'Handynummer' => 'kopf:handy',
         'Mitarbeiterkarte' => 'karte', 'T2med mit der Karte' => 'herz', 'Kartenleser' => 'karte', 'Passwort' => 'schloss', 'Kontodaten' => 'kopf:bank', 'Anschrift' => 'kopf:ort', 'Steuer' => 'beleg', 'Praxislogo' => 'bild',
