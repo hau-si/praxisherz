@@ -141,10 +141,18 @@ def architektur_html():
 JS = {
   'dokumente-lesen': "document.querySelector('.dk-dokkopf [data-dk-lesen]')?.click()",
   # Scores: erfundenen Patienten von Hand wählen (liegt im sessionStorage des Tabs), damit Angaben und Verlauf zu sehen sind
-  'fragebogen-scores': "if(!sessionStorage.getItem('sc-patient')){sessionStorage.setItem('sc-patient',JSON.stringify({name:'Max Mustermann',geburtsdatum:'1950-04-01',geschlecht:'m'}));location.reload()}",
+  'fragebogen-scores': "if(!(Praxisherz.patient.lesen()||{}).quelle){const p={vorname:'Max',nachname:'Mustermann',name:'Max Mustermann',geburtsdatum:'1950-04-01',quelle:'hand'};sessionStorage.setItem('sc-patient',JSON.stringify({...p,geschlecht:'m'}));Praxisherz.patient.waehlen(p);location.reload()}",
+  # Startseite: das Bild entsteht ohne laufende Module; erfundene Meldungen in derselben Form wie core.js (heuteZeile)
+  'start': """(()=>{const z=(ziel,klasse,modul,titel,text)=>{const li=document.createElement('li');li.className='hz '+klasse;const a=document.createElement('a');a.href='#';
+    const i=document.createElement('span');i.className='u-ico';const s=document.querySelector('.menu-app[data-hinweise="/'+modul+'"] svg.ico');if(s)i.appendChild(s.cloneNode(true));
+    const m=document.createElement('span');m.className='u-text';const t=document.createElement('strong');t.textContent=titel;const k=document.createElement('small');k.textContent=text;m.append(t,k);a.append(i,m);li.append(a);
+    document.querySelector('#heute-'+ziel+' ul').prepend(li)};
+    document.querySelectorAll('#heute .hz-leer').forEach(e=>{if(/geladen/.test(e.textContent))e.hidden=true});
+    z('wichtig','err','telefon','1 dringendes Anliegen','Rückruf gewünscht');z('tun','','kasse','2 offene Rechnungen','zusammen 118,86 €');z('tun','','dokumente','3 Dokumente im Posteingang','1 Fax, 2 Scans')})()""",
   'terminzettel': "document.querySelectorAll('main p.fehler').forEach(e=>{if(/Bondrucker/.test(e.textContent))e.remove()});document.querySelectorAll('details.fold').forEach((d,i)=>{if(i<2)d.open=true})",
   'signatur-pads': "document.querySelectorAll('main details').forEach(d=>{d.open=/Unterschriftenpads/.test(d.querySelector('summary').textContent)})",
-  'signatur-software': "document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
+  # Die Einstellungen zeigen immer einen Bereich: links den gewünschten wählen
+  'signatur-software': "[...document.querySelectorAll('.einst-nav button, .einst-nav a')].find(b=>/Pad-Software/.test(b.textContent))?.click();document.querySelectorAll('main details').forEach(d=>{d.open=/Pad-Software/.test(d.querySelector('summary').textContent)})",
 }
 VERSAND = {'kasse-versand-mail', 'kasse-versand-post', 'kasse-sammelversand'}
 async def versand_an(route):

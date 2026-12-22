@@ -124,6 +124,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
   `core.js` rückt `p.notice`/`p.error` ans Ende des Kastens, in dem geklickt wurde (nächster `section.card` oder `[data-meldung-hier]`), und hält die Seite an
   ihrer Stelle. Zeigt die Seite nach dem Knopfdruck schon etwas anderes (nächster Vorgang), die Meldung als `div.notice` mit `data-stelle-neu` darüber setzen:
   Dann beginnt die Seite dort.
+- Wandert ein Eintrag beim Abhaken in einen anderen Abschnitt (Einrichtung: „Noch nötig“ → „Erledigt“), tragen alle Abschnitte eine `id` und `data-wandert`: Die Seite bleibt dann stehen und springt nicht hinterher.
 - **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
   Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
   (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).

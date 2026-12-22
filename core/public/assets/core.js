@@ -136,7 +136,10 @@
     let bewegt = false;
     ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((n) => window.addEventListener(n, () => { bewegt = true; }, { capture: true, passive: true, once: true }));
     const start = () => {
-      const form = finden();
+      let form = finden();
+      let anker = alt.anker ? document.getElementById(alt.anker) : null;
+      // data-wandert = Einträge wechseln beim Abhaken den Abschnitt (Einrichtung: „Noch nötig“ → „Erledigt“): hier bleiben, nicht hinterherspringen
+      if (anker && anker.hasAttribute('data-wandert') && !(form && anker.contains(form))) form = anker = null;
       const meldung = document.querySelector('main > p.notice[role=status], main > p.error, main > div > p.notice[role=status], main > div > p.error[role=alert]');
       const gilt = meldung && !meldung.closest('.working') ? meldung : null;
       const kasten = gilt ? null : document.querySelector('main div.notice[role=status]');
@@ -144,7 +147,6 @@
       // data-stelle-neu = die Seite zeigt jetzt etwas anderes (z. B. den nächsten Vorgang): dort anfangen statt an der alten Stelle
       const neueStelle = document.querySelector('main [data-stelle-neu]');
       const eigenesZiel = !!neueStelle || (location.hash !== '' && location.hash !== alt.hash);
-      const anker = alt.anker ? document.getElementById(alt.anker) : null;
       const platz = form || anker;
       document.querySelectorAll('main details').forEach((d) => { if (!d.open && alt.offen.indexOf(titel(d)) !== -1 && (!platz || d.contains(platz))) d.open = true; });
       if (platz) for (let e = platz; e; e = e.parentElement) if (e.einstWaehlen && e.hidden) e.einstWaehlen();

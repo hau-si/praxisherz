@@ -785,7 +785,7 @@ check(str_contains(ort(aufruf($dir, $dp, 'anna', 'eigenes', 'mitarbeiter', $post
 $o = aufruf($dir, $dp, 'anna', 'eigenes');
 check(str_contains($o, 'noch nicht veröffentlicht') && !str_contains($o, '7:30–13:00') && !str_contains($o, 'Entwurf'), 'Entwurf bleibt für das Team unsichtbar');
 $o = aufruf($dir, $dp, 'erika', '', 'admin');
-check(str_contains($o, '<svg class="pe-bk" role="img" aria-label="7:30–13:00 · Pause 15 Min., Anmeldung">') && str_contains($o, '<rect class="f1" x="4.17%" y="0" width="45.83%" height="100%" />') && !str_contains($o, '<text x="5" y="50%">Anmeldung</text>') && str_contains($o, '<b>Früh</b><small>7:30–13:00</small><span>Anmeldung</span>')
+check(!str_contains($o, 'class="pe-bk') && !str_contains($o, 'Pause im Streifen') && str_contains($o, 'title="Dienst ändern: 7:30–13:00 · Pause 15 Min., Anmeldung"') && preg_match('#<a class="pe-dienst pe-d f1"[^>]*><b>Früh</b><span>Anmeldung</span></a>#', $o) === 1
     && str_contains($o, 'zeit=2026-12-07#dp-zeit') && !str_contains($o, 'style=') && str_contains($o, '5:15 / 30:00') && str_contains($o, '1 Lücke:') && str_contains($o, '>Mo Labor &lt;b&gt;</a>') && str_contains($o, 'value="dienst-vorlage-speichern"'), 'Dienst im Plan, Stunden gegen das Wochensoll, unbesetzter Platz');
 check(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2026-12-07']))) === $dp . '&ok=dienst-offen', 'veröffentlicht');
 $h = hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes'));
@@ -793,7 +793,7 @@ check(count(array_filter($h, fn($x) => $x['titel'] === 'Neuer Dienstplan' && $x[
 $plan = json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true);
 check($plan['tage'] === ['2026-12-07' => ['anna' => [[450, 780, 3]]]], 'Aufgaben bekommt den veröffentlichten Dienst');
 $o = aufruf($dir, $dp, 'anna', 'eigenes');
-check(str_contains($o, '<span class="pe-dienst pe-d f1" title="7:30–13:00 · Pause 15 Min., Anmeldung"><b>Früh</b>') && !str_contains($o, 'Lücke') && !str_contains($o, 'data-dienst') && !str_contains($o, 'id="dp-tag"') && str_contains($o, 'Meine Dienste in dieser Woche') && str_contains($o, 'value="tausch-anbieten"') && !str_contains($o, 'pe-dp-plus') && !str_contains($o, 'dienst-veroeffentlichen'), 'eigene Dienste, Tausch anbieten, nichts zum Schreiben');
+check(str_contains($o, '<span class="pe-dienst pe-d f1" title="7:30–13:00 · Pause 15 Min., Anmeldung"><b>Früh</b><span>Anmeldung</span></span>') && !str_contains($o, 'Lücke') && !str_contains($o, 'data-dienst') && !str_contains($o, 'id="dp-tag"') && str_contains($o, 'Meine Dienste in dieser Woche') && str_contains($o, 'value="tausch-anbieten"') && !str_contains($o, 'pe-dp-plus') && !str_contains($o, 'dienst-veroeffentlichen'), 'eigene Dienste, Tausch anbieten, nichts zum Schreiben');
 check(count(array_filter(hinweise(aufruf($dir, '/personal/hinweise', 'anna', 'eigenes')), fn($x) => $x['titel'] === 'Neuer Dienstplan')) === 0, 'angesehen: Hinweis weg');
 // Tausch: Anna bietet an, Ben übernimmt, die Praxisleitung bestätigt
 check(ort(aufruf($dir, $dp, 'anna', 'eigenes', 'mitarbeiter', $post(['aktion' => 'tausch-anbieten', 'dienst' => '1', 'notiz' => 'Termin <b>']))) === $dp . '&ok=tausch-an', 'zum Tausch angeboten');
@@ -810,7 +810,7 @@ check(ort(aufruf($dir, $tt, 'erika', '', 'admin', $post(['aktion' => 'tausch-ent
 check(str_contains(aufruf($dir, $dp, 'anna', 'eigenes'), 'wurde bestätigt von Dr. med. Erika Beispiel') && !str_contains(aufruf($dir, $dp, 'anna', 'eigenes'), 'wurde bestätigt'), 'Entscheidung einmal gemeldet');
 // Nach Arbeitsplätzen
 $o = aufruf($dir, $dp . '&ansicht=plaetze', 'erika', '', 'admin');
-check(str_contains($o, '<b>Ben Beispiel 7:30–13:00</b>') && str_contains($o, 'class="pe-dp-fehlt" href="/personal/dienstplan?ansicht=plaetze&amp;woche=2026-12-07&amp;luecke=p5-2026-12-07#dp-tag">fehlt</a>') && str_contains($o, 'Nicht eingeteilt') && str_contains($o, 'Anna Muster'), 'Ansicht nach Arbeitsplätzen');
+check(str_contains($o, '<b>Ben Beispiel</b><span>Früh</span>') && str_contains($o, 'class="pe-dp-fehlt" href="/personal/dienstplan?ansicht=plaetze&amp;woche=2026-12-07&amp;luecke=p5-2026-12-07#dp-tag">fehlt</a>') && str_contains($o, 'Nicht eingeteilt') && str_contains($o, 'Anna Muster'), 'Ansicht nach Arbeitsplätzen');
 // Musterwoche und Kopieren
 check(ort(aufruf($dir, $dp, 'erika', '', 'admin', $post(['aktion' => 'dienst-vorlage-speichern', 'woche' => '2026-12-07', 'vorlage' => '0', 'name' => 'Unterbesetzt <b>']))) === $dp . '&ok=dienst-muster', 'Musterwoche gespeichert');
 $o = aufruf($dir, '/personal/dienstplan?woche=2026-12-14', 'erika', '', 'admin');
@@ -846,9 +846,8 @@ check(ortR(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-sp
 check(ortR(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2027-10-11', 'von' => '8', 'bis' => '12', 'platz' => '3']))) === $db . '&ok=dienst', 'zweiter Dienst am Tag');
 check(str_contains(urldecode(ort(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2027-10-12', 'von' => '8', 'bis' => '12', 'p1von' => '7', 'p1bis' => '9'])))), 'innerhalb des Dienstes'), 'Pause außerhalb als Fehlermeldung');
 $o = aufruf($dir, $db, 'erika', '', 'admin');
-check(str_contains($o, 'aria-label="7:30–16:30 · Pause 12:00–13:00, Anmeldung → Labor &lt;b&gt;"') && str_contains($o, '<rect class="f1" x="4.17%" y="0" width="37.5%" height="100%" />') && str_contains($o, '<rect class="pause" x="41.67%" y="0" width="8.33%" height="100%" />')
-    && str_contains($o, '<rect class="f2" x="50%" y="0" width="29.17%" height="100%" />') && str_contains($o, 'title="Dienst ändern: 7:30–16:30 · Pause 12:00–13:00, Anmeldung → Labor &lt;b&gt;"') && str_contains($o, '<b>Ganztags</b><small>7:30–16:30</small><span>Anmeldung → Labor &lt;b&gt;</span>') && str_contains($o, '<i class="pause"></i>Pause') && str_contains($o, 'Wochentag antippen')
-    && !str_contains($o, 'id="dp-zeit"') && !str_contains($o, 'luecke=') && str_contains($o, '>Woche 50: 1</a>') && !str_contains($o, 'style='), 'Balken je Block, Pause in eigener Farbe, beide Plätze besetzt');
+check(str_contains($o, 'title="Dienst ändern: 7:30–16:30 · Pause 12:00–13:00, Anmeldung → Labor &lt;b&gt;"') && str_contains($o, '<b>Ganztags</b><span>Anmeldung → Labor &lt;b&gt;</span></a>') && str_contains($o, '<b class="z">8:00–12:00</b><span>') && str_contains($o, 'Wochentag antippen')
+    && !str_contains($o, 'id="dp-zeit"') && !str_contains($o, 'luecke=') && str_contains($o, '>1 in der Woche ab 07.12.</a>') && !str_contains($o, 'style='), 'Karte nur mit Schicht und beiden Plätzen, genaue Zeiten im title; ohne feste Schicht mit Uhrzeit');
 $o = aufruf($dir, $db . '&ma=1&tag=2027-10-11', 'erika', '', 'admin');
 check(str_contains($o, 'name="p1von" value="12:00"') && str_contains($o, 'name="p1bis" value="13:00"') && str_contains($o, 'name="pause" value=""'), 'Karte zum Ändern zeigt die Pause mit Uhrzeit');
 $o = aufruf($dir, $db . '&zeit=2027-10-11', 'erika', '', 'admin');
@@ -858,7 +857,9 @@ check(!str_contains(aufruf($dir, $db . '&zeit=2027-10-11', 'anna', 'eigenes'), '
 aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2027-10-11']));
 $o = aufruf($dir, $db . '&zeit=2027-10-11', 'anna', 'eigenes');
 check(str_contains($o, 'id="dp-zeit"') && !str_contains($o, '#dp-tag') && str_contains($o, 'Mo 11.10. · 7:30–16:30 · Pause 12:00–13:00</strong> Anmeldung → Labor &lt;b&gt;'), 'Team sieht die Tagesansicht ohne Bearbeiten; eigene Dienste mit Pause und Plätzen');
-check(str_contains(aufruf($dir, '/personal/dienstplan?ansicht=plaetze&woche=2027-10-11', 'erika', '', 'admin'), '<b>Anna Muster &lt;b&gt; 13:00–16:30</b>'), 'Nach Arbeitsplätzen: der Block steht bei seinem Platz');
+db($dir)->exec("INSERT INTO schichten (name, von, bis, pause) VALUES ('Nachmittag', 780, 990, 0)");
+check(str_contains(aufruf($dir, '/personal/dienstplan?ansicht=plaetze&woche=2027-10-11', 'erika', '', 'admin'), '<b>Anna Muster &lt;b&gt;</b><span class="z">13:00–16:30</span>'), 'Nach Arbeitsplätzen: der Block steht bei seinem Platz, mit Uhrzeit statt des Namens einer zufällig gleich langen Schicht');
+db($dir)->exec("DELETE FROM schichten WHERE name = 'Nachmittag'");
 aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-entwurf', 'woche' => '2027-10-11']));
 db($dir)->exec("DELETE FROM dienste WHERE datum >= '2027-10-11' AND datum <= '2027-10-17'");
 

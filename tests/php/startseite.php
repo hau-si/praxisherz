@@ -232,7 +232,7 @@ function test_erste_schritte_fuer_neue_konten(): void {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $html = $b->get('/')->body;
-    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Ihr Start mit Praxisherz <span class="tag">\d von 2</span>#', $html) === 1,
+    check(str_contains($html, '<section class="card" id="erste-schritte">') && str_contains($html, 'E-Mail-Adresse hinterlegen') && str_contains($html, 'action="/erste-schritte/ausblenden"') && preg_match('#Ihr Start mit Praxisherz <span class="tag">noch [12]</span>#', $html) === 1,
         'Karte „Ihr Start“ mit Zähler');
     check(!str_contains($html, 'Datensicherung einrichten') && !str_contains($html, 'class="es-wozu"'), 'ohne Adminrecht keine Einrichtungspunkte');
     // Einführungstour: Daten auf der Startseite, von selbst nur bis „gesehen“; ohne Adminrecht kein Schritt zur Einrichtung
