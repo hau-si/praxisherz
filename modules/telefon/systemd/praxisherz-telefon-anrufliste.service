@@ -9,6 +9,9 @@ User=ph-telefon
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
 ExecStart=/usr/bin/php /opt/praxisherz/telefon/current/lib/haken.php anrufliste
 TimeoutStartSec=120
+# Läuft jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 UMask=0077
 RestrictAddressFamilies=AF_UNIX
 NoNewPrivileges=yes

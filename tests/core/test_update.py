@@ -242,7 +242,7 @@ class Updater(Umgebung):
         owners = json.loads((snap / 'besitz.json').read_text())
         self.assertIn('daten', owners)
         self.assertIn('einstellungen', owners)
-        with mock.patch.object(self.up.os, 'lchown') as chown:
+        with mock.patch.object(self.up.os, 'chown') as chown:
             self.up.restore(snap)
         self.assertTrue(chown.called)
         gesetzt = {Path(c.args[0]).name: (c.args[1], c.args[2]) for c in chown.call_args_list}
@@ -431,6 +431,15 @@ class Updater(Umgebung):
         self.assertIn('0.3.0 wiederhergestellt', s['message'])
         self.assertEqual(self.current(), '0.3.0')
         self.assertEqual(self.data(), 'daten 0.3.0')
+
+    def test_ohne_platz_wird_nichts_angehalten(self):
+        self.publish('0.4.0')
+        with mock.patch.object(self.up.dateien, 'frei', return_value=10):
+            self.request({'action': 'installieren', 'version': '0.4.0'})
+        self.assertEqual(self.status()['state'], 'failed')
+        self.assertIn('zu wenig Platz', self.status()['message'])
+        self.assertIsNone(self.status()['snapshot'])
+        self.assertEqual(self.current(), '0.3.0')
 
     def test_schnappschuss_ohne_sonderdateien(self):
         os.mkfifo(self.t / 'daten' / 'leitung')

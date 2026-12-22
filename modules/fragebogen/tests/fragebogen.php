@@ -140,7 +140,7 @@ check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_
 check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'ohne_akte' => false, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -192,6 +192,13 @@ check(Speicher::wert('bk_schluessel') !== '' && !str_contains(Speicher::wert('bk
 foreach (['http://praxis.example.org/ds', 'https://a@praxis.example.org/', 'https://praxis.example.org/"x'] as $falsch) {
     try { Postfach::rechtlichesSpeichern(['datenschutz' => $falsch]); check(false, 'ungültiger Link angenommen: ' . $falsch); } catch (InvalidArgumentException) {}
 }
+// Adressen aus Einrichtung → Praxisdaten → Internet; eigene gehen vor, gleiche werden nicht doppelt geführt
+Postfach::praxisMerken(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/']);
+check(Postfach::rechtliches() === ['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/'] && Postfach::rechtlichesEigen() === ['datenschutz' => '', 'impressum' => ''], 'Adressen aus den Praxisdaten');
+Postfach::rechtlichesSpeichern(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://anders.example.org/']);
+Postfach::praxisMerken(['datenschutz' => 'https://praxis.example.org/ds/', 'impressum' => 'https://praxis.example.org/imp/']);
+check(Postfach::rechtlichesEigen() === ['datenschutz' => '', 'impressum' => 'https://anders.example.org/'] && Postfach::rechtliches()['impressum'] === 'https://anders.example.org/', 'nur die abweichende Adresse bleibt eigen');
+Postfach::praxisMerken([]);
 Postfach::rechtlichesSpeichern(['datenschutz' => 'praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/']);
 check(Postfach::rechtliches() === ['datenschutz' => 'https://praxis.example.org/datenschutz/', 'impressum' => 'https://praxis.example.org/impressum/'], 'Links gespeichert');
 check(Einladungen::abgleichen($k, 'Praxis Dr. med. Erika Beispiel')['ok'], 'Abgleich mit Links');
@@ -767,13 +774,11 @@ Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
 try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
-// ohne geöffnete Akte (Device Flow der Basis): nur mit Einstellung, Anmeldung und T2med-ID; Geburtsdatum geht zur Prüfung mit
+// ohne geöffnete Akte (Device Flow der Basis): nur mit Zugang der Basis und T2med-ID; Geburtsdatum geht zur Prüfung mit
 $a4 = $auto('p-904', 'Paula Ohneakte', '');
 $ohneT2 = $auto('', 'Ohne Kennung', '');
 Uebertragung::automatisch($k, $t2, 'Praxis');
-check(Einladungen::eins($a4)['status'] === 'ausgefuellt' && $t2->ohneAkte === [], 'ohne Einstellung wartet der Bogen auf den Aufruf aus der Akte');
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1', 'ohne_akte' => '1']);
-check(Einladungen::einstellungen()['ohne_akte'] === true && Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'ohne Anmeldung der Basis: nichts');
+check(Einladungen::eins($a4)['status'] === 'ausgefuellt' && $t2->ohneAkte === [], 'ohne Zugang der Basis wartet der Bogen auf den Aufruf aus der Akte');
 file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(json_decode((string)file_get_contents("$dir/verbindungen/fragebogen.json"), true) + ['t2med_geraet' => ['datei' => "$dir/zugang/fragebogen.json", 'lanr' => '123456789']]));
 @mkdir("$dir/zugang");
 file_put_contents("$dir/zugang/fragebogen.json", json_encode(['token' => 'zugang-fb', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/fhir']));
@@ -792,6 +797,84 @@ check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladun
 $letzt = end($t2->ohneAkteVoll);
 check($letzt['pid'] === '' && $letzt['nummer'] === '777' && $letzt['nachname'] === 'Telefonbuch' && $letzt['geburtsdatum'] === '1980-02-03', 'Suche mit Nummer, Nachname und Geburtsdatum');
 check(Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'Bogen ohne T2med-ID und ohne Nummer wartet weiter');
+// Kette der Basis: Aufruf über FHIR abgelaufen, kein Device Flow, GDT an ⇒ PDF und Text per GDT nach der Nummer aus dem Aufruf
+$gVorVerb = (string)file_get_contents("$dir/verbindungen/fragebogen.json");
+@mkdir("$dir/gdt-erg", 0770);
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]] + array_diff_key(json_decode($gVorVerb, true), ['t2med_geraet' => 1])));
+$gBogen = static function (string $pid, string $nummer) use ($k, $aufnahme): string {
+    $neu = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => $pid, 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'nummer' => $nummer], false, 'anna');
+    Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+        $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => '0171 5550000'], 'geburtsdatum' => '1980-02-03']), 'antworten'), $neu['id']]);
+    return $neu['id'];
+};
+$pc = static fn(string $id): bool => Speicher::pdo()->prepare('UPDATE einladungen SET platz = ? WHERE id = ?')->execute([str_repeat('ab', 8), $id]);
+$gKontext = static fn(string $kx, string $pid, string $tel): bool => Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute([$kx, json_encode(['pid' => $pid, 'nummer' => substr($pid, 2),
+    'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => $tel, 'email' => '', 'geschlecht' => '']), $k->verschluesseln("tok-$kx", 't2med'), time() + 3600]);
+$gb = $gBogen('p-950', '0950');
+check(Einladungen::eins($gb)['nummer'] === '950', 'Nummer aus dem Aufruf bleibt auch mit T2med-ID');
+$vorher = count($t2->aufrufe);
+check(Uebertragung::automatisch($k, $t2, 'Praxis') === ['abgelegt' => 0, 'kontakt' => 0, 'fehler' => 0] && Einladungen::eins($gb)['auto_fehler'] === '' && !glob("$dir/gdt-erg/gdt-*.json"), 'PC nicht bekannt: der Dienst lässt den Bogen liegen');
+try { Uebertragung::ablegen($k, $t2, Einladungen::eins($gb), null, 'Praxis', 'anna'); check(false, 'ohne PC abgelegt'); }
+catch (RuntimeException $x) { check(str_contains($x->getMessage(), 'Diesen PC erkennen') && Einladungen::eins($gb)['auto_fehler'] === '' && !glob("$dir/gdt-erg/gdt-*.json"), 'von Hand ohne erkannten PC: ' . $x->getMessage()); }
+$pc($gb);
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && count($t2->aufrufe) === $vorher, 'per GDT statt FHIR');
+$ge = Einladungen::eins($gb);
+$gj = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check($ge['status'] === 'abgelegt' && str_contains($ge['akte_weg'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && ($gj['patient']['nummer'] ?? '') === '950' && $gj['patient']['vorname'] === 'Gerda' && $gj['pdf'] !== '' && $gj['text'] !== '', 'Anzeige und Datei: ' . $ge['akte_weg']);
+check(($gj['platz'] ?? '') === str_repeat('ab', 8), 'an den PC, an dem der Bogen verschickt wurde');
+$go = Uebertragung::kontaktOffen($k, $ge);
+check(($go['telefon'] ?? '') === '0171 5550000' && ($go['unbekannt'] ?? false) === true, 'Kontaktdaten kann GDT nicht: noch nicht mit T2med verglichen');
+// nächster FHIR-Zugang: gleiche Nummer ⇒ Frage verschwindet von selbst; andere Nummer ⇒ gewöhnliche Rückfrage
+$gKontext('ctx-950', 'p-950', '+49 171 5550000');
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['kontakt'] === 1 && Einladungen::eins($gb)['kontakt_offen'] === '' && count($t2->aufrufe) === $vorher, 'verglichen: gleich, erledigt');
+Speicher::pdo()->prepare('UPDATE einladungen SET kontakt_offen = ? WHERE id = ?')->execute([$ge['kontakt_offen'], $gb]);
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'ctx-950'");
+$gKontext('ctx-950b', 'p-950', '0171 1');
+Uebertragung::automatisch($k, $t2, 'Praxis');
+$go = Uebertragung::kontaktOffen($k, Einladungen::eins($gb));
+check($go['t2_telefon'] === '0171 1' && !isset($go['unbekannt']) && $go['wahl'] === '', 'verglichen: abweichend, Rückfrage mit dem Stand aus T2med');
+// Ausgang ungeklärt: kein anderer Weg und keine Wiederholung von selbst
+$gu = $gBogen('p-951', '951');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx-951', json_encode(['pid' => 'p-951', 'nummer' => '951', 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'geschlecht' => '']), $k->verschluesseln('tok-951', 't2med'), time() + 3600]);
+$tu = new class([]) extends PraxisherzFragebogen\Fhir {
+    public int $n = 0;
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+};
+$lauf = Uebertragung::automatisch($k, $tu, 'Praxis');
+check($lauf['fehler'] === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1 && Einladungen::eins($gu)['status'] === 'ausgefuellt', 'ungeklärt: nicht per GDT weiter');
+Uebertragung::automatisch($k, $tu, 'Praxis', time() + 86400);
+check($tu->n === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'ungeklärt: nicht von selbst wiederholt');
+// Von Hand ungeklärt: dieselbe Sperre für den Dienst
+Speicher::pdo()->exec("UPDATE einladungen SET unklar = 0, auto_fehler = '', auto_versuch = 0");
+$hand = static fn($f) => Uebertragung::ablegen($k, $f, Einladungen::eins($gu), Uebertragung::kontextFuer(Einladungen::eins($gu)), 'Praxis', 'anna');
+try { $hand($tu); check(false, 'abgelegt'); } catch (PraxisherzUnklar) {}
+check($tu->n === 2 && (int)Einladungen::eins($gu)['unklar'] > 0 && str_contains(Einladungen::eins($gu)['auto_fehler'], 'in der Akte nachsehen'), 'von Hand ungeklärt: am Bogen gemerkt');
+foreach ([time(), time() + 3000] as $x) check(Uebertragung::automatisch($k, $t2, 'Praxis', $x)['abgelegt'] === 0, 'Dienst fasst den Bogen nicht an');
+check(count($t2->aufrufe) === $vorher && count(glob("$dir/gdt-erg/gdt-*.json")) === 1 && Einladungen::eins($gu)['status'] === 'ausgefuellt', 'kein zweites PDF');
+// danach von Hand abgelegt: Meldung und Sperre weg, die gewählte Übernahme der Telefonnummer läuft
+$hand($t2);
+$gx = Einladungen::eins($gu);
+check($gx['status'] === 'abgelegt' && (int)$gx['unklar'] === 0 && $gx['auto_fehler'] === '' && (int)$gx['auto_versuch'] === 0, 'nach dem Ablegen aufgeräumt');
+Uebertragung::waehlen($k, $gx, 'ja');
+$tp = new class([]) extends PraxisherzFragebogen\Fhir {
+    public int $n = 0;
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit, array $weitere = []): void { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+};
+check(Uebertragung::automatisch($k, $tp, 'Praxis')['fehler'] === 1 && $tp->n === 1, 'Zeitablauf beim Ändern der Kontaktdaten');
+check(Uebertragung::automatisch($k, $t2, 'Praxis', time() + Uebertragung::PAUSE + 1)['kontakt'] === 1 && end($t2->aufrufe)[0] === 'kontakt' && Einladungen::eins($gu)['auto_fehler'] === '', 'Ändern der Kontaktdaten wird nach der Pause wiederholt');
+// „Nein“ schreibt einen Akteneintrag: ungeklärt ⇒ nicht von selbst wiederholen, sondern fragen
+Speicher::pdo()->prepare('UPDATE einladungen SET kontakt_offen = ? WHERE id = ?')->execute([$ge['kontakt_offen'], $gu]);
+Uebertragung::waehlen($k, Einladungen::eins($gu), 'nein');
+Uebertragung::automatisch($k, $tp, 'Praxis');
+$go = Uebertragung::kontaktOffen($k, Einladungen::eins($gu));
+Uebertragung::automatisch($k, $tp, 'Praxis', time() + Uebertragung::PAUSE + 1);
+check($tp->n === 2 && $go['wahl'] === '' && ($go['unklar'] ?? false) === true, 'Akteneintrag mit Kontaktdaten ungeklärt: nur einmal, Frage steht wieder da');
+Uebertragung::kontaktErledigt($k, Einladungen::eins($gu));
+check(Einladungen::eins($gu)['kontakt_offen'] === '', '„Steht schon in der Akte“');
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext IN ('ctx-951', 'ctx-950b')");
+foreach ([$gb, $gu] as $x) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$x]);
+file_put_contents("$dir/verbindungen/fragebogen.json", $gVorVerb);
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 unlink("$dir/zugang/fragebogen.json");
 Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);
@@ -1221,7 +1304,7 @@ check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einl
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
 
-// ---- Patientenverzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
+// ---- Verzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $Z = \PraxisherzFragebogen\Zentral::class;
 $V = \Praxisherz\Core\Verzeichnis::class;

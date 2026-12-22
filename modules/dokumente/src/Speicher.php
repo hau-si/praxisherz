@@ -7,10 +7,10 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 17;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
-    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
+    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
         'dringend_arzt' => '1', 'fax_tage' => '90', 'fax_ausland' => '', 'fax_mail' => '', 'fax_drucker' => ''];
 
     public static function pdo(): \PDO {
@@ -200,6 +200,35 @@ final class Speicher {
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN akte_text TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN telefonate TEXT NOT NULL DEFAULT ''");
         }
+        if ($v < 15) {
+            // titel_hand: von der Praxis geänderter Titel ('' = Vorschlag nach den Benennungsregeln); versuche: begonnene Aufbereitungen (Absturz, Zeitgrenze).
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN titel_hand TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN versuche INTEGER NOT NULL DEFAULT 0');
+            // Zähler und Hintergrund-Abfrage kommen damit ohne Durchlauf der ganzen Tabelle aus
+            $pdo->exec('CREATE INDEX dokumente_geaendert ON dokumente (geaendert)');
+            $pdo->exec('CREATE INDEX dokumente_zahlen ON dokumente (mail_ordner, status, wieder, dringend)');
+            $pdo->exec('DROP INDEX IF EXISTS dokumente_mail');
+            // Dringendes bleibt bei den Ärztinnen und Ärzten, bis es gesehen ist – auch erledigt; gilt für alles, was ab jetzt erledigt wird
+            $pdo->prepare('INSERT OR IGNORE INTO werte (schluessel, wert) VALUES (?, ?)')->execute(['dringend_ab', (string)time()]);
+        }
+        if ($v < 16) {
+            // Fax zum Dokument („Antworten“, „Senden“; 21.12.2026). dokument: Nummer im Posteingang (0 = keins); danach: '' | erledigt (nach der Übertragung);
+            // antwort (JSON): Text, Seite und Lage, damit sie sich nach einem Fehler ändern lässt; akte: '' | text | fax | beides;
+            // akte_stand: '' | wartet (Fax unterwegs) | offen (Dienst schreibt) | laeuft | fertig | hand (Knopf am Dokument); akte_platz (JSON): PC für GDT;
+            // ohne (von Hand entschieden: nicht in die Akte); gemeldet: 0 = Ergebnis steht noch nicht am Dokument, 2 = nur „danach erledigt“ fehlt noch, 1 = fertig;
+            // akte_dok/akte_ein: schon geschrieben (nie doppelt); schluessel: je geöffnetem Formular einmal (Doppelklick sendet nicht zweimal).
+            $pdo->exec('ALTER TABLE faxe ADD COLUMN dokument INTEGER NOT NULL DEFAULT 0');
+            foreach (['danach', 'antwort', 'akte', 'akte_stand', 'akte_platz', 'akte_fehler', 'schluessel'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
+            foreach (['akte_zeit', 'akte_dok', 'akte_ein'] as $s) $pdo->exec("ALTER TABLE faxe ADD COLUMN $s INTEGER NOT NULL DEFAULT 0");
+            $pdo->exec('ALTER TABLE faxe ADD COLUMN gemeldet INTEGER NOT NULL DEFAULT 1');
+            $pdo->exec('CREATE INDEX faxe_dokument ON faxe (dokument)');
+            $pdo->exec("CREATE UNIQUE INDEX faxe_schluessel ON faxe (schluessel) WHERE schluessel != ''");
+            // fax_stand: '' | wartet | gesendet | fehler (Faxe zu diesem Dokument); antworten (JSON): Vorschläge der KI für eine Antwort
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN fax_stand TEXT NOT NULL DEFAULT ''");
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN antworten TEXT NOT NULL DEFAULT ''");
+        }
+        // Ablage des ganzen Dokuments mit unklarem Ausgang (Akte::unklar): „Teil|Zeit|mit Eintrag“, '' = nichts offen
+        if ($v < 17) $pdo->exec("ALTER TABLE dokumente ADD COLUMN akte_unklar TEXT NOT NULL DEFAULT ''");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

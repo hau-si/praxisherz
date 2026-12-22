@@ -153,11 +153,15 @@ details.how li { margin: 6px 0; }
   .so-gitter.mit-oben .so-rechts { grid-column: 2; grid-row: 3; }
   .so-raster { grid-template-columns: repeat(4, 1fr); }
 }
-@media (max-width: 760px) {
+/* Tablet hochkant und Handy: eine Spalte, der Patient steht über der Liste */
+@media (max-width: 1150px) {
   .so-gitter, .so-gitter.ohne-rechts { grid-template-columns: minmax(0, 1fr); }
   .so-gitter.mit-oben { grid-template-rows: none; }
   .so-rechts { grid-column: 1; }
   .so-gitter.mit-oben #so-spalte, .so-gitter.mit-oben .so-oben, .so-gitter.mit-oben .so-mitte, .so-gitter.mit-oben .so-rechts { grid-column: 1; grid-row: auto; }
+  .so-gitter.mit-oben .so-oben { order: -1; }
+}
+@media (max-width: 760px) {
   .so-gitter.so-auf #so-spalte { display: none; }
   .so-gitter.so-auf .so-zurueck { display: block; }
   .organ { grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -202,11 +206,6 @@ form.so-ed-js .so-bs { border: 0; padding: 0; background: none; }
 ol.so-gl { list-style: none; margin: 0; padding: 0; }
 ol.so-gl > li { display: flex; align-items: stretch; border: 1px solid transparent; border-radius: 8px; margin: 1px 0; }
 ol.so-gl > li.an { background: #f1f5f4; border-color: #12695d; }
-ol.so-gl > li.zieht, .so-bs-tab tr.zieht { opacity: .45; }
-ol.so-gl > li.ziel-oben { box-shadow: 0 -3px 0 #12695d; }
-ol.so-gl > li.ziel-unten { box-shadow: 0 3px 0 #12695d; }
-.so-griff { display: flex; align-items: center; padding: 0 2px 0 4px; color: #5c6e69; cursor: grab; user-select: none; }
-.so-griff svg { width: 16px; height: 16px; }
 button.so-gl-knopf { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; margin: 0; padding: 7px 8px; border: 0; background: none; color: inherit; font: inherit; font-size: 14px; font-weight: 500; text-align: left; min-height: 0; cursor: pointer; border-radius: 8px; }
 ol.so-gl > li.an button.so-gl-knopf { font-weight: 700; }
 .so-gl-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -237,8 +236,6 @@ button.so-gl-plus svg { width: 16px; height: 16px; }
 .so-um button { flex: 1; }
 .so-bs-tab td input.fehler { border-color: #c0392b; }
 .so-bs-tab tr.neu td input { border-style: dashed; }
-.so-bs-tab tr.ziel-oben td { box-shadow: 0 -3px 0 #12695d; }
-.so-bs-tab tr.ziel-unten td { box-shadow: 0 3px 0 #12695d; }
 .so-um { display: inline-flex; border: 1px solid #dce5e2; border-radius: 8px; overflow: hidden; white-space: nowrap; }
 .so-um button { margin: 0; padding: 7px 5px; min-height: 0; border: 0; border-radius: 0; background: #ffffff; color: #5c6e69; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .so-um button.an { font-weight: 700; color: inherit; background: #f1f5f4; }

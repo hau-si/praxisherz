@@ -60,6 +60,14 @@ Der Starter öffnet nach dem Aufruf `https://<server>/#launch=<64 Hexzeichen>&m=
 Die Basis gibt diesen Teil nach der Anmeldung an `<web.path>/#launch=…` weiter (core.js, über `sessionStorage` im selben Tab,
 falls erst angemeldet werden muss). Der Code verlässt den Browser dabei nicht.
 
+## Praxisdaten und Internetadressen
+
+`$k->praxis()` liefert Name und Anschrift, `$k->stammdaten()` Konto und Steuer, `$k->internet()` die Internetadressen aus Einrichtung → Praxisdaten → Internet:
+`['homepage', 'impressum', 'datenschutz', 'termin']` (`''` = nicht eingetragen; Methode fehlt bei älterer Basis). **Module führen diese Angaben nicht selbst:**
+Ein eigenes Feld heißt „abweichend“, ist leer vorbelegt und wird beim Speichern verworfen, wenn es der Basis gleicht. Hintergrunddienste haben keinen Kopf der Basis;
+sie merken sich den Stand beim Seitenaufruf (`Anfragen::praxisMerken`, `Postfach::praxisMerken`). Eigene Werte meldet das Modul in seiner Auskunft
+(`internet`, `docs/MODULE-TOML.md`), damit die Basis sie einmal übernimmt und Abweichungen zeigt. Das Praxislogo liefert die Verbindung `briefkopf`.
+
 ## Arbeitsplatz und „Akte öffnen“ (Praxisherz-Agent)
 
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
@@ -143,20 +151,24 @@ freigegeben hat.**
   Patienten direkt und verlangt dasselbe Geburtsdatum; sonst sucht es nach Name und Geburtsdatum und nimmt nur genau einen Treffer mit
   derselben Patientennummer (ohne Nummer kein Kontext). Dann Arztrolle (LANR), Behandlungsort (bei mehreren nach BSNR), `POST /Encounter`
   und zur Kontrolle `GET /Patient?identifier=<kontext>`. Liefert `['kontext', 'patient']`; das Token zum Schreiben ist `$zugang['token']`.
-  Module prüfen `method_exists(…, 'kontextOhneAkte')` (ältere Basis) und bieten es nur als Einstellung an (Vorgabe aus). Von Hand geht es
-  so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
+  **Ob ein Modul ohne Aufruf schreiben darf, entscheidet allein die Basis** (seit 21.12.2026, keine eigene Einstellung im Modul mehr):
+  `$k->ohneAufruf()` ist wahr, wenn die Basis ihm den Zugang gibt; `$k->ohneAufrufBereit()` nur, wenn auch die Anmeldung bei T2med gilt (erst dann
+  „Ablage möglich“ ankündigen); `$k->ohneAufrufMarke()` = Marke aus | an | an, Anmeldung fehlt; `$k->ohneAufrufZeile()` ist der fertige Hinweis mit Link auf
+  `/verwaltung/t2med?reiter=zugang#zugang-<modul>`. Von Hand geht es so: Damit sucht das Modul Patient, Arztrolle und Behandlungsort
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
-- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul genau einen Weg zu
-  T2med, hin und zurück: FHIR (mit Aufruf aus der Akte und/oder ohne Aufruf) oder GDT. Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
-  `t2med_zugang` = `{weg: fhir|gdt, aufruf, ohne}`. Bei `weg = gdt` fehlen `t2med` und `t2med_geraet` ganz; `t2med_geraet` (und die
-  Zugangsdatei) gibt es nur noch mit `ohne = true`, und das setzt die Basis erst mit eingetragenem Datum der Freigabe durch T2med für genau dieses
-  Modul (Vorgabe von T2med, 15.12.2026). Mit `aufruf = false` lehnt die Basis `/starter/<modul>` ab (403) und der Agent bekommt die Aktionen des
+- **Zugang je Modul (core_api 17):** Unter Einrichtung → T2med → Zugang je Modul setzt die Praxis je Modul drei **unabhängige** Haken: GDT (keine
+  Freigabe nötig), FHIR mit Aufruf aus der Akte und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med für genau dieses Modul). Jedes Modul
+  mit `t2med` oder `t2med_geraet` bekommt `t2med_zugang` = `{gdt, aufruf, ohne, weg}` und bei GDT den Ergebnisordner `ordner`. `weg` ist nur noch
+  abgeleitet (`gdt` = ausschließlich GDT) und für ältere Module da; Module fragen `PraxisherzGdt::haken|an` statt `weg`. Eine alte Einstellung
+  `weg = gdt` ohne das Feld `gdt` heißt „nur GDT“. `t2med` fehlt nur, wenn allein GDT an ist; `t2med_geraet` (und die
+  Zugangsdatei) gibt es nur mit `ohne = true`. Ohne FHIR lehnt die Basis `/starter/<modul>` für `praxisherz://` ab (403), ohne GDT den Aufruf über die
+  GDT-Datei. Ist weder FHIR noch GDT an, bekommt der Agent die Aktionen des
   Moduls nicht. Die Gerätedateien für den GDT-Import in T2med baut die Basis (`T2medZugang::geraetDatei`, je Einstieg ein Gerät, Kürzel `PH<xx>`,
-  Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`); den GDT-Weg in den Modulen gibt es noch nicht.
+  Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`).
 - Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
-- Genutzt von Sono, Fragebogen, Signatur und Kasse (je Einstellung „ohne Aufruf aus der Akte“, Vorgabe aus). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
+- Genutzt von Sono, Fragebogen, Signatur und Kasse (sobald die Basis den Zugang gibt). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.
 
 ## Nachrichten-Ausgang (SMS und E-Mail)
@@ -212,8 +224,10 @@ Zugang und Standort bleiben in der Basis (Einrichtung → Verbindungen → Googl
 ## Netzwerkspeicher
 
 Das Modul kennt die Zugangsdaten zum NAS nicht. Es legt einen Auftrag ab; der Dienst `ph-ablage` überträgt ihn per SMB oder
-SFTP, liest die Datei zur Kontrolle zurück und löscht den Auftrag erst danach. Fehlgeschlagene Aufträge werden alle
-5 Minuten erneut versucht, nach zwei Tagen in `fehlgeschlagen/` verschoben.
+SFTP, liest die Datei zur Kontrolle zurück und löscht den Auftrag erst danach. Ist das Ziel nicht erreichbar, bleibt
+der Auftrag liegen und wird ohne Frist weiter versucht (zuerst alle 5, später alle 15 bzw. 60 Minuten). Nur ungültige Aufträge (unbekanntes
+Ziel, unzulässiger Name, fehlende Datei) kommen nach zwei Tagen in `fehlgeschlagen/`. Beides zeigt die Basis unter Einrichtung → Verbindungen →
+Netzwerkspeicher und im Einrichtungs-Überblick.
 
 ```php
 $k->ablegen('steuerbuero', $pdf, '2026-03-15_RE-42_42,50EUR.pdf', 'Rechnungen/{jahr}/{monat}', $rechnungsdatum);
@@ -312,7 +326,7 @@ Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste,
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
 Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
 
-## Hinweise: „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel
+## Hinweise: Morgenübersicht der Startseite, Zähler in der Seitenleiste, Zahl im Tab-Titel
 
 Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
 ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
@@ -326,15 +340,38 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
 - `zahl` (ganze Zahl, ab Basis 0.22.0-beta.73): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
   Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
-  nur in der Karte.
+  nur auf der Startseite.
 - Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
   frisch, dazu jede Minute, solange der Tab sichtbar ist.
 - Die Abfrage trägt die Kopfzeile `X-Praxisherz-Hintergrund: 1`; die Basis verlängert die Sitzung dafür nicht (ab 0.22.0-beta.74). Eigene Abfragen eines
   Moduls, die ohne Zutun der Person laufen, sollten dieselbe Kopfzeile setzen, damit die Abmeldung bei Untätigkeit wirkt.
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
-- Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
+- **Einordnung auf der Startseite:** `err` steht unter „Jetzt wichtig“, `warn` und leer unter „Zu tun“; `ok` mit `zahl` 0 (alles erledigt) erscheint nicht.
+  Den Titel deshalb so schreiben, dass er allein verständlich ist („2 Rückrufe“, nicht „Telefon“) – der Modulname steht nicht dabei.
+  Die Startseite ist am Empfang einsehbar.
+- Leere Liste = nichts steht an. Antwortet ein Modul nicht (Zeitgrenze zehn Sekunden), bleibt der Rest sichtbar und die Seite nennt das Modul.
+  Kein Ausfall ist fehlender Zugang: 403 bleibt still, bei abgelaufener Lizenz steht „… ist wegen der Lizenz gesperrt“, nach dem Ende der Sitzung „Sie sind abgemeldet“.
+  „Alles erledigt“ steht erst da, wenn alle geantwortet haben. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+
+### Morgenübersicht: Felder `uebernehmen`, `arbeitsplatz`, `laeuft`
+
+Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Basis: wirkungslos; `core_api` unverändert):
+
+```json
+{"hinweise": [], "uebernehmen": [{"login": "anna", "text": "3 Aufgaben", "zahl": 3, "link": "/tasks/#uebernehmen-anna"}],
+ "arbeitsplatz": {"platz": "Empfang", "text": "laut Wochenplan"}, "laeuft": "Telefon"}
+```
+
+- `uebernehmen`: offene Arbeit von Personen, die heute fehlen, soweit die angemeldete Person sie übernehmen **darf**; je Person und Modul ein Eintrag.
+  Wer heute den ganzen Tag fehlt, steht in der Personenliste der Basis (`$k->personen()`, Feld `fehlt`; braucht `[web] personen`), nie mit Grund.
+  `text` = Zahl und Sache („2 Anliegen“, bis 60 Zeichen), `link` = Seite im eigenen Modul, auf der sich die Arbeit übernehmen lässt (bei mehreren Abwesenden je Person ein eigenes Sprungziel). Der Link selbst
+  ändert nichts. Die Basis fasst alle Module je Person zusammen („Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“) und beachtet nur Personen, die nach
+  ihrem eigenen Stand fehlen. Bisher: Aufgaben (`Uebernahme::melden`) und Telefon (`Vorgaenge::uebernehmenMelden`, angefangene Anliegen, nur bei `?team=1`). Keine Titel, keine Patientennamen.
+- `arbeitsplatz`: eigener Arbeitsplatz heute. Gilt nur, wenn der Dienstplan (Modul Personal, `kalender.json`) nichts sagt. Bisher: Aufgaben.
+- `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
+  (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
 
 ### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
 
@@ -413,6 +450,20 @@ Austauschordner `fragebogen_homepage` (beide Module melden ihn mit `[[exchange]]
 etwas geändert hat. Homepage liest nur, prüft den Link (https, Seite `/b`, Abdruck mit „.h“) und gibt ihn an das WordPress-Plugin. Keine Bewertungen,
 keine Schlüssel, keine Patientendaten in diesem Ordner.
 
+## Texte auf der Homepage (Homepage → WordPress-Plugin, ab Plugin 0.12.0)
+
+Teil der unterschriebenen Übertragung an `/praxisherz/v1/hinweise`:
+
+- `texte`: `{Kennung: Text}`, nur Abweichungen vom Standard. Kennungen, Standardtexte, Längen und Arten stehen in `Texte::KATALOG` (Modul) und
+  `PRAXISHERZ_TEXTE` (Plugin); ein Test hält beide gleich. Reiner Text, eine Zeile. Das Plugin prüft erneut; Fehlendes und Ungültiges = Standardtext.
+  Einwilligungen (Art 2) sind nie leer, der Haken im Formular bleibt immer Pflicht.
+- `urlaub_anzeige`: `{"monate": 1–24, "vertretung": true|false}`, Vorgabe für `[praxisherz_urlaube]`. Angaben am Kurzcode gehen vor.
+- `kasten`: `{"ziel": CSS-Selektor oder "", "lage": "vor"|"anfang"|"ende"|"nach"}`; fehlt, bis das Modul den Platz kennt.
+
+Die Antwort enthält `kasten` mit dem geltenden Platz; das Modul übernimmt ihn beim ersten Mal (früher in WordPress eingestellt), danach gilt nur Praxisherz.
+Beim Trennen und bei einer anderen Adresse vergisst das Modul den Platz; die neue Homepage meldet wieder ihren eigenen.
+`auto` in der Antwort (automatische Aktualisierung an/aus) wird nur angezeigt und lässt sich bewusst nicht von außen schalten.
+
 ## Erklärungen am Pad (Personal ↔ Signatur)
 
 Austauschordner `personal_signatur` (beide Module melden ihn mit `[[exchange]]` an; Dateien 0660, erst unter anderem Namen, dann umbenennen).
@@ -455,6 +506,10 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
 - `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
   den Reiter „PCs“, `plaetze` einmal übernommen.
+- `tasks/verzeichnis.json` (Basis → Aufgaben, 0644): `{"format": 1, "eintraege": {"<Eintrag>|<Bereich>": {"name", "telefon", "fax", "email", "gruppe"}}}` – feste
+  Einträge aus Praxis → Verzeichnis (Lieferanten, Praxen …), **nie Patienten**. So wählt ein Modul Einrichtungen aus, ohne Zugang zum
+  Verzeichnis mit den Patienten zu brauchen. Gemerkt wird der Schlüssel; Name und Nummern kommen immer aus der Datei. Neu geschrieben bei der ersten
+  Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
   Freiwillig `"ohne_anrufer": ["<PC>", …]`: dort zeigt das Fenster des Agenten keine Anrufer (Haken „Letzte Anrufer“ im Reiter „PCs“, Vorgabe an).
@@ -569,11 +624,15 @@ Im selben Austauschordner `dokumente_telefon`:
   zusätzlich `viren` (Namen befallener, gelöschter Anhänge).
 - `zurueck/<Kennung>.json` (Dokumente → Telefon, seit Dokumente beta.54/Telefon beta.158): `{kennung}` – die E-Mail wurde im E-Mail-Archiv
   von Dokumente in einen Ordner gelegt. Das Telefon legt das Anliegen in den Papierkorb, aber nur, solange es unberührt ist (Stand „Neu“,
-  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). `spam-lernen` verschiebt seit Dokumente beta.55 auch
+  kein Kommentar, keine Antwort, keine Wiedervorlage, kein gewählter Patient). Nie für Spam (`_mails-`). Behält das Telefon das
+  Anliegen, meldet es `mail-stand` mit `bleibt`; solange die Datei liegt, gilt die E-Mail in Dokumente weiter als Anliegen. `spam-lernen` verschiebt seit Dokumente beta.55 auch
   die archivierte E-Mail zwischen Eingang und Ordner „Spam“.
 - `mail-stand/<Kennung>-<8 Hex>.json` (Telefon → Dokumente, seit Dokumente beta.54/Telefon beta.158): `{kennung, stand, zeit, name, text}` mit
-  `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb`. Dokumente übernimmt das an
+  `stand` = `antwort` (mit `text` der Antwort, höchstens 4000 Zeichen) | `erledigt` | `offen` | `papierkorb` | `bleibt`
+  (Anliegen trotz `zurueck/` behalten, weil schon jemand daran arbeitet; Dokumente öffnet dafür nichts wieder). Dokumente übernimmt das an
   der archivierten E-Mail und löscht die Datei sofort. Höchstens 16 KB.
+- `anliegen-personen.json` (Telefon → Dokumente): `{personen: [Anmeldenamen]}` – wer im Telefon Anliegen lesen darf. Nur diese Personen
+  bekommen in Dokumente „Im Telefon beantworten“, die übrigen einen Hinweis. Fehlt die Datei, zählt der Zugang zum Modul Telefon.
 - `zustellfehler/<Marke>.json` (Dokumente → Telefon, seit Dokumente beta.50/Telefon beta.153): `{marke, code, zeit}` – eine Antwort aus dem
   Telefon kam als unzustellbar zurück. `marke` = die 16 Hex-Zeichen, die das Telefon der Antwort mitgegeben hat (`mailSenden(…, $kopf)`,
   siehe unten), `code` = Status des Mailservers wie `5.1.1` ('' = unbekannt). Keine Adresse, kein Text. Das Anliegen trägt seitdem auch
@@ -588,7 +647,7 @@ Dateien mit 0660. Die Anhänge selbst verlassen den Datenordner von Dokumente ni
 
 ## Patientenverzeichnis (Verbindung `patienten`, ab `core_api = "11"`, Basis ab 0.22.0-beta.358)
 
-Praxis → Patienten ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
+Praxis → Verzeichnis ist das eine Verzeichnis für alle Module: Telefonbuch (Patienten aus der CSV-Liste der T2med-Patientensuche oder von
 Hand, feste Nummern wie Apotheke und Labor), Handy, E-Mail, Wünsche für Rechnungen und Dokumente und die Einwilligung in den Versand
 per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die Basis hat die Datei beim Update einmal übernommen.
 
@@ -624,12 +683,12 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;
   sie überschreibt keine schriftliche. `geschickt` (Fragebogen zur Einwilligung verschickt) überschreibt kein erteiltes „ja“. Ohne
   schriftliche Einwilligung darf ein Modul per E-Mail nur nach einer Warnung an die Person am Bildschirm verschicken.
-- **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Patienten bzw. die Meldung `anfordern` setzt am Eintrag
+- **Fragebogen zur Einwilligung (Basis ab 0.22.0-beta.359):** Der Knopf unter Praxis → Verzeichnis bzw. die Meldung `anfordern` setzt am Eintrag
   `anfrage` (Zeit). Das Modul Fragebogen liest `Verzeichnis::anfragen()` jede Minute, legt eine Einladung mit dem eingestellten Bogen an
   (Vorgabe: Muster „Versand und Einwilligung“), schickt sie per E-Mail, ohne E-Mail-Adresse per SMS, und meldet `einwilligung: "geschickt"` +
   `anfrage: "erledigt"`. Ausgefüllt und unterschrieben meldet es Wünsche, Kontakt und `einwilligung` (gilt dann als schriftlich).
   Bedeutungen je Antwort: Fragebogen `auswahl` mit `versand`, `dokversand` (mail|nein), `einwilligung` (ja|nein); Signatur `einzel` genauso.
-- **Recht:** Die Seite Praxis → Patienten und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
+- **Recht:** Die Seite Praxis → Verzeichnis und die Patientenwahl aller Module (`GET /patienten/wahl?q=`, nur Nummer, Namen, Geburtsdatum)
   brauchen das Recht der Basis „Patienten“ (`core:patienten`, MFA hat es).
 
 ### Feste Einträge mit Bereichen (Basis ab 0.22.0-beta.405)
@@ -668,6 +727,37 @@ enthält die Meldung „beschäftigt“ – dann später erneut versuchen und ni
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
 
+**Warteschlange** (ab `core_api = "16"`; für alles, worauf niemand warten muss – **neue Hintergrundaufgaben immer so**): Ist die KI nicht da (Rechner
+aus, nur zu den Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht), bleibt der Auftrag liegen und läuft von selbst, sobald es wieder
+geht – nach Rang der Module, innerhalb eines Moduls zuerst, worauf jemand am Bildschirm wartet, dann die ältesten. Das Modul fragt bei jedem Lauf
+nach, ohne zu warten:
+
+```php
+$auftrag = ['art' => 'text', 'anbieter' => $id, 'anweisung' => '…', 'text' => '…', 'modell' => '', 'json' => true];   // oder ['art' => 'ton', 'anbieter', 'datei', 'modell', 'sprache']
+$antwort = $k->kiSchlange('dok', (string)$nr, $auftrag);     // null = wartet noch, Text = fertig, RuntimeException = gescheitert (Fehlversuch)
+if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (string)$nr); }
+```
+
+- `$bereich` und `$vorgang` sind die feste Kennung; dieselbe Eingabe wird nie doppelt abgelegt, eine geänderte ersetzt den alten Auftrag. Mehrere
+  Teilaufträge eines Vorgangs unterscheidet `$teil`. Das Ergebnis bleibt liegen, bis das Modul gespeichert und `kiSchlangeWeg` gerufen hat.
+- **Warten ist kein Fehlversuch.** Der Vorgang bleibt für das Team sofort benutzbar, mit dem ruhigen Vermerk `$k->kiFolgt($anbieter)`
+  („KI folgt, sobald der KI-Rechner an ist.“); `$k->kiSchlangeWartet($bereich, $vorgang)` sagt, ob noch etwas wartet. Das späte Ergebnis darf
+  nichts überschreiben, was inzwischen von Hand eingetragen wurde.
+- Zu Beginn jedes Laufs `$k->kiSchlangeNur($bereich, [Kennungen, die es noch brauchen])`: Gelöschtes und Erledigtes verlässt die Schlange. Beim
+  Ausschalten der KI mit leerer Liste.
+- Knopf im Browser: `$k->kiSchlangeWarten($bereich, $vorgang, $auftrag, $teil, $sekunden)` wartet höchstens so lange, bei ausgeschaltetem Rechner
+  (`$k->kiRuht($anbieter)`) gar nicht; `null` = „kommt nach“, und der nächste Lauf des Moduls muss das Ergebnis abholen.
+- Grenzen: 300 Aufträge und 300 MB je Modul, 1 GB freier Platz; darüber liefert `kiSchlange` `null`, ohne abzulegen (der nächste Lauf reicht nach).
+  Nach drei Tagen (Tage, an denen ein Server mit Praxiszeiten planmäßig aus ist, zählen nicht; höchstens 30) endet ein Auftrag als Fehler. Scheitert er
+  bei erreichbarem Anbieter (Zeitablauf, HTTP 429 oder 5xx, abgebrochenes Hochladen), pausiert er immer länger, und andere kommen dazwischen dran.
+  Nach acht Fehlschlägen, zwischen denen der Anbieter andere Aufträge erledigt hat, endet er als Fehler, ohne solchen Vergleich nach 24 Zeitabläufen.
+  Ein Ausfall des Dienstes zählt nicht, und was er nicht angenommen hat, steht in keiner Stunden- oder Monatsgrenze.
+- Den Vergleichsstand für Eingetragenes festhalten, sobald feststeht, dass die KI kommt, nicht erst beim Einreihen. Wünsche per Knopf und das
+  Aufräumen mit `kiSchlangeNur` unter eine gemeinsame Sperre, sonst wirft ein laufender Dienst einen eben bestellten Auftrag weg.
+
+Format: `w-<40 Hex>.json` (dazu `.ton`; leere Datei `.vor` = jemand wartet am Bildschirm). Der Dienst schreibt alle 30 Sekunden `schlange.stand` in den
+Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0}}}`.
+
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 
 ### „Mit KI erstellen“ (ab `core_api = "12"`)
@@ -698,7 +788,7 @@ Telefon liest sie nur: Rückfragen an abwesende Ärztinnen und Ärzte sieht die 
 unter „Neu“, und Anliegen fehlender Personen lassen sich mit einem Klick übernehmen. Angezeigt wird nur „fehlt heute“, nie ein Grund.
 
 Austauschordner `personal_tasks` (beide Module melden ihn mit `[[exchange]]` an). Dateien 0660, erst unter `<name>.neu` schreiben, dann umbenennen.
-Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan.
+Aufgaben schreibt `plaetze.json` (`{"format": 1, "plaetze": [{"id", "name", "farbe"}]}`; `farbe` 1–20 = Farbe der Basis, fehlt ohne Wahl), Personal liest daraus die Arbeitsplätze für den Dienstplan nur, solange die Basis keine Bereiche führt (sonst `$k->bereiche()`; für Hintergrunddienste gemerkt).
 Personal schreibt `dienstplan.json` (`{"format": 1, "tage": {"JJJJ-MM-TT": {"<anmeldename>": [[von, bis, platz], …]}}}`, Minuten seit Mitternacht): nur veröffentlichte Wochen,
 heute bis 21 Tage voraus, nur Dienste mit Arbeitsplatz und verknüpftem Konto. Wechselt der Arbeitsplatz innerhalb eines Dienstes (nach einer Pause oder zu einer Uhrzeit),
 steht je Block eine Zeile (Blöcke ohne Arbeitsplatz fehlen); sonst eine Zeile für den ganzen Dienst. Aufgaben nimmt den Platz des laufenden, sonst des ersten Dienstes des Tages; „selbst gewählt“ geht vor.
@@ -777,8 +867,9 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 gibt `PraxisherzUebergabe::schreiben(…, $daten)` mit dem Datenordner des abgebenden Moduls Patient, Arbeitsplatz und Frist des Auftrags weiter
 (ohne Zugang zu T2med; `lesen()` liefert `art = gdt`, `patient`, `platz`). Das Zielmodul legt mit `PraxisherzGdt::uebernehmen($k, $daten, $d)` einen
 eigenen Kontext mit seiner Aktion an und schreibt das Ergebnis als **Ergebnis ohne Messauftrag** an sein GDT-Gerät zurück (in T2med „Annahme ohne
-Messauftrag“, so in den Gerätedateien der Basis). Nur mit Weg „GDT“; mit Weg FHIR meldet das Zielmodul, den Patienten dort aus T2med zu öffnen.
-Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Ein Zielmodul mit Weg GDT übernimmt ihn dann genauso
+Messauftrag“, so in den Gerätedateien der Basis). Dafür muss GDT im Zielmodul an sein; sonst meldet es, den Patienten dort aus T2med zu öffnen.
+Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Hat das Zielmodul GDT, aber kein FHIR, übernimmt es
+ihn genauso (`PraxisherzGdt::alsGdt($k, $d)` entscheidet das für alle Module)
 (Sono, Fragebogen, Telefon und Kasse geben ihn mit). Dokumente bietet den Patienten des Tabs im Patientenfeld mit einem Klick an.
 
 Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
@@ -804,7 +895,7 @@ für diesen Browser (Cookie `tf_platz`), nicht für die Person an einem anderen 
   so einen Patienten nie. Die Suche fragt seit Basis 0.22.0-beta.358 die Basis: `GET /patienten/wahl?q=<Text>` (Recht der Basis „Patienten“, sonst 403 mit `fehler`)
   → `{treffer: [{nummer, vorname, nachname, geburt}], verzeichnis}` (höchstens 10, nur Patienten, nie Telefonnummern; jedes Wort muss passen). Ob es ein Verzeichnis
   gibt, sagt `body[data-verzeichnis]`. Mit Patientennummer legen Signatur (`vorgaenge.nummer`, DB 16) und Fragebogen
-  (`einladungen.nummer`, DB 12) bei eingeschalteter Einstellung „ohne Akte“ über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
+  (`einladungen.nummer`, DB 12) mit einem Zugang ohne Aufruf über `PraxisherzFhir::kontextOhneAkte` ab (Suche nach Nachname + Geburtsdatum, die
   Patientennummer muss genau passen); Sono übernimmt sie in den Auftrag.
 
 ## Gemeinsame Symbole, T2med-Marke und Datumstasten (core_api 3, Basis ab 0.22.0-beta.115)
@@ -903,20 +994,52 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
   (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
   Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).
 
+## Rückweg in die Akte: `PraxisherzRueckweg` (core_api 17)
+
+Alles, was ein Modul in die Akte schreibt, geht über **eine** Stelle (Entscheidung des Nutzers 21.12.2026):
+`PraxisherzRueckweg::ablegen($k, $a)`. Reihenfolge: gültiger FHIR-Kontext des Aufrufs (4 Stunden) → Device Flow (nur mit Freigabe) → GDT (wenn
+eingeschaltet und Patientennummer bekannt). **Neue Ablagen nie an dieser Kette vorbei bauen.**
+
+- Ein abgelaufener Kontext (oder einer, der in weniger als `PUFFER` = 180 Sekunden abläuft, wenn es einen Ersatz gibt) wird nicht erst versucht.
+- Weiter geht es nur, wenn **sicher nichts geschrieben** wurde (abgelaufen, abgelehnt mit 4xx, keine Verbindung). Bei ungeklärtem Ausgang (Zeitablauf
+  nach dem Senden, 408, 5xx, unverständliche Antwort) wirft der FHIR-Zugriff `PraxisherzUnklar`; die Kette bricht ab, ein Mensch sieht in der Akte nach.
+  Module vermerken den ungeklärten Teil und lassen ein erneutes Ablegen erst nach der Rückfrage „In T2med nachgesehen?“ zu (Beispiel: Dokumente,
+  `Akte::unklar|steht`).
+  Hintergrunddienste wiederholen danach nicht von selbst – auch nicht, wenn der Versuch von Hand kam (am Vorgang merken). Der Code der Ausnahme ist der HTTP-Status bzw. `PraxisherzFhir::KEINE_VERBINDUNG`.
+- Zugang abgelehnt (401/403) oder keine Verbindung beendet einen FHIR-Weg für alle offenen Teile. Lehnt T2med nur **einen** Teil inhaltlich ab (z. B. 413,
+  422), sucht nur dieser Teil einen anderen Weg, die übrigen gehen weiter über FHIR. Meldungen nennen, was nicht in der Akte ist.
+- Eine Transaktion, von der T2med nur einen Teil annimmt, gilt als ungeklärt (`PraxisherzUnklar`).
+- Passt der Patient in T2med nicht (nicht gefunden, nicht eindeutig, andere Nummer, anderes Geburtsdatum), wirft der Device Flow
+  `PraxisherzPatientUnpassend`: Es geht **nichts** per GDT hinaus. Einzige Ausnahme ist die Antwort auf einen gültigen GDT-Auftrag, dessen Patient
+  von T2med selbst stammt. Technische Gründe (keine Arztrolle, Kontext abgelehnt, keine Verbindung) dürfen auf GDT ausweichen.
+- Mehrteilige Ablagen geben jeden Teil einzeln mit; was steht (`gesichert` wird sofort nach dem Schreiben gerufen), geht nie ein zweites Mal hinaus.
+- Der Patient ist immer derselbe: T2med-ID und Nummer aus dem Aufruf bzw. dem Verzeichnis, nie geraten. Module merken deshalb die Patientennummer
+  des FHIR-Aufrufs am Vorgang.
+
+| Feld in `$a` | Bedeutung |
+|---|---|
+| `kontext`, `token`, `bis` | Aufruf aus T2med (oder GDT-Kontext `gdt-…`); leer = kein Aufruf |
+| `patient` | `pid`, `nummer`, `nachname`, `vorname` (oder `name`), `geburtsdatum`, `geschlecht` |
+| `teile` | Liste `{name, fhir: fn($fhir, $kontext, $token), gdt: {text, pdf} oder null, nicht, steht, gesichert: fn($weg, $kontext), zusatz, haupt}`; `nicht` = was per GDT wegfällt (z. B. kodierte Diagnosen), `zusatz` = Fehler nur als Hinweis, `haupt` = ohne diesen Teil geht kein anderer hinaus (für Module, die nach einem Fehler alles noch einmal schicken) |
+| `fhir`, `daten`, `aktion`, `titel` | FHIR-Klasse des Moduls, Datenordner, Einstieg (Gerät) und Titel für GDT |
+| `platz` | PC für die GDT-Datei: Kennung oder Closure, die mit verständlicher Meldung wirft; ein GDT-Auftrag behält seinen PC; ohne Angabe `PraxisherzGdt::platzHier($k)` = erkannter und verbundener PC dieses Browsers. Unbekannt = Fehler, nie irgendein Agent. Hintergrunddienste merken den PC beim Anlegen des Vorgangs |
+| `abgelaufen`, `kein_weg` | eigene Meldungen |
+
+Ergebnis: `weg` (fhir, geraet, gdt), `satz` („per GDT, weil der Zugang aus T2med abgelaufen war“), `grund`, `nicht`, `hinweise` und `text` – leer, wenn alles
+einfach über den Aufruf ging, sonst der Satz für die Anzeige am Vorgang. Geht kein Weg, wirft die Kette eine `RuntimeException` mit allen Gründen.
+`PraxisherzRueckweg::moeglich($k, $a)` sagt ohne Anfrage an T2med, welche Wege gerade gehen (für Knöpfe). `PraxisherzRueckweg::teile($text, $pdf, …)`
+baut die üblichen zwei Teile.
+
 ## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
 
-**Vorrang Device Flow (Basis ab 0.22.0-beta.361):** Ist für ein Modul mit Weg GDT zusätzlich „ohne Aufruf“ freigegeben und eingeschaltet, bekommt es
-auch die Verbindungen `t2med` und `t2med_geraet`. `PraxisherzGdt::senden` (und damit `ablegen`/`zurueck`) legt dann zuerst über den Device Flow ab
-(`kontextOhneAkte` nach Patientennummer und Geburtsdatum, PDF als DocumentReference, Text als Freitext mit Kürzel `b`) und schreibt nur, wenn das nicht
-geht, die GDT-Datei. Ohne „ohne Aufruf“ bleibt es beim GDT-Weg. Module müssen dafür nichts ändern.
-
-Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
-`t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
-von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.
+Unter Einrichtung → T2med → Zugang je Modul schaltet die Praxis GDT je Modul ein, auch neben FHIR und Device Flow. Das Modul bekommt dann in
+`t2med_zugang` `gdt = true` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
+von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`).
 
 **Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\<Kürzel>T2MD.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
 die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
-`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn GDT für
+das Modul an ist. Der Aufruf über `praxisherz://` geht daneben weiter; jeder Start merkt an seinem Kontext, über welchen Weg er kam.
 
 **Links `tel:` (Basis ab 0.22.0-beta.412, Agent ab 2.17.0):** Mit installiertem Telefon-Modul nennt der Sollzustand `tel` = `/starter/telefon`;
 der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{action: "waehlen", nummer, arbeitsplatz}` mit dem Kopf
@@ -932,13 +1055,16 @@ arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (h
 
 | Aufruf | Zweck |
 |---|---|
-| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn Aufruf und gewählter Weg nicht zusammenpassen |
+| `haken($k)` / `an($k)` | `{gdt, fhir}` = was für dieses Modul an ist (GDT-Datei, Aufruf über FHIR) / nur GDT |
+| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn dieser Weg für das Modul aus ist |
+| `alsGdt($k, $d)` | Übergabe aus einem anderen Modul als GDT-Kontext annehmen? |
 | `anlegen($k, $daten, $eingabe)` | liest den Auftrag, merkt Patient, Aktion, Arbeitsplatz 24 Stunden unter `<daten>/gdt/`; liefert `kontext` (`gdt-<32 Hex>`) und `patient` (wie `PraxisherzFhir::patientLesen`, ohne T2med-ID) |
 | `istKontext($kontext)` / `holen($daten, $kontext)` | Kontext erkennen bzw. den gemerkten Auftrag lesen |
 | `ablegen($k, $daten, $kontext, $text, $pdf, $titel)` | Ergebnis an den Auftrag zurück (gleicher Arbeitsplatz) |
-| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer (Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
+| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer, über die Kette (Device Flow vor GDT; Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
 | `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
-| `aktiv($k)` | GDT gewählt und Ergebnisordner vorhanden |
+| `schreiben(…)` | nur die GDT-Datei schreiben (benutzt die Kette) |
+| `aktiv($k)` | GDT an und Ergebnisordner vorhanden |
 
 Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
 

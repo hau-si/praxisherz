@@ -98,6 +98,37 @@ wirft(fn() => Seite::rohBytes(str_repeat('a', Seite::LOGO_MAX_BYTES + 1)), 'Zu g
 check(Seite::rohBytes('abc') === 'abc', 'Logo roh');
 check(str_contains($hLogo, 'name="name_size" value="2x2" checked') && str_contains($hLogo, 'name="address_size" value="1x1" checked') && !str_contains($hLogo, '<select'), 'Auswahlleisten statt Aufklappliste');
 Seite::logoEntfernen();
+// Logo aus den Praxisdaten der Basis: nur ohne eigenes Logo, umgerechnet nur bei Änderung, ein eigenes geht vor
+$n = 0;
+$ersatz = function (string $script, string $input) use ($png, &$n) { $n++; return ['code' => 0, 'out' => $png . $input, 'stderr' => '']; };
+Seite::logoPraxis('PRAXIS', $ersatz);
+Seite::logoPraxis('PRAXIS', $ersatz);
+check($n === 1 && Seite::logoAusPraxis() && file_get_contents("$dir/logo.png") === $png . 'PRAXIS', 'Logo aus den Praxisdaten, einmal umgerechnet');
+check(!str_contains(Ansicht::seite('/terminzettel', Seite::werte(), 'tok', 'Bon-1', null, null, 'server'), 'value="logo-entfernen"'), 'Praxislogo lässt sich hier nicht löschen');
+Seite::logoSpeichern('EIGEN', $ersatz);
+Seite::logoPraxis('NEU', $ersatz);
+check(!Seite::logoAusPraxis() && file_get_contents("$dir/logo.png") === $png . 'EIGEN', 'eigenes Logo geht vor');
+Seite::logoEntfernen();
+Seite::logoPraxis('NEU', $ersatz);
+check(Seite::logoAusPraxis(), 'nach dem Entfernen wieder das Praxislogo');
+Seite::logoPraxis('', $ersatz);
+check(!Seite::logoVorhanden() && !is_file("$dir/logo-praxis.txt"), 'Praxislogo entfernt');
+
+// Kopf aus den Praxisdaten: ohne den neuen Schalter gilt er nur, wenn der gespeicherte Text gleich ist
+$ohne = $v; unset($ohne['kopf_praxis']);
+file_put_contents("$dir/werte.json", json_encode($ohne));
+check(Seite::werte($praxis)['kopf_praxis'] === true && Seite::werte(['name' => 'Praxis Neu'] + $praxis)['kopf_praxis'] === false, 'früherer Stand: gleicher Kopf = Praxisdaten, anderer bleibt');
+Seite::speichern(['kopf_praxis' => true] + $v);
+check(Seite::werte(['name' => 'Praxis Neu'] + $praxis)['name_text'] === 'Praxis Neu', 'neuer Praxisname wirkt sofort');
+Seite::speichern(['kopf_praxis' => false, 'name_text' => 'Eigener Kopf'] + $v);
+check(Seite::werte($praxis)['name_text'] === 'Eigener Kopf', 'eigener Kopf bleibt');
+// Felder gesperrt, solange der Kopf aus den Praxisdaten kommt; ohne Praxisname in der Basis bleiben sie frei
+file_put_contents("$dir/basis.json", json_encode(['praxis' => $praxis]));
+$feld = static function (bool $an) use ($v): string { preg_match_all('/<(?:input|textarea) id="f-(?:name|address)_text"[^>]*>/', Ansicht::seite('/terminzettel', ['kopf_praxis' => $an] + $v, 'tok', 'Bon-1', null, null, 'server'), $m); return implode('', $m[0]); };
+check(substr_count($feld(true), ' readonly') === 2 && !str_contains($feld(false), 'readonly') && substr_count($feld(false), 'data-praxis="') === 2, 'Felder gesperrt: ' . $feld(true));
+file_put_contents("$dir/basis.json", '{}');
+check(!str_contains($feld(true), 'readonly') && !str_contains($feld(true), 'data-praxis'), 'ohne Praxisname nichts gesperrt');
+Seite::speichern($v);
 check(!Seite::logoVorhanden() && json_decode((string)file_get_contents("$dir/layout.json"), true)['logo']['enabled'] === false, 'Logo entfernen');
 
 file_put_contents("$dir/werte.json", '{"model":"boese","heading":5}');

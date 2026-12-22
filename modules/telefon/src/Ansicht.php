@@ -473,12 +473,15 @@ class Ansicht {
         $kiChips = '';
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h($t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
         $kiKnopf = $kiChips === '' && Ki::fuerAntwort($v) && in_array($bereich, ['neu', 'bearbeitung', 'offen'], true) && Ki::zustand()['antwort'] && Ki::teile($v, 'lokal');
+        $kiFolgt = $kiKnopf ? Ki::folgt(tf_modul(), 'kisms', (string)$v['id']) : '';
+        $kiKnopf = $kiKnopf && $kiFolgt === '';
         $offen = in_array($bereich, ['neu', 'bearbeitung', 'offen'], true);
         // aufgeklappt, sobald eine Handynummer bekannt ist (Text und „erledigt“ sind vorbelegt; gesendet wird erst per Knopf)
         return $o . '<section class="tf-weg tf-sms"><h3>' . self::sym('sms') . ' SMS an den Patienten</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
             . '<input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '">' . self::naechstesFeld() . '<input type="hidden" name="aktion" value="vorgang-sms"><input type="hidden" name="id" value="' . $h((string)$v['id']) . '">'
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . '<textarea name="text" rows="4" maxlength="' . Antworttexte::MAX_TEXT . '" required aria-label="Text der SMS">' . $h($erster) . '</textarea>'
             . '<label class="tf-sms-an">an<input name="an" value="' . $h($nr) . '" inputmode="tel" maxlength="20" required aria-label="Handynummer"></label>'
@@ -501,8 +504,8 @@ class Ansicht {
         $wahl = null;
         foreach ($daten['texte'] as $x) if ($x['id'] === $t) $wahl = $x;
         if ($t === 'neu') $wahl = ['id' => '', 'titel' => '', 'art' => 'alle', 'text' => ''];
-        // Geschaltet wird nur in der Basis (je Modul GDT | FHIR mit Aufruf | ohne Aufruf); hier steht, was gilt, mit direktem Weg dorthin
-        $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Einträge gehen über GDT in die Akte, auch ohne sie vorher zu öffnen.' : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
+        // Geschaltet wird nur in der Basis (je Modul drei Haken: GDT, FHIR mit Aufruf, Device Flow); hier steht, was gilt, mit direktem Weg dorthin
+        $zugang = $admin ? '<p class="muted">' . (!empty($daten['gdt']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte: ' . (!empty($daten['ohne_akte']) ? 'über den Device Flow, sonst per GDT.' : 'per GDT.') : (!empty($daten['ohne_akte']) ? 'Ist der Patient eindeutig, schreibt das Telefon auch ohne geöffnete Akte.' : 'Zum Schreiben muss die Akte in T2med offen sein.'))
             . ' <a href="' . $h(Akte::ZUGANG_SEITE) . '">Zugang zu T2med ändern</a></p>' : '';
         if ($wahl !== null) {
             $neu = $wahl['id'] === '';
@@ -772,7 +775,7 @@ class Ansicht {
         if ($ort === 'liste') $o .= self::bestaetigung($fest, ' tf-in-liste');
         // Eine Kollegin fehlt heute: ihre angefangenen Anliegen mit einem Klick übernehmen (nie mit Grund)
         if (!$nur && in_array($bereich, ['neu', 'bearbeitung'], true)) foreach ((array)($c['verwaist'] ?? []) as $login => $w) {
-            $o .= '<form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '" class="tf-fehlt-heute"><input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '"><input type="hidden" name="aktion" value="vorgang-alle-uebernehmen">'
+            $o .= '<form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '" class="tf-fehlt-heute" id="' . $h(Vorgaenge::anker((string)$login)) . '"><input type="hidden" name="praxisherz-csrf" value="' . $h((string)$c['csrf']) . '"><input type="hidden" name="aktion" value="vorgang-alle-uebernehmen">'
                 . '<input type="hidden" name="von" value="' . $h((string)$login) . '"><span><strong>' . $h((string)$w['name']) . '</strong> fehlt heute: ' . (int)$w['n'] . ' Anliegen</span><button class="small secondary" type="submit">Ich übernehme</button></form>';
         }
         $o .= '<div class="vg-liste" id="tf-liste">';
@@ -1146,8 +1149,8 @@ class Ansicht {
         // KI von Hand: Zusammenfassen geht immer, auch wo es von selbst nicht geschieht
         if (!isset($v['fehler']) && ($v['typ'] ?? '') !== 'kienzlefon_error') {
             $z = Ki::zustand();
-            if ($z['umwandeln'] && Ki::aufnahmen($v, Ki::laden()['namen']) && Akte::kiKommentar($v, 'kitext') === null) $o .= $knopf('vorgang-ki-text', self::sym('dokument'), 'Mit KI in Text umwandeln', 'secondary', [], ' data-wartet="KI wandelt um …"');
-            if ($z['zusammen'] && Akte::kiKommentar($v, 'ki') === null) $o .= $knopf('vorgang-ki', self::sym('stern'), 'Mit KI zusammenfassen', 'secondary', [], ' data-wartet="KI arbeitet …"');
+            if ($z['umwandeln'] && Ki::aufnahmen($v, Ki::laden()['namen']) && Akte::kiKommentar($v, 'kitext') === null && Ki::folgt(tf_modul(), 'kitext', $id) === '') $o .= $knopf('vorgang-ki-text', self::sym('dokument'), 'Mit KI in Text umwandeln', 'secondary', [], ' data-wartet="KI wandelt um …"');
+            if ($z['zusammen'] && Akte::kiKommentar($v, 'ki') === null && Ki::folgt(tf_modul(), 'ki', $id) === '') $o .= $knopf('vorgang-ki', self::sym('stern'), 'Mit KI zusammenfassen', 'secondary', [], ' data-wartet="KI arbeitet …"');
             if (!$z['zusammen'] && !$z['umwandeln'] && self::$admin && Vorgaenge::aufnahmen($v)) $o .= '<p class="muted tf-ki-vor">Die KI kann Aufnahmen in Text umwandeln und zusammenfassen. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>';
         }
         if (str_contains($hinweis, 'tf-fehlt')) $o .= $hinweis;
@@ -1155,8 +1158,8 @@ class Ansicht {
         $o .= $formular('vorgang-loeschen', '<button class="danger mit-icon" type="submit" data-loeschen="' . ($weg ? 'Endgültig löschen?' : 'In den Papierkorb?') . '">' . self::sym('loeschen') . ($weg ? 'Endgültig löschen' : 'In den Papierkorb') . '</button>');
         // Alle Schritte: Eingang, KI, Versand
         $schritte = ['Eingegangen ' . self::kurzzeit((string)$v['zeit'])];
-        $namen = ['ki' => 'KI hat zusammengefasst', 'kitext' => 'KI hat die Aufnahme in Text umgewandelt', 'kisms' => 'KI hat Antworten vorgeschlagen', 'kidring' => 'KI hat auf Dringlichkeit geprüft'];
-        foreach ((array)($v['kommentare'] ?? []) as $x) if (isset($namen[$x['art'] ?? ''])) $schritte[] = $namen[$x['art']] . ' ' . self::wann((int)($x['zeit'] ?? 0));
+        $namen = ['ki' => 'KI hat zusammengefasst', 'kitext' => 'KI hat die Aufnahme in Text umgewandelt', 'kisms' => 'KI hat Antworten vorgeschlagen', 'kidring' => 'KI hat auf Dringlichkeit geprüft', 'akteweg' => ''];
+        foreach ((array)($v['kommentare'] ?? []) as $x) if (isset($namen[$x['art'] ?? ''])) $schritte[] = ($x['art'] === 'akteweg' ? rtrim((string)$x['text'], '.') : $namen[$x['art']]) . ' ' . self::wann((int)($x['zeit'] ?? 0));
         $sms = $c['sms']['stand'][$id] ?? null;
         if (is_array($sms) && ($sms['stand'] ?? '') === 'gesendet') $schritte[] = 'SMS verschickt ' . self::wann((int)$sms['zeit']);
         foreach ((array)($st['mail']['antworten'] ?? []) as $x) if (is_array($x)) $schritte[] = 'E-Mail geschickt ' . self::wann((int)($x['zeit'] ?? 0));
@@ -1240,10 +1243,16 @@ class Ansicht {
             . '<p class="tf-ki-geaendert" data-ki-geaendert' . ($wer === '' ? ' hidden' : '') . '><span data-ki-wer>' . ($wer !== '' ? 'geändert von ' . $h($wer) : '') . '</span> <button type="button" class="link" data-ki-original>KI-Text wiederherstellen</button></p></div>';
     }
 
-    /** „Kurz gesagt“: die Zusammenfassung der KI mit Stift; ohne Zusammenfassung entfällt der Kasten (von Hand über „Mehr“). */
+    /** Ruhige Zeile, solange ein Ergebnis der KI noch aussteht („Zusammenfassung: KI folgt, sobald der KI-Rechner an ist.“), sonst ''. Nie unter „Bearbeitung“. */
+    protected static function kiFolgt(array $v, string $art, string $was): string {
+        $t = Ki::folgt(tf_modul(), $art, (string)$v['id']);
+        return $t === '' ? '' : '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' ' . tf_h($was . ': ' . $t) . '</p>';
+    }
+
+    /** „Kurz gesagt“: die Zusammenfassung der KI mit Stift; steht sie noch aus, eine ruhige Zeile; sonst entfällt der Kasten (von Hand über „Mehr“). */
     protected static function kurzGesagt(array $v, bool $nur): string {
         $ki = Akte::kiKommentar($v, 'ki');
-        if ($ki === null) return '';
+        if ($ki === null) return $nur || ($v['typ'] ?? '') === 'kienzlefon_error' ? '' : self::kiFolgt($v, 'ki', 'Zusammenfassung');
         return '<section class="tf-ki-box"><h3>Kurz gesagt <span class="tag tf-ki-tag">KI</span>' . ($nur ? '' : '<button type="button" class="ib" data-ki-stift title="Text ändern" aria-label="Zusammenfassung ändern">' . self::sym('bearbeiten') . '</button>') . '</h3>'
             . self::kiText($v, 'ki', (string)$ki['text'], $nur) . '</section>';
     }
@@ -1340,6 +1349,8 @@ class Ansicht {
         foreach (Ki::antworten($v) as $t) $kiChips .= '<button type="button" class="vg-chip tf-ki-chip" data-sms-text="' . $h(Vorgaenge::mailVorlage($v) . $t) . '"' . self::offenMarke($t) . ' title="' . $h($t) . '">' . self::sym('stern') . ' ' . $h(mb_strlen($t) > 46 ? mb_substr($t, 0, 44) . '…' : $t) . '</button>';
         $kiAn = Ki::zustand()['antwort'];
         $kiKnopf = $kiChips === '' && $offen && Ki::fuerAntwort($v) && $kiAn && Ki::teile($v, 'lokal');
+        $kiFolgt = $kiKnopf ? Ki::folgt(tf_modul(), 'kisms', (string)$v['id']) : '';
+        $kiKnopf = $kiKnopf && $kiFolgt === '';
         // Ohne eingeschaltete KI-Aufgabe gäbe es weder Knopf noch Vorschläge – dann sagen, wo man sie einschaltet
         $kiFehlt = $kiChips === '' && $offen && !$kiAn && self::$admin ? '<p class="tf-ki-vor muted">Antwortvorschläge der KI sind ausgeschaltet. ' . self::einstLink('/einstellungen?b=ki', 'Einschalten') . '</p>' : '';
         return $o . '<section class="tf-weg tf-mail"><h3>' . self::sym('mail') . ' Antwort per E-Mail</h3><form method="post" action="' . $b . '/?bereich=' . $h($bereich) . '&amp;id=' . $h((string)$v['id']) . '" class="tf-form">'
@@ -1347,6 +1358,7 @@ class Ansicht {
             . self::mailAn(Vorgaenge::mailEmpfaenger($v, $patient)) . self::mailVon((array)($sms['mail_konten'] ?? []), (string)($sms['mail_von'] ?? ''))
             . ($chips !== '' ? '<div class="vg-chips tf-sms-texte" role="group" aria-label="Antworttexte">' . $chips . '</div>' : '')
             . ($kiChips !== '' ? '<p class="tf-ki-vor muted">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips tf-sms-texte tf-ki-chips" role="group" aria-label="Vorschläge der KI">' . $kiChips . '</div>' : '')
+            . ($kiFolgt !== '' ? '<p class="tf-ki-vor muted">' . self::sym('uhr') . ' Vorschläge: ' . $h($kiFolgt) . '</p>' : '')
             . ($kiKnopf ? '<p class="tf-ki-vor"><button class="small secondary" type="submit" name="aktion" value="vorgang-ki-antwort" formnovalidate data-wartet="KI schlägt vor …">' . self::sym('stern') . ' Antworten vorschlagen (KI)</button></p>' : '')
             . $kiFehlt
             . '<textarea name="text" rows="12" maxlength="' . Vorgaenge::MAIL_MAX . '" required aria-label="Text der E-Mail">' . $h(Vorgaenge::mailVorlage($v)) . '</textarea>'
@@ -1434,7 +1446,9 @@ class Ansicht {
             if ($ursache !== '' || $wo !== '') $felder .= '<dt>Ursache</dt><dd>' . $h($ursache) . ($wo !== '' ? ' <small class="muted">(' . $h($wo) . ')</small>' : '') . '</dd>';
             if (($st['mal'] ?? 1) > 1) $felder .= '<dt>Häufigkeit</dt><dd>' . (int)$st['mal'] . '-mal gemeldet; gleiche Meldungen sind hier zusammengefasst.</dd>';
         }
-        $o .= $mail . $gross . ($einzeln !== '' ? '<div class="tf-einzelne">' . $einzeln . '</div>' : '') . $angaben . ($klein !== '' ? '<div class="tf-kacheln">' . $klein . '</div>' : '') . ($felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '');
+        // Text der Aufnahme noch nicht da: ruhige Zeile gleich unter der Aufnahme (Bestellen von Hand steht unter „Mehr“)
+        $folgt = $gross . $klein !== '' && !$nur && $v['typ'] !== 'kienzlefon_error' && Akte::kiKommentar($v, 'kitext') === null ? self::kiFolgt($v, 'kitext', 'Text der Aufnahme') : '';
+        $o .= $mail . $gross . $folgt . ($einzeln !== '' ? '<div class="tf-einzelne">' . $einzeln . '</div>' : '') . $angaben . ($klein !== '' ? '<div class="tf-kacheln">' . $klein . '</div>' : '') . ($felder !== '' ? '<dl class="tf-dl">' . $felder . '</dl>' : '');
         if ($mail . $gross . $einzeln . $angaben . $klein . $felder === '' && ($v['typ'] ?? '') !== 'aufgelegt') $o .= '<p class="muted leerstand">Nichts verstanden. Bitte zurückrufen.</p>';
         return $o . (Vorgaenge::aufnahmen($v) ? '<small class="muted">Aufnahmen werden 14 Tage nach dem Anruf gelöscht.</small>' : '');
     }
@@ -1513,6 +1527,9 @@ class Ansicht {
         $passt = is_array($p) && Akte::passtZu($v, $p, $gewaehlt);
         // Aufklappbar (Entwurf A): der Text ist vorbereitet; offen gleich nach dem Aufruf aus T2med oder bei einem anderen Patienten (Warnung)
         $geschrieben = is_array($st['akte'] ?? null) ? self::tag('ok', 'geschrieben von ' . (string)($st['akte']['name'] ?? '') . ', ' . self::uhr((int)($st['akte']['zeit'] ?? 0))) : '';
+        // Welcher Weg in die Akte benutzt wurde („per GDT, weil …“): gleich sichtbar, ohne aufzuklappen; alle Einträge unter „Mehr“ → „Alle Schritte“
+        $weg = $geschrieben !== '' ? (string)(Akte::kiKommentar($v, 'akteweg')['text'] ?? '') : '';
+        if ($weg !== '') $geschrieben .= '<small class="tf-ae-weg muted">' . $h($weg) . '</small>';
         $o = '<details class="tf-weg tf-ae" data-meldung-hier data-ae data-kopf="' . $h($bs['kopf']) . '"' . ($neu || (is_array($p) && !$passt) ? ' open' : '') . '><summary>' . self::sym('dokument') . '<h3>In die Akte schreiben</h3> <span class="muted">'
             . ($geschrieben !== '' ? '' : (is_array($p) || is_array($ohne) ? ($passt || is_array($ohne) ? 'Text ist vorbereitet' : 'anderer Patient geöffnet') : 'zuerst die Akte öffnen')) . '</span>' . $geschrieben . '</summary><div class="tf-ae-kopf">' . $wahl . '</div>';
         $text = '<textarea name="text" rows="5" maxlength="2000" required data-akte-text aria-label="Text für die Akte">' . $h(Akte::zusammensetzen($bs, $vorgabe)) . '</textarea>';

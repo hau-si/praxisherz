@@ -147,7 +147,7 @@ def zeit_abgleichen(warten: int = 20) -> str:
         time.sleep(1)
     status(uhr={**last, 'abgleich': int(time.time()), 'sync': ok, 'geprueft': int(time.time())})
     if not ok:
-        raise Fehler('Kein Zeitserver erreichbar (Internet oder Firewall?). Uhr bitte von Hand stellen: Einrichtung → Server oder an der Konsole '
+        raise Fehler('Kein Zeitserver erreichbar (Internet oder Firewall?). Uhr bitte von Hand stellen: Einrichtung → Server → Uhrzeit oder an der Konsole '
                      'sudo praxisherz-admin uhrzeit "JJJJ-MM-TT HH:MM".')
     return 'Uhrzeit mit dem Zeitserver abgeglichen: ' + time.strftime('%d.%m.%Y %H:%M:%S')
 

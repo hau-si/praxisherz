@@ -30,19 +30,55 @@ final class Bestellung {
         return $st->fetch() ?: null;
     }
 
+    /** Nur für Tests: Datei mit den festen Einträgen (sonst <Ordner der Verbindung „arbeitsplatz“>/verzeichnis.json, geschrieben von der Basis). */
+    public static string $verzeichnis = '/var/spool/praxisherz/arbeitsplatz/tasks/verzeichnis.json';
+
+    /** Feste Einträge aus Praxis → Verzeichnis der Basis (keine Patienten). @return array<string,array{name:string,telefon:string,email:string,gruppe:string}> */
+    public static function feste(): array {
+        $datei = (string)getenv('PRAXISHERZ_TASKS_VERZEICHNIS') ?: self::$verzeichnis;
+        if (!@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 1048576) return [];
+        $d = json_decode((string)@file_get_contents($datei), true);
+        $out = [];
+        foreach (is_array($d) && ($d['format'] ?? 0) === 1 ? array_slice((array)($d['eintraege'] ?? []), 0, 1000) : [] as $k => $e) {
+            if (!is_array($e) || strlen((string)$k) > 200) continue;
+            $t = static fn(string $f, int $n): string => is_string($e[$f] ?? null) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $e[$f])), 0, $n) : '';
+            if ($t('name', 100) !== '') $out[(string)$k] = ['name' => $t('name', 100), 'telefon' => $t('telefon', 40), 'email' => filter_var($t('email', 120), FILTER_VALIDATE_EMAIL) ? $t('email', 120) : '', 'gruppe' => $t('gruppe', 60)];
+        }
+        return $out;
+    }
+
+    /** Lieferanten aus dem Verzeichnis nachziehen (beim Öffnen der Bestellung); gelöschte Einträge lösen nur die Verbindung. */
+    public static function festeNachziehen(): void {
+        $verbunden = array_filter(self::lieferanten(), static fn($l) => $l['vz'] !== '');
+        if (!$verbunden || !($feste = self::feste())) return;
+        $st = Speicher::pdo()->prepare('UPDATE lieferanten SET name = ?, telefon = ?, email = ?, vz = ? WHERE id = ?');
+        foreach ($verbunden as $l) {
+            $f = $feste[$l['vz']] ?? null;
+            $neu = $f ? [$f['name'], $f['telefon'], $f['email'], $l['vz']] : [$l['name'], $l['telefon'], $l['email'], ''];
+            if ($neu !== [$l['name'], $l['telefon'], $l['email'], $l['vz']]) $st->execute([...$neu, (int)$l['id']]);
+        }
+    }
+
     public static function lieferantSpeichern(int $id, array $in): int {
+        // Aus dem Verzeichnis gewählt: Name, Telefon und E-Mail kommen von dort, nicht aus dem Formular.
+        $vz = is_string($in['vz'] ?? null) ? $in['vz'] : '';
+        if ($vz !== '') {
+            $f = self::feste()[$vz] ?? null;
+            if (!$f) throw new InvalidArgumentException('Diesen Eintrag gibt es nicht mehr im Verzeichnis. Bitte neu wählen.');
+            $in = ['name' => $f['name'], 'telefon' => $f['telefon'], 'email' => $f['email']] + $in;
+        }
         $name = Aufgaben::zeile($in['name'] ?? '', 'Name des Lieferanten', 100);
         $email = Aufgaben::zeile($in['email'] ?? '', 'E-Mail', 120, false);
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Die E-Mail-Adresse des Lieferanten ist ungültig.');
-        $w = [$name, Aufgaben::zeile($in['kundennr'] ?? '', 'Kundennummer', 60, false), $email, Aufgaben::zeile($in['telefon'] ?? '', 'Telefon', 40, false), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false)];
+        $w = [$name, Aufgaben::zeile($in['kundennr'] ?? '', 'Kundennummer', 60, false), $email, Aufgaben::zeile($in['telefon'] ?? '', 'Telefon', 40, false), Aufgaben::zeile($in['notiz'] ?? '', 'Notiz', 300, false), $vz];
         $p = Speicher::pdo();
         foreach (self::lieferanten() as $l) if ((int)$l['id'] !== $id && mb_strtolower($l['name']) === mb_strtolower($name)) throw new InvalidArgumentException('Diesen Lieferanten gibt es schon.');
         if ($id > 0) {
             if (!self::lieferant($id)) throw new InvalidArgumentException('Diesen Lieferanten gibt es nicht.');
-            $p->prepare('UPDATE lieferanten SET name = ?, kundennr = ?, email = ?, telefon = ?, notiz = ? WHERE id = ?')->execute([...$w, $id]);
+            $p->prepare('UPDATE lieferanten SET name = ?, kundennr = ?, email = ?, telefon = ?, notiz = ?, vz = ? WHERE id = ?')->execute([...$w, $id]);
             return $id;
         }
-        $p->prepare('INSERT INTO lieferanten (name, kundennr, email, telefon, notiz) VALUES (?, ?, ?, ?, ?)')->execute($w);
+        $p->prepare('INSERT INTO lieferanten (name, kundennr, email, telefon, notiz, vz) VALUES (?, ?, ?, ?, ?, ?)')->execute($w);
         return (int)$p->lastInsertId();
     }
 

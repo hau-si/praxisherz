@@ -77,7 +77,7 @@
       if (satz) satz.hidden = !(fest && !p && nr && nr.value !== '' && g && g.value !== '');
     };
     kurz();
-    // Handynummer und E-Mail aus dem Patientenverzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
+    // Handynummer und E-Mail aus dem Verzeichnis der Basis vorbelegen (nur leere Felder; Wunsch des Nutzers 19.12.2026).
     // Die Antwort gilt nur, solange noch derselbe Patient gewählt ist.
     var kontaktHolen = function (wer) {
       var n = document.querySelector('[data-fb-feld="name"]');
@@ -115,10 +115,11 @@
     document.querySelectorAll('[data-fb-frei-ablegen]').forEach(function (k) { k.hidden = !passt(k, p); });
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
       if (k.hasAttribute('data-gesperrt')) return;
-      var ok = passt(k, p);
+      var ohne = !p && k.getAttribute('data-ohne');
+      var ok = ohne || passt(k, p);
       k.disabled = !ok;
       var hinweis = document.querySelector('[data-fb-ablage-hinweis]');
-      if (hinweis) hinweis.textContent = ok ? 'Wird als PDF in die Akte von ' + p.name + ' gelegt.' : (p ? 'In T2med ist gerade „' + p.name + '“ geöffnet – das passt nicht zu diesem Fragebogen. Bitte den richtigen Patienten in T2med öffnen und dort „Fragebogen“ klicken.'
+      if (hinweis && !ohne) hinweis.textContent = ok ? 'Wird als PDF in die Akte von ' + p.name + ' gelegt.' : (p ? 'In T2med ist gerade „' + p.name + '“ geöffnet – das passt nicht zu diesem Fragebogen. Bitte den richtigen Patienten in T2med öffnen und dort „Fragebogen“ klicken.'
         : 'Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken – dann genügt ein Klick hier.');
     });
   }
@@ -133,7 +134,7 @@
     return PH.holen('fragebogen', eigen && eigen.ph).then(function (h) {
       if (!h) return;
       var kopf = document.querySelector('.seitenkopf');
-      if (h.fehler) { var f = el('p', 'error', h.fehler); f.setAttribute('role', 'alert'); if (kopf) kopf.after(f); return; }
+      if (h.fehler) { var f = el('p', h.ersatz ? 'notice' : 'error', h.fehler); f.setAttribute('role', h.ersatz ? 'status' : 'alert'); if (kopf) kopf.after(f); return; }
       var laden = el('p', 'notice', 'Patient ' + (h.name || '') + ' wird übernommen …');
       if (kopf) kopf.after(laden);
       var daten = new URLSearchParams();
@@ -297,31 +298,6 @@
     // ---- Gliederung (links): alle Bausteine als kurze Zeilen; anklicken wählt, ziehen (oder Alt + Pfeil) verschiebt ----
     var gl = document.querySelector('[data-fb-gliederung]');
     var gew = bausteine.length ? 0 : -1;   // gewählter Baustein (rechts steht nur dieser)
-    var zieh = null;
-    // Beim Ziehen am oberen oder unteren Rand der Gliederung (bzw. des Fensters) von selbst weiterrollen
-    var rollen = {gl: 0, win: 0, lauf: false};
-    function rollSchritt() {
-      if (zieh === null || (!rollen.gl && !rollen.win)) { rollen.lauf = false; return; }
-      if (rollen.gl) gl.scrollTop += rollen.gl;
-      if (rollen.win) window.scrollBy(0, rollen.win);
-      window.requestAnimationFrame(rollSchritt);
-    }
-    function rand(y, oben, unten) {   // Geschwindigkeit: je näher am Rand, desto schneller (höchstens 18 px je Bild)
-      var zone = 60;
-      if (y < oben + zone) return -Math.ceil(18 * Math.min(1, (oben + zone - y) / zone));
-      if (y > unten - zone) return Math.ceil(18 * Math.min(1, (y - unten + zone) / zone));
-      return 0;
-    }
-    function randRollen(e) {
-      if (zieh === null || !gl) return;
-      var r = gl.getBoundingClientRect();
-      rollen.gl = gl.scrollHeight > gl.clientHeight ? rand(e.clientY, r.top, r.bottom) : 0;
-      if (rollen.gl < 0 && gl.scrollTop <= 0) rollen.gl = 0;
-      if (rollen.gl > 0 && gl.scrollTop + gl.clientHeight >= gl.scrollHeight) rollen.gl = 0;
-      rollen.win = rand(e.clientY, 0, window.innerHeight);
-      if ((rollen.gl || rollen.win) && !rollen.lauf) { rollen.lauf = true; window.requestAnimationFrame(rollSchritt); }
-    }
-    if (gl) document.addEventListener('dragover', randRollen);
     var offen = {};                        // aufgeklappte Bereiche je Baustein („<id>:<bereich>“)
     function kurztext(b) {
       var t = (b.frage || '').trim();
@@ -342,15 +318,23 @@
       zeichnen();
       return true;
     }
-    function zielAus() { Array.prototype.forEach.call(gl.querySelectorAll('.ziel-oben, .ziel-unten, .zieht'), function (x) { x.classList.remove('ziel-oben', 'ziel-unten', 'zieht'); }); }
+    // Ziehen (Maus, Finger am Griff) und Alt + Pfeil: Bauteil der Basis
+    if (gl) window.Praxisherz.ziehen(gl, {
+      zeile: '.fb-gl-zeile', griff: '.zieh-griff', name: function (z) { return z.querySelector('.fb-gl-text').textContent; },
+      fertig: function (e) {
+        var alle = Array.prototype.slice.call(gl.children), b = bausteine[alle.indexOf(e.zeile)];
+        if (!verschieben(alle.indexOf(e.zeile), e.vor ? alle.indexOf(e.vor) : bausteine.length)) return false;
+        if (e.taste) { var k = gl.querySelectorAll('.fb-gl-knopf')[bausteine.indexOf(b)]; if (k) k.focus(); }
+        return true;
+      }
+    });
     function gliederungZeichnen() {
       if (!gl) return;
       var glOben = gl.scrollTop;   // eigene Bildlaufstelle der Gliederung: sonst springt sie nach jedem Verschieben nach oben
       while (gl.firstChild) gl.removeChild(gl.firstChild);
       bausteine.forEach(function (b, i) {
         var li = el('li', 'fb-gl-zeile' + (i === gew ? ' an' : '') + (b.typ === 'info' ? ' info' : ''));
-        li.draggable = true;
-        var griff = el('span', 'fb-gl-griff', '⋮⋮'); griff.setAttribute('aria-hidden', 'true'); griff.title = 'Ziehen zum Verschieben';
+        var griff = window.Praxisherz.griff();
         var knopf = el('button', 'fb-gl-knopf'); knopf.type = 'button';
         if (i === gew) knopf.setAttribute('aria-current', 'true');
         knopf.title = 'Bearbeiten (Alt + Pfeil nach oben/unten verschiebt)';
@@ -361,28 +345,6 @@
         if (b.pflicht) knopf.appendChild(el('span', 'tag', 'Pflicht'));
         knopf.appendChild(el('span', 'fb-gl-art', (typen[b.typ] || '').replace(/ \(.*$/, '')));
         knopf.addEventListener('click', function () { gew = i; zeichnen(); });
-        knopf.addEventListener('keydown', function (e) {
-          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-          e.preventDefault();
-          var wahl = b;
-          if (verschieben(i, e.key === 'ArrowUp' ? i - 1 : i + 2)) { var k = gl.querySelectorAll('.fb-gl-knopf')[bausteine.indexOf(wahl)]; if (k) k.focus(); }
-        });
-        li.addEventListener('dragstart', function (e) { zieh = i; li.classList.add('zieht'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) { /* egal */ } });
-        li.addEventListener('dragend', function () { zieh = null; rollen.gl = rollen.win = 0; zielAus(); });
-        var unten = function (e) { var r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
-        li.addEventListener('dragover', function (e) {
-          if (zieh === null) return;
-          e.preventDefault();
-          var u = unten(e);
-          Array.prototype.forEach.call(gl.querySelectorAll('.ziel-oben, .ziel-unten'), function (x) { if (x !== li) x.classList.remove('ziel-oben', 'ziel-unten'); });
-          li.classList.toggle('ziel-oben', !u); li.classList.toggle('ziel-unten', u);
-        });
-        li.addEventListener('drop', function (e) {
-          if (zieh === null) return;
-          e.preventDefault();
-          var von = zieh; zieh = null; rollen.gl = rollen.win = 0;
-          if (!verschieben(von, unten(e) ? i + 1 : i)) zielAus();
-        });
         li.appendChild(griff); li.appendChild(knopf);
         gl.appendChild(li);
       });
@@ -602,8 +564,8 @@
               });
               mehr.appendChild(el('p', 'muted klein breit', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: Fragen Sie danach am besten gleich mit zwei Fragen, die nur bei der Antwort „E-Mail“ erscheinen. Soll der Patient seinen Wunsch unterschreiben, setzen Sie dahinter eine Frage „Unterschrift“, die nur bei dieser Antwort erscheint (so ist es im Muster „Aufnahmebogen Privatpatienten“).'));
             }
-            // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Patientenverzeichnis der Basis (Praxis → Patienten).
-            [['dokversand', ' Dokumentenversand: Die Antwort legt im Patientenverzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
+            // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Verzeichnis der Basis (Praxis → Verzeichnis).
+            [['dokversand', ' Dokumentenversand: Die Antwort legt im Verzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
              ['einwilligung', ' Einwilligung in den Versand per E-Mail (gilt nur mit Unterschrift im Bogen als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
               var feldName = art[0];
               var an = el('input'); an.type = 'checkbox'; an.checked = Array.isArray(b[feldName]);
@@ -789,12 +751,11 @@
         var k = kachel(id);
         if (!k) return;
         var li = el('li');
-        li.draggable = true;
         li.setAttribute('data-id', id);
         var s = k.querySelector('.fb-sym');
         if (s) { var c = s.cloneNode(true); c.className = c.className.replace(/\bgross\b/, 'klein'); li.appendChild(c); }
         li.appendChild(el('span', 't', k.querySelector('b').textContent));
-        var griff = el('button', 'griff');
+        var griff = el('button', 'zieh-griff');
         griff.type = 'button';
         griff.title = 'Ziehen oder Alt + Pfeil: Reihenfolge ändern';
         griff.setAttribute('aria-label', (i + 1) + '. ' + k.querySelector('b').textContent + ' – Reihenfolge ändern mit Alt und Pfeil');
@@ -805,7 +766,7 @@
         x.setAttribute('aria-label', k.querySelector('b').textContent + ' herausnehmen');
         x.appendChild(sym('schliessen'));
         x.addEventListener('click', function () { weg(id); });
-        li.appendChild(griff);
+        li.insertBefore(griff, li.firstChild);
         li.appendChild(x);
         korb.appendChild(li);
       });
@@ -929,109 +890,43 @@
     function ordnenSpeichern() {
       api({aktion: 'ordnen', ids: kacheln().map(function (k) { return +k.getAttribute('data-fb-bogen'); })}).catch(function (x) { fehler(x, box); });
     }
-    var gezogen = null;
-    function markenWeg() { ws.querySelectorAll('.ziel-vor, .ziel-nach, .ziel, .ziel-oben, .ziel-unten').forEach(function (x) { x.classList.remove('ziel-vor', 'ziel-nach', 'ziel', 'ziel-oben', 'ziel-unten'); }); }
-    kacheln().forEach(function (k) { k.draggable = true; });
-    box.addEventListener('dragstart', function (e) {
-      var k = e.target.closest && e.target.closest('.fb-kachel');
-      if (!k) return;
-      gezogen = {art: 'kachel', el: k};
-      k.classList.add('zieht');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', k.querySelector('b').textContent);
-    });
-    function nachHinten(e, k) { var r = k.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
-    box.addEventListener('dragover', function (e) {
-      if (!gezogen || gezogen.art !== 'kachel') return;
-      var k = e.target.closest && e.target.closest('.fb-kachel');
-      e.preventDefault();
-      markenWeg();
-      if (k && k !== gezogen.el) k.classList.add(nachHinten(e, k) ? 'ziel-nach' : 'ziel-vor');
-    });
-    box.addEventListener('drop', function (e) {
-      if (!gezogen || gezogen.art !== 'kachel') return;
-      var k = e.target.closest && e.target.closest('.fb-kachel');
-      e.preventDefault();
-      markenWeg();
-      var a = e.target.closest && e.target.closest('[data-fb-abschnitt]');
-      var fav = a && a.getAttribute('data-fb-abschnitt') === 'fav';
-      if (a && !a.contains(gezogen.el)) {
-        // In einen anderen Abschnitt: auf „Favoriten“ = Stern an, aus den Favoriten in die Liste = Stern aus; sonst bleibt die Zeile, wo sie ist.
-        if (fav) favorit(gezogen.el, true); else if (gezogen.el.getAttribute('data-fav') === '1') favorit(gezogen.el, false);
-        return;
+    kacheln().forEach(function (k) { if (!k.querySelector('.zieh-griff')) k.insertBefore(window.Praxisherz.griff('Ziehen: Reihenfolge, Favoriten oder nach rechts zu den gewählten Bögen'), k.firstChild); });
+    function dazuZiel(k) { dazu(k.getAttribute('data-fb-bogen'), ablage); }
+    window.Praxisherz.ziehen(ws, {
+      zeile: '.fb-kachel', griff: '.zieh-griff', listen: '[data-fb-liste]', flaeche: '[data-fb-abschnitt]',
+      zuListe: function (t) { var a = t.closest('[data-fb-abschnitt]'); return a ? a.querySelector('[data-fb-liste]') : null; },
+      ziele: [{auswahl: '.fb-korb', ablegen: dazuZiel}],
+      name: function (k) { return k.querySelector('b').textContent; },
+      // Andere Abschnitte: nur auf „Favoriten“ (Stern an) oder aus den Favoriten heraus (Stern aus)
+      darf: function (k, liste) {
+        if (!liste || liste === k.parentNode) return true;
+        var a = liste.closest('[data-fb-abschnitt]');
+        return (a && a.getAttribute('data-fb-abschnitt') === 'fav') || k.getAttribute('data-fav') === '1' ? true : 'Die Kategorie ändern Sie unter „Vorlagen“.';
+      },
+      fertig: function (e) {
+        var k = e.zeile;
+        if (e.liste !== e.von) { favorit(k, e.liste.closest('[data-fb-abschnitt]').getAttribute('data-fb-abschnitt') === 'fav'); return true; }
+        var alt = k.nextSibling, liste = k.parentNode;
+        liste.insertBefore(k, e.vor);
+        if (e.taste) { var f = k.querySelector('input'); if (f) f.focus(); }
+        api({aktion: 'ordnen', ids: kacheln().map(function (x) { return +x.getAttribute('data-fb-bogen'); })}).catch(function (x) { liste.insertBefore(k, alt); fehler(x, box); });
+        return true;
       }
-      if (!k || k === gezogen.el) return;
-      k.parentNode.insertBefore(gezogen.el, nachHinten(e, k) ? k.nextSibling : k);
-      ordnenSpeichern();
-    });
-    ws.addEventListener('dragend', function () { if (gezogen) gezogen.el.classList.remove('zieht'); gezogen = null; markenWeg(); });
-    var korbZiel = ws.querySelector('.fb-korb');
-    korbZiel.addEventListener('dragover', function (e) { if (!gezogen || gezogen.art !== 'kachel') return; e.preventDefault(); ablage.classList.add('ziel'); });
-    korbZiel.addEventListener('dragleave', function (e) { if (!korbZiel.contains(e.relatedTarget)) ablage.classList.remove('ziel'); });
-    korbZiel.addEventListener('drop', function (e) {
-      if (!gezogen || gezogen.art !== 'kachel') return;
-      e.preventDefault();
-      ablage.classList.remove('ziel');
-      dazu(gezogen.el.getAttribute('data-fb-bogen'), ablage);
-    });
-    box.addEventListener('keydown', function (e) {
-      if (!e.altKey || ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) < 0) return;
-      var k = e.target.closest && e.target.closest('.fb-kachel');
-      if (!k) return;
-      e.preventDefault();
-      var liste = sichtbare().filter(function (x) { return x.parentNode === k.parentNode; });
-      var i = liste.indexOf(k);
-      var vor = e.key === 'ArrowLeft' || e.key === 'ArrowUp';
-      var ziel = liste[vor ? i - 1 : i + 1];
-      if (!ziel) return;
-      k.parentNode.insertBefore(k, vor ? ziel : ziel.nextSibling);
-      e.target.focus();
-      ordnenSpeichern();
     });
 
     // ---- Reihenfolge im Korb (Ziehen, Alt + Pfeil) --------------------------------------------------------------------------------
-    korb.addEventListener('dragstart', function (e) {
-      var li = e.target.closest && e.target.closest('li');
-      if (!li) return;
-      gezogen = {art: 'korb', el: li};
-      li.classList.add('zieht');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', li.textContent);
-    });
-    function unten(e, li) { var r = li.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; }
-    korb.addEventListener('dragover', function (e) {
-      if (!gezogen || gezogen.art !== 'korb') return;
-      var li = e.target.closest && e.target.closest('li');
-      e.preventDefault();
-      markenWeg();
-      if (li && li !== gezogen.el) li.classList.add(unten(e, li) ? 'ziel-unten' : 'ziel-oben');
-    });
-    korb.addEventListener('drop', function (e) {
-      if (!gezogen || gezogen.art !== 'korb') return;
-      var li = e.target.closest && e.target.closest('li');
-      e.preventDefault();
-      markenWeg();
-      if (!li || li === gezogen.el) return;
-      var von = gezogen.el.getAttribute('data-id');
-      folge = folge.filter(function (x) { return x !== von; });
-      var i = folge.indexOf(li.getAttribute('data-id'));
-      folge.splice(unten(e, li) ? i + 1 : i, 0, von);
-      korbZeichnen();
-    });
-    korb.addEventListener('keydown', function (e) {
-      if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-      var li = e.target.closest && e.target.closest('li');
-      if (!li) return;
-      e.preventDefault();
-      var id = li.getAttribute('data-id');
-      var i = folge.indexOf(id);
-      var j = e.key === 'ArrowUp' ? i - 1 : i + 1;
-      if (j < 0 || j >= folge.length) return;
-      folge.splice(i, 1);
-      folge.splice(j, 0, id);
-      korbZeichnen();
-      var neu = korb.querySelector('li[data-id="' + id + '"] .griff');
-      if (neu) neu.focus();
+    window.Praxisherz.ziehen(korb, {
+      zeile: 'li[data-id]', griff: '.zieh-griff',
+      name: function (li) { return (li.querySelector('.t') || li).textContent.trim(); },
+      fertig: function (e) {
+        var id = e.zeile.getAttribute('data-id'), vor = e.vor ? e.vor.getAttribute('data-id') : '';
+        folge = folge.filter(function (x) { return x !== id; });
+        folge.splice(vor ? folge.indexOf(vor) : folge.length, 0, id);
+        korbZeichnen();
+        var neu = e.taste ? korb.querySelector('li[data-id="' + id + '"] .zieh-griff') : null;
+        if (neu) neu.focus();
+        return true;
+      }
     });
 
     // ---- Gespeicherte Gruppen (für das ganze Team) -------------------------------------------------------------------------------

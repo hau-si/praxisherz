@@ -538,6 +538,7 @@ details.tf-ae > summary::-webkit-details-marker { display: none; }
 details.tf-ae > summary::before { content: '▸'; color: #5c6e69; }
 details.tf-ae[open] > summary::before { content: '▾'; }
 details.tf-ae > summary h3 { margin: 0; font-size: 15px; }
+details.tf-ae > summary .tf-ae-weg { flex-basis: 100%; }
 details.tf-ae > summary svg { width: 16px; height: 16px; }
 details.tf-ae[open] > summary { margin-bottom: 8px; }
 .tf-fehlt { margin: 0; font-size: 14px; }

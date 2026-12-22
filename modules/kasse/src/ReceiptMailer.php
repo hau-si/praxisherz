@@ -97,7 +97,7 @@ class ReceiptMailer {
         $antwort = $this->googlePost('https://oauth2.googleapis.com/token', $anmeldung, ['Content-Type: application/x-www-form-urlencoded']);
         $zugriff = $antwort['access_token'] ?? null;
         if (!is_string($zugriff) || $zugriff === '') {
-            throw new Problem('Google hat die Anmeldung der Gmail-Verbindung abgelehnt. Bitte unter Einrichtung → Verbindungen neu anmelden.', 502);
+            throw new Problem('Google hat die Anmeldung der Gmail-Verbindung abgelehnt. Bitte neu anmelden (Einrichtung → Verbindungen → E-Mail).', 502);
         }
         $this->googlePost('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', json_encode(['raw' => $roh], JSON_THROW_ON_ERROR),
             ['Authorization: Bearer ' . $zugriff, 'Content-Type: application/json']);
@@ -121,7 +121,7 @@ class ReceiptMailer {
         $status = (int)curl_getinfo($verbindung, CURLINFO_RESPONSE_CODE);
         unset($verbindung);
         if ($inhalt === false || $status < 200 || $status > 299) {
-            throw new Problem("Gmail hat den Versand nicht bestätigt (HTTP $status). Bitte die Verbindung unter Einrichtung → Verbindungen prüfen, bevor Sie erneut senden.", 502);
+            throw new Problem("Gmail hat den Versand nicht bestätigt (HTTP $status). Bitte die Verbindung prüfen (Einrichtung → Verbindungen → E-Mail), bevor Sie erneut senden.", 502);
         }
         $daten = json_decode((string)$inhalt, true);
         return is_array($daten) ? $daten : [];

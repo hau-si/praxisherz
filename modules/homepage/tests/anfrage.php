@@ -53,7 +53,23 @@ register_shutdown_function(static function () use ($dir, &$server) {
 $k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 
 // ---- Einstellungen und Schlüssel ----
-check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => ''] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
+check(Anfragen::einstellungen() === ['aktiv' => false, 'knopf' => true, 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'termin' => '', 'eigen' => '', 'kachel' => true] && Anfragen::fuerHomepage($k) === null, 'aus: nichts an die Homepage');
+// Terminbuchung aus Einrichtung → Praxisdaten → Internet; eigener Link bleibt möglich
+$tz = 'https://termine.example.org/praxis';
+Anfragen::praxisMerken(['termin' => $tz]);
+check(Anfragen::einstellungen()['termin'] === $tz && Anfragen::einstellungen()['eigen'] === '' && Speicher::wert('praxis_web_neu') !== '1', 'Termin aus den Praxisdaten');
+Anfragen::speichern($k, true, true, [], $tz);
+check(Anfragen::einstellungen()['eigen'] === '', 'gleiche Adresse wird nicht doppelt geführt');
+Anfragen::praxisMerken(['termin' => $tz . '/neu']);
+check(Anfragen::einstellungen()['termin'] === $tz . '/neu' && Speicher::wert('praxis_web_neu') === '1', 'Änderung wird zur Übertragung vorgemerkt');
+Anfragen::speichern($k, true, true, [], 'https://anders.example.org');
+check(Anfragen::einstellungen()['termin'] === 'https://anders.example.org', 'eigener Link geht vor');
+Anfragen::praxisMerken(['termin' => 'https://anders.example.org']);
+check(Anfragen::einstellungen()['eigen'] === '', 'übernommener eigener Wert entfällt');
+Anfragen::speichern($k, true, true, ['rezept'], '', false);
+check(Anfragen::einstellungen()['termin'] === '', 'Kachel aus');
+Anfragen::praxisMerken([]);
+foreach (['anfrage', 'praxis_termin', 'praxis_web_neu'] as $s) Speicher::setzen($s, '');
 wirft(fn() => Anfragen::speichern($k, true, true, ['gibtsnicht']), 'ohne Art', 'mindestens eine Art');
 Anfragen::speichern($k, true, false, ['rezept', 'sonstiges', 'x']);
 $fh = Anfragen::fuerHomepage($k);
@@ -271,6 +287,8 @@ update_option('praxisherz_anfrage_geheim', $geheimVorher); update_option('praxis
 $quelle = (string)file_get_contents(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php');
 check(!preg_match('/\b(str_contains|str_starts_with|str_ends_with|array_is_list)\(|\?->|\bmatch\s*\(/', $quelle), 'Plugin ohne Sprachmittel ab PHP 8');
 unset($_SERVER['REMOTE_ADDR']);
+check(praxisherz_anfrage_netz('2001:db8:1:2::1') === praxisherz_anfrage_netz('2001:db8:1:2:9::1') && praxisherz_anfrage_netz('::ffff:192.0.2.7') === '192.0.2.7'
+    && praxisherz_anfrage_netz('192.0.2.7') === '192.0.2.7' && praxisherz_anfrage_netz('2001:db8:1:3::1') !== praxisherz_anfrage_netz('2001:db8:1:2::1'), 'IPv6: ein /64 ist ein Anschluss');
 
 // ---- Formular und schwebender Knopf ----
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]);

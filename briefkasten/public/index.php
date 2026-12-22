@@ -114,13 +114,11 @@ try {
         if (strlen($roh) > Briefkasten::ANTWORT_MAX + 8192) json(413, ['fehler' => 'Die Angaben sind zu groß. Bitte die Unterschrift kleiner zeichnen.']);
         $d = json_decode($roh, true);
         if ($aktion === '/oeffnen') {
-            if (!$bk->erlaubt('auf:' . $anschluss, 60, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
-            $bk->merken('auf:' . $anschluss, $jetzt);
+            if (!$bk->zaehlen('auf:' . $anschluss, 60, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
             [$code, $antwort] = $bk->oeffnen($id, is_array($d) ? (string)($d['code'] ?? '') : '', $jetzt);
             json($code, $antwort);
         }
-        if (!$bk->erlaubt('ab:' . $anschluss, 30, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
-        $bk->merken('ab:' . $anschluss, $jetzt);
+        if (!$bk->zaehlen('ab:' . $anschluss, 30, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
         [$code, $antwort] = $bk->senden($id, $d, $jetzt);
         json($code, $antwort);
     }
@@ -168,8 +166,7 @@ try {
         if ($methode !== 'POST') json(405, ['fehler' => 'Nur POST.']);
         $d = $eingabe(Briefkasten::BEWERTUNG_PAKET + 8192);
         if ($aktion === '/oeffnen') {
-            if (!$bk->erlaubt('bwauf:' . $anschluss, 300, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
-            $bk->merken('bwauf:' . $anschluss, $jetzt);
+            if (!$bk->zaehlen('bwauf:' . $anschluss, 300, 3600, $jetzt)) json(429, ['fehler' => 'Zu viele Versuche. Bitte später erneut.']);
             [$code, $antwort] = $bk->bewertungOeffnen($jetzt);
             json($code, $antwort);
         }

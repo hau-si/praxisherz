@@ -5,13 +5,13 @@
 [module]
 id = "dokumente"
 name = "Dokumente"
-version = "0.1.0-beta.60"
-core_api = "15"
+version = "0.1.0-beta.62"
+core_api = "17"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-sqlite3", "php-mbstring", "php-gd", "php-curl", "php-zip", "ghostscript", "tesseract-ocr", "tesseract-ocr-deu", "tesseract-ocr-osd", "qpdf", "poppler-utils", "python3"]
-services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer"]
+services = ["praxisherz-dokumente-verarbeiten.service", "praxisherz-dokumente-verarbeiten.timer", "praxisherz-dokumente-aufbereiten.service", "praxisherz-dokumente-aufbereiten.path", "praxisherz-dokumente-ki.service", "praxisherz-dokumente-ki.timer", "praxisherz-dokumente-post.service", "praxisherz-dokumente-post.timer", "praxisherz-dokumente-akte.service", "praxisherz-dokumente-akte.timer"]
 user = "ph-dokumente"
 data = "/var/lib/praxisherz/dokumente"
 
@@ -135,6 +135,8 @@ purpose = "Aufgaben zum Dokument auch an einen Arbeitsplatz geben und in „Mein
 
 [backup]
 paths = ["/var/lib/praxisherz/dokumente"]
+# Seitenbilder und Zwischendateien entstehen von selbst neu.
+exclude = ["/var/lib/praxisherz/dokumente/vorschau", "/var/lib/praxisherz/dokumente/arbeit"]
 
 [setup]
 overview = "bin/setup-overview"

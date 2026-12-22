@@ -10,8 +10,12 @@ WURZEL = Path(__file__).resolve().parents[2]
 NODE = r'''
 var speicher = {};
 global.sessionStorage = { getItem: function (k) { return k in speicher ? speicher[k] : null; }, setItem: function (k, v) { speicher[k] = String(v); },
-  removeItem: function (k) { delete speicher[k]; } };
+  removeItem: function (k) { delete speicher[k]; }, key: function (i) { return Object.keys(speicher)[i] || null; }, get length() { return Object.keys(speicher).length; } };
 global.window = { Praxisherz: {} };
+var gemeldet = [];
+global.location = { pathname: '/kasse/' };
+global.CustomEvent = function (art, o) { this.type = art; this.detail = o && o.detail; };
+global.document = { querySelector: function () { return null; }, addEventListener: function () {}, dispatchEvent: function (e) { gemeldet.push([e.type, e.detail.name]); } };
 var anfragen = [], antwort = { ok: true, j: { code: 'ab'.repeat(16) } };
 global.fetch = function (url, o) { anfragen.push({ url: url, o: o }); return Promise.resolve({ ok: antwort.ok, json: function () { return Promise.resolve(antwort.j); } }); };
 global.URLSearchParams = URLSearchParams;
@@ -32,12 +36,37 @@ var P = window.Praxisherz.patient, out = {};
   antwort = { ok: false, j: { error: 'Der T2med-Zugang ist abgelaufen.' } };
   out.fehler = await P.holen('fragebogen', '');
   out.nachFehler = P.lesen();
+  out.gemeldet = gemeldet.slice();
+  out.holenOhneZugang = await P.holen('sono', '');
   P.merken({ modul: 'sono', pfad: '/sono', ref: 'ctx-2', csrf: 'x' });
   P.vergessen();
   out.vergessen = P.lesen();
   var alt = JSON.parse(JSON.stringify({ id: '0123456789abcdef', zeit: Date.now() - 5 * 3600 * 1000, modul: 'kasse', pfad: '/kasse', ref: 'v' }));
   sessionStorage.setItem('ph-patient', JSON.stringify(alt));
   out.abgelaufen = P.lesen();
+  alt.name = 'Anna Lena Beispiel'; alt.geburtsdatum = '1970-04-01'; alt.nummer = '4711';
+  sessionStorage.setItem('ph-patient', JSON.stringify(alt));
+  out.nachVier = P.lesen();
+  out.stabil = P.lesen().id === out.nachVier.id;
+  out.zeitBleibt = P.lesen().zeit === alt.zeit;
+  var echt = Date.now, jetzt = echt();
+  Date.now = function () { return jetzt + 7.5 * 3600 * 1000; };   // 12,5 Stunden nach der ersten Wahl, 7,5 nach dem Ersatz
+  out.zwoelfAbErsterWahl = P.lesen();
+  Date.now = echt;
+  alt.zeit = Date.now() - 13 * 3600 * 1000;
+  sessionStorage.setItem('ph-patient', JSON.stringify(alt));
+  out.nachZwoelf = P.lesen();
+  // Eintrag öffnen: derselbe Patient behält seinen Zugang, ein anderer gilt ab jetzt; ohne Geburtsdatum ändert sich nichts
+  var t2 = P.merken({ modul: 'signatur', pfad: '/signatur', ref: 'ctx-9', csrf: 's', name: 'Max Mustermann', geburtsdatum: '01.02.1960' });
+  out.derselbe = P.oeffnen({ quelle: 'telefonbuch', vorname: 'Max', nachname: 'Mustermann', geburtsdatum: '1960-02-01', nummer: '12' }).id === t2 || P.lesen().geburtsdatum;
+  out.ohneGeb = P.oeffnen({ vorname: 'Erika', nachname: 'Beispiel', geburtsdatum: '' }).id === t2;
+  var neu = P.oeffnen({ quelle: 'telefonbuch', vorname: 'Erika', nachname: 'Beispiel', geburtsdatum: '1980-01-01', nummer: '0055' });
+  out.anderer = [neu.name, neu.nummer, neu.quelle, P.gilt(t2), P.gilt(neu.id)];
+  out.nummerNull = P.oeffnen({ quelle: 'telefonbuch', vorname: 'E.', nachname: 'Beispiel', geburtsdatum: '1980-01-01', nummer: '55' }).id === neu.id;
+  ['sg-patient', 'fb-patient', 'ks-patient', 'ks-auswahl-7', 'praxisherz.eingaben'].forEach(function (k) { sessionStorage.setItem(k, 'x'); });
+  sessionStorage.setItem('dk-lesen', '1'); sessionStorage.setItem('praxisherz-launch', 'y');
+  P.alleVergessen();
+  out.rest = Object.keys(speicher).sort();
   console.log(JSON.stringify(out));
 })();
 '''
@@ -52,6 +81,8 @@ class TabPatient(unittest.TestCase):
         r = subprocess.run(['node', '-e', NODE.replace('CODE', js[start:ende])], capture_output=True, text=True, check=True)
         o = json.loads(r.stdout)
         self.assertIsNone(o['leer'], 'ohne gemerkten Patienten nichts zu holen')
+        self.assertTrue(o['zeitBleibt'], 'der Ersatz ohne T2med-Zugang behält den Zeitpunkt der ersten Wahl')
+        self.assertIsNone(o['zwoelfAbErsterWahl'], '12 Stunden zählen ab der ersten Wahl, nicht ab dem Ersatz')
         self.assertTrue(o['gleich'], 'derselbe Besuch behält seine Kennung')
         self.assertIsNone(o['selbst'], 'das abgebende Modul holt nicht bei sich selbst')
         self.assertIsNone(o['schon'], 'schon übernommen: nichts zu tun')
@@ -64,9 +95,23 @@ class TabPatient(unittest.TestCase):
         self.assertIn('kontext=ctx-1', o['signaturAnfrage']['body'])
         self.assertIn('ziel=sono', o['signaturAnfrage']['body'])
         self.assertIn('T2med-Zugang ist abgelaufen', o['fehler']['fehler'])
-        self.assertIsNone(o['nachFehler'], 'nach einem Fehler wird der Patient nicht weiter angeboten')
+        self.assertEqual([o['nachFehler']['name'], o['nachFehler']['quelle'], o['nachFehler']['pfad']], ['Erika Musterfrau', 'hand', ''],
+                         'nach einem Fehler bleibt der Patient gewählt, aber ohne T2med-Zugang')
+        self.assertTrue(o['fehler']['ersatz'])
+        self.assertEqual(o['gemeldet'], [['ph-gewaehlt', 'Erika Musterfrau']], 'die Karten der Seite erfahren davon')
+        self.assertIsNone(o['holenOhneZugang'], 'ohne Zugang gibt es nichts zu holen')
         self.assertIsNone(o['vergessen'], '„Entfernen“ vergisst den Patienten für alle Module')
-        self.assertIsNone(o['abgelaufen'], 'nach 4 Stunden vergessen (wie der T2med-Zugang)')
+        self.assertIsNone(o['abgelaufen'], 'nach 4 Stunden ohne Namen: vergessen')
+        self.assertEqual([o['nachVier'][k] for k in ('quelle', 'vorname', 'nachname', 'geburtsdatum', 'nummer', 'ref')],
+                         ['telefonbuch', 'Anna Lena', 'Beispiel', '1970-04-01', '4711', ''],
+                         'nach 4 Stunden derselbe Patient ohne T2med-Zugang')
+        self.assertTrue(o['stabil'], 'der Ersatz behält danach seine Kennung')
+        self.assertIsNone(o['nachZwoelf'], 'nach 12 Stunden vergessen')
+        self.assertIs(o['derselbe'], True, 'derselbe Patient behält den T2med-Zugang')
+        self.assertTrue(o['ohneGeb'], 'ohne Geburtsdatum wählt das Öffnen niemanden')
+        self.assertEqual(o['anderer'], ['Erika Beispiel', '55', 'telefonbuch', False, True])
+        self.assertTrue(o['nummerNull'], 'führende Nullen der Patientennummer zählen nicht')
+        self.assertEqual(o['rest'], ['dk-lesen', 'praxisherz-launch'], 'Abmelden leert alles zu Patienten, sonst nichts')
 
 
 if __name__ == '__main__':

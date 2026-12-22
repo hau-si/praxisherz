@@ -72,7 +72,7 @@ final class Start {
         $url = (string)($eingabe['fhir_base_url'] ?? '');
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) throw new \InvalidArgumentException('Ungültiger T2med-Kontext.');
         if ($token === '' || strlen($token) > 16000) throw new \InvalidArgumentException('T2med hat kein Zugriffstoken übergeben.');
-        if (!$fhir->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med).');
+        if (!$fhir->erlaubt($url)) throw new \InvalidArgumentException('Die von T2med übergebene FHIR-Adresse ist in Praxisherz nicht freigegeben (Einrichtung → T2med → FHIR-Adresse).');
         if (!preg_match('/^[A-Za-z0-9.-]{1,100}(:\d{1,5})?$/D', $host)) throw new \InvalidArgumentException('Ungültiger Servername.');
         $code = bin2hex(random_bytes(32));
         $hash = hash('sha256', $code);
@@ -100,7 +100,7 @@ final class Start {
     }
 
     /**
-     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
+     * Aufruf aus T2med als GDT-Datei: Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
      * (so lange nimmt die Basis das Ergebnis für diesen Auftrag an). Ziel (Archiv, Schnellstart) wie beim Aufruf über FHIR.
      */
     public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {
@@ -204,8 +204,8 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'sono', $code, $jetzt);
-        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
-        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen; eine FHIR-Übergabe bleibt FHIR.
+        if (\PraxisherzGdt::alsGdt($k, $d)) {
             $a = self::ausGdt($k, [], $host, $jetzt, \PraxisherzGdt::uebernehmen($k, Speicher::$data, $d, $jetzt));
             if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
             return $m[1];

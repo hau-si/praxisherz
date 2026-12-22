@@ -53,7 +53,7 @@ final class Zeiten {
 
     /** @return list<array> Vertretungspraxen (id, name, strasse, ort, telefon, zusatz), nach Name */
     public function praxen(): array {
-        $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
+        $out = array_values(array_map(fn($p) => $p + ['email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => '', 'vz' => ''], array_filter($this->lesen('praxen', []), 'is_array')));
         usort($out, fn($a, $b) => strcasecmp((string)$a['name'], (string)$b['name']));
         return $out;
     }
@@ -150,7 +150,31 @@ final class Zeiten {
         $this->schreiben('woche', $d);
     }
 
+    /** Vertretungspraxen aus dem Verzeichnis: geänderte Namen, Nummern und Adressen übernehmen; gelöschte Einträge lösen nur die Verbindung. true = geändert. */
+    public function praxenNachziehen(array $feste): bool {
+        $neu = $alt = $this->lesen('praxen', []);
+        foreach ($neu as $i => $p) {
+            if (!is_array($p) || ($p['vz'] ?? '') === '') continue;
+            $f = $feste[$p['vz']] ?? null;
+            $neu[$i] = $f ? array_merge($p, self::ausVerzeichnis($f)) : ['vz' => ''] + $p;
+        }
+        if ($neu === $alt) return false;
+        $this->schreiben('praxen', $neu);
+        return true;
+    }
+
+    private static function ausVerzeichnis(array $f): array {
+        return ['name' => $f['name'], 'telefon' => $f['telefon'], 'fax' => $f['fax'], 'email' => mb_strtolower($f['email'])];
+    }
+
     public function praxisSpeichern(array $in): string {
+        // Aus dem Verzeichnis gewählt: Name, Telefon, Fax und E-Mail kommen von dort (Praxis → Verzeichnis), nicht aus dem Formular.
+        $vz = is_string($in['vz'] ?? null) ? $in['vz'] : '';
+        if ($vz !== '') {
+            $f = FesteEintraege::alle()[$vz] ?? null;
+            if (!$f) throw new Problem('Diesen Eintrag gibt es nicht mehr im Verzeichnis. Bitte neu wählen.', 422);
+            $in = self::ausVerzeichnis($f) + $in;
+        }
         $id = (string)($in['id'] ?? '');
         $alle = $this->praxen();
         if ($id !== '' && !$this->praxis($id)) throw new Problem('Praxis nicht gefunden.', 404);
@@ -162,7 +186,8 @@ final class Zeiten {
             // HZV: unsere HZV-Patienten müssen in der Vertretung dorthin (bleibt dauerhaft gesetzt, wird bei der Vertretung angezeigt).
             'hzv' => ($in['hzv'] ?? '') === '1',
             // Ton der Vertretungsanfrage je Praxis; „persönlich“ mit eigener Anrede („Liebe Erika“).
-            'stil' => isset(self::STILE[$in['stil'] ?? '']) ? (string)$in['stil'] : 'kollegial', 'anrede' => self::text($in['anrede'] ?? '', 'Anrede', 80)];
+            'stil' => isset(self::STILE[$in['stil'] ?? '']) ? (string)$in['stil'] : 'kollegial', 'anrede' => self::text($in['anrede'] ?? '', 'Anrede', 80), 'vz' => $vz];
+        foreach ($alle as $x) if ($vz !== '' && $x['id'] !== $p['id'] && $x['vz'] === $vz) throw new Problem('Diese Praxis steht schon in der Liste.', 422);
         if ($p['stil'] === 'persoenlich' && $p['anrede'] === '') throw new Problem('Persönlicher Ton: bitte die Anrede eintragen, z. B. „Liebe Erika“.', 422);
         if ($p['telefon'] !== '' && !preg_match('#^[0-9+ /()-]{3,40}$#D', $p['telefon'])) throw new Problem('Telefon: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
         if ($p['fax'] !== '' && !preg_match('#^\+?[0-9 /()-]{5,40}$#D', $p['fax'])) throw new Problem('Fax: nur Ziffern, Leerzeichen, +, /, ( ) und -.', 422);
@@ -239,7 +264,7 @@ final class Zeiten {
 
     public function praxisLoeschen(string $id): void {
         foreach ($this->dienste() as $d) {
-            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern.', 409);
+            if ($d['praxis'] === $id) throw new Problem('Die Praxis steht noch beim Bereitschaftsdienst (' . self::wannText($d['wann'], $d['datum']) . '). Bitte dort zuerst ändern (Praxis → Öffnungszeiten → Bereitschaftsdienst).', 409);
         }
         foreach ($this->ereignisse() as $e) {
             if ($e['bis'] < self::heute()) continue;

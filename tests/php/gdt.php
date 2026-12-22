@@ -20,7 +20,7 @@ function gdt_auftrag(string $nummer = '4711', string $zs = '3'): string {
 
 function gdt_modul(string $dir, string $weg, string $ordner = ''): PraxisherzModul {
     @mkdir("$dir/verb", 0700, true);
-    file_put_contents("$dir/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => $weg, 'aufruf' => false, 'ohne' => false] + ($ordner !== '' ? ['ordner' => $ordner] : [])]));
+    file_put_contents("$dir/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => $weg, 'aufruf' => $weg === 'fhir', 'ohne' => false] + ($ordner !== '' ? ['ordner' => $ordner] : [])]));
     return new PraxisherzModul('sono', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/verb");
 }
 
@@ -45,7 +45,13 @@ function test_weg_und_ablage(): void {
     check(!PraxisherzGdt::aktiv($fhir), 'FHIR nicht aktiv');
 
     mkdir("$dir/erg", 0770);
+    // Beide Haken: FHIR-Aufruf und GDT-Datei gehen nebeneinander; FHIR-Übergaben bleiben FHIR
+    file_put_contents("$dir/verb/sono.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/erg"]]));
+    $beide = new PraxisherzModul('sono', [], "$dir/verb");
+    check(PraxisherzGdt::istAufruf($beide, ['context_id' => 'x']) === false && PraxisherzGdt::istAufruf($beide, ['gdt' => 'eA==']) === true && PraxisherzGdt::aktiv($beide) && PraxisherzGdt::weg($beide) === 'fhir', 'GDT und FHIR nebeneinander');
+    check(!PraxisherzGdt::alsGdt($beide, ['art' => 'fhir', 'patient' => []]) && PraxisherzGdt::alsGdt($beide, ['art' => 'gdt']), 'Übergabe behält ihre Art');
     $k = gdt_modul($dir, 'gdt', "$dir/erg");
+    check(PraxisherzGdt::alsGdt($k, ['art' => 'fhir', 'patient' => []]), 'nur GDT: FHIR-Übergabe mit Patient als GDT');
     try { PraxisherzGdt::istAufruf($k, ['context_id' => 'x']); check(false, 'FHIR-Aufruf bei GDT angenommen'); } catch (InvalidArgumentException) {}
     check(PraxisherzGdt::istAufruf($k, ['gdt' => 'eA==']) && PraxisherzGdt::aktiv($k), 'GDT-Aufruf erkannt');
     $g = PraxisherzGdt::anlegen($k, "$dir/daten", ['gdt' => base64_encode(gdt_auftrag()), 'aktion' => 'sono-archiv', 'arbeitsplatz' => str_repeat('ab', 8)]);
@@ -90,7 +96,7 @@ function test_vorrang_device_flow(): void {
     };
     $aufrufe = [];
     $fehler = '';
-    PraxisherzGdt::$fhirFabrik = static function (array $v) use (&$aufrufe, &$fehler): PraxisherzFhir {
+    PraxisherzRueckweg::$fhirFabrik = static function (array $v) use (&$aufrufe, &$fehler): PraxisherzFhir {
         return new class($v, $aufrufe, $fehler) extends PraxisherzFhir {
             public function __construct(array $v, private array &$a, private string &$f) { parent::__construct($v); }
             public function kontextOhneAkte(array $zugang, array $patient): array { if ($this->f === 'kontext') throw new RuntimeException('T2med nicht erreichbar'); $this->a[] = ['kontext', $patient['nummer'], $zugang['token']]; return ['kontext' => 'kontext-df', 'patient' => []]; }
@@ -100,7 +106,6 @@ function test_vorrang_device_flow(): void {
     };
     $p = ['nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-01'];
     $k = $schreiben($zugang, true);
-    check(PraxisherzGdt::geraetZuerst($k), 'Vorrang bei Freigabe und Anmeldung');
     $id = PraxisherzGdt::senden($k, 'sono', $p, 'Leber: normal', '%PDF-1.4 erfunden', 'Sonographie');
     check(str_starts_with($id, 'fhir-') && !glob("$dir/erg/gdt-*.json") && array_column($aufrufe, 0) === ['kontext', 'pdf', 'text'] && $aufrufe[0][2] === 'zugang-token'
         && str_contains($aufrufe[2][1], 'Leber: normal'), 'über den Device Flow abgelegt, keine GDT-Datei: ' . json_encode($aufrufe));
@@ -108,14 +113,16 @@ function test_vorrang_device_flow(): void {
     $aufrufe = []; $fehler = 'kontext';
     check(!str_starts_with(PraxisherzGdt::senden($k, 'sono', $p, 'Befund'), 'fhir-') && count(glob("$dir/erg/gdt-*.json")) === 1, 'Fehler im Device Flow: GDT-Datei');
     $fehler = 'text';
-    check(str_starts_with(PraxisherzGdt::senden($k, 'sono', $p, 'Befund', '%PDF-1.4 erfunden'), 'fhir-') && count(glob("$dir/erg/gdt-*.json")) === 1, 'PDF schon in der Akte: kein zweiter Weg');
+$id = PraxisherzGdt::senden($k, 'sono', $p, 'Befund', '%PDF-1.4 erfunden');
+    $j = json_decode((string)file_get_contents("$dir/erg/gdt-$id.json"), true);
+    check($j['text'] === 'Befund' && $j['pdf'] === '', 'PDF schon in der Akte: nur der Text geht noch per GDT');
     $fehler = '';
     foreach ([[['ohne' => false] + $zugang, true], [$zugang, false]] as [$z, $token]) {
         $aufrufe = [];
         $kk = $schreiben($z, $token);
-        check(!PraxisherzGdt::geraetZuerst($kk) && !str_starts_with(PraxisherzGdt::senden($kk, 'sono', $p, 'Befund'), 'fhir-') && $aufrufe === [], 'nicht aktiviert bzw. ohne Anmeldung: nur GDT');
+        check(!str_starts_with(PraxisherzGdt::senden($kk, 'sono', $p, 'Befund'), 'fhir-') && $aufrufe === [], 'nicht aktiviert bzw. ohne Anmeldung: nur GDT');
     }
-    PraxisherzGdt::$fhirFabrik = null;
+    PraxisherzRueckweg::$fhirFabrik = null;
 }
 
 /** Patient aus GDT an ein anderes Modul weitergeben (Basis beta.360): ohne Zugang, mit Patient, Arbeitsplatz und Frist; Rückschrieb ohne Messauftrag. */
@@ -146,7 +153,7 @@ function test_uebergabe_gdt(): void {
     // Zielmodul mit Weg FHIR: deutlich abgelehnt
     file_put_contents("$dir/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'aufruf' => true, 'ohne' => false]]));
     try { PraxisherzGdt::uebernehmen(new PraxisherzModul('kasse', [], "$dir/verb"), "$dir/kasse", $d, $jetzt); check(false, 'FHIR-Modul übernimmt GDT'); }
-    catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'FHIR'), 'FHIR-Modul: Meldung'); }
+    catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'ausgeschaltet'), 'FHIR-Modul: Meldung'); }
     try { PraxisherzUebergabe::lesen('sono', 'kasse', $code, $jetzt); check(false, 'zweimal eingelöst'); } catch (InvalidArgumentException) {}
     // FHIR-Übergabe mit Patient: ein Zielmodul mit Weg GDT übernimmt ohne FHIR; ohne Patientennummer kommt kein Patient mit
     $c2 = PraxisherzUebergabe::schreiben('sono', 'kasse', 'kontext-1', 'token', $jetzt + 600, 'https://t2med.example.org', $jetzt, '', ['nummer' => '0815', 'name' => 'Erika Beispiel', 'geburtsdatum' => '1985-05-12', 'geschlecht' => 'w']);

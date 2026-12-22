@@ -24,6 +24,8 @@ final class Auth {
     public const CONFIRM_SECONDS = 86400;        // heikle Aktionen: Bestätigung gilt 24 Stunden
     public const OTP_KONTO_VERSUCHE = 10;        // falsche Codes je Konto über alle Sitzungen, dann 15 Minuten Sperre (verdoppelt sich)
     public const OTP_TRIES = 5;                  // Fehlversuche bei der Code-Eingabe je Sitzung
+    public const PASSWORT_KONTO_VERSUCHE = 10;   // falsche Passwörter für dasselbe Konto vom selben Absender, dann 15 Minuten Sperre (verdoppelt sich)
+    public const SCHREIB_ABSTAND = 20;           // Sekunden: gleitende Verlängerung nur schreiben, wenn sie sich mindestens so weit bewegt
     private const GLOBAL_LIMIT = 200;            // Fehlversuche aller Absender je Stunde vor einer kurzen Pause
 
     /** Wartezeit nach falschem Passwort in Mikrosekunden (bremst Raten; Tests setzen 0). */
@@ -58,14 +60,18 @@ final class Auth {
     /** @return array{token:string, stage:string, user:array} */
     public function login(string $login, string $password, bool $remember, string $agent): array {
         $this->checkLock();
+        $jeKonto = $this->kontoBremse($login);
+        $jeKonto->check('passwort');
         $user = $this->users->byLogin($login);
         // Unbekannte Konten kosten dieselbe Rechenzeit wie bekannte (kein Erraten gültiger Namen über die Laufzeit).
         $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
         if (!$ok || (int)$user['active'] !== 1) {
+            $jeKonto->fail('passwort', self::PASSWORT_KONTO_VERSUCHE, 900);
             $this->failed('anmelden-fehlgeschlagen', $user ? $user['login'] : '');
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
+        $jeKonto->clear('passwort');
         $stage = $this->users->stufe($user);
         // Der Fehlzähler fällt erst mit der fertigen Anmeldung. Sonst ließe sich der zweite Faktor durchprobieren: nach jedem falschen
         // Code einmal das (bekannte) Passwort eingeben und der Zähler stünde wieder auf null.
@@ -80,15 +86,51 @@ final class Auth {
      */
     public function passwortPruefen(string $login, string $password, string $ereignis): array {
         $this->checkLock();
+        $jeKonto = $this->kontoBremse($login);
+        $jeKonto->check('passwort');
         $user = $this->users->byLogin($login);
         $ok = $user ? $this->users->verifyPassword($user, $password) : password_verify($password, $this->ersatzPruefwert()) && false;
         if (!$ok || (int)$user['active'] !== 1) {
+            $jeKonto->fail('passwort', self::PASSWORT_KONTO_VERSUCHE, 900);
             $this->failed($ereignis . '-fehlgeschlagen', $user ? $user['login'] : '');
             usleep(self::$failDelay);
             throw new Problem('Anmeldename oder Passwort falsch.', 401);
         }
+        $jeKonto->clear('passwort');
         if (!$this->users->codeNoetig($user)) $this->throttle->clear('login');
         return $user;
+    }
+
+    /**
+     * Bremse je Konto UND Absender: Der Zähler je Absender fällt bei jeder gelungenen Anmeldung auf null – wer selbst ein Konto hat, könnte
+     * sonst nach je vier Versuchen am fremden Konto einmal das eigene Passwort eingeben und beliebig weiterraten. Dieser Zähler fällt nur mit
+     * dem richtigen Passwort genau dieses Kontos. Unbekannte Namen zählen gleich (kein Erraten gültiger Namen); von einem anderen PC aus bleibt
+     * die Person anmeldbar.
+     */
+    private function kontoBremse(string $login): Throttle {
+        return new Throttle($this->db, 'pw-konto:' . mb_strtolower(trim($login), 'UTF-8') . '|' . Throttle::normalize($this->client !== '' ? $this->client : 'lokal'));
+    }
+
+    /** Läuft gerade eine Sperre (Absender, Gesamtbremse, Codes dieses Kontos)? Dann stellt auf der Code-Seite niemand die Uhr von Hand. */
+    public function gesperrt(array $session): bool {
+        try {
+            $this->checkLock();
+            (new Throttle($this->db, 'otp-konto:' . (int)$session['user_id']))->check('otp');
+        } catch (Problem) {
+            return true;
+        }
+        return false;
+    }
+
+    public const UHR_VOR_CODE = 3;   // so oft darf die Uhr vor dem Code je Konto von Hand gestellt werden, bis einmal ein richtiger Code kam
+
+    /** Uhr von Hand vor dem Code: zählt je Konto ohne Zeitlimit (die Uhr selbst wird ja gestellt); ein richtiger Code setzt den Zähler zurück. */
+    public function uhrVorCode(array $session): bool {
+        $key = 'uhr.vor_code.' . (int)$session['user_id'];
+        $n = (int)($this->db->setting($key) ?? 0);
+        if ($n >= self::UHR_VOR_CODE) return false;
+        $this->db->store($key, (string)($n + 1));
+        return true;
     }
 
     /** Zweiter Schritt: OTP-Code oder Wiederherstellungscode. Liefert den neuen Sitzungsschlüssel. */
@@ -116,6 +158,7 @@ final class Auth {
         }
         $this->throttle->clear('login');
         $jeKonto->clear('otp');
+        $this->db->query('DELETE FROM settings WHERE key=?', ['uhr.vor_code.' . (int)$user['id']]);
         $this->audit->write($user['login'], $recovery ? 'wiederherstellungscode-verwendet' : 'code-ok', 'angemeldet; uebrig ' . $this->users->recoveryLeft((int)$user['id']));
         return $this->promote($session, 'full');
     }
@@ -232,7 +275,11 @@ final class Auth {
         }
         if ($row['stage'] === 'full' && $verlaengern) {
             $expires = min($now + ($remember ? self::REMEMBER_IDLE : $this->idleSeconds()), (int)$row['created_at'] + $max);
-            $this->db->query('UPDATE sessions SET expires_at=?, last_used=? WHERE token_hash=?', [$expires, $now, $row['token_hash']]);
+            // Nicht bei jeder Teilanfrage schreiben (jede Datei und Abfrage der Module läuft über /_auth): erst, wenn sich das Ende merklich verschiebt.
+            // An der Höchstdauer bleibt das Ende stehen; dann hält ein Stundentakt „zuletzt benutzt“ aktuell.
+            if (abs($expires - (int)$row['expires_at']) >= self::SCHREIB_ABSTAND || (int)$row['last_used'] < $now - 3600) {
+                $this->db->query('UPDATE sessions SET expires_at=?, last_used=? WHERE token_hash=?', [$expires, $now, $row['token_hash']]);
+            }
         }
         return $row;
     }
@@ -263,13 +310,17 @@ final class Auth {
     public function confirm(array $session, string $password, string $code): void {
         $this->checkLock();
         $user = $this->users->find((int)$session['user_id']);
+        $jeKonto = $this->kontoBremse((string)($user['login'] ?? ''));
+        $jeKonto->check('passwort');
         $ok = $user && $this->users->verifyPassword($user, $password)
             && (!$this->users->codeNoetig($user) || $this->users->verifyOtp($user, $code, self::time()));
         if (!$ok) {
+            $jeKonto->fail('passwort', self::PASSWORT_KONTO_VERSUCHE, 900);
             $this->failed('bestaetigung-fehlgeschlagen', $user['login'] ?? '');
             usleep(self::$failDelay);
             throw new Problem('Passwort oder Code falsch.', 403);
         }
+        $jeKonto->clear('passwort');
         $this->throttle->clear('login');
         $this->db->query('UPDATE sessions SET confirmed_at=? WHERE token_hash=?', [self::time(), $session['token_hash']]);
         $this->audit->write($user['login'], 'bestaetigt');
@@ -350,6 +401,7 @@ final class Auth {
     private function checkLock(): void {
         $this->throttle->check('login');
         $until = (int)(json_decode((string)$this->db->setting('login_global_lock'), true)['until'] ?? 0);
+        if ($until > time() + 900) $until = time() + 900;   // Uhr wurde zurückgestellt: die Pause dauert nie länger als vorgesehen
         if ($until > time()) throw new Problem('Zu viele Anmeldeversuche. Bitte ' . max(1, (int)ceil(($until - time()) / 60)) . ' Minuten warten.', 429);
     }
 

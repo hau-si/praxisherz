@@ -38,7 +38,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $koerper = $roh(32768);
         $eingabe = strlen($koerper) <= 32768 ? json_decode($koerper, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag als GDT-Datei oder Aufruf mit FHIR-Kontext: beide gehen nebeneinander (Einrichtung → T2med → Zugang je Modul).
         if (PraxisherzGdt::istAufruf(sono_modul(), $eingabe)) $json(Start::ausGdt(sono_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(sono_modul(), $eingabe, sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
@@ -101,7 +101,7 @@ try {
     $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => Studien::hinweise($k)]);
     }
@@ -314,7 +314,7 @@ try {
                     $teile = array_values(array_intersect(['pdf', 'eintrag'], is_array($_POST['teile'] ?? null) ? $_POST['teile'] : []));
                     if ($aktion === 'senden' && !$teile && !(int)(Studien::eins($id)['dok_ok'] ?? 0)) throw new InvalidArgumentException('Bitte wählen, was in die Akte soll (PDF, Sono-Eintrag oder beides).');
                     Uebertragung::abschliessen($k, sono_fhir(), $id, $wer, $aktion === 'senden', $teile);
-                    sono_weiter($hier, $aktion === 'senden' ? 'An T2med übertragen.' : 'Abgeschlossen.');
+                    sono_weiter($hier, $aktion === 'senden' ? trim('An T2med übertragen. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) : 'Abgeschlossen.');
                 case '/ oeffnen':
                     $darf($r['befund']);
                     Uebertragung::oeffnen($id);
@@ -376,7 +376,6 @@ try {
                     Speicher::setzen('akte_umfang', isset(EinstAnsicht::UMFANG[(string)($_POST['akte_umfang'] ?? '')]) ? (string)$_POST['akte_umfang'] : 'voll');
                     $bilderArt = (string)($_POST['akte_bilder'] ?? '');
                     Speicher::setzen('akte_bilder', isset(Uebertragung::BILDER[$bilderArt]) ? $bilderArt : '');
-                    Speicher::setzen('ohne_akte', ($_POST['ohne_akte'] ?? '') === '1' ? '1' : '');
                     foreach ([1, 2, 3] as $n) if (isset(Bausteine::ARTEN[(string)($_POST['schnell_' . $n] ?? '')])) Speicher::setzen('schnell_' . $n, (string)$_POST['schnell_' . $n]);
                     sono_weiter($einst . '#akte', 'Gespeichert.');
                 default:
@@ -462,7 +461,10 @@ try {
             $mitte = '<section class="card">' . PraxisherzModul::leer('bild', isset($_GET['leer']) ? 'Zu diesem Patienten gibt es in Sono noch keine Untersuchung.' : 'Links eine Untersuchung wählen – oder den Patienten in T2med öffnen und dort „Sono“ anklicken.') . '</section>';
         }
         $zurueck = $s || $neu ? '<p class="so-zurueck"><a class="button secondary mit-icon" href="' . sono_h(Ansicht::u('/', ['bereich' => $bereich, 'liste' => 1])) . '">' . Ansicht::ico('zurueck') . 'Zur Liste</a></p>' : '';
-        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
+        // Ausdrücklich geöffnete Untersuchung: ihr Patient gilt ab jetzt im Tab (core.js, Praxisherz.patient.oeffnen); Nummern von Hand oder aus Ordnernamen zählen nicht als geprüft.
+        $offen = $s && $s['nachname'] !== '' ? ' data-ph-oeffnet="' . sono_h((string)json_encode(['quelle' => in_array($s['quelle'], ['hand', 'geraet', 'import'], true) ? 'hand' : 'telefonbuch', 'vorname' => $s['vorname'], 'nachname' => $s['nachname'],
+            'geburtsdatum' => $s['geburtsdatum'], 'nummer' => $s['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
+        $inhalt = Ansicht::kopfzeile('/', $zaehler['befunden']) . $meldung . '<div' . $offen . ' class="so-gitter' . ($rechts === '' ? ' ohne-rechts' : '') . ($s || $neu ? ' so-auf' : '') . ($oben !== '' ? ' mit-oben' : '') . '">' . Ansicht::spalte($bereich, $liste, (int)($s['id'] ?? 0), $zaehler, Geraete::dienst(), $geraete)
             . ($oben !== '' ? '<div class="so-oben">' . $zurueck . $oben . '</div>' : '')
             . '<div class="so-mitte">' . ($oben === '' ? $zurueck : '') . $mitte . '</div>' . ($rechts !== '' ? '<div class="so-rechts">' . $rechts . '</div>' : '') . '</div>' . Ansicht::dialog();
     }

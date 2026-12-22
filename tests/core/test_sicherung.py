@@ -410,6 +410,296 @@ class Wiederherstellen(Umgebung):
             self.s.restore_part('latest', 'gibtsnicht', [], [])
 
 
+class ModulDaten(Umgebung):
+    """Datenbanken der Module kommen als stimmige Kopie in die Sicherung und beim Zurückspielen an ihren Platz; Abbrüche verlieren nichts."""
+
+    def setUp(self):
+        super().setUp()
+        self.d = self.t / 'data/beispiel'
+        (self.d / 'spool').mkdir(parents=True)
+        (self.d / 'unter/ton').mkdir(parents=True)
+        (self.d / 'unter/text.txt').write_text('alt')
+        (self.d / 'unter/ton/a.wav').write_text('Aufnahme')
+        self.con = sqlite3.connect(self.d / 'beispiel.db')
+        self.addCleanup(self.con.close)
+        self.con.executescript('PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE t (v TEXT);')
+        self.wert('gesichert')
+        (self.d / 'falsch.db').write_text('keine Datenbank')
+        registry = {'modules': [{'module': {'id': 'beispiel'}, 'backup': {'paths': [str(self.d)], 'snapshot': None, 'exclude': [str(self.d / 'unter/ton')]}}]}
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        self.units = self.t / 'units'
+        self.units.mkdir()
+        import praxisherz.module as mo
+        for patcher in (mock.patch.object(mo, 'UNITS', self.units), mock.patch.object(self.s, 'SYSTEMCTL', str(self.t / 'bin/systemctl'))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # Nachgebautes systemctl: „laeuft/<einheit>“ = aktiv; schreibt jeden Aufruf mit.
+        (self.t / 'laeuft').mkdir()
+        (self.t / 'bin/systemctl').write_text(f'#!/bin/sh\ncd {self.t}\necho "$@" >> systemctl.log\ncase $1 in is-active) [ -f "laeuft/$2" ];; '
+                                              'stop) rm -f "laeuft/$2";; start) touch "laeuft/$2";; esac\n')
+        (self.t / 'bin/systemctl').chmod(0o755)
+
+    def wert(self, v=None):
+        if v is not None:
+            self.con.execute('DELETE FROM t')
+            self.con.execute('INSERT INTO t VALUES (?)', (v,))
+            self.con.commit()
+        c = sqlite3.connect(self.d / 'beispiel.db')
+        try:
+            return c.execute('SELECT v FROM t').fetchone()[0]
+        finally:
+            c.close()
+
+    def test_stimmige_kopie_statt_laufender_datei(self):
+        self.assertGreater((self.d / 'beispiel.db-wal').stat().st_size, 0)
+        self.ready()
+        self.s.backup()
+        out = self.restore_all()
+        self.assertFalse((out / str(self.d / 'beispiel.db').lstrip('/')).exists())
+        self.assertFalse((out / str(self.d / 'beispiel.db-wal').lstrip('/')).exists())
+        kopie = out / str(self.t / 'data/sicherung/stand/beispiel/beispiel.db').lstrip('/')
+        c = sqlite3.connect(kopie)
+        self.assertEqual(c.execute('SELECT v FROM t').fetchone()[0], 'gesichert')
+        c.close()
+        self.assertEqual((out / str(self.d / 'falsch.db').lstrip('/')).read_text(), 'keine Datenbank')
+        self.assertFalse((self.t / 'data/sicherung/stand').exists())
+        self.assertIn('2 Datenbank', self.s.probe())
+        self.assertGreater(self.status()['platz']['teile']['beispiel'], 4000)
+
+    def test_ohne_kopie_kommt_die_laufende_datei_mit(self):
+        with mock.patch.object(self.s, 'KOPIE', 'raise SystemExit("geht nicht")'):
+            _, aus, notes = self.s.prepare()
+        self.assertNotIn(str(self.d / 'beispiel.db'), aus)
+        self.assertIn('keine stimmige Kopie', notes[0])
+        with mock.patch.object(self.s.dateien, 'frei', return_value=10):
+            _, aus, notes = self.s.prepare()
+        self.assertNotIn(str(self.d / 'beispiel.db'), aus)
+        self.assertIn('zu wenig Platz', notes[0])
+
+    def test_zurueckspielen_haelt_alles_an_und_raeumt_nebendateien(self):
+        for u in ('praxisherz-beispiel-php.service', 'praxisherz-beispiel-lauf.timer', 'praxisherz-beispiel-lauf.service', 'praxisherz-drucker-beispiel-vtest.service',
+                  'praxisherz-anderes-php.service'):
+            (self.units / u).write_text('')
+        for u in ('praxisherz-beispiel-php.service', 'praxisherz-beispiel-lauf.timer', 'praxisherz-drucker-beispiel-vtest.service'):
+            (self.t / 'laeuft' / u).write_text('')
+        self.ready()
+        self.s.backup()
+        self.wert('später')
+        (self.d / 'unter/text.txt').write_text('neu')
+        (self.d / 'unter/ton/a.wav').write_text('neue Aufnahme')
+        (self.d / 'neu.txt').write_text('bleibt')
+        self.assertTrue((self.d / 'beispiel.db-wal').exists())
+        self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertFalse((self.d / 'beispiel.db-wal').exists(), 'altes WAL neben der zurückgespielten Datenbank')
+        self.assertEqual(self.wert(), 'gesichert')
+        self.assertEqual([(self.d / n).read_text() for n in ('unter/text.txt', 'unter/ton/a.wav', 'neu.txt')], ['alt', 'neue Aufnahme', 'bleibt'])
+        rufe = (self.t / 'systemctl.log').read_text().splitlines()
+        self.assertEqual({r.split()[1] for r in rufe if r.startswith('stop')},
+                         {'praxisherz-beispiel-php.service', 'praxisherz-beispiel-lauf.timer', 'praxisherz-beispiel-lauf.service', 'praxisherz-drucker-beispiel-vtest.service'})
+        self.assertEqual({r.split()[1] for r in rufe if r.startswith('start')},
+                         {'praxisherz-beispiel-php.service', 'praxisherz-beispiel-lauf.timer', 'praxisherz-drucker-beispiel-vtest.service'}, 'nur was lief')
+        self.assertEqual(list((self.t / 'data/sicherung/arbeit').iterdir()), [])
+
+    def test_sicherung_frueherer_fassungen_bleibt_einspielbar(self):
+        """Früher lag die laufende Datenbank samt WAL in der Sicherung, ohne Kopie im Stand."""
+        self.ready()
+        with mock.patch.object(self.s, '_modul_datenbanken', return_value=[]):
+            self.s.backup()
+        self.wert('später')
+        self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertEqual(self.wert(), 'gesichert')
+
+    def test_abbruch_beim_tauschen_stellt_alles_zurueck(self):
+        self.ready()
+        self.s.backup()
+        self.wert('später')
+        (self.d / 'unter/text.txt').write_text('neu')
+        echt, mal = os.rename, []
+
+        def rename(q, z):
+            mal.append(q)
+            if len(mal) == 5:
+                raise OSError(28, 'voll')
+            echt(q, z)
+
+        (self.units / 'praxisherz-beispiel-php.service').write_text('')
+        (self.t / 'laeuft/praxisherz-beispiel-php.service').write_text('')
+        with mock.patch.object(self.s.os, 'rename', rename), self.assertRaises(OSError):
+            self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertEqual(self.wert(), 'später')
+        self.assertEqual([(self.d / n).read_text() for n in ('unter/text.txt', 'unter/ton/a.wav')], ['neu', 'Aufnahme'])
+        self.assertTrue((self.t / 'laeuft/praxisherz-beispiel-php.service').exists(), 'das Modul läuft danach wieder')
+        self.assertEqual(list((self.t / 'data/sicherung/arbeit').iterdir()), [])
+
+    def test_abbruch_beim_umzug_verliert_keine_aufnahmen(self):
+        """Umgezogenes (nie in der Sicherung) ist das einzige Exemplar: Der Rückweg darf es nie löschen – an keiner Stelle des Abbruchs."""
+        (self.d / 'unter/zwei').mkdir()
+        (self.d / 'unter/zwei/b.wav').write_text('zweite')
+        registry = json.loads((self.t / 'data/core/modules.json').read_text())
+        registry['modules'][0]['backup']['exclude'].append(str(self.d / 'unter/zwei'))
+        (self.t / 'data/core/modules.json').write_text(json.dumps(registry))
+        self.ready()
+        self.s.backup()
+        self.wert('später')
+        self.con.close()
+        lesen = lambda: {str(p.relative_to(self.d)): p.read_bytes() for p in sorted(self.d.rglob('*')) if p.is_file() and not p.name.endswith(('-shm', '-wal'))}  # noqa: E731
+        vorher, echt = lesen(), self.s._umbenennen
+        for stelle in range(1, 30):
+            mal = []
+
+            def umbenennen(q, z, mal=mal, stelle=stelle):
+                mal.append(q)
+                if len(mal) == stelle:
+                    raise OSError(5, 'x')
+                echt(q, z)
+
+            with mock.patch.object(self.s, '_umbenennen', umbenennen):
+                try:
+                    self.s.restore_part('latest', 'beispiel', [], [])
+                    break
+                except OSError:
+                    self.assertEqual(lesen(), vorher, f'Abbruch an Stelle {stelle}')
+                    self.assertEqual(self.status().get('reste'), [])
+        self.assertGreater(stelle, 6)
+        self.assertEqual([(self.d / n).read_text() for n in ('unter/ton/a.wav', 'unter/zwei/b.wav')], ['Aufnahme', 'zweite'])
+        self.assertEqual(self.wert(), 'gesichert')
+
+    def test_gescheiterter_rueckweg_wird_gemeldet(self):
+        self.ready()
+        self.s.backup()
+        (self.d / 'unter/text.txt').write_text('neu')
+        echt, mal = self.s._umbenennen, []
+
+        def umbenennen(q, z):
+            mal.append(q)
+            if len(mal) >= 5:
+                raise OSError(5, 'x')
+            echt(q, z)
+
+        with mock.patch.object(self.s, '_umbenennen', umbenennen), self.assertRaisesRegex(self.s.Fehler, 'liegen zum Teil noch unter'):
+            self.s.restore_part('latest', 'beispiel', [], [])
+        reste = self.s.set_status()['reste']
+        self.assertEqual(len(reste), 1)
+        self.assertGreater(reste[0]['bytes'], 0)
+        self.assertTrue(Path(reste[0]['pfad']).is_dir())
+        self.assertFalse((Path(reste[0]['pfad']).parent / 'neu').exists(), 'die Kopie aus der Sicherung belegt keinen Platz mehr')
+        self.assertIn('gelöscht', self.s.dispatch({'action': 'reste-loeschen'}))
+        self.assertEqual(self.status()['reste'], [])
+        self.assertFalse(Path(reste[0]['pfad']).exists())
+
+    def test_besitz_gescheitert_dann_nichts_getauscht(self):
+        self.ready()
+        self.s.backup()
+        self.wert('später')
+        with mock.patch.object(self.s, '_fix_owner', side_effect=OSError(1, 'x')), self.assertRaises(OSError):
+            self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertEqual(self.wert(), 'später')
+        self.assertFalse((self.t / 'systemctl.log').exists(), 'nichts angehalten')
+
+    @unittest.skipUnless(os.geteuid() == 0, 'braucht root')
+    def test_besitz_steht_vor_dem_tausch(self):
+        self.ready()
+        self.s.backup()
+        eintrag = mock.Mock(pw_uid=1234, gr_gid=1235)
+        with mock.patch.dict(os.environ, {'PRAXISHERZ_SICHERUNG_CHOWN': '1'}), mock.patch.object(self.s.pwd, 'getpwnam', return_value=eintrag), \
+                mock.patch.object(self.s.grp, 'getgrnam', return_value=eintrag):
+            shutil.rmtree(self.d)
+            self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertEqual({(p.stat().st_uid, p.stat().st_gid) for p in (self.d, self.d / 'unter', self.d / 'unter/text.txt', self.d / 'beispiel.db')}, {(1234, 1235)})
+
+    def test_probe_und_totalausfall_pruefen_den_platz(self):
+        self.ready()
+        self.s.backup()
+        pw = (self.t / 'etc/praxisherz/sicherung/passwort').read_text()
+        with mock.patch.object(self.s.dateien, 'frei', return_value=10), self.assertRaisesRegex(self.s.Fehler, 'zu wenig Platz.*Probe lief deshalb nicht'):
+            self.s.probe()
+        self.assertFalse(self.status()['letzte_probe']['ok'])
+        self.con.close()
+        for d in ('etc/praxisherz', 'data'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'etc/praxisherz').mkdir(parents=True)
+        (self.t / 'data').mkdir()
+        bedarf = []
+        with mock.patch.object(self.s.dateien, 'platz_fehlt', side_effect=lambda p, n: bedarf.append(n) or 'Zu wenig Platz.'), \
+                self.assertRaisesRegex(self.s.Fehler, 'noch nichts zurückgeholt'):
+            self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw.strip())
+        self.assertGreater(bedarf[0], 8000)
+        self.assertFalse((self.t / 'data/core').exists())
+
+    def test_kein_platz_dann_nichts_anfassen(self):
+        self.ready()
+        self.s.backup()
+        self.wert('später')
+        with mock.patch.object(self.s.dateien, 'frei', return_value=10), self.assertRaisesRegex(self.s.Fehler, 'zu wenig Platz.*nichts verändert'):
+            self.s.restore_part('latest', 'beispiel', [], [])
+        self.assertEqual(self.wert(), 'später')
+        self.assertFalse((self.t / 'systemctl.log').exists())
+
+    def test_reste_einer_abgebrochenen_wiederherstellung(self):
+        arbeit = self.t / 'data/sicherung/arbeit'
+        for name in ('zurueck-alt', 'zurueck-daten', 'zurueck-jung'):
+            (arbeit / name / 'alt').mkdir(parents=True)
+        (arbeit / 'zurueck-daten/alt/0').mkdir()
+        for name in ('zurueck-alt', 'zurueck-daten'):
+            os.utime(arbeit / name, (1000, 1000))
+        neu = self.s._arbeitsordner('probe')
+        self.assertEqual({p.name for p in arbeit.iterdir()}, {'zurueck-daten', 'zurueck-jung', neu.name})
+
+    def test_totalausfall_mit_moduldatenbank(self):
+        self.ready()
+        self.s.backup()
+        pw = (self.t / 'etc/praxisherz/sicherung/passwort').read_text()
+        self.con.close()
+        for d in ('etc/praxisherz', 'data'):
+            shutil.rmtree(self.t / d)
+        (self.t / 'data/core').mkdir(parents=True)
+        (self.t / 'etc/praxisherz').mkdir(parents=True)
+        self.s.full_restore({'art': 'lokal', 'pfad': str(self.t / 'repo-eltern' / 'repo')}, pw.strip())
+        self.assertEqual(self.wert(), 'gesichert')
+        self.assertEqual((self.d / 'unter/text.txt').read_text(), 'alt')
+
+
+@unittest.skipIf(REAL, 'nur mit nachgebautem restic')
+class Sperren(Umgebung):
+    def test_alte_sperre_verhindert_keine_sicherung(self):
+        self.ready()
+        (self.t / 'repo-eltern/repo/gesperrt').write_text('')
+        self.assertTrue(self.s.backup()['ok'])
+        (self.t / 'repo-eltern/repo/gesperrt').write_text('')
+        self.assertIn('entfernt', self.s.forget())
+
+    def test_zeitablauf_beendet_restic_sauber_und_meldet(self):
+        self.ready()
+        self.s.dispatch({'action': 'mail-an', 'an': ['praxis@example.org']})
+        repo = self.t / 'repo-eltern/repo'
+        (repo / 'haengt').write_text('')
+        echt = self.s.Repo.run
+
+        def kurz(r, *args, timeout=0):
+            return echt(r, *args, timeout=1.5 if args[0] == 'backup' else 60)
+
+        gemeldet = []
+        with mock.patch.object(self.s.Repo, 'run', kurz), mock.patch.object(self.s, 'notify', gemeldet.append), self.assertRaisesRegex(self.s.Fehler, 'Zeitüberschreitung'):
+            self.s.daily()
+        self.assertIn('Zeitüberschreitung', gemeldet[0][0])
+        self.assertTrue((repo / 'sauber-beendet.log').exists())
+
+    def test_unerwarteter_fehler_wird_gemeldet(self):
+        self.ready()
+        for fehler, worte in ((sqlite3.DatabaseError('file is not a database'), 'Datenbank ließ sich nicht lesen'), (OSError(28, 'voll'), 'Datenträger ist voll')):
+            gemeldet = []
+            with mock.patch.object(self.s, 'prepare', side_effect=fehler), mock.patch.object(self.s, 'notify', gemeldet.append), self.assertRaises(self.s.Fehler):
+                self.s.daily()
+            self.assertIn(worte, gemeldet[0][0])
+            self.assertFalse(self.status()['letzte_sicherung']['ok'])
+        # Zeitablauf beim Aufräumen: der Lauf geht weiter und meldet am Ende.
+        gemeldet = []
+        with mock.patch.object(self.s, 'forget', side_effect=self.s.Fehler('Zeitüberschreitung')), mock.patch.object(self.s, 'check', side_effect=OSError(5, 'E/A')), \
+                mock.patch.object(self.s, 'notify', gemeldet.append):
+            self.assertIn('gesichert', self.s.daily())
+        self.assertEqual(len(gemeldet[0]), 2)
+
+
 class Totalausfall(Umgebung):
     def test_alles_zurueck(self):
         (self.t / 'data/ablage/.ssh').mkdir(parents=True)

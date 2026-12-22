@@ -180,7 +180,7 @@ final class App {
     }
 
     /**
-     * Start aus T2med über das GDT-Gerät (Zugang „GDT“ unter Einrichtung → T2med): Patient aus der GDT-Datei, Kontext „gdt-…“. Ohne FHIR-Token;
+     * Start aus T2med über das GDT-Gerät (Einrichtung → T2med → Zugang je Modul): Patient aus der GDT-Datei, Kontext „gdt-…“. Ohne FHIR-Token;
      * die Zahlung geht als GDT-Ergebnis an den Auftrag zurück (document()). Rückgabe wie launch().
      */
     public function launchGdt(\PraxisherzModul $k, array $input, ?array $g = null): array {
@@ -192,7 +192,7 @@ final class App {
         return $this->db->transaction(fn(): array => ['url' => $this->startlink($this->besuchFuerPatient($g['kontext'], 'gdt', $patient, null))]);
     }
 
-    /** Zugang „GDT“ und freie Eingabe mit Patient aus dem Telefonbuch (Patientennummer): geht ohne Auftrag nach Patientennummer an T2med. */
+    /** GDT eingeschaltet und freie Eingabe mit Patient aus dem Telefonbuch (Patientennummer): geht notfalls ohne Auftrag nach Patientennummer an T2med. */
     private function gdtOhneAuftrag(array $visit): bool {
         return self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(Suite::modul());
     }
@@ -217,7 +217,7 @@ final class App {
     /** Abgelaufenes entfernen (in einer Transaktion aufrufen). */
     private function aufraeumen(int $jetzt): void {
         $this->db->query('DELETE FROM launch_tickets WHERE expires_at < ?', [$jetzt]);
-        $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt]);
+        $this->db->query('DELETE FROM browsers WHERE expires_at < ?', [$jetzt - self::NACHLAUF]);
         $this->db->query("UPDATE visits SET oauth_cipher='', kontakt_cipher='' WHERE expires_at < ? AND (oauth_cipher<>'' OR kontakt_cipher<>'')", [$jetzt]);
         // Platzhalter, deren Startlink nie eingelöst wurde (Tab geschlossen, Fehler)
         $this->db->query("DELETE FROM visits WHERE patient_id='' AND expires_at < ? AND id NOT IN (SELECT visit_id FROM launch_tickets) AND id NOT IN (SELECT visit_id FROM visit_access)", [$jetzt]);
@@ -266,7 +266,7 @@ final class App {
             'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
             'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
             'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
-            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+            'Bitte unter Einrichtung → T2med → FHIR-Adresse bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
         ]));
     }
 
@@ -294,7 +294,9 @@ final class App {
             if ($stand === null || (int)$stand['laedt'] === 0 || microtime(true) >= $frist) break;
             usleep(100000);
         }
-        $ergebnis = $this->db->transaction(function () use ($hash, $cookie): array {
+        try { $pc = (string)(Suite::modul()->arbeitsplatz()['id'] ?? ''); } catch (\Throwable) { $pc = ''; }
+        if (!preg_match('/^[0-9a-f]{16}$/D', $pc)) $pc = '';
+        $ergebnis = $this->db->transaction(function () use ($hash, $cookie, $pc): array {
             $jetzt = time();
             $eintrag = $this->db->one('SELECT t.hash, t.visit_id, v.laedt, v.ladefehler FROM launch_tickets t JOIN visits v ON v.id = t.visit_id WHERE t.hash=? AND t.expires_at>=?', [$hash, $jetzt]);
             if ($eintrag === null) return ['fehler' => 'Der Startlink ist abgelaufen oder wurde schon benutzt. Bitte erneut aus T2med öffnen.', 'http' => 401];
@@ -315,22 +317,30 @@ final class App {
                 $this->db->query('INSERT INTO browsers(hash,csrf,expires_at) VALUES(?,?,?)', [$browser['hash'], $browser['csrf'], $this->sitzungsende()]);
             }
             $this->db->query('INSERT OR IGNORE INTO visit_access(browser_hash,visit_id) VALUES(?,?)', [$browser['hash'], $eintrag['visit_id']]);
+            if ($pc !== '') $this->db->query('UPDATE visits SET platz=? WHERE id=?', [$pc, $eintrag['visit_id']]);
             return ['cookie' => $cookie, 'csrf' => $browser['csrf'], 'visit_id' => $eintrag['visit_id']];
         });
         if (isset($ergebnis['fehler'])) throw new Problem($ergebnis['fehler'], $ergebnis['http']);
         return $ergebnis;
     }
 
+    /** So lange nach dem Ende der Sitzung lässt sich eine bezahlte, noch nicht dokumentierte Rechnung abschließen (visit()). */
+    public const NACHLAUF = 8 * 3600;
+
     public function browser(?string $cookie): array {
         if ($cookie === null || !preg_match('/^[a-f0-9]{64}$/D', $cookie)) throw new Problem('Bitte die Kasse aus T2med öffnen.', 401);
-        $gefunden = $this->db->one('SELECT * FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), time()]);
+        $gefunden = $this->db->one('SELECT * FROM browsers WHERE hash=? AND expires_at>=?', [hash('sha256', $cookie), time() - self::NACHLAUF]);
         return $gefunden ?? throw new Problem('Die Sitzung ist abgelaufen. Bitte erneut aus T2med öffnen.', 401);
     }
 
-    /** Besuch nur, wenn dieser Browser Zugriff hat und der Besuch noch gilt. */
+    /**
+     * Besuch nur, wenn dieser Browser Zugriff hat und der Besuch noch gilt. Ist eine bezahlte Rechnung noch nicht in der Akte, bleibt er NACHLAUF
+     * länger erreichbar: Der Eintrag geht dann über den Device Flow oder per GDT (der FHIR-Zugang ist nach 4 Stunden vorbei).
+     */
     public function visit(array $browser, string $id): array {
-        $sql = 'SELECT v.* FROM visit_access a JOIN visits v ON v.id = a.visit_id WHERE a.browser_hash = ? AND v.id = ? AND v.expires_at >= ?';
-        $gefunden = $this->db->one($sql, [$browser['hash'], $id, time()]);
+        $sql = 'SELECT v.* FROM visit_access a JOIN visits v ON v.id = a.visit_id WHERE a.browser_hash = ? AND v.id = ? AND (v.expires_at >= ? OR (v.expires_at >= ? AND v.completed_at IS NULL'
+            . " AND EXISTS (SELECT 1 FROM payments p WHERE p.visit_id = v.id AND p.payment_status = 'successful' AND p.storno_at IS NULL AND p.doc_status <> 'written')))";
+        $gefunden = $this->db->one($sql, [$browser['hash'], $id, time(), time() - self::NACHLAUF]);
         return $gefunden ?? throw new Problem('Dieser Vorgang ist nicht mehr verfügbar. Bitte erneut aus T2med öffnen.', 401);
     }
 
@@ -351,9 +361,10 @@ final class App {
             'csrf' => $browser['csrf'],
             'manual' => $manuell,
             'ohne_akte' => self::ohneAkte($visit),
-            // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
+            // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Zugang der Basis)
             'akte_ohne_aufruf' => (($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null)
                 || ($this->gdtOhneAuftrag($visit)),
+            'akte_hinweis' => $this->akteHinweis($visit),
             // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
@@ -430,10 +441,10 @@ final class App {
         if (!is_array($d) || !is_string($d['kontext'] ?? null) || !is_string($d['token'] ?? null) || (int)($d['zeit'] ?? 0) < $jetzt - $frist || (int)($d['zeit'] ?? 0) > $jetzt + 60) {
             throw $abgelaufen();
         }
-        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT, Basis beta.360).
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen.
         $gdt = ($d['art'] ?? '') === 'gdt';
         if (!$gdt && is_array($d['patient'] ?? null) && class_exists('PraxisherzGdt')) {
-            try { $gdt = \PraxisherzGdt::weg(Suite::modul()) === 'gdt'; } catch (\RuntimeException) { $gdt = false; }
+            try { $gdt = \PraxisherzGdt::alsGdt(Suite::modul(), $d); } catch (\RuntimeException) { $gdt = false; }
         }
         if ($gdt) {
             if ((int)($d['bis'] ?? 0) <= $jetzt || !class_exists('PraxisherzGdt')) throw $abgelaufen();
@@ -1638,7 +1649,7 @@ final class App {
         if ($status === 'simulated') $text = 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.';
         return ['status' => $status, 'message' => $text];
     }
-    /** Wer gerade arbeitet, für Vermerke im Patientenverzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
+    /** Wer gerade arbeitet, für Vermerke im Verzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
     private static function wer(): string { try { return self::bestaetigtVon(); } catch (\Throwable) { return ''; } }
     /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
     public static function bestaetigtVon(): string {
@@ -1717,43 +1728,35 @@ final class App {
         // Unterschrift liegt vor (auch wenn die Ablage in T2med gleich scheitert): Die Kasse fragt dann vor der Zahlung nicht mehr nach.
         $this->db->query('UPDATE visits SET signiert_at=? WHERE id=?', [$jetzt, $besuch['id']]);
         $zugang = $besuch;
-        if ($besuch['oauth_cipher'] === '' || (int)$besuch['expires_at'] <= $jetzt) {
+        if (!self::istGdt($besuch) && ($besuch['oauth_cipher'] === '' || (int)$besuch['expires_at'] <= $jetzt)) {
+            // Neuerer Aufruf desselben Patienten; gibt es keinen, geht der abgelaufene Besuch in die Kette (Device Flow bzw. GDT nach Patientennummer).
             $zugang = $this->db->one(
                 "SELECT * FROM visits WHERE patient_id = ? AND expires_at > ? AND oauth_cipher <> ''"
                 . " AND patient_id NOT IN ('manual', 'inbox') AND context_id NOT LIKE 'manual-%' AND context_id NOT LIKE 'inbox-%'"
                 . ' ORDER BY created_at DESC LIMIT 1',
                 [$besuch['patient_id'], $jetzt]
-            );
-        }
-        if ($zugang === null) {
-            throw new Problem('Der T2med-Zugang der Kasse ist abgelaufen (höchstens 4 Stunden). Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.');
+            ) ?? $besuch;
         }
         $titel = is_string($auftrag['titel'] ?? null) ? $auftrag['titel'] : 'Unterschriebenes Dokument';
         $zeit = (int)($auftrag['zeit'] ?? $jetzt);
-        $kontext = (string)$zugang['context_id'];
-        if (self::istGdt($zugang)) {
-            $text = is_string($auftrag['akte'] ?? null) ? mb_substr(trim($auftrag['akte']), 0, 4000) : '';
-            try {
-                \PraxisherzGdt::ablegen(Suite::modul(), $this->config->get('app', 'state_dir'), $kontext, $text, $pdf, $titel, $jetzt);
-            } catch (\RuntimeException | \InvalidArgumentException $fehler) {
-                throw new Problem('Nicht per GDT an T2med übergeben: ' . $fehler->getMessage());
-            }
-            $this->db->query("UPDATE visits SET signatur_offen = 0, oauth_cipher = CASE WHEN completed_at IS NULL THEN oauth_cipher ELSE '' END WHERE id = ?", [$besuch['id']]);
-            return '';
-        }
-        $echt = $this->config->get('fhir', 'mode') !== 'mock';
-        $token = $this->decrypt($zugang['oauth_cipher']);
-        if ($echt) $this->fhir->dokument($kontext, $token, $pdf, $titel, $zeit);
-
-        // Der Akteneintrag (Texte der Bausteine) folgt nach dem PDF; scheitert er, bleibt das PDF trotzdem abgelegt.
-        $hinweis = '';
         $text = is_string($auftrag['akte'] ?? null) ? mb_substr(trim($auftrag['akte']), 0, 4000) : '';
         $kuerzel = 'SIGN';
         if (is_string($auftrag['kuerzel'] ?? null) && preg_match('/^[A-Za-z0-9ÄÖÜäöüß_-]{1,12}$/uD', $auftrag['kuerzel']) === 1) $kuerzel = $auftrag['kuerzel'];
-        if ($echt && $text !== '') {
+        $hinweis = '';
+        if ($this->config->get('fhir', 'mode') !== 'mock' || self::istGdt($zugang)) {
+            $steht = false;
+            $teile = [['name' => 'PDF', 'haupt' => true, 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$steht): void { $steht = true; },
+                'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->dokument($kontext, $token, $pdf, $titel, $zeit))]];
+            if ($text !== '') $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
+                'fhir' => self::teil(fn($f, string $kontext, string $token) => $this->fhir->eintrag($kontext, $token, $kuerzel, $text, $zeit))];
+            // Hintergrunddienst: die GDT-Datei geht an den PC, an dem der Besuch in der Kasse geöffnet wurde.
+            $pc = (string)($besuch['platz'] ?? '');
+            $platz = static fn(): string => $pc !== '' ? $pc : throw new \RuntimeException('Per GDT geht es nicht: Der PC dieses Vorgangs ist nicht bekannt.');
             try {
-                $this->fhir->eintrag($kontext, $token, $kuerzel, $text, $zeit);
-            } catch (Problem | TransportError $fehler) {
+                $hinweis = $this->inDieAkte($zugang, $teile, $titel, $platz)['text'];
+            } catch (\RuntimeException | \InvalidArgumentException $fehler) {
+                // Der Akteneintrag (Texte der Bausteine) folgt nach dem PDF; scheitert er, bleibt das PDF abgelegt und geht nicht noch einmal hinaus.
+                if (!$steht) throw new Problem($fehler->getMessage() . ($fehler instanceof \PraxisherzUnklar ? '' : ' Bitte den Patienten frisch aus T2med in der Kasse öffnen und in Signatur „Erneut in T2med ablegen“ wählen.'));
                 $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . $fehler->getMessage();
             }
         }
@@ -2134,29 +2137,17 @@ final class App {
             $zeile = $this->payment($visit, $id);
             if ($zeile['doc_status'] === 'written') return $this->publicPayment($zeile);
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
-            if (self::istGdt($visit)) return $this->gdtDokument($visit, $zeile);
-            // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen. Rechnungen aus dem Eingang ohne Aufruf aus T2med
-            // (nur gedruckt) gehen mit der Einstellung „Zahlung ohne Aufruf aus der Akte eintragen“ über die Anmeldung der Basis in die Akte.
-            $tokenOhneAkte = null;
+            // Ohne Aufruf aus T2med (freie Eingabe, gedruckte Rechnung aus dem Eingang) geht es nur über den Device Flow oder – mit Patientennummer –
+            // per GDT; ist beides aus oder der Patient unbekannt, gibt es nichts zu schreiben, nur abzuschließen.
+            $ohneAkte = self::ohneAkte($visit);
             $ausBuch = self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && (string)$visit['patient_birthdate'] !== '';
-            // Zugang „GDT“: freie Eingabe mit Patient aus dem Telefonbuch geht ohne Auftrag nach Patientennummer an T2med
-            // (in T2med „Annahme ohne Messauftrag“, ist in der Gerätedatei eingeschaltet). Rechnungen aus dem Eingang haben keine Nummer.
-            if ($this->gdtOhneAuftrag($visit)) return $this->gdtDokument($visit, $zeile);
-            if (($visit['patient_id'] === 'inbox' || $ausBuch) && ($zugang = $this->ohneAkteZugang()) !== null) {
-                try {
-                    $visit = ['context_id' => $ausBuch ? $this->buchKontext($visit, $zugang) : $this->inboxKontext($visit, $zugang)] + $visit;
-                } catch (\Throwable $fehler) {
-                    if ($fehler instanceof \Error) throw $fehler;
-                    return $this->manuellMitHinweis($zeile, 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
-                }
-                $tokenOhneAkte = (string)$zugang['token'];
-            } elseif (self::ohneAkte($visit)) return $this->finish($zeile, 'manuell');
+            if ($ohneAkte && !$this->gdtOhneAuftrag($visit) && !(($visit['patient_id'] === 'inbox' || $ausBuch) && $this->ohneAkteZugang() !== null)) return $this->finish($zeile, 'manuell');
+            $sofort = $ohneAkte || self::istGdt($visit);      // scheitert der Eintrag, gleich mit Hinweis abschließen statt über die Kasse zu wiederholen
             $echt = $this->config->get('fhir', 'mode') === 'live';
             if ($echt && $zeile['invoice_json']) {
                 $rechnung = json_decode($zeile['invoice_json'], true, 32, JSON_THROW_ON_ERROR);
                 if ($rechnung['mock']) throw new Problem('Ein Testbeleg darf nicht in eine echte Patientenakte geschrieben werden.', 409);
             }
-            $token = $tokenOhneAkte ?? $this->decrypt($visit['oauth_cipher']);
             $ungeklaert = $zeile['doc_status'] === 'writing' || $zeile['doc_status'] === 'unknown';
             if ($echt && $ungeklaert && !$bestaetigt) {
                 $bitte = 'Der letzte Schreibversuch ist ungeklärt. Bitte in der T2med-Akte nachsehen, ob der Eintrag schon da ist. Nur wenn nicht: erneut schreiben.';
@@ -2164,50 +2155,72 @@ final class App {
                 return $this->publicPayment($this->payment($visit, $id));
             }
             $this->db->query("UPDATE payments SET doc_status = 'writing', error_message = '' WHERE id = ?", [$id]);
-            try {
-                if ($this->config->get('fhir', 'mode') !== 'mock') {
-                    $ziel = $this->fhir->write($visit, $zeile, $token);
-                } else {
-                    if ($visit['mock_document_fail']) throw new TransportError('Simulierter t2med-Fehler. Testfehler ausschalten und erneut klicken.', false, 503);
-                    $eintrag = json_encode($this->fhir->resource($visit, $zeile), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
-                    $this->db->query('INSERT OR IGNORE INTO mock_records(payment_id, resource_json, created_at) VALUES(?, ?, ?)', [$id, $eintrag, time()]);
-                    $ziel = 'MockObservation/' . $id;
+            if (!$echt && !$sofort) {
+                if ($visit['mock_document_fail']) {
+                    $this->db->query("UPDATE payments SET doc_status = 'failed', error_message = 'Simulierter t2med-Fehler. Testfehler ausschalten und erneut klicken.' WHERE id = ?", [$id]);
+                    return $this->publicPayment($this->payment($visit, $id));
                 }
-                return $this->finish($zeile, $ziel);
-            } catch (TransportError $fehler) {
-                if ($tokenOhneAkte !== null) return $this->manuellMitHinweis($zeile, ($fehler->ambiguous
-                    ? 'Eintrag in T2med ungeklärt: ' . $fehler->getMessage() . ' Bitte in der Akte nachsehen und nur wenn nötig von Hand dokumentieren.'
-                    : 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.'));
-                $stand = $fehler->ambiguous ? 'unknown' : 'failed';
-                $this->db->query('UPDATE payments SET doc_status = ?, error_message = ? WHERE id = ?', [$stand, $fehler->getMessage(), $id]);
+                $eintrag = json_encode($this->fhir->resource($visit, $zeile), JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
+                $this->db->query('INSERT OR IGNORE INTO mock_records(payment_id, resource_json, created_at) VALUES(?, ?, ?)', [$id, $eintrag, time()]);
+                return $this->finish($zeile, 'MockObservation/' . $id);
+            }
+            $ziel = '';
+            try {
+                $weg = $this->inDieAkte($visit, [['name' => 'Zahlung', 'gdt' => ['text' => (string)($this->fhir->resource($visit, $zeile)['valueString'] ?? '')],
+                    'fhir' => self::teil(function ($f, string $kontext, string $token) use ($visit, $zeile, &$ziel): void { $ziel = $this->fhir->write(['context_id' => $kontext] + $visit, $zeile, $token); })]],
+                    'Zahlung', fn(): string => \PraxisherzGdt::platzHier(Suite::modul()));
+            } catch (\PraxisherzUnklar $fehler) {
+                if ($sofort) return $this->manuellMitHinweis($zeile, 'Eintrag in T2med ungeklärt: ' . $fehler->getMessage() . ' Bitte in der Akte nachsehen und nur wenn nötig von Hand dokumentieren.');
+                $this->db->query("UPDATE payments SET doc_status = 'unknown', error_message = ? WHERE id = ?", [$fehler->getMessage(), $id]);
+                return $this->publicPayment($this->payment($visit, $id));
+            } catch (\RuntimeException | \InvalidArgumentException $fehler) {
+                if ($sofort) return $this->manuellMitHinweis($zeile, 'Nicht in T2med eingetragen: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
+                $this->db->query("UPDATE payments SET doc_status = 'failed', error_message = ? WHERE id = ?", [$fehler->getMessage(), $id]);
                 return $this->publicPayment($this->payment($visit, $id));
             }
+            $this->db->query('UPDATE payments SET akte_weg = ? WHERE id = ?', [mb_substr($weg['text'], 0, 400), $id]);
+            return $this->finish($zeile, $weg['weg'] === 'gdt' ? 'gdt' : $ziel);
         });
     }
+
     /**
-     * Zahlung als GDT-Ergebnis (Satz 6310) an den Auftrag aus T2med; der Agent am Arbeitsplatz schreibt die Datei. Ein Fehler hier heißt sicher
-     * „nicht übergeben“ (die Datei liegt dann nicht bereit), deshalb gleich Abschluss mit Hinweis statt Wiederholen.
+     * In die Akte dieses Besuchs über die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med, sonst Device Flow, sonst GDT. $visit darf
+     * abgelaufen sein. $platz liefert den PC für die GDT-Datei oder wirft (nie an einen beliebigen Agent, Wunsch des Nutzers 16.12.2026).
      */
-    private function gdtDokument(array $visit, array $zeile): array {
-        $eintrag = $this->fhir->resource($visit, $zeile);
-        $text = (string)($eintrag['valueString'] ?? '');
-        try {
-            $k = Suite::modul();
-            if (self::istGdt($visit)) {
-                \PraxisherzGdt::ablegen($k, $this->config->get('app', 'state_dir'), (string)$visit['context_id'], $text, '', 'Zahlung');
-            } else {
-                [$vor, $nach] = self::namensTeile((string)$visit['patient_name'])[0] ?? ['', (string)$visit['patient_name']];
-                // Ohne Auftrag nur an den PC dieses Browsers, nie an einen beliebigen Agent (Wunsch des Nutzers 16.12.2026)
-                $platz = $k->arbeitsplatz();
-                if ($platz === null || !preg_match('/^[0-9a-f]{16}$/D', $platz['id'])) throw new \InvalidArgumentException('Praxisherz kennt den PC dieses Browsers nicht (Mein Konto → Mein Arbeitsplatz → „Diesen PC erkennen“).');
-                if (!$platz['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $platz['name'] . '“) meldet sich nicht.');
-                \PraxisherzGdt::senden($k, 'kasse', ['nummer' => (string)$visit['patient_nummer'], 'nachname' => $nach, 'vorname' => $vor,
-                    'geburtsdatum' => (string)$visit['patient_birthdate']], $text, '', 'Zahlung', $platz['id']);
+    private function inDieAkte(array $visit, array $teile, string $titel, \Closure $platz): array {
+        $ohne = self::ohneAkte($visit);
+        $gdt = self::istGdt($visit);
+        [$vor, $nach] = self::namensTeile((string)$visit['patient_name'])[0] ?? ['', (string)$visit['patient_name']];
+        $token = $ohne || $gdt || (string)$visit['oauth_cipher'] === '' ? '' : $this->decrypt((string)$visit['oauth_cipher']);
+        // Patient für den Device Flow: gedruckte Rechnung nach Name und Geburtsdatum (mit eigener Prüfung), Aufruf aus T2med über die T2med-ID, sonst Patientennummer.
+        $suche = function (array $zugang, array $patient) use ($visit, $ohne, $gdt): array {
+            return ['kontext' => match (true) {
+                $visit['patient_id'] === 'inbox' => $this->inboxKontext($visit, $zugang),
+                $ohne || $gdt => $this->buchKontext($visit, $zugang),
+                default => $this->kontextHolen($zugang, ['pid' => $patient['pid'], 'nummer' => $patient['nummer'], 'geburtsdatum' => $patient['geburtsdatum']]),
+            }, 'patient' => []];
+        };
+        return \PraxisherzRueckweg::ablegen(Suite::modul(), [
+            'kontext' => $ohne ? '' : (string)$visit['context_id'], 'token' => $token, 'bis' => (int)$visit['expires_at'],
+            'patient' => ['pid' => $ohne || $gdt ? '' : (string)$visit['patient_id'], 'nummer' => (string)($visit['patient_nummer'] ?? ''), 'nachname' => $nach, 'vorname' => $vor, 'geburtsdatum' => (string)$visit['patient_birthdate']],
+            'fhir' => new class($suche) {
+                public function __construct(private \Closure $suche) {}
+                public function kontextOhneAkte(array $zugang, array $patient): array { return ($this->suche)($zugang, $patient); }
+            },
+            'teile' => $teile, 'daten' => $this->config->get('app', 'state_dir'), 'aktion' => 'kasse', 'titel' => $titel, 'platz' => $platz,
+            'abgelaufen' => 'Der Zugang aus T2med ist abgelaufen (höchstens 4 Stunden).',
+        ] + ($this->zugangOhneAkte !== null ? ['zugang' => fn() => $this->ohneAkteZugang()] : []));
+    }
+
+    /** Schreibvorgang des FHIR-Clients der Kasse für die Kette: „ungeklärt“ und „sicher nicht geschrieben“ in den Ausnahmen der Basis. */
+    private static function teil(\Closure $schreiben): \Closure {
+        return static function ($f, string $kontext, string $token) use ($schreiben): void {
+            try { $schreiben($f, $kontext, $token); }
+            catch (TransportError $e) {
+                if ($e->ambiguous) throw new \PraxisherzUnklar($e->getMessage(), $e->http);
+                throw new \RuntimeException($e->getMessage(), $e->http ?: (str_contains($e->getMessage(), '(cURL') ? \PraxisherzFhir::KEINE_VERBINDUNG : 0));
             }
-        } catch (\RuntimeException | \InvalidArgumentException $fehler) {
-            return $this->manuellMitHinweis($zeile, 'Nicht per GDT an T2med übergeben: ' . $fehler->getMessage() . ' Bitte die Zahlung in der Akte von Hand dokumentieren.');
-        }
-        return $this->finish($zeile, 'gdt');
+        };
     }
 
     /** Abschluss ohne Akteneintrag mit Hinweis an die Mitarbeiterin (Zahlung selbst ist erfolgt). */
@@ -2218,11 +2231,11 @@ final class App {
     }
 
     /**
-     * Anmeldung ohne Aufruf aus der Akte (Device Flow der Basis) für gedruckte Rechnungen: nur mit Einstellung
-     * invoice_inbox.ohne_akte, im Live-Betrieb und mit gültigem Zugang; sonst null.
+     * Anmeldung ohne Aufruf aus der Akte (Device Flow der Basis) für gedruckte Rechnungen und Patienten aus dem Verzeichnis: nur im
+     * Live-Betrieb und wenn die Basis der Kasse einen gültigen Zugang gibt (Einrichtung → T2med → Zugang je Modul); sonst null.
      */
     private function ohneAkteZugang(): ?array {
-        if (!$this->config->get('invoice_inbox', 'ohne_akte', false) || $this->config->get('fhir', 'mode') !== 'live') return null;
+        if ($this->config->get('fhir', 'mode') !== 'live') return null;
         if ($this->zugangOhneAkte !== null) return ($this->zugangOhneAkte)();
         try {
             $modul = Suite::modul();
@@ -2231,6 +2244,18 @@ final class App {
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Warum eine Zahlung ohne Aufruf aus T2med nicht in die Akte kommt: '' (kommt hinein oder gibt es nicht) | anmeldung (eingeschaltet, Anmeldung bei
+     * T2med fehlt; für alle) | zugang (nicht eingeschaltet; nur Admins, die es ändern können). app.js zeigt dazu den Link zur Einstellung.
+     */
+    private function akteHinweis(array $visit): string {
+        if ($this->config->get('fhir', 'mode') !== 'live' || self::istGdt($visit) || $this->gdtOhneAuftrag($visit)) return '';
+        if ($visit['patient_id'] !== 'inbox' && !(self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) return '';
+        if ($this->ohneAkteZugang() !== null) return '';
+        if (Suite::ohneAufruf() !== 'aus') return 'anmeldung';
+        try { return !Suite::gdt() && Suite::isAdmin() ? 'zugang' : ''; } catch (\RuntimeException) { return ''; }
     }
 
     /**
@@ -2476,7 +2501,7 @@ final class App {
     }
     /** Felder einer Zahlung, die der Browser sehen darf (keine Patientendaten außer dem Nötigsten). */
     private function publicPayment(array $p): array {
-        $sichtbar = ['id', 'amount_cents', 'currency', 'reference', 'payment_status', 'doc_status', 'paid_at', 'error_message'];
+        $sichtbar = ['id', 'amount_cents', 'currency', 'reference', 'payment_status', 'doc_status', 'paid_at', 'error_message', 'akte_weg'];
         $ergebnis = array_intersect_key($p, array_flip($sichtbar));
         $art = $p['payment_method'] ?? 'card';
         $eigene = !empty($p['invoice_json']);

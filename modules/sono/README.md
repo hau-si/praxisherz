@@ -18,7 +18,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät. Ohne Aufruf aus T2med: oben den Patienten im Telefonbuch des Moduls Telefon suchen oder von Hand eingeben (mit Patientennummer klappt die Ablage „ohne Akte“).
+- **Warteliste am Gerät:** Der Knopf „Sono“ in der T2med-Akte legt den Patienten auf die Warteliste des Sonogeräts (DICOM Worklist). Kein Eintippen am Gerät. Ohne Aufruf aus T2med: oben den Patienten im Verzeichnis (Praxis → Verzeichnis) suchen oder von Hand eingeben (mit Patientennummer geht der Befund auch ohne Aufruf in die Akte, wenn in der Basis der Device Flow für Sono eingeschaltet ist: Einrichtung → T2med → Zugang je Modul).
 - **Bilder zurück:** Das Gerät schickt Bilder und Clips an Praxisherz. Bilder werden als JPEG gespeichert, Clips als MP4 – oder als Einzelbilder (einstellbar).
 - **Netzwerkordner:** Alles liegt im Netzwerkspeicher, ein Ordner je Patientennummer aus T2med, darin je Untersuchung ein Ordner mit Datum.
 - **Schallbedingungen** bei jeder Untersuchung (gut oder eingeschränkt beurteilbar); im Akteneintrag steht jedes Organ in einer eigenen Zeile, die Beurteilung abgesetzt darunter.
@@ -36,6 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Bilder auslagern:** Nach einer einstellbaren Zeit liegen die großen Dateien nur noch im Netzwerkordner, auf dem Server bleibt die Vorschau. „Bilder holen“ bringt sie für den Vergleich zurück.
 - **Schnellstart und Archiv:** weitere Knöpfe in T2med – „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste (Untersuchung je Knopf einstellbar), „Archiv“ zeigt seine bisherigen Untersuchungen.
 - **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
+- **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Per GDT fehlen kodierte Diagnosen und Bilder als eigenes Dokument; das steht dann an der Untersuchung.
 
 ## Was man braucht
 

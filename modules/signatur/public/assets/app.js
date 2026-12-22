@@ -103,7 +103,8 @@
   function merken(quelle, d, ph) {
     if (!ph && PH) {
       var csrfMeta = document.querySelector('meta[name="praxisherz-csrf"]');
-      ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, geburtsdatum: d.geburtsdatum })
+      ph = quelle === 't2med' && d.kontext ? PH.merken({ modul: 'signatur', pfad: BASIS, ref: d.kontext, csrf: csrfMeta ? csrfMeta.content : '', name: d.patient, vorname: d.vorname, nachname: d.nachname,
+        geburtsdatum: d.geburtsdatum, nummer: d.nummer })
         : (PH.lesen() || {}).id || '';
     }
     try { sessionStorage.setItem(SP, JSON.stringify({ quelle: quelle, d: d, ph: ph || '' })); } catch (e) { /* ohne sessionStorage */ }
@@ -315,7 +316,7 @@
     PH.holen('signatur', g && g.ph).then(function (h) {
       if (!h) return;
       var hinweis = document.createElement('p');
-      hinweis.className = h.fehler ? 'error' : 'notice';
+      hinweis.className = h.fehler && !h.ersatz ? 'error' : 'notice';   // ersatz = Patient bleibt gewählt, nur ohne T2med-Zugang
       hinweis.textContent = h.fehler || ('Patient ' + (h.name || '') + ' wird übernommen …');
       feld.form.insertBefore(hinweis, feld.form.firstChild);
       if (h.fehler) return;
@@ -361,7 +362,7 @@
     // Erst nach den Startschritten (Aufruf aus T2med, Übergabe aus der Kasse, gemerkter Patient).
     setTimeout(umschalten, 0);
     form.addEventListener('submit', function (e) {
-      if (!ziel.hidden && !name.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); window.Praxisherz.meldung('Bitte zuerst den Patienten wählen: im Telefonbuch suchen oder „Von Hand“.', false, ziel); }
+      if (!ziel.hidden && !name.value.trim()) { e.preventDefault(); e.stopImmediatePropagation(); window.Praxisherz.meldung('Bitte zuerst den Patienten wählen: im Verzeichnis suchen oder „Von Hand“.', false, ziel); }
     }, true);
   })();
   // Vorgang aus der Kasse angelegt: nach der Unterschrift zurück zur Kasse (dort wird bezahlt, der Patient steht noch oben).

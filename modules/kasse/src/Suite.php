@@ -193,9 +193,14 @@ final class Suite {
         try { return self::modul()->verbindung($art) !== null; } catch (\RuntimeException) { return false; }
     }
 
-    /** Steht die Kasse auf dem GDT-Weg zu T2med (Einrichtung → T2med → Zugang je Modul)? */
+    /** Ist GDT für die Kasse eingeschaltet (Einrichtung → T2med → Zugang je Modul; auch zusätzlich zu FHIR)? */
     public static function gdt(): bool {
         try { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(self::modul()); } catch (\RuntimeException) { return false; }
+    }
+
+    /** Stand „ohne Aufruf aus der Akte“ (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): aus | an | anmeldung (fehlt oder abgelaufen). */
+    public static function ohneAufruf(): string {
+        try { $k = self::modul(); return !$k->ohneAufruf() ? 'aus' : ($k->ohneAufrufBereit() ? 'an' : 'anmeldung'); } catch (\RuntimeException) { return 'aus'; }
     }
 
     /** Zertifikat der T2med-Verbindung als Datei für den FHIR-Client (nur wenn gesetzt). */

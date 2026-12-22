@@ -58,7 +58,13 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Urlaub:** Urlaubsplan des Teams für Woche, Monat oder Jahr (krank in Rot), Hinweis auf verfallenden Resturlaub mit Bestätigung in der Akte (ohne festgehaltenen Hinweis verfällt der Rest nicht, einstellbar), „Mein Jahr“, Antrag und Genehmigung (auch halbe Tage; beim Genehmigen Warnung, wenn die Urlaubstage nicht reichen oder die Mindestbesetzung unterschritten wäre), Urlaubssperren (Zeiträume, in denen niemand oder eine Berufsgruppe keinen Urlaub beantragen kann), Krank, Fortbildung, Berufsschule, Sonderurlaub und Freizeitausgleich (FZA), Kalender im Antrag mit markiertem Zeitraum, Anträge mit Monats- oder Jahresübersicht (beantragte Tage hervorgehoben), Urlaub bei Teilzeit automatisch umgerechnet (mit Rundung, Zusatzurlaub ab Alter und bei Schwerbehinderung), Urlaubskonto je Jahr mit Rest und Verfall, Praxisurlaub aus Praxis → Öffnungszeiten auf Wunsch bei allen als Urlaub eingetragen (bei Teilzeit nur an den Arbeitstagen), Feiertage aus Praxis → Öffnungszeiten kosten nie einen Urlaubstag; für Heiligabend und Silvester ist einstellbar, ob sie einen ganzen, einen halben oder keinen Urlaubstag kosten.
   Mindestbesetzung (insgesamt und je Berufsgruppe). Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten.
 - **Stundenkonto:** gestempelte Zeit gegen das Soll aus dem Vertrag, je Monat mit laufendem Stand; Startwert, Auszahlung und Korrektur als Buchung mit Grund.
-- **Dienstplan mit Balken:** jeder Dienst als Balken auf einer Zeitleiste, Pausen mit Uhrzeit in eigener Farbe, Arbeitsplatz je Block (vor und nach der Pause), Tagesansicht mit der Zahl der Anwesenden
+- **Dienstplan bedienen:** Tag antippen und in der Karte daneben Schicht, Arbeitsplatz oder „Krank“, „Urlaub“, „Fortbildung“ mit einem Klick wählen; Dienste auf einen anderen Tag oder eine andere
+  Person ziehen (Maus, Finger gedrückt halten, oder Alt + Pfeil und dann Enter). Ist das Feld belegt, fragt der Plan: tauschen oder dazulegen (höchstens drei Dienste am Tag). Vor zu kurzer Ruhezeit, zu vielen Stunden oder
+  einem halben freien Tag wird vorher gewarnt; Abwesenheit und Schließtage sind gesperrt. Jede Änderung lässt sich mit „Rückgängig“ (30 Minuten) genau zurücknehmen. Alles geht auch ohne JavaScript.
+- **Lücken und Ausfall:** über dem Plan stehen unbesetzte Arbeitsplätze, eine unterschrittene Mindestbesetzung und Dienste, die durch eine Abwesenheit frei wurden – auch die anderer Wochen. Je Lücke schlägt
+  der Plan vor, wer frei ist und passt (Berufsgruppe, Stunden laut Vertrag, Ruhezeit, nötige Pause, Jugendschutz); ist niemand frei, wen man verlängern oder umsetzen kann. Niemand wird angeschrieben. Kolleginnen und
+  Kollegen sehen nur „abwesend“. Welche Arbeitsplätze gemeldet werden: Einstellungen → Dienstplan.
+- **Dienstplan mit Zeitleiste:** je Dienst ein schmaler Streifen mit der Lage am Tag, Pausen in eigener Farbe, Arbeitsplatz je Block (vor und nach der Pause), Tagesansicht mit der Zahl der Anwesenden
 - **Dienstplan:** Warnung bei zu kurzer Ruhezeit (unter 11 Stunden), mehr als 10 Stunden am Tag oder 48 Stunden in der Woche (unter 18: 12, 8 und 40 Stunden), auch vor dem Bestätigen eines Tauschs; Woche nach Personen oder nach Arbeitsplätzen, Schichten und freie Uhrzeiten, Entwurf und Veröffentlichen, Vorwoche kopieren, mehrere Musterwochen
   (z. B. „Normal“ und „Unterbesetzt“; auch als Wechsel über mehrere Wochen, der sich wiederholt), Schichten für alle oder je Person, Tauschwunsch mit Bestätigung. Feste Stunden je Wochentag im Vertrag; das Wochensoll bleibt beim Tauschen gleich.
   Der eingetragene Arbeitsplatz gilt im Modul Aufgaben als Arbeitsplatz des Tages.
@@ -80,8 +86,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
    bei jedem Namen den Rest aus dem Vorjahr eintragen. Unter Einstellungen → „Urlaub und Stundenkonto“ Verfallstag, Mindestbesetzung und – wenn gewünscht – den Stichtag des Stundenkontos setzen
    und vorhandene Plus- oder Minusstunden je Person als Buchung „Startwert“ eintragen.
 
-8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen; das Recht für den Dienstplan vergeben.
-   Arbeitsplätze kommen aus dem Modul Aufgaben (sie erscheinen, sobald dort einmal eine Seite geöffnet wurde).
+8. Für den Dienstplan: im Vertragsstand die festen Stunden je Wochentag eintragen; unter Einstellungen → Dienstplan die Schichten anlegen und Arbeitsplätze abwählen, die nicht jeden Tag besetzt sein müssen; das Recht für den Dienstplan vergeben.
+   Arbeitsplätze sind die Bereiche der Praxis (Einrichtung → Arbeitsplätze → Bereiche); das Modul Aufgaben ist dafür nicht nötig.
 9. Unter Einstellungen → Zeiterfassung wählen, bis wann eine eigene Korrektur ohne Freigabe gilt (Vorgabe: in der laufenden Woche).
 10. Unter Einstellungen → Zeitmodelle bei Bedarf einen Rahmen anlegen (z. B. „zählt frühestens ab 07:00“) und als Vorgabe wählen; Ausnahmen je Person in der Akte im Reiter „Zeiten“.
 

@@ -54,6 +54,8 @@
     const ziel = feld('message');
     Object.assign(ziel, {textContent: satz, hidden: !satz, title: technisch.length ? 'Technische Angabe für den Admin: ' + technisch.join(', ') : ''});
     ziel.classList.toggle('ok', !!ok);
+    // Eingebettet kennt nur die Startseite die Wege zu den Einstellungen („Einrichtung → …“ wird dort zum Link).
+    try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(ziel); } catch (e) { /* ohne Link lesbar */ }
   }
 
   /** Aktion an api.php. leise = ohne Zutun der Person (Kopf X-Praxisherz-Hintergrund, verlängert die Sitzung nicht). */
@@ -493,7 +495,7 @@
           titel: schon ? `Rechnung ${rechnung.number} wurde schon per E-Mail gesendet – wirklich noch einmal?` : echt ? `Rechnung ${rechnung.number} per E-Mail senden?` : `Rechnung ${rechnung.number} im Testmodus senden?`, ja: schon ? 'Ja, noch einmal senden' : 'Ja, senden',
           zeilen: [['Patient', Z.stand.patient.name], ['An', adresse], ['Passwort', mitSms ? 'per SMS an ' + handyFeld.value.trim() : 'Geburtsdatum (TTMMJJJJ)'],
             ['Folge', echt ? 'Die Rechnung geht verschlüsselt an diese Adresse.' : 'Im Testmodus wird nichts verschickt.']]
-            // Ohne schriftliche Einwilligung (Fragebogen oder Unterschrift am Pad): Warnung; mit „Ja“ gilt die Zustimmung als mündlich (Praxis → Patienten).
+            // Ohne schriftliche Einwilligung (Fragebogen oder Unterschrift am Pad): Warnung; mit „Ja“ gilt die Zustimmung als mündlich (Praxis → Verzeichnis).
             .concat(wahl.schriftlich ? [] : [['Achtung', wahl.abgelehnt ? 'Der Patient hat den Versand per E-Mail abgelehnt. Nur senden, wenn er jetzt mündlich zugestimmt hat.'
               : 'Keine schriftliche Einwilligung in den Versand per E-Mail. Nur senden, wenn der Patient mündlich zugestimmt hat – das wird mit Ihrem Namen vermerkt.']]),
           rot: !wahl.schriftlich,
@@ -988,7 +990,7 @@
     else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
     else if (b) zeile('warte', belegName + ' wird gedruckt …');
     if ((!st.manual && !st.ohne_akte) || st.akte_ohne_aufruf) {
-      if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert');
+      if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert', z.akte_weg || '');
       else zeile('warte', 'Noch nicht in der T2med-Akte', st.auto_dokument ? 'wird eingetragen …' : 'mit „' + feld('document').textContent + '“');
     }
     feld('fertig-liste').replaceChildren(...zeilen);
@@ -1030,6 +1032,24 @@
     if (knopf && knopf.id !== 'naechste' && knopf.id !== 'weiter-stopp') weiterStoppen();
   });
 
+  /** Zahlung kommt ohne Aufruf aus T2med nicht in die Akte: Grund und direkter Weg zur Einstellung der Basis (App::akteHinweis). */
+  function akteHinweis(ziel) {
+    const grund = Z.stand.akte_hinweis;
+    if (!grund) return;
+    if (grund === 'anmeldung') {
+      const satz = document.createElement('span');
+      satz.textContent = ' Für den Eintrag in die Akte fehlt die Anmeldung bei T2med (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Ohne Zugriff bitte den Admin fragen.';
+      ziel.append(satz);
+      try { if (window.parent !== window) window.parent.Praxisherz?.verlinken?.(satz); } catch (e) { /* ohne Link lesbar */ }
+      return;
+    }
+    const verweis = document.createElement('a');
+    verweis.target = '_top'; verweis.className = 'ziel';
+    verweis.href = '/verwaltung/t2med?reiter=zugang#zugang-kasse';
+    verweis.textContent = 'Eintrag ohne Aufruf aus der Akte einschalten';
+    ziel.append(' ', verweis);
+  }
+
   /** Titel, Text und Zeichen der Zahlungskarte; blendet nebenbei die passenden Knöpfe ein. */
   function kartenInhalt(z) {
     const st = Z.stand, zeigen = id => { feld(id).hidden = false; };
@@ -1051,7 +1071,7 @@
       feld('mock-fhir-label').hidden = !st.mock;
       feld('mock-fhir-fail').checked = st.mock_document_fail;
       return [bezahltTitel(z), st.manual ? 'Mit „Vorgang abschließen“ ist die manuelle Zahlung erledigt. In T2med wird nichts dokumentiert.'
-        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Telefonbuch auch die Patientennummer – dort eindeutig passen).'
+        : st.akte_ohne_aufruf ? 'Mit „Abschließen und in T2med eintragen“ kommt die Zahlung ohne Aufruf aus der Akte in T2med (nur wenn Name und Geburtsdatum – bei Patienten aus dem Verzeichnis auch die Patientennummer – dort eindeutig passen).'
         : st.ohne_akte ? 'Mit „Vorgang abschließen“ ist die Zahlung erledigt. In T2med wird nichts dokumentiert.'
         : 'Mit „Dokumentation in der Akte“ wird die Zahlung in t2med dokumentiert und der Vorgang abgeschlossen.', '✓'];
     }
@@ -1124,6 +1144,7 @@
     const [titel, text, zeichen] = kartenInhalt(z);
     feld('payment-title').textContent = titel;
     feld('payment-description').textContent = text;
+    if (erfolgreich) akteHinweis(feld('payment-description'));
     if (zeichen === 'ueberweisung') feld('status-symbol').replaceChildren(symbol(zeichen, 'ico gross'));
     else feld('status-symbol').textContent = zeichen;
     autoDokument(z);
@@ -1663,5 +1684,16 @@
     ereignis.preventDefault();
     hilfe.classList.toggle('open');
   });
+  // Hier lassen sich keine Dateien ablegen: Ohne diesen Schutz öffnete der Browser eine daneben fallen gelassene Datei statt der Kasse.
+  ['dragover', 'drop'].forEach(name => window.addEventListener(name, ereignis => {
+    if (ereignis.defaultPrevented || !ereignis.dataTransfer || ![...ereignis.dataTransfer.types].includes('Files')) return;
+    ereignis.preventDefault();
+    if (name === 'dragover') ereignis.dataTransfer.dropEffect = 'none';
+  }));
   document.addEventListener('keydown', ereignis => { if (ereignis.key === 'Escape') hilfenSchliessen(null); });
+  // Menüwege in Meldungen anklickbar („Einrichtung → Praxisdaten“): das Bauteil liegt in core.js, eingebettet also in der Startseite der Kasse.
+  try {
+    const bauteil = window.Praxisherz?.wege ? null : window.parent !== window && window.parent.Praxisherz?.wege;
+    if (bauteil) bauteil(document.body, {ziel: '_top'});
+  } catch { /* Rahmen nicht erreichbar: Texte bleiben Text */ }
 })();

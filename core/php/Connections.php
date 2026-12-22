@@ -19,6 +19,8 @@ final class Connections {
 
     public function __construct(private Database $db) {}
 
+    public static string $ablageStand = '/var/lib/praxisherz/ablage/status.json';
+
     public function status(): array {
         $s = json_decode((string)@file_get_contents(self::$state . '/status.json'), true);
         $s = is_array($s) ? $s : [];
@@ -110,6 +112,20 @@ final class Connections {
     public function kiRechnerStand(): array {
         $d = json_decode((string)@file_get_contents(self::$kiRechner), true);
         return is_array($d) ? $d : [];
+    }
+
+    /**
+     * Aufträge, die auf die KI warten (Stand des KI-Dienstes, ohne Inhalte; älter als zehn Minuten = Dienst läuft nicht, dann nichts):
+     * [Anbieter-Kennung => ['n', 'seit', 'grund' => aus|schlaeft|grenze|stunde|fehler|beschaeftigt, 'ab']].
+     */
+    public function kiSchlange(): array {
+        $d = json_decode((string)@file_get_contents(dirname(self::$kiStand) . '/schlange.json'), true);
+        if (!is_array($d) || (int)($d['zeit'] ?? 0) < time() - 600) return [];
+        $out = [];
+        foreach ((array)($d['anbieter'] ?? []) as $id => $x) {
+            if (is_array($x) && (int)($x['n'] ?? 0) > 0) $out[(string)$id] = ['n' => (int)$x['n'], 'seit' => (int)($x['seit'] ?? 0), 'grund' => (string)($x['grund'] ?? ''), 'ab' => (int)($x['ab'] ?? 0)];
+        }
+        return $out;
     }
 
     public function removeKi(string $id): void {
@@ -413,6 +429,25 @@ final class Connections {
         $this->write(['action' => 'ziel', 'daten' => $d]);
     }
 
+    /** Liegengebliebenes eines Moduls: Aufgegebenes (erneut, loeschen) bzw. Wartendes (jetzt = ohne Pause versuchen, verwerfen = löschen, was über einen Tag wartet). */
+    public function ablageAufgegeben(string $tun, string $modul): void {
+        if (!in_array($tun, ['erneut', 'loeschen', 'jetzt', 'verwerfen'], true) || !preg_match('/^[a-z][a-z0-9-]{1,28}$/', $modul)) throw new Problem('Unbekannte Auswahl.', 422);
+        $this->write(['action' => 'ablage-aufgegeben', 'tun' => $tun, 'modul' => $modul]);
+    }
+
+    /** Was noch auf dem Server liegt: ['wartend' => [Modul => ['zahl', 'bytes', 'seit', 'meldung']], 'aufgegeben' => …] (Stand des Dienstes ph-ablage). */
+    public function ablageLiegt(): array {
+        $d = json_decode((string)@file_get_contents(self::$ablageStand), true);
+        $out = ['wartend' => [], 'aufgegeben' => []];
+        foreach ($out as $art => $_) foreach (is_array($d) && is_array($d[$art] ?? null) ? $d[$art] : [] as $modul => $x) {
+            if (is_array($x) && preg_match('/^[a-z][a-z0-9-]{1,28}$/', (string)$modul)) {
+                $out[$art][(string)$modul] = ['zahl' => (int)($x['zahl'] ?? 0), 'bytes' => (float)($x['bytes'] ?? 0), 'seit' => (int)($x['seit'] ?? 0),
+                    'meldung' => is_string($x['meldung'] ?? null) ? mb_substr($x['meldung'], 0, 200) : ''];
+            }
+        }
+        return $out;
+    }
+
     public function removeTarget(string $id): void { $this->write(['action' => 'ziel-loeschen', 'id' => $id]); }
 
     public function remove(string $what): void {
@@ -465,7 +500,7 @@ final class Connections {
     }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         $dir = $this->db->directory . '/anfragen';
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);
         if (count($this->wartend()) >= self::MAX_WARTEND) throw new Problem('Es warten noch zu viele Aufträge. Bitte kurz warten und erneut versuchen.', 503);

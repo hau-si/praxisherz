@@ -358,7 +358,7 @@ final class EinstAnsicht extends Ansicht {
             . self::auswahl('ton', 'Was die Zusammenfassung bekommt', Ki::TON, $e['ton'])
             . self::auswahl('automatisch', 'Automatisch an die KI senden', Ki::AUTOMATISCH, $e['automatisch'])
             . '<p class="muted">Automatisch: Neue Anliegen ab dem Einschalten gehen innerhalb etwa einer Minute an die KI, ohne Knopfdruck; das Ergebnis steht wie sonst als Kommentar am Anliegen. '
-            . 'Klappt es nicht, wird es bis zu ' . Ki::AUTO_VERSUCHE . '-mal versucht; danach bleibt der Knopf am Anliegen.</p>'
+            . 'Klappt es nicht, wird es bis zu ' . Ki::AUTO_VERSUCHE . '-mal versucht; danach bleibt der Knopf am Anliegen. Ist der KI-Rechner aus, warten die Anliegen und werden nachgeholt, sobald er wieder an ist.</p>'
             . '<label for="tf-ki-prompt">Anweisung an die KI (Prompt)<textarea id="tf-ki-prompt" name="prompt" rows="6" maxlength="' . Ki::MAX_PROMPT . '">' . $h(Ki::prompt($e)) . '</textarea>'
             . '<small class="muted">Leer = Vorgabe. Die KI bekommt danach die Art aus dem Telefonmenü und die Angaben zum Anliegen.</small></label>'
             . ($extern ? self::haken('datenschutz', 'Ich habe die Hinweise gelesen und stimme für die Praxis zu (nötig, wenn ein externer Anbieter neu gewählt ist).', false) : '');

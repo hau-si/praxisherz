@@ -64,7 +64,7 @@ final class Bausteine {
                         }
                         if (array_filter($vs)) $neu['versand'] = $vs;
                     }
-                    // Dokumentenversand und Einwilligung in den Versand per E-Mail (nur Einzelauswahl): gehen ins Patientenverzeichnis der Basis.
+                    // Dokumentenversand und Einwilligung in den Versand per E-Mail (nur Einzelauswahl): gehen ins Verzeichnis der Basis.
                     foreach (['dokversand' => Zentral::DOKVERSAND, 'einwilligung' => Zentral::EINWILLIGUNG] as $feld => $erlaubt) {
                         if ($typ !== 'einzel' || !is_array($b[$feld] ?? null)) continue;
                         $vs = [];

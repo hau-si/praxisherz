@@ -4,6 +4,9 @@ Description=Praxisherz Modul fragebogen (Briefkasten abgleichen)
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-fragebogen
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/fragebogen
 ExecStart=/usr/bin/php /opt/praxisherz/fragebogen/current/lib/haken.php abgleich

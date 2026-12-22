@@ -64,11 +64,11 @@ final class Akte {
         return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
     }
 
-    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
+    /** Ist GDT für das Telefon eingeschaltet (Einrichtung → T2med → Zugang je Modul)? */
     public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
 
     /**
-     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token. Der Akteneintrag geht danach
+     * Aufruf aus T2med als GDT-Datei: Patient aus der Datei, Kontext „gdt-…“ ohne Token. Der Akteneintrag geht danach
      * als Ergebnis des Geräts an T2med zurück (schreiben()).
      */
     public static function ausGdt(array $eingabe, \PraxisherzModul $k, string $host, ?int $jetzt = null, string $ziel = 'akte'): array {
@@ -151,8 +151,8 @@ final class Akte {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'telefon', $code, $jetzt);
-        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
-        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen.
+        if (($d['art'] ?? '') === 'gdt' || \PraxisherzGdt::alsGdt($k, $d)) {
             $g = \PraxisherzGdt::uebernehmen($k, Anlage::$data, $d, $jetzt);
             $q = $g['patient'];
             $p = ['id' => '', 'nummer' => $q['nummer'], 'vorname' => $q['vorname'], 'nachname' => $q['nachname'], 'geburt' => $q['geburtsdatum'], 'telefone' => $q['telefon'] !== '' ? [$q['telefon']] : []];
@@ -332,31 +332,20 @@ final class Akte {
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
             throw new \InvalidArgumentException('Der Patient ist im Verzeichnis nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
-        if (self::gdt($k)) {
-            // Zugang „GDT“: als Ergebnis ohne Auftrag nach Patientennummer, nur an den PC dieses Browsers (Wunsch des Nutzers 16.12.2026)
-            $platz = self::gdtPlatz($k);
-            \PraxisherzGdt::senden($k, Sms::AKTION, ['nummer' => (string)$p['nummer'], 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']],
-                self::eintragText($text), '', 'Telefon', $platz, $jetzt);
-            Vorgaenge::akteVermerken($k, $id, $jetzt);
-            return;
-        }
-        $zugang = (array)$k->t2medZugang(60);
-        $text = trim(str_replace(["\r\n", "\r"], "\n", $text));
-        if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Der Akteneintrag fehlt oder ist länger als 2000 Zeichen.');
-        $r = $t2med->kontextOhneAkte($zugang, ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]);
-        $t2med->eintragSchreiben($t2med->basisUrl(), (string)$r['kontext'], (string)$zugang['token'], $kuerzel, $text, $jetzt);
-        Vorgaenge::akteVermerken($k, $id, $jetzt);
+        self::inDieAkte($k, $t2med, $id, $kuerzel, self::eintragText($text), $jetzt, ['basis' => '',
+            'patient' => ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]]);
     }
 
     /**
-     * PC, an dem dieser Browser sitzt (Kennung des Arbeitsplatzes der Basis). Ein GDT-Eintrag ohne Aufruf geht nur dorthin, nie an einen
-     * beliebigen Agent; ohne erkannten oder ohne verbundenen PC wird nichts geschickt.
+     * Akteneintrag über die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med, sonst Device Flow, sonst GDT – ohne GDT-Auftrag nur an den
+     * PC dieses Browsers (Wunsch des Nutzers 16.12.2026). Der Weg steht danach im Verlauf des Anliegens.
      */
-    public static function gdtPlatz(\PraxisherzModul $k): string {
-        $p = $k->arbeitsplatz();
-        if ($p === null || !preg_match('/^[0-9a-f]{16}$/D', $p['id'])) throw new \InvalidArgumentException('Per GDT geht der Eintrag an den PC, an dem Sie arbeiten – Praxisherz kennt diesen PC nicht. Bitte unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“ wählen oder die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
-        if (!$p['online']) throw new \RuntimeException('Der Praxisherz-Agent auf diesem PC („' . $p['name'] . '“) meldet sich nicht. Bitte den Agent prüfen (Symbol in der Taskleiste).');
-        return $p['id'];
+    private static function inDieAkte(\PraxisherzModul $k, T2med $t2med, string $id, string $kuerzel, string $text, int $jetzt, array $a): void {
+        $basis = (string)$a['basis'];           // '' = Adresse der Basis, erst beim Schreiben gelesen: Ist nur GDT an, gibt es keine
+        $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Telefon', 'jetzt' => $jetzt,
+            'platz' => static fn(): string => \PraxisherzGdt::platzHier($k),
+            'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis !== '' ? $basis : $f->basisUrl(), $kontext, $token, $kuerzel, $text, $jetzt)]]]);
+        Vorgaenge::akteVermerken($k, $id, $jetzt, $r['text']);
     }
 
     /** Eintrag schreiben (nur bei passendem Patienten) und am Anliegen festhalten. */
@@ -367,10 +356,9 @@ final class Akte {
         if (!self::passtZu($v, $s['patient'], $gewaehlt)) throw new \InvalidArgumentException($gewaehlt !== null
             ? 'In T2med ist ein anderer Patient geöffnet als der gewählte (Patientennummer). Bitte die richtige Akte öffnen und erneut aufrufen.'
             : 'In T2med ist ein anderer Patient geöffnet (Name oder Geburtsdatum passen nicht). Bitte die richtige Akte öffnen und erneut aufrufen.');
-        $text = self::eintragText($text);
-        if (class_exists('PraxisherzGdt') && \PraxisherzGdt::istKontext((string)$s['kontext'])) \PraxisherzGdt::ablegen($k, Anlage::$data, (string)$s['kontext'], $text, '', 'Telefon', $jetzt);
-        else $t2med->eintragSchreiben((string)$s['basis'], (string)$s['kontext'], (string)$s['token'], $kuerzel, $text, $jetzt);
-        Vorgaenge::akteVermerken($k, $id, $jetzt);
+        $p = $s['patient'];
+        self::inDieAkte($k, $t2med, $id, $kuerzel, self::eintragText($text), $jetzt, ['kontext' => (string)$s['kontext'], 'token' => (string)$s['token'], 'bis' => (int)$s['bis'], 'basis' => (string)$s['basis'],
+            'patient' => ['pid' => (string)($p['id'] ?? ''), 'nummer' => (string)($p['nummer'] ?? ''), 'nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt']]]);
     }
 
     private static function eintragText(string $text): string {

@@ -56,6 +56,7 @@ final class Env {
     public Passkeys $passkeys; public string $dir;
     public function __construct(string $client = '192.0.2.10') {
         Auth::$failDelay = 0;
+        \Praxisherz\Core\Overview::$platte = ['frei' => 9e11, 'gesamt' => 1e12];      // unabhängig von der Festplatte des Prüfrechners
         $this->dir = tmpdir();
         // Patientenverzeichnis nie unter /var/lib (die Tests laufen teils als root)
         \Praxisherz\Core\Verzeichnis::$ordner = $this->dir . '/patienten';

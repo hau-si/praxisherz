@@ -39,7 +39,7 @@ function tip(field) {
     const line = el('span', null, 'tip-option'); line.append(el('strong', (field.choices[value] || value) + ': '), document.createTextNode(text)); box.append(line);
   }
   if (field.example) { const line = el('span', null, 'tip-example'); line.append(el('strong', 'Beispiel: '), el('code', field.example)); box.append(line); }
-  const button = el('button', 'i', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
+  const button = el('button', '?', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
   button.onclick = event => { event.preventDefault(); const open = !button.classList.contains('open');
     document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); button.classList.toggle('open', open); };
   button.append(box);
@@ -187,13 +187,15 @@ function render(data) {
       // Die T2med-Verbindung gehört von Praxisherz: Stand zeigen und direkt zur Einrichtung verlinken.
       const gdt = !!(data.connections && data.connections.gdt);
       const ok = gdt || !!(data.connections && data.connections.t2med);
-      const note = el('p', gdt ? 'Die Kasse ist über GDT an T2med angebunden (Dateien über den Praxisherz-Agent). '
+      const note = el('p', gdt && data.connections.t2med ? 'Die Kasse ist über FHIR und GDT an T2med angebunden; geht FHIR nicht mehr (nach 4 Stunden), übernimmt GDT. '
+        : gdt ? 'Die Kasse ist über GDT an T2med angebunden (Dateien über den Praxisherz-Agent). '
         : ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
-      note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
+      note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: gdt ? ZUGANG : '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
       if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
+    if (section.id === 'invoice_inbox') form.insertBefore(ohneAufruf((data.connections || {}).ohne_aufruf), buttons);
     form.oninput = form.onchange = event => {
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.
       if (section.id === 'printing' && event.target.name === 'model' && form.elements.width_dots) form.elements.width_dots.value = '';
@@ -207,6 +209,17 @@ function render(data) {
     applyVisibility(form, section);
   }
   layoutTabs(data);
+}
+
+// Eintrag in die Akte ohne Aufruf aus T2med: Geschaltet wird das nur in der Basis; hier Stand und direkter Weg dorthin.
+const ZUGANG = '/verwaltung/t2med?reiter=zugang#zugang-kasse';
+function ohneAufruf(stand) {
+  const p = el('p', null, 'hilfe-zeile', {id: 'ohne-aufruf'}), s = el('span', 'Zahlungen zu gedruckten Rechnungen und zu Patienten aus dem Verzeichnis ohne Aufruf aus der Akte in T2med eintragen: ');
+  s.append(el('span', stand === 'an' ? 'an' : stand === 'anmeldung' ? 'an, Anmeldung bei T2med fehlt' : 'aus', 'tag' + (stand === 'an' ? ' ok' : stand === 'anmeldung' ? ' warn' : '')), ' ');
+  if (stand === 'anmeldung') s.append(el('a', 'Jetzt anmelden', 'ziel', {href: '/verwaltung/t2med#t2med-geraet'}), ' · ');
+  s.append(el('a', 'Zugang je Modul öffnen', 'ziel', {href: ZUGANG}));
+  p.append(s, tip({tip: 'Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss in T2med mit Name und Geburtsdatum genau einmal vorkommen, bei Patienten aus dem Verzeichnis muss auch die Patientennummer passen. Sonst bleibt es beim Hinweis, die Zahlung von Hand zu dokumentieren.', label: 'Ohne Aufruf aus der Akte'}));
+  return p;
 }
 
 // ---- Virtuelle Drucker „vKasse“ und „vBriefversand“ (legt Praxisherz aus module.toml an) ---------------

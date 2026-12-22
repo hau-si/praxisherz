@@ -13,6 +13,8 @@
   var wahl = {};
   if (chips) {
     try { wahl = JSON.parse(sessionStorage.getItem('dk-chips') || '{}') || {}; } catch (e) { wahl = {}; }
+    // Nur Blasen, die es gerade gibt, dürfen filtern (sonst verschwinden Zeilen ohne sichtbaren Grund).
+    Object.keys(wahl).forEach(function (n) { if (!chips.querySelector('[data-dk-chip="' + n + '"]')) delete wahl[n]; });
   }
   var grund = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); };
   var filtern = function () {
@@ -61,7 +63,12 @@
       var n = gewaehlt().length;
       stapel.hidden = !modus;
       stapel.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
-      Array.prototype.forEach.call(stapel.querySelectorAll('button'), function (b) { b.disabled = n === 0; });
+      Array.prototype.forEach.call(stapel.querySelectorAll('[data-dk-was]'), function (b) { b.disabled = n === 0; });
+      // Sind dringende dabei, die noch niemand ärztlich gesehen hat, sagt es die Rückfrage.
+      var u = gewaehlt().filter(function (z) { return z.hasAttribute('data-ungesehen'); }).length;
+      var frage = u ? u + ' nicht ärztlich gesehen. Trotzdem?' : '';
+      stapel.querySelector('[data-dk-was="erledigen"]').setAttribute('data-frage', frage || 'Gewählte erledigen?');
+      stapel.querySelector('[data-dk-was="papierkorb"]').setAttribute('data-loeschen', frage || 'Gewählte in den Papierkorb?');
       mehrere.classList.toggle('haupt', modus);
       mehrere.setAttribute('aria-pressed', modus ? 'true' : 'false');
       document.body.classList.toggle('dk-wahlmodus', modus);
@@ -77,6 +84,14 @@
       e.preventDefault();
       z.classList.toggle('gewaehlt');
       z.setAttribute('aria-selected', z.classList.contains('gewaehlt') ? 'true' : 'false');
+      zeigen();
+    });
+    stapel.addEventListener('click', function (e) {
+      if (e.target.closest('[data-dk-wahlaus]')) { mehrere.click(); return; }
+      if (!e.target.closest('[data-dk-alle]')) return;
+      var alle = Array.prototype.filter.call(document.querySelectorAll('.dk-zeile[data-id]'), function (z) { return !z.hidden; });
+      var an = alle.some(function (z) { return !z.classList.contains('gewaehlt'); });
+      alle.forEach(function (z) { z.classList.toggle('gewaehlt', an); z.setAttribute('aria-selected', an ? 'true' : 'false'); });
       zeigen();
     });
     // Welche Aktion gemeint ist, steht am Knopf; gemerkt wird sie vor der Rückfrage der Basis.
@@ -116,14 +131,21 @@
       return;
     }
     if (taste === 'e') {
-      var f = document.querySelector('.dk-aktionen form input[name="aktion"][value="erledigen"]');
-      if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); if (f.form.requestSubmit) f.form.requestSubmit(); else f.form.submit(); }
+      // Klick statt Absenden: die Rückfrage bei dringenden, noch nicht gesehenen Dokumenten gilt auch für die Taste.
+      var f = document.querySelector('[data-dk-erledigt]');
+      if (f && !document.querySelector('.loeschen-frage')) { e.preventDefault(); f.click(); }
     }
   });
 
   // Gewählte Zeile in den sichtbaren Bereich der Liste holen.
   var aktiv = document.querySelector('.dk-zeile.aktiv');
-  if (aktiv && aktiv.scrollIntoView) aktiv.scrollIntoView({block: 'nearest'});
+  // Nur die Liste rollen, nicht das Fenster (sonst verschwinden Seitentitel und Knopfleiste).
+  var listeR = aktiv && aktiv.closest('.vg-liste');
+  if (listeR && listeR.scrollHeight > listeR.clientHeight && getComputedStyle(listeR).overflowY !== 'visible') {
+    var lr = listeR.getBoundingClientRect(), ar = aktiv.getBoundingClientRect();
+    if (ar.top < lr.top) listeR.scrollTop -= lr.top - ar.top;
+    else if (ar.bottom > lr.bottom) listeR.scrollTop += ar.bottom - lr.bottom;
+  }
 
   // Liste aus- und einblenden (gemerkt je Browser): mehr Breite für das Dokument.
   var rasterL = document.querySelector('.dk-raster');
@@ -144,7 +166,8 @@
     var a = document.querySelector('.dk-arbeit');
     if (a) a.scrollTop = 0;
   };
-  if (lesekopf && lies(sessionStorage, 'dk-lesen') === '1') lesen(true);
+  var arbeit = document.querySelector('.dk-arbeit');
+  if (lesekopf && lies(sessionStorage, 'dk-lesen') === '1' && arbeit && getComputedStyle(arbeit).display !== 'none') lesen(true);
   document.addEventListener('click', function (e) {
     if (e.target.closest('[data-dk-listeknopf]') && rasterL) {
       var zu = !rasterL.classList.contains('dk-ohne-liste');
@@ -172,6 +195,7 @@
     var stellenAus = function (aus) {
       dok.classList.toggle('dk-ohne-stellen', aus);
       stellenKnopf.setAttribute('aria-pressed', aus ? 'false' : 'true');
+      stellenKnopf.querySelector('[data-dk-stellentext]').textContent = aus ? 'Fundstellen zeigen' : 'Fundstellen ausblenden';
     };
     stellenAus(lies(localStorage, 'dk-stellen') === 'aus');
     stellenKnopf.addEventListener('click', function () {
@@ -242,10 +266,16 @@
 
   // Aktionen über dem Seitenbild: immer nur ein Feld offen; Klick daneben oder Esc schließt. Patient ändern klappt unter der Karte auf.
   var akte = Array.prototype.slice.call(document.querySelectorAll('details.dk-akt'));
-  akte.forEach(function (a) { a.addEventListener('toggle', function () { if (a.open) { akte.forEach(function (x) { if (x !== a) x.open = false; }); var f = a.querySelector('input:not([type=hidden]):not([type=checkbox]), select'); if (f) f.focus(); } }); });
+  akte.forEach(function (a) { a.addEventListener('toggle', function () { if (a.open) { akte.forEach(function (x) { if (x !== a) x.open = false; }); var f = a.querySelector('input:not([type=hidden]):not([type=checkbox]), select'); if (f && f.getClientRects().length) f.focus(); } }); });
   document.addEventListener('click', function (e) { if (!e.target.closest || !e.target.closest('details.dk-akt, .loeschen-frage')) akte.forEach(function (x) { x.open = false; }); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') akte.forEach(function (x) { if (x.open) { x.open = false; e.stopPropagation(); } }); }, true);
-  var pkKnopf = document.querySelector('[data-dk-pkauf]'), pkForm = document.querySelector('[data-dk-pkform]');
+  Array.prototype.forEach.call(document.querySelectorAll('details.dk-unter'), function (u) {
+    u.addEventListener('toggle', function () { if (!u.open) return; Array.prototype.forEach.call(document.querySelectorAll('details.dk-unter'), function (x) { if (x !== u) x.open = false; }); var f = u.querySelector('input:not([type=hidden]), select'); if (f) f.focus(); });
+  });
+  var pkKnopf = document.querySelector('.dk-pk [data-dk-pkauf]'), pkForm = document.querySelector('[data-dk-pkform]');
+  // „Patient eintragen“ in der Zeile unter den Knöpfen: öffnet dasselbe Formular oben an der Patientenkarte.
+  var pkWeg = document.querySelector('.dk-grund [data-dk-pkauf]');
+  if (pkWeg && pkKnopf && pkForm) pkWeg.addEventListener('click', function () { if (pkForm.hidden) pkKnopf.click(); pkForm.scrollIntoView({block: 'center'}); var f = pkForm.querySelector('input[type="search"]'); if (f && f.offsetParent) f.focus(); });
   if (pkKnopf && pkForm) pkKnopf.addEventListener('click', function () {
     pkForm.hidden = !pkForm.hidden; pkKnopf.setAttribute('aria-expanded', pkForm.hidden ? 'false' : 'true');
     if (!pkForm.hidden) { var f = pkForm.querySelector('input:not([type=hidden])'); if (f && f.offsetParent === null) f = pkForm.querySelector('[data-dk-phandfelder] input:not([type=hidden])'); if (f) f.focus(); }
@@ -259,15 +289,16 @@
     var psFeld = ps.querySelector('[data-dk-psuche-feld]'), psStand = ps.querySelector('[data-dk-pstand]'), psHand = ps.querySelector('[data-dk-phand]');
     var hand = pkForm.querySelector('[data-dk-phandfelder]'), quelle = pkForm.querySelector('[data-dk-pquelle]'), pForm = quelle ? quelle.form : null;
     var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
+    var geladen = false;                     // beim Laden nie ein Feld anwählen: am Handy spränge die Seite dorthin
     var handZeigen = function (an) {
       hand.hidden = !an; if (quelle) quelle.value = '';
       psHand.hidden = an;
-      if (an) { var f = hand.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
+      if (an && geladen) { var f = hand.querySelector('input:not([type=hidden])'); if (f) f.focus(); }
     };
     var suche = window.Praxisherz && window.Praxisherz.telefonbuchSuche ? window.Praxisherz.telefonbuchSuche(psFeld, {
       nach: psFeld.closest('label'),
       nichts: 'Nicht im Telefonbuch gefunden. Bitte anders suchen oder von Hand eintragen.',
-      leer: 'Das Telefonbuch ist leer. Bitte von Hand eintragen.',
+      leer: 'Das Patientenverzeichnis ist noch leer. Bitte von Hand eintragen oder die Liste unter Praxis → Patienten einlesen.',
       ohne: function () { psHand.hidden = false; },
       waehlen: function (p) {
         if (!pForm) return;
@@ -304,8 +335,8 @@
       handZeigen(false);
       psHand.addEventListener('click', function () { handZeigen(true); });
       if (psFeld.value.trim().length >= 2) suche.suchen();
-      if (pkKnopf && !pkForm.hidden) psFeld.focus();
     }
+    geladen = true;
   }
 
   // Hochladen: jede Datei einzeln und roh; auch per Ziehen auf die Liste.
@@ -374,7 +405,7 @@
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (j) {
           if (!j || j.stand === raster.dataset.dkStand) return;
-          var offen = document.querySelector('details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
+          var offen = document.querySelector('.dk-titelfeld, .dk-antwort, .dk-frage, .dk-wahlmodus, details.dk-akt[open], .dk-arbeit textarea:focus, .dk-arbeit input:focus, .dk-arbeit select:focus, .loeschen-frage');
           if (unruhig || offen) return;
           location.replace(location.pathname + location.search.replace(/([?&])(ok|fehler|s)=[^&]*&?/g, '$1').replace(/[?&]$/, ''));
         }).catch(function () { /* nächster Versuch */ });
@@ -386,8 +417,8 @@
     var zeilen = Array.prototype.slice.call(document.querySelectorAll('[data-dk-mail]'));
     var gezogen = null, letzte = null;
     var gewaehlt = function () { return zeilen.filter(function (z) { return z.classList.contains('dk-gewaehlt'); }); };
-    var schicken = function (ids, ziel) {
-      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel})})
+    var schicken = function (ids, ziel, trotzdem) {
+      return fetch(ordner.dataset.dkVerschieben, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({ids: ids, ziel: ziel, trotzdem: !!trotzdem})})
         .then(function (r) { return r.json().then(function (d) { return {ok: r.ok, d: d}; }); });
     };
     var neuLaden = function (ok) {
@@ -396,15 +427,74 @@
       u.searchParams.set('ok', ok);
       location.href = u.toString();
     };
+    // Mehrere wählen ohne Strg-Taste (Handy, Tablet): der Knopf im Listenkopf macht aus dem Antippen ein Markieren; die Leiste legt alle in einen Ordner.
+    var wahl = false, wahlKnopf = document.querySelector('[data-dk-mailwahl]'), leiste = document.querySelector('[data-dk-mailstapel]');
+    var wahlZeigen = function () {
+      if (!leiste) return;
+      var n = gewaehlt().length;
+      leiste.hidden = !wahl && n < 2;
+      leiste.querySelector('[data-dk-stapelzahl]').textContent = n + ' gewählt';
+      leiste.querySelector('[data-dk-mailschieben]').disabled = n === 0 || leiste.querySelector('[data-dk-mailziel]').value === '';
+      wahlKnopf.classList.toggle('haupt', wahl);
+      wahlKnopf.setAttribute('aria-pressed', wahl ? 'true' : 'false');
+      document.body.classList.toggle('dk-wahlmodus', wahl);
+    };
+    // Rückfrage an Ort und Stelle: eine dringende, ärztlich noch nicht gesehene E-Mail geht nicht ohne Bestätigung in den Papierkorb
+    var fragen = function (text, ids, ziel) {
+      var alt = document.querySelector('.dk-frage');
+      if (alt) alt.remove();
+      var p = document.createElement('div'), ja = document.createElement('button'), nein = document.createElement('button');
+      p.className = 'dk-frage';
+      p.setAttribute('role', 'alertdialog');
+      p.setAttribute('aria-label', text);
+      p.appendChild(document.createTextNode(text));
+      ja.type = nein.type = 'button';
+      ja.className = 'button danger'; ja.textContent = 'In den Papierkorb';
+      nein.className = 'button secondary'; nein.textContent = 'Abbrechen';
+      p.appendChild(ja); p.appendChild(nein);
+      var o = ordner.querySelector('[data-dk-ziel="' + ziel + '"]'), li = o && o.closest('li');
+      if (o && o.offsetParent) (li || o).insertAdjacentElement(li ? 'beforeend' : 'afterend', p); else document.querySelector('main.dk .dk-raster, main.dk').insertAdjacentElement('beforebegin', p);
+      p.scrollIntoView({block: 'nearest'});
+      nein.addEventListener('click', function () { p.remove(); });
+      p.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); p.remove(); } });
+      ja.addEventListener('click', function () { p.remove(); verschieben(ids, ziel, true); });
+      nein.focus();
+    };
+    var verschieben = function (ids, ziel, trotzdem) {
+      ordner.setAttribute('aria-busy', 'true');
+      schicken(ids, ziel, trotzdem).then(function (a) {
+        if (!a.ok && a.d.frage) { ordner.removeAttribute('aria-busy'); fragen(a.d.frage, ids, ziel); return; }
+        // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
+        try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
+        if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
+        neuLaden('mail-verschoben');
+      }).catch(function () { ordner.removeAttribute('aria-busy'); });
+    };
+    if (wahlKnopf && leiste) {
+      var wahlAus = function () { wahl = false; zeilen.forEach(function (x) { x.classList.remove('dk-gewaehlt'); }); wahlZeigen(); };
+      wahlKnopf.addEventListener('click', function () { if (wahl) wahlAus(); else { wahl = true; wahlZeigen(); } });
+      leiste.querySelector('[data-dk-mailaus]').addEventListener('click', wahlAus);
+      leiste.querySelector('[data-dk-mailalle]').addEventListener('click', function () {
+        var an = gewaehlt().length < zeilen.length;
+        zeilen.forEach(function (x) { x.classList.toggle('dk-gewaehlt', an); });
+        wahlZeigen();
+      });
+      leiste.querySelector('[data-dk-mailziel]').addEventListener('change', wahlZeigen);
+      leiste.querySelector('[data-dk-mailschieben]').addEventListener('click', function () {
+        var ids = gewaehlt().map(function (x) { return Number(x.dataset.dkMail); }), ziel = leiste.querySelector('[data-dk-mailziel]').value;
+        if (ids.length && ziel) verschieben(ids, ziel);
+      });
+    }
     zeilen.forEach(function (z) {
       z.addEventListener('click', function (e) {
-        if (!e.ctrlKey && !e.metaKey && !e.shiftKey) return;
+        if (!wahl && !e.ctrlKey && !e.metaKey && !e.shiftKey) return;
         e.preventDefault();
         if (e.shiftKey && letzte) {
           var a = zeilen.indexOf(letzte), b = zeilen.indexOf(z);
           zeilen.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(function (x) { x.classList.add('dk-gewaehlt'); });
         } else z.classList.toggle('dk-gewaehlt');
         letzte = z;
+        wahlZeigen();
       });
       z.addEventListener('dragstart', function (e) {
         var mit = z.classList.contains('dk-gewaehlt') ? gewaehlt() : [z];
@@ -426,13 +516,7 @@
         e.preventDefault();
         var ids = gezogen;
         o.classList.remove('dk-ziel');
-        ordner.setAttribute('aria-busy', 'true');
-        schicken(ids, o.dataset.dkZiel).then(function (a) {
-          // Was vorher wo lag, merkt sich der Tab eine Minute lang – für „Rückgängig“ an der Meldung
-          try { sessionStorage.setItem('dk-mail-zurueck', JSON.stringify({zeit: Date.now(), vorher: a.d.vorher || {}})); } catch (x) { /* ohne Speicher kein Rückgängig */ }
-          if (!a.ok) { ordner.removeAttribute('aria-busy'); if (window.Praxisherz && Praxisherz.meldung) Praxisherz.meldung(a.d.error || 'Verschieben nicht möglich.', false); return; }
-          neuLaden('mail-verschoben');
-        }).catch(function () { ordner.removeAttribute('aria-busy'); });
+        verschieben(ids, o.dataset.dkZiel);
       });
     });
     // „Rückgängig“ an der Meldung nach dem Verschieben
@@ -451,7 +535,7 @@
         var nach = {};
         Object.keys(merk.vorher).forEach(function (id) { (nach[merk.vorher[id]] = nach[merk.vorher[id]] || []).push(Number(id)); });
         var kette = Promise.resolve();
-        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel); }); });
+        Object.keys(nach).forEach(function (ziel) { kette = kette.then(function () { return schicken(nach[ziel], ziel, true); }); });
         kette.then(function () { sessionStorage.removeItem('dk-mail-zurueck'); neuLaden('mail-zurueck'); }).catch(function () { knopf.disabled = false; });
       });
     } else if (merk && (!/[?&]ok=mail-verschoben/.test(location.search) || Date.now() - merk.zeit >= 60000)) {
@@ -490,6 +574,83 @@
       feld.focus();
     }
   });
-  var tel = location.hash === '#dk-telefonat' ? document.querySelector('[data-dk-notizfeld]') : null;
+  var tel = location.hash === '#dk-telefonat' ? document.querySelector('#dk-telefonat [data-dk-notizfeld]') : null;
   if (tel) tel.focus();
+})();
+
+// Titel des Dokuments: anklicken (oder Stift), tippen, Enter oder Verlassen speichert, Esc bricht ab, leer = wieder der Vorschlag.
+// Patient des Tabs, „Antworten“ und Aufklappziele aus der Adresse.
+(function () {
+  'use strict';
+  var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
+  var h = document.querySelector('h2[data-dk-titel]'), laeuft = null;
+  if (h) {
+    var knopf = h.querySelector('.dk-titel'), stift = document.querySelector('[data-dk-titelstift]'), raster = document.querySelector('[data-dk-stand]');
+    var alle = function (t) {
+      knopf.textContent = t;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-dk-lesetitel], .dk-zeile[data-id="' + h.dataset.id + '"] [data-dk-zeilentitel]'), function (x) { x.textContent = t; });
+    };
+    var auf = function () {
+      if (h.querySelector('.dk-titelfeld')) return;
+      var alt = knopf.textContent, fertig = false, f = document.createElement('input');
+      f.className = 'dk-titelfeld'; f.type = 'text'; f.maxLength = Number(h.dataset.max) || 150; f.value = alt;
+      f.setAttribute('aria-label', 'Titel des Dokuments'); f.placeholder = h.dataset.vorschlag; f.title = 'Enter speichert, Esc bricht ab, leer = Vorschlag';
+      knopf.hidden = true; if (stift) stift.hidden = true;
+      h.appendChild(f); f.focus(); f.select();
+      var zu = function () { fertig = true; f.remove(); knopf.hidden = false; if (stift) stift.hidden = false; };
+      var speichern = function () {
+        if (fertig) return;
+        var neu = f.value.trim();
+        if (neu === alt) { zu(); return; }
+        zu(); alle(neu || h.dataset.vorschlag);
+        laeuft = fetch(h.dataset.dkTitel, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: Number(h.dataset.id), titel: neu})})
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Speichern nicht möglich (HTTP ' + r.status + ').'); return j; }); })
+          .then(function (j) {
+            alle(j.titel); h.dataset.vorschlag = j.vorschlag;
+            if (raster && j.stand) raster.dataset.dkStand = j.stand;
+            var t = document.querySelector('[data-dk-aktetext]');
+            if (t && j.akte && t.value === t.defaultValue) { t.value = j.akte; t.defaultValue = j.akte; }
+          })
+          .catch(function (x) { alle(alt); if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x.message === 'Failed to fetch' ? 'Keine Verbindung zum Server.' : x.message, false, h); })
+          .then(function () { laeuft = null; });
+      };
+      f.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); speichern(); knopf.focus(); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(); knopf.focus(); }
+      });
+      f.addEventListener('blur', speichern);
+    };
+    knopf.addEventListener('click', auf);
+    if (stift) stift.addEventListener('click', auf);
+    // Wer den Titel ändert und gleich „In die Akte“ drückt: erst den Titel zu Ende speichern.
+    document.addEventListener('submit', function (e) {
+      if (!laeuft || e.defaultPrevented) return;
+      e.preventDefault();
+      var form = e.target, wer = e.submitter;
+      laeuft.then(function () { if (form.requestSubmit) form.requestSubmit(wer && wer.form === form ? wer : undefined); else form.submit(); });
+    }, true);
+  }
+
+  // Geöffnetes Dokument eines sicher zugeordneten Patienten: dieser Patient gilt in diesem Tab auch für die anderen Module.
+  var pk = document.querySelector('[data-dk-patient]'), P = window.Praxisherz && window.Praxisherz.patient;
+  if (pk && P && P.waehlen) {
+    var p = null, da = P.lesen();
+    try { p = JSON.parse(pk.dataset.dkPatient); } catch (e) { p = null; }
+    if (p && p.nummer && (!da || String(da.nummer || '') !== p.nummer)) P.waehlen({quelle: 'telefonbuch', vorname: p.vorname, nachname: p.nachname, geburtsdatum: p.geburtsdatum, nummer: p.nummer});
+  }
+
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('[data-dk-antworten]');
+    if (!a) return;
+    var d = document.getElementById('dk-antwort');
+    if (!d) return;
+    e.preventDefault(); d.open = true; d.scrollIntoView({block: 'center'});
+    var t = d.querySelector('textarea'); if (t) t.focus({preventScroll: true});
+  });
+  if (location.hash === '#scan-fehler' || location.hash === '#dk-akte') { var z = document.getElementById(location.hash.slice(1)); if (z) z.open = true; }
+  // Am Handy führt das Hochladen zuerst in die Liste; der aktive Reiter soll dort sichtbar sein.
+  Array.prototype.forEach.call(document.querySelectorAll('.dk .vg-reiter, .dk .start-tools, .dk .dk-ordner ul'), function (l) {
+    var an = l.querySelector('.on, .primary, [aria-current]');
+    if (an && l.scrollWidth > l.clientWidth) l.scrollLeft = an.offsetLeft - l.offsetLeft - (l.clientWidth - an.offsetWidth) / 2;
+  });
 })();

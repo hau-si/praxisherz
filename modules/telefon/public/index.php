@@ -55,7 +55,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
             $eingabe['nummer'] = (string)(Anrufer::eintrag($k, $kennung)['nummer'] ?? '');
         }
         if (($eingabe['action'] ?? '') === 'waehlen') $antwort(Anrufe::telLink(Anlage::laden(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag aus T2med als GDT-Datei (eigener Haken unter Einrichtung → T2med → Zugang je Modul), sonst Aufruf über praxisherz:// mit FHIR-Kontext.
         if (PraxisherzGdt::istAufruf($k, $eingabe)) $antwort(Akte::ausGdt($eingabe, $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, ($eingabe['aktion'] ?? '') === Sms::AKTION ? 'sms' : 'akte'));
         // Zwei Einstiege aus T2med (praxisherz://?aktion=…): „Akteneintrag aus Telefon“ (telefon) und „SMS an Patienten“ (telefon-sms).
         if (($eingabe['aktion'] ?? '') === Sms::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));
@@ -84,6 +84,7 @@ try {
     if (preg_match('#^/assets/([A-Za-z0-9][A-Za-z0-9_.-]{0,80})$#D', $rel, $m)) PraxisherzDatei::senden($root . '/public/assets', $m[1], ['css', 'js']);
     // Telefone für Einrichtung → Arbeitsplätze an die Basis melden (schreibt nur bei Änderung).
     Anrufe::telefoneMelden(Anlage::laden());
+    Vorgaenge::personenMelden($k->personen());   // wer Anliegen lesen darf, für „Im Telefon beantworten“ in Dokumente
     // Schreibende Anfragen nur von Seiten dieses Servers (wie in den übrigen Modulen; ohne Kopf Sec-Fetch-Site = Programm oder älterer Browser).
     if (!in_array((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'), ['GET', 'HEAD'], true) && !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true)) { http_response_code(403); echo 'Nicht erlaubt.'; exit; }
     $admin = $k->istAdmin();
@@ -282,7 +283,7 @@ try {
         exit;
     }
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur die Zahl neuer Anliegen, keine Inhalte.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
@@ -303,6 +304,10 @@ try {
             if ($w['normal'] || $w['specialist']) $ziel = Anrufe::folgen($k, Anlage::laden()) !== '' || $ziel;
         }
         if ($ziel && $k->csrf() !== '') $zusatz['abmelden'] = ['ziel' => tf_basis() . '/warteschlange-ab', 'marke' => Anrufe::abmeldenMarke($k->csrf())];
+        // Startseite: „Telefon … läuft“ (Zustand höchstens eine Minute alt; nur dort, nicht auf jeder Seite)
+        if (($_GET['team'] ?? '') === '1' && Anlage::status(60)['laeuft']) $zusatz['laeuft'] = 'Telefon';
+        // Morgenübersicht: angefangene Anliegen von Personen, die heute fehlen (Übernehmen selbst nur mit dem Knopf in der Liste)
+        if (($_GET['team'] ?? '') === '1' && $darfVorgaenge && ($u = Vorgaenge::uebernehmenMelden($k->benutzer(), tf_basis() . '/?bereich=bearbeitung'))) $zusatz['uebernehmen'] = $u;
         echo json_encode($zusatz + ['hinweise' => $darfVorgaenge || $darfRuecksprache ? Vorgaenge::hinweise(tf_basis(), $k->benutzer(), $darfVorgaenge, $darfRuecksprache) : []], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         exit;
     }
@@ -587,9 +592,9 @@ try {
                         $_GET['bereich'] = Wiedervorlage::spaeter($st) ? 'spaeter' : Vorgaenge::reiter($st);
                         return 'Zusammengelegt. Die Anrufe stehen jetzt bei diesem Anliegen.';
                     })(),
-                    'vorgang-ki' => (function () use ($k, $id) { Ki::zusammenfassen($k, $id); return 'KI-Zusammenfassung steht beim Anliegen.'; })(),
-                    'vorgang-ki-text' => (function () use ($k, $id) { Ki::inText($k, $id); return 'Der KI-Text steht bei den Aufnahmen.'; })(),
-                    'vorgang-ki-antwort' => (function () use ($k, $id) { $n = count(Ki::vorschlagen($k, $id)); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
+                    'vorgang-ki' => (function () use ($k, $id) { return Ki::zusammenfassen($k, $id) !== null ? 'KI-Zusammenfassung steht beim Anliegen.' : 'Die KI-Zusammenfassung kommt nach. ' . Ki::folgt($k, 'ki', $id); })(),
+                    'vorgang-ki-text' => (function () use ($k, $id) { return Ki::inText($k, $id) !== null ? 'Der KI-Text steht bei den Aufnahmen.' : 'Der KI-Text kommt nach. ' . Ki::folgt($k, 'kitext', $id); })(),
+                    'vorgang-ki-antwort' => (function () use ($k, $id) { $r = Ki::vorschlagen($k, $id); if ($r === null) return 'Die Vorschläge kommen nach. ' . Ki::folgt($k, 'kisms', $id); $n = count($r); return $n . ($n === 1 ? ' Vorschlag steht' : ' Vorschläge stehen') . ' über dem Antwortfeld.'; })(),
                     // E-Mail-Anliegen: Antwort als E-Mail (nie SMS), Anhänge in den Posteingang von Dokumente, Spam einordnen
                     'vorgang-mail' => (function () use ($k, $id) { Vorgaenge::mailSenden($k, $id, (string)($_POST['text'] ?? ''), trim((string)($k->praxis()['name'] ?? '')), is_string($_POST['von'] ?? null) ? $_POST['von'] : null, is_string($_POST['an'] ?? null) ? $_POST['an'] : null); return 'E-Mail wird verschickt (innerhalb einer Minute).'; })(),
                     'vorgang-anhaenge' => (function () use ($k, $id) {

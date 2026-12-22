@@ -46,7 +46,7 @@ $dirs = [];
 try {
     $state = sys_get_temp_dir() . '/ks-buch-' . bin2hex(random_bytes(6)); $dirs[] = $state; mkdir($state, 0700);
     $app = new App(config($state)); $app->db->migrate();
-    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 34, 'Datenbank nicht auf Version 34');
+    check((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 35, 'Datenbank nicht auf Version 35');
 
     // Leistungen: eine mit 19 % Umsatzsteuer, eine ohne.
     $launch = $app->launch(['context_id' => 'setup', 'oauth_token' => '', 'fhir_base_url' => '']);
@@ -167,7 +167,10 @@ try {
     pay($app, [$ids['Untersuchung']], $jetzt - 20);   // Testzahlung: nie an Lexware Office
     $e2 = pay($app, [$ids['Reiseimpfberatung'], $ids['Untersuchung']], $jetzt - 10);
     $app->db->query("UPDATE payments SET reader_id='rdr_beispiel', invoice_json=json_set(invoice_json,'$.mock',json('false')) WHERE id=?", [$e2['id']]);
-    $lauf = $lb->lauf($jetzt, $api);
+    // Zeitgrenze (die Buchhaltung läuft im Dienst des Zahlungsabgleichs mit): je Lauf mindestens ein Beleg, der Rest beim nächsten Mal
+    $lauf = $lb->lauf($jetzt, $api, 30, 0);
+    check(count($lauf) === 1, 'Zeitgrenze beim Senden an Lexware Office');
+    $lauf = [...$lauf, ...$lb->lauf($jetzt, $api)];
     check(count($lauf) === 2 && count($anfragen) === 4, 'Lexware: zwei Belege mit je PDF erwartet: ' . json_encode($lauf));
     $beleg = json_decode((string)$anfragen[0]['body'], true);
     check($anfragen[0]['methode'] === 'POST' && $anfragen[0]['url'] === 'https://api.lexware.io/v1/vouchers' && in_array('Authorization: Bearer lx-geheim', $anfragen[0]['kopf'], true), 'Lexware-Anfrage falsch');
@@ -289,6 +292,17 @@ try {
     foreach (staff_server(['export']) as $k => $val) $_SERVER[$k] = $val;
     $dirs[] = suite(staff_server(['export', 'inbox']), [], [], $state);
     problem(fn() => (new SettingsPage($base))->handle('buchhaltung', [], TEST_CSRF), 'Mitarbeiter sieht die Buchhaltung', 403);
+
+    // Dienst „zahlungen“: Scheitert der Abgleich unerwartet (hier: fehlende Spalte), läuft die Buchhaltung trotzdem; der Dienst endet mit Fehler.
+    $app->db->query("DELETE FROM settings WHERE key='buchhaltung.datev_ab'");
+    $app->db->query('ALTER TABLE payments RENAME COLUMN geklaert TO geklaert_weg');
+    $echt = Settings::read($base); $echt['sumup'] = ['mode' => 'live', 'api_key' => 'x', 'merchant_code' => 'MC0', 'reader_id' => 'rdr_x', 'affiliate_key' => 'x', 'app_id' => 'org.example.kasse'];
+    $app->db->query('UPDATE settings SET value=? WHERE key=?', [(new ReflectionMethod(Settings::class, 'encrypt'))->invoke(null, $echt, $base), 'config_overrides']);
+    file_put_contents($state . '/grundwerte.json', json_encode(['encryption_key' => str_repeat('b', 64), 'invoice_key' => str_repeat('c', 64)]));
+    file_put_contents($state . '/vorab.php', '<?php require_once ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; PraxisherzKasse\Suite::$data = ' . var_export($state, true) . '; PraxisherzKasse\Suite::$helper = ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . ';');
+    exec('php -d auto_prepend_file=' . escapeshellarg($state . '/vorab.php') . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/praxisherz-kasse') . ' zahlungen 2>&1', $aus, $code);
+    check($code === 1 && str_contains(implode("\n", $aus), 'Fehler beim Abgleich der Zahlungen'), 'Fehler im Abgleich nicht gemeldet: ' . $code . ' ' . implode(' | ', $aus));
+    check((bool)$app->db->one("SELECT 1 FROM settings WHERE key='buchhaltung.datev_ab'"), 'Buchhaltung lief nach dem Fehler im Abgleich nicht');
 
     echo "Buchhaltung: OK\n";
 } finally {

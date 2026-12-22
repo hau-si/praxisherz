@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Uebernahme, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -57,6 +57,7 @@ try {
     // Arbeitsplätze für den Dienstplan des Moduls Personal bereitlegen (schreibt nur bei Änderung; ohne das Modul geschieht nichts).
     Dienstplan::melden();
     AndereModule::melden();
+    if (str_starts_with($rel, '/bestellung')) Bestellung::festeNachziehen();   // Lieferanten aus Praxis → Verzeichnis der Basis
     Ansicht::$name = $wer['name'];
     Ansicht::$etikettDrucker = method_exists($k, 'etikett') && ($k->druckerRollen()['etikett'] ?? '') !== '';
     Ansicht::$etikett = method_exists($k, 'etikett') ? $k->etikett() : ['breite' => 62, 'hoehe' => 29, 'dpi' => 203, 'name' => '62x29'];
@@ -68,18 +69,24 @@ try {
     };
     $personen = $k->personen();
     $gruppen = [];
+    Uebernahme::$personen = $personen;
     foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
+        // Für die Morgenübersicht auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         Vorrat::automatik();   // nur wenn eingeschaltet: Ablaufendes mit Bestellartikel einmal auf die Bestellliste
         if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
+        // Morgenübersicht: eigener Arbeitsplatz (ohne Dienstplan des Moduls Personal kennt ihn nur dieses Modul) und offene Aufgaben Abwesender
+        $pv = Aufgaben::platzVon($wer['login']);
+        $platz = array_column(Aufgaben::plaetze(), 'name', 'id')[$pv['platz']] ?? '';
+        if ($platz !== '') $antwort['arbeitsplatz'] = ['platz' => $platz, 'text' => ['wahl' => 'heute selbst gewählt', 'dienst' => 'laut Dienstplan', 'plan' => 'laut Wochenplan', 'pc' => 'laut PC'][$pv['quelle']] ?? ''];
+        if ($r['abhaken'] && ($u = Uebernahme::melden($personen, $base . '/'))) $antwort['uebernehmen'] = $u;
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -289,11 +296,14 @@ try {
                     tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0), 'ab-schritt-weg');
                 case 'ablauf-schritt-schieben':
                     $darf($r['listen']);
-                    Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
-                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, 'ab-schritt-reihe');
+                    $verloren = Ablaeufe::schrittSchieben((int)($_POST['ablauf'] ?? 0), $id, (int)($_POST['richtung'] ?? 0));
+                    tk_weiter($base . '/ablaeufe?bearbeiten=' . (int)($_POST['ablauf'] ?? 0) . '&schritt=' . $id, $verloren ? 'ab-schritt-grundlage' : 'ab-schritt-reihe');
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0), null, max(0, (int)($_POST['fenster'] ?? 0)));
                     tk_weiter($base . '/', 'platz');
+                case 'uebernehmen':
+                    $n = Uebernahme::uebernehmen(is_array($_POST['aufgaben'] ?? null) ? $_POST['aufgaben'] : [], $wer, $personen);
+                    tk_weiter($base . '/', $n > 0 ? 'uebernommen' : 'uebernommen-nichts');
                 case 'pflicht':
                     $darf($r['listen']);
                     tk_weiter($hier, Aufgaben::pflichtUmschalten($id) ? 'pflicht' : 'optional');
@@ -329,7 +339,7 @@ try {
                         $an = Aufgaben::meldeAdressen();
                         // Ob die E-Mail rausging, merkt sich das Modul (Einstellungen → Benachrichtigung, roter Hinweis für die Praxisleitung).
                         $merken = static fn(string $job, string $fehler = '') => method_exists($k, 'nachrichtMerken') ? $k->nachrichtMerken(Speicher::$data . '/melden-letzte.json', $job, $fehler) : null;
-                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+                        if ($an && !$k->nachrichtenBereit()['mail']) $merken('', 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
                         if ($an && $k->nachrichtenBereit()['mail']) {
                             try {
                                 [$betreff, $text] = Aufgaben::abweichungMail($erg, Ansicht::zielText($erg['aufgabe'], array_column(Aufgaben::plaetze(), 'name', 'id'), array_column(Aufgaben::funktionen(), 'name', 'id')), $wer, $k->praxis()['name']);

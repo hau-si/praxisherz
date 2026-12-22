@@ -31,11 +31,20 @@ $c = $neu('scan', [DK_BRIEF_FACHARZT], 'scan-0012.pdf', 9000, ['art' => 'facharz
 Dokumente::anArzt($c, 'anna', 'Kontrolle schon einplanen?', $anna, $personen);
 $neu('scan', [DK_BRIEF_WERBUNG], 'scan-0013.pdf', 20000, ['art' => 'werbung', 'absender' => 'Musterversand Praxisbedarf', 'betreff' => 'Angebot', 'zusammenfassung' => 'Werbung für Untersuchungsliegen.']);
 
+// Anfrage eines Pflegeheims mit viel freiem Platz: dafür ist „Antworten“ gedacht (Vorschläge der KI liegen schon bereit, alles erfunden)
+$anfrage = $neu('fax', [['Seniorenheim Am Beispielpark', 'Fax an: Praxis Dr. Beispiel, ' . date('d.m.Y'), '', 'Betrifft: Berta Beispiel, geb. 03.03.1938', '', 'Blutdruck seit drei Tagen um 170/95 unter Ramipril 5 mg 1-0-0.', 'Bitte um Rückmeldung, ob die Medikation angepasst werden soll.',
+    '', 'Mit freundlichen Grüßen', 'Wohnbereich 2']], '0305550177', 600, ['art' => 'pflegeheim', 'absender' => 'Seniorenheim Am Beispielpark', 'kurz' => 'Am Beispielpark', 'datum' => date('Y-m-d'), 'betreff' => 'Blutdruck erhöht - Medikation anpassen?',
+    'zusammenfassung' => 'Blutdruck seit drei Tagen um 170/95 unter Ramipril 5 mg. Das Heim fragt, ob die Medikation angepasst werden soll.'], ['Beispiel', 'Berta', '1938-03-03', '812']);
+Dokumente::setzen($anfrage, ['kern' => (string)json_encode(Dokumente::kernPruefen(['zu_tun' => ['Medikation prüfen', 'Blutdruckprotokoll anfordern']]), JSON_UNESCAPED_UNICODE),
+    'antworten' => (string)json_encode(['stand' => 'ok', 'job' => '', 'zeit' => time(), 'liste' => [['titel' => 'Medikation wie bisher', 'text' => 'Bitte Ramipril 5 mg 1-0-0 unverändert geben und den Blutdruck weiter täglich messen.'],
+        ['titel' => 'Dosis ändern', 'text' => 'Bitte Ramipril ab morgen auf … mg erhöhen. Den Blutdruck bitte täglich messen und uns die Werte am … faxen.'], ['titel' => 'Hausbesuch', 'text' => 'Wir kommen am … zum Hausbesuch. Bitte bis dahin den Blutdruck morgens und abends messen.']]], JSON_UNESCAPED_UNICODE)]);
+
 // ---- Fax-Ausgang: Telefonbuch, Entwürfe, ein Fax unterwegs, ein Fehler, ein gesendetes (Nummern aus dem Bereich 030 123…) ----
 Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 1234570', 'notiz' => 'Probenversand', 'favorit' => '1', 'symbol' => 'labor']);
 Faxen::kontaktSpeichern(0, ['name' => 'Klinik Musterstadt, Aufnahme', 'nummer' => '030 1234571', 'favorit' => '1', 'symbol' => 'krankenhaus']);
 Faxen::kontaktSpeichern(0, ['name' => 'Apotheke am Markt', 'nummer' => '030 1234572', 'favorit' => '1', 'symbol' => 'apotheke']);
 Faxen::kontaktSpeichern(0, ['name' => 'Dr. med. Max Beispiel (Kardiologie)', 'nummer' => '030 1234573', 'notiz' => 'Befunde', 'symbol' => 'arztpraxis']);
+Faxen::kontaktSpeichern(0, ['name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550177', 'symbol' => 'pflegeheim']);
 Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Muster', 'nummer' => '030 1234574', 'symbol' => 'pflegeheim']);
 Faxen::druckerSpeichern([['name' => 'vFax'], ['name' => 'vFaxLabor', 'bezeichnung' => 'Labor Beispiel', 'nummer' => '030 1234570']]);
 $fx = static function (string $titel, array $zeilen, string $quelle, array $felder) : int {

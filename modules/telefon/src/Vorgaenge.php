@@ -73,21 +73,40 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Liefert die Zahl.
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Liefert die Zahl.
      */
     private static function zurueckgenommen(string $ax): int {
         $n = 0;
         foreach (@glob($ax . '/zurueck/*.json') ?: [] as $f) {
             $w = is_link($f) || (int)@filesize($f) > 1024 ? null : json_decode((string)@file_get_contents($f), true);
-            @unlink($f);
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
-            if ($id === '' || self::ort($id) !== 'offen') continue;
+            if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');
-            if ($s['status'] !== 'neu' || $s['wv'] !== null || $s['patient'] !== null || is_array($s['mail']) || is_file(self::pfad($id, 'offen', '.kommentare'))) continue;
-            self::$mailStill = true;
-            try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { /* bleibt hier */ } finally { self::$mailStill = false; }
+            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
+            if ($weg) {
+                self::$mailStill = true;
+                try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { $weg = false; } finally { self::$mailStill = false; }
+            }
+            if (!$weg) self::mailMelden($id, 'bleibt');
+            @unlink($f);
         }
         return $n;
+    }
+
+    /**
+     * Dokumente sagen, wer hier Anliegen lesen darf (dokumente_telefon/anliegen-personen.json {personen: [Anmeldenamen]}): Nur diese Personen bekommen
+     * dort „Im Telefon beantworten“. Schreibt nur bei einer Änderung; ohne Personenliste der Basis nichts.
+     */
+    public static function personenMelden(array $personen): void {
+        if (!$personen || !@is_dir(self::$austauschDokumente) || is_link(self::$austauschDokumente)) return;
+        $l = [];
+        foreach ($personen as $p) if ($p['admin'] || in_array('vorgaenge', $p['rechte'], true)) $l[] = $p['login'];
+        sort($l);
+        $neu = (string)json_encode(['personen' => $l]);
+        $datei = self::$austauschDokumente . '/anliegen-personen.json';
+        if (@file_get_contents($datei) === $neu) return;
+        try { self::schreiben($datei, $neu, 0660); } catch (\Throwable) { /* nächster Aufruf */ }
     }
 
     public static function spamMelden(string $id, bool $spam): void {
@@ -663,6 +682,16 @@ final class Vorgaenge {
         return $out;
     }
 
+    /** Sprungziel der Zeile „… fehlt heute“ in der Liste. */
+    public static function anker(string $login): string { return 'uebernehmen-' . $login; }
+
+    /** Feld „uebernehmen“ der Hinweis-Antwort für die Morgenübersicht (docs/MODUL-SCHNITTSTELLE.md): nur Zahl und Anmeldename, keine Patienten, nie der Grund. @return list<array> */
+    public static function uebernehmenMelden(string $ich, string $seite): array {
+        $out = [];
+        foreach (self::verwaist($ich) as $login => $w) $out[] = ['login' => (string)$login, 'text' => $w['n'] . ' Anliegen', 'zahl' => $w['n'], 'link' => $seite . '#' . rawurlencode(self::anker((string)$login))];
+        return $out;
+    }
+
     /** Alle Anliegen in Arbeit einer heute fehlenden Person übernehmen; ungesehene Antworten vom Arzt bleiben als „Antwort“ gekennzeichnet. */
     public static function alleUebernehmen(\PraxisherzModul $k, string $von): int {
         if (!isset(self::verwaist($k->benutzer())[$von])) throw new \InvalidArgumentException('Hier gibt es nichts mehr zu übernehmen.');
@@ -767,11 +796,15 @@ final class Vorgaenge {
     }
 
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
-    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit): void {
-        self::gesperrt(static function () use ($k, $id, $zeit): void {
+    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit, string $weg = ''): void {
+        self::gesperrt(static function () use ($k, $id, $zeit, $weg): void {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
             self::tat($k, $id, 'hat in die Akte geschrieben');
+            // Der Weg („per GDT, weil …“) ist Technik: nie unter „Bearbeitung“, sondern am Akteneintrag und unter „Alle Schritte“. Der Eintrag ist
+            // schon geschrieben – lässt sich der Weg nicht vermerken, darf das nicht wie ein Fehlschlag aussehen.
+            try { self::kommentieren($k, $id, $weg === '' ? 'Akteneintrag in T2med geschrieben.' : mb_substr('Akteneintrag: ' . $weg, 0, 2000), 'akteweg'); }
+            catch (\Throwable $e) { error_log('telefon: Weg des Akteneintrags ließ sich nicht vermerken (' . get_class($e) . ').'); }
         });
     }
 
@@ -799,15 +832,21 @@ final class Vorgaenge {
     }
 
     /** Arten im Verlauf, die von der KI oder der Technik stammen; sie stehen nie unter „Bearbeitung“, nur unter „Mehr“ → „Alle Schritte“. */
-    public const TECHNISCH = ['ki', 'kitext', 'kisms', 'kidring'];
+    public const TECHNISCH = ['ki', 'kitext', 'kisms', 'kidring', 'akteweg'];
 
-    public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
+    /** $schon = so viele Kommentare dieser Art kannte der Aufrufer; sind es inzwischen mehr, war ein anderer schneller, und es kommt keiner dazu.
+     * Ebenso, wenn ihn inzwischen jemand von Hand geändert hat. */
+    public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = [], ?int $schon = null): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
-        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien): void {
+        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien, $schon): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
+            if ($schon !== null) {
+                $gleiche = array_filter($liste, static fn($c): bool => is_array($c) && ($c['art'] ?? '') === $art);
+                if (count($gleiche) > $schon || array_filter($gleiche, static fn($c): bool => !empty($c['geaendert']))) return;
+            }
             if (count(array_filter($liste, fn($x) => ($x['art'] ?? '') !== 'tat')) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
             $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'mail', ...self::TECHNISCH], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);

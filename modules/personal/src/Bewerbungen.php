@@ -307,7 +307,7 @@ final class Bewerbungen {
         $termin = in_array($ziel, ['gespraech', 'probe'], true) ? self::termin($d['termin'] ?? '') : (string)$b['termin'];
         $meldung = '';
         if (!empty($d['mail'])) {
-            if ($senden === null) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen). Bitte ohne E-Mail weiter.');
+            if ($senden === null) throw new InvalidArgumentException('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bitte ohne E-Mail weiter.');
             if ($b['email'] === '') throw new InvalidArgumentException('Für diese Bewerbung ist keine E-Mail-Adresse eingetragen.');
             $betreff = Personal::zeile($d['betreff'] ?? '', 'Betreff', 150);
             $text = Personal::text($d['text'] ?? '', 'Text', 6000);

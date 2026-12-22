@@ -262,15 +262,22 @@ final class ZeitAnsicht {
         return $o . '</ul></section>';
     }
 
-    /** Unter „Team“: wer ist da, Woche je Person, Auffälliges im Monat. */
+    /** Unter „Team“: zuerst wer heute da ist, dann was zu erledigen ist, Monatsabschluss, ganz unten Protokoll und Rohbuchungen. */
     public static function teamSeite(array $get): string {
+        $monat = Zeiten::monat($get['monat'] ?? null);
+        return self::heuteKarte($monat) . self::freigaben() . self::ausserhalb() . self::auffaelligKarte($monat) . self::krankKarte()
+            . self::abschlussKarte(is_string($get['monat'] ?? null) ? $monat : date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'))) . self::protokollKarte($monat, ($get['protokoll'] ?? '') === '1');
+    }
+
+    /** Karte „Heute im Team“: wer ist da, Woche und Monat je Person; auch auf der Startseite der Leitung ohne eigene Akte. */
+    public static function heuteKarte(string $monat = ''): string {
         $jetzt = Zeiten::jetzt();
         $heute = Zeiten::heute();
-        $monat = Zeiten::monat($get['monat'] ?? null);
+        if ($monat === '') $monat = substr($heute, 0, 7);
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
-        $o = self::freigaben() . self::ausserhalb() . self::abschlussKarte(is_string($get['monat'] ?? null) ? $monat : date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'))) . self::auffaelligKarte($monat) . self::krankKarte() . self::protokollKarte($monat) . '<section class="card"><div class="pe-monatkopf"><h2>Zeiten</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
+        $o = '<section class="card" id="heute"><div class="pe-monatkopf"><h2>Heute im Team</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
-        if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet (Einstellungen → Zeiterfassung).</p>';
+        if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet. <a href="' . pe_h(Ansicht::u('/einstellungen')) . '#zeit">Einschalten</a></p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));
         if (!$leute) return $o . '<p class="muted leerstand">Noch niemand nimmt an der Zeiterfassung teil.</p></section>';
         $o .= '<div class="pe-breit"><table class="pe-zeiten"><tr><th>Name</th><th>Jetzt</th><th>Heute</th><th>Diese Woche</th><th>' . pe_h(Zeiten::monatText($monat)) . '</th><th>Zu prüfen</th></tr>';
@@ -301,21 +308,21 @@ final class ZeitAnsicht {
     }
 
     /** Karte „Protokoll“ (Team → Zeiten): alle Änderungen aller Personen im Monat, Stand der Prüfsummenkette, Rohbuchungen und Protokoll als Tabelle. */
-    private static function protokollKarte(string $monat): string {
+    private static function protokollKarte(string $monat, bool $auf = false): string {
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
         $liste = Zeiten::aenderungenAlle($monat . '-01', $bis);
         $namen = Zeiten::personenNamen();
-        $o = '<section class="card" id="protokoll"><div class="pe-monatkopf"><h2>Protokoll ' . ($liste ? '<span class="zaehler">' . count($liste) . '</span>' : '') . ' '
+        $o = '<details class="card klappkarte" id="protokoll"' . ($auf ? ' open' : '') . '><summary><h2>Nachweise und Protokoll ' . ($liste ? '<span class="zaehler">' . count($liste) . '</span>' : '') . ' '
             . Ansicht::hilfe('Jede Korrektur, jeder Nachtrag und jede Streichung aller Personen im gewählten Monat. Rohbuchungen sind die Augenblicke des Stempelns (auch Pausen); sie werden nie geändert. '
                 . 'Beide Listen tragen je Zeile einen Prüfwert, der auf der Zeile davor aufbaut: Wird eine Zeile nachträglich geändert oder entfernt, passt die Kette nicht mehr. Der letzte Prüfwert steht täglich im Systemprotokoll des Servers.')
-            . '</h2>' . self::monatWahl($monat, 'protokoll') . '<span class="pe-rechts-auto"><a class="button secondary" href="' . pe_h(Ansicht::u('/zeiten-roh.csv', ['monat' => $monat])) . '">Rohbuchungen als Tabelle</a> '
+            . '</h2></summary><div class="pe-monatkopf">' . self::monatWahl($monat, 'protokoll') . '<span class="pe-rechts-auto"><a class="button secondary" href="' . pe_h(Ansicht::u('/zeiten-roh.csv', ['monat' => $monat])) . '">Rohbuchungen als Tabelle</a> '
             . '<a class="button secondary" href="' . pe_h(Ansicht::u('/zeiten-protokoll.csv', ['monat' => $monat])) . '">Protokoll als Tabelle</a></span></div>';
         $titel = ['zeit_roh' => 'Rohbuchungen', 'zeit_aenderungen' => 'Änderungsprotokoll'];
         $o .= '<p class="pe-kette">';
         foreach (Kette::stand() as $t => $k) $o .= $k['ok'] ? Ansicht::tag($titel[$t] . ': unverändert', 'ok') . ' <small class="muted">' . $k['zahl'] . ($k['zahl'] === 1 ? ' Zeile' : ' Zeilen') . ($k['kopf'] !== '' ? ', Prüfwert ' . pe_h(substr($k['kopf'], 0, 12)) : '') . '</small> '
             : Ansicht::tag($titel[$t] . ': verändert ab Zeile ' . $k['fehler'], 'err') . ' ';
         $o .= '</p>';
-        if (!$liste) return $o . '<p class="muted leerstand">In diesem Monat wurde nichts geändert, nachgetragen oder gestrichen.</p></section>';
+        if (!$liste) return $o . '<p class="muted leerstand">In diesem Monat wurde nichts geändert, nachgetragen oder gestrichen.</p></details>';
         $o .= '<ul class="pe-protokoll">';
         foreach ($liste as $x) {
             $n = $namen[(int)$x['mitarbeiter']] ?? ['name' => 'Akte ' . (int)$x['mitarbeiter'], 'geloescht' => true];
@@ -323,13 +330,13 @@ final class ZeitAnsicht {
             $o .= '<li><strong>' . $wer . ' · ' . Personal::d((string)$x['tag']) . ' ' . (Zeiten::AENDERUNG_ARTEN[$x['art']] ?? pe_h((string)$x['art'])) . '</strong>' . ($x['vorher'] !== '' ? ' · vorher ' . pe_h((string)$x['vorher']) : '') . ($x['nachher'] !== '' ? ' · jetzt ' . pe_h((string)$x['nachher']) : '')
                 . '<small>' . pe_h((string)$x['name']) . ' am ' . date('d.m.Y H:i', (int)$x['wann']) . ' · Grund: ' . pe_h((string)$x['grund']) . '</small></li>';
         }
-        return $o . '</ul></section>';
+        return $o . '</ul></details>';
     }
 
     private static function monatWahl(string $monat, string $anker): string {
         $vor = date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'));
         $nach = date('Y-m', (int)strtotime($monat . '-15 12:00:00 +1 month'));
-        $u = static fn(string $mo): string => pe_h(Ansicht::u('/team', ['ansicht' => 'zeiten', 'monat' => $mo]) . '#' . $anker);
+        $u = static fn(string $mo): string => pe_h(Ansicht::u('/team', ['ansicht' => 'zeiten', 'monat' => $mo, 'protokoll' => $anker === 'protokoll' ? 1 : 0]) . '#' . $anker);
         return '<a class="ib" href="' . $u($vor) . '" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a><strong>' . pe_h(Zeiten::monatText($monat)) . '</strong>'
             . ($nach <= substr(Zeiten::heute(), 0, 7) ? '<a class="ib" href="' . $u($nach) . '" title="Monat danach" aria-label="Monat danach">' . Ansicht::ico('weiter') . '</a>' : '');
     }
@@ -346,19 +353,19 @@ final class ZeitAnsicht {
                 . '„Fürs Lohnbüro“ lädt eine Tabelle mit Stunden, Urlaubs- und Krankheitstagen, Sonntags-, Feiertags- und Nachtstunden, ausgezahlten Überstunden und – bei Stundenlohn – dem Betrag. Sie enthält Beträge und ist deshalb nur mit dem Recht für Gehälter zu sehen.') . '</p>';
         if (!$liste) return $o . '<p class="muted leerstand">In diesem Monat nimmt niemand an der Zeiterfassung teil.</p></section>';
         $o .= '<div class="pe-breit"><table class="pe-zeiten"><tr><th>Name</th><th class="pe-zahl">Soll</th><th class="pe-zahl">Gearbeitet</th><th>Bestätigt</th><th>Abschluss</th><th><span class="pe-unsichtbar">Aktionen</span></th></tr>';
-        $bereit = 0;
+        $bereit = $unbest = 0;
         foreach ($liste as $x) {
             $m = $x['m'];
-            if ($x['zu'] === 0 && !$x['hindernisse']) $bereit++;
+            if ($x['zu'] === 0 && !$x['hindernisse']) { $bereit++; if ($x['bestaetigt'] === 0) $unbest++; }
             $o .= '<tr><td><a href="' . pe_h(Ansicht::u('/team', ['id' => $m['id'], 'reiter' => 'zeiten', 'monat' => $monat])) . '#zeiten"><strong>' . pe_h($m['name']) . '</strong></a></td><td class="pe-zahl">' . Zeiten::hm($x['soll']) . '</td><td class="pe-zahl">' . Zeiten::hm($x['ist']) . '</td>'
                 . '<td>' . ($x['bestaetigt'] > 0 ? Ansicht::tag('bestätigt', 'ok') . ' <small class="muted">' . date('d.m.', $x['bestaetigt']) . '</small>' : '<span class="muted">–</span>') . '</td>'
-                . '<td>' . ($x['zu'] > 0 ? Ansicht::tag('abgeschlossen', 'ok') . ' <small class="muted">' . pe_h($x['zu_name']) . ', ' . date('d.m.', $x['zu']) . '</small>' : ($x['hindernisse'] ? '<small class="pe-klein">' . pe_h(implode(' ', $x['hindernisse'])) . '</small>' : Ansicht::tag('offen', 'warn'))) . '</td><td class="pe-rechts">'
+                . '<td>' . ($x['zu'] > 0 ? Ansicht::tag('abgeschlossen', 'ok') . ' <small class="muted">' . pe_h($x['zu_name']) . ', ' . date('d.m.', $x['zu']) . '</small>' : ($x['hindernisse'] ? '<small class="pe-klein">' . pe_h(implode(' ', $x['hindernisse'])) . '</small>' : ($x['bestaetigt'] > 0 ? Ansicht::tag('bereit', 'opt') : Ansicht::tag('noch nicht bestätigt', 'warn')))) . '</td><td class="pe-rechts">'
                 . '<a class="ib" href="' . pe_h(Ansicht::u('/nachweis', ['monat' => $monat, 'ma' => $m['id']])) . '" target="_blank" rel="noopener" title="Arbeitszeitnachweis" aria-label="Arbeitszeitnachweis ' . pe_h($m['name']) . '">' . Ansicht::ico('drucken') . '</a> '
                 . ($x['zu'] > 0 ? Ansicht::form('monat-oeffnen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit" data-frage="Monat wieder öffnen?">Öffnen</button></form>'
                     : ($x['hindernisse'] ? '' : Ansicht::form('monat-abschliessen', ['ma' => $m['id'], 'monat' => $monat], 'inline', $ziel) . '<button class="secondary small" type="submit">Abschließen</button></form>')) . '</td></tr>';
         }
         $o .= '</table></div>';
-        if ($bereit > 1) $o .= Ansicht::form('monat-alle', ['monat' => $monat], 'pe-zeile', $ziel) . '<button class="button primary mit-icon" type="submit" data-frage="Alle ' . $bereit . ' abschließen?">' . Ansicht::ico('ok') . 'Alle abschließen, bei denen nichts offen ist (' . $bereit . ')</button></form>';
+        if ($bereit > 1) $o .= Ansicht::form('monat-alle', ['monat' => $monat], 'pe-zeile', $ziel) . '<button class="button primary mit-icon" type="submit" data-frage="Alle ' . $bereit . ' abschließen?' . ($unbest > 0 ? ' ' . $unbest . ' davon noch nicht bestätigt.' : '') . '">' . Ansicht::ico('ok') . 'Alle ohne offene Punkte abschließen (' . $bereit . ')</button></form>';
         return $o . '</section>';
     }
 

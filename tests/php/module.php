@@ -115,11 +115,11 @@ function test_abhaengigkeit_fax_braucht_telefon(): void {
     [$env, $m] = mod_env(['installed' => [], 'available' => [['id' => 'fax', 'name' => 'Fax', 'version' => '0.1.0', 'path' => '/fax', 'requires' => ['telefon', '../x']],
         ['id' => 'telefon', 'name' => 'Telefon', 'version' => '0.1.0', 'path' => '/telefon']]]);
     $page = module_browser($env, $m)->get('/verwaltung/module')->body;
-    check(str_contains($page, 'Braucht zuerst: <strong>Telefon</strong>') && str_contains($page, '<button disabled title="Erst Telefon installieren">'), 'Fax ohne Telefon: Hinweis und ausgegraute Schaltfläche');
+    check(str_contains($page, 'Braucht zuerst: <strong><a class="ziel" href="#m-telefon">Telefon</a></strong>') && str_contains($page, '<button disabled title="Erst Telefon installieren">'), 'Fax ohne Telefon: Hinweis und ausgegraute Schaltfläche');
     [$env, $m] = mod_env(['installed' => [['id' => 'telefon', 'name' => 'Telefon', 'version' => '0.1.0', 'path' => '/telefon'],
         ['id' => 'fax', 'name' => 'Fax', 'version' => '0.1.0', 'path' => '/fax', 'requires' => ['telefon']]], 'available' => []]);
     $page = module_browser($env, $m)->get('/verwaltung/module')->body;
-    check(str_contains($page, 'Wird noch gebraucht von: Fax') && str_contains($page, '<button class="danger" disabled>'), 'Telefon nicht entfernbar, solange Fax installiert ist');
+    check(str_contains($page, 'Wird noch gebraucht von: <a class="ziel" href="#m-fax">Fax</a>') && str_contains($page, '<button class="danger" disabled>'), 'Telefon nicht entfernbar, solange Fax installiert ist');
 }
 
 function test_modulsymbole_vorhanden(): void {

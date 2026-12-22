@@ -24,6 +24,14 @@ final class Buchhaltung {
     private const UNKLAR = 'Ausgang unklar. Bitte in Lexware Office nachsehen, ob der Beleg schon angelegt ist.';
 
     /** $pdf: fn(string $posten): ?string liefert die Rechnung bzw. den Stornobeleg als PDF (App::buchhaltungPdf). */
+    /** So lange nach der Zahlung bleibt die Rechnungs-PDF höchstens für die Buchhaltung liegen. */
+    public const PDF_TAGE = 100;
+    /** Hält die Buchhaltung bezahlte Rechnungen länger als die Frist des Eingangs (Export mit PDF eingeschaltet)? */
+    public static function pdfHalten(Config $c): bool {
+        $w = static fn(string $n): bool => $c->get('buchhaltung', $n, Settings::SCHEMA['buchhaltung']['fields'][$n]['default'] ?? '') === true;
+        return $w('pdf') && ($w('datev') || $w('lexware'));
+    }
+
     public function __construct(private Database $db, private Config $config, private ?\Closure $pdf = null) {}
 
     private function zone(): \DateTimeZone { return new \DateTimeZone($this->config->get('app', 'timezone')); }
@@ -357,10 +365,10 @@ final class Buchhaltung {
         return $out;
     }
 
-    /** Ob die Original-PDF einer T2med-Rechnung noch für die Buchhaltung gebraucht wird (höchstens 100 Tage). */
+    /** Ob die Original-PDF einer T2med-Rechnung noch für die Buchhaltung gebraucht wird (höchstens PDF_TAGE). */
     public function pdfGebraucht(string $inboxId, int $jetzt): bool {
-        if ($this->wert('pdf') !== true || (!$this->datev() && !$this->lexware())) return false;
-        foreach ($this->db->query("SELECT id,paid_at FROM payments WHERE inbox_id=? AND payment_status='successful' AND paid_at>?", [$inboxId, $jetzt - 100 * 86400])->fetchAll() as $p) {
+        if (!self::pdfHalten($this->config)) return false;
+        foreach ($this->db->query("SELECT id,paid_at FROM payments WHERE inbox_id=? AND payment_status='successful' AND paid_at>?", [$inboxId, $jetzt - self::PDF_TAGE * 86400])->fetchAll() as $p) {
             $key = 'z:' . $p['id'];
             if ($this->datev() && !$this->db->one('SELECT 1 FROM buch_datev WHERE posten=?', [$key])) return true;
             $ab = $this->merker('lexware_ab');
@@ -369,11 +377,12 @@ final class Buchhaltung {
         return false;
     }
 
-    // ---- Automatik (Dienst praxisherz-kasse-buchhaltung, jede Minute) -------------------------------------------------
+    // ---- Automatik (Dienst praxisherz-kasse-zahlungen, jede Minute nach dem Abgleich der Zahlungen) -------------------------------------------------
 
     /** DATEV: am Monatsanfang den Vormonat (ab dem Monat des Einschaltens) und Nachträge; Lexware Office: neue Posten senden. */
-    public function lauf(int $jetzt, ?Lexware $api = null, int $max = 30): array {
+    public function lauf(int $jetzt, ?Lexware $api = null, int $max = 30, int $sekunden = 240): array {
         $zeilen = [];
+        $bis = microtime(true) + $sekunden;
         if ($this->datev()) {
             $ab = $this->merker('datev_ab') ?? $jetzt;
             if ($this->merker('datev_ab') === null) $this->merken('datev_ab', $jetzt);
@@ -404,6 +413,7 @@ final class Buchhaltung {
             }
             $n = 0;
             foreach ($this->db->query("SELECT * FROM buch_lexware WHERE status='offen' AND naechster<=? ORDER BY rowid LIMIT " . (int)$max, [$jetzt])->fetchAll() as $r) {
+                if ($n && microtime(true) >= $bis) break;      // der Rest folgt im nächsten Lauf
                 if ($n++) $api->pause();
                 $zeilen[] = $this->lexwareSenden($r, $api, $jetzt);
             }

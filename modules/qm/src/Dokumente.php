@@ -588,7 +588,9 @@ final class Dokumente {
      * @return list<array>
      */
     public static function liste(array $f, bool $mitEntwuerfen, ?string $heute = null): array {
-        $rows = self::alle('SELECT d.*, g.nummer AS g_nummer, g.vidiert_am, g.vidiert_kuerzel, g.text AS g_text, e.nummer AS e_nummer, e.status AS entwurf_status, e.text AS e_text,
+        // Die Texte aller Dokumente nur laden, wenn auch darin gesucht wird (Handbücher haben schnell mehrere MB).
+        $mitText = !empty($f['text']) && trim((string)($f['q'] ?? '')) !== '';
+        $rows = self::alle('SELECT d.*, g.nummer AS g_nummer, g.vidiert_am, g.vidiert_kuerzel, ' . ($mitText ? 'g.text' : "''") . ' AS g_text, e.nummer AS e_nummer, e.status AS entwurf_status, ' . ($mitText ? 'e.text' : "''") . ' AS e_text,
             (SELECT COUNT(*) FROM lesepflicht l WHERE l.version = d.gueltig) AS vorgelegt, (SELECT COUNT(*) FROM lesepflicht l WHERE l.version = d.gueltig AND l.gelesen > 0) AS gelesen
             FROM dokumente d LEFT JOIN versionen g ON g.id = d.gueltig LEFT JOIN versionen e ON e.id = d.entwurf ORDER BY d.titel COLLATE NOCASE');
         $ordner = isset($f['ordner']) && (int)$f['ordner'] > 0 ? self::ordnerMitUnterordnern((int)$f['ordner']) : null;
@@ -611,7 +613,7 @@ final class Dokumente {
             if ($q !== '') {
                 $kopf = mb_strtolower($r['titel'] . ' ' . str_replace(',', ' ', $r['tags']));
                 if (str_contains($kopf, $q)) $r['rang'] = str_starts_with(mb_strtolower($r['titel']), $q) ? 0 : 1;
-                elseif (!empty($f['text']) && ($stelle = self::fundstelle(($r['gueltig'] !== null || !$mitEntwuerfen) ? (string)$r['g_text'] : (string)$r['e_text'], $q)) !== null) {
+                elseif ($mitText && ($stelle = self::fundstelle(($r['gueltig'] !== null || !$mitEntwuerfen) ? (string)$r['g_text'] : (string)$r['e_text'], $q)) !== null) {
                     $r['rang'] = 2;
                     $r['treffer'] = $stelle;
                 } else {
@@ -669,16 +671,16 @@ final class Dokumente {
         $mappe = self::lesemappe($login);
         if ($mappe) {
             $spaet = count(array_filter($mappe, fn($m) => $m['frist'] !== '' && $m['frist'] < $heute));
-            $out[] = ['titel' => count($mappe) === 1 ? '1 Dokument zu lesen' : count($mappe) . ' Dokumente zu lesen', 'text' => 'Zur Kenntnisnahme vorgelegt',
+            $out[] = ['titel' => count($mappe) === 1 ? '1 QM-Dokument zu lesen' : count($mappe) . ' QM-Dokumente zu lesen', 'text' => 'Zur Kenntnisnahme vorgelegt',
                 'marke' => $spaet > 0 ? $spaet . ' überfällig' : 'lesen', 'stufe' => $spaet > 0 ? 'err' : 'warn', 'zahl' => count($mappe), 'link' => $base . '/#mappe'];
         }
         if (!empty($r['vidieren'])) {
             $n = count(self::zuVidieren());
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zu vidieren' : $n . ' Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/#vidieren'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 QM-Dokument zu vidieren' : $n . ' QM-Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/#vidieren'];
         }
         if (!empty($r['vidieren']) || !empty($r['schreiben'])) {
             $n = count(self::faellig($heute));
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zur Wiedervorlage' : $n . ' Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/handbuch?zustand=faellig'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 QM-Dokument zur Wiedervorlage' : $n . ' QM-Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/handbuch?zustand=faellig'];
         }
         return $out;
     }

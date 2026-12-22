@@ -103,7 +103,8 @@ class Ablaeufe(unittest.TestCase):
 
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')
-        neu = lambda: next(int(t.replace(' ', '')[3:] or 0) for t in self.reiter(pg) if t.startswith('Neu'))  # Zahl der Beispieldaten nicht fest
+        def neu():
+            return next(int(t.replace(' ', '')[3:] or 0) for t in self.reiter(pg) if t.startswith('Neu'))  # Zahl der Beispieldaten nicht fest
         vorher = neu()
         self.assertGreater(vorher, 1)
         name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]

@@ -104,7 +104,7 @@ final class Ansicht {
             if ($admin) $o .= self::pads($csrfFeld, $pads) . self::pad($csrfFeld, $pad);
             if ($darfVorlage || $admin) $o .= self::einwilligungsZeit($csrfFeld);
             if ($darfVorlage || $admin) $o .= self::druckVorwahl($csrfFeld);
-            if ($admin) $o .= self::ohneAkte($csrfFeld);
+            if ($admin) $o .= self::ohneAkte();
             $o .= '</div>';
             if (!$admin) $o .= '<section class="card"><p class="muted">Vorlagen bearbeiten Sie unter „Editor“. Pads richtet ein Admin ein.</p></section>';
             return $o . '</div>';
@@ -152,7 +152,7 @@ final class Ansicht {
         // Etikett „T2med“ mit Herz (bei Patienten aus T2med) und die Knöpfe „Zur Kasse“ (Übergabe aus der Kasse) und „Entfernen“.
         $kasse = function_exists('sg_modulPfad') && Uebergabe::kasseBereit() ? sg_modulPfad('kasse') : null;
         // Ohne Patienten aus T2med oder der Kasse: Patientenwahl der Basis (Telefonbuch oder von Hand, Entwurf A; app.js schaltet um).
-        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (Seite::einstellung('ohne_akte') === '1' ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
+        if ($darfVorgang) $rechts .= '<div id="n-phwahl" class="us-phwahl" hidden' . (sg_modul()->ohneAufrufBereit() ? ' data-ablage="Ablage in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen."' : '') . '></div>';
         if ($darfVorgang) $rechts .= '<section class="patient-karte us-gewaehlt" id="n-gewaehlt"' . ($kasse !== null ? ' data-kasse="' . $h($kasse) . '"' : '') . '><div class="pk-marke neutral" id="n-gewaehlt-marke">' . \PraxisherzModul::symbol('herz-voll', 'ico pk-herz') . \PraxisherzModul::symbol('person', 'ico pk-person') . '<span id="n-gewaehlt-quelle">Patient</span><small id="n-gewaehlt-akte" class="pk-akte-text" hidden>Akte öffnen</small></div>'
             . '<div class="pk-text"><div id="n-gewaehlt-anzeige" class="us-pk-anzeige" hidden><strong id="n-gewaehlt-name"></strong><span id="n-gewaehlt-info"></span></div>'
             . '<div id="n-patient-feld"><label for="n-patient" class="sr-only">Patient</label><input id="n-patient" name="patient" form="n-form" maxlength="80" required placeholder="Name des Patienten, z. B. Max Mustermann"></div></div>'
@@ -218,6 +218,7 @@ final class Ansicht {
                 foreach ($aktivePads as $p) $padOpt .= '<option value="' . (int)$p['id'] . '"' . (count($hier) === 1 && (int)$hier[0]['id'] === (int)$p['id'] ? ' selected' : '') . '>' . $h($p['name'] . ($p['arbeitsplatz'] !== '' ? ' (' . $p['arbeitsplatz'] . ')' : '')) . '</option>';
                 $padOpt .= '</select>';
             }
+            if (!$aktivePads) $padOpt = '<p class="notice warn">Es ist kein Unterschriftenpad eingerichtet; der Vorgang wartet dann nur in der Liste. ' . ($admin ? '<a href="' . $h(rtrim($route, '/')) . '/einstellungen#pads">Pad einrichten</a>' : 'Bitte den Admin fragen (Signatur → Einstellungen).') . '</p>';
             $rechts .= '<section class="card"><h2>Dokument wählen</h2>';
             if (!$aktive) {
                 $rechts .= '<p class="muted">Es gibt keine aktive Vorlage. Bitte unter Einstellungen eine Vorlage anlegen oder aktivieren.</p>';
@@ -357,15 +358,15 @@ final class Ansicht {
             }
             $liste .= '</div>';
         }
-        $liste .= '<a class="ed-vorlage neu' . ($neu ? ' an' : '') . '" href="' . $h(sg_basis() . '/editor?vorlage=neu') . '">+ Neue Vorlage</a>';
-        $liste .= '<button type="button" class="ed-vorlage neu" data-ki-entwurf="' . $h(sg_basis() . '/ki-entwurf') . '" data-ki-ziel=".ed-kopf" data-ki-titel="Vorlage" '
-            . 'data-ki-platz="Welches Dokument? z. B. „Einwilligung in eine Reiseimpfberatung als Selbstzahlerleistung mit Hinweis auf die Kosten“">' . self::sym('stern') . ' Mit KI erstellen</button>';
+        $neuKnoepfe = '<span class="vg-kopf-knoepfe"><button type="button" class="ib" title="Neue Vorlage mit KI erstellen" aria-label="Neue Vorlage mit KI erstellen" data-ki-entwurf="' . $h(sg_basis() . '/ki-entwurf') . '" data-ki-ziel=".ed-kopf" data-ki-titel="Vorlage" '
+            . 'data-ki-platz="Welches Dokument? z. B. „Einwilligung in eine Reiseimpfberatung als Selbstzahlerleistung mit Hinweis auf die Kosten“">' . self::sym('ki') . '</button>'
+            . '<a class="ib haupt" href="' . $h(sg_basis() . '/editor?vorlage=neu') . '" title="Neue Vorlage" aria-label="Neue Vorlage"' . ($neu ? ' aria-current="page"' : '') . '>' . self::sym('plus') . '</a></span>';
         // Export/Import (JSON-Datei, Bilder eingebettet; Import legt nur neue Vorlagen an).
         $liste .= '<div class="ed-austausch"><a class="button klein" href="' . $h(sg_basis() . '/editor/export') . '" download>Alle exportieren</a>'
-            . '<label class="button klein" for="ed-import">Importieren …</label><input type="file" id="ed-import" accept=".json,application/json" hidden></div>'
+            . '<label class="button klein" data-ablage title="Datei wählen oder hierher ziehen">Importieren …<input type="file" id="ed-import" accept=".json,application/json" hidden></label></div>'
             . '<p class="muted klein-text" id="ed-import-stand" role="status" aria-live="polite"></p>';
         $palette = '';
-        foreach (Bausteine::TYPEN as $typ => $name) $palette .= '<button type="button" class="ed-baustein" draggable="true" data-typ="' . $h($typ) . '">' . self::sym('griff') . $h($name) . '</button>';
+        foreach (Bausteine::TYPEN as $typ => $name) $palette .= '<button type="button" class="ed-baustein" data-typ="' . $h($typ) . '"><span class="zieh-griff" aria-hidden="true">' . self::sym('griff') . '</span>' . $h($name) . '</button>';
         $export = $wahl ? '<a class="us-symbol" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::sym('herunter') . '</a>' : '';
         $loeschen = $wahl && (int)$wahl['id'] !== $fest
             ? '<form method="post" class="inline" action="' . $h(sg_basis() . '/editor') . '">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . (int)$wahl['id'] . '">'
@@ -373,8 +374,8 @@ final class Ansicht {
             : '';
         return '<script type="application/json" id="ed-daten">' . json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>'
             . '<div class="ed-grid">'
-            . '<aside class="card ed-links"><h2>Bausteine</h2><p class="muted klein-text">Anklicken oder ins Dokument ziehen.</p><div class="ed-palette">' . $palette . '</div>'
-            . '<h2 class="ed-abstand">Vorlagen</h2><nav class="ed-vorlagen">' . $liste . '</nav></aside>'
+            . '<aside class="ed-links"><section class="card ed-baukasten"><h2>Bausteine</h2><p class="muted klein-text">Anklicken oder ins Dokument ziehen.</p><div class="ed-palette">' . $palette . '</div></section>'
+            . '<section class="card ed-auswahl"><div class="vg-kopf"><h2>Vorlagen</h2>' . $neuKnoepfe . '</div><nav class="ed-vorlagen" aria-label="Vorlagen">' . $liste . '</nav></section></aside>'
             . '<section class="card ed-mitte"><div class="ed-kopf"><div class="ed-dok"><input id="ed-titel" maxlength="80" placeholder="Titel der Vorlage" aria-label="Titel der Vorlage">'
             . '<select id="ed-art" aria-label="Dokumentart"></select><input id="ed-kuerzel" maxlength="12" placeholder="Kürzel" title="Kürzel des Akteneintrags in T2med (z. B. EINW). Leer: kein Akteneintrag, nur das PDF." aria-label="Kürzel des Akteneintrags in T2med">'
             . '<input id="ed-gruppen" maxlength="200" list="ed-gruppenliste" placeholder="Gruppen, z. B. Aufklärungen" title="Gruppen (mit Komma trennen), z. B. Aufklärungen, Administratives, IGeL" aria-label="Gruppen der Vorlage">'
@@ -407,12 +408,10 @@ final class Ansicht {
 
     /** Bereich „Unterschriftenpads“ nur für Admins: eingerichtete Pads als feste Zeilen (Stift, Mülleimer), darunter Anlegen und Suche im Netz. */
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
-    private static function ohneAkte(string $csrfFeld): string {
-        $an = Seite::einstellung('ohne_akte') === '1';
-        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden' . self::hilfe('Nur nach Freigabe durch T2med. Ist der Aufruf aus der Akte älter als 4 Stunden, legt die Signatur das unterschriebene Dokument trotzdem ab: über die Anmeldung der Basis (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Der Patient wird über seine T2med-ID gelesen; nur wenn das Geburtsdatum passt, entsteht ein neuer Kontext.') . '</h2><span class="tag ' . ($an ? 'ok">ein' : 'warn">aus') . '</span></summary><div class="us-body">'
-            . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="ohne-akte">'
-            . '<label class="check"><input type="checkbox" name="ohne_akte" value="1"' . ($an ? ' checked' : '') . '> Auch ohne gültigen Aufruf aus der Akte ablegen</label>'
-            . '<button type="submit" class="primary">Speichern</button></form></div></details>';
+    private static function ohneAkte(): string {
+        $k = sg_modul();
+        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
+            . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab. Ohne Device Flow geht es per GDT, wenn GDT für die Signatur eingeschaltet ist.') . '</div></details>';
     }
 
     /**
@@ -533,7 +532,7 @@ final class Ansicht {
             . '<li><strong>Ergebnis:</strong> Unter dem Knopf erscheint „Wird hochgeladen und geprüft“, dann lädt sich die Seite neu und oben steht grün „Installiert: signoPAD-API Linux 9.0.1“ mit Datum und Ihrem Namen. Bei einem Fehler steht der Grund unter dem Knopf (z. B. „keine ZIP-Datei“ oder „In der ZIP-Datei fehlt …“); es wird dann nichts übernommen.</li>'
             . '<li><strong>Neue Version:</strong> Dieselben Schritte noch einmal; die alte Fassung wird ersetzt. „Pad-Software entfernen“ löscht die Bibliotheken wieder.</li>'
             . '</ol>'
-            . '<div class="us-upload"><label for="pad-datei">ZIP-Datei von signotec</label><input type="file" id="pad-datei" accept=".zip,application/zip">'
+            . '<div class="us-upload" data-ablage><label for="pad-datei">ZIP-Datei von signotec (wählen oder hierher ziehen)</label><input type="file" id="pad-datei" accept=".zip,application/zip">'
             . '<label class="check"><input type="checkbox" id="pad-lizenz"> Ich habe den Lizenzvertrag von signotec gelesen und akzeptiere ihn.</label>'
             . '<div class="aktionen"><button class="primary" type="button" id="pad-los" data-ziel="pad-hochladen">Hochladen</button></div>'
             . '<p id="pad-status" class="muted" role="status" aria-live="polite"></p></div>';

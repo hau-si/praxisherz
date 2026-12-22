@@ -136,7 +136,7 @@ final class Config {
     }
 
     private function pruefeFhir(): void {
-        // Auf dem GDT-Weg (Einrichtung → T2med → Zugang je Modul) gibt es keine FHIR-Adresse; live geht trotzdem.
+        // Mit GDT (Einrichtung → T2med → Zugang je Modul) darf die FHIR-Adresse fehlen; live geht trotzdem.
         if ($this->get('fhir', 'mode') === 'live' && $this->get('fhir', 'gdt', false) !== true) {
             $teile = parse_url((string)$this->get('fhir', 'base_url'));
             $ok = $teile && ($teile['scheme'] ?? '') === 'https' && !empty($teile['host'])
@@ -270,7 +270,7 @@ final class Config {
         // Ziel ist ein Netzwerkspeicher der Basis (Verbindung „ablage“); dessen Zugangsdaten kennt nur die Basis.
         $ziel = $this->get('invoice_export', 'ziel', '');
         if (!is_string($ziel) || preg_match('/^[a-z][a-z0-9-]{1,30}$/D', $ziel) !== 1) {
-            self::fehler('Für die Ablage zuerst unter Einrichtung → Verbindungen einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
+            self::fehler('Für die Ablage zuerst unter Einrichtung → Verbindungen → Netzwerkspeicher einen Netzwerkspeicher einrichten und hier als Ziel wählen.');
         }
         $ordner = $this->get('invoice_export', 'directory', '');
         $ordnerOk = is_string($ordner) && preg_match('~^[A-Za-z0-9 _.{}/-]{0,200}$~D', $ordner) === 1

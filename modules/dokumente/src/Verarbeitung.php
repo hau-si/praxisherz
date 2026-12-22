@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace PraxisherzDokumente;
 
 /**
- * Aufbereitung neuer Dokumente (Dienst praxisherz-dokumente-verarbeiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
+ * Aufbereitung neuer Dokumente (Dienste praxisherz-dokumente-verarbeiten und -aufbereiten, ohne Netz): Eingänge holen (Scaneingang, Fax), leere Seiten
  * entfernen, Seiten richtig herum drehen, Text erkennen (nur wenn die PDF noch keinen hat), verkleinern. Dazu die Seitenbilder für
  * die Ansicht und das Drehen und Löschen einzelner Seiten von Hand.
  *
@@ -19,19 +19,48 @@ final class Verarbeitung {
     public const JE_LAUF = 6;
 
     // ---- Programme -----------------------------------------------------------------------------------------------
-    /** Programm ohne Shell starten; liefert [Rückgabewert, Ausgabe, Fehlerausgabe]. */
-    public static function programm(array $befehl): array {
+    public const ZEIT = 120;                 // Sekunden je Programmaufruf
+    public const ZEIT_GS = 300;              // Ghostscript wandelt alle Seiten auf einmal um
+    public const ZEIT_DOKUMENT = 480;        // Texterkennung je Dokument; der bis dahin erkannte Text bleibt (der Dienst darf 15 Minuten laufen)
+    public const FEHLER_MAX = 65536;         // Fehlerausgabe: mehr wird gelesen, aber nicht behalten
+    public const VERSUCHE_MAX = 3;           // ab dem dritten Anlauf kommt ein Dokument ohne Aufbereitung in den Posteingang
+
+    /**
+     * Programm ohne Shell starten; liefert [Rückgabewert, Ausgabe, Fehlerausgabe]. Beide Ausgaben werden gleichzeitig gelesen (sonst wartet ein Programm mit viel
+     * Fehlertext ewig); nach $zeit Sekunden wird es beendet (Rückgabewert 124). $eingabe geht an die Standardeingabe (Argumente mit Passwort).
+     */
+    public static function programm(array $befehl, int $zeit = self::ZEIT, string $eingabe = ''): array {
         if (!is_executable($befehl[0])) return [127, '', 'fehlt'];
+        putenv('OMP_THREAD_LIMIT=1');   // Texterkennung mit einem Faden: mehrere bremsen sich auf einem ausgelasteten Server gegenseitig aus
         $p = @proc_open($befehl, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         if (!is_resource($p)) return [127, '', ''];
+        if ($eingabe !== '') fwrite($pipes[0], $eingabe);
         fclose($pipes[0]);
-        $out = (string)stream_get_contents($pipes[1]);
-        $err = (string)stream_get_contents($pipes[2]);
-        fclose($pipes[1]); fclose($pipes[2]);
-        return [proc_close($p), $out, $err];
+        $aus = [1 => '', 2 => ''];
+        $offen = [1 => $pipes[1], 2 => $pipes[2]];
+        foreach ($offen as $r) stream_set_blocking($r, false);
+        $ende = microtime(true) + max(1, $zeit);
+        $zuLang = false;
+        while ($offen) {
+            $rest = $ende - microtime(true);
+            if ($rest <= 0) { $zuLang = true; break; }
+            $lesen = array_values($offen);
+            $schreiben = $ausnahme = null;
+            if (@stream_select($lesen, $schreiben, $ausnahme, (int)$rest, 200000) === false) break;
+            foreach ($offen as $nr => $r) {
+                $teil = (string)fread($r, 65536);
+                if ($nr === 1) $aus[1] .= $teil;
+                elseif (strlen($aus[2]) < self::FEHLER_MAX) $aus[2] = substr($aus[2] . $teil, 0, self::FEHLER_MAX);
+                if ($teil === '' && feof($r)) { fclose($r); unset($offen[$nr]); }
+            }
+        }
+        if ($offen) proc_terminate($p, 9);
+        foreach ($offen as $r) fclose($r);
+        $code = proc_close($p);
+        return [$zuLang ? 124 : $code, $aus[1], $aus[2]];
     }
 
-    private static function gs(array $args): int { return self::programm(['/usr/bin/gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', ...$args])[0]; }
+    private static function gs(array $args): int { return self::programm(['/usr/bin/gs', '-q', '-dSAFER', '-dBATCH', '-dNOPAUSE', ...$args], self::ZEIT_GS)[0]; }
 
     /** qpdf: 0 = gut, 3 = gut mit Warnungen (leicht beschädigte Datei). */
     private static function qpdf(array $args, string $ziel): bool {
@@ -115,9 +144,12 @@ final class Verarbeitung {
                 if ($roh === false) continue;   // noch gesperrt (Scanner schreibt)
                 if (Dokumente::anlegen('scan', self::alsPdf($roh), $name, (int)filemtime($f))) $n++;
                 @unlink($f);
+            } catch (\InvalidArgumentException $e) {
+                // wirklich unlesbar (weder PDF noch Bild, zu groß): beiseitelegen, der Posteingang zeigt „n Scans nicht lesbar“
+                error_log('dokumente: Scaneingang: eine Datei ist nicht lesbar: ' . $e->getMessage());
+                @rename($f, Speicher::ordner('scan-fehler') . '/' . date('Ymd-His') . '-' . substr((string)preg_replace('/[^A-Za-z0-9._-]/', '_', $name), -120));
             } catch (\Throwable $e) {
-                error_log('dokumente: Scaneingang: eine Datei ließ sich nicht übernehmen: ' . $e->getMessage());
-                @rename($f, Speicher::ordner('scan-fehler') . '/' . date('Ymd-His') . '-' . preg_replace('/[^A-Za-z0-9._-]/', '_', $name));
+                error_log('dokumente: Scaneingang: eine Datei ließ sich gerade nicht übernehmen: ' . $e->getMessage());   // Platte voll, Datenbank gesperrt: bleibt liegen, nächster Versuch in einer Minute
             }
         }
         // Empfangene Faxe legt die Telefonanlage als Paar <name>.pdf + <name>.json in den Austauschordner (die JSON-Datei zuletzt).
@@ -143,6 +175,42 @@ final class Verarbeitung {
         return $n;
     }
 
+    // ---- Nicht lesbare Scans (Ordner scan-fehler) ----
+    /** @return list<array{name:string,zeit:int,groesse:int}> neueste zuerst */
+    public static function scanFehler(): array {
+        $l = [];
+        foreach (glob(Speicher::$data . '/scan-fehler/*') ?: [] as $f) if (is_file($f) && !is_link($f)) $l[] = ['name' => basename($f), 'zeit' => (int)filemtime($f), 'groesse' => (int)filesize($f)];
+        usort($l, fn($a, $b) => [$b['zeit'], $b['name']] <=> [$a['zeit'], $a['name']]);
+        return $l;
+    }
+
+    public static function scanFehlerPfad(string $name): string {
+        $f = Speicher::$data . '/scan-fehler/' . $name;
+        // Maßgeblich ist, was die Liste zeigt (dort nie Verweise oder Pfade) – so geht es auch mit den langen Namen von früher.
+        if (!in_array($name, array_column(self::scanFehler(), 'name'), true)) throw new \InvalidArgumentException('Diese Datei gibt es nicht mehr.');
+        return $f;
+    }
+
+    /** Endgültig löschen oder noch einmal in den Scaneingang legen (z. B. nach einem Update, das die Datei lesen kann); ein neuer Scan gleichen Namens bleibt. */
+    public static function scanFehlerWeg(string $name, bool $nochmal): void {
+        $f = self::scanFehlerPfad($name);
+        if ($nochmal) {
+            $scan = Speicher::ordner('scan') . '/';
+            $neu = (string)preg_replace('/^\d{8}-\d{6}-/', '', $name);
+            if ($neu === '' || file_exists($scan . $neu)) $neu = bin2hex(random_bytes(4)) . '-' . substr($name, -200);
+            // link() legt nur an, was es noch nicht gibt (rename überschriebe einen Scan, der gerade erst ankam); kann der Datenträger das nicht, bleibt rename.
+            $ok = @link($f, $scan . $neu) ? @unlink($f) : (!file_exists($scan . $neu) && @rename($f, $scan . $neu));
+        } else $ok = @unlink($f);
+        if (!$ok) throw new \RuntimeException('Das ließ sich nicht ausführen. Bitte noch einmal versuchen.');
+    }
+
+    /** Seitenbilder und Fundstellen, die seit $tage Tagen niemand neu erzeugt hat, löschen (sie entstehen beim Ansehen wieder). Liefert die Anzahl. */
+    public static function vorschauAufraeumen(int $tage = 14, ?int $jetzt = null): int {
+        $n = 0;
+        foreach (glob(Speicher::ordner('vorschau') . '/*') ?: [] as $f) if (is_file($f) && (int)filemtime($f) < ($jetzt ?? time()) - $tage * 86400 && @unlink($f)) $n++;
+        return $n;
+    }
+
     /** Anzahl der beim letzten holen() übernommenen Faxe (für die E-Mail „Neues Fax“). */
     public static int $neueFaxe = 0;
 
@@ -157,8 +225,40 @@ final class Verarbeitung {
         return $frei;
     }
 
+    /** Marke für den Dienst praxisherz-dokumente-aufbereiten (.path): Es gibt neue Dokumente. Der Dienst entfernt sie beim Start. */
+    public static function markeSetzen(): bool {
+        if (!Speicher::pdo()->query("SELECT 1 FROM dokumente WHERE status = 'neu' AND quelle != 'mail' LIMIT 1")->fetchColumn()) return false;
+        return touch(Speicher::$data . '/aufbereiten.an');
+    }
+
+    /**
+     * Zwischendateien (Ordner arbeit) nach $alt Sekunden entfernen: Bricht systemd oder ein Stromausfall einen Lauf ab, bleiben Seitenbilder, Anhänge
+     * und PDFs von Patienten sonst für immer liegen. Bei Unterordnern zählt die jüngste Datei darin; Verweisen wird nie gefolgt. Liefert die Zahl.
+     */
+    public static function resteEntfernen(int $alt = 86400, ?int $jetzt = null): int {
+        $grenze = ($jetzt ?? time()) - $alt;
+        $zeit = static function (string $p) use (&$zeit): int {
+            $t = (int)(@lstat($p)['mtime'] ?? time());
+            if (is_dir($p) && !is_link($p)) foreach (array_diff(scandir($p) ?: [], ['.', '..']) as $n) $t = max($t, $zeit("$p/$n"));
+            return $t;
+        };
+        $weg = static function (string $p) use (&$weg): void {
+            if (is_link($p) || !is_dir($p)) { @unlink($p); return; }
+            foreach (array_diff(scandir($p) ?: [], ['.', '..']) as $n) $weg("$p/$n");
+            @rmdir($p);
+        };
+        $n = 0;
+        $ordner = Speicher::ordner('arbeit');
+        foreach (array_diff(scandir($ordner) ?: [], ['.', '..']) as $name) {
+            if ($zeit("$ordner/$name") >= $grenze) continue;
+            $weg("$ordner/$name");
+            $n++;
+        }
+        return $n;
+    }
+
     /** Neue Dokumente aufbereiten (älteste zuerst), höchstens $max je Lauf oder bis $sekunden vorbei sind. Liefert die Anzahl. */
-    public static function lauf(int $max = self::JE_LAUF, int $sekunden = 600): int {
+    public static function lauf(int $max = self::JE_LAUF, int $sekunden = 300): int {
         $lock = fopen(Speicher::$data . '/.verarbeiten.lock', 'c');
         if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) return 0;
         $start = time();
@@ -183,8 +283,11 @@ final class Verarbeitung {
         $pdf = Dokumente::pfad($d);
         $schritte = [];
         $text = '';
+        // Vor dem Start mitzählen: Stirbt der Dienst an diesem Dokument (Absturz, Zeitgrenze), kommt es nach zwei Anläufen ohne Aufbereitung herein, statt alles aufzuhalten.
+        Speicher::pdo()->prepare('UPDATE dokumente SET versuche = versuche + 1 WHERE id = ?')->execute([$id]);
         try {
             if (!is_file($pdf)) throw new \RuntimeException('Datei fehlt.');
+            if ((int)$d['versuche'] + 1 >= self::VERSUCHE_MAX) throw new \RuntimeException('zwei Anläufe abgebrochen.');
             $seiten = self::seitenZahl($pdf);
             if ($seiten < 1) throw new \RuntimeException('PDF nicht lesbar.');
             if (Speicher::wert('leer') === '1' && $seiten > 1 && ($weg = self::leereEntfernen($pdf, $seiten))) {
@@ -193,9 +296,9 @@ final class Verarbeitung {
             }
             $text = self::text($pdf);
             if (mb_strlen(preg_replace('/\s+/u', '', $text) ?? '') < 20 * min($seiten, 3) && Speicher::wert('ocr') === '1' && is_executable('/usr/bin/tesseract')) {
-                [$text, $gedreht] = self::erkennen($pdf, Speicher::wert('drehen') === '1');
+                [$text, $gedreht, $ganz] = self::erkennen($pdf, Speicher::wert('drehen') === '1');
                 if ($gedreht) $schritte[] = $gedreht === 1 ? '1 Seite gedreht' : $gedreht . ' Seiten gedreht';
-                $schritte[] = 'Text erkannt';
+                $schritte[] = $ganz ? 'Text erkannt' : 'Text nur teilweise erkannt';
             }
             if (Speicher::wert('verkleinern') === '1' && ($gespart = self::verkleinern($pdf, $seiten))) $schritte[] = 'verkleinert (' . $gespart . ' % kleiner)';
         } catch (\Throwable $e) {
@@ -204,10 +307,14 @@ final class Verarbeitung {
         }
         clearstatcache(true, $pdf);
         Dokumente::setzen($id, ['status' => Ki::an() ? 'lesen' : 'offen', 'seiten' => is_file($pdf) ? self::seitenZahl($pdf) : 0, 'groesse' => (int)@filesize($pdf),
-            'text' => mb_substr($text, 0, self::TEXT_MAX), 'schritte' => implode(', ', $schritte)]);
+            'text' => mb_substr($text, 0, self::TEXT_MAX), 'schritte' => implode(', ', $schritte), 'versuche' => 0]);
         if ($schritte) Dokumente::vermerken($id, '', ucfirst(implode(', ', $schritte)));
         // Was die Praxis ohne KI weiß (eArztbrief, Regeln, bekannte Absender), und der Vergleich mit schon vorhandenen Dokumenten.
-        try { Wissen::anwenden($id); Wissen::doppeltSuchen($id); } catch (\Throwable $e) { error_log('dokumente: Vorgaben für Dokument ' . $id . ' nicht angewendet: ' . get_class($e)); }
+        // Was jemand schon während der Aufbereitung eingetragen hat, bleibt; danach steht der Vergleichsstand für die KI fest.
+        $hand = Ki::vonHand(Dokumente::eins($id) ?? $d);
+        try { Wissen::anwenden($id); if ($hand) Dokumente::setzen($id, $hand); Wissen::doppeltSuchen($id); } catch (\Throwable $e) { error_log('dokumente: Vorgaben für Dokument ' . $id . ' nicht angewendet: ' . get_class($e)); }
+        $d = Dokumente::eins($id);
+        if ($d && $d['status'] === 'lesen') Ki::vorherMerken($d);
     }
 
     /** Anteil dunkler Bildpunkte eines Graustufenbilds (Rand von 4 % bleibt außen vor: Lochung, Scanschatten, Faxkopfzeile nicht). */
@@ -268,9 +375,11 @@ final class Verarbeitung {
 
     /**
      * Text erkennen: Seiten als Bild (300 dpi, Graustufen), auf Wunsch falsch herum liegende Seiten in der PDF drehen, dann Tesseract (Deutsch).
-     * Die erkannte Schrift liegt danach unsichtbar in der PDF (durchsuchbar, markierbar). Liefert [Text, Zahl gedrehter Seiten].
+     * Die erkannte Schrift liegt danach unsichtbar in der PDF (durchsuchbar, markierbar). Liefert [Text, Zahl gedrehter Seiten,
+     * vollständig?]. Nach $zeit Sekunden ist Schluss: der bis dahin erkannte Text bleibt; eine Seite, an der Tesseract scheitert, bleibt ohne Text.
      */
-    public static function erkennen(string $pdf, bool $drehen): array {
+    public static function erkennen(string $pdf, bool $drehen, int $zeit = self::ZEIT_DOKUMENT): array {
+        $ende = microtime(true) + $zeit;
         $tmp = self::tmp();
         $bilder = fn(int $von, int $bis, string $muster) => self::gs(['-sDEVICE=pnggray', '-r300', '-dFirstPage=' . $von, '-dLastPage=' . $bis, '-o', $tmp . '/' . $muster, $pdf]);
         try {
@@ -279,26 +388,33 @@ final class Verarbeitung {
             if ($code !== 0 || !$seiten) throw new \RuntimeException('Seiten ließen sich nicht in Bilder umwandeln.');
             sort($seiten);
             $falsch = [];
-            if ($drehen) foreach ($seiten as $i => $bild) if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
+            if ($drehen) foreach ($seiten as $i => $bild) {
+                if (microtime(true) > $ende - $zeit / 2) break;      // die Hälfte der Zeit bleibt für den Text
+                if ($grad = self::richtung($bild)) $falsch[$i + 1] = $grad;
+            }
             if ($falsch && self::seitenDrehen($pdf, $falsch)) {
                 foreach (array_keys($falsch) as $nr) {          // gedrehte Seiten neu als Bild für die Texterkennung
                     if ($bilder($nr, $nr, 'd.png') === 0 && is_file($tmp . '/d.png')) rename($tmp . '/d.png', sprintf('%s/s%03d.png', $tmp, $nr));
                 }
             } else $falsch = [];
             $text = $ebenen = [];
+            $ganz = true;
             foreach ($seiten as $i => $bild) {
+                $rest = (int)ceil($ende - microtime(true));
+                if ($rest <= 0) { $ganz = false; break; }
                 $basis = sprintf('%s/t%03d', $tmp, $i + 1);
-                [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf']);
-                if ($c !== 0 || !is_file("$basis.txt")) throw new \RuntimeException('Tesseract meldet Fehler ' . $c . '.');
+                [$c] = self::programm(['/usr/bin/tesseract', $bild, $basis, '-l', 'deu', '--psm', '3', '-c', 'textonly_pdf=1', 'txt', 'pdf'], min(self::ZEIT, $rest));
+                if ($c !== 0 || !is_file("$basis.txt")) { $ganz = false; $text[] = ''; continue; }
                 $text[] = trim(str_replace("\f", '', (string)file_get_contents("$basis.txt")));
-                if (is_file("$basis.pdf")) $ebenen[] = "$basis.pdf";
+                if (is_file("$basis.pdf") && count($ebenen) === $i) $ebenen[] = "$basis.pdf";      // lückenlos von vorn, damit Ebene und Seite zusammenpassen
             }
-            if (count($ebenen) === count($seiten)) {
-                $ganz = $tmp . '/ebene.pdf';
+            if (trim(implode('', $text)) === '' && !$ganz) throw new \RuntimeException('Texterkennung nicht möglich.');
+            if ($ebenen) {
+                $schicht = $tmp . '/ebene.pdf';
                 $neu = $tmp . '/neu.pdf';
-                if (self::qpdf(['--empty', '--pages', ...$ebenen, '--', $ganz], $ganz) && self::qpdf([$pdf, '--overlay', $ganz, '--', $neu], $neu)) self::ersetzen($pdf, $neu);
+                if (self::qpdf(['--empty', '--pages', ...$ebenen, '--', $schicht], $schicht) && self::qpdf([$pdf, '--overlay', $schicht, '--', $neu], $neu)) self::ersetzen($pdf, $neu);
             }
-            return [mb_scrub(implode("\n\f\n", $text), 'UTF-8'), count($falsch)];
+            return [mb_scrub(implode("\n\f\n", $text), 'UTF-8'), count($falsch), $ganz];
         } finally { self::tmpWeg($tmp); }
     }
 
@@ -408,6 +524,66 @@ final class Verarbeitung {
             $neu = $tmp . '/neu.pdf';
             if (!self::qpdf(['--empty', '--pages', ...$pfade, '--', $neu], $neu)) throw new \RuntimeException('Die Seiten ließen sich nicht zusammenfügen.');
             return (string)file_get_contents($neu);
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    // ---- Antwort auf ein Fax (Antwort::pdf) ----
+    /** Seiten als grobe Graustufenbilder (72 dpi: ein Bildpunkt = ein Punkt), so wie sie angezeigt werden. @return array<int,string> Seite → PNG */
+    public static function grobbilder(string $pdf, int $max, int $ab = 1): array {
+        $tmp = self::tmp();
+        $o = [];
+        try {
+            self::gs(['-sDEVICE=pnggray', '-r72', '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' . $ab, '-dLastPage=' . ($ab + $max - 1), '-o', $tmp . '/g%03d.png', $pdf]);
+            foreach (glob($tmp . '/g*.png') ?: [] as $f) if (preg_match('/g(\d+)\.png$/D', $f, $m)) $o[$ab + (int)$m[1] - 1] = (string)file_get_contents($f);
+        } finally { self::tmpWeg($tmp); }
+        ksort($o);
+        return $o;
+    }
+
+    /** Angezeigte Größe einer Seite in Punkten (mit Drehung). @return array{0:int,1:int} */
+    public static function seitenGroesse(string $pdf, int $seite): array {
+        $i = @getimagesizefromstring(self::grobbilder($pdf, 1, $seite)[$seite] ?? '');
+        if (!$i || $i[0] < 1 || $i[1] < 1) throw new \RuntimeException('Diese Seite ist nicht lesbar.');
+        return [$i[0], $i[1]];
+    }
+
+    /**
+     * Eine Seite beschriften: Sie wird zuerst auf genau $b × $h Punkte gebracht (Drehung und Ausschnitt sind danach fest), dann kommt $schicht (eine Seite
+     * gleicher Größe) darüber. Die übrigen Seiten bleiben, wie sie sind; mit $nur entfallen sie. Liefert die neue PDF, $pdf bleibt unverändert.
+     */
+    public static function beschriften(string $pdf, int $seite, float $b, float $h, string $schicht, bool $nur = false): string {
+        $n = self::seitenZahl($pdf);
+        $tmp = self::tmp();
+        try {
+            [$eine, $blatt, $text, $fertig, $ganz] = [$tmp . '/eine.pdf', $tmp . '/blatt.pdf', $tmp . '/text.pdf', $tmp . '/fertig.pdf', $tmp . '/ganz.pdf'];
+            file_put_contents($text, $schicht);
+            // Die Drehung zuerst in den Inhalt übernehmen: Ghostscript lässt /Rotate beim Einpassen weg, die Seite stünde sonst anders als angezeigt
+            if (!self::qpdf([$pdf, '--pages', '.', (string)$seite, '--', '--flatten-rotation', $eine], $eine)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            $code = self::gs(['-sDEVICE=pdfwrite', '-dCompatibilityLevel=1.6', '-dAutoRotatePages=/None', sprintf('-dDEVICEWIDTHPOINTS=%.2F', $b), sprintf('-dDEVICEHEIGHTPOINTS=%.2F', $h),
+                '-dFIXEDMEDIA', '-dPDFFitPage', '-o', $blatt, $eine]);
+            if ($code !== 0 || !is_file($blatt) || !self::qpdf([$blatt, '--overlay', $text, '--', $fertig], $fertig)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            if ($nur || $n < 2) return (string)file_get_contents($fertig);
+            $teile = [];
+            if ($seite > 1) array_push($teile, $pdf, '1-' . ($seite - 1));
+            array_push($teile, $fertig, '1');
+            if ($seite < $n) array_push($teile, $pdf, ($seite + 1) . '-' . $n);
+            if (!self::qpdf(['--empty', '--pages', ...$teile, '--', $ganz], $ganz)) throw new \RuntimeException('Der Text ließ sich nicht auf das Fax setzen.');
+            return (string)file_get_contents($ganz);
+        } finally { self::tmpWeg($tmp); }
+    }
+
+    /**
+     * Drehung aller Seiten fest in den Inhalt übernehmen (vor dem Faxen: die Telefonanlage passt die Seiten mit Ghostscript ein und beachtet /Rotate dabei nicht,
+     * ein von selbst richtig gedrehtes Fax ginge sonst kopfüber hinaus). $ziel endet auf .pdf (AppArmor). false = nichts geschrieben, das Original geht auch.
+     */
+    public static function flach(string $pdf, string $ziel): bool { return self::qpdf([$pdf, '--flatten-rotation', $ziel], $ziel); }
+
+    /** Eine eigene Seite vor ein Dokument legen; liefert die neue PDF. */
+    public static function davor(string $seite, string $pdf): string {
+        $tmp = self::tmp();
+        try {
+            file_put_contents($tmp . '/vorn.pdf', $seite);
+            return self::zusammen([$tmp . '/vorn.pdf', $pdf]);
         } finally { self::tmpWeg($tmp); }
     }
 

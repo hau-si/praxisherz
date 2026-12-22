@@ -142,6 +142,8 @@ def _agent_server(names: list[str], pq: bool) -> list[str]:
 def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
     names = server_names(hostnames)
     out = ['# Praxisherz – erzeugt von praxisherz-web. Nicht von Hand ändern: Änderungen gehen beim nächsten Erzeugen verloren.',
+           '', '# Feste Dateien der Basis: Adressen mit ?v=<Prüfsumme> ändern sich mit dem Inhalt und dürfen ein Jahr liegen bleiben.',
+           'map $arg_v $praxisherz_feste_dateien {', '    default "public, max-age=3600";', '    "~^[0-9a-f]{8}$" "public, max-age=31536000, immutable";', '}',
            '', '# Port 80: nur Weiterleitung auf https (keine Inhalte). Unbekannte Namen: Verbindung ohne Antwort schließen.',
            'server {', '    listen 80 default_server;', '    listen [::]:80 default_server;', '    server_tokens off;', '    access_log off;', '    return 444;', '}', '',
            'server {', '    listen 80;', '    listen [::]:80;', '    server_name ' + ' '.join(names) + ';', '    server_tokens off;', '    access_log off;',
@@ -182,6 +184,8 @@ def render(hostnames: list[str], registry: dict, pq: bool = True) -> str:
            '    location = /ca.crt {', f'        alias {CA_DIR}/ca.crt;', '        default_type application/x-x509-ca-cert;',
            '        add_header Content-Disposition "attachment; filename=praxisherz-ca.crt" always;', '    }', '',
            '    location ^~ /assets/ {', f'        alias {CORE_ROOT}/public/assets/;', '        add_header X-Content-Type-Options nosniff always;',
+           '        # Eigene add_header-Zeilen heben die des Servers auf: Strict-Transport-Security hier noch einmal.',
+           '        add_header Strict-Transport-Security "max-age=31536000" always;', '        add_header Cache-Control $praxisherz_feste_dateien;',
            '        # Nur feste Dateien (CSS, Skripte, Symbole) gepackt; Seiten und JSON mit Sitzungsmarken bleiben ungepackt (kein BREACH).',
            '        gzip on;', '        gzip_types text/css application/javascript text/javascript image/svg+xml;', '        gzip_min_length 1024;',
            '        gzip_comp_level 6;', '        gzip_vary on;', '    }', '']

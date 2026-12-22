@@ -1,4 +1,4 @@
-"""Patientenverzeichnis der Basis (Praxis → Patienten): Ordner, Rechte und die einmalige Übernahme des früheren Telefonbuchs (als root).
+"""Verzeichnis der Basis (Praxis → Verzeichnis): Ordner, Rechte und die einmalige Übernahme des früheren Telefonbuchs (als root).
 
 Das Verzeichnis selbst pflegt die Basis in PHP (core/php/Verzeichnis.php, als ph-core). Hier nur, was root tun muss:
 

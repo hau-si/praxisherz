@@ -21,7 +21,7 @@ function aufruf(string $dir, string $uri, string $rechte, string $rolle = 'benut
         . ' require ' . var_export(dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php', true) . '; require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . ';'
         . ' $GLOBALS["tf_test_modul"] = new PraxisherzModul("telefon", $_SERVER, ' . var_export("$dir/verbindungen", true) . ', ' . var_export("$dir/schluessel", true) . ');'
         . ' register_shutdown_function(function () { echo "\n#CODE=" . (http_response_code() ?: 200); }); require ' . var_export(dirname(__DIR__) . '/public/index.php', true) . ';';
-    $env = ['PRAXISHERZ_AUSTAUSCH' => "$dir/austausch-fehlt", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PATH' => '/usr/bin:/bin'];
+    $env = ['PRAXISHERZ_TELEFON_PERSONAL' => "$dir/personal_telefon", 'PRAXISHERZ_AUSTAUSCH' => "$dir/austausch-fehlt", 'PRAXISHERZ_PATIENTEN_ORDNER' => "$dir/patienten", 'PRAXISHERZ_DATEN' => "$dir/daten", 'PRAXISHERZ_ASTERISK' => '/bin/false', 'PRAXISHERZ_PROGRAMM' => dirname(__DIR__), 'PATH' => '/usr/bin:/bin'];
     // Wie auf dem Server: open_basedir nur Programm- und Testordner (fand den Fehler mit „sqlite:file:…?mode=ro“, Telefon beta.25).
     $ob = dirname(__DIR__, 3) . PATH_SEPARATOR . $dir . PATH_SEPARATOR . sys_get_temp_dir();
     $p = proc_open([PHP_BINARY, '-d', 'display_errors=stderr', '-d', 'open_basedir=' . $ob, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
@@ -367,6 +367,7 @@ check(str_contains(aufruf($dir, '/telefon/vorgaenge/anzahl', 'sprachmenue'), '#C
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), "\n#CODE", true), true);
 check(($hin['hinweise'][0] ?? []) === ['titel' => '1 neues Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage', 'marke' => 'neu', 'stufe' => 'warn', 'zahl' => 1, 'ton' => true, 'link' => '/telefon/'] && !str_contains(json_encode($hin), 'Mustermann'), 'Hinweis „neues Anliegen“: ' . json_encode($hin));
 check(json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'sprachmenue'), "\n#CODE", true), true) === ['hinweise' => []], 'ohne das Recht „vorgaenge“ keine Hinweise');
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge'), '"laeuft"'), 'Zustand der Anlage nur für die Startseite (?team=1)');
 check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', ['x' => '1']), '#CODE=405'), 'Hinweise nur lesend');
 $o = aufruf($dir, '/telefon/vorgaenge?bereich=neu', 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-uebernehmen', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']);
 check(str_contains($o, 'Übernommen') && str_contains($o, 'In Arbeit<span class="n">1</span>'), 'Übernommen');
@@ -595,6 +596,18 @@ check(str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', []
 check(!str_contains(aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . $id, 'vorgaenge', 'benutzer', [], 0, $personen), 'tf-gelesen'), 'angeklickt: kein Knopf „Gelesen“ mehr');
 $hin = json_decode((string)strstr(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $personen), "\n#CODE", true), true);
 check($hin === ['hinweise' => []], 'Antwort gesehen');
+// Morgenübersicht (?team=1): angefangene Anliegen einer Person, die heute fehlt – nur Zahl und Anmeldename, nie Patient oder Grund
+$tel = ['PRAXISHERZ_BENUTZER' => 'carla'] + $personen;
+check(!str_contains(aufruf($dir, '/telefon/hinweise?team=1', 'vorgaenge', 'benutzer', [], 0, $tel), '"uebernehmen"'), 'niemand fehlt: nichts zu übernehmen');
+mkdir("$dir/personal_telefon");
+file_put_contents("$dir/personal_telefon/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 86400), 'tage' => [date('Y-m-d') => ['admin']]]));
+$roh = aufruf($dir, '/telefon/hinweise?team=1', 'vorgaenge', 'benutzer', [], 0, $tel);
+$u = json_decode((string)strstr($roh, "\n#CODE", true), true)['uebernehmen'] ?? [];
+check($u === [['login' => 'admin', 'text' => '1 Anliegen', 'zahl' => 1, 'link' => '/telefon/?bereich=bearbeitung#uebernehmen-admin']] && !str_contains($roh, 'Mustermann'), 'Anliegen einer fehlenden Person: ' . $roh);
+check(!str_contains(aufruf($dir, '/telefon/hinweise', 'vorgaenge', 'benutzer', [], 0, $tel), '"uebernehmen"') && !str_contains(aufruf($dir, '/telefon/hinweise?team=1', 'ruecksprache', 'benutzer', [], 0, $tel), '"uebernehmen"'), 'nur für die Startseite und nur mit dem Recht');
+$o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge', 'benutzer', [], 0, $tel);
+check(str_contains($o, 'id="uebernehmen-admin"') && str_contains($o, 'value="vorgang-alle-uebernehmen"'), 'Sprungziel mit „Ich übernehme“');
+unlink("$dir/personal_telefon/abwesend.json");
 // „+“ im Spaltenkopf: selbst aufschreiben; nach „Erledigt“ öffnet sich das nächste Anliegen
 $o = aufruf($dir, '/telefon/?bereich=neu&neu=1', 'vorgaenge', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'title="Anliegen selbst aufschreiben"') && str_contains($o, 'value="vorgang-neu"') && str_contains($o, 'name="art" value="rezept"'), 'Formular zum Aufschreiben');
@@ -615,7 +628,7 @@ check(str_contains($o, '<div class="notice tf-danach" role="status" data-stelle-
 // Das offene Anliegen hat inzwischen eine Kollegin erledigt: es selbst zeigen und sagen, was war – nie still ein anderes
 $anja = ['PRAXISHERZ_BENUTZER' => 'mfa2', 'PRAXISHERZ_NAME' => 'Anja%20Muster'] + $personen;
 $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benutzer', ['aktion' => 'vorgang-kommentar', 'praxisherz-csrf' => $csrf, 'id' => $hand[1][0], 'text' => 'Holt es ab'], 0, $anja);
-check(str_contains($o, 'Kommentar gespeichert. Dieses') && preg_match('#Dieses Anliegen hat [^<]+ inzwischen erledigt \(heute \d\d:\d\d\)#', $o) && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'Ramipril, erstes')
+check(str_contains($o, 'Kommentar gespeichert. Dieses') && preg_match('#Dieses Anliegen hat [^<]+ inzwischen erledigt \(heute \d\d:\d\d\)#', $o) && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'name="id" value="' . $hand[1][0] . '"')
     && str_contains($m[0], 'Wieder öffnen') && str_contains($o, '?bereich=erledigt" aria-current="page"'), 'von einer Kollegin erledigt: das eigene Anliegen bleibt stehen');
 check(str_contains(aufruf($dir, '/telefon/?bereich=neu&id=20200101_000000_000000', 'vorgaenge', 'benutzer', [], 0, $personen), 'Dieses Anliegen gibt es nicht mehr.'), 'gelöschtes Anliegen');
 $o = aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
@@ -654,6 +667,9 @@ check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung&id=' . (($mm[1] ?? '') ?: $mm[2]), 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei offen"') && str_contains($o, 'Zurück zur Liste'), 'Anliegen mit „Zurück zur Liste“');
 // Gemerkte Zuordnung der linken Spalte: nur Prüfwert und Kennung, nie Namen
+// (kurz nach einer Änderung am Verzeichnis merkt sich das Modul nichts; ohne die ältere Zeit hinge der Test am Tempo des Rechners)
+foreach (glob("$dir/patienten/*.sqlite") ?: [] as $f) touch($f, time() - 10);
+aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 $z = (string)@file_get_contents("$dir/daten/zuordnung-zwischen.json");
 check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') && (fileperms("$dir/daten/zuordnung-zwischen.json") & 0777) === 0600, 'Zuordnung ohne Namen gemerkt');
 // Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin

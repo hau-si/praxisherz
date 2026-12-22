@@ -1,6 +1,6 @@
 /* Signatur im Rahmen von Praxisherz: Seitenleiste, Karten und Knöpfe kommen von core.css; hier nur die Teile dieser Seite. */
 main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
-.seitenkopf { margin-bottom: 8px; }
+.seitenkopf { margin-bottom: 14px; }
 .seitenkopf h1 { margin: 6px 0 0; }
 .us-form { display: grid; gap: 6px; max-width: none; }
 .us-form label { font-weight: 600; margin-top: 6px; }
@@ -95,12 +95,26 @@ button.us-symbol.rot { background: #fbeeea; color: #b42318; }
 button.us-symbol svg, a.us-symbol svg { width: 16px; height: 16px; }
 
 /* Editor (Entwurf C): Bausteine | Dokument | Eigenschaften + Vorschau am Pad */
-.ed-grid { display: grid; grid-template-columns: 210px minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
-@media (max-width: 1100px) { .ed-grid { grid-template-columns: 1fr; } }
+.ed-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+@media (max-width: 1340px) { .ed-grid { grid-template-columns: 200px minmax(0, 1fr) 290px; gap: 14px; } }
+/* Zwei Spalten: Eigenschaften direkt unter dem Dokument, die linke Spalte läuft daneben durch */
+@media (max-width: 1100px) { .ed-grid { grid-template-columns: 200px minmax(0, 1fr); grid-template-rows: auto 1fr; } .ed-links { grid-row: 1 / span 2; } .ed-rechts { grid-column: 2; } }
+/* Schmal: eine Spalte in der Reihenfolge Vorlagen, Dokument, Eigenschaften, Bausteine */
+@media (max-width: 900px) {
+  .ed-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .ed-links { display: contents; }
+  .ed-auswahl { order: 1; } .ed-mitte { order: 2; } .ed-rechts { order: 3; grid-column: 1; } .ed-baukasten { order: 4; }
+  .ed-auswahl .ed-vorlagen { max-height: 260px; overflow-y: auto; }
+  .ed-palette { flex-direction: row; flex-wrap: wrap; }
+  .ed-grid .card { margin: 0; }
+}
 .ed-links h2, .ed-rechts h2 { font-size: 16px; margin: 0 0 8px; }
+button.ed-zurueck { display: none; margin-top: 12px; }
+@media (max-width: 1100px) { button.ed-zurueck { display: inline-flex; } }
 .ed-abstand { margin-top: 20px !important; }
 .ed-palette { display: flex; flex-direction: column; gap: 6px; }
 button.ed-baustein { justify-content: flex-start; gap: 8px; min-height: 38px; background: #ffffff; color: #203c43; border: 1px solid var(--line); font-weight: 600; cursor: grab; }
+@media (min-width: 901px) and (max-width: 1340px) { .ed-links > .card { padding-left: 14px; padding-right: 14px; } button.ed-baustein { padding: 8px 6px; gap: 4px; font-size: 14px; } }
 button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-vorlagen { display: flex; flex-direction: column; gap: 4px; }
 .ed-vorlage { display: block; padding: 8px 10px; border-radius: 10px; border: 1px solid transparent; color: #203c43; text-decoration: none; font-weight: 600; font-size: 14px; }
@@ -108,23 +122,24 @@ button.ed-baustein:hover { border-color: var(--teal); filter: none; }
 .ed-vorlage:hover { background: var(--soft); }
 .ed-vorlage.an { border-color: var(--teal); background: #f3faf7; }
 .ed-vorlage.aus { opacity: .7; }
-.ed-vorlage.neu { color: var(--teal); }
 .ed-kopf { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
 .ed-dok { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex: 1; }
 .ed-dok input#ed-titel { flex: 1 1 100%; font-size: 18px; font-weight: 650; }
 .ed-dok select { width: auto; }
 .ed-aktionen { display: flex; gap: 8px; align-items: center; }
 #ed-speichern.ed-ungespeichert::after { content: " •"; }
-.ed-zeile { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: 'griff typ knoepfe' 'griff inhalt inhalt'; gap: 4px 10px; align-items: start; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; cursor: pointer; }
+.ed-zeile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'griff typ knoepfe' 'griff inhalt inhalt'; gap: 4px 10px; align-items: start; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; cursor: pointer; }
 .ed-zeile.an { border-color: var(--teal); box-shadow: 0 0 0 2px #a3d0c2; background: #ffffff; }
-.ed-zeile.ziel, .ed-ende.ziel { border-color: var(--teal); border-style: dashed; background: #f3faf7; }
-.ed-griff { grid-area: griff; color: #b9c7c3; cursor: grab; user-select: none; line-height: 1.4; }
+.ed-zeile > .zieh-griff { grid-area: griff; align-self: start; }
+.ed-zeile > .zieh-griff svg { width: 18px; height: 18px; }
 .ed-typ { grid-area: typ; font-size: 12px; font-weight: 750; letter-spacing: .4px; overflow-wrap: anywhere; color: var(--teal); text-transform: uppercase; padding-top: 3px; }
 .ed-inhalt { grid-area: inhalt; font-size: 14px; overflow-wrap: anywhere; }
 .ed-inhalt p, .ed-inhalt h3, .ed-inhalt ul, .ed-inhalt ol { margin: 0 0 4px; }
 .ed-inhalt h3 { font-size: 16px; }
 .ed-zknoepfe { grid-area: knoepfe; display: flex; gap: 4px; }
-button.ed-mini { min-height: 28px; min-width: 28px; padding: 0 7px; font-size: 13px; background: var(--soft); color: #315f53; border-radius: 8px; }
+button.ed-mini { display: inline-flex; align-items: center; justify-content: center; min-height: 28px; min-width: 28px; padding: 0 7px; font-size: 13px; background: var(--soft); color: #315f53; border-radius: 8px; }
+button.ed-mini .ico { width: 16px; height: 16px; }
+@media (pointer: coarse) { button.ed-mini { min-height: 38px; min-width: 38px; } }
 button.ed-mini.rot { background: #fbeeea; color: #b42318; }
 button.ed-mini.breit { padding: 0 9px; }
 .ed-ende { border: 1.5px dashed #a3d0c2; border-radius: 12px; padding: 12px; text-align: center; color: var(--teal); font-weight: 600; font-size: 14px; margin-top: 8px; }
@@ -194,8 +209,10 @@ button.us-symbol.rot { background: #ffffff; color: #993d2b; }
 button.us-symbol svg, a.us-symbol svg { width: 18px; height: 18px; }
 
 /* Vorgangsspalte wie in der Kasse (Bauteil vg-* aus core.css): 380 px links */
-.us-grid { grid-template-columns: 380px minmax(0, 1fr); }
+.us-grid { grid-template-columns: 380px minmax(0, 1fr); gap: 16px; }
 @media (max-width: 900px) { .us-grid { grid-template-columns: 1fr; } }
+/* Eine Spalte (Tablet, Handy): der Patient steht über der Liste */
+@media (max-width: 1100px) { .us-grid { grid-template-columns: minmax(0, 1fr); } .us-rechts { display: contents; } .us-rechts > .us-phwahl, .us-rechts > .patient-karte { order: -1; } }
 .vg-spalte .us-vz { padding: 8px 8px 8px 10px; border-bottom: 0; margin: 0; }
 .vg-spalte .us-vz.am-pad { margin: 0; padding: 8px 8px 8px 10px; background: #e5f3ed; }
 .vg-spalte .us-status { font-size: 12px; white-space: nowrap; }

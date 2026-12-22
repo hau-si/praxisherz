@@ -114,6 +114,22 @@ function test_sperre_nach_fehlversuchen(): void {
     check(!str_contains(implode("\n", $env->audit->recent()), 'falsch-falsch'), 'Passwort im Protokoll');
 }
 
+/** Das eigene Passwort zwischendurch setzt nur den Zähler des Absenders zurück, nicht den des fremden Kontos. */
+function test_eigene_anmeldung_loest_die_kontobremse_nicht(): void {
+    $env = new Env();
+    $env->user('anna');
+    $env->user('bert');
+    $b = new Browser($env, '192.0.2.20');
+    for ($i = 0; $i < 12; $i++) {
+        if ($i % 4 === 0) $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+        $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'Anna', 'password' => 'falsch-falsch-' . $i]);
+        check($i >= Praxisherz\Core\Auth::PASSWORT_KONTO_VERSUCHE || !str_contains($r->body, 'Zu viele'), 'zu früh gesperrt: ' . $i);
+    }
+    $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($r->status === 401 && str_contains($r->body, 'Zu viele'), 'fremdes Konto lässt sich mit eigenen Anmeldungen dazwischen weiter durchprobieren');
+    check((new Browser($env, '192.0.2.21'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7'])->status === 303, 'Person von einem anderen PC aus gesperrt');
+}
+
 function test_unbekanntes_konto_gleiche_meldung(): void {
     $env = new Env();
     $env->user('anna');
@@ -266,6 +282,10 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '0', 'zurueck' => 'https://example.org/'])->header('Location') === '/verwaltung/einrichtung', 'Fremdes Rücksprungziel abgelehnt');
     check(!str_contains($b->get('/verwaltung/einrichtung')->body, 'offen-kasten'), 'Kein Kasten auf der Einrichtungsseite selbst');
     check(str_contains($b->get('/verwaltung/drucker')->body, '<summary><h2>Drucker suchen</h2></summary>') || !str_contains($b->get('/verwaltung/drucker')->body, 'Drucker suchen'), 'Drucker suchen nicht eingeklappt');
+    // Solange „Ihr Start“ dasteht, gibt es keine zweite Karte zur Einrichtung.
+    check(str_contains($home, 'id="erste-schritte"') && !str_contains($home, 'setup-card'), 'Einrichtung steht nicht doppelt auf der Startseite');
+    $b->post('/erste-schritte/ausblenden', []);
+    $home = $b->get('/')->body;
     check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && !str_contains($home, 'href="/verwaltung/einrichtung"><span>'), 'Einrichtungskarte auf der Startseite fehlt oder Menüpunkt noch da');
     check(str_contains($home, '<svg class="ico"'), 'Menüsymbole fehlen');
     $setup = $b->get('/verwaltung/einrichtung')->body;
@@ -434,7 +454,7 @@ function test_weiterleitung_nur_auf_eigene_pfade(): void {
     $b = new Browser($env);
     $b->req('POST', '/anmelden?weiter=' . rawurlencode('/telefon/?bereich=neu&id=20261211_080000_a1'), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($b->last->header('Location') === '/telefon/?bereich=neu&id=20261211_080000_a1', 'Abfrage hinter dem Pfad nicht übernommen');
-    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#b', '/x??a'] as $bad) {
+    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#"b', '/x?a=1#a#b', '/x??a'] as $bad) {
         $b = new Browser($env);
         $b->req('POST', '/anmelden?weiter=' . rawurlencode($bad), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
         check($b->last->header('Location') === '/', "Weiterleitung auf $bad");
@@ -477,6 +497,22 @@ function test_sitzung_laeuft_ab(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $env->db->query('UPDATE sessions SET created_at=?', [time() - 13 * 3600]);
     check($b->get('/')->status === 303, 'Höchstdauer überschritten, Sitzung gültig');
+}
+
+/** Die gleitende Verlängerung schreibt nicht bei jeder Anfrage, verlängert aber weiter. */
+function test_sitzung_schreibt_selten(): void {
+    $env = new Env();
+    $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->get('/');
+    $ende = (int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'];
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 5]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] === $ende - 5, 'schreibt wegen weniger Sekunden');
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 120]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] >= $ende, 'Sitzung nicht verlängert');
 }
 
 function test_neuer_sitzungsschluessel_nach_code(): void {
@@ -653,13 +689,13 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
     check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
-    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'fehlt' => false, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
         && (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
     $menue = (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')]))->menue();
     check($menue['farbe'] >= 1 && $menue['farbe'] <= 10 && $menue['login'] !== '', 'Menü der Module nennt die Farbe der Person');
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
-        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0]], 'Personenliste wird nicht geprüft');
+        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'fehlt' => false]], 'Personenliste wird nicht geprüft');
 }
 
 function test_benutzer_wechseln_und_personen_dieses_pcs(): void {

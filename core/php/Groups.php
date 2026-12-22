@@ -17,7 +17,7 @@ final class Groups {
     private const MFA_RIGHTS = ['kassieren', 'paid', 'inbox'];
     /** Rechte der Basis selbst (als „core:<id>“ gespeichert; „core“ ist als Modul-ID reserviert). MFA bekommt sie von Haus aus. */
     public const BASIS_RECHTE = ['zeiten' => 'Öffnungszeiten, Schließungen, Feiertage und Vertretungen pflegen (Praxis → Öffnungszeiten)',
-        'patienten' => 'Patientenverzeichnis: Patienten und feste Nummern suchen und pflegen, Liste aus T2med einlesen (Praxis → Patienten)'];
+        'patienten' => 'Verzeichnis: Patienten und feste Nummern suchen und pflegen, Liste aus T2med einlesen (Praxis → Verzeichnis)'];
 
     public function __construct(private Database $db, private Modules $modules) {}
 

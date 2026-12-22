@@ -330,7 +330,7 @@ file_put_contents("$uw/verb/sono.json", json_encode(['t2med_zugang' => ['weg' =>
 $gdtAuftrag = implode('', array_map(fn($z) => sprintf('%03d', strlen($z[1]) + 9) . $z[0] . $z[1] . "\r\n", [['8000', '6302'], ['9206', '2'], ['3000', '4711'], ['3101', 'Mustermann'], ['3102', 'Max'], ['3103', '01041970']]));
 $gs = \PraxisherzGdt::anlegen(new PraxisherzModul('sono', [], "$uw/verb"), "$uw/sono_daten", ['gdt' => base64_encode($gdtAuftrag)], $jetztU);
 $cg = \PraxisherzUebergabe::schreiben('sono', 'signatur', $gs['kontext'], '', 0, '', $jetztU, "$uw/sono_daten");
-check((function () use ($cg, $fhir, $jetztU) { try { Start::ausUebergabe('sono', $cg, $fhir, 'praxisherz.example.org', $jetztU); return false; } catch (\InvalidArgumentException $e) { return str_contains($e->getMessage(), 'FHIR'); } })(),
+check((function () use ($cg, $fhir, $jetztU) { try { Start::ausUebergabe('sono', $cg, $fhir, 'praxisherz.example.org', $jetztU); return false; } catch (\InvalidArgumentException $e) { return str_contains($e->getMessage(), 'ausgeschaltet'); } })(),
     'Patient aus GDT: Signatur mit Weg FHIR meldet es deutlich');
 check((function () use ($jetztU) { try { Start::uebergeben('fragebogen', 'unbekannt', $jetztU); return false; } catch (\InvalidArgumentException) { return true; } })(), 'ohne T2med-Zugang keine Weitergabe');
 $a = Start::anlegen($eingabe, $fhir, 'praxisherz.example.org', 2000); preg_match('~launch=([0-9a-f]{64})~', $a['url'], $mm);
@@ -741,7 +741,7 @@ Speicher::pdo()->prepare('UPDATE vorgaenge SET bloecke=?, antworten=?, geburtsda
 \PraxisherzSignatur\Ablage::lauf(fn() => $fake);
 $rvD = glob("$dir/austausch/versand/*.json") ?: [];
 check(count($rvD) === 1 && json_decode((string)file_get_contents($rvD[0]), true)['weg'] === 'post', 'Rechnungsversand: Ablage meldet an die Kasse');
-// Patientenverzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
+// Verzeichnis der Basis: nach der Unterschrift Wünsche, Kontakt und Einwilligung melden (gilt dort als schriftlich)
 $ewB = Bausteine::pruefen(\PraxisherzSignatur\Zentral::musterBloecke());
 $ewIds = array_column($ewB, 'id');
 check(in_array('einw', $ewIds, true) && $ewB[array_search('einw', $ewIds, true)]['einwilligung'] === ['ja', 'nein'] && $ewB[array_search('dokversand', $ewIds, true)]['dokversand'] === ['mail', 'nein'], 'Muster: Bedeutungen bleiben beim Prüfen');
@@ -810,18 +810,14 @@ $ga = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = ['eintrag', $kontext, $token]; }
 };
 Speicher::pdo()->prepare("UPDATE vorgaenge SET patient_id = 'p1', geburtsdatum = '1970-04-01', ablage = '', status = 'unterschrieben' WHERE id = ?")->execute([$alt]);
-\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
-check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Einstellung bleibt es beim Hinweis');
-Seite::einstellungSetzen('ohne_akte', '1');
-Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
-check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Anmeldung der Basis ebenso');
+check(Seite::vorgang($alt)['ablage'] === 'fehler' && $ga->r === [], 'ohne Zugang der Basis bleibt es beim Hinweis');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage = '' WHERE id = ?")->execute([$alt]);
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 $av = Seite::vorgang($alt);
 check($av['ablage'] === 'erledigt' && $av['kontext'] === 'k-neu' && $ga->r[0][0] === 'zugang-sg' && $ga->r[0][1]['pid'] === 'p1' && $ga->r[0][1]['geburtsdatum'] === '1970-04-01' && $ga->r[1] === ['pdf', 'k-neu', 'zugang-sg'],
     'nach 4 Stunden ohne Akte abgelegt: ' . json_encode([$av['ablage'], $av['meldung'], $ga->r]));
-check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'value="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'value="ohne-akte"'), 'Einstellung nur für Admins');
+check(str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null, null, Pad::status()), 'id="ohne-akte"') && !str_contains(Ansicht::seite('/einstellungen', 'tok', [], [], true, true, null, null), 'id="ohne-akte"'), 'Stand nur für Admins');
 // Patient aus dem Telefonbuch (ohne Aufruf aus T2med): Patientennummer, Name und Geburtsdatum gehen an die Anmeldung der Basis
 $tb = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Max Mustermann', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '12.04.1970', 'nummer' => '04711'], 'x', $praxis, '');
 check(Seite::vorgang($tb)['nummer'] === '4711', 'Patientennummer ohne führende Null gespeichert');
@@ -832,10 +828,64 @@ $ga->r = [];
 \PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
 check(Seite::vorgang($tb)['ablage'] === 'erledigt' && ($ga->r[0][1] ?? null) === ['pid' => '', 'nummer' => '4711', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1970-04-12'],
     'Telefonbuch-Patient ohne Aufruf abgelegt: ' . json_encode([Seite::vorgang($tb)['ablage'], Seite::vorgang($tb)['meldung'], $ga->r]));
-Seite::einstellungSetzen('ohne_akte', '');
 Speicher::pdo()->prepare("UPDATE vorgaenge SET ablage='', status='unterschrieben', kontext='' WHERE id=?")->execute([$tb]);
-\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => ['token' => 'zugang-sg', 'lanr' => '123456789']);
-check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Einstellung bleibt der Telefonbuch-Patient bei „manuell“');
+\PraxisherzSignatur\Ablage::lauf(fn() => $ga, null, fn() => null);
+check(Seite::vorgang($tb)['ablage'] === 'manuell', 'ohne Zugang bleibt der Telefonbuch-Patient bei „manuell“');
+// Ersatzweg GDT (gemeinsame Kette der Basis): Aufruf über FHIR älter als 4 Stunden, Patientennummer aus diesem Aufruf, PC des Vorgangs
+$wv = "$dir/weg_verb"; mkdir($wv, 0700); mkdir("$dir/weg_erg", 0770);
+$wegModul = function (array $z) use ($wv, $dir): PraxisherzModul {
+    foreach (glob("$dir/weg_erg/gdt-*.json") as $f) unlink($f);
+    file_put_contents("$wv/signatur.json", json_encode(['t2med_zugang' => $z + ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/weg_erg"]]));
+    return new PraxisherzModul('signatur', [], $wv);
+};
+$wegVorgang = function (string $kx) use ($at, $padT, $praxis, $dir): int {
+    Speicher::tokenMerken($kx, "tok-$kx", time() + 3600, ['id' => 'p-7', 'name' => 'Erika Beispiel', 'geburtsdatum' => '1985-05-12', 'nummer' => '0815']);
+    $id = Seite::vorgangAnlegen(['vorlage_id' => $at, 'pad_id' => $padT, 'patient' => 'Erika Beispiel', 'vorname' => 'Erika', 'nachname' => 'Beispiel', 'nummer' => '99999', 'telefon' => '0711 999', 'telefon_alt' => '0711 1', 'kontakt_uebernehmen' => '1'], 'x', $praxis, $kx);
+    Speicher::pdo()->prepare("UPDATE vorgaenge SET status='unterschrieben', unterschrieben=1795000000, ablage='', platz=?, akte='Einwilligung: ja' WHERE id=?")->execute([str_repeat('ab', 8), $id]);
+    file_put_contents("$dir/unterschriften/$id.pdf", "%PDF-1.4 erfunden $id");
+    return $id;
+};
+$wf = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
+    public array $r = []; public ?\Throwable $f = null;
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { if ($this->f) throw $this->f; $this->r[] = 'pdf'; }
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { $this->r[] = 'eintrag'; }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { $this->r[] = "kontakt $patientId"; return ['telefon' => true, 'email' => false]; }
+};
+$w1 = $wegVorgang('k-weg1');
+check(Seite::vorgang($w1)['nummer'] === '815', 'Patientennummer aus dem FHIR-Aufruf, nie aus dem Formular: ' . Seite::vorgang($w1)['nummer']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+check($wf->r === ['pdf', 'eintrag', 'kontakt p-7'] && Seite::vorgang($w1)['ablage'] === 'erledigt' && Seite::vorgang($w1)['meldung'] === '' && Seite::vorgang($w1)['kontakt_status'] === 'geschrieben' && !glob("$dir/weg_erg/gdt-*.json"), 'gültiger Aufruf: alles über FHIR, nichts per GDT');
+$w2 = $wegVorgang('k-weg2'); $wf->r = [];
+Speicher::pdo()->prepare('UPDATE tokens SET bis = ? WHERE kontext = ?')->execute([time() - 1, 'k-weg2']);
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+$wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true); $wvg = Seite::vorgang($w2);
+check($wf->r === [] && $wvg['ablage'] === 'erledigt' && str_contains($wvg['meldung'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && str_contains($wvg['meldung'], 'Telefon und E-Mail') && $wvg['kontakt_status'] === 'fehler', 'abgelaufen: per GDT mit Anzeige: ' . $wvg['meldung']);
+check($wd['patient']['nummer'] === '815' && $wd['platz'] === str_repeat('ab', 8) && str_contains($wd['text'], 'Einwilligung: ja') && $wd['pdf'] !== '', 'GDT-Ergebnis mit PDF und Text an den PC des Vorgangs');
+// Ausgang ungeklärt: nicht von selbst per GDT, bleibt als Fehler zum Klären stehen
+$w3 = $wegVorgang('k-weg3'); $wf->f = new \PraxisherzUnklar(\PraxisherzUnklar::MELDUNG);
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+check(Seite::vorgang($w3)['ablage'] === 'fehler' && str_contains(Seite::vorgang($w3)['meldung'], 'in der Akte nachsehen') && !glob("$dir/weg_erg/gdt-*.json"), 'ungeklärt: kein zweiter Weg');
+// PC des Vorgangs unbekannt: nie an irgendeinen Agent; „Erneut ablegen“ merkt den PC dieses Browsers
+$wf->f = null; $wf->r = [];
+$w4 = $wegVorgang('k-weg4');
+Speicher::pdo()->prepare('UPDATE tokens SET bis = ? WHERE kontext = ?')->execute([time() - 1, 'k-weg4']);
+Speicher::pdo()->prepare("UPDATE vorgaenge SET platz = '' WHERE id = ?")->execute([$w4]);
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+check(Seite::vorgang($w4)['ablage'] === 'fehler' && str_contains(Seite::vorgang($w4)['meldung'], 'PC dieses Vorgangs') && !glob("$dir/weg_erg/gdt-*.json"), 'PC unbekannt: ' . Seite::vorgang($w4)['meldung']);
+\PraxisherzSignatur\Ablage::erneut($w4, str_repeat('cd', 8));
+\PraxisherzSignatur\Ablage::lauf(fn() => $wf, null, null, $wegModul([]));
+$wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(Seite::vorgang($w4)['ablage'] === 'erledigt' && ($wd['platz'] ?? '') === str_repeat('cd', 8), 'erneut: an diesen PC');
+// Akteneintrag inhaltlich abgelehnt (422): nur er geht per GDT, die Kontaktdaten weiter über FHIR
+$w5 = $wegVorgang('k-weg5');
+$wn = new class(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4', 'api_key' => 'beispiel']) extends Fhir {
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void {}
+    public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { throw new \RuntimeException('Kürzel unbekannt', 422); }
+    public function kontaktSchreiben(string $patientId, string $token, string $telefon, string $email, array $zusatz = []): array { return ['telefon' => true, 'email' => false]; }
+};
+\PraxisherzSignatur\Ablage::lauf(fn() => $wn, null, null, $wegModul([]));
+$wd = json_decode((string)file_get_contents(glob("$dir/weg_erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(Seite::vorgang($w5)['kontakt_status'] === 'geschrieben' && Seite::vorgang($w5)['ablage'] === 'erledigt' && $wd['pdf'] === '' && $wd['text'] !== '', 'nur der Eintrag per GDT: ' . Seite::vorgang($w5)['meldung']);
 // Patientenübergabe an die Kasse mit dem T2med-Zugang
 Speicher::tokenMerken('k-ueb', 'tok-ueb', time() + 3600);
 $code = \PraxisherzSignatur\Uebergabe::anKasse('k-ueb');

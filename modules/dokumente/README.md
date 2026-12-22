@@ -7,6 +7,24 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.
   Der Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster, zwei Seiten nebeneinander, oben Patient,
   „Dringend“ und Zusammenfassung; Pfeiltasten blättern zum nächsten Dokument, Enter = „Gesehen und weiter“, Esc zurück.
+- **Titel mit einem Klick ändern:** Der große Titel über dem Dokument lässt sich anklicken und umschreiben (Enter speichert, Esc bricht ab).
+  Ein eigener Titel bleibt, auch wenn KI, Regeln oder Benennung etwas anderes vorschlagen, und steht so in der Akte; der Dateiname bleibt.
+  Darunter „In die Akte“, „An Arzt“, „Erledigt“, rechts „Aufgabe“ und „Mehr“ mit allem Seltenen.
+- **Auf ein Fax antworten:** „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst im größten leeren Bereich (verschieben und Größe
+  ändern mit Maus, Finger oder Pfeiltasten). Praxis, Datum und Name stehen automatisch darunter; reicht der Platz nicht, kommt die Antwort auf
+  eine eigene Seite davor. Textbausteine (Einstellungen → Antworten auf Faxe) und bis zu drei Vorschläge der KI füllen nur das Feld, gesendet
+  wird nie von selbst. Fehlende Angaben stehen als „…“ im Text; solange eines da ist, lässt sich das Fax nicht senden. „Zurückfaxen“ geht an
+  die Nummer des Absenders. In die Akte kommt danach nur die Antwort als Text (Vorwahl), das Fax mit Antwort, beides oder nichts – erst wenn
+  das Fax angekommen ist. Klappt es nicht, bleibt das Dokument offen und meldet es rot; der Text bleibt zum erneuten Senden.
+  Liegt der Text auf Gedrucktem, warnt die Seite. Als fehlende Angabe gelten auch „___“, „XX“ und „[ ]“; Dosis, Tag oder Uhrzeit, die nicht im
+  Fax stehen, ersetzt Praxisherz in den KI-Vorschlägen durch „…“. Dringendes, das noch niemand ärztlich gesehen hat, bleibt nach dem Faxen offen.
+  Antwortet T2med beim Schreiben nicht eindeutig, fragt das Dokument nach, statt den Eintrag zu wiederholen („Antwort in die Akte“ oder
+  „Steht schon in der Akte“); so lange lässt sich das Fax nicht löschen.
+- **Direkt am Dokument faxen:** „Senden“ faxt jedes Dokument sofort an den Absender, einen Favoriten oder einen Eintrag mit Faxnummer, auf Wunsch
+  „danach erledigt“. In der Liste steht „Fax unterwegs“, „Fax angekommen“ oder „Fax nicht angekommen“. Für mehrere Empfänger, Anhänge oder KIM:
+  „Mehr → In den Ausgang legen“. Entwürfe, die länger als zwei Stunden liegen, zählen am Knopf „Ausgang“; nach 30 Tagen werden sie gelöscht.
+- **Beim Vidieren gleich eine Aufgabe geben:** Punkte aus „Zu tun“ antippen, den eigenen Vermerk per Haken zur Aufgabe machen, dann „Gesehen“ –
+  auch in der Übersicht und im Lesemodus. „Erledigt“ fragt nach, solange eine Aufgabe offen ist.
 - **Kernaussagen und Markierungen:** Die KI nennt Diagnosen, geänderte Medikamente und „Zu tun“ als Listen; im Seitenbild sind Patient,
   Datum und die Textstellen zu Diagnose und Medikation farbig markiert, unsichere Angaben tragen „bitte prüfen“. Die Karte „Frühere
   Dokumente“ zeigt, was zu demselben Patienten schon da ist.
@@ -34,13 +52,14 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   unsichtbar über dem Bild), Seiten gerade drehen, große Dateien verkleinern. Seiten lassen sich auch von Hand drehen und entfernen.
 - **Erfassung durch eine KI** (freiwillig; über einen KI-Anbieter der Basis: eigener Server im Praxisnetz oder externer Dienst): Art (Facharztbrief, Krankenhausbrief, Anfrage
   Pflegeheim, Werbung, Sonstiges), Absender, Datum, Betreff, Zusammenfassung, Patient und **Dringendes** (z. B. neue Krebsdiagnose, eilige Anfrage
-  aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Daraus entsteht ein einheitlicher Name nach den Benennungsregeln der Praxis (Einstellungen → Benennung: Muster, Kürzel je Art wie FA/KH/APH/PD, Abkürzungen wie „Reichenhall = REI“; die Anweisung an die KI lässt sich unter Einstellungen → KI ändern). Ohne Regeln: ein Name
+  aus dem Pflegeheim, geänderter Medikamentenplan). Die KI schlägt nur vor; alles lässt sich ändern. Ist der KI-Rechner aus, liegt das Dokument trotzdem sofort im Posteingang; die Angaben kommen nach, sobald er wieder an ist, und überschreiben nichts von Hand Eingetragenes. Daraus entsteht ein einheitlicher Name nach den Benennungsregeln der Praxis (Einstellungen → Benennung: Muster, Kürzel je Art wie FA/KH/APH/PD, Abkürzungen wie „Reichenhall = REI“; die Anweisung an die KI lässt sich unter Einstellungen → KI ändern). Ohne Regeln: ein Name
   („Krankenhausbrief Klinikum Beispielstadt 08.12.2026“).
 - **Patient in T2med:** Suche mit Nachname, Vorname und Geburtsdatum; bei mehreren Treffern wählt die Anmeldung.
 - **Arbeiten am Dokument:** Aufgaben anlegen (für eine Person, einen Arbeitsplatz aus dem Modul Aufgaben oder alle, mit Fälligkeit; „Mein Tag“ in Aufgaben zeigt ihre Zahl), Akte in T2med öffnen, einer Ärztin oder einem Arzt zur
   Ansicht schicken, erledigen, Papierkorb (7 Tage).
-- **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist.
-  Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung.
+- **Vidieren:** Vorgelegte Dokumente stehen unter „Zu vidieren“; Dringendes liegt dort von selbst zusätzlich, bis es ärztlich gesehen ist –
+  auch wenn es schon in der Akte liegt oder erledigt ist.
+  Der Vermerk der Ärztin oder des Arztes geht zurück an die Anmeldung; war das Dokument schon erledigt, öffnet er es wieder.
 - **Fax senden (Bereich „Ausgang“):** auf einen Faxdrucker (vFax1 …) drucken, eine PDF-Datei hineinziehen, in den Netzwerkordner „Fax-Ausgang“
   legen oder ein Dokument aus dem Posteingang nehmen. Links alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts
   Empfänger und Versuche. Empfänger aus dem Verzeichnis der Praxis (Praxis → Patienten → Feste Nummern, auch Bereiche einer Einrichtung; dort stehen Faxnummer, Telefonnummer für „Absender anrufen“, Kurzname für die Benennung und Symbol) mit Favoriten (Arztpraxis, Krankenhaus, Apotheke, Pflegeheim, Labor; das Telefonbuch des früheren Moduls Fax wird übernommen), bis zu fünf Empfänger je Fax (jeder bekommt ein eigenes), mehrere Entwürfe zu einem Fax,
@@ -53,11 +72,12 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   (Eingang, Rechnungen, Werbung, eigene), in der Mitte die Liste, rechts die Nachricht. E-Mails ziehen Sie auf einen Ordner. Die KI vergibt
   Art und Tags, kennzeichnet Dringendes, fasst zusammen und schlägt Ordner und Antworten vor (bestätigen oder selbst einsortieren lassen).
   Rechnungen gehen mit einem Klick in den Rechnungsausgang (Netzwerkordner). Aufgabe, Wiedervorlage, „An Arzt“ und „In die Akte“ gelten wie
-  bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon.
-  Mehrere E-Mails wählen Sie mit Strg + Klick; Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
+  bei jedem Dokument; die Suche geht über alle Ordner. Anliegen von Patienten stehen zugleich im Telefon und
+  werden nur dort beantwortet („Im Telefon beantworten“ öffnet genau dieses Anliegen).
+  Mehrere E-Mails wählen Sie mit Strg + Klick oder über den Knopf im Listenkopf (auch am Handy); Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
   in den Rechnungsausgang, Spam liegt in einem eigenen Ordner.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
-  „An Patienten“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
+  „Mehr → An den Patienten schicken“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
   ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.
 - **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
 - **Einwilligung beim E-Mail-Versand:** E-Mail, Handy und Passwortweg kommen aus Praxis → Patienten. Ohne schriftliche Einwilligung erscheint ein Hinweis mit „Fragebogen zur Einwilligung schicken“ (ein Klick); senden geht dann nur mit dem Haken „mündlich zugestimmt“.
@@ -67,14 +87,14 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - Einen Scanner oder ein Multifunktionsgerät, das in einen Netzwerkordner (SMB) scannt. Für Faxe das Modul Telefon mit einer Leitung, die Fax überträgt.
 - Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI-Anbieter. Bei einem
   externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
-- Für Suche und Ablage in T2med: die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med) und die Freigabe dieser Funktion durch T2med.
+- Für Suche und Ablage in T2med: Einrichtung → T2med → Zugang je Modul, Zeile „Dokumente“: Device Flow (nur mit Freigabe durch T2med), GDT (ohne Freigabe) oder beides – dann ist GDT der Ersatz. Einen eigenen Schalter im Modul gibt es nicht.
 
 ## Einrichten
 
 1. Einrichtung → Module → „Dokumente“ installieren.
 2. Praxis → Drucker → „Ordner zum Ablegen (Windows-Freigabe)“: Freigabe „Scaneingang“ einschalten, Kennwort vergeben; am Scanner den dort gezeigten Pfad mit der IP-Adresse (z. B. `\\192.0.2.10\Scaneingang`) als Ziel und die Anmeldung NTLMv2 eintragen.
 3. Für die KI: Einrichtung → Verbindungen → KI-Anbieter anlegen.
-4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) und T2med nach Bedarf einschalten.
+4. Dokumente → Einstellungen: Eingänge, Aufbereitung, KI (Anbieter wählen) nach Bedarf einschalten. Nicht lesbare Scans meldet der Posteingang oben (ansehen, noch einmal einlesen, löschen).
 5. Für E-Mail, eFax oder KIM: Einrichtung → Verbindungen → E-Mail bzw. KIM → Adresse hinzufügen, „Speichern und prüfen“; was mit den Nachrichten geschieht, steht unter Dokumente → Einstellungen → E-Mail und KIM. Für KIM brauchen Sie
    KIM-Adresse und Passwort, den Mailserver des Anbieters mit Port, Adresse und POP3-Port des KIM-Clientmoduls im Praxisnetz und den
    Aufrufkontext des Konnektors (Mandant, Client-System, Arbeitsplatz). Ruft auch T2med dieses Postfach ab: „Befunde … löschen“ eingeschaltet
@@ -90,8 +110,8 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
-- **Faxe senden** (`fax`, für MFA vorgewählt): Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
-- **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen und als gesehen vermerken.
+- **Faxe senden** (`fax`, für MFA vorgewählt): „Antworten“ und „Senden“ am Dokument, Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
+- **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen, als gesehen vermerken und dabei Aufgaben geben.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 
 ## Stand

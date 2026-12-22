@@ -101,6 +101,13 @@
     throw new Error('Rechenaufgabe');
   }
 
+  /** Text aus data-texte (vom Plugin geprüft), sonst der Standard; wird nur als reiner Text eingesetzt. */
+  function textAus(box, name, standard) {
+    var t = null;
+    try { t = JSON.parse(box.getAttribute('data-texte') || 'null'); } catch (e) { t = null; }
+    return t && typeof t[name] === 'string' && t[name] !== '' ? t[name] : standard;
+  }
+
   /** Gewählte Anliegen (Kacheln zum Ankreuzen; sie stehen außerhalb des Formulars und hängen über form="…" daran). */
   function gewaehlt(box) {
     var arten = [];
@@ -196,7 +203,7 @@
       form.hidden = arten.length === 0 || !fertig.hidden;
       box.querySelectorAll('.ph-af-kachel input').forEach(function (c) { c.closest('.ph-af-kachel').classList.toggle('ph-af-an', c.checked); });
       var n = arten.length;
-      knopf.textContent = n > 1 ? n + ' Anliegen senden' : 'Anfrage senden';
+      knopf.textContent = n > 1 ? textAus(box, 'mehrere', '{n} Anliegen senden').split('{n}').join(String(n)) : textAus(box, 'senden', 'Anfrage senden');
     };
     box.querySelectorAll('input[name="art"]').forEach(function (c) { c.addEventListener('change', umschalten); });
     var leeren = [];
@@ -226,7 +233,7 @@
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
       var arten = gewaehlt(box);
-      if (!arten.length) { status.textContent = 'Bitte oben mindestens ein Anliegen ankreuzen.'; return; }
+      if (!arten.length) { status.textContent = textAus(box, 'wahl', 'Bitte oben mindestens ein Anliegen ankreuzen.'); return; }
       if (!form.reportValidity()) return;
       knopf.disabled = true;
       status.textContent = 'Wird verschlüsselt und gesendet …';
@@ -236,7 +243,7 @@
         var r = await fetch(route + '/anfrage', {method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({ticket: ticket, zahl: zahl, webseite: form.elements.webseite.value, paket: paket})});
         var j = await r.json().catch(function () { return {}; });
-        if (!r.ok || !j.ok) throw new Error(j.message || 'Die Anfrage ließ sich nicht senden. Bitte erneut versuchen oder rufen Sie uns an.');
+        if (!r.ok || !j.ok) throw new Error(j.message || textAus(box, 'fehler', 'Die Anfrage ließ sich nicht senden. Bitte erneut versuchen oder rufen Sie uns an.'));
         anliegenLeeren();
         status.textContent = '';
         fertig.querySelector('.ph-af-nummer').textContent = String(j.nummer || '');
@@ -330,7 +337,7 @@
     });
     var senden = function (pfad, daten) {
       return fetch(route + pfad, {method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(daten)})
-        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.message || 'Die Bewerbung ließ sich nicht senden. Bitte erneut versuchen.'); return j; }); });
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok || !j.ok) throw new Error(j.message || textAus(box, 'fehler', 'Die Bewerbung ließ sich nicht senden. Bitte erneut versuchen.')); return j; }); });
     };
     form.addEventListener('submit', async function (e) {
       e.preventDefault();
@@ -399,7 +406,7 @@
     }
   }
 
-  if (typeof module === 'object' && module.exports) module.exports = {bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus};
+  if (typeof module === 'object' && module.exports) module.exports = {bewerbungVerschluesseln: bewerbungVerschluesseln, verschluesseln: verschluesseln, rechnen: rechnen, nullBits: nullBits, datenAus: datenAus, textAus: textAus};
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   }

@@ -98,7 +98,7 @@ final class Printers {
     private function request(): string { return $this->db->directory . '/anfragen/drucker.json'; }
 
     private function write(array $request): void {
-        if (!is_file(self::$unit)) throw new Problem('Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         if (is_file($this->request())) throw new Problem('Es läuft gerade ein Vorgang der Druckerverwaltung. Bitte warten.', 409);
         $dir = dirname($this->request());
         if (!is_dir($dir) && !mkdir($dir, 0700) && !is_dir($dir)) throw new Problem('Anfrage konnte nicht gespeichert werden.', 500);

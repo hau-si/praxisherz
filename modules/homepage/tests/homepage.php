@@ -27,6 +27,7 @@ register_shutdown_function(static function () use ($dir, &$server) {
 });
 $k = new PraxisherzModul('homepage', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/verbindungen", "$dir/schluessel");
 Mitteilungen::$heute = '2026-12-20';
+check(PraxisherzHomepage\Texte::fuerPlugin() === PRAXISHERZ_TEXTE, 'Texte: gleiche Liste in Modul und Plugin (Einzelheiten in texte.php)');
 
 // ---- Vertretungspraxen: nur aus der Basis (Verbindung „zeiten“, Feld praxen) ----
 Zeiten::$paket = ['format' => 1, 'stand' => str_repeat('d', 32), 'woche' => [], 'ereignisse' => [], 'praxen' => [

@@ -11,25 +11,25 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Patienten', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
-            'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit'],
+            'System' => ['/verwaltung/sicherung' => 'Sicherung', '/verwaltung/updates' => 'Updates', '/verwaltung/module' => 'Module', '/verwaltung/sicherheit' => 'Sicherheit', '/verwaltung/uebersichten' => 'Übersichten'],
         ],
     ];
 
-    /** Suchziele des Patientenverzeichnisses (für Admins in SUCHE_BASIS, sonst mit dem Recht „patienten“). */
+    /** Suchziele des Verzeichnisses (für Admins in SUCHE_BASIS, sonst mit dem Recht „patienten“). */
     public const SUCHE_PATIENTEN = [
-        ['Patienten', '/verwaltung/patienten', 'Praxis', 'telefonbuch patientenverzeichnis adressbuch kontakte handy e-mail versand einwilligung'],
-        ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Patienten', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
-        ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Patienten', 'csv import telefonbuch t2med patientensuche'],
-        ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen', 'Praxis → Patienten', 'vorwahl anruferkennung telefonbuch'],
+        ['Verzeichnis (Patienten und feste Nummern)', '/verwaltung/patienten', 'Praxis', 'patienten telefonbuch patientenverzeichnis adressbuch kontakte handy e-mail versand einwilligung'],
+        ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Verzeichnis', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
+        ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Verzeichnis', 'csv import telefonbuch t2med patientensuche'],
+        ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'Praxis → Verzeichnis', 'vorwahl anruferkennung telefonbuch'],
     ];
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
     private const SUCHE_BASIS = [
-        ['Startseite', '/', '', 'start übersicht server-zustand'],
+        ['Startseite', '/', '', 'start übersicht morgenübersicht heute mein überblick'],
         ['Einrichtung (offene Punkte)', '/verwaltung/einrichtung', 'Startseite', 'einrichtung offene punkte überblick checkliste'],
         ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Öffnungszeiten', 'urlaub schließung fortbildung liste'],
         ['Regelmäßige Zeiten', '/verwaltung/zeiten?ansicht=woche', 'Öffnungszeiten', 'sprechzeiten telefonzeiten wochentage'],
@@ -52,6 +52,7 @@ final class View {
         ['Kontodaten, IBAN', '/verwaltung/praxis?bereich=konto', 'Praxisdaten', 'bank überweisung bic kontoinhaber'],
         ['Steuernummer, Kleinunternehmer', '/verwaltung/praxis?bereich=steuer', 'Praxisdaten', 'ust umsatzsteuer'],
         ['Name und Anschrift der Praxis', '/verwaltung/praxis', 'Praxisdaten', 'adresse praxisname'],
+        ['Internetadressen: Homepage, Impressum, Datenschutz, Terminbuchung', '/verwaltung/praxis?bereich=internet', 'Praxisdaten', 'internet adresse url link webseite website homepage impressum datenschutzerklärung online termin terminbuchung'],
         ['Praxislogo für Briefkopf', '/verwaltung/praxis#logo', 'Praxisdaten', 'logo briefkopf bild kopf pdf befund'],
         ['Zertifikat herunterladen (PC, Handy, Tablet)', '/hilfe/arbeitsplatz?einrichten=zertifikat#zertifikat', 'Arbeitsplätze', 'zertifikat ca crt handy android iphone chrome nicht sicher warnung vertrauen stammzertifikat'],
         ['Arbeitsplatz einrichten (Paket, Agent)', '/hilfe/arbeitsplatz?einrichten=1', 'Arbeitsplätze', 'starter setup zertifikat windows mac pc rechner agent installieren drucker einrichten'],
@@ -87,6 +88,9 @@ final class View {
         ['Updates: Protokoll', '/verwaltung/updates?ansicht=protokoll', 'Updates', 'protokoll'],
         ['Module: Protokoll', '/verwaltung/module?ansicht=protokoll', 'Module', 'protokoll installieren'],
         ['Virenschutz einrichten', '/verwaltung/sicherheit?bereich=viren', 'Sicherheit', 'viren virus virenscanner clamav trojaner schadprogramm anhänge e-mail prüfen plugin'],
+        ['Löschfristen: Was wird wann gelöscht?', '/verwaltung/uebersichten', 'Übersichten', 'löschfristen löschen gelöscht aufbewahrung aufbewahren wie lange datenschutz dsgvo frist papierkorb'],
+        ['KI: Welche Aufgabe nutzt welchen Anbieter?', '/verwaltung/uebersichten?ansicht=ki', 'Übersichten', 'ki anbieter modell extern datenschutz künstliche intelligenz zustimmung'],
+        ['Wer bekommt welche E-Mail?', '/verwaltung/uebersichten?ansicht=mails', 'Übersichten', 'e-mail benachrichtigung benachrichtigungen empfänger warnung meldung automatisch'],
         ['Firewall', '/verwaltung/sicherheit', 'Sicherheit', 'netze netzwerk ports port 631 freigeben zugriff'],
         ['Zugang, Abmeldezeiten', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'sitzung abmelden zeit automatisch abmeldung dauer untätig inaktiv timeout gemerkte geräte'],
         ['Benutzer wechseln: Personen auf der Anmeldeseite', '/verwaltung/sicherheit?bereich=zugang', 'Sicherheit', 'wechseln kacheln wer arbeitet jetzt anmeldeseite namen merken personen'],
@@ -145,7 +149,7 @@ final class View {
             'vorgaenge' => ['Telefon-Anliegen', '?suche=%s']],
         'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner unterordner verschieben qep'], ['Patientenbefragung', 'befragung', 'bewertung zufriedenheit feedback umfrage ziele ampel maßnahmen nachweis quartal patientenumfrage'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
             'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
-        'homepage' => ['seiten' => [['Öffnungszeiten-Karte und Liste der Praxisurlaube', 'oeffnungszeiten', 'karte kurzcode urlaub urlaube urlaubsliste praxisurlaub textschnipsel shortcode'], ['Einstellungen', 'einrichtung', 'einrichtung wordpress plugin schlüssel adresse übertragung'], ['Online-Anfrage (Rezept, Überweisung)', 'einrichtung#anfrage', 'anfrage formular rezept überweisung spamschutz'], ['Praxis bewerten (Knopf auf der Homepage)', 'einrichtung#bewertung', 'bewertung zufriedenheit feedback bewertungsbogen umfrage knopf kurzcode'], ['Google-Beiträge (Mitteilungen bei Google)', 'einrichtung#google', 'google beitrag beiträge unternehmensprofil maps suche post neuigkeiten mehr erfahren']]],
+        'homepage' => ['seiten' => [['Öffnungszeiten-Karte und Liste der Praxisurlaube', 'oeffnungszeiten', 'karte kurzcode urlaub urlaube urlaubsliste praxisurlaub textschnipsel shortcode'], ['Einstellungen', 'einrichtung', 'einrichtung wordpress plugin schlüssel adresse übertragung'], ['Online-Anfrage (Rezept, Überweisung)', 'einrichtung#anfrage', 'anfrage formular rezept überweisung spamschutz'], ['Praxis bewerten (Knopf auf der Homepage)', 'einrichtung#bewertung', 'bewertung zufriedenheit feedback bewertungsbogen umfrage knopf kurzcode'], ['Texte auf der Homepage', 'einrichtung#texte', 'text texte beschriftung überschrift standardtext einwilligung einwilligungstext kacheln hinweis notfall bestätigung kurzcode wordpress'], ['Platz des Kastens auf der Startseite', 'einrichtung#texte-kasten', 'kasten stelle platz selektor lage startseite wordpress'], ['Google-Beiträge (Mitteilungen bei Google)', 'einrichtung#google', 'google beitrag beiträge unternehmensprofil maps suche post neuigkeiten mehr erfahren']]],
         'terminzettel' => ['seiten' => [['Kopf, Logo und Absage-Hinweis', '#kopf', 'logo kopfzeile praxisname qr absage text'], ['Drucker', '#drucker', 'bondrucker vtermine papier']]],
         'fragebogen' => ['seiten' => [['Fragebögen schicken (Gruppen, Favoriten)', '', 'mehrere fragebögen gruppe zusammenstellung favoriten stern kategorie sortieren reihenfolge ziehen kacheln einladen schicken korb'], ['Archiv', '?reiter=archiv', 'archivierte fragebögen'], ['Vorlagen', 'vorlagen', 'fragebogen anamnese aufnahmebogen datenschutz cat einschalten ausschalten aktivieren muster privatpatienten rauchen raucher packungsjahre packyears nikotin eintragsart freitext überschrift befund editor reisemedizin reiseimpfung impfberatung igel selbstzahler dmp asthma copd khk diabetes osteoporose act kopfschmerz migräne rechnungsversand'], ['Symbol des Fragebogens', 'vorlagen', 'symbol icon farbe kachel bild zeichen fragebogen aussehen'], ['Einstellungen', 'einstellungen', 'briefkasten sms-code gültigkeit aufbewahrung automatisch ablegen übersetzung'], ['Briefkasten (Adresse, Schlüssel)', 'einstellungen#briefkasten', 'briefkasten subdomain abgleich'], ['Eintragstypen in T2med', 'einstellungen#eintraege', 'familienanamnese sozialanamnese alkohol kürzel zeilenart akteneintrag freitext'], ['Tablets (Wartezimmer)', 'einstellungen#tablets', 'tablet ipad wartezimmer koppeln geführter zugriff ohne scannen'], ['Bewertung (Auswertung)', 'bewertung', 'praxisbewertung zufriedenheit feedback umfrage patientenbefragung statistik verlauf anonym'], ['Bewertung: Fragen', 'bewertung?ansicht=fragen', 'bewertungsbogen fragen ändern zufriedenheit feedback'], ['Bewertung: QR-Code und Aushang', 'bewertung?ansicht=aushang', 'aushang wartezimmer qr-code drucken bewertung link'],
             ['Scores', 'scores', 'score rechner risiko punkte skala berechnen index bmi verlauf mappe'], ['Scores anlegen (Editor, Import)', 'vorlagen?art=scores', 'score editor formel importieren exportieren datei forum eigene scores einschalten ausschalten'],
@@ -171,7 +175,7 @@ final class View {
             ['Befund-PDF (Aussehen, Logo)', 'einstellungen#pdf', 'pdf layout aussehen beispiel briefkopf praxislogo logo kopf befund diagnose procedere'], ['Eintrag in T2med, Schnellstart', 'einstellungen#akte', 'kürzel sono akteneintrag pdf dokument tiff bilder rückschreiben schnellstart archiv aufruf ein klick'], ['Bilder übernehmen (alte Ordner)', 'einstellungen#uebernahme', 'import importieren alte bilder ordner gdt sonogdt übernahme archiv']],
             'vorgaenge' => ['Sono-Untersuchungen', 'vorgaenge?q=%s']],
         'personal' => ['seiten' => [['Team', 'team', 'personalakte mitarbeiter akte vertrag gehalt berufsjahre stufenrechner stufe elternzeit werdegang'], ['Zeiten des Teams', 'team?ansicht=zeiten', 'zeiterfassung arbeitszeit stempeln anwesend überstunden pause lohnbüro tabelle korrektur freigabe freigeben nachtrag'], ['Stellen und Bewerbungen', 'team?ansicht=bewerbungen', 'stelle stellen stellenanzeige ausschreiben ausschreibung bewerbung bewerbungen bewerber bewerberin jobs job jobbörse indeed arbeitsagentur vorstellungsgespräch probearbeiten einstellen absage'], ['Lehrpraxis (Blockpraktikum, Famulatur, PJ)', 'team?ansicht=lehrpraxis', 'lehrpraxis praktikant praktikanten blockpraktikum blockpraktikant famulatur famulant pj praktisches jahr student studenten uni zusage bewertungsbogen schweigepflicht datenschutz verschwiegenheit'], ['Protokoll und Rohbuchungen der Zeiterfassung', 'team?ansicht=zeiten#protokoll', 'protokoll auditprotokoll audit rohbuchung rohbuchungen rohdaten änderungen prüfsumme manipulation export nachweis'],
-            ['Urlaub', 'urlaub', 'urlaubsantrag urlaubsplan urlaubsplaner urlaubskalender jahresübersicht wochenübersicht personalplanung resturlaub verfällt verfall kenntnis fza freizeitausgleich überstundenausgleich abfeiern teilzeit zusatzurlaub sonderurlaub mindesturlaub zuschlag alter behinderung schwerbehinderung eintritt austritt kündigung jugendliche rundung abwesenheit krank fortbildung berufsschule resturlaub genehmigen'], ['Dienstplan', 'dienstplan', 'dienste schicht frühdienst spätdienst wochenplan musterwoche einteilung besetzung arbeitsplatz'], ['Dienstplan nach Arbeitsplätzen', 'dienstplan?ansicht=plaetze', 'wer sitzt wo arbeitsplatz besetzung tag empfang labor'], ['Diensttausch', 'dienstplan?ansicht=tausch', 'tausch tauschen dienst abgeben übernehmen'],
+            ['Urlaub', 'urlaub', 'urlaubsantrag urlaubsplan urlaubsplaner urlaubskalender jahresübersicht wochenübersicht personalplanung resturlaub verfällt verfall kenntnis fza freizeitausgleich überstundenausgleich abfeiern teilzeit zusatzurlaub sonderurlaub mindesturlaub zuschlag alter behinderung schwerbehinderung eintritt austritt kündigung jugendliche rundung abwesenheit krank fortbildung berufsschule resturlaub genehmigen'], ['Dienstplan', 'dienstplan', 'dienste schicht frühdienst spätdienst wochenplan musterwoche einteilung besetzung arbeitsplatz ausfall einspringen lücke lücken jemand fällt aus vertretung team'], ['Dienstplan nach Arbeitsplätzen', 'dienstplan?ansicht=plaetze', 'wer sitzt wo arbeitsplatz besetzung tag empfang labor'], ['Diensttausch', 'dienstplan?ansicht=tausch', 'tausch tauschen dienst abgeben übernehmen'],
             ['Urlaubsanträge', 'urlaub?ansicht=antraege', 'anträge genehmigen ablehnen offene anträge urlaubsantrag entscheiden'], ['Mein Urlaubsjahr', 'urlaub?ansicht=jahr', 'mein jahr jahreskalender eigener urlaub resturlaub'], ['Diensttausch', 'dienstplan?ansicht=tausch', 'tauschen tauschwunsch dienst abgeben übernehmen'],
             ['Stundenkonto', 'urlaub?ansicht=konto', 'überstunden plusstunden minusstunden saldo ausgleich'],
             ['Stempel-Terminal', 'terminal', 'chip rfid lesegerät stempeluhr zeiterfassung karte mitarbeiterkarte kartenleser einstempeln ausstempeln stempelplatz'], ['Fristen', 'team?ansicht=fristen', 'probezeit befristung fortbildung auffrischung näpa verah unterweisung'],
@@ -188,11 +192,24 @@ final class View {
             ['Einstellungen: Pausen und Löschfrist der Arbeitszeiten', 'einstellungen#zeit', 'pflichtpause pause abziehen pausenabzug automatisch aufbewahrung aufbewahren löschfrist löschen jahre datenschutz'],
             ['Zeit außerhalb des Rahmens freigeben', 'team?ansicht=zeiten#ausserhalb', 'überstunden freigeben außerhalb rahmen zeitmodell gewertet vor arbeitsbeginn'],
             ['Einstellungen: Urlaubssperren', 'einstellungen#urlaubssperren', 'urlaubssperre urlaubsstopp sperre sperrzeit kein urlaub quartalsbeginn'], ['Einstellungen: Stempeln mit der Mitarbeiterkarte', 'einstellungen#zeit', 'karte mitarbeiterkarte automatisch einstempeln von selbst arbeitsbeginn pause beenden pausenende kartenleser anmeldung sichtschutz'], ['Einstellungen: Urlaub und Stundenkonto', 'einstellungen#urlaub', 'verfall resturlaub übertrag mindestbesetzung besetzung berufsgruppe mfa ärzte azubi antrag e-mail stundenkonto beginn'],
-            ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage pause pausenzeit mittagspause arbeitsplatz schichtmodell schichtplan wechselschicht rollierend wiederholen mehrere wochen'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
+            ['Einstellungen: Schichten und Musterwochen', 'einstellungen#dienstplan', 'schicht schichten frühdienst spätdienst musterwoche vorlage pause pausenzeit mittagspause arbeitsplatz schichtmodell schichtplan wechselschicht rollierend wiederholen mehrere wochen lücken melden unbesetzt'], ['Einstellungen: Tarif und Gehaltstabelle', 'einstellungen#tarif', 'tarifvertrag tätigkeitsgruppe stufe'],
             ['Einstellungen: Erinnerungen per E-Mail', 'einstellungen#erinnerungen', 'frist erinnerung mail'], ['Meine Zeit (Stempeluhr)', '', 'kommen gehen pause stempeln arbeitszeit nachtragen korrigieren']]],
         'tasks' => ['seiten' => [['Team', 'team', 'aufgaben kollegen tafel tasks'], ['Abläufe', 'ablaeufe', 'ablauf workflow schritte nacheinander grippeimpfstoff influenza impfstoff bestellen bestellmenge kv portal ssb rezept jährlich'], ['Gerätebuch', 'geraete', 'geräte wartung prüfung fällig'], ['Bestellung: Leer melden', 'bestellung', 'bestellen leer melden fehlt ausgegangen scannen etikett'], ['Bestellliste', 'bestellung?ansicht=liste', 'bestellliste nachbestellen bestellblatt drucken lieferant'], ['Bestellt (unterwegs)', 'bestellung?ansicht=bestellt', 'bestellt unterwegs angekommen geliefert lieferung'],
             ['Artikel und Lieferanten', 'bestellung?ansicht=artikel', 'artikel lieferant anlegen gruppe ssb sprechstundenbedarf etiketten qr'], ['Vorrat', 'vorrat', 'notfallkoffer medikamente medikamentenvorrat ablaufdatum verfall abgelaufen lagerort ssb'], ['Verlauf', 'verlauf', 'erledigt'], ['Einstellungen', 'listen', 'listen vorlage checkliste arbeitsplätze funktionen wochenplan'], ['Wochenraster', 'raster', 'reihenfolge priorität sortieren zeitfenster vormittag nachmittag wochentag pflicht optional ziehen'], ['Neue Aufgabe', 'aufgabe', 'aufgabe anlegen hinzufügen neu erstellen'], ['Zeitfenster', 'listen#zeitfenster', 'vormittag nachmittag schicht uhrzeit zeitraum'], ['Bereich je PC', 'listen#pc-bereich', 'pc rechner computer bereich arbeitsplatz zuordnen empfang labor automatisch vorbelegen']]],
     ];
+
+    /**
+     * Direkter Link zu einer Einstellung der Basis (Ziele::ALLE) auf Seiten der Basis. Dort sind nur Admins; wo auch andere lesen, $admin und
+     * $basis angeben (sonst entstünde ein Link, der ins Leere führt).
+     */
+    public static function ziel(string $ziel, string $zusatz = '', ?string $text = null, bool $admin = true, array $basis = []): string { return Ziele::link($ziel, $admin, $basis, $zusatz, $text); }
+
+    /** Wege zu Einstellungen für core.js (Praxisherz.verlinken): Text „Einrichtung → …“ in Meldungen wird dort zum Link. */
+    private static function wege(array $nav): string {
+        $module = [];
+        foreach ((array)($nav['apps'] ?? []) as $href => $name) if (($id = (string)(((array)($nav['appmeta'][$href] ?? []))['id'] ?? '')) !== '') $module[$id] = (string)$name;
+        return (string)json_encode((object)Ziele::wege(!empty($nav['admin']), (array)($nav['basis'] ?? []), $module), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
+    }
 
     /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
     private static function suchIndex(array $nav): string {
@@ -245,6 +262,7 @@ final class View {
         '/verwaltung/sicherung' => '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/>',
         '/verwaltung/module' => '<path d="M12 3l9 5v8l-9 5-9-5V8z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
         '/verwaltung/sicherheit' => '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+        '/verwaltung/uebersichten' => '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 9v11M12 13h5M12 16h5"/>',
         '/verwaltung/neustart' => '<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1011.4 0"/>',
         // Startseite: Einrichtung, Module und Serverwerte
         'start:einrichtung' => '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2h9"/>',
@@ -379,6 +397,13 @@ final class View {
     /** Modul-ID → Webpfad der Module mit Startkontexten ([[starters]]); leer, wenn es keine gibt. */
     public static array $starterMap = [];
 
+    /** Adresse einer festen Datei der Basis: ?v=<Prüfsumme des Inhalts>, damit der Browser sie ein Jahr behalten darf und nach einem Update trotzdem die neue lädt. */
+    public static function datei(string $name): string {
+        static $v = [];
+        $v[$name] ??= substr((string)@md5_file(dirname(__DIR__) . '/public/assets/' . $name), 0, 8);
+        return '/assets/' . $name . ($v[$name] !== '' ? '?v=' . $v[$name] : '');
+    }
+
     /** Ganze Seite. $nav: null = ohne Menü (Anmeldung), sonst ['login', 'admin' => bool, 'csrf', 'pfad', Zähler]. $eyebrow: Gruppe über dem Titel. */
     /**
      * $extra für Modulseiten im Rahmen von Praxisherz: 'kopf' = zusätzliche Tags im Kopf (Stylesheets, Skripte des Moduls), 'roh' = Inhalt unverändert
@@ -388,7 +413,7 @@ final class View {
         $brand = '<a class="brand" href="/" title="Start"><span class="mark" aria-hidden="true"><svg class="mark-herz" viewBox="0 0 64 64" aria-hidden="true"><path d="M32 57C10 41 5 29 5 20 5 12 11 6 19 6c5 0 10 3 13 8 3-5 8-8 13-8 8 0 14 6 14 14 0 9-5 21-27 37z" fill="#fff"/><path d="M13 31h11l4-8 7 16 4-8h12" fill="none" stroke="#12695d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' . (!empty($nav['offenLogo']) ? '<span class="logo-dot" title="Die Einrichtung ist noch nicht abgeschlossen"></span>' : '') . '</span><span><strong>Praxisherz</strong>'
             . '<span class="sub">' . self::h($practice !== '' ? $practice : 'Praxis') . '</span></span></a>';
         $head = '<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="/assets/core.css?v=119"><script src="/assets/core.js?v=58" defer></script><script src="/assets/passwort.js?v=1" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
+            . '<title>' . self::h($title) . ' – Praxisherz</title><link rel="icon" type="image/svg+xml" href="/assets/favicon.svg"><link rel="stylesheet" href="' . self::datei('core.css') . '"><script src="' . self::datei('core.js') . '" defer></script><script src="' . self::datei('passwort.js') . '" defer></script>' . ($extra['kopf'] ?? '') . '</head><body'
             . (self::$starterMap ? ' data-starter-map="' . self::h((string)json_encode(self::$starterMap)) . '"' : '') . (!empty($nav['sitzung']) ? ' data-sitzung="' . (int)$nav['sitzung'] . '"' : '') . (!empty($nav['karte']) ? ' data-karte="1"' : '') . (!empty($nav['ton']) ? ' data-ton="1"' : '')
             . ($nav !== null && (!empty($nav['admin']) || in_array('patienten', (array)($nav['basis'] ?? []), true)) ? ' data-verzeichnis="1"' : '') . ($extra['body'] ?? '') . '>';
         if (!$nav) {
@@ -413,7 +438,8 @@ final class View {
         // Suche (Entwurf A): Seiten, Einstellungen und Sprung in die Suche der Module; Ergebnisliste klappt darunter auf (core.js).
         $suche = '<div class="menu-suche" role="search"><input type="search" id="menu-suche" placeholder="Suchen …" autocomplete="off" aria-label="Seiten, Einstellungen und Vorgänge suchen" aria-controls="menu-treffer">'
             . '<kbd>Strg K</kbd><div id="menu-treffer" class="menu-treffer" role="listbox" hidden></div>'
-            . '<script type="application/json" id="menu-suchindex">' . self::suchIndex($nav) . '</script></div>';
+            . '<script type="application/json" id="menu-suchindex">' . self::suchIndex($nav) . '</script>'
+            . '<script type="application/json" id="ph-wege">' . self::wege($nav) . '</script></div>';
         $menu = '<nav class="menu" aria-label="Menü">' . $suche;
         // Anwendungen: nur noch ein Eintrag je Modul (mit Symbol des Moduls); der Punkt zeigt offene Einstellungen. Einklappbar, weil weitere Module dazukommen.
         if (!empty($nav['apps'])) {
@@ -450,7 +476,7 @@ final class View {
             $b = (array)$nav['basis'];
             $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
                 . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
-                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Patienten') : '') . '</details>';
+                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';
@@ -467,7 +493,8 @@ final class View {
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
         $werkzeuge = (string)($extra['werkzeuge'] ?? '');
-        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
+        // 'unter': eine Zeile unter dem Titel (Startseite: Datum und Sprechzeit).
+        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . (($extra['unter'] ?? '') !== '' ? '<p class="seiten-unter">' . self::h((string)$extra['unter']) . '</p>' : '');
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die

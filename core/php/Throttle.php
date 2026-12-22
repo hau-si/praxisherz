@@ -10,15 +10,18 @@ namespace Praxisherz\Core;
  * Übernommen aus kienzle-suite-beta (src/Throttle.php); hinter nginx kommt REMOTE_ADDR über fastcgi_param.
  */
 final class Throttle {
+    public const HOECHSTENS = 3600;   // längste Sperre in Sekunden
+
     public function __construct(private Database $db, private string $client = '') {
         if ($this->client === '') $this->client = self::clientAddress();
     }
 
     public static function clientAddress(): string { return self::normalize((string)($_SERVER['REMOTE_ADDR'] ?? 'lokal')); }
 
-    /** IPv6 auf das /64-Netz kürzen: ein Angreifer hat dort Milliarden Adressen. */
+    /** IPv6 auf das /64-Netz kürzen: ein Angreifer hat dort Milliarden Adressen. In IPv6 verpackte IPv4-Adressen (::ffff:…) gelten als IPv4. */
     public static function normalize(string $address): string {
         if (str_contains($address, ':') && ($packed = @inet_pton($address)) !== false && strlen($packed) === 16) {
+            if (str_starts_with($packed, str_repeat("\0", 10) . "\xff\xff")) return (string)inet_ntop(substr($packed, 12));
             return bin2hex(substr($packed, 0, 8)) . '::/64';
         }
         return $address;
@@ -38,7 +41,7 @@ final class Throttle {
         if ($state['until'] > time()) return;
         $state['count']++;
         if ($state['count'] >= $limit) {
-            $state['lock'] = min(3600, max($lockSeconds, $state['lock'] * 2));
+            $state['lock'] = min(self::HOECHSTENS, max($lockSeconds, $state['lock'] * 2));
             $state['until'] = time() + $state['lock'];
             $state['count'] = 0;
         }
@@ -60,7 +63,13 @@ final class Throttle {
     private function state(string $scope): array {
         $row = $this->db->one('SELECT value FROM settings WHERE key=?', [$this->key($scope)]);
         $state = $row ? json_decode($row['value'], true) : null;
-        return is_array($state) ? $state + ['count' => 0, 'until' => 0, 'lock' => 0] : ['count' => 0, 'until' => 0, 'lock' => 0];
+        $state = (is_array($state) ? $state : []) + ['count' => 0, 'until' => 0, 'lock' => 0];
+        // Wurde die Uhr zurückgestellt, läge das Ende weit in der Zukunft: höchstens die Höchstdauer ab jetzt (und das auch merken).
+        if ($state['until'] > time() + self::HOECHSTENS) {
+            $state['until'] = time() + self::HOECHSTENS;
+            $this->store($scope, $state);
+        }
+        return $state;
     }
 
     private function store(string $scope, array $state): void {

@@ -539,7 +539,7 @@ def set_uebersetzung(config: dict, d: dict) -> None:
 def test_uebersetzung(c: dict | None) -> str:
     """Schlüssel prüfen über die Nutzungsabfrage (es wird nichts übersetzt)."""
     if not c:
-        raise Fehler('Die Übersetzung ist nicht eingerichtet.')
+        raise Fehler('Die Übersetzung ist nicht eingerichtet (Einrichtung → Verbindungen → Übersetzung).')
     import urllib.request
     req = urllib.request.Request(deepl_url(c['api_key']) + '/usage', method='GET', headers={'Authorization': 'DeepL-Auth-Key ' + c['api_key'], 'Accept': 'application/json'})
     try:
@@ -559,7 +559,7 @@ def test_uebersetzung(c: dict | None) -> str:
 def letterxpress_balance(c: dict | None) -> float | None:
     """Guthaben bei Letterxpress abfragen (nichts wird gedruckt oder verschickt); None, wenn die Antwort keinen Betrag enthält."""
     if not c:
-        raise Fehler('Letterxpress ist nicht eingerichtet.')
+        raise Fehler('Letterxpress ist nicht eingerichtet (Einrichtung → Verbindungen → Letterxpress).')
     import urllib.request
     body = json.dumps({'auth': {'username': c['username'], 'apikey': c['api_key'], 'mode': c.get('modus', 'test')}}).encode()
     req = urllib.request.Request(LXP_URL + '/balance', data=body, method='GET', headers={'Accept': 'application/json', 'Content-Type': 'application/json'})
@@ -664,7 +664,7 @@ def _sms_call(c: dict, path: str, payload: dict | None) -> dict:
 def sms_balance(c: dict | None) -> float | None:
     """Guthaben bei seven.io abfragen (es wird nichts verschickt) und samt Zeit merken; None, wenn kein Betrag gemeldet wird."""
     if not c:
-        raise Fehler('SMS ist nicht eingerichtet.')
+        raise Fehler('SMS ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).')
     bal = _sms_betrag(_sms_call(c, 'balance', None))
     _balance_record('sms', bal)
     return bal
@@ -700,7 +700,7 @@ def balance_sms(c: dict | None) -> str:
 def send_sms(c: dict | None, to: str, text: str) -> None:
     """Eine SMS über die zentrale Verbindung (nur kurzer Text, keine Patientendaten)."""
     if not c:
-        raise Fehler('SMS ist nicht eingerichtet.')
+        raise Fehler('SMS ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).')
     if not isinstance(to, str) or not SMS_NUMBER.match(to):
         raise Fehler('Handynummer bitte im Format +491701234567 angeben.')
     if not isinstance(text, str) or not text.strip() or len(text) > 320 or CONTROL.search(text.replace('\n', ' ')):
@@ -819,20 +819,31 @@ def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
 
 
 # ---- Zugang je Modul (Einrichtung → T2med → Zugang je Modul) -----------------------------------------------------
-# Je Modul ein Weg zu T2med, hin und zurück: „fhir“ (Aufruf aus der Akte und/oder ohne Aufruf) oder „gdt“ (Dateien über den Agent).
-# „Ohne Aufruf“ (Device Flow) gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med 15.12.2026); seit
-# Basis beta.361 auch zusätzlich zu GDT: dann schreibt das Modul zuerst ohne Aufruf zurück, GDT bleibt die Grundstufe (Wunsch des Nutzers 17.12.2026).
+# Drei unabhängige Haken je Modul (Entscheidung des Nutzers 21.12.2026): „gdt“ (Dateien über den Agent), „aufruf“ (FHIR mit Aufruf aus der Akte)
+# und „ohne“ (Device Flow, nur mit eingetragener Freigabe durch T2med für genau dieses Modul). Beide Aufrufe können nebeneinander an sein; beim
+# Zurückschreiben nehmen die Module FHIR, sonst Device Flow, sonst GDT (PraxisherzRueckweg der Modulhilfe).
+# „weg“ wird nur noch abgeleitet (gdt = ausschließlich GDT), für Module mit älterer Fassung. Fehlt das Feld „gdt“ (gespeichert vor dieser
+# Fassung), gilt „weg“: gdt heißt NUR GDT, auch wenn daneben noch aufruf = true steht. Gleich gerechnet in core/php/T2medZugang.php.
 ZUGANG_WEGE = ('fhir', 'gdt')
 ZUGANG_DATUM = re.compile(r'^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
-ZUGANG_VORGABE = {'weg': 'fhir', 'aufruf': True, 'ohne': False, 'freigabe': ''}
+ZUGANG_VORGABE = {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''}
+
+
+def _zugang_haken(z: dict) -> tuple[bool, bool]:
+    """(gdt, aufruf) aus einem gespeicherten Eintrag; ohne Feld „gdt“ entscheidet das frühere Feld „weg“."""
+    if 'gdt' in z:
+        return z['gdt'] is True, z.get('aufruf') is True
+    if z.get('weg') == 'gdt':
+        return True, False
+    return False, z.get('aufruf', True) is True
 
 
 def zugang_von(config: dict, mid: str) -> dict:
-    """Gewählter Zugang eines Moduls; „ohne“ ist nur mit eingetragener Freigabe wirksam (bei FHIR und bei GDT)."""
-    z = {**ZUGANG_VORGABE, **((config.get('t2med_zugang') or {}).get(mid) or {})}
-    z['ohne'] = bool(z['ohne'] and z['freigabe'])
-    z['aufruf'] = bool(z['weg'] == 'fhir' and z['aufruf'])
-    return z
+    """Gewählter Zugang eines Moduls: drei unabhängige Haken; „ohne“ ist nur mit eingetragener Freigabe wirksam."""
+    roh = (config.get('t2med_zugang') or {}).get(mid) or {}
+    gdt, aufruf = _zugang_haken(roh)
+    freigabe = roh.get('freigabe') or ''
+    return {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': bool(roh.get('ohne') and freigabe), 'freigabe': freigabe}
 
 
 def set_zugang(config: dict, d: dict) -> None:
@@ -847,13 +858,14 @@ def set_zugang(config: dict, d: dict) -> None:
         if not isinstance(z, dict) or set(z) - set(ZUGANG_VORGABE):
             raise Fehler(f'Zugang je Modul ({mid}): Aufbau ungültig.')
         weg, freigabe = z.get('weg', 'fhir'), z.get('freigabe', '')
-        if weg not in ZUGANG_WEGE:
+        if weg not in ZUGANG_WEGE or not isinstance(z.get('gdt', False), bool):
             raise Fehler(f'Zugang je Modul ({mid}): Weg ist FHIR oder GDT.')
         if not isinstance(freigabe, str) or (freigabe and not ZUGANG_DATUM.match(freigabe)):
             raise Fehler(f'Zugang je Modul ({mid}): Datum der Freigabe im Format JJJJ-MM-TT.')
         if z.get('ohne') is True and not freigabe:
             raise Fehler(f'Zugang je Modul ({mid}): „Ohne Aufruf“ erst mit dem Datum der Freigabe durch T2med.')
-        neu[mid] = {'weg': weg, 'aufruf': z.get('aufruf') is True, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
+        gdt, aufruf = _zugang_haken({'aufruf': False, **z})
+        neu[mid] = {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
     config['t2med_zugang'] = neu
 
 
@@ -879,8 +891,8 @@ def distribute(config: dict) -> list[str]:
         out = {}
         zugang = zugang_von(config, mid)
         if 't2med' in ids or 't2med_geraet' in ids:
-            out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'aufruf', 'ohne')}
-            if zugang['weg'] == 'gdt':
+            out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'gdt', 'aufruf', 'ohne')}
+            if zugang['gdt']:
                 # GDT-Weg: Ergebnisse (Satzart 6310 mit PDF) legt das Modul in seinen Ordner unter /var/spool/praxisherz/arbeitsplatz,
                 # die Basis (Gruppe ph-core) gibt sie dem Agent des Arbeitsplatzes (wie die Hinweise der Verbindung „arbeitsplatz“).
                 try:
@@ -890,7 +902,7 @@ def distribute(config: dict) -> list[str]:
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
-            out['t2med'] = config['t2med']                  # bei GDT nur mit „ohne Aufruf“: für den Rückschrieb über den Device Flow
+            out['t2med'] = config['t2med']                  # nur GDT: keine FHIR-Zugangsdaten
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
@@ -1062,7 +1074,7 @@ def test_t2med(c: dict) -> str:
     """Server und Zertifikat prüfen, ohne einen FHIR-Aufruf: T2med erlaubt nur die dokumentierten Funktionen (kein /metadata),
     und jeder Aufruf braucht das Token, das es nur beim Öffnen aus der Akte mitgibt. Schlüssel und Pfad prüft der erste Aufruf aus T2med."""
     if not c:
-        raise Fehler('T2med ist nicht eingerichtet.')
+        raise Fehler('T2med ist nicht eingerichtet (Einrichtung → T2med → FHIR-Adresse).')
     ctx = ssl.create_default_context()
     if c.get('ca_pem'):
         ctx = ssl.create_default_context(cadata=c['ca_pem'])
@@ -1079,7 +1091,8 @@ def test_t2med(c: dict) -> str:
                 if hashlib.sha256(s.getpeercert(binary_form=True)).digest() != hashlib.sha256(der).digest():
                     raise Fehler('Der T2med-Server zeigt ein anderes Zertifikat als eingetragen.')
     except (OSError, ssl.SSLError) as e:
-        hint = ' Das Zertifikat lässt sich unter Einrichtung → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
+        hint = ' Das Zertifikat lässt sich abrufen und nach Prüfung des Fingerabdrucks übernehmen (Einrichtung → T2med → Zertifikat).' \
+            if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
         raise Fehler(f'T2med nicht erreichbar: {str(e)[:120]}.{hint}') from None
     ohne = '' if c.get('api_key') else ' Es ist noch kein API-Schlüssel eingetragen.'
     return ('T2med ist erreichbar und das Zertifikat stimmt. Schlüssel und Pfad der FHIR-Adresse prüft erst der erste Aufruf aus T2med '
@@ -1122,7 +1135,8 @@ def _google_post(url: str, data: bytes, headers: dict) -> dict:
         why = err.get('error_description') or (fehler if isinstance(fehler, str) else '') or (fehler.get('message') if isinstance(fehler, dict) else '') or ''
         if fehler == 'invalid_grant':
             # Dauer-Token abgelaufen oder widerrufen; im Teststatus der Google-App nach 7 Tagen (Google Auth Platform → Zielgruppe).
-            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. Bitte unter Einrichtung → Verbindungen neu mit Google verbinden. '
+            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. '
+                         'Bitte neu mit Google verbinden (Einrichtung → Verbindungen → E-Mail bzw. Einrichtung → Verbindungen → Google). '
                          'Läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“: Google Auth Platform → Zielgruppe → '
                          '„App veröffentlichen“.') from None
         raise Fehler(f'Google lehnt ab (HTTP {e.code})' + (f': {CONTROL.sub(" ", str(why))[:160]}' if why else '') + '.') from None
@@ -1331,7 +1345,7 @@ def google_sync(config: dict) -> str:
         raise Fehler('Google-Unternehmensprofil: noch kein Standort gewählt.')
     z = config.get('zeiten')
     if not z:
-        raise Fehler('Noch keine Öffnungszeiten gespeichert (Praxis → Öffnungszeiten).')
+        raise Fehler('Noch keine Öffnungszeiten gespeichert (Praxis → Öffnungszeiten → Zeiten).')
     inhalt = google_inhalt(z)
     maske = []
     if g.get('regular') and inhalt['regularHours']['periods']:   # leere Woche nie schicken (würde alle Zeiten bei Google löschen)
@@ -1369,7 +1383,7 @@ def _gmail_access(c: dict) -> str:
 
 def test_mail(c: dict) -> str:
     if not c:
-        raise Fehler('E-Mail ist nicht eingerichtet.')
+        raise Fehler('E-Mail ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).')
     if c.get('art') == 'gmail':
         _gmail_access(c)
         return 'Anmeldung bei Google erfolgreich (keine Nachricht gesendet).'
@@ -1390,7 +1404,7 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: di
     selben Gesprächsfaden (In-Reply-To, References) und eine Marke in Message-ID und X-Praxisherz-Marke."""
     from email.message import EmailMessage
     if not c:
-        raise Fehler('E-Mail ist nicht eingerichtet.')
+        raise Fehler('E-Mail ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).')
     to = [a for a in to if isinstance(a, str) and EMAIL.match(a)][:10]
     if not to:
         raise Fehler('Keine gültige Empfängeradresse.')
@@ -1856,6 +1870,12 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return f'Ziel „{d.get("name", "")}“ gespeichert.'
+    if action == 'ablage-aufgegeben':          # der Dienst ph-ablage führt aus; er allein hat Zugriff auf die Ordner der Module
+        try:
+            ablage.befehl_schreiben(str(req.get('tun') or ''), str(req.get('modul') or ''))
+        except ValueError as e:
+            raise Fehler(str(e)) from None
+        return 'Die Dateien werden in den nächsten Minuten erneut übertragen.' if req.get('tun') in ('erneut', 'jetzt') else 'Die Dateien werden gelöscht.'
     if action == 'ziel-loeschen':
         before = len(config['ablage'])
         config['ablage'] = [t for t in config['ablage'] if t['id'] != req.get('id')]

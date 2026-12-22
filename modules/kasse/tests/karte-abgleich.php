@@ -27,7 +27,7 @@ $werte = testwerte($ordner, ['sumup' => sumupLive('terminal-empfang'), 'practice
 $netz = new NetzNachbau();
 $app = new App(new Config($werte), $netz);
 $app->db->migrate();
-pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 34, 'Datenbank nicht auf Version 34');
+pruefe((int)$app->db->query('PRAGMA user_version')->fetchColumn() === 35, 'Datenbank nicht auf Version 35');
 $_SERVER['REMOTE_ADDR'] = '192.0.2.10';
 [$anna] = besuchOeffnen($app, 'platz-anna');
 [$bert] = besuchOeffnen($app, 'platz-bert');
@@ -196,5 +196,10 @@ $dienst = (string)file_get_contents(dirname(__DIR__) . '/systemd/praxisherz-kass
 pruefe(preg_match_all('/^Exec\w*=(.*)$/m', $dienst, $exec) === 1 && $exec[1][0] === '/usr/bin/php /opt/praxisherz/kasse/current/bin/praxisherz-kasse zahlungen', 'Aufruf des Diensts falsch');
 pruefe(str_contains($dienst, 'User=ph-kasse') && str_contains($dienst, 'Type=oneshot') && str_contains($dienst, 'NoNewPrivileges=yes'), 'Dienst ohne Benutzer, Art oder Härtung');
 pruefe(str_contains((string)file_get_contents(dirname(__DIR__) . '/bin/praxisherz-kasse'), "case 'zahlungen':"), 'bin/praxisherz-kasse kennt „zahlungen“ nicht');
+
+// Buchhaltung läuft im selben Dienst mit: nach dem Abgleich, zeitlich begrenzt, mit Schreibrecht für die Ablage; kein eigener Zeitgeber mehr
+$prog = (string)file_get_contents(dirname(__DIR__) . '/bin/praxisherz-kasse');
+pruefe(strpos($prog, 'zahlungenAbgleichen()') < strpos($prog, 'ks_buchhaltung($app, 20)') && !str_contains($modul, 'kasse-buchhaltung'), 'Buchhaltung nicht im Lauf der Zahlungen');
+pruefe(preg_match('#^ReadWritePaths=.*-/var/spool/praxisherz/ablage/kasse( |$)#m', $dienst) === 1, 'Dienst darf die DATEV-Datei nicht ablegen');
 
 echo "OK: verlorener Start nach 10 Minuten frei, Vermerk „nicht bezahlt“ mit Abgleich und Protokoll, Zeitdienst nach geschlossenem Fenster, Nachkontrolle, Hinweise, Testmodus, Dienst.\n";

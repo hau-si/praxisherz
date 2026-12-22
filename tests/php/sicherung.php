@@ -41,6 +41,20 @@ function test_anfragen(): void {
     problem(fn() => $b->action('jetzt'), 503, 'ohne Dienst');
 }
 
+function test_unterbrochenes_wiederherstellen(): void {
+    [$env, $bk] = bk_env(['eingerichtet' => time(), 'reste' => [['pfad' => '/var/lib/praxisherz/sicherung/arbeit/zurueck-x/alt', 'bytes' => 3 * 1073741824, 'zeit' => time()], 'x']]);
+    [$b] = admin_browser($env);
+    $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
+    $p = $b->get('/verwaltung/sicherung')->body;
+    check(str_contains($p, 'id="reste"') && str_contains($p, 'arbeit/zurueck-x/alt</code> (3') && str_contains($p, 'data-loeschen="Alte Daten löschen?"'), 'Karte fehlt');
+    $b->post('/verwaltung/sicherung', ['aktion' => 'reste-loeschen']);
+    check(req_b($env) === ['action' => 'reste-loeschen'], 'Auftrag falsch');
+    $punkte = fn() => array_column((new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, null, $bk))->core(), 'state', 'title');
+    check(($punkte()['Unterbrochenes Wiederherstellen'] ?? '') === 'error', 'Punkt im Überblick fehlt');
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => time()]));
+    check(!isset($punkte()['Unterbrochenes Wiederherstellen']) && !str_contains($b->get('/verwaltung/sicherung')->body, 'id="reste"'), 'ohne Anlass nichts');
+}
+
 function test_seite(): void {
     $ok = ['ok' => true, 'zeit' => time() - 3600];
     [$env, $bk] = bk_env(['eingerichtet' => time(), 'warnungen' => ['Hinweis <script>'], 'letzte_sicherung' => $ok + ['bytes' => 5 * 1048576, 'neu' => 1048576],
@@ -101,7 +115,7 @@ function test_einrichtungsformular(): void {
     [$b] = admin_browser($env);
     $b->web = fn() => $b->defaultWeb(null, null, null, $bk);
     $p = $b->get('/verwaltung/sicherung');
-    check($p->status === 200 && str_contains($p->body, 'Sicherung einrichten') && str_contains($p->body, 'Noch kein Ziel'), 'Einrichtungsformular');
+    check($p->status === 200 && str_contains($p->body, 'Sicherung einrichten') && str_contains($p->body, 'Bitte zuerst den Netzwerkspeicher'), 'Einrichtungsformular');
     $r = $b->post('/verwaltung/sicherung', ['aktion' => 'einrichten', 'art' => 'lokal', 'pfad' => '/media/sicherung']);
     check($r->status === 303 && req_b($env)['ziel'] === ['art' => 'lokal', 'pfad' => '/media/sicherung'], 'Einrichten über die Seite');
 }

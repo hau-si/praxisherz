@@ -1,5 +1,85 @@
 [
   {
+    "version": "0.22.0-beta.436",
+    "punkte": [
+      {
+        "titel": "Neue Startseite",
+        "text": "Auf einen Blick: was jetzt wichtig ist, wer da ist und was zu tun ist. Am Handy eine einzige Liste.",
+        "link": "/"
+      },
+      {
+        "titel": "Direkt auf dem Fax antworten",
+        "text": "„Antworten“ öffnet ein Textfeld auf dem Fax, „Zurückfaxen“ schickt es an den Absender. Ihre KI schlägt Antworten vor.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Dienstplan mit Ziehen und Vorschlägen",
+        "text": "Dienste mit der Maus oder dem Finger verschieben. Fällt jemand aus, sehen Sie gleich, wer einspringen kann.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "KI-Aufträge gehen nicht verloren",
+        "text": "Ist der KI-Rechner aus, warten Zusammenfassungen und Vorschläge und kommen nach, sobald er wieder an ist.",
+        "link": ""
+      },
+      {
+        "titel": "Fragebogen per QR-Code",
+        "text": "Der QR-Code ist jetzt der große Knopf beim Schicken: aufs Tablet, ans Pad oder auf den Bon.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Homepage-Texte hier ändern",
+        "text": "Überschriften, Hinweise und Einwilligungen der Internetseite stehen jetzt in Praxisherz statt in WordPress.",
+        "link": "/homepage/einrichtung",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.435",
+    "punkte": [
+      {
+        "titel": "Telefon neu geordnet",
+        "text": "Alles zu einem Anliegen steht auf einen Blick, auch am Handy. In den Einstellungen zeigt eine Übersicht, was noch fehlt.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Hinweise führen direkt zum Feld",
+        "text": "Wege wie „Einrichtung → Verbindungen“ in Hinweisen und Meldungen lassen sich anklicken.",
+        "link": ""
+      },
+      {
+        "titel": "Kasse öffnet die richtige Rechnung",
+        "text": "Ist ein Patient gewählt, öffnet die Kasse gleich seine offene Rechnung.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Urlaub genehmigen mit Vorschau",
+        "text": "Sie sehen vorher, welche Dienste wegfallen, und können es rückgängig machen. Geschlossene Tage bleiben im Dienstplan frei.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "Faxe warten nicht mehr",
+        "text": "Faxe und Passwort-SMS gehen auch dann sofort hinaus, wenn gerade ein langes Dokument gelesen wird.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Ultraschallbilder gehen nicht verloren",
+        "text": "Kann der Server gerade nicht speichern, bleiben die Bilder liegen und werden von selbst nachgeholt.",
+        "link": "/sono/einstellungen#zustand",
+        "modul": "sono",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.434",
     "punkte": [
       {

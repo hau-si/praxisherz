@@ -32,14 +32,14 @@ final class Einladungen {
         $d = is_array($d) ? $d : [];
         $zahl = static fn(string $n, int $vor, int $min, int $max): int => is_int($d[$n] ?? null) ? max($min, min($max, $d[$n])) : $vor;
         return ['faktor' => isset(self::FAKTOREN[$d['faktor'] ?? '']) ? $d['faktor'] : 'geburtsdatum', 'link_tage' => $zahl('link_tage', 14, 1, 90),
-            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'ohne_akte' => ($d['ohne_akte'] ?? false) === true, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
+            'behalten_tage' => $zahl('behalten_tage', 30, 1, 365), 'abgelaufen_tage' => $zahl('abgelaufen_tage', 30, 1, 365), 'automatisch' => ($d['automatisch'] ?? true) !== false, 'pruefung_sperre' => ($d['pruefung_sperre'] ?? false) === true,
             'kontakt_telefon' => isset(self::KONTAKT_REGELN[$d['kontakt_telefon'] ?? '']) ? $d['kontakt_telefon'] : 'frage', 'kontakt_email' => isset(self::KONTAKT_REGELN[$d['kontakt_email'] ?? '']) ? $d['kontakt_email'] : 'frage'];
     }
 
     public static function einstellungenSpeichern(array $p): void {
         $faktor = (string)($p['faktor'] ?? '');
         if (!isset(self::FAKTOREN[$faktor])) throw new \InvalidArgumentException('Bitte den zweiten Schutz wählen.');
-        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1', 'ohne_akte' => ($p['ohne_akte'] ?? '') === '1', 'pruefung_sperre' => ($p['pruefung_sperre'] ?? '') === '1'];
+        $o = ['faktor' => $faktor, 'automatisch' => ($p['automatisch'] ?? '') === '1', 'pruefung_sperre' => ($p['pruefung_sperre'] ?? '') === '1'];
         foreach (['kontakt_telefon', 'kontakt_email'] as $n) {   // fehlt die Angabe (älteres Formular), bleibt es bei der Rückfrage
             $w = (string)($p[$n] ?? 'frage');
             if (!isset(self::KONTAKT_REGELN[$w])) throw new \InvalidArgumentException('Bitte wählen, was mit neuen Kontaktdaten geschieht.');
@@ -111,15 +111,16 @@ final class Einladungen {
         $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
-        // Patientennummer nur ohne T2med-ID (Patient aus dem Telefonbuch oder von Hand); dient der Ablage ohne Aufruf aus der Akte.
-        $nummer = $pid === '' ? ltrim(trim((string)($patient['nummer'] ?? '')), '0') : '';
+        // Patientennummer aus dem Aufruf aus T2med, dem Telefonbuch oder von Hand; dient der Ablage ohne gültigen Aufruf (Device Flow, GDT).
+        $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
+        if ($pid !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) $nummer = '';
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $faktor = self::einstellungen()['faktor'];
         $sms = !$lehr && ($faktor === 'sms' || ($faktor === 'waehlen' && $sms));
         $code = '';
         if ($sms) {
             if (self::handy($tel) === '') throw new \InvalidArgumentException('Für den SMS-Code fehlt eine gültige Handynummer.');
-            if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen); der SMS-Code kann nicht verschickt werden.');
+            if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS); der SMS-Code kann nicht verschickt werden.');
             $code = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
         }
         [$schluessel, $geheimText] = self::schluesselPaar();
@@ -138,10 +139,12 @@ final class Einladungen {
         }
         $json = (string)json_encode($bogen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if (strlen($json) > self::SAMMEL_MAX) throw new \InvalidArgumentException('Zusammen sind die Fragebögen zu groß für einen Link. Bitte weniger auf einmal schicken.');
-        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
+        // PC, an dem der Bogen verschickt wird: dorthin geht das Ergebnis im Hintergrund, falls es per GDT zurück muss.
+        $pc = (string)($k->arbeitsplatz()['id'] ?? '');
+        Speicher::pdo()->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, ablauf, erstellt, erstellt_von, geaendert, geschlecht, teile, nummer, platz)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')->execute([$id, $b['id'], $titel, $json,
             $pid, $name, $geb, $tel, $mail, $schluessel, $k->verschluesseln($geheimText, 'einladung'), $code !== '' ? password_hash($code, PASSWORD_BCRYPT) : '', 'neu',
-            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer]);
+            $jetzt + self::einstellungen()['link_tage'] * 86400, $jetzt, $wer, $jetzt, $geschlecht, $teileJson, $nummer, preg_match('/^[0-9a-f]{16}$/D', $pc) ? $pc : '']);
         return ['id' => $id, 'code' => $code];
     }
 
@@ -359,8 +362,9 @@ final class Einladungen {
         Speicher::pdo()->prepare('UPDATE einladungen SET geb_ok = 1, freigegeben_von = ?, geaendert = ? WHERE id = ? AND status = \'ausgefuellt\' AND geb_ok = 0')->execute([$wer, time(), $id]);
     }
 
+    /** In der Akte: Meldungen und Sperren früherer Versuche sind damit erledigt. */
     public static function abgelegt(string $id, string $wer, string $pid): void {
-        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', abgelegt = ?, abgelegt_von = ?, pid = CASE WHEN pid = \'\' THEN ? ELSE pid END, geaendert = ? WHERE id = ?')
+        Speicher::pdo()->prepare('UPDATE einladungen SET status = \'abgelegt\', unklar = 0, auto_fehler = \'\', auto_versuch = 0, abgelegt = ?, abgelegt_von = ?, pid = CASE WHEN pid = \'\' THEN ? ELSE pid END, geaendert = ? WHERE id = ?')
             ->execute([time(), $wer, $pid, time(), $id]);
     }
 
@@ -490,9 +494,9 @@ final class Einladungen {
                 } else {
                     $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
                     $pdo->prepare('INSERT INTO einladungen (id, bogen_id, titel, bogen, pid, name, geburtsdatum, telefon, email, schluessel, geheim, sms_hash, status, wege, ablauf, erstellt, erstellt_von,
-                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                        ausgefuellt, antworten, geb_ok, punkte, geaendert, geschlecht, gruppe, nummer, platz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'\', \'\', \'ausgefuellt\', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
                         ->execute([$id, $t['bogen_id'], $t['titel'], $json, $e['pid'], $e['name'], $e['geburtsdatum'], $e['telefon'], $e['email'], $e['schluessel'], $e['wege'], $e['ablauf'],
-                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? '')]);
+                            $e['erstellt'], $e['erstellt_von'], $zeit, $antworten, $gebOk, $punkte, time(), $e['geschlecht'], $e['id'], (string)($e['nummer'] ?? ''), (string)($e['platz'] ?? '')]);
                 }
                 $neu[] = [$id, $t['inhalt']];
             }
@@ -602,7 +606,7 @@ final class Einladungen {
         $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        Start::aufraeumen($pdo, $jetzt);
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
     }
 

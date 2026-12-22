@@ -323,6 +323,21 @@ final class UrlaubAnsicht {
         return $o . '</div>';
     }
 
+    /** Nach dem Genehmigen oder Eintragen: welche Dienste damit weggefallen sind, der Weg zu den Lücken und „Rückgängig“. */
+    public static function wegMeldung(int $id, string $route): string {
+        $a = Urlaub::eintrag($id);
+        $weg = Dienst::weggefallen($id);
+        if (!$a || $a['status'] !== 'genehmigt' || !$weg) return '';
+        $m = Personal::mitarbeiter((int)$a['mitarbeiter']);
+        $n = count($weg['dienste']);
+        $montag = Zeiten::montag((string)$weg['dienste'][0]['datum']);
+        return '<div class="notice pe-wegmeldung" role="status"' . ($route === '/dienstplan' ? ' data-dp-rueck' : '') . '><p><strong>' . (($weg['antrag'] ?? false) ? 'Genehmigt.' : 'Eingetragen.') . '</strong> ' . ($n === 1 ? 'Ein Dienst' : $n . ' Dienste') . ' von ' . self::h((string)($m['name'] ?? ''))
+            . ($n === 1 ? ' ist' : ' sind') . ' damit weggefallen: ' . self::h(Dienst::kurzListe($weg['dienste'])) . '.</p><div class="pe-zeile">'
+            . (Ansicht::$r['dienstplan'] && $route !== '/dienstplan' ? '<a class="button secondary mit-icon" href="' . self::h(Ansicht::u('/dienstplan', ['woche' => $montag, 'ausfall' => $id]) . '#dp-tag') . '">' . Ansicht::ico('kalender') . 'Lücken im Dienstplan füllen</a>' : '')
+            . Ansicht::form('urlaub-ruecknahme', ['id' => $id], 'inline', Ansicht::u($route, $route === '/dienstplan' ? ['woche' => $montag] : [])) . '<button class="button secondary mit-icon" type="submit" title="' . (($weg['antrag'] ?? false) ? 'Der Antrag ist wieder offen, die Dienste stehen wieder im Plan' : 'Der Eintrag wird gestrichen, die Dienste stehen wieder im Plan') . '">'
+            . Ansicht::ico('rueckgaengig') . 'Rückgängig</button></form></div></div>';
+    }
+
     /** Karten der offenen Anträge mit Besetzung im Zeitraum und den Knöpfen Genehmigen und Ablehnen. */
     private static function offeneKarten(string $hier, int $gewaehlt = -1): string {
         $offen = Urlaub::offene();
@@ -338,31 +353,34 @@ final class UrlaubAnsicht {
             $weg = [];
             $min = null;
             for ($d = (string)$a['von'], $i = 0; $d <= $a['bis'] && $i < 370; $d = Zeiten::plus($d, 1), $i++) {
-                if (!Urlaub::arbeitstag($m, $d)) continue;
+                if (!Urlaub::arbeitstag($m, $d) || isset(Urlaub::praxistage()['zu'][$d])) continue;   // an Schließtagen fehlt niemand
                 $b = Urlaub::besetzung($team, $d, $bel);
                 foreach ($b['weg'] as $id) if ($id !== $m['id']) $weg[$id] = $namen[$id] ?? '';
                 if ($min === null || $b['da'] < $min[0]) $min = [$b['da'], $b['soll']];
             }
             $tage = Urlaub::tageVon($m, $a);
+            $dienste = $a['halb'] === '' ? Dienst::betroffen((int)$m['id'], (string)$a['von'], (string)$a['bis']) : [];
             $fehlt = Urlaub::fehlt($m, $a);
             $unter = Urlaub::unterbesetzt($m, (string)$a['von'], (string)$a['bis'], $team);
             $sperre = in_array($a['art'], ['urlaub', 'ausgleich'], true) ? Urlaub::sperreFuer($m, (string)$a['von'], (string)$a['bis']) : null;
             $knapp = $unter || $fehlt > 0 || $sperre;
             $frage = array_filter([$fehlt > 0 ? 'Es fehlen ' . Urlaub::tageText($fehlt) . '.' : '', $unter ? 'Mindestbesetzung unterschritten.' : '', $sperre ? 'Urlaubssperre.' : '']);
+            $frageText = $knapp ? 'Trotzdem genehmigen?' : '';
             $o .= '<div class="pe-antrag' . ($knapp ? ' knapp' : '') . ((int)$a['id'] === $gewaehlt ? ' gewaehlt' : '') . '"><p><strong>' . self::h($m['name']) . '</strong> · ' . self::h(Urlaub::ARTEN[$a['art']]) . ' ' . self::h(Urlaub::spanne((string)$a['von'], (string)$a['bis']))
                 . ($a['halb'] !== '' ? ' (' . self::h(Urlaub::HALB[$a['halb']]) . ')' : '') . ' · ' . self::h(Urlaub::tageText($tage)) . '</p>'
                 . ($a['notiz'] !== '' ? '<p class="pe-klein">„' . self::h((string)$a['notiz']) . '“</p>' : '')
-                . '<p class="muted pe-klein">' . ($weg ? 'gleichzeitig weg: ' . self::h(implode(', ', $weg)) : 'sonst niemand weg') . ($min ? ' · anwesend mindestens ' . $min[0] . ' von ' . $min[1] : '')
+                . '<p class="muted pe-klein">' . ($min === null ? 'Die Praxis ist an diesen Tagen geschlossen' : ($weg ? 'gleichzeitig weg: ' . self::h(implode(', ', $weg)) : 'sonst niemand weg')) . ($min ? ' · anwesend mindestens ' . $min[0] . ' von ' . $min[1] : '')
                 . ($a['art'] === 'urlaub' ? ' · danach frei: ' . self::h(Personal::komma(Urlaub::konto($m, (int)substr((string)$a['von'], 0, 4))['frei'], 1)) . ' Tage' : '') . '</p>'
+                . ($dienste ? '<p class="pe-klein pe-dienstweg">' . Ansicht::ico('kalender') . ' <span><strong>Ist in dieser Zeit eingeteilt:</strong> ' . self::h(Dienst::kurzListe($dienste)) . '. Mit der Genehmigung ' . (count($dienste) === 1 ? 'fällt dieser Dienst' : 'fallen diese ' . count($dienste) . ' Dienste') . ' weg.</span></p>' : '')
                 . ($fehlt > 0 ? '<p class="pe-klein pe-minus"><strong>Die Urlaubstage reichen nicht: Es fehlen ' . self::h(Urlaub::tageText($fehlt)) . '.</strong> Genehmigen bleibt möglich; das Minus geht ins nächste Jahr.</p>' : '')
                 . ($unter ? '<p class="pe-klein pe-minus"><strong>Mindestbesetzung unterschritten</strong> (' . self::h(self::unterGruppen($unter)) . ') an ' . (count($unter) === 1 ? 'einem Tag' : count($unter) . ' Tagen') . ': ' . self::h(Urlaub::tageKurz(array_column($unter, 'tag')))
                     . '. Genehmigen bleibt möglich.</p>' : '')
                 . ($sperre ? '<p class="pe-klein pe-minus"><strong>Urlaubssperre</strong> ' . self::h(Urlaub::spanne((string)$sperre['von'], (string)$sperre['bis']) . ($sperre['grund'] !== '' ? ' (' . $sperre['grund'] . ')' : '')) . '. Der Antrag wurde vorher gestellt.</p>' : '')
-                . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id']], 'pe-antrag-form', $hier)
-                . '<a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
-                . '<input type="text" name="antwort" maxlength="200" placeholder="Antwort (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
-                . '<button class="ib haupt" type="submit" name="ja" value="1" aria-label="Genehmigen"' . ($frage ? ' data-frage="Trotzdem genehmigen?" title="Genehmigen – ' . self::h(implode(' ', $frage)) . '"' : ' title="Genehmigen"') . '>' . Ansicht::ico('haken') . '</button>'
-                . '<button class="ib rot" type="submit" name="ja" value="0" title="Ablehnen" aria-label="Ablehnen">' . Ansicht::ico('schliessen') . '</button></form></div>';
+                // Zwei Formulare: Enter im Grundfeld darf nie genehmigen
+                . '<div class="pe-antrag-form"><a class="ib" href="' . self::h(self::u(['ansicht' => 'antraege', 'a' => (int)$a['id']]) . '#pe-ueb') . '" title="Im Plan zeigen" aria-label="Im Plan zeigen"' . ((int)$a['id'] === $gewaehlt ? ' aria-current="true"' : '') . '>' . Ansicht::ico('kalender') . '</a>'
+                . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id'], 'ja' => 1], 'inline', $hier) . '<button class="button primary mit-icon" type="submit"' . ($frageText !== '' ? ' data-frage="' . $frageText . '" title="' . self::h(implode(' ', $frage)) . '"' : '') . '>' . Ansicht::ico('haken') . 'Genehmigen</button></form>'
+                . '<details class="pe-nein"><summary class="button secondary">Ablehnen</summary>' . Ansicht::form('urlaub-entscheiden', ['id' => (int)$a['id'], 'ja' => 0], 'pe-zeile', $hier) . '<input type="text" name="antwort" maxlength="200" placeholder="Grund für ' . self::h((string)($m['vorname'] ?? '') !== '' ? (string)$m['vorname'] : $m['name']) . ' (freiwillig)" aria-label="Antwort an ' . self::h($m['name']) . '">'
+                . '<button class="secondary" type="submit">Ablehnen</button></form></details></div></div>';
         }
         return $o;
     }
@@ -407,13 +425,13 @@ final class UrlaubAnsicht {
         if ($leitung) {
             $namen = [];
             foreach (Personal::liste(true, $heute) as $m) $namen[$m['id']] = $m['name'];
-            $o .= Ansicht::wahl('Für', 'ma', $namen, (string)($wen['id'] ?? ''));
+            $o .= Ansicht::wahl('Für', 'ma', ['' => 'Bitte wählen …'] + $namen, isset($get['ma']) ? (string)($wen['id'] ?? '') : '', ' required');
         }
-        $o .= Ansicht::wahl('Art', 'art', $arten, 'urlaub') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required data-pe-von' . ($leitung ? '' : ' min="' . $heute . '"'))
+        $o .= Ansicht::wahl('Art', 'art', $arten, isset($arten[$get['art'] ?? '']) ? (string)$get['art'] : 'urlaub', ' data-pe-art data-heute="' . $heute . '"') . Ansicht::feld('Erster Tag', 'von', $von, 'date', ' required data-pe-von' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::feld('Letzter Tag', 'bis', $datum($get['bis'] ?? '') ?: $von, 'date', ' data-pe-bis' . ($leitung ? '' : ' min="' . $heute . '"'))
             . Ansicht::wahl('Halber Tag ' . Ansicht::hilfe('Nur für einen einzelnen Tag: zählt als halber Urlaubstag.'), 'halb', Urlaub::HALB, '')
-            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200"')
-            . ($leitung ? Ansicht::wahl('Bei „Krank“: Bescheinigung ' . Ansicht::hilfe('Vermerk, ob die Arbeitsunfähigkeitsbescheinigung vorliegt (elektronisch bei der Krankenkasse abgerufen oder auf Papier). Es wird nie eine Diagnose gespeichert. Fehlt der Vermerk ab dem vierten Kalendertag, erinnert Praxisherz unter Team → Zeiten.'), 'au', Urlaub::AU, '') : '')
+            . Ansicht::feld('Notiz (freiwillig)', 'notiz', '', 'text', ' maxlength="200" data-pe-ohne-krank')
+            . ($leitung ? Ansicht::wahl('Bei „Krank“: Bescheinigung ' . Ansicht::hilfe('Vermerk, ob die Arbeitsunfähigkeitsbescheinigung vorliegt (elektronisch bei der Krankenkasse abgerufen oder auf Papier). Es wird nie eine Diagnose gespeichert. Fehlt der Vermerk ab dem vierten Kalendertag, erinnert Praxisherz unter Team → Zeiten.'), 'au', Urlaub::AU, '', ' data-pe-nur-krank') : '')
             . '</div>' . self::zeitraum($heute, $leitung, $leitung ? null : $ich)
             . '<p class="actions"><button class="primary">' . ($leitung ? 'Eintragen' : 'Antrag stellen') . '</button> <a class="button secondary" href="' . self::h($zurueck) . '">Abbrechen</a></p></form></section>';
         return $o;
@@ -624,7 +642,7 @@ final class UrlaubAnsicht {
             $liste .= '</ul>';
         }
         return '<details class="fold" id="urlaub"><summary>Urlaub und Stundenkonto</summary>'
-            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte dort unter Einstellungen → Feiertage das Bundesland wählen, sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
+            . '<p class="muted">Feiertage und Schließtage kommen aus Praxis → Öffnungszeiten: ' . ($kommend > 0 ? $kommend . ' kommende Feiertage bekannt.' : '<strong>noch keine Feiertage bekannt</strong> – bitte das Bundesland wählen (Praxis → Öffnungszeiten → Feiertage), sonst zählen Feiertage als Urlaubstage.') . ' An diesen Tagen kostet Urlaub keinen Urlaubstag, und das Soll im Stundenkonto ist 0.</p>'
             . ($liste !== '' ? '<details class="how"><summary>Übernommene Feiertage ansehen</summary>' . $liste . '</details>' : '')
             . Ansicht::form('urlaub-einst', [], 'pe-form', Ansicht::u('/einstellungen') . '#urlaub') . '<div class="pe-felder">'
             . Ansicht::feld('Resturlaub verfällt am (Tag.Monat, leer = nie)', 'urlaub_verfall', $v !== '' ? substr($v, 3, 2) . '.' . substr($v, 0, 2) . '.' : '', 'text', ' maxlength="6" placeholder="31.03."')
@@ -668,7 +686,7 @@ final class UrlaubAnsicht {
     public static function hinweise(?array $ich): array {
         $out = [];
         if (self::darf() && ($n = count(Urlaub::offene())) > 0) {
-            $out[] = ['titel' => $n === 1 ? '1 Urlaubsantrag offen' : $n . ' Anträge offen', 'text' => 'Bitte genehmigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'antraege'])];
+            $out[] = ['titel' => $n === 1 ? '1 Urlaubsantrag offen' : $n . ' Urlaubsanträge offen', 'text' => 'Bitte genehmigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'antraege'])];
         }
         if (self::darf() && ($n = count(Urlaub::kenntnisOffen(Personal::liste(true, Urlaub::heute())))) > 0) {
             $out[] = ['titel' => 'Resturlaub: ' . ($n === 1 ? '1 Hinweis' : $n . ' Hinweise') . ' nicht bestätigt', 'text' => 'Urlaub aus dem Vorjahr verfällt bald.', 'marke' => 'Urlaub', 'stufe' => 'ok', 'zahl' => $n, 'link' => self::u(['ansicht' => 'team']) . '#rest-offen'];

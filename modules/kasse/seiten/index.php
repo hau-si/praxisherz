@@ -234,7 +234,7 @@ if ($rahmen) { ?>
     </details>
     <div class="tip-row">
       <label class="check-label"><input type="checkbox" id="service-on-request"> Leistung auf Verlangen</label>
-      <button type="button" class="tip" aria-label="Hilfe zu Leistung auf Verlangen">i<span class="tip-box" role="tooltip"><span class="tip-text">Für Leistungen,
+      <button type="button" class="tip" aria-label="Hilfe zu Leistung auf Verlangen">?<span class="tip-box" role="tooltip"><span class="tip-text">Für Leistungen,
         die der Patient ausdrücklich wünscht und die medizinisch nicht notwendig sind. Nach § 1 Abs. 2 GOÄ dürfen solche Leistungen nur auf
         Verlangen berechnet werden und müssen in der Rechnung entsprechend gekennzeichnet sein. Die App vermerkt „Auf Verlangen“ bei der
         Position im Beleg und im Akteneintrag in T2med; Preis, Faktor und Steuer ändern sich dadurch nicht. Bei medizinisch notwendigen
@@ -321,7 +321,7 @@ echo '  ', implode('', array_map(static fn(array $k): string => $knopf(...$k), [
         <p class="muted">Adresse prüfen. Der Zahlungsbeleg wird als PDF-Anhang direkt an diese Adresse gesendet.</p>
         <button id="receipt-email-send" type="submit" class="secondary">PDF per E-Mail senden</button>
       </form>
-      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen von Praxisherz und Einstellungen der Kasse).</p>
+      <p id="receipt-mail-unconfigured" class="muted" hidden>E-Mail-Versand ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail und Einstellungen der Kasse).</p>
     </div>
   </div>
   <div id="mock-controls" class="mock-controls" hidden>

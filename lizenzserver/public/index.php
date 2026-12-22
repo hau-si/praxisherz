@@ -71,7 +71,7 @@ if ($pfad === '/einrichten') {
 }
 if ($config === null) json(503, ['fehler' => 'Der Lizenzserver ist noch nicht eingerichtet.']);
 $basis = rtrim((string)($config['adresse'] ?? ''), '/') ?: (($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . $basisPfad);
-$ip = substr(hash('sha256', ($config['salz'] ?? '') . ($_SERVER['REMOTE_ADDR'] ?? '')), 0, 16);   // Adressen nur gekürzt und gehasht merken
+$ip = substr(hash('sha256', ($config['salz'] ?? '') . Lizenzen::netz((string)($_SERVER['REMOTE_ADDR'] ?? ''))), 0, 16);   // Adressen nur gekürzt und gehasht merken
 
 try {
     $lizenzen = new Lizenzen($daten . '/lizenzen.sqlite', base64_decode((string)$config['signierschluessel']));

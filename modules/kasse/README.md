@@ -27,7 +27,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 
 ## Was es kann
 
-- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse. Ohne Patienten aus T2med steht oben die gemeinsame Patientenwahl (Telefonbuch des Moduls Telefon oder von Hand); sie öffnet die freie Eingabe mit Name und Geburtsdatum.
+- **Startseite:** links die Rechnungen aus T2med (Filter offen, bezahlt, zurückgestellt, alle; Namenssuche; die neueste ist vorgewählt), rechts die Kasse. Ohne Patienten aus T2med steht oben die gemeinsame Patientenwahl (Praxis → Verzeichnis oder von Hand); sie öffnet die freie Eingabe mit Name und Geburtsdatum.
   Aus T2med öffnet sich dieselbe Seite mit dem Patienten in der Patientenkarte.
 - **Rechnungseingang:** In T2med auf den Drucker „vKasse“ drucken – die Kasse liest Nummer, Datum, Betrag und Patient (auch per Texterkennung).
   Nicht erkannte Rechnungen lassen sich anhand von Bildausschnitten nachbearbeiten.
@@ -47,7 +47,8 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
 
 - **Zahlung ohne Aufruf aus der Akte:** Nach Freigabe durch T2med trägt die Kasse auch Zahlungen zu nur gedruckten Rechnungen in die Akte ein (Einstellung, nutzt die Anmeldung der Basis; Name und Geburtsdatum müssen in T2med eindeutig passen).
-- **Versandwunsch aus Praxis → Patienten:** Rechnungen gehen nach dem Wunsch des Patienten im Patientenverzeichnis der Basis. Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach einer Warnung; das wird als mündliche Zustimmung mit Ihrem Namen vermerkt.
+- **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Eine bezahlte, noch nicht eingetragene Rechnung bleibt dafür 8 Stunden länger erreichbar.
+- **Versandwunsch aus Praxis → Verzeichnis:** Rechnungen gehen nach dem Wunsch des Patienten im Verzeichnis der Basis. Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach einer Warnung; das wird als mündliche Zustimmung mit Ihrem Namen vermerkt.
 
 ## Was man braucht
 

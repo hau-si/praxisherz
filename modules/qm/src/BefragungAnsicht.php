@@ -35,9 +35,9 @@ final class BefragungAnsicht {
         $d = Befragung::lesen();
         $ziele = Befragung::ziele();
         $o = '<main class="modul qm">' . Ansicht::seitenkopf('befragung', 'QM', 'Patientenbefragung') . $meldung;
-        $o .= '<div class="qm-bf-leiste"><nav class="unter-reiter" aria-label="Zeitraum">';
+        $o .= '<div class="qm-bf-leiste"><nav class="vg-reiter" aria-label="Zeitraum">';
         foreach (Befragung::ZEITEN as $z => $text) {
-            $o .= '<a href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
+            $o .= '<a class="vg-tab" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
         }
         $o .= '</nav><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
             . '<a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/befragung/druck', ['zeit' => $zeit])) . '">' . Ansicht::sym('drucken') . 'Als Nachweis drucken</a></span></div>';
@@ -64,7 +64,7 @@ final class BefragungAnsicht {
             $o .= '<details class="fold qm-bf-ziele"' . (($q['ziele'] ?? '') === '1' ? ' open' : '') . '><summary>' . Ansicht::sym('bearbeiten') . '<b>Ziele ändern</b></summary>'
                 . '<form method="post" action="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit])) . '">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="ziele"><input type="hidden" name="zeit" value="' . qm_h($zeit) . '">'
                 . '<p class="muted">Ziel je Frage als Durchschnitt von 1,0 bis 4,0 (z. B. 3,5). Leer = kein Ziel. Liegt eine Frage in den letzten ' . Befragung::ZEITEN[Befragung::HINWEIS_ZEIT] . 'n'
-                . ' deutlich unter dem Ziel, erscheint ein Hinweis in „Mein Überblick“.</p>';
+                . ' deutlich unter dem Ziel, erscheint ein Hinweis in der Morgenübersicht.</p>';
             foreach ($d['fragen'] as $f) {
                 $o .= '<label class="qm-bf-ziel"><span>' . qm_h($f['text']) . '</span><input type="text" inputmode="decimal" maxlength="3" pattern="[1-4]([.,][0-9])?" name="ziel[' . qm_h($f['id']) . ']" value="'
                     . (isset($ziele[$f['id']]) ? Befragung::komma($ziele[$f['id']] / 10) : '') . '" placeholder="–"></label>';

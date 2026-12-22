@@ -6,14 +6,18 @@ namespace Praxisherz\Core;
 /**
  * Zugang je Modul zu T2med (Einrichtung → T2med → Zugang je Modul).
  *
- * Je Modul ein Weg, hin und zurück: FHIR (Aufruf aus der Akte und/oder ohne Aufruf) oder GDT (Dateien über den Agent). „Ohne Aufruf“ (Device Flow,
- * nur mit Freigabe) geht seit Basis beta.361 auch zusätzlich zu GDT: dann zuerst ohne Aufruf zurück, GDT als Grundstufe.
+ * Drei unabhängige Haken je Modul, geschaltet nur hier (Entscheidungen des Nutzers 21.12.2026; Schalter „ohne_akte“ in den Modulen gibt es nicht mehr):
+ *  1. gdt – Dateien über den Agent, keine Freigabe nötig.
+ *  2. aufruf – FHIR mit Aufruf aus der Akte; geht neben GDT, jeder Start merkt seine Art.
+ *  3. ohne – Device Flow ohne Aufruf, nur mit dem Datum der Freigabe.
+ * Zurück in die Akte nehmen die Module FHIR, sonst Device Flow, sonst GDT (PraxisherzRueckweg der Modulhilfe).
+ * „weg“ ist nur noch abgeleitet (gdt = ausschließlich GDT), für Module mit älterer Fassung.
  * „Ohne Aufruf“ gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med, 15.12.2026).
  * Gespeichert und an die Module verteilt wird im root-Dienst (verbindungen.py, Aktion „t2med-zugang“); hier stehen Anzeige,
  * Formular-Auswertung und die Gerätedateien für den GDT-Import in T2med.
  */
 final class T2medZugang {
-    public const VORGABE = ['weg' => 'fhir', 'aufruf' => true, 'ohne' => false, 'freigabe' => ''];
+    public const VORGABE = ['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => false, 'freigabe' => ''];
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'sono' => 'SO', 'sono-archiv' => 'SA',
@@ -47,27 +51,53 @@ final class T2medZugang {
         return $out;
     }
 
-    /** Gewählter Zugang eines Moduls aus dem Stand des root-Dienstes; „ohne“ nur bei FHIR und mit Freigabe. */
+    /**
+     * Gewählter Zugang eines Moduls aus dem Stand des root-Dienstes; „ohne“ nur mit Freigabe. Fehlt das Feld „gdt“ (gespeichert vor dieser
+     * Fassung), gilt „weg“: gdt heißt NUR GDT, auch wenn daneben noch aufruf = true steht. Gleich gerechnet in verbindungen.py (zugang_von).
+     */
     public static function von(array $stand, string $mid): array {
-        $z = array_replace(self::VORGABE, is_array($stand[$mid] ?? null) ? array_intersect_key($stand[$mid], self::VORGABE) : []);
-        $z['weg'] = $z['weg'] === 'gdt' ? 'gdt' : 'fhir';
+        $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
+        $z = array_replace(self::VORGABE, array_intersect_key($roh, self::VORGABE));
+        if (!array_key_exists('gdt', $roh)) {
+            $z['gdt'] = $z['weg'] === 'gdt';
+            if ($z['gdt']) $z['aufruf'] = false;
+        }
+        $z['gdt'] = $z['gdt'] === true;
+        $z['aufruf'] = $z['aufruf'] === true;
+        $z['weg'] = self::weg($z['gdt'], $z['aufruf']);
         $z['freigabe'] = is_string($z['freigabe']) ? $z['freigabe'] : '';
-        $z['aufruf'] = $z['weg'] === 'fhir' && $z['aufruf'] === true;
         $z['ohne'] = $z['ohne'] === true && $z['freigabe'] !== '';
         return $z;
     }
 
-    /** Formular auswerten (Felder weg_<id>, aufruf_<id>, ohne_<id>, freigabe_<id>). Prüft wie der root-Dienst. */
+    /** Früheres Feld „weg“ für Module mit älterer Fassung: gdt nur, wenn GDT der einzige Aufruf ist. */
+    private static function weg(bool $gdt, bool $aufruf): string { return $gdt && !$aufruf ? 'gdt' : 'fhir'; }
+
+    /**
+     * Zustand eines Moduls in einem Satz, z. B. „Patient per Klick: FHIR und GDT-Gerät. Zurück: FHIR, sonst GDT.“
+     * $klick = Modul hat Einstiege aus T2med ([[starters]]); ohne Einstiege (z. B. Dokumente) nur der Rückweg.
+     */
+    public static function zustand(array $z, bool $klick): string {
+        $hin = array_filter([$z['aufruf'] ? 'FHIR' : '', $z['gdt'] ? 'GDT-Gerät' : '']);
+        $zurueck = array_filter([$z['aufruf'] && $klick ? 'FHIR' : '', $z['ohne'] ? 'Device Flow' : '', $z['gdt'] ? 'GDT' : '']);
+        $satz = !$klick ? '' : ($hin ? 'Patient per Klick: ' . implode(' und ', $hin) . '. ' : 'Kein Patient per Klick. ');
+        return $satz . ($zurueck ? 'Zurück: ' . implode(', sonst ', $zurueck) . '.' : 'Zurück: kein Weg eingeschaltet.');
+    }
+
+    /**
+     * Formular auswerten (Felder gdt_<id>, fhir_<id>, ohne_<id>, freigabe_<id>; drei unabhängige Haken). Prüft wie der
+     * root-Dienst. Weder GDT noch FHIR = kein Aufruf aus T2med.
+     */
     public static function ausFormular(array $post, array $module): array {
         $out = [];
         foreach (array_keys($module) as $mid) {
-            $weg = (string)($post['weg_' . $mid] ?? 'fhir');
-            if (!in_array($weg, ['fhir', 'gdt'], true)) throw new Problem('Weg ist FHIR oder GDT.', 422);
+            $gdt = ($post['gdt_' . $mid] ?? '') === '1';
+            $fhir = ($post['fhir_' . $mid] ?? '') === '1';
             $frei = trim((string)($post['freigabe_' . $mid] ?? ''));
             if ($frei !== '' && !self::datumGueltig($frei)) throw new Problem('Datum der Freigabe (' . $module[$mid] . ') bitte als Datum eintragen.', 422);
             $ohne = ($post['ohne_' . $mid] ?? '') === '1';
-            if ($ohne && $frei === '') throw new Problem('„Ohne Aufruf“ (' . $module[$mid] . ') erst mit dem Datum der Freigabe durch T2med.', 422);
-            $out[$mid] = ['weg' => $weg, 'aufruf' => ($post['aufruf_' . $mid] ?? '') === '1', 'ohne' => $ohne, 'freigabe' => $frei];
+            if ($ohne && $frei === '') throw new Problem($module[$mid] . ': Bitte tragen Sie ein, wann T2med den Device Flow für dieses Modul freigegeben hat.', 422);
+            $out[$mid] = ['weg' => self::weg($gdt, $fhir), 'gdt' => $gdt, 'aufruf' => $fhir, 'ohne' => $ohne, 'freigabe' => $frei];
         }
         return $out;
     }

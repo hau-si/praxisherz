@@ -5,15 +5,15 @@
 [module]
 id = "kasse"
 name = "Kasse"
-version = "2.3.4-beta.147"
-core_api = "11"
+version = "2.3.4-beta.149"
+core_api = "17"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
 packages = ["php-fpm", "php-cli", "php-curl", "php-sqlite3", "php-mbstring", "php-gd", "php-zip", "librsvg2-bin", "qpdf", "fonts-dejavu-core", "poppler-utils", "tesseract-ocr", "tesseract-ocr-deu", "ghostscript", "cups-client"]
 user = "ph-kasse"
 data = "/var/lib/praxisherz/kasse"
-services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-buchhaltung.service", "praxisherz-kasse-buchhaltung.timer", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
+services = ["praxisherz-kasse-signatur.service", "praxisherz-kasse-signatur.path", "praxisherz-kasse-zahlungen.service", "praxisherz-kasse-zahlungen.timer"]
 
 [web]
 path = "/kasse"
@@ -123,7 +123,7 @@ required = false
 
 [[connections]]
 id = "patienten"
-purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Patientenverzeichnis lesen; Wünsche und mündliche Zustimmung melden"
+purpose = "Rechnungswunsch, Kontakt und Einwilligung aus dem Verzeichnis lesen; Wünsche und mündliche Zustimmung melden"
 required = false
 
 [[connections]]

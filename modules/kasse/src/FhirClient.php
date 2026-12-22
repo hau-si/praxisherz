@@ -83,7 +83,7 @@ final class FhirClient {
     /** Text für einen gescheiterten Patientenabruf: Status, vermutliche Ursache, Auskunft von T2med (ohne Patientendaten). */
     private static function kontextFehler(int $status, mixed $antwort): string {
         if ($status === 401 || $status === 403) {
-            $ursache = 'T2med verweigert den Zugriff. Bitte das Client Secret unter Einrichtung → T2med prüfen und ob der Drittanbieter-Zugriff in T2med noch dazu passt. Außerdem muss der Aufruf frisch sein: bitte erneut aus der Patientenakte öffnen.';
+            $ursache = 'T2med verweigert den Zugriff. Bitte das Client Secret prüfen (Einrichtung → T2med → API-Schlüssel) und ob der Drittanbieter-Zugriff in T2med noch dazu passt. Außerdem muss der Aufruf frisch sein: bitte erneut aus der Patientenakte öffnen.';
         } elseif ($status === 404) {
             $ursache = 'T2med kennt Adresse oder Kontext nicht. Bitte erneut aus der Patientenakte öffnen und die FHIR-Adresse prüfen.';
         } elseif ($status === 0) {
@@ -316,7 +316,7 @@ final class FhirClient {
             $grund = "T2med hat das Dokument nicht angenommen (HTTP $code).";
         }
         if ($auskunft !== null && $auskunft !== '') $grund .= ' Auskunft von T2med: ' . $auskunft;
-        throw new TransportError($grund, false, $code);
+        throw self::nichtAngenommen($grund, $code);
     }
 
     /** Freitext-Eintrag mit Kürzel aus der Signatur (Text je Baustein in der Vorlage) als Transaktion. */
@@ -330,7 +330,13 @@ final class FhirClient {
         $abgelehnt = $code < 200 || $code > 299 || $status < 200 || $status > 299 || self::hatFehler($ergebnis['outcome']['issue'] ?? []);
         if ($abgelehnt) {
             $gemeldet = $status !== 0 ? $status : $code;
-            throw new TransportError("T2med hat den Akteneintrag nicht angenommen (HTTP $gemeldet).", false, $gemeldet);
+            throw self::nichtAngenommen("T2med hat den Akteneintrag nicht angenommen (HTTP $gemeldet).", $gemeldet);
         }
+    }
+
+    /** Nur ein klarer 4xx-Fehler (außer 408) heißt „sicher nicht geschrieben“; sonst sieht ein Mensch in der Akte nach. */
+    private static function nichtAngenommen(string $grund, int $code): TransportError {
+        $unklar = $code < 400 || $code === 408 || $code >= 500;
+        return new TransportError($grund . ($unklar ? ' Ob er trotzdem gespeichert ist, ist unklar: bitte zuerst in der Akte nachsehen.' : ''), $unklar, $code);
     }
 }

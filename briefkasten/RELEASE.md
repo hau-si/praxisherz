@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.17
+
+- SMS-Code: Auch viele gleichzeitige Anfragen bekommen zusammen nur fünf Versuche; ein leerer oder richtiger Code zählt nicht als Fehlversuch.
+  Bremsen zählen in einem Schritt und je IPv6-Netz (/64). Muss auf dem Webspace aktualisiert werden.
+
 ## 0.1.0-beta.16
 
 - **Datenschutz und Impressum (Auftrag des Nutzers 16.12.2026):** Unten auf der Fragebogen-Seite, der Bewertung und der Startseite stehen Links zur

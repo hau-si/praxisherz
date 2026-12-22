@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Modul personal: Dienstplan (Schichten, Dienste, Musterwoche, Veröffentlichen, Tausch, Austausch mit dem Modul Aufgaben) und feste Stunden je Wochentag. Nur erfundene Daten.
 require dirname(__DIR__) . '/src/bootstrap.php';
 require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
-use PraxisherzPersonal\{Dienst, Konto, Personal, Speicher, Urlaub, Zeiten};
+use PraxisherzPersonal\{Dienst, Konto, Luecken, Personal, Speicher, Umplanen, Urlaub, Zeiten};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function fehler(callable $f, string $teil): bool { try { $f(); } catch (InvalidArgumentException $e) { return str_contains($e->getMessage(), $teil); } return false; }
@@ -325,4 +325,335 @@ check(Dienst::amTag($a, '2027-04-27')[0]['plaetze'] === "600:$p2", 'Dienst über
 file_put_contents("$dir/austausch/plaetze.json", json_encode(['format' => 1, 'plaetze' => [['id' => 3, 'name' => 'Anmeldung', 'farbe' => 12], ['id' => 5, 'name' => 'Labor', 'farbe' => 99]]]));
 Dienst::vergessen();
 check(Dienst::farbKlasse(3) === 'pf-12' && Dienst::farbKlasse(5) === 'f2' && Dienst::farbKlasse(0) === 'f0', 'gewählte Farbe des Arbeitsplatzes, sonst die Stufe nach der Reihenfolge');
+// Bereiche direkt aus der Basis: gelten vor den Arbeitsplätzen aus Aufgaben, bleiben für Hintergrunddienste gemerkt; vor der Übernahme durch die Basis noch nicht
+Dienst::bereicheSetzen(['liste' => [['id' => 3, 'name' => 'Empfang', 'farbe' => 4], ['id' => 9, 'name' => 'Labor neu', 'farbe' => 0]], 'uebernommen' => false]);
+check((Dienst::plaetze()[3] ?? '') === 'Anmeldung', 'Basis hat die Arbeitsplätze aus Aufgaben noch nicht übernommen: es bleibt bei ihnen');
+Dienst::bereicheSetzen(['liste' => [['id' => 3, 'name' => 'Empfang', 'farbe' => 4], ['id' => 9, 'name' => 'Labor neu', 'farbe' => 0]], 'uebernommen' => true]);
+Dienst::vergessen();
+check(Dienst::plaetze() === [3 => 'Empfang', 9 => 'Labor neu'] && Dienst::farbKlasse(3) === 'pf-4' && Dienst::farbKlasse(9) === 'f2', 'Bereiche der Basis mit Farbe');
+unlink("$dir/austausch/plaetze.json");
+Dienst::bereicheSetzen(null);
+Dienst::vergessen();
+check(Dienst::plaetze() === [], 'ohne Basis-Liste und ohne Aufgaben: keine Arbeitsplätze');
+Dienst::bereicheSetzen(['liste' => [['id' => 1, 'name' => 'Empfang', 'farbe' => 0]], 'uebernommen' => false]);
+check(Dienst::plaetze() === [1 => 'Empfang'], 'ohne Modul Aufgaben gilt die Liste der Basis sofort');
+
+// Musterwoche und Vorwoche lassen Schließtage frei und sagen das
+$heuteMo = Zeiten::montag(Zeiten::plus(Zeiten::heute(), 21));
+Speicher::pdo()->prepare('DELETE FROM dienste WHERE datum >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM abwesenheiten WHERE bis >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM praxistage WHERE datum >= ?')->execute([$heuteMo]);
+foreach ([0, 1, 2] as $i) Dienst::speichern(0, $anna, ['datum' => Zeiten::plus($heuteMo, $i), 'von' => '8:00', 'bis' => '12:00', 'platz' => '1']);
+$ein = Speicher::pdo()->prepare('INSERT INTO praxistage (datum, art, name) VALUES (?, ?, ?)');
+$ein->execute([Zeiten::plus($heuteMo, 8), 'zu', 'Praxisurlaub']);
+$ein->execute([Zeiten::plus($heuteMo, 9), 'feiertag', 'Testfeiertag']);
+Urlaub::vergessen();
+$n = Dienst::vorwocheKopieren(Zeiten::plus($heuteMo, 7));
+$t = Dienst::uebernommenText($n);
+check($n === 1 && str_starts_with($t, '1 Dienst übernommen. Ausgelassen, weil die Praxis geschlossen ist: ') && substr_count($t, '.') >= 5 && Dienst::geschlossen(Zeiten::plus($heuteMo, 8)) === 'Praxis geschlossen' && Dienst::geschlossen(Zeiten::plus($heuteMo, 9)) === 'Testfeiertag', 'Schließtag und Feiertag bleiben frei: ' . $t);
+check(Dienst::uebernommenText(0) === 'Nichts übernommen: Es gibt keine passenden Dienste, oder die Tage sind schon belegt, vergangen oder mit Abwesenheit.', 'Meldung ohne Schließtage');
+
+// Abwesenheit: weggefallene Dienste stehen in der Meldung und kommen beim Zurücknehmen wieder
+$wer = ['login' => 'erika', 'name' => 'Dr. Erika Beispiel'];
+$bis = Zeiten::plus($heuteMo, 2);
+check(count(Dienst::betroffen($a, $heuteMo, $bis)) === 3 && str_contains(Dienst::kurzListe(Dienst::betroffen($a, $heuteMo, $heuteMo)), 'Empfang'), 'betroffene Dienste vorher bekannt');
+$krank = Urlaub::beantragen($anna, ['art' => 'krank', 'von' => $heuteMo, 'bis' => $bis], $wer, true);
+check(Dienst::abwesenheit($a, $heuteMo, $bis, $krank) === 3 && Dienst::betroffen($a, $heuteMo, $bis) === [] && count(Dienst::weggefallen($krank)['dienste']) === 3, 'krank: drei Dienste weg und gemerkt');
+check(Urlaub::zuruecknehmen($krank, $wer) === 3 && Urlaub::eintrag($krank) === null && count(Dienst::betroffen($a, $heuteMo, $bis)) === 3 && Dienst::weggefallen($krank) === null, 'zurückgenommen: Eintrag gestrichen, Dienste wieder da');
+Speicher::pdo()->prepare("INSERT INTO abwesenheiten (mitarbeiter, art, von, bis, halb, status, notiz, login, name, zeit) VALUES (?, 'fortbildung', ?, ?, '', 'beantragt', '', 'anna', 'Anna Muster', ?)")->execute([$a, $heuteMo, $heuteMo, time()]);
+$antrag = (int)Speicher::pdo()->lastInsertId();
+Urlaub::entscheiden($antrag, true, '', $wer);
+check(Dienst::abwesenheit($a, $heuteMo, $heuteMo, $antrag, true) === 1 && Urlaub::zuruecknehmen($antrag, $wer) === 1 && Urlaub::eintrag($antrag)['status'] === 'beantragt', 'Genehmigung zurückgenommen: Antrag wieder offen');
+try { Urlaub::zuruecknehmen($antrag, $wer); check(false, 'zweimal zurückgenommen'); } catch (InvalidArgumentException $e) { check(str_contains($e->getMessage(), 'nicht mehr'), 'zweites Zurücknehmen abgelehnt'); }
+// Tauschangebot am weggefallenen Dienst: kommt mit ihm zurück, unter derselben Kennung
+$d1 = (int)Dienst::betroffen($a, $heuteMo, $heuteMo)[0]['id'];
+Speicher::pdo()->prepare("INSERT INTO tausch (dienst, von, von_name, an, an_name, notiz, status, zeit) VALUES (?, ?, 'Anna Muster', 77, 'Ben Muster', 'Zahnarzt', 'angenommen', ?)")->execute([$d1, $a, time()]);
+$t1 = (int)Speicher::pdo()->lastInsertId();
+$k2 = Urlaub::beantragen($anna, ['art' => 'krank', 'von' => $heuteMo, 'bis' => $heuteMo], $wer, true);
+Dienst::abwesenheit($a, $heuteMo, $heuteMo, $k2);
+check(Dienst::tauschZu($d1) === null && Dienst::dienst($d1) === null, 'mit dem Dienst ist auch das Angebot weg');
+$g1 = Dienst::weggefallen($k2)['dienste'][0];
+check((int)$g1['tausch']['id'] === $t1 && $g1['soll'] !== [] && count(PraxisherzPersonal\Luecken::ausfall($k2)) === 1 && !isset(PraxisherzPersonal\Luecken::ausfall($k2)[0]['muster']['tausch']), 'Angebot und Besetzung gemerkt, die Lücke erscheint trotzdem');
+Urlaub::zuruecknehmen($k2, $wer);
+check((int)(Dienst::tauschZu($d1)['id'] ?? 0) === $t1 && Dienst::tauschZu($d1)['status'] === 'angenommen' && Dienst::tauschZu($d1)['an_name'] === 'Ben Muster', 'Tauschangebot wieder da');
+
+// Praxisurlaub aus den Öffnungszeiten: Dienste gemerkt, Hinweis für die Leitung, Rückkehr mit der Schließung
+Speicher::pdo()->prepare('DELETE FROM abwesenheiten WHERE bis >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM praxistage WHERE datum >= ?')->execute([$heuteMo]);
+Speicher::pdo()->prepare('DELETE FROM dienste WHERE datum > ?')->execute([$bis]);
+Urlaub::vergessen();
+$vorher = array_column(Dienst::betroffen($a, $heuteMo, $bis), 'id');
+$schl = static fn(array $e): array => ['format' => 1, 'ereignisse' => $e];
+$pu = ['id' => 'aaaaaaaaaaaaaaaa', 'art' => 'urlaub', 'titel' => '', 'von' => $heuteMo, 'bis' => $bis, 'stunden' => [], 'personal' => true];
+Urlaub::abgleich($schl([$pu]));
+check(count($vorher) === 3 && count(Dienst::betroffen($a, $heuteMo, $bis)) === 1 && Dienst::praxisurlaubHinweis() === ['n' => 2, 'tag' => $heuteMo], 'Praxisurlaub: Mo und Di weg (Mi ist kein Arbeitstag), Leitung erfährt es: ' . json_encode(Dienst::praxisurlaubHinweis()));
+check(!array_filter(PraxisherzPersonal\Luecken::woche($heuteMo), static fn($l) => $l['tag'] < $bis) && !isset(PraxisherzPersonal\Luecken::andereWochen()[$heuteMo]), 'geschlossene Tage sind keine Lücken');
+Urlaub::vergessen();
+Urlaub::abgleich($schl([['bis' => $heuteMo] + $pu]));
+check(count(Dienst::betroffen($a, $heuteMo, $bis)) === 2 && Dienst::praxisurlaubHinweis()['n'] === 1, 'Schließung gekürzt: Dienstag wieder da');
+Urlaub::vergessen();
+Urlaub::abgleich($schl([]));
+check(array_column(Dienst::betroffen($a, $heuteMo, $bis), 'id') === $vorher && Dienst::praxisurlaubHinweis() === null, 'Schließung gelöscht: alle Dienste zurück, kein Hinweis mehr');
+
+// ---- Lücken, Vorschläge, Umlegen und Rückgängig (eigene Woche, fünf erfundene Personen) ------------------------------------------
+$jetzt('2027-06-01 09:00');
+$pdo = Speicher::pdo();
+foreach (['dienste', 'abwesenheiten', 'praxistage', 'tausch', 'dienst_neu'] as $t) $pdo->exec("DELETE FROM $t");
+foreach (['dienste_weg', 'dienst_rueck', 'luecken_gelassen'] as $t) Speicher::einstellen($t, '[]');
+Dienst::bereicheSetzen(['liste' => [['id' => 1, 'name' => 'Empfang', 'farbe' => 0], ['id' => 2, 'name' => 'Labor', 'farbe' => 0]], 'uebernommen' => true]);
+Dienst::vergessen(); Urlaub::vergessen();
+$neu = static function (string $vor, string $art, string $geburt, string $stunden) use ($erika): array {
+    $id = Personal::speichern(0, ['vorname' => $vor, 'nachname' => 'Probe', 'art' => $art, 'geburt' => $geburt, 'eintritt' => '2024-01-01'], [], $erika);
+    Personal::vertragSpeichern($id, 0, ['ab' => '2024-01-01', 'stunden' => $stunden, 'tage' => '5', 'urlaub' => '28', 'modus' => 'frei', 'gehalt' => '1000', 'sonder' => 'keine'], $erika);
+    return Personal::mitarbeiter($id, Zeiten::heute());
+};
+$cleo = $neu('Cleo', 'mfa', '1990-01-01', '20');
+$dora = $neu('Dora', 'mfa', '1990-01-01', '20');
+$emma = $neu('Emma', 'mfa', '2010-01-01', '38');   // unter 18
+$pdo->prepare('UPDATE mitarbeiter SET austritt = ? WHERE id < ?')->execute(['2027-05-31', $cleo['id']]);   // die früheren Personen sind weg
+$w = '2027-06-07';
+$t = static fn(int $i): string => Zeiten::plus('2027-06-07', $i);
+$ein = static fn(array $m, int $i, string $von, string $bis, string $platz = '1', array $mehr = []): int => Dienst::speichern(0, $m, ['datum' => Zeiten::plus('2027-06-07', $i), 'von' => $von, 'bis' => $bis, 'platz' => $platz] + $mehr);
+$namen = static fn(array $l): array => array_column($l, 'name');
+
+check(Luecken::woche($w) === [], 'ungeplante Tage sind keine Lücken');
+$c0 = $ein($cleo, 0, '8', '12');
+$l = Luecken::woche($w);
+check(count($l) === 1 && $l[0]['key'] === "p2-{$t(0)}" && $l[0]['art'] === 'platz' && $l[0]['name'] === 'Labor', 'unbesetzter Arbeitsplatz an einem geplanten Tag');
+Luecken::meldungSpeichern(['1']);
+check(Luecken::ohneMeldung() === [2] && Luecken::woche($w) === [], 'Platz ohne Meldung');
+Luecken::meldungSpeichern(['1', '2']);
+Luecken::lassen("p2-{$t(0)}");
+check(Luecken::woche($w) === [] && fehler(fn() => Luecken::lassen("p2-{$t(0)}"), 'gibt es nicht mehr'), '„So lassen“ nimmt die Lücke heraus');
+Speicher::einstellen('luecken_gelassen', '[]');
+$pdo->prepare("INSERT INTO praxistage (datum, art, name) VALUES (?, 'zu', 'Praxisurlaub')")->execute([$t(0)]);
+Urlaub::vergessen();
+check(Luecken::woche($w) === [], 'an Schließtagen keine Lücken');
+$pdo->exec('DELETE FROM praxistage'); Urlaub::vergessen();
+check(Luecken::eine('p2-2020-01-06') === null && Luecken::eine("x'") === null && Luecken::eine('a1-1') === null, 'vergangene, unsinnige und fremde Schlüssel');
+// Vorschläge: frei und passend, mit Grund; Minderjährige nie über 8 Stunden
+$lab = Luecken::mitZeit($l[0], 0);
+check($lab['muster']['platz'] === 2, 'Zeit der Lücke mit dem Arbeitsplatz');
+$ganz = Dienst::schichtSpeichern(0, ['name' => 'Lang', 'von' => '8', 'bis' => '17:30', 'pause' => '30']);
+$v = Luecken::vorschlaege(Luecken::mitZeit($l[0], $ganz));
+check($namen($v['frei']) === ['Dora Probe'] && str_starts_with($v['frei'][0]['grund'], 'frei, noch 20 Std.') && count(array_filter($v['nicht'], fn($x) => $x['name'] === 'Emma Probe')) === 1, 'Jugendschutz schließt den langen Dienst aus');
+$pdo->prepare('DELETE FROM schichten WHERE id = ?')->execute([$ganz]);
+// Ausfall über zwei Tage: Lücken untereinander, nach dem Einspringen geschlossen, beim Ausfall der Vertretung wieder eine (nicht zwei)
+$c1 = $ein($cleo, 1, '8', '12'); $ein($dora, 1, '8', '12', '2');
+Dienst::veroeffentlichen($w, $erika);
+$krank = Urlaub::beantragen($cleo, ['art' => 'krank', 'von' => $t(0), 'bis' => $t(1)], $erika, true);
+check(Dienst::abwesenheit((int)$cleo['id'], $t(0), $t(1), $krank) === 2, 'zwei Dienste frei');
+$l = Luecken::ausfall($krank);
+check(count($l) === 2 && $l[0]['offen'] && $l[1]['offen'] && $l[1]['key'] === "a$krank-$c1" && Luecken::andereWochen() === [$w => 2] && Luecken::andereWochen($w) === [], 'beide Lücken gefunden');
+$v = Luecken::vorschlaege($l[1]);
+check($namen($v['frei']) === ['Emma Probe'] && $namen($v['nicht']) === ['Dora Probe'] && $v['nicht'][0]['grund'] === 'hat schon 8:00–12:00 Labor', 'wer frei ist, und warum die andere nicht kann');
+check(fehler(fn() => Luecken::fuellen("a$krank-$c1", 0, 'neu', (int)$dora['id'], 0), 'passt inzwischen nicht mehr'), 'nur, was die Prüfung auch vorschlägt');
+[, $x] = Luecken::fuellen("a$krank-$c1", 0, 'neu', (int)$emma['id'], 0);
+check(count(array_filter(Luecken::ausfall($krank), fn($x) => $x['offen'])) === 1 && Dienst::amTag((int)$emma['id'], $t(1))[0]['platz'] == 1, 'besetzt');
+$plan = json_decode((string)file_get_contents("$dir/austausch/dienstplan.json"), true);
+check(isset($plan['tage']) && !str_contains((string)json_encode($plan), 'krank'), 'Aufgaben bekommt den Plan ohne Grund');
+$k2 = Urlaub::beantragen($emma, ['art' => 'krank', 'von' => $t(1), 'bis' => $t(1)], $erika, true);
+Dienst::abwesenheit((int)$emma['id'], $t(1), $t(1), $k2);
+check(count(array_filter(Luecken::woche($w), fn($x) => $x['tag'] === $t(1))) === 1, 'Vertretung fällt auch aus: es fehlt eine Person, nicht zwei');
+Urlaub::zuruecknehmen($k2, $erika); Urlaub::zuruecknehmen($krank, $erika);
+check(Luecken::andereWochen() === [], 'zurückgenommen: keine Lücken mehr');
+// Zwei am selben Platz: fällt eine aus, ist das eine Lücke, obwohl der Platz besetzt ist
+$pdo->exec('DELETE FROM dienste');
+$ein($cleo, 2, '8', '12'); $ein($dora, 2, '8', '12'); $ein($emma, 2, '8', '12', '2');
+$krank = Urlaub::beantragen($cleo, ['art' => 'krank', 'von' => $t(2), 'bis' => $t(2)], $erika, true);
+Dienst::abwesenheit((int)$cleo['id'], $t(2), $t(2), $krank);
+$l = Luecken::woche($w);
+check(count($l) === 1 && $l[0]['art'] === 'ausfall', 'Kopfzahl am Platz zählt');
+// Niemand frei: umsetzen nur, wenn am alten Platz jemand bleibt; verlängern in den Grenzen
+check(Luecken::vorschlaege($l[0])['frei'] === [] && Luecken::vorschlaege($l[0])['andere'] === [], 'allein am Labor: niemand wird abgezogen');
+$fay = $neu('Fay', 'mfa', '1985-01-01', '38');
+$fd = $ein($fay, 2, '8', '12', '2');
+$v = Luecken::vorschlaege($l[0]);
+$ums = array_values(array_filter($v['andere'], fn($x) => $x['weg'] === 'platz'));
+check($v['frei'] === [] && count($ums) === 2 && $ums[0]['grund'] === 'von Labor holen, dort bleibt 1 Person', 'umsetzen vom doppelt besetzten Platz');
+Luecken::fuellen($l[0]['key'], 0, 'platz', (int)$fay['id'], $fd);
+check((int)Dienst::dienst($fd)['platz'] === 1 && Luecken::woche($w) === [], 'umgesetzt, Lücke zu');
+$pdo->exec('DELETE FROM dienste'); $pdo->exec('DELETE FROM abwesenheiten'); Speicher::einstellen('dienste_weg', '[]'); Urlaub::vergessen();
+$c3 = $ein($cleo, 3, '12', '16'); $dd = $ein($dora, 3, '8', '12:30', '2'); $ein($emma, 3, '9', '17', '2'); $pdo->prepare('UPDATE mitarbeiter SET austritt = ? WHERE id = ?')->execute(['2027-06-02', $fay['id']]);
+$krank = Urlaub::beantragen($cleo, ['art' => 'krank', 'von' => $t(3), 'bis' => $t(3)], $erika, true);
+Dienst::abwesenheit((int)$cleo['id'], $t(3), $t(3), $krank);
+$v = Luecken::vorschlaege(Luecken::eine("a$krank-$c3"));
+$lang = array_values(array_filter($v['andere'], fn($x) => $x['weg'] === 'laenger' && $x['ma'] === (int)$dora['id']));
+check($v['frei'] === [] && count($lang) === 1 && $lang[0]['grund'] === 'bis 16:00 statt 12:30 verlängern, mit 30 Min. Pause', 'Dienst verlängern mit der nötigen Pause');
+Luecken::fuellen("a$krank-$c3", 0, 'laenger', (int)$dora['id'], $dd);
+$x = Dienst::dienst($dd);
+check((int)$x['bis'] === 960 && (int)$x['pause'] === 30 && array_column(Dienst::platzSpannen($x), 'platz') === [2, 1], 'verlängert, danach am Platz der Lücke');
+// Halber Tag Urlaub zählt nur für seine Hälfte
+$pdo->exec('DELETE FROM dienste'); $pdo->exec('DELETE FROM abwesenheiten'); Speicher::einstellen('dienste_weg', '[]'); Urlaub::vergessen();
+$ein($cleo, 4, '8', '12');
+Urlaub::beantragen($dora, ['art' => 'urlaub', 'von' => $t(4), 'bis' => $t(4), 'halb' => 'vm'], $erika, true);
+$l = Luecken::mitZeit(Luecken::eine("p2-{$t(4)}"));
+$l['muster'] = ['von' => 480, 'bis' => 720] + $l['muster'];
+$v = Luecken::vorschlaege($l);
+check($namen($v['frei']) === ['Emma Probe'] && in_array(['name' => 'Dora Probe', 'grund' => 'abwesend'], $v['nicht'], true), 'halber Tag am Vormittag: „abwesend“, ohne Art');
+$l['muster'] = ['von' => 840, 'bis' => 1080] + $l['muster'];
+check(in_array('Dora Probe', $namen(Luecken::vorschlaege($l)['frei']), true), 'nachmittags kann sie');
+// Mindestbesetzung je Berufsgruppe
+Speicher::einstellen('urlaub_mindest_mfa', '2'); Urlaub::vergessen();
+Luecken::meldungSpeichern(['1']);
+$l = Luecken::woche($w);
+check(count($l) === 1 && $l[0]['key'] === "mmfa-{$t(4)}" && str_ends_with($l[0]['name'], '1 von 2') && Luecken::eine($l[0]['key']) !== null, 'Mindestbesetzung unterschritten');
+Speicher::einstellen('urlaub_mindest_mfa', '0'); Luecken::meldungSpeichern(['1', '2']);
+
+// Umlegen: Sperren, Warnungen, Tauschen, Dazulegen
+$pdo->exec('DELETE FROM dienste'); $pdo->exec('DELETE FROM abwesenheiten'); Urlaub::vergessen();
+$x1 = $ein($cleo, 0, '14', '22'); $x2 = $ein($dora, 1, '7', '12', '2'); $x3 = $ein($dora, 3, '14', '18', '2');
+Urlaub::beantragen($emma, ['art' => 'krank', 'von' => $t(2), 'bis' => $t(2)], $erika, true);
+check(fehler(fn() => Umplanen::plan($x1, (int)$emma['id'], $t(2)), 'Emma Probe ist an diesem Tag abwesend.') && fehler(fn() => Umplanen::plan($x1, (int)$dora['id'], $t(7)), 'innerhalb einer Woche') && fehler(fn() => Umplanen::plan($x1, (int)$cleo['id'], $t(0)), 'steht schon dort')
+    && fehler(fn() => Umplanen::plan(9999, (int)$cleo['id'], $t(0)), 'gibt es nicht mehr'), 'gesperrte Ziele');
+$e = Umplanen::plan($x1, (int)$dora['id'], $t(0));
+check(count($e['wege']['']['warn']) === 1 && str_contains($e['wege']['']['warn'][0], 'Ruhezeit') && Umplanen::bewegen($x1, (int)$dora['id'], $t(0), '', '') === null && (int)Dienst::dienst($x1)['mitarbeiter'] === (int)$cleo['id'], 'zu kurze Ruhezeit: Warnung vorher, nichts geändert');
+check(Umplanen::bewegen($x1, (int)$dora['id'], $t(0), '', 'falsch') === null, 'andere Warnung als die gezeigte: noch einmal fragen');
+$k = Umplanen::merken([[(int)$cleo['id'], $t(0)], [(int)$dora['id'], $t(0)]], 'erika', function () use ($x1, $dora, $t, $e): string { Umplanen::bewegen($x1, (int)$dora['id'], $t(0), '', Umplanen::marke($e['wege']['']['warn'])); return 'verschoben'; });
+check(strlen($k) === 16 && (int)Dienst::dienst($x1)['mitarbeiter'] === (int)$dora['id'], 'trotzdem verschoben');
+Umplanen::zurueck($k, 'erika');
+check((int)Dienst::dienst($x1)['mitarbeiter'] === (int)$cleo['id'] && fehler(fn() => Umplanen::zurueck($k, 'erika'), 'nicht mehr zurücknehmen'), 'einmal zurückgenommen');
+$e = Umplanen::plan($x3, (int)$dora['id'], $t(1));
+check($e['wege']['dazu']['nein'] === '' && $e['wege']['tauschen']['nein'] === '' && !isset($e['wege']['']), 'zwei Dienste ohne Überschneidung: dazulegen oder tauschen');
+Umplanen::bewegen($x3, (int)$dora['id'], $t(1), 'dazu', Umplanen::marke($e['wege']['dazu']['warn']));
+check(count(Dienst::amTag((int)$dora['id'], $t(1))) === 2, 'dazugelegt');
+$x4 = $ein($cleo, 1, '8', '13');
+$e = Umplanen::plan($x4, (int)$dora['id'], $t(1));
+check($e['wege']['dazu']['nein'] === 'die Zeiten überschneiden sich' && count($e['wege']['tauschen']['neu']) === 3 && fehler(fn() => Umplanen::bewegen($x4, (int)$dora['id'], $t(1), 'dazu', ''), 'überschneiden'), 'überschneidende Zeiten nur tauschen');
+// Rückgängig samt Tauschwunsch und Hinweis; nicht über fremde Änderungen hinweg
+$pdo->prepare("INSERT INTO tausch (dienst, von, von_name, status, notiz, zeit) VALUES (?, ?, 'Cleo Probe', 'offen', '', ?)")->execute([$x4, $cleo['id'], time()]);
+$vorher = $pdo->query('SELECT * FROM dienste ORDER BY id')->fetchAll(); $tv = $pdo->query('SELECT * FROM tausch')->fetchAll();
+$k = Umplanen::merken([[(int)$cleo['id'], $t(1)]], 'erika', function () use ($x4): string { Dienst::loeschen($x4); return 'weg'; });
+check($pdo->query('SELECT COUNT(*) FROM tausch')->fetchColumn() == 0, 'Tauschwunsch geht mit dem Dienst');
+Umplanen::zurueck($k, 'erika');
+check($pdo->query('SELECT * FROM dienste ORDER BY id')->fetchAll() == $vorher && $pdo->query('SELECT * FROM tausch')->fetchAll() == $tv, 'Dienst mit derselben Kennung und Tauschwunsch wieder da');
+$k = Umplanen::merken([[(int)$cleo['id'], $t(1)]], 'erika', function () use ($x4): string { Dienst::platzWaehlen($x4, '2'); return 'Platz'; });
+Dienst::platzWaehlen($x4, '0');
+check(fehler(fn() => Umplanen::zurueck($k, 'erika'), 'inzwischen etwas anderes'), 'keine fremde Änderung überschreiben');
+check(Umplanen::merken([[(int)$cleo['id'], $t(1)]], 'erika', fn(): string => 'nichts') === '', 'ohne Änderung kein Schritt');
+// ---- Sonderfälle: fremde Änderungen, Pausen, halbe Tage, zwei Anfragen zugleich -------------------------------------------------
+$leeren = static function () use ($pdo): void {
+    foreach (['dienste', 'abwesenheiten', 'praxistage', 'tausch', 'dienst_neu', 'dienst_wochen'] as $x) $pdo->exec("DELETE FROM $x");
+    foreach (['dienste_weg', 'dienst_rueck', 'luecken_gelassen'] as $x) Speicher::einstellen($x, '[]');
+    Urlaub::vergessen();
+};
+$aus = static function (array $m, int $i) use ($erika, $t): int {
+    $k = Urlaub::beantragen($m, ['art' => 'krank', 'von' => $t($i), 'bis' => $t($i)], $erika, true);
+    Dienst::abwesenheit((int)$m['id'], $t($i), $t($i), $k);
+    return $k;
+};
+$hinweis = static fn(): array => array_column($pdo->query('SELECT * FROM dienst_neu ORDER BY mitarbeiter')->fetchAll(), 'art', 'mitarbeiter');
+$platz = static fn(int $id, string $login, string $p = '2'): string => Umplanen::merken([[(int)Dienst::dienst($id)['mitarbeiter'], (string)Dienst::dienst($id)['datum']]], $login, static function () use ($id, $p): string { Dienst::platzWaehlen($id, $p); return 'Platz'; });
+// Hinweis an die Person: geht nur mit, wenn er allein von diesem Schritt stammt
+$leeren();
+$mo = $ein($cleo, 0, '8', '12'); $di = $ein($cleo, 1, '8', '12');
+$ent = $platz($mo, 'erika');
+Dienst::veroeffentlichen($w, $erika);
+Umplanen::zurueck($ent, 'erika');
+check($hinweis() === [$cleo['id'] => 'neu'], 'im Entwurf geändert, dann veröffentlicht: der Hinweis auf den neuen Plan bleibt');
+Dienst::ungesehen((int)$cleo['id'], $w);
+$k = $platz($mo, 'erika');
+check($hinweis() === [$cleo['id'] => 'anders'], 'Änderung gemeldet');
+Umplanen::zurueck($k, 'erika');
+check($hinweis() === [], 'zurückgenommen, sonst nichts anders: kein Hinweis');
+$k = $platz($mo, 'erika'); $platz($di, 'carla');
+Umplanen::zurueck($k, 'erika');
+check($hinweis() === [$cleo['id'] => 'anders'] && (int)Dienst::dienst($di)['platz'] === 2, 'fremde Änderung an einem anderen Tag: der Hinweis bleibt');
+Dienst::ungesehen((int)$cleo['id'], $w);
+$k = $platz($mo, 'erika'); Dienst::ungesehen((int)$cleo['id'], $w); Umplanen::zurueck($k, 'erika');
+check($hinweis() === [$cleo['id'] => 'anders'], 'schon angesehen: die Person erfährt, dass es wieder anders ist');
+// Inzwischen angebotener Tausch wird nicht überschrieben
+$k = $platz($di, 'erika', '1');
+$angebot = Dienst::anbieten($di, $cleo, '');
+check(fehler(fn() => Umplanen::zurueck($k, 'erika'), 'inzwischen etwas anderes') && Dienst::tausch($angebot)['status'] === 'offen', 'Tauschangebot bleibt stehen');
+// „So lassen“ zurücknehmen: nur die eigene Lücke
+$leeren();
+$ein($cleo, 0, '8', '12'); $ein($cleo, 1, '8', '12');
+$lassen = static fn(int $i, string $wer): string => Umplanen::merken([], $wer, static function () use ($i, $t): string { Luecken::lassen('p2-' . $t($i)); return 'so'; });
+$k = $lassen(0, 'erika'); $lassen(1, 'carla');
+check(Luecken::woche($w) === [], 'beide gelassen');
+Umplanen::zurueck($k, 'erika');
+check(array_column(Luecken::woche($w), 'key') === ['p2-' . $t(0)], 'nur die eigene Lücke ist wieder da');
+// Vertretung fällt auch aus: einmal „So lassen“ genügt; der letzte Dienst des Tages fällt weg: die übrigen Lücken bleiben
+$leeren();
+$x = $ein($cleo, 0, '8', '12');
+$vor = array_column(Luecken::woche($w), 'key');
+$k1 = $aus($cleo, 0);
+check($vor === ['p2-' . $t(0)] && array_column(Luecken::woche($w), 'key') === ["a$k1-$x", 'p2-' . $t(0)], 'niemand mehr da: der unbesetzte Platz bleibt gemeldet');
+Luecken::fuellen("a$k1-$x", 0, 'neu', (int)$dora['id'], 0);
+$aus($dora, 0);
+$l = Luecken::woche($w);
+check(count($l) === 2 && $l[0]['art'] === 'ausfall', 'zwei Ausfälle, eine Lücke');
+Luecken::lassen($l[0]['key']);
+check(array_column(Luecken::woche($w), 'key') === ['p2-' . $t(0)], 'einmal „So lassen“ genügt');
+// Nötige Pause gehört zum Vorschlag, über alle Dienste des Tages
+$leeren();
+$x = $ein($cleo, 0, '13', '18'); $ein($dora, 0, '8', '13', '2');
+$key = 'a' . $aus($cleo, 0) . '-' . $x;
+$v = array_column(Luecken::vorschlaege(Luecken::eine($key))['frei'], null, 'name');
+check(str_ends_with($v['Dora Probe']['grund'], 'mit 45 Min. Pause') && $v['Dora Probe']['werte']['pause'] === 45 && $v['Emma Probe']['werte']['pause'] === 30, 'zweiter Dienst direkt danach nur mit Pause; unter 18 schon ab 4,5 Stunden');
+Luecken::fuellen($key, 0, 'neu', (int)$dora['id'], 0);
+check(Dienst::pauseFehlt($dora, $t(0), Dienst::amTag((int)$dora['id'], $t(0))) === 0, 'eingetragen mit Pause');
+$leeren();
+$x = $ein($cleo, 0, '12', '14:30'); $ein($dora, 0, '8', '12:30', '2', ['p1von' => '10', 'p1bis' => '10:15']); $ein($emma, 0, '8', '12:30', '2');
+$v = array_column(Luecken::vorschlaege(Luecken::eine('a' . $aus($cleo, 0) . '-' . $x))['andere'], null, 'name');
+check($v['Dora Probe']['werte']['pausen'] === '600-630' && $v['Dora Probe']['werte']['pause'] === 30 && $v['Emma Probe']['werte']['pause'] === 60, 'verlängern: Pause mit Uhrzeit wird länger, Jugendliche 60 Minuten');
+$leeren();
+$x = $ein($cleo, 0, '8', '16:30', '1', ['pause' => '30']);
+$v = array_column(Luecken::vorschlaege(Luecken::eine('a' . $aus($cleo, 0) . '-' . $x))['frei'], null, 'name');
+check($v['Emma Probe']['werte']['pause'] === 60 && $v['Dora Probe']['werte']['pause'] === 30 && !str_contains($v['Dora Probe']['grund'], 'Pause'), 'acht Stunden: unter 18 eine Stunde Pause');
+check(Dienst::pauseFehlt($dora, $t(0), [['von' => 420, 'bis' => 480, 'pause' => 0], ['von' => 600, 'bis' => 1020, 'pause' => 0]]) === 30, 'mehr als sechs Stunden am Stück trotz Unterbrechung davor');
+// Schicht einer anderen Person geht nicht mit; Verbesserungen sind keine Warnung; unmögliches Datum
+$leeren();
+$s = Dienst::schichtSpeichern(0, ['name' => 'Cleos Früh', 'von' => '8', 'bis' => '12', 'mitarbeiter' => (string)$cleo['id']]);
+$x = Dienst::speichern(0, $cleo, ['datum' => $t(0), 'schicht' => (string)$s, 'platz' => '1']);
+check(fehler(fn() => Umplanen::bewegen($x, (int)$dora['id'], '2027-06-31', '', ''), 'innerhalb einer Woche'), 'den 31.06. gibt es nicht');
+Umplanen::bewegen($x, (int)$cleo['id'], $t(1), '', '');
+check((int)Dienst::dienst($x)['schicht'] === $s, 'eigene Schicht bleibt beim anderen Tag');
+Umplanen::bewegen($x, (int)$dora['id'], $t(1), '', '');
+check((int)Dienst::dienst($x)['schicht'] === 0 && (int)Dienst::dienst($x)['von'] === 480, 'bei einer anderen Person ohne diese Schicht, gleiche Zeit');
+$leeren();
+$ids = [];
+for ($i = 0; $i < 6; $i++) $ids[] = $ein($cleo, $i, '8', '18');
+check(Umplanen::plan($ids[5], (int)$dora['id'], $t(5))['wege']['']['warn'] === [], 'weniger Überlastung ist keine Warnung');
+// Heiligabend zur Hälfte frei: zählt bei den freien Stunden
+$leeren();
+$jetzt('2027-12-13 09:00');
+for ($i = 0; $i < 4; $i++) Dienst::speichern(0, $dora, ['datum' => Zeiten::plus('2027-12-20', $i), 'von' => '8', 'bis' => '12', 'platz' => '2']);
+$std = static fn(): array => Dienst::stunden($dora, '2027-12-20', Dienst::wochenDienste('2027-12-20')[$dora['id']], Urlaub::belegung('2027-12-20', '2027-12-26'));
+check($std() === ['plan' => 960, 'frei' => 120, 'soll' => 1200], 'Heiligabend halb: zwei Stunden gelten als erfüllt');
+$tag24 = Speicher::einstellung('urlaub_2412');
+Speicher::einstellen('urlaub_2412', 'frei'); Urlaub::vergessen();
+check($std()['frei'] === 240, 'Heiligabend frei: der ganze Tag');
+Speicher::einstellen('urlaub_2412', $tag24); Urlaub::vergessen();
+// Zwei Anfragen zugleich (eigene Prozesse, dieselbe Datenbank): eine Lücke bekommt nur eine Person, ein freies Feld nur einen Dienst
+$jetzt('2027-06-01 09:00');
+$lauf = static function (array $codes) use ($dir): void {
+    $kopf = 'require ' . var_export(dirname(__DIR__) . '/src/bootstrap.php', true) . '; date_default_timezone_set("Europe/Berlin"); use PraxisherzPersonal\{Dienst, Luecken, Speicher, Umplanen, Zeiten};'
+        . 'Speicher::$data = ' . var_export(Speicher::$data, true) . '; Dienst::$austausch = ' . var_export("$dir/austausch", true) . '; Zeiten::$jetzt = strtotime("2027-06-01 09:00"); Speicher::pdo();'
+        . 'while (microtime(true) < ' . (microtime(true) + 0.3) . ') usleep(50); try { ';
+    $pr = [];
+    foreach ($codes as $c) $pr[] = proc_open([PHP_BINARY, '-r', $kopf . $c . ' } catch (InvalidArgumentException) { }'], [], $pi);
+    foreach ($pr as $q) proc_close($q);
+};
+for ($n = 0; $n < 4; $n++) {
+    $leeren();
+    $x = $ein($cleo, 0, '8', '12');
+    $key = 'a' . $aus($cleo, 0) . '-' . $x;
+    $lauf(array_map(static fn($id) => "Umplanen::merken([[$id, '2027-06-07']], 'p$id', static function (): string { Luecken::fuellen('$key', 0, 'neu', $id, 0); return 'x'; });", [(int)$dora['id'], (int)$emma['id']]));
+    check((int)$pdo->query('SELECT COUNT(*) FROM dienste')->fetchColumn() === 1, 'zugleich eingeteilt: nur eine Person');
+    $leeren();
+    $x1 = $ein($cleo, 1, '8', '12'); $x2 = $ein($dora, 1, '8', '12');
+    $lauf(array_map(static fn($id) => "Umplanen::bewegen($id, {$emma['id']}, '{$t(1)}', '', '');", [$x1, $x2]));
+    check(count(Dienst::amTag((int)$emma['id'], $t(1))) === 1, 'zugleich in dasselbe Feld gelegt: nur ein Dienst');
+}
+// Akte gelöscht: weder gemerkte Dienste noch Schritte für „Rückgängig“ bleiben
+$leeren();
+$ein($cleo, 1, '8', '12');
+$k = Umplanen::merken([[(int)$cleo['id'], $t(1)]], 'erika', static function () use ($cleo, $t): string { Dienst::loeschen((int)Dienst::amTag((int)$cleo['id'], $t(1))[0]['id']); return 'weg'; });
+$ein($cleo, 0, '8', '12');
+$aus($cleo, 0);
+check(Umplanen::schritt($k, 'erika') !== null && count(Dienst::gemerkt()) === 1, 'vorher gemerkt');
+PraxisherzPersonal\Personal::loeschen((int)$cleo['id']);
+check(Umplanen::schritt($k, 'erika') === null && Dienst::gemerkt() === [], 'mit der Akte gelöscht');
 echo "personal: Dienstplan in Ordnung\n";

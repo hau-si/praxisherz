@@ -10,7 +10,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/fragebogen';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/fragebogen.db';
@@ -171,12 +171,20 @@ final class Speicher {
             if (!in_array('vertretung', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN vertretung TEXT NOT NULL DEFAULT ''");
         }
         if ($v < 14) {
-            // Meldung ans Patientenverzeichnis offen (der Hintergrunddienst durfte bis Fragebogen beta.78 nicht in den Meldeordner schreiben):
+            // Meldung ans Verzeichnis offen (der Hintergrunddienst durfte bis Fragebogen beta.78 nicht in den Meldeordner schreiben):
             // ausgefüllte Bögen der letzten 60 Tage einmal nachmelden lassen (Zentral::nachholen prüft, ob es etwas zu melden gibt).
             $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
             if (!in_array('zentral_offen', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN zentral_offen INTEGER NOT NULL DEFAULT 0');
             $pdo->prepare("UPDATE einladungen SET zentral_offen = 1 WHERE status IN ('ausgefuellt', 'abgelegt') AND geb_ok = 1 AND antworten <> '' AND vertretung = '' AND ausgefuellt > ?")
                 ->execute([time() - 60 * 86400]);
+        }
+        if ($v < 15) {
+            // wie der Bogen in die Akte kam, wenn nicht einfach über den Aufruf aus T2med („per GDT, weil …“)
+            $spalten = array_column($pdo->query('PRAGMA table_info(einladungen)')->fetchAll(), 'name');
+            if (!in_array('akte_weg', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN akte_weg TEXT NOT NULL DEFAULT ''");
+            // Ausgang der letzten Ablage ungeklärt (Zeit; 0 = nein) und PC, an dem der Bogen verschickt wurde (GDT-Datei im Hintergrund)
+            if (!in_array('unklar', $spalten, true)) $pdo->exec('ALTER TABLE einladungen ADD COLUMN unklar INTEGER NOT NULL DEFAULT 0');
+            if (!in_array('platz', $spalten, true)) $pdo->exec("ALTER TABLE einladungen ADD COLUMN platz TEXT NOT NULL DEFAULT ''");
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
