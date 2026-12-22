@@ -201,7 +201,7 @@ final class Ansicht {
     /** Messwert zum Eintragen; der Wert des Geräts steht zusätzlich in wg[…] („vom Gerät“ gilt, solange beide gleich sind). */
     private static function wertFeld(string $k, array $befund, array $vorwerte, string $organ = ''): string {
         // neben dem Namen des Abschnitts genügt der Rest („Niere rechts“ → „Länge“)
-        $kurz = $organ === '' ? Messwerte::name($k) : trim((string)preg_replace(['/' . implode('|', array_map(static fn($w) => preg_quote($w, '/'), preg_split('/\s+/u', $organ) ?: ['-'])) . '|schilddrüse|rechts|links|abdominalis/iu', '/\s+/u'], ['', ' '], Messwerte::name($k)), ' ()');
+        $kurz = $organ === '' ? Messwerte::name($k) : trim((string)preg_replace(['/' . implode('|', array_map(static fn($w) => preg_quote($w, '/'), preg_split('/\s+/u', $organ) ?: ['-'])) . '|schilddrüse|rechts|links|abdominalis/iu', '/\(\s*\)/u', '/\s+/u', '/^\s*\((.*)\)\s*$/u'], ['', '', ' ', '$1'], Messwerte::name($k)));
         $zuletzt = isset($vorwerte[$k]) ? explode(' (', rtrim($vorwerte[$k], ')')) : null;
         $w = $befund['werte'][$k] ?? null;
         $g = $w && $w['g'];
@@ -241,6 +241,8 @@ final class Ansicht {
         $v = Herde::volumen($h);
         $w = Herde::wachstum($h);
         if ($v !== null) $o .= '<p class="so-wuchs"><strong>' . sono_h(Herde::ml($v)) . '</strong>' . ($w ? ' <span class="tag ' . ($w['relevant'] ? 'warn' : 'ok') . '">' . sono_h($w['text']) . '</span>' : (is_array($h['vor']) ? ' <span class="hinweis">Vergleich nicht möglich (damals ohne alle drei Maße)</span>' : '')) . '</p>';
+        $roh = Herde::unlesbar($h);
+        if ($roh !== '') $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($roh) . '</span></p>';
         $frage = Herde::ungewoehnlich($s['art'], $h);
         if ($frage !== '') $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($frage) . '</span> <button type="submit" class="secondary small" name="best" value="' . $h['id'] . '">Stimmt so</button></p>';
         if (!Herde::schilddruese($s['art'], $h, $name)) return $o;
@@ -249,8 +251,7 @@ final class Ansicht {
             if (is_array($h['tirads']) && empty($h['tirads']['gueltig']) && $h['hand'] === '') $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>Der TIRADS-Rechner ist ausgeschaltet; die frühere Übernahme gilt nicht mehr. Bitte die Stufe von Hand wählen.</span></p>';
             return $o . ($h['hand'] !== '' ? '<p class="hinweis">Stufe ' . $h['hand'] . ' von Hand gewählt (' . $wann($h['hand_von']) . ').</p>' : '');
         }
-        $lkb = Bausteine::lymphAuffaellig($vorlage, $befund);
-        $e = Tirads::ergebnis($h, $befund['lk'], $lkb, $einst);
+        $e = Tirads::imBefund($vorlage, $befund, $h, $einst);
         $t = $h['tirads'];
         $gilt = is_array($t) && !empty($t['gueltig']);
         $o .= '<div class="so-tirads' . ($gilt ? ' gilt' : '') . '">';
@@ -264,15 +265,18 @@ final class Ansicht {
             if ($gilt) $o .= '<span class="tag ok">übernommen von ' . $wann($t) . '</span>';
             elseif ($e['vorschlag']) $o .= '<button type="submit" class="primary mit-icon" name="tirads" value="' . $h['id'] . ':' . $e['kennung'] . '">' . self::ico('haken') . 'Übernehmen</button>';
             $o .= '</div>';
+            // Der übernommene Vorschlag wurde im Procedere gelöscht oder geändert: hier sichtbar, mit einem Klick wieder da
+            if ($gilt && $e['vorschlag'] && ($befund['proc_auto'] ?? '') === $t['text'] && !str_contains($befund['procedere'], $t['text'])) $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>Der übernommene Vorschlag steht nicht mehr im Procedere.</span> <button type="submit" class="secondary small" name="tirads" value="' . $h['id'] . ':' . $e['kennung'] . '">Wieder eintragen</button></p>';
             // Mehrere Knoten: der dringlichste Vorschlag zählt; ist er noch nicht übernommen, steht es dabei
             foreach ($befund['herde'] as $x) {
                 if ($x['id'] === $h['id'] || !$e['vorschlag'] || !empty($x['tirads']['gueltig']) || !Herde::schilddruese($s['art'], $x, array_column($vorlage['organe'], 'name', 'id')[$x['organ']] ?? '')) continue;
-                $y = Tirads::ergebnis($x, $befund['lk'], $lkb, $einst);
+                $y = Tirads::imBefund($vorlage, $befund, $x, $einst);
                 if ($y['vorschlag'] && $y['vorschlag']['rang'] > $e['vorschlag']['rang']) { $o .= '<p class="hinweis">Dringlicher ist ein anderer Herd: ' . sono_h(Herde::titel($x, $befund['herde']) . ' (' . ($x['organ'] === $h['organ'] ? 'hier' : (array_column($vorlage['organe'], 'name', 'id')[$x['organ']] ?? '')) . '): ' . $y['vorschlag']['text']) . '.</p>'; break; }
             }
         }
-        if ($e['widerspruch'] !== '' && !$e['hand']) $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($e['widerspruch']) . '</span></p>';
-        elseif ($e['fehlt'] && !($e['hand'] && $e['vorschlag'])) $o .= '<p class="hinweis">' . ($e['hand'] ? 'Für einen Vorschlag' : 'Für die Stufe') . ' fehlt noch: ' . sono_h(implode(', ', $e['hand'] ? array_values(array_intersect($e['fehlt'], ['alle drei Maße', 'Lymphknoten'])) : $e['fehlt'])) . '.</p>';
+        $fehlt = $e['hand'] ? array_values(array_intersect($e['fehlt'], ['alle drei Maße', 'Lymphknoten'])) : $e['fehlt'];
+        if ($e['widerspruch'] !== '') $o .= '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($e['widerspruch']) . '</span></p>';
+        elseif ($fehlt) $o .= '<p class="hinweis">' . ($e['hand'] ? 'Für einen Vorschlag' : 'Für die Stufe') . ' fehlt noch: ' . sono_h(implode(', ', $fehlt)) . '.</p>';
         return $o . '<p class="hinweis so-quelle">' . ($einst['eigen'] ? '<strong>Werte der Praxis</strong> (Größen und Abstände weichen von der Leitlinie ab)' : 'Quelle: ' . Tirads::QUELLE) . '. Nur ein Vorschlag – die Entscheidung liegt bei Ihnen.</p></div>';
     }
 
@@ -281,18 +285,19 @@ final class Ansicht {
         $n = 'h[' . $h['id'] . ']';
         $o = '<div class="so-herd" data-herd="' . $h['id'] . '"><input type="hidden" name="' . $n . '[organ]" value="' . sono_h($h['organ']) . '"><input type="hidden" name="' . $n . '[art]" value="' . $h['art'] . '"><input type="hidden" name="' . $n . '[best]" value="' . sono_h($h['best']) . '">';
         $o .= '<div class="so-herdkopf"><strong>' . sono_h(Herde::titel($h, $befund['herde'])) . '</strong><span class="so-masse">';
-        foreach (['a' => 'Erstes', 'b' => 'Zweites', 'c' => 'Drittes'] as $k => $wort) $o .= ($k !== 'a' ? '<i>×</i>' : '') . '<input name="' . $n . '[' . $k . ']" value="' . sono_h($h[$k]) . '" inputmode="decimal" maxlength="7" autocomplete="off" aria-label="' . $wort . ' Maß in mm"' . '>';
+        foreach (['a' => 'Erstes', 'b' => 'Zweites', 'c' => 'Drittes'] as $k => $wort) $o .= ($k !== 'a' ? '<i>×</i>' : '') . '<input name="' . $n . '[' . $k . ']" value="' . sono_h(Herde::feld($h, $k)) . '" inputmode="decimal" maxlength="10" autocomplete="off" aria-label="' . $wort . ' Maß in mm"' . '>';
         $o .= '<em>mm</em></span><button type="submit" class="ib" name="weg" value="' . $h['id'] . '" title="' . sono_h(Herde::name($h)) . ' entfernen" aria-label="' . sono_h(Herde::name($h)) . ' entfernen">' . self::ico('schliessen') . '</button></div>';
         // Vergleich: verknüpfter Herd der letzten Untersuchung
-        $dort = array_values(array_filter($zuletzt['befund']['herde'] ?? [], static fn($x) => $x['organ'] === $h['organ']));
+        $dort = array_values(array_filter($zuletzt['befund']['herde'] ?? [], static fn($x) => Herde::vergleichbar($x, $h)));
         $link = is_array($h['vor']) ? (string)$h['vor']['id'] : '';
+        $fremd = $link !== '' && !in_array($link, array_column($dort, 'id'), true);   // verknüpft mit einer älteren Untersuchung („Befund übernehmen“)
         if (is_array($h['vor'])) {
             $v = Herde::volumen($h['vor']);
             $m = Herde::merkmale($h['vor'] + ['fnp' => '']);
             $o .= '<p class="hinweis so-damals">zuletzt ' . date('d.m.Y', (int)$h['vor']['zeit']) . ': <strong>' . sono_h(Herde::masseText($h['vor']) ?: 'ohne Maße') . '</strong>' . ($v !== null ? ' · ' . Herde::ml($v) : '') . ($m ? ' · ' . sono_h(implode(', ', $m)) : '') . (($h['vor']['stufe'] ?? 0) ? ' · EU-TIRADS ' . (int)$h['vor']['stufe'] : '') . '</p>';
         }
-        if ($dort && !($link !== '' && count($dort) === 1)) {
-            $o .= '<label class="so-verknuepft">Vergleichen mit <select name="' . $n . '[vor]"><option value="">neu, kein Vergleich</option>';
+        if ($dort && ($link === '' || $fremd || count($dort) > 1)) {
+            $o .= '<label class="so-verknuepft">Vergleichen mit <select name="' . $n . '[vor]"><option value="">neu, kein Vergleich</option>' . ($fremd ? '<option value="' . sono_h($link) . '" selected>' . sono_h(Herde::masseText($h['vor']) ?: 'ohne Maße') . ' (' . date('d.m.Y', (int)$h['vor']['zeit']) . ')</option>' : '');
             foreach ($dort as $x) $o .= '<option value="' . $x['id'] . '"' . ($x['id'] === $link ? ' selected' : '') . '>' . sono_h(trim(Herde::titel($x, $dort) . ' ' . $x['lage'] . ' ' . Herde::masseText($x)) . ' (' . date('d.m.Y', (int)$zuletzt['zeit']) . ')') . '</option>';
             $o .= '</select></label>';
         } else $o .= '<input type="hidden" name="' . $n . '[vor]" value="' . sono_h($link) . '">';
@@ -303,10 +308,9 @@ final class Ansicht {
         } else $o .= '<div class="so-reihe"><span>Lage</span><input name="' . $n . '[lage]" value="' . sono_h($h['lage']) . '" maxlength="60" autocomplete="off" placeholder="z. B. Segment VI" aria-label="Lage"></div>';
         if (Herde::schilddruese($s['art'], $h, $org['name'])) {
             foreach (Herde::MERKMAL_NAMEN as $k => $titel) $o .= self::reihe($n . '[' . $k . ']', $k === 'kalk' ? ['nein' => 'nein', 'ja' => 'ja'] : Herde::MERKMALE[$k], $h[$k], $titel);
-            if ($einst['an']) {
-                $o .= self::reihe('lkh[' . $h['id'] . ']', Herde::LYMPH, $befund['lk'], 'Lymphknoten')
-                    . '<div class="so-reihe"><span>Punktion</span><div class="chips"><label class="chip"><input type="checkbox" name="' . $n . '[fnp]" value="gutartig"' . ($h['fnp'] !== '' ? ' checked' : '') . '>früher gutartig</label></div></div>';
-            }
+            // Rechner aus: Eine schon gesetzte Angabe bleibt sichtbar und änderbar
+            if ($einst['an'] || $befund['lk'] !== '') $o .= self::reihe('lkh[' . $h['id'] . ']', Herde::LYMPH, $befund['lk'], 'Lymphknoten');
+            if ($einst['an'] || $h['fnp'] !== '') $o .= '<div class="so-reihe"><span>Punktion</span><div class="chips"><input type="hidden" name="' . $n . '[fnp_da]" value="1"><label class="chip"><input type="checkbox" name="' . $n . '[fnp]" value="gutartig"' . ($h['fnp'] !== '' ? ' checked' : '') . '>früher gutartig</label></div></div>';
             $o .= self::reihe($n . '[hand]', ['2' => '2', '3' => '3', '4' => '4', '5' => '5'], $h['hand'], $einst['an'] ? 'Stufe von Hand' : 'EU-TIRADS');
         }
         return $o . '<div data-ergebnis="' . $h['id'] . '" aria-live="polite">' . self::herdErgebnis($s, $vorlage, $befund, $h, $einst) . '</div></div>';
@@ -319,7 +323,7 @@ final class Ansicht {
         $bekannt = [];
         foreach ($org['bausteine'] as $bs) { $o .= self::chip($org['id'], $bs, in_array($bs['t'], $b['c'], true)); $bekannt[] = $bs['t']; }
         foreach (array_diff($b['c'], $bekannt) as $alt) $o .= self::chip($org['id'], ['t' => $alt, 'n' => false, 'a' => false], true);   // Baustein aus einer früheren Fassung der Vorlage
-        $o .= '</div><textarea name="t[' . sono_h($org['id']) . ']" rows="' . max(1, min(8, substr_count($b['t'], "\n") + 1)) . '" maxlength="1500" placeholder="Freier Text" aria-label="Freier Text zu ' . sono_h($org['name']) . '">' . sono_h($b['t']) . '</textarea>';
+        $o .= '</div><textarea name="t[' . sono_h($org['id']) . ']"' . (count($vorlage['organe']) === 1 ? ' data-zeilen="5"' : '') . ' rows="' . max(count($vorlage['organe']) === 1 ? 5 : 1, min(8, substr_count($b['t'], "\n") + 1)) . '" maxlength="1500" placeholder="Freier Text" aria-label="Freier Text zu ' . sono_h($org['name']) . '">' . sono_h($b['t']) . '</textarea>';
         $einst = Tirads::einstellung();
         foreach (Herde::amOrgan($befund, $org['id']) as $h) $o .= self::herdFeld($s, $vorlage, $org, $befund, $h, $zuletzt, $einst);
         $arten = Herde::arten($s['art'], $org['name']);
@@ -359,15 +363,25 @@ final class Ansicht {
         return $o . '</div></div>';
     }
 
+    /** Kennung dieser geöffneten Seite: Was sie zuletzt selbst gespeichert hat, gilt nicht als Änderung aus einem anderen Fenster (Studien::standPasst). */
+    public static string $fenster = '';
+
+    /** Hinweis an der Beurteilung: alte Stufe oder alte Maße im eigenen Text. */
+    public static function beurteilungHinweis(array $befund): string {
+        $t = Studien::veraltetText($befund);
+        return $t === '' ? '' : '<p class="so-pruefen">' . self::ico('warnung') . '<span>' . sono_h($t) . '</span></p>';
+    }
+
     /** Inhalt des Befund-Formulars: kurze Übersicht (eine Zeile je Abschnitt), Beurteilung, Procedere, Diagnosen, Leistung, Abschluss. */
     public static function befundFelder(array $s, array $vorlage, array $befund, array $vorwerte, string $hindernis, ?array $zuletzt = null, string $auf = ''): string {
-        $o = self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="mit_befund" value="1"><input type="hidden" name="fuer_art" value="' . $s['art'] . '"><input type="hidden" name="lk" id="so-lk" value="' . sono_h($befund['lk']) . '">';
+        if (self::$fenster === '') self::$fenster = bin2hex(random_bytes(6));
+        $o = self::csrfFeld() . '<input type="hidden" name="id" value="' . (int)$s['id'] . '"><input type="hidden" name="stand" id="so-befundstand" value="' . Studien::standKennung($s) . '"><input type="hidden" name="fenster" value="' . self::$fenster . '"><input type="hidden" name="mit_befund" value="1"><input type="hidden" name="fuer_art" value="' . $s['art'] . '"><input type="hidden" name="lk" id="so-lk" value="' . sono_h($befund['lk']) . '">';
         $wo = Bausteine::werteJeOrgan($vorlage, $befund);
         $o .= '<section class="card so-uebersicht" id="so-uebersicht"><div class="so-kartenkopf"><h2>Befund</h2><span class="hinweis">Zeile anklicken, um etwas zu ändern</span></div><div class="so-zeilenraster">';
         foreach ($vorlage['organe'] as $org) {
             $id = sono_h($org['id']);
-            $offen = $auf === $org['id'];
-            $o .= '<div class="so-org' . ($offen ? ' auf' : '') . '" data-organ="' . $id . '" id="organ-' . $id . '"><div class="so-ozeile"><button type="button" class="so-okopf" aria-expanded="' . ($offen ? 'true' : 'false') . '" aria-controls="feld-' . $id . '"><b>' . sono_h($org['name']) . '</b><span class="so-okurz" data-kurz>' . self::kurz($s, $org, $befund) . '</span></button>';
+            $offen = $auf === $org['id'] || count($vorlage['organe']) === 1;   // ein einziger Abschnitt (freier Befund): das Textfeld steht gleich da
+            $o .= '<div class="so-org' . ($offen ? ' auf' : '') . '" data-organ="' . $id . '"><div class="so-ozeile" id="organ-' . $id . '"><button type="button" class="so-okopf" aria-expanded="' . ($offen ? 'true' : 'false') . '" aria-controls="feld-' . $id . '"><b>' . sono_h($org['name']) . '</b><span class="so-okurz" data-kurz>' . self::kurz($s, $org, $befund) . '</span></button>';
             if (isset($wo[$org['id']])) {
                 $o .= '<div class="so-werte">';
                 foreach ($wo[$org['id']] as $k) $o .= self::wertFeld($k, $befund, $vorwerte, $org['name']);
@@ -382,7 +396,7 @@ final class Ansicht {
             $o .= '</div>';
         }
         $o .= '</section><section class="card so-ende"><div class="so-kartenkopf"><h2><label for="so-beurteilung">Beurteilung</label></h2><p class="hinweis so-auto"><span id="so-autotext">' . ($befund['hand'] ? 'Ihr eigener Text bleibt stehen.' : 'Vorschlag aus dem Befund, frei änderbar.') . '</span> <button type="submit" class="secondary small mit-icon" id="so-auto" name="beu_neu" value="1"' . ($befund['hand'] ? '' : ' hidden') . '>' . self::ico('aktualisieren') . 'Wieder vorschlagen lassen</button></p></div>'
-            . '<textarea name="beurteilung" id="so-beurteilung" rows="' . max(4, min(12, substr_count($befund['beurteilung'], "\n") + 3)) . '" maxlength="2000">' . sono_h($befund['beurteilung']) . '</textarea><textarea name="beu_auto" id="so-beu-auto" hidden aria-hidden="true" tabindex="-1">' . sono_h($befund['hand'] ? Bausteine::beurteilung($vorlage, $befund) : $befund['beurteilung']) . '</textarea>';
+            . '<textarea name="beurteilung" id="so-beurteilung" rows="' . max(4, min(12, substr_count($befund['beurteilung'], "\n") + 3)) . '" maxlength="2000">' . sono_h($befund['beurteilung']) . '</textarea><textarea name="beu_auto" id="so-beu-auto" hidden aria-hidden="true" tabindex="-1">' . sono_h($befund['hand'] ? Bausteine::beurteilung($vorlage, $befund) : $befund['beurteilung']) . '</textarea><div id="so-beu-hinweis" aria-live="polite">' . self::beurteilungHinweis($befund) . '</div>';
         $damals = static fn(string $name, string $text): string => '<p class="so-damals" data-damals="' . $name . '"><span>zuletzt ' . date('d.m.Y', (int)$zuletzt['zeit']) . ': <q>' . nl2br(sono_h($text)) . '</q></span> <button type="submit" class="secondary small" name="' . $name . '" value="1">Übernehmen</button></p>';
         if ($zuletzt && !empty($zuletzt['befund']['hand']) && $zuletzt['befund']['beurteilung'] !== '' && $zuletzt['befund']['beurteilung'] !== $befund['beurteilung']) $o .= $damals('vor_beu', $zuletzt['befund']['beurteilung']);
         // Procedere: nie vorbelegt, Vorschläge nur zum Anklicken
@@ -419,7 +433,7 @@ final class Ansicht {
         if (!empty($befund['vor'])) $o .= '<p class="hinweis so-vorbefund" id="so-vorbefund"><span class="tag warn">Vorbefund</span> Vorbelegt mit dem Befund vom <strong>' . date('d.m.Y', (int)$befund['vor']['zeit'])
             . '</strong>, bitte durchsehen. <a href="' . sono_h(self::u('/', ['id' => (int)$s['id'], 'vgl' => (int)$befund['vor']['id']])) . '#so-vergleich">Ansehen</a></p>';
         $o .= ($mehr['mitte'] ?? '') . self::bilderStreifen($s, $mehr['bilder'] ?? [], true);
-        $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" id="so-befund" data-id="' . (int)$s['id'] . '" data-ziel="' . sono_h(self::u('/befund')) . '" data-nicht-merken>' . self::befundFelder($s, $vorlage, $befund, $vorwerte, $hindernis, $zuletzt, (string)($mehr['auf'] ?? '')) . '</form>' . self::untersuchungFormulare($s);
+        $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" id="so-befund" data-id="' . (int)$s['id'] . '" data-ziel="' . sono_h(self::u('/befund')) . '" data-nicht-merken autocomplete="off">' . self::befundFelder($s, $vorlage, $befund, $vorwerte, $hindernis, $zuletzt, (string)($mehr['auf'] ?? '')) . '</form>' . self::untersuchungFormulare($s);
         if (isset($mehr['vorschau'])) $o .= '<details class="card so-vorschaukarte"><summary>Vorschau des PDF</summary><div id="so-vorschau">' . $mehr['vorschau'] . '</div></details>';
         return $o . '</div>';
     }

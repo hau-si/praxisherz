@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Vorgehen nie vorbelegt. Nur erfundene Daten.
 require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzSono\{Bausteine, Herde, Pdf, Speicher, Studien, Tirads};
+use PraxisherzSono\{Ansicht, Bausteine, Herde, Pdf, Speicher, Studien, Tirads};
 
 function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
 function wirft(callable $f, string $msg): string { try { $f(); } catch (InvalidArgumentException | RuntimeException $e) { return $e->getMessage(); } check(false, $msg); return ''; }
@@ -29,7 +29,7 @@ check($w(['11,9', '11,9', 10], [10, 10, 10])['relevant'] === false, 'zwei Durchm
 check($w([6, 6, 5], [5, 5, 5])['relevant'] === false, '20 %, aber nur 1 mm');
 check($w([15, 10, 10], [10, 10, 10])['relevant'] === false && $w(['15,1', 10, 10], [10, 10, 10])['relevant'] === true, 'Volumen genau 50 % nicht, darüber ja');
 check($w([10, 18, 12], [18, 12, 10])['relevant'] === false && str_contains($w([10, 18, 12], [18, 12, 10])['text'], '±0 %'), 'andere Reihenfolge der Maße ist kein Wachstum');
-check(str_contains($w([9, 9, 9], [10, 10, 10])['text'], '−27 %') && Herde::wachstum($h) === null, 'kleiner geworden bzw. kein Vergleich');
+check(str_contains($w([9, 9, 9], [10, 10, 10])['text'], '–27 %') && Herde::wachstum($h) === null, 'kleiner geworden bzw. kein Vergleich');
 $u = static fn($a, $b, $c, array $m = []): string => Herde::ungewoehnlich('schilddruese', $m + ['a' => (string)$a, 'b' => (string)$b, 'c' => (string)$c] + $leer);
 check($u(18, 12, 14) === '' && str_contains($u(180, 12, 14), 'ungewöhnlich groß') && str_contains($u('1,8', '1,2', '1,4'), 'Zentimeter') && str_contains($u(40, 4, 10), 'passen schlecht'), 'ungewöhnliche Maße');
 check($u(180, 12, 14, ['best' => '180|12|14']) === '' && $u(181, 12, 14, ['best' => '180|12|14']) !== '', 'Bestätigung gilt nur für genau diese Maße');
@@ -173,7 +173,7 @@ check($b['procedere'] === $j35 && count($b['herde']) === 1, 'Knoten entfernt: de
 
 // Alles normal: Herde weg, eigener Text bleibt
 $b = $speichern($heute, static fn($x) => ['beurteilung' => 'Mein Text', 'hand' => true, 'procedere' => 'TSH'] + $x, ['normal' => true]);
-check($b['herde'] === [] && $b['beurteilung'] === 'Mein Text' && $b['procedere'] === 'TSH' && Studien::$hinweis !== '', 'Alles normal überschreibt keinen eigenen Text');
+check($b['herde'] === [] && $b['beurteilung'] === 'Mein Text' && $b['procedere'] === 'TSH' && Studien::$hinweis === '' && Studien::$info !== '', 'Alles normal überschreibt keinen eigenen Text');
 
 // Art wechseln und zurück
 Studien::artSetzen($heute, 'abdomen');
@@ -209,4 +209,150 @@ Speicher::pdo()->exec("UPDATE studien SET status = 'warteliste' WHERE id <> $heu
 check(Studien::naechste($heute) === $alt && Studien::naechste($alt) === $heute, 'nächste offene Untersuchung');
 Speicher::pdo()->exec("UPDATE studien SET status = 'warteliste' WHERE id = $alt");
 check(Studien::naechste($heute) === 0, 'keine weitere');
+// --- Prüfung nach dem Bau: Fälle, in denen Falsches unbemerkt in die Akte gegangen wäre ---
+// Maße: Komma ohne Nachkommastelle, Zentimeter, nicht lesbar
+check(Herde::mass('18,') === '18' && Herde::mass('1,8 cm') === '18' && Herde::mass('1.25cm') === '12,5' && Herde::mass('0,35 cm') === '3,5' && Herde::mass('2 cm') === '20' && Herde::mass('<18') === '' && Herde::mass('18x12x14') === '' && Herde::mass('1.800') === '', 'Schreibweisen der Maße');
+check(str_contains($u('3,5', '2,1', '2,4'), 'Zentimeter') && str_contains($u(3, 2, 2), 'Zentimeter') && $u(12, 9, 10) === '' && $u('7,5', 6, 8) !== '' && $u(8, 6, 7) === '', 'große Knoten in Zentimetern');
+check($u('3,5', '2,1', '2,4', ['best' => '3,5|2,1|2,4']) === '' && $u('4,5', 4, 4, ['vor' => ['a' => '4', 'b' => '4', 'c' => '4']]) === '' && Herde::ungewoehnlich('abdomen', ['art' => 'polyp', 'a' => '4', 'b' => '3', 'c' => '3'] + $leer) === '', 'bestätigt, wie zuletzt oder Polyp: keine Rückfrage');
+$x = Tirads::ergebnis(['a' => '3,5', 'b' => '2,1', 'c' => '2,4', 'echo' => 'gleich'] + $ruhig + $leer, 'unauff');
+check($x['vorschlag'] === null, 'kein „keine Kontrolle nötig“ bei Zentimetern');
+// Namen der Abschnitte
+foreach (['Schilddrüsenlappen links', 'Schilddrüse links', 'Linker Lappen', 'Isthmus'] as $n) check(Herde::schilddruese('schilddruese', $leer, $n) && Herde::arten('schilddruese', $n) === ['knoten', 'zyste'], "Merkmale an „{$n}“");
+check(!Herde::schilddruese('schilddruese', $leer, 'Nebenschilddrüsen') && Herde::arten('schilddruese', 'Nebenschilddrüsen') === ['raumforderung', 'zyste'] && Herde::arten('abdomen', 'Linker Leberlappen')[1] === 'haemangiom' && Herde::lagen('Schilddrüsenlappen links') === ['oben', 'Mitte', 'unten'] && Herde::lagen('Isthmus') === [], 'Nebenschilddrüse, Leberlappen, Lagen');
+// Bausteine neben vermessenen Herden
+$hl = ['organ' => 'o2', 'echo' => 'leicht'] + $leer;
+check(Herde::ohneDoppelte(['Knoten echoarm', 'Knoten echoreich', 'Mikrokalk'], [$hl]) === ['Knoten echoreich', 'Mikrokalk'], 'der zweite, echoreiche Knoten bleibt stehen');
+check(Herde::ohneDoppelte(['Knoten echoarm'], [['echo' => ''] + $hl]) === ['Knoten echoarm'] && Herde::ohneDoppelte(['Knoten echoarm', 'Knoten echoreich'], [$hl, ['id' => 'h2', 'echo' => 'reich'] + $hl]) === [], 'ohne Echogenität bleibt der Baustein; zwei Knoten, zwei Bausteine');
+check(Herde::ohneDoppelte(['Zyste', 'multiple Zysten'], [['art' => 'zyste'] + $leer]) === ['multiple Zysten'], 'Zyste einmal');
+
+$neuer = static function (string $tag, string $nr) use ($k): int { return Studien::anlegen(['name' => 'Probe ' . $nr, 'geburtsdatum' => '1970-02-02', 'nummer' => $nr], 'schilddruese', 0, 'hand', 'anna', '', strtotime($tag . ' 10:00')); };
+$fertig = static fn(int $id) => Speicher::pdo()->exec("UPDATE studien SET status = 'uebertragen', uebertragen = erstellt WHERE id = $id");
+$setz = static fn(string $id, array $m): callable => static function (array $x) use ($id, $m): array { foreach ($x['herde'] as &$h) if ($h['id'] === $id) $h = $m + $h; return $x; };
+$frage = static fn(int $id): string => Studien::frage(Studien::eins($id), Studien::befund($k, Studien::eins($id)));
+
+// Ergänzte Beurteilung: der Vorschlagsteil geht mit, der eigene Zusatz bleibt
+$q = $neuer('2026-12-01', '3101');
+$speichern($q, $so, ['neu' => 'o2:knoten']);
+$speichern($q, $setz('h1', ['a' => '12', 'b' => '9', 'c' => '10', 'echo' => 'gleich'] + $ruhig));
+$speichern($q, static fn($x) => ['lk' => 'unauff'] + $x);
+$b = $uebernehmen($q);
+$alterVorschlag = $b['beurteilung'];
+check(str_contains($alterVorschlag, '12 × 9 × 10 mm, EU-TIRADS 3'), 'Vorschlag mit Stufe 3');
+$b = $speichern($q, static fn($x) => ['beurteilung' => $alterVorschlag . ' Klinisch euthyreot.', 'hand' => true, 'beu_teil' => $alterVorschlag] + $x);
+$b = $speichern($q, $setz('h1', ['a' => '14', 'kalk' => 'ja']));
+$b = $uebernehmen($q);
+check($b['hand'] && str_contains($b['beurteilung'], '14 × 9 × 10 mm, EU-TIRADS 5') && !str_contains($b['beurteilung'], 'EU-TIRADS 3') && !str_contains($b['beurteilung'], '12 ×') && str_ends_with($b['beurteilung'], ' Klinisch euthyreot.') && $frage($q) === '', 'Vorschlagsteil nachgeführt, Zusatz bleibt: ' . $b['beurteilung']);
+// Im Vorschlag selbst geändert: nichts überschreiben, aber nachfragen
+$eigen = 'Bekannter Knoten 12 x 9 x 10 mm links (TIRADS 3), klinisch euthyreot.';
+$b = $speichern($q, static fn($x) => ['beurteilung' => $eigen, 'hand' => true] + $x);
+check($b['beurteilung'] === $eigen && str_contains($frage($q), '12 x 9 x 10 mm') && str_contains($frage($q), 'EU-TIRADS 3'), 'eigener Text bleibt, alte Angaben werden nachgefragt: ' . $frage($q));
+foreach (['Knoten 14 × 9 × 10 mm, EU-TIRADS 5, zuletzt 12 × 9 × 10 mm, EU-TIRADS 3.', 'Knoten 14 × 10 mm.', 'Linker Lappen 50 × 20 × 18 mm, sonst wie zuvor.', 'Alles unverändert.'] as $gut)
+    check((static function () use ($speichern, $q, $gut, $frage) { $speichern($q, static fn($x) => ['beurteilung' => $gut, 'hand' => true] + $x); return $frage($q); })() === '', "keine Rückfrage bei „{$gut}“");
+$speichern($q, static fn($x) => ['beurteilung' => $eigen, 'hand' => true] + $x);
+$speichern($q, $so, ['weg' => 'h1']);
+check(str_contains($frage($q), 'EU-TIRADS 3'), 'Herd entfernt, Beurteilung nennt ihn noch');
+
+// Nicht lesbares Maß: bleibt sichtbar und wird nachgefragt
+$b = $speichern($q, $so, ['neu' => 'o2:knoten']);
+$id = $b['herde'][0]['id'];
+$b = $speichern($q, $setz($id, ['a' => '<18', 'b' => '12', 'c' => '1,4 cm']));
+check($b['herde'][0]['a'] === '' && $b['herde'][0]['roh'] === ['a' => '<18'] && $b['herde'][0]['c'] === '14' && Herde::feld($laden($q)['herde'][0], 'a') === '<18' && str_contains($frage($q), 'nicht lesbar: „<18“'), 'nicht lesbares Maß');
+$b = $speichern($q, $setz($id, ['a' => '18']));
+check($b['herde'][0]['roh'] === [] && !str_contains($frage($q), 'lesbar'), 'berichtigt');
+
+// Baustein „Mikrokalk“ gegen „kein Mikrokalk“ am Knoten; Lymphknoten auch bei Handstufe
+$b = $speichern($q, static fn($x) => ['lk' => 'unauff'] + $setz($id, ['b' => '12', 'c' => '14'] + $ruhig)($x));
+check(Tirads::imBefund($v, $b, $b['herde'][0])['errechnet'] === 4, 'ohne Widerspruch Stufe 4');
+$b['organe']['o2']['c'][] = 'Mikrokalk';
+$x = Tirads::imBefund($v, $b, $b['herde'][0]);
+check($x['errechnet'] === 0 && $x['vorschlag'] === null && str_contains($x['widerspruch'], 'Mikrokalk'), 'Mikrokalk widerspricht: Hinweis statt Stufe');
+$b['herde'][] = ['id' => 'h9', 'kalk' => 'ja'] + $b['herde'][0];
+check(Tirads::imBefund($v, $b, $b['herde'][0])['errechnet'] === 4, 'Mikrokalk gehört zum anderen Knoten');
+$b['organe'][Bausteine::lymphOrgan($v)['id']]['c'] = ['vergrößert rechts'];
+$x = ['hand' => '3', 'hand_von' => ['wer' => $wer, 'zeit' => 1]] + $b['herde'][0];
+$html = Ansicht::herdErgebnis(['art' => 'schilddruese'], $v, $b, $x);
+check(str_contains($html, 'Halslymphknoten') && !str_contains($html, 'fehlt noch'), 'Handstufe: Widerspruch genannt, keine leere Aufzählung');
+
+// Procedere: von Hand eingetragener gleicher Text bleibt beim Verfall stehen
+$b = $speichern($q, static fn($x) => ['procedere' => $fnp, 'hand' => false] + $x);
+$b = $speichern($q, $so, ['tirads' => $id . ':' . Tirads::imBefund($v, $b, $b['herde'][0])['kennung']]);
+check($b['procedere'] === $fnp && $b['proc_eigen'] === $fnp, 'gleicher Text schon von Hand da');
+$b = $speichern($q, $setz($id, ['echo' => 'gleich']));
+check($b['procedere'] === $fnp && str_contains($frage($q), 'frühere Vorschlag'), 'von Hand Eingetragenes bleibt und wird nachgefragt');
+$b = $speichern($q, $so, ['tirads' => $id . ':' . Tirads::imBefund($v, $b, $b['herde'][0])['kennung']]);
+check($b['procedere'] === $fnp . '; ' . $j35 && $frage($q) !== '', 'neuer Vorschlag kommt dazu, der eigene Text bleibt: ' . $b['procedere']);
+// Übernommener Vorschlag aus dem Procedere gelöscht: am Kasten sichtbar, ein Klick holt ihn zurück
+$b = $speichern($q, static fn($x) => ['procedere' => 'TSH'] + $x);
+$html = Ansicht::herdErgebnis(['art' => 'schilddruese'], $v, $b, $b['herde'][0]);
+check(str_contains($html, 'steht nicht mehr im Procedere') && preg_match('/value="(h\d+:[0-9a-f]{16})">Wieder eintragen/', $html, $m) === 1 && $speichern($q, $so, ['tirads' => $m[1]])['procedere'] === 'TSH; ' . $j35, 'Vorschlag wieder eintragen');
+// Verfallen und von Hand gewählt: keine Rückfrage mehr, auch nicht bei ausgeschaltetem Rechner
+$speichern($q, static fn($x) => ['procedere' => ''] + $setz($id, ['hand' => '4', 'echo' => 'reich'])($x));
+Tirads::speichern(false, null, false, $wer);
+check($frage($q) === '' && Tirads::stufe($laden($q)['herde'][0]) === 4, 'Handstufe beantwortet die Rückfrage: ' . $frage($q));
+// Rechner aus: gesetzte Angaben bleiben sichtbar und gehen nicht verloren
+$b = $speichern($q, $setz($id, ['fnp' => 'gutartig']));
+$html = Ansicht::organFeld(Studien::eins($q), $v, $v['organe'][1], $b);
+check(str_contains($html, 'früher gutartig') && str_contains($html, 'lkh['), 'Lymphknoten und Punktion auch ohne Rechner änderbar');
+$ohneFeld = static function (array $x): array { unset($x['herde'][0]['fnp']); return $x; };
+check($speichern($q, $ohneFeld)['herde'][0]['fnp'] === 'gutartig', 'Feld nicht auf der Seite: Punktion bleibt');
+check($speichern($q, static function ($x) use ($ohneFeld) { $x = $ohneFeld($x); $x['herde'][0]['fnp_da'] = '1'; return $x; })['herde'][0]['fnp'] === '', 'abgewählt: Punktion weg');
+Tirads::speichern(true, null, true, $wer);
+
+// „Befund übernehmen“ aus einer älteren als der letzten Voruntersuchung
+$u1 = $neuer('2026-01-28', '3102'); $speichern($u1, $so, ['neu' => 'o2:knoten']); $speichern($u1, $setz('h1', ['a' => '12', 'b' => '9', 'c' => '10'])); $fertig($u1);
+$u2 = $neuer('2026-05-28', '3102'); $speichern($u2, $so, ['weg' => 'h1']); $fertig($u2);
+$u4 = $neuer('2026-06-01', '3102');
+check($laden($u4)['herde'] === [], 'letzte Untersuchung ohne Herd');
+$b = Studien::uebernehmen($k, $u4, $u1, $wer);
+check(count($b['herde']) === 1 && $b['herde'][0]['vor']['a'] === '12' && date('Y-m-d', $b['herde'][0]['vor']['zeit']) === '2026-01-28', 'Maße der gewählten Untersuchung');
+$b = $speichern($u4, $masse('13', '9', '10'));
+check($b['herde'][0]['vor']['a'] === '12', 'Vergleich bleibt beim nächsten Speichern');
+check(str_contains(Ansicht::organFeld(Studien::eins($u4), $v, $v['organe'][1], $b, Studien::vorbefund($k, Studien::eins($u4))), 'name="h[h1][vor]" value="h1"'), 'Verknüpfung steht im Formular');
+Speicher::pdo()->exec("DELETE FROM studien WHERE id = $u4");
+$u3 = $neuer('2026-09-01', '3102'); $b = $speichern($u3, $so, ['neu' => 'o1:knoten']);
+check($b['herde'][0]['id'] === 'h2', 'Kennung wird nie neu vergeben');
+$speichern($u3, $setz('h2', ['a' => '30', 'b' => '20', 'c' => '20'])); $fertig($u3);
+$u5 = $neuer('2026-12-02', '3102');
+$b = Studien::uebernehmen($k, $u5, $u1, $wer);
+$je = array_column($b['herde'], null, 'organ');
+check(count($b['herde']) === 2 && $je['o1']['vor']['a'] === '30' && $je['o2']['vor']['a'] === '12' && !in_array('kein Knoten', $b['organe']['o1']['c'], true) && !in_array('kein Knoten', $b['organe']['o2']['c'], true), 'beide Knoten mit ihrem eigenen Vergleich, kein „kein Knoten“ daneben');
+// auch bei gleicher Kennung an verschiedenen Abschnitten (und nachdem der heutige Herd entfernt wurde)
+$x = json_decode($k->entschluesseln(Studien::eins($u3)['befund'], 'befund'), true); $x['herde'][0]['id'] = 'h1';
+Speicher::pdo()->prepare('UPDATE studien SET befund = ? WHERE id = ?')->execute([$k->verschluesseln(json_encode($x), 'befund'), $u3]);
+foreach ([false, true] as $entfernt) {
+    Speicher::pdo()->exec("UPDATE studien SET befund = '' WHERE id = $u5");
+    if ($entfernt) $speichern($u5, $so, ['weg' => 'h1']);
+    $b = Studien::uebernehmen($k, $u5, $u1, $wer);
+    $je = array_column($b['herde'], null, 'organ');
+    check(($je['o2']['vor']['a'] ?? '') === '12' && ($entfernt ? !isset($je['o1']) : $je['o1']['vor']['a'] === '30') && ($laden($u5)['herde'][count($b['herde']) - 1]['vor']['a'] === '12'), 'gleiche Kennung an anderem Abschnitt, entfernt=' . json_encode($entfernt));
+}
+
+// Abschnitt umbenannt: Herd, Merkmale und Übernahme bleiben
+$b = $speichern($u5, static function ($x) use ($ruhig) { foreach ($x['herde'] as &$h) if ($h['organ'] === 'o2') $h = ['a' => '12', 'b' => '9', 'c' => '10'] + $ruhig + $h; $x['lk'] = 'unauff'; return $x; });
+$i = array_search('o2', array_column($b['herde'], 'organ'), true);
+$b = $speichern($u5, $so, ['tirads' => $b['herde'][$i]['id'] . ':' . Tirads::imBefund($v, $b, $b['herde'][$i])['kennung']]);
+check(Tirads::stufe($b['herde'][$i]) === 4, 'übernommen vor dem Umbenennen');
+$um = ['titel' => $v['titel'], 'normal' => $v['normal'], 'werte' => $v['werte'], 'organ' => array_map(static fn($o) => ['id' => $o['id'], 'name' => $o['id'] === 'o2' ? 'Links' : $o['name'], 'text' => Bausteine::alsText($o)], $v['organe'])];
+Bausteine::speichern('schilddruese', $um, $wer);
+$b = $laden($u5);
+check($b['herde'][$i]['aufbau'] === 'solide' && Tirads::stufe($b['herde'][$i]) === 4, 'umbenannt: Ansehen');
+$b = $speichern($u5, $setz($b['herde'][$i]['id'], ['a' => '11']));
+check($b['herde'][$i]['a'] === '11' && $b['herde'][$i]['echo'] === 'leicht' && Tirads::stufe($b['herde'][$i]) === 4, 'umbenannt: Speichern');
+$fertig($u5);
+$u6 = $neuer('2026-12-20', '3102');
+$b = $speichern($u6, $so);
+check(count($b['herde']) >= 1 && in_array('o2', array_column($b['herde'], 'organ'), true), 'umbenannt: auch aus dem Vorbefund');
+Bausteine::zuruecksetzen('schilddruese');
+
+// Zwei Fenster
+$s = Studien::eins($u6);
+$st = Studien::standKennung($s);
+check(Studien::standPasst($k, $s, []) && Studien::standPasst($k, $s, ['stand' => $st]) && !Studien::standPasst($k, $s, ['stand' => 'leer', 'fenster' => 'aaaaaaaaaaaa']), 'Stand des Formulars');
+$speichern($u6, $so, ['fenster' => 'aaaaaaaaaaaa']);
+$s = Studien::eins($u6);
+check(!Studien::standPasst($k, $s, ['stand' => $st, 'fenster' => 'bbbbbbbbbbbb']) && Studien::standPasst($k, $s, ['stand' => $st, 'fenster' => 'aaaaaaaaaaaa']), 'eigenes Speichern zählt nicht als anderes Fenster');
+
+// PDF und GDT kennen nur Windows-1252: im Befundtext darf kein Zeichen verloren gehen
+$x = ['a' => '9', 'b' => '9', 'c' => '9', 'vor' => ['id' => 'h1', 'zeit' => 1780000000, 'stufe' => 5, 'a' => '10', 'b' => '10', 'c' => '10']] + $ruhig + $leer;
+foreach ([$x, ['a' => '10', 'b' => '10', 'c' => '10'] + $x, ['a' => '20', 'b' => '20', 'c' => '20'] + $x] as $h) { $satz = Herde::text($h, [$h]) . Herde::kurz($h, [$h]); check(iconv('Windows-1252', 'UTF-8', (string)iconv('UTF-8', 'Windows-1252', $satz)) === $satz && str_contains($satz, 'Volumen '), 'Befundtext in Windows-1252: ' . $satz); }
 echo "Sono: Herde und TIRADS in Ordnung\n";

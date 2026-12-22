@@ -321,6 +321,30 @@ check($a['procedere'] === '' && str_contains($a['herde']['h1'], 'neu übernehmen
 $f = $felder($seite());
 $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen-weiter', 'gesehen' => ''] + $f));
 check(str_contains(rawurldecode(ort($o)), 'bitte+ansehen') && str_contains(ort($o), 'id=' . $sd) && db($dir)->query('SELECT status FROM studien WHERE id = ' . $sd)->fetchColumn() === 'befund', 'ohne gezeigte Rückfrage nicht weiter: ' . ort($o));
+// Maße: Zentimeter werden umgerechnet, nicht Lesbares bleibt sichtbar; eine Bestätigung ist keine Fehlermeldung
+$f = $felder($seite());
+$x = $f;
+$x['h']['h1']['a'] = '1,9 cm';
+$a = js($sende($x));
+check($a['masse']['h[h1][a]'] === '19' && $a['stand'] !== $f['stand'], 'cm umgerechnet, neuer Stand');
+$x['stand'] = $a['stand'];
+$x['h']['h1']['b'] = '<18';
+$a = js($sende($x));
+check($a['masse']['h[h1][b]'] === '<18' && str_contains($a['frage'], 'nicht lesbar') && str_contains($seite(), 'value="&lt;18"'), 'nicht lesbares Maß');
+// Zwei Fenster: der ältere Stand überschreibt nichts, auch nicht beim Abschicken
+$o = $sende(['fenster' => 'aaaaaaaaaaaa', 'indikation' => 'alt'] + $f);
+check(code($o) === 409 && str_contains(js($o)['error'], 'anderen Fenster'), 'älterer Stand abgelehnt');
+foreach (['befund', 'senden-weiter', 'abschliessen-weiter'] as $akt) {
+    $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => $akt, 'gesehen' => $a['gesehen'], 'fenster' => 'aaaaaaaaaaaa', 'indikation' => 'alt'] + $f));
+    check(str_contains(rawurldecode(ort($o)), 'anderen+Fenster') && !str_contains($seite(), 'value="alt"'), "älterer Stand bei „{$akt}“: " . ort($o));
+}
+$x = $felder($seite());
+$x['h']['h1'] = ['a' => '18', 'b' => '12'] + $x['h']['h1'];
+$a = js($sende($x));
+check(!empty($a['ok']) && !str_contains($a['frage'], 'lesbar'), 'aktueller Stand gilt');
+$f = $felder($seite());
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen-weiter', 'gesehen' => ''] + $f));
+$f = $felder($seite());
 // Akte und nächste ohne T2med-Start: bleibt da
 $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'senden-weiter', 'gesehen' => $a['gesehen'], 'teile' => ['pdf', 'eintrag']] + $f));
 check(str_contains(ort($o), 'fehler=') && str_contains(ort($o), 'id=' . $sd), 'bei Fehler bleibt man da');

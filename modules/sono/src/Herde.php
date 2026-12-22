@@ -9,7 +9,8 @@ namespace PraxisherzSono;
  * ['id' => h1…, 'organ' => Kennung des Abschnitts, 'art' => ARTEN, 'lage' => Text, 'a'|'b'|'c' => Maße in mm als Text („18“, „7,5“),
  *  'aufbau'|'echo'|'form'|'rand'|'kalk'|'fnp' => Merkmale eines Schilddrüsenknotens ('' = nicht angegeben, nie vorbelegt),
  *  'hand' => ''|2–5 von Hand gewählte EU-TIRADS-Stufe, 'hand_von' => ['wer', 'zeit'],
- *  'best' => bestätigte ungewöhnliche Maße („180|12|14“),
+ *  'best' => bestätigte ungewöhnliche Maße („180|12|14“), 'roh' => ['a' => „<18“] nicht lesbare Eingaben (nie verworfen, werden nachgefragt),
+ *  'sd' => Schilddrüsenherd mit Merkmalen (beim Anlegen gemerkt; bleibt auch, wenn die Praxis den Abschnitt umbenennt),
  *  'vor' => Stand der letzten Untersuchung (vom Server, nie aus dem Browser) oder null, 'tirads' => Übernahme (Tirads::uebernahme) oder null].
  */
 final class Herde {
@@ -25,11 +26,15 @@ final class Herde {
         'knoten' => ['Knoten', '/^knoten\b/iu'], 'zyste' => ['Zyste', '/zyste/iu'], 'haemangiom' => ['Hämangiom', '/hämangiom/iu'], 'raumforderung' => ['Raumforderung', '/^raumforderung/iu'],
         'polyp' => ['Polyp', '/^polyp/iu'], 'myom' => ['Myom', '/^myom/iu'], 'lymphknoten' => ['Lymphknoten', '/lymphknoten/iu'], 'herd' => ['Herd', '/^herd\b/iu'],
     ];
+    /** Abschnitte der Schilddrüse selbst („Rechter Lappen“, „Schilddrüsenlappen links“, „Schilddrüse links“, „Isthmus“), nicht die Nebenschilddrüsen. */
+    private const SD = '/(?<!neben)schilddrüse|\blappen\b|isthmus/iu';
+    /** Echogenität in einem Baustein („Knoten echoarm“) → passende Merkmale. */
+    private const ECHO = ['echoarm' => ['leicht', 'stark'], 'echogleich' => ['gleich'], 'echoreich' => ['reich']];
     /** Welche Herde an welchem Abschnitt sinnvoll sind: nach dem Namen, damit es auch mit eigenen Abschnitten der Praxis passt. */
     private const ORGANE = [
-        '/schilddrüsenlappen|\blappen\b|isthmus/iu' => ['knoten', 'zyste'],
         '/nebenschilddrüse/iu' => ['raumforderung', 'zyste'],
         '/leber/iu' => ['zyste', 'haemangiom', 'raumforderung'],
+        self::SD => ['knoten', 'zyste'],
         '/niere/iu' => ['zyste', 'raumforderung'],
         '/milz/iu' => ['zyste', 'raumforderung'],
         '/pankreas/iu' => ['zyste', 'raumforderung'],
@@ -39,7 +44,7 @@ final class Herde {
         '/lymphknoten/iu' => ['lymphknoten'],
         '/^sonstiges$/iu' => ['zyste', 'raumforderung'],
     ];
-    private const LAGEN = ['/\blappen\b/iu' => ['oben', 'Mitte', 'unten'], '/niere/iu' => ['oberer Pol', 'Mitte', 'unterer Pol'], '/pankreas/iu' => ['Kopf', 'Korpus', 'Schwanz'], '/lymphknoten/iu' => ['rechts', 'links']];
+    private const LAGEN = ['/isthmus/iu' => [], self::SD => ['oben', 'Mitte', 'unten'], '/niere/iu' => ['oberer Pol', 'Mitte', 'unterer Pol'], '/pankreas/iu' => ['Kopf', 'Korpus', 'Schwanz'], '/lymphknoten/iu' => ['rechts', 'links']];
     public const MERKMALE = [
         'aufbau' => ['solide' => 'solide', 'gemischt' => 'gemischt', 'schwamm' => 'schwammartig', 'zyste' => 'reine Zyste'],
         'echo' => ['reich' => 'echoreich', 'gleich' => 'echogleich', 'leicht' => 'leicht echoarm', 'stark' => 'stark echoarm'],
@@ -66,12 +71,22 @@ final class Herde {
 
     /** Knoten oder Zyste der Schilddrüse: nur dafür gibt es Merkmale und EU-TIRADS. */
     public static function schilddruese(string $art, array $h, string $organName): bool {
-        return $art === 'schilddruese' && in_array($h['art'], ['knoten', 'zyste'], true) && preg_match('/\blappen\b|isthmus/iu', $organName) === 1;
+        return $art === 'schilddruese' && in_array($h['art'], ['knoten', 'zyste'], true) && (!empty($h['sd']) || preg_match(self::SD, $organName) === 1);
     }
 
+    /** Maß in mm als Text; „18,“ = 18, „1,8 cm“ = 18. '' = leer oder nicht lesbar (dann steht die Eingabe in „roh“ und wird nachgefragt). */
     public static function mass(mixed $w): string {
-        $w = str_replace([' ', '.', 'mm'], ['', ',', ''], is_scalar($w) ? (string)$w : '');
-        return preg_match('/^\d{1,4}(,\d{1,2})?$/D', $w) && (float)str_replace(',', '.', $w) > 0 ? $w : '';
+        $w = (string)preg_replace('/\s+/u', '', mb_strtolower(is_scalar($w) ? (string)$w : ''));
+        if (!preg_match('/^(\d{1,4})(?:[.,](\d{0,2}))?(mm|cm)?$/D', $w, $m)) return '';
+        $z = (float)($m[1] . '.' . ($m[2] ?? ''));
+        if (($m[3] ?? '') === 'cm') { $z *= 10; $m[1] = (string)(int)floor($z + 1e-9); $m[2] = rtrim(sprintf('%02d', (int)round(($z - (int)$m[1]) * 100)), '0'); }
+        return $z > 0 && $z < 10000 ? $m[1] . (($m[2] ?? '') !== '' ? ',' . $m[2] : '') : '';
+    }
+    /** Was im Feld steht: das Maß oder die nicht lesbare Eingabe. */
+    public static function feld(array $h, string $k): string { return ($h[$k] ?? '') !== '' ? (string)$h[$k] : (string)($h['roh'][$k] ?? ''); }
+    /** Text für die Rückfrage zu nicht lesbaren Maßen oder ''. */
+    public static function unlesbar(array $h): string {
+        return empty($h['roh']) ? '' : 'Maß nicht lesbar: ' . implode(', ', array_map(static fn($x) => '„' . $x . '“', $h['roh'])) . '. Bitte nur die Zahl in Millimetern eintragen.';
     }
     public static function zahl(string $m): float { return (float)str_replace(',', '.', $m); }
 
@@ -96,7 +111,7 @@ final class Herde {
 
     /**
      * Vergleich mit der letzten Untersuchung. Verglichen wird der Größe nach (größtes mit größtem Maß), damit eine andere Reihenfolge
-     * beim Messen kein Wachstum vortäuscht. @return array{relevant:bool,text:string}|null null = nicht vergleichbar
+     * beim Messen kein Wachstum vortäuscht. Minus als „–“: PDF und GDT kennen nur Windows-1252. @return array{relevant:bool,text:string}|null null = nicht vergleichbar
      */
     public static function wachstum(array $h): ?array {
         $neu = self::masse($h);
@@ -108,7 +123,7 @@ final class Herde {
         $v = $neu[0] * $neu[1] * $neu[2] / ($alt[0] * $alt[1] * $alt[2]) - 1;
         $relevant = $n >= 2 || $v > self::WACHSTUM_VOLUMEN + 1e-9;
         $p = (int)round($v * 100);
-        return ['relevant' => $relevant, 'text' => ($relevant ? 'relevantes Wachstum' : 'kein relevantes Wachstum') . ' (Volumen ' . ($p > 0 ? '+' : ($p < 0 ? '−' : '±')) . abs($p) . ' %)'];
+        return ['relevant' => $relevant, 'text' => ($relevant ? 'relevantes Wachstum' : 'kein relevantes Wachstum') . ' (Volumen ' . ($p > 0 ? '+' : ($p < 0 ? '–' : '±')) . abs($p) . ' %)'];
     }
 
     /** Ungewöhnliche Maße: Text für die Rückfrage oder '' (auch wenn die Werte schon bestätigt sind). */
@@ -118,9 +133,11 @@ final class Herde {
         if (!$m || ($h['best'] ?? '') === self::masseKennung($h)) return '';
         $grenze = $art === 'schilddruese' ? 80 : 250;
         if (max($m) > $grenze) return self::masseText($h) . ' ist ungewöhnlich groß. Fehlt ein Komma?';
-        if (count($m) === 3 && max($m) < 3) return self::masseText($h) . ' ist ungewöhnlich klein. Sind das Zentimeter statt Millimeter?';
-        if (count($m) >= 2 && max($m) >= 8 * min($m)) return self::masseText($h) . ': Die Maße passen schlecht zusammen. Vertippt?';
         $alt = self::masse($h['vor'] ?? null);
+        // Zentimeter statt Millimeter: „3,5 × 2,1 × 2,4“ oder „3 × 2 × 2“ – außer es passt zum letzten Wert (Polypen sind oft wirklich so klein)
+        $klein = max($m) < 3 || ($h['art'] !== 'polyp' && (max($m) <= 5 || (max($m) < 10 && str_contains($h['a'] . $h['b'] . $h['c'], ','))));
+        if (count($m) >= 2 && $klein && !($alt && max($m) >= 0.5 * max($alt) && max($m) <= 2 * max($alt))) return self::masseText($h) . ' ist ungewöhnlich klein. Sind das Zentimeter statt Millimeter?';
+        if (count($m) >= 2 && max($m) >= 8 * min($m)) return self::masseText($h) . ': Die Maße passen schlecht zusammen. Vertippt?';
         if ($alt && (max($m) >= 5 * max($alt) || max($m) * 5 <= max($alt))) return self::masseText($h) . ' weicht stark vom letzten Wert ab (' . self::masseText($h['vor']) . '). Stimmt das?';
         return '';
     }
@@ -131,8 +148,9 @@ final class Herde {
     /**
      * Herde prüfen. $gespeichert = eigene Daten aus der Datenbank: nur dann gelten der Stand der letzten Untersuchung und die Übernahmen;
      * aus dem Browser kommt höchstens die Kennung des verknüpften Herds (`vor` = „h1“), den Stand dazu setzt Studien.
+     * $bekannt = schon vorhandene Herde (id → Herd): Sie bleiben auch dann, wenn die Praxis den Abschnitt inzwischen umbenannt hat.
      */
-    public static function pruefen(string $art, array $vorlage, mixed $roh, bool $gespeichert = false): array {
+    public static function pruefen(string $art, array $vorlage, mixed $roh, bool $gespeichert = false, array $bekannt = []): array {
         $namen = array_column($vorlage['organe'], 'name', 'id');
         $aus = [];
         $ids = [];
@@ -142,11 +160,19 @@ final class Herde {
             $id = (string)(is_scalar($h['id'] ?? null) ? $h['id'] : '');
             if (!isset($namen[$organ]) || !preg_match('/^h\d{1,3}$/D', $id) || isset($ids[$id])) continue;
             $a = (string)(is_scalar($h['art'] ?? null) ? $h['art'] : '');
-            if (!isset(self::ARTEN[$a]) || (!$gespeichert && !in_array($a, self::arten($art, $namen[$organ]), true))) continue;
+            $da = $gespeichert ? $h : $bekannt[$id] ?? null;
+            if ($da && (($da['organ'] ?? '') !== $organ || ($da['art'] ?? '') !== $a)) $da = null;
+            if (!isset(self::ARTEN[$a]) || (!$da && !in_array($a, self::arten($art, $namen[$organ]), true))) continue;
             $ids[$id] = true;
             $n = ['id' => $id, 'organ' => $organ, 'art' => $a, 'lage' => self::sauber($h['lage'] ?? '', 60)];
-            foreach (['a', 'b', 'c'] as $k) $n[$k] = self::mass($h[$k] ?? '');
-            $sd = self::schilddruese($art, $n, $namen[$organ]);
+            $n['roh'] = [];
+            foreach (['a', 'b', 'c'] as $k) {
+                $n[$k] = self::mass($h[$k] ?? '');
+                $x = self::sauber($gespeichert || ($h[$k] ?? '') === '' ? $h['roh'][$k] ?? '' : $h[$k], 12);
+                if ($n[$k] === '' && $x !== '') $n['roh'][$k] = $x;
+            }
+            $sd = $n['sd'] = self::schilddruese($art, $n + ['sd' => !empty($da['sd'])], $namen[$organ]);
+            if (!$gespeichert && !isset($h['fnp']) && !isset($h['fnp_da'])) $h['fnp'] = $da['fnp'] ?? '';   // Feld stand nicht auf der Seite (Rechner aus): Angabe bleibt
             foreach (self::MERKMALE as $k => $w) $n[$k] = $sd && is_string($h[$k] ?? null) && isset($w[$h[$k]]) ? $h[$k] : '';
             $n['hand'] = $sd && in_array((string)(is_scalar($h['hand'] ?? null) ? $h['hand'] : ''), ['2', '3', '4', '5'], true) ? (string)$h['hand'] : '';
             $best = self::sauber($h['best'] ?? '', 40);
@@ -172,7 +198,7 @@ final class Herde {
         $da = array_merge(array_column($herde, 'id'), $belegt);
         while (in_array('h' . $n, $da, true)) $n++;
         return ['id' => 'h' . $n, 'organ' => $organ, 'art' => $art, 'lage' => '', 'a' => '', 'b' => '', 'c' => '', 'aufbau' => '', 'echo' => '', 'form' => '', 'rand' => '', 'kalk' => '', 'fnp' => '',
-            'hand' => '', 'hand_von' => null, 'best' => '', 'vor' => null, 'tirads' => null];
+            'hand' => '', 'hand_von' => null, 'best' => '', 'roh' => [], 'sd' => false, 'vor' => null, 'tirads' => null];
     }
 
     /** Stand eines Herds für den späteren Vergleich. Wurde er damals nicht gemessen, gilt der noch ältere Stand mit dessen Datum. */
@@ -188,7 +214,7 @@ final class Herde {
         $aus = [];
         foreach ($herde as $h) {
             $n = self::neu([], $h['organ'], $h['art']);
-            $aus[] = ['id' => $h['id'], 'lage' => $h['lage'], 'vor' => self::stand($h, $zeit)] + $n;
+            $aus[] = ['id' => $h['id'], 'lage' => $h['lage'], 'sd' => !empty($h['sd']), 'vor' => self::stand($h, $zeit)] + $n;
         }
         return $aus;
     }
@@ -239,18 +265,32 @@ final class Herde {
     public static function amOrgan(array $befund, string $organ): array { return array_values(array_filter($befund['herde'] ?? [], static fn($h) => $h['organ'] === $organ)); }
 
     /**
-     * Gewählte Bausteine ohne die, die schon als Herd dastehen: „Zyste“ neben einer vermessenen Zyste fällt weg, „Knoten echoarm“ erst, wenn
-     * die Echogenität an allen Knoten dort angegeben ist – sonst ginge die Angabe verloren.
+     * Gewählte Bausteine ohne die, die schon als Herd dastehen: „Zyste“ neben einer vermessenen Zyste fällt weg, „Knoten echoarm“ nur neben
+     * einem Knoten mit passender Echogenität. Je Herd entfällt höchstens ein Baustein – ein zweiter beschreibt einen anderen Herd und bleibt stehen.
      */
     public static function ohneDoppelte(array $gewaehlt, array $herde): array {
-        return array_values(array_filter($gewaehlt, static function ($t) use ($herde) {
-            foreach (self::ARTEN as $art => [$name, $muster]) {
-                $dort = array_filter($herde, static fn($h) => $h['art'] === $art);
-                if (!$dort || !preg_match($muster, $t) || preg_match('/^kein/iu', $t)) continue;
-                if (mb_strtolower(trim($t)) === mb_strtolower($name) || !array_filter($dort, static fn($h) => ($h['echo'] ?? '') === '')) return false;
+        $frei = array_values($herde);
+        $weg = [];
+        foreach ([true, false] as $mitEcho) {   // erst die genaueren Bausteine zuordnen
+            foreach ($gewaehlt as $i => $t) {
+                $echo = null;
+                foreach (self::ECHO as $wort => $passt) if (preg_match('/\b' . $wort . '\b/iu', $t)) $echo = $passt;
+                if (isset($weg[$i]) || ($echo !== null) !== $mitEcho || preg_match('/^kein/iu', $t)) continue;
+                foreach ($frei as $n => $h) {
+                    [$name, $muster] = self::ARTEN[$h['art']] ?? ['', '/^$/'];
+                    if (!preg_match($muster, $t) || ($mitEcho ? !in_array($h['echo'] ?? '', $echo, true) : mb_strtolower(trim($t)) !== mb_strtolower($name))) continue;
+                    $weg[$i] = true;
+                    unset($frei[$n]);
+                    break;
+                }
             }
-            return true;
-        }));
+        }
+        return array_values(array_diff_key($gewaehlt, $weg));
+    }
+
+    /** Dürfen zwei Herde verglichen werden? Gleicher Abschnitt und gleiche Art; ein Knoten darf inzwischen zystisch sein (oder umgekehrt). */
+    public static function vergleichbar(array $a, array $b): bool {
+        return $a['organ'] === $b['organ'] && ($a['art'] === $b['art'] || !array_diff([$a['art'], $b['art']], ['knoten', 'zyste']));
     }
 
     /** Baustein des Abschnitts mit Diagnose, der zu einem Herd gehört (E04.1 zum Schilddrüsenknoten usw.). */

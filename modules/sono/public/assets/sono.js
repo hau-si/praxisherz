@@ -104,48 +104,100 @@
   var stand = document.getElementById('so-stand');
   var offen = false, laeuft = null, wartet = null, getippt = 0;
   var felder = function () { return new URLSearchParams(new FormData(form)).toString(); };
-  var tippt = function () {
+  var bar = document.getElementById('so-bar');
+  var imFeld = function () {
     var a = document.activeElement;
-    return !!(a && arbeit && arbeit.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(a.type)))) || Date.now() - getippt < 1500;
+    return !!(a && arbeit && arbeit.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(a.type))));
+  };
+  var tippt = function () { return Date.now() - getippt < 4000; };   // der Cursor darf im Feld stehen bleiben, nur gerade getippt oder geklickt wird nicht
+  /** Meldung in der haftenden Leiste (überall auf der Seite zu sehen, ohne dass etwas rollt); Bestätigungen verschwinden von selbst. */
+  function leisteMelden(text, ok) {
+    bar.querySelectorAll('[data-so-meldung]').forEach(function (m) { m.remove(); });
+    if (!text) return;
+    var m = el('p', ok ? 'notice' : 'error', text);
+    m.setAttribute('role', ok ? 'status' : 'alert');
+    m.setAttribute('data-so-meldung', '');
+    bar.appendChild(m);
+    if (ok) setTimeout(function () { m.remove(); }, 8000);
+  }
+  // Alle Eingaben der Seite mit ihrem Wert; so lässt sich nach der Antwort des Servers erkennen, was inzwischen geändert wurde.
+  var schluessel = function (e) { return e.name + (/^(checkbox|radio)$/.test(e.type) ? '\n' + e.value : ''); };
+  var eingaben = function () {
+    var m = new Map();
+    [].forEach.call(form.elements, function (e) {
+      if (!e.name || /^(submit|button)$/.test(e.type) || (e.type === 'hidden' && e.id !== 'so-lk') || e.id === 'so-beu-auto') return;
+      m.set(schluessel(e), /^(checkbox|radio)$/.test(e.type) ? e.checked : e.value);
+    });
+    return m;
+  };
+  /** Seit dem Absenden (Stand „damals“) geänderte Felder. */
+  var seither = function (damals) {
+    var neu = new Map();
+    eingaben().forEach(function (w, s) { if (damals.has(s) && damals.get(s) !== w) neu.set(s, w); });
+    return neu;
+  };
+  /** Diese Änderungen nach dem Neuzeichnen wieder eintragen: Was die Person zuletzt gesagt hat, gilt; gespeichert wird es mit dem nächsten Mal. */
+  var nachtragen = function (neu) {
+    if (!neu.size) return;
+    [].forEach.call(form.elements, function (e) {
+      if (!e.name || !neu.has(schluessel(e))) return;
+      var w = neu.get(schluessel(e));
+      if (typeof w === 'boolean') e.checked = w; else if (e.value !== w) { e.value = w; if (e.tagName === 'TEXTAREA') hoch(e); }
+    });
   };
   // Alles hier Eingesetzte (innerHTML) kommt vom eigenen Server und ist dort maskiert.
   function setze(ziel, html) { if (ziel && typeof html === 'string' && ziel.innerHTML !== html) ziel.innerHTML = html; }
   function zeigen(j) {
     setze(document.getElementById('so-vorschau'), j.vorschau);
-    setze(document.getElementById('so-dx'), j.dx);
     var z = document.getElementById('so-zahl');
     if (z && typeof j.zahl === 'number') z.textContent = j.zahl + ' von ' + j.bilder + ' im PDF';
   }
   /** Fokus und Schreibmarke merken und nach dem Neuzeichnen zurückgeben. */
-  function mitFokus(tun) {
+  function mitFokus(tun, neu) {
     var a = document.activeElement, name = a && a.name ? a.name : '', wert = a && a.value, von = null;
     try { von = a && a.selectionStart; } catch (e) { /* Feld ohne Schreibmarke */ }
     tun();
+    nachtragen(neu);
     if (!name || (a && a.isConnected)) return;
-    var neu = [].filter.call(form.elements, function (e) { return e.name === name && (!/^(checkbox|radio|submit)$/.test(e.type) || e.value === wert); })[0];
-    if (!neu) return;
-    neu.focus({preventScroll: true});
-    try { if (von != null) neu.setSelectionRange(von, von); } catch (e) { /* Feld ohne Schreibmarke */ }
+    var ziel = [].filter.call(form.elements, function (e) { return e.name === name && (!/^(checkbox|radio|submit)$/.test(e.type) || e.value === wert); })[0];
+    if (!ziel) return;
+    ziel.focus({preventScroll: true});
+    try { if (von != null) ziel.setSelectionRange(von, von); } catch (e) { /* Feld ohne Schreibmarke */ }
   }
   var organ = function (id) { return form.querySelector('.so-org[data-organ="' + id + '"]'); };
-  function eintragen(j, gesendet) {
+  /** Text setzen, ohne dem Cursor die Stelle wegzunehmen (gezählt vom Ende, wenn er im Zusatz hinter dem Vorschlag steht). */
+  function textSetzen(feld, text) {
+    if (feld.value === text) return;
+    var da = document.activeElement === feld, ende = da ? feld.value.length - feld.selectionStart : 0;
+    feld.value = text;
+    if (da) feld.setSelectionRange(Math.max(0, text.length - ende), Math.max(0, text.length - ende));
+  }
+  var gleich = function (a, b) { return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim(); };
+  function eintragen(j, gesendet, damals) {
+    var neu = seither(damals), beuAlt = document.getElementById('so-beu-auto').value;
     zeigen(j);
+    if (typeof j.dx === 'string' && document.getElementById('so-dx').innerHTML !== j.dx) mitFokus(function () { setze(document.getElementById('so-dx'), j.dx); }, neu);
+    if (j.stand) document.getElementById('so-befundstand').value = j.stand;
     if (typeof j.inhalt === 'string') {
       var auf = form.querySelector('.so-org.auf');
-      mitFokus(function () { form.innerHTML = j.inhalt; if (typeof j.kopf === 'string') document.getElementById('so-kopf').innerHTML = j.kopf; });
+      mitFokus(function () { form.innerHTML = j.inhalt; if (typeof j.kopf === 'string') document.getElementById('so-kopf').innerHTML = j.kopf; }, neu);
       if (auf) klappen(organ(auf.getAttribute('data-organ')), true);
     }
-    Object.keys(j.felder || {}).forEach(function (id) { var o = organ(id); if (o) mitFokus(function () { o.querySelector('.so-feld').innerHTML = j.felder[id]; }); });
+    Object.keys(j.felder || {}).forEach(function (id) { var o = organ(id); if (o) mitFokus(function () { o.querySelector('.so-feld').innerHTML = j.felder[id]; }, neu); });
     Object.keys(j.kurz || {}).forEach(function (id) { var o = organ(id); if (o) setze(o.querySelector('[data-kurz]'), j.kurz[id]); });
     Object.keys(j.herde || {}).forEach(function (id) { setze(form.querySelector('[data-ergebnis="' + id + '"]'), j.herde[id]); });
+    // „1,8 cm“ steht danach als 18 im Feld (nicht, solange der Cursor darin steht)
+    Object.keys(j.masse || {}).forEach(function (n) { var i = form.elements[n]; if (i && !neu.has(n) && i !== document.activeElement) i.value = j.masse[n]; });
+    setze(document.getElementById('so-beu-hinweis'), j.beuhinweis);
     var beu = document.getElementById('so-beurteilung'), auto = document.getElementById('so-beu-auto');
-    // Eigener Text wird nie überschrieben: nur ein unveränderter Vorschlag wird gegen den neuen getauscht
-    if (j.hand) { if (typeof j.vorschlag === 'string') auto.value = j.vorschlag; if (gesendet && gesendet.vor_beu) beu.value = j.beurteilung; }
-    else if (beu.value === auto.value || (gesendet && gesendet.beu_neu)) { if (document.activeElement !== beu) { beu.value = j.beurteilung; auto.value = j.beurteilung; } }
+    // Eigener Text wird nie überschrieben: Der Server tauscht höchstens den unveränderten Vorschlag darin. Wurde seit dem Absenden weitergeschrieben,
+    // bleiben Text und zugehöriger Vorschlag, wie sie sind; das nächste Speichern führt ihn nach.
+    if (neu.has('beurteilung')) auto.value = beuAlt;
+    else if (typeof j.vorschlag === 'string') { if (!gleich(beu.value, j.beurteilung)) { textSetzen(beu, j.beurteilung); hoch(beu); } auto.value = j.vorschlag; if (!j.hand) auto.value = beu.value; }
     handZeigen(beu.value !== auto.value);
     // Das Procedere ändert der Server nur bei „Übernehmen“ und wenn eine Übernahme verfällt
     var proc = document.getElementById('so-procedere');
-    if (typeof j.procedere === 'string' && proc.value === proc.getAttribute('data-gesendet') && proc.value !== j.procedere) { proc.value = j.procedere; proc.classList.add('so-neu'); setTimeout(function () { proc.classList.remove('so-neu'); }, 2500); }
+    if (typeof j.procedere === 'string' && !neu.has('procedere') && !gleich(proc.value, j.procedere)) { textSetzen(proc, j.procedere); proc.classList.add('so-neu'); setTimeout(function () { proc.classList.remove('so-neu'); }, 2500); }
     if (typeof j.frage === 'string') {
       document.getElementById('so-gesehen').value = j.gesehen;
       document.querySelectorAll('[data-so-senden]').forEach(function (k) {
@@ -153,13 +205,14 @@
         if (t) k.setAttribute('data-frage', t); else k.removeAttribute('data-frage');
       });
     }
-    if (j.hinweis) melden(j.hinweis, false, document.getElementById('so-bar'));
+    leisteMelden(j.hinweis || j.info || '', !j.hinweis);
   }
   function handZeigen(hand) {
     document.getElementById('so-auto').hidden = !hand;
     document.getElementById('so-autotext').textContent = hand ? 'Ihr eigener Text bleibt stehen.' : 'Vorschlag aus dem Befund, frei änderbar.';
   }
-  /** Speichert den Stand der Seite; klick = Name und Wert eines Knopfs (neu, weg, tirads …), ganz = Formular danach neu zeichnen, statt = früherer Stand (Rückgängig). */
+  var hoch = function (t) { t.rows = Math.max(t.id === 'so-beurteilung' ? 4 : +(t.getAttribute('data-zeilen') || 1), Math.min(14, t.value.split('\n').length + (t.id === 'so-beurteilung' ? 1 : 0))); };
+  /** Speichert den Stand der Seite (Ergebnis null = nicht gelungen); klick = Name und Wert eines Knopfs (neu, weg, tirads …), ganz = Formular danach neu zeichnen, statt = früherer Stand (Rückgängig). */
   function speichern(klick, ganz, statt) {
     if (!form) return Promise.resolve();
     if (laeuft) return laeuft.then(function () { return speichern(klick, ganz, statt); });
@@ -168,21 +221,22 @@
     if (!offen && !klick && !ganz) return Promise.resolve();
     offen = false;
     if (stand) stand.textContent = 'speichert …';
-    var proc = document.getElementById('so-procedere');
-    proc.setAttribute('data-gesendet', proc.value);
-    var f = statt || felder();
+    var f = statt || felder(), damals = eingaben();
     Object.keys(klick || {}).forEach(function (n) { f += '&' + encodeURIComponent(n) + '=' + encodeURIComponent(klick[n]); });
     laeuft = senden(form.getAttribute('data-ziel'), JSON.stringify({id: +form.getAttribute('data-id'), form: f, ganz: !!ganz})).then(function (j) {
       laeuft = null;
-      if (j.error) { if (stand) stand.textContent = 'nicht gespeichert'; offen = true; melden(j.error, false, document.getElementById('so-bar')); return null; }
-      if (stand) stand.textContent = 'gespeichert';
-      eintragen(j, klick);
+      if (j.error) { if (stand) stand.textContent = 'nicht gespeichert'; offen = true; leisteMelden(j.error); return null; }
+      if (stand) stand.textContent = offen ? '' : 'gespeichert';
+      eintragen(j, klick, damals);
       return j;
     }, function () { laeuft = null; offen = true; if (stand) stand.textContent = 'nicht gespeichert – keine Verbindung'; return null; });
     return laeuft;
   }
+  /** Alles speichern, auch was währenddessen noch dazukam. → true, wenn es gelungen ist. */
+  function sichern() { return speichern().then(function (j) { return j === null ? false : (offen ? sichern() : true); }); }
   function geaendert(sofort) {
     offen = true;
+    getippt = Date.now();
     if (stand) stand.textContent = '';
     clearTimeout(wartet);
     wartet = setTimeout(function () { speichern(); }, sofort ? 150 : 900);
@@ -195,7 +249,8 @@
   }
   if (form) {
     arbeit.classList.add('so-js');
-    var hoch = function (t) { t.rows = Math.max(t.id === 'so-beurteilung' ? 4 : 1, Math.min(14, t.value.split('\n').length + (t.id === 'so-beurteilung' ? 1 : 0))); };
+    // Die Leiste kann ein- oder zweizeilig sein und Meldungen enthalten: Bilderspalte, Sprünge und Tabulator richten sich nach ihrer Höhe
+    if (window.ResizeObserver) new ResizeObserver(function () { document.documentElement.style.setProperty('--so-bar', Math.ceil(bar.getBoundingClientRect().height) + 'px'); }).observe(bar);
     arbeit.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
@@ -214,7 +269,7 @@
         return;
       }
       var k = t.closest('button[data-proc]');
-      if (k) { document.getElementById('so-procedere').value = k.getAttribute('data-proc'); geaendert(true); return; }
+      if (k) { vorschlagKlick(k.getAttribute('data-proc')); return; }
       // Merkmale lassen sich wieder abwählen: Klick auf das gewählte
       var frei = t.closest('label') && t.closest('label').querySelector('input[data-frei]');
       if (frei && t === frei) {
@@ -222,6 +277,22 @@
         else { form.querySelectorAll('input[name="' + frei.name + '"]').forEach(function (r) { r.removeAttribute('data-war'); }); frei.setAttribute('data-war', '1'); }
       }
     });
+    /** Vorschlag fürs Procedere: hängt an, was da steht, bleibt. Nochmal geklickt = wieder weg; ein anderer Abstand derselben Kontrolle tauscht nur diesen Vorschlag. */
+    function vorschlagKlick(text) {
+      var feld = document.getElementById('so-procedere'), teile = feld.value.split(';').map(function (t) { return t.trim(); }).filter(Boolean);
+      var stamm = function (t) { return t.replace(/\s+in\s+\d.*$/, ''); };
+      var alle = [].map.call(form.querySelectorAll('button[data-proc]'), function (b) { return b.getAttribute('data-proc'); });
+      var wo = teile.indexOf(text);
+      if (wo >= 0) teile.splice(wo, 1);
+      else {
+        var tausch = stamm(text) === text ? -1 : teile.findIndex(function (t) { return alle.indexOf(t) >= 0 && stamm(t) === stamm(text); });
+        if (tausch >= 0) teile[tausch] = text; else teile.push(text);
+      }
+      var neu = teile.join('; ');
+      if (neu.length > feld.maxLength) { leisteMelden('Das Procedere ist voll (höchstens ' + feld.maxLength + ' Zeichen). Bitte erst kürzen.'); return; }
+      feld.value = neu;
+      geaendert(true);
+    }
     form.querySelectorAll('input[data-frei]:checked').forEach(function (r) { r.setAttribute('data-war', '1'); });
     form.addEventListener('pointerdown', function (e) {   // auch nach dem Neuzeichnen: was gewählt ist, gilt als gewählt
       var l = e.target.closest ? e.target.closest('label') : null, r = l && l.querySelector('input[data-frei]');
@@ -268,7 +339,6 @@
     arbeit.addEventListener('input', function (e) {
       var i = e.target;
       if (i.form !== form || /^(checkbox|radio)$/.test(i.type)) return;
-      getippt = Date.now();
       if (i.id === 'so-beurteilung') handZeigen(i.value !== document.getElementById('so-beu-auto').value);
       if (i.tagName === 'TEXTAREA') hoch(i);
       geaendert(false);
@@ -300,7 +370,8 @@
         speichern(klick).then(function (j) { if (j && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('Entfernt.', function () { speichern(null, true, vorher); }); });
       } else if (k.name === 'neu') {
         speichern(klick).then(function (j) {   // gleich das erste Maß des neuen Herds eintragen
-          if (!j) return;
+          var a = document.activeElement;
+          if (!j || (a && a !== document.body && !(a.name === k.name && a.value === k.value))) return;   // inzwischen anderswo weitergearbeitet: den Cursor nicht wegholen
           var alle = organ(k.value.split(':')[0]).querySelectorAll('.so-herd');
           if (alle.length) alle[alle.length - 1].querySelector('.so-masse input').focus();
         });
@@ -309,8 +380,13 @@
         speichern(klick).then(function (j) { if (j && damals) damals.hidden = true; });
       }
     });
+    /** Folge eines gescheiterten Speicherns nennen; steht schon ein Grund in der Leiste, kommt sie dahinter. */
+    var nichtGesichert = function (folge) {
+      var m = bar.querySelector('[data-so-meldung].error'), grund = m ? m.textContent.replace(' ' + folge, '') : 'Nicht gespeichert: keine Verbindung zum Server.';
+      leisteMelden(grund + ' ' + folge);
+    };
     var pdf = document.getElementById('so-pdf');
-    if (pdf) pdf.addEventListener('click', function (e) { if (offen || laeuft) { e.preventDefault(); speichern().then(function () { window.open(pdf.href, '_blank', 'noopener'); }); } });
+    if (pdf) pdf.addEventListener('click', function (e) { if (offen || laeuft) { e.preventDefault(); sichern().then(function (ok) { if (ok) window.open(pdf.href, '_blank', 'noopener'); else nichtGesichert('Das PDF wäre veraltet und wird deshalb nicht geöffnet.'); }); } });
     window.addEventListener('beforeunload', function (e) { if (offen && !fertig) { speichern(); e.preventDefault(); e.returnValue = ''; } });
     // Nach „Akte und nächste“: Ein versehentlicher Doppelklick darf nicht gleich die nächste Untersuchung abschicken
     if (/[?&]neu_da=1/.test(location.search)) {
@@ -319,14 +395,18 @@
       history.replaceState(null, '', location.pathname + location.search.replace(/&neu_da=1/, ''));
     }
     // Auswahl der Untersuchungsart: Klick daneben oder Esc schließt sie; vor dem Wechsel erst speichern
-    var artwahl = document.querySelector('.so-artwahl');
+    var artwahl = document.querySelector('.so-artwahl'), wechselt = false;
     document.addEventListener('click', function (e) { if (artwahl.open && !artwahl.contains(e.target)) artwahl.open = false; });
     artwahl.addEventListener('keydown', function (e) { if (e.key === 'Escape') { artwahl.open = false; artwahl.querySelector('summary').focus(); } });
     artwahl.querySelector('form').addEventListener('submit', function (e) {
-      if (!offen && !laeuft) return;
+      if (wechselt || (!offen && !laeuft)) return;
       e.preventDefault();
       var f = this, k = e.submitter;
-      speichern().then(function () { f.requestSubmit(k); });
+      sichern().then(function (ok) {
+        if (!ok) { artwahl.open = false; nichtGesichert('Die Untersuchungsart bleibt deshalb, wie sie ist.'); return; }
+        wechselt = true;
+        f.requestSubmit(k);
+      });
     });
   }
 
@@ -393,16 +473,22 @@
   }
 
   // ---- Warten auf Bilder: ohne die Sitzung zu verlängern ----------------------------------------------------------------------------------------------------
-  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl). Am offenen Befund wird dann nur der Bilderteil getauscht – nie, solange jemand
-  // tippt: Beim siebten Bild wechselt der Streifen über dem Befund zur Spalte daneben, das Formular bleibt unberührt.
+  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl). Am offenen Befund wird dann nur der Bilderteil getauscht – nie, während jemand
+  // tippt oder klickt (steht der Cursor nur im Feld, bleibt er dort): Beim siebten Bild wechselt der Streifen über dem Befund zur Spalte daneben, das Formular bleibt unberührt.
   var bilderZahl = function () { var r = document.getElementById('so-bilder-a'); return r && r.getAttribute('data-so-quelle') ? r : null; };
   var tauschen = function (d) {
-    var r = bilderZahl(), anker = form.getBoundingClientRect().top;
+    // Fester Punkt: das Feld mit dem Cursor, sonst der offene Abschnitt, sonst das Oberste, was gerade zu sehen ist
+    var unten = bar.getBoundingClientRect().bottom;
+    var zuSehen = function (e) { var k = e && e.getBoundingClientRect(); return !!k && k.height > 0 && k.bottom > unten && k.top < window.innerHeight; };
+    var auf = form.querySelector('.so-org.auf'), a = document.activeElement;
+    var fest = [form.contains(a) ? a : null, auf && auf.querySelector('.so-ozeile'), auf && auf.querySelector('.so-feld')].filter(zuSehen)[0]
+      || [].filter.call(form.querySelectorAll('.so-ozeile, .so-ende .so-kartenkopf, .organ, .so-abschluss'), zuSehen)[0];
+    var r = bilderZahl(), oben = fest ? fest.getBoundingClientRect().top : 0;
     if (!r || typeof d.bilder !== 'string') return;
     var neu = document.createElement('div');
     neu.innerHTML = d.bilder;   // vom eigenen Server, dort maskiert
     r.replaceWith(neu.firstElementChild);
-    if (anker < 0) window.scrollBy(0, form.getBoundingClientRect().top - anker);   // wer weiter unten liest, bleibt an seiner Stelle
+    if (fest) window.scrollBy(0, fest.getBoundingClientRect().top - oben);
     zeigen({vorschau: d.vorschau});
     // Messwerte, die das Gerät mitschickt: nur in leere Felder oder über den bisherigen Wert des Geräts
     var fehlt = false;
@@ -416,12 +502,14 @@
       wg.value = d.werte[k];
       i.closest('.so-wert').classList.add('geraet');
     });
-    if (fehlt && !offen && !laeuft) location.reload();   // Messwert ohne Feld auf dieser Seite
+    if (fehlt) neuLaden = true;   // Messwert ohne Feld auf dieser Seite
   };
+  var neuLaden = false;
   if (bilderZahl() && !document.getElementById('so-fertig')) {
     setInterval(function () {
       var r = bilderZahl();
       if (!r || document.hidden || offen || laeuft || (dialog && dialog.open) || (form && tippt())) return;
+      if (neuLaden) { if (!imFeld()) location.reload(); return; }
       var leise = {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1', Accept: 'application/json'}};
       fetch(r.getAttribute('data-so-quelle'), leise).then(function (a) { return a.ok ? a.json() : null; }).then(function (d) {
         if (!d || typeof d.zahl !== 'number' || d.zahl === Number(r.getAttribute('data-so-zahl')) || offen || laeuft || (form && tippt())) return;

@@ -239,15 +239,18 @@ try {
                 if (is_string($e['form'] ?? null)) parse_str($e['form'], $f);   // Felder des Formulars, wie es auch ohne Skript abgeschickt würde
                 // Seite einer anderen Untersuchungsart (in einem zweiten Fenster gewechselt): nicht in den falschen Befund schreiben
                 if (isset($f['fuer_art']) && $f['fuer_art'] !== $s['art']) $json(['error' => 'Die Untersuchungsart wurde inzwischen geändert. Bitte die Seite neu laden.'], 409);
+                if (!Studien::standPasst($k, $s, $f)) $json(['error' => Studien::ANDERES_FENSTER], 409);
+                Ansicht::$fenster = is_string($f['fenster'] ?? null) && preg_match('/^[0-9a-f]{12}$/D', $f['fenster']) ? $f['fenster'] : '';
                 $eingabe = $f ? Bausteine::ausFormular($f, $vorlage) : (is_array($e['befund'] ?? null) ? $e['befund'] : (!empty($e['normal']) ? Studien::befund($k, $s) : []));
                 $tun = sono_tun($f) + (!empty($e['normal']) ? ['normal' => true] : []);
-                Studien::befundSpeichern($k, $id, $eingabe, $wer, null, $tun);
+                Studien::befundSpeichern($k, $id, $eingabe, $wer, null, $tun + ['fenster' => Ansicht::$fenster]);
                 $s = Studien::eins($id);
                 $befund = Studien::befund($k, $s);
                 if ($f) {
                     $frage = Studien::frage($s, $befund);
                     $einst = Tirads::einstellung();
-                    $aus = ['kurz' => [], 'herde' => [], 'felder' => [], 'procedere' => $befund['procedere'], 'vorschlag' => Bausteine::beurteilung($vorlage, $befund), 'frage' => $frage, 'gesehen' => Studien::frageKennung($frage), 'hinweis' => Studien::$hinweis];
+                    $aus = ['kurz' => [], 'herde' => [], 'felder' => [], 'procedere' => $befund['procedere'], 'vorschlag' => Bausteine::beurteilung($vorlage, $befund), 'frage' => $frage, 'gesehen' => Studien::frageKennung($frage), 'hinweis' => Studien::$hinweis, 'info' => Studien::$info,
+                        'stand' => Studien::standKennung($s), 'beuhinweis' => Ansicht::beurteilungHinweis($befund), 'masse' => []];
                     $zuletzt = array_intersect_key($tun, ['neu' => 1, 'weg' => 1]) || !empty($e['ganz']) ? Studien::vorbefund($k, $s) : null;
                     foreach ($vorlage['organe'] as $org) {
                         $aus['kurz'][$org['id']] = Ansicht::kurz($s, $org, $befund);
@@ -256,7 +259,10 @@ try {
                         if (empty($e['ganz']) && (array_diff($da, $befund['organe'][$org['id']]['c']) || array_column(\PraxisherzSono\Herde::amOrgan($befund, $org['id']), 'id') !== array_values(array_column(array_filter($eingabe['herde'], static fn($h) => ($h['organ'] ?? '') === $org['id']), 'id'))))
                             $aus['felder'][$org['id']] = Ansicht::organFeld($s, $vorlage, $org, $befund, $zuletzt ??= Studien::vorbefund($k, $s));
                     }
-                    foreach ($befund['herde'] as $h) $aus['herde'][$h['id']] = Ansicht::herdErgebnis($s, $vorlage, $befund, $h, $einst);
+                    foreach ($befund['herde'] as $h) {
+                        $aus['herde'][$h['id']] = Ansicht::herdErgebnis($s, $vorlage, $befund, $h, $einst);
+                        foreach (['a', 'b', 'c'] as $m) $aus['masse']['h[' . $h['id'] . '][' . $m . ']'] = \PraxisherzSono\Herde::feld($h, $m);   // „1,8 cm“ steht danach als 18 im Feld
+                    }
                     if (!empty($e['ganz'])) $aus += ['inhalt' => Ansicht::befundFelder($s, $vorlage, $befund, sono_vorwerte($k, Studien::vorher($s)), Uebertragung::hindernis($k, $s), $zuletzt, is_string($e['auf'] ?? null) ? $e['auf'] : ''), 'kopf' => Ansicht::kopfFelder($vorlage, $befund)];
                 }
             }
@@ -339,10 +345,11 @@ try {
                     $darf($r['befund']);
                     $st = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
                     if (($_POST['fuer_art'] ?? '') !== $st['art']) throw new InvalidArgumentException('Die Untersuchungsart wurde inzwischen geändert. Bitte den Befund noch einmal ansehen.');
+                    if (!Studien::standPasst($k, $st, $_POST)) throw new InvalidArgumentException('Nicht gespeichert: Der Befund wurde in einem anderen Fenster geändert. Hier steht der Stand von dort.');
                     $tun = sono_tun($_POST);
-                    Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer, null, $tun);
+                    Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer, null, $tun + ['fenster' => $_POST['fenster'] ?? '']);
                     $auf = isset($tun['neu']) ? explode(':', $tun['neu'])[0] : '';
-                    sono_weiter(Ansicht::u('/', array_filter(['id' => $id, 'auf' => $auf])) . ($auf !== '' ? '#organ-' . $auf : ''), Studien::$hinweis === '' ? 'Befund gespeichert.' : '', Studien::$hinweis);
+                    sono_weiter(Ansicht::u('/', array_filter(['id' => $id, 'auf' => $auf])) . ($auf !== '' ? '#organ-' . $auf : ''), Studien::$hinweis === '' ? (Studien::$info ?: 'Befund gespeichert.') : '', Studien::$hinweis);
                 case '/ art':
                     $darf($r['befund'] || $r['auftrag']);
                     Studien::artSetzen($id, (string)($_POST['art'] ?? ''));
@@ -358,7 +365,7 @@ try {
                 case '/ uebernehmen':
                     $darf($r['befund']);
                     Studien::uebernehmen($k, $id, (int)($_POST['von'] ?? 0), $wer);
-                    sono_weiter($hier, 'Befund der Voruntersuchung übernommen. Bitte durchsehen.');
+                    sono_weiter($hier, 'Befund der Voruntersuchung übernommen. Bitte durchsehen.', Studien::$hinweis);
                 case '/ befund-uebernahme':
                     $darf($r['befund']);
                     $v = Studien::eins($id) ?? throw new InvalidArgumentException('Untersuchung nicht gefunden.');
@@ -377,7 +384,8 @@ try {
                     // Der Stand der Seite kommt mit: nichts geht verloren, auch wenn das automatische Speichern noch nicht dran war
                     if (isset($_POST['mit_befund'])) {
                         if (($_POST['fuer_art'] ?? '') !== $st['art']) throw new InvalidArgumentException('Die Untersuchungsart wurde inzwischen geändert. Bitte den Befund noch einmal ansehen.');
-                        Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer);
+                        if (!Studien::standPasst($k, $st, $_POST)) throw new InvalidArgumentException('Nicht übertragen: Der Befund wurde in einem anderen Fenster geändert. Hier steht der Stand von dort, bitte ansehen.');
+                        Studien::befundSpeichern($k, $id, Bausteine::ausFormular($_POST, Bausteine::vorlage($st['art'], (string)$st['geschlecht'])), $wer, null, ['fenster' => $_POST['fenster'] ?? '']);
                         $st = Studien::eins($id);
                         // Verfallene Übernahme, ungewöhnliche Maße: nur weiter, wenn genau diese Rückfrage auf der Seite stand
                         $frage = Studien::frage($st, Studien::befund($k, $st));

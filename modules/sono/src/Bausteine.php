@@ -329,9 +329,9 @@ final class Bausteine {
 
     /**
      * Befund prüfen (Texte begrenzen, nur Organe der Vorlage für dieses Geschlecht, nur bekannte Standardwerte).
-     * $gespeichert = eigene Daten aus der Datenbank (nur dann gelten Übernahmen und der Stand der letzten Untersuchung an den Herden).
+     * $bekannt = schon vorhandene Herde (Herde::pruefen). $gespeichert = eigene Daten aus der Datenbank (nur dann gelten Übernahmen und der Stand der letzten Untersuchung an den Herden).
      */
-    public static function pruefen(string $art, array $e, string $geschlecht = '', bool $gespeichert = false): array {
+    public static function pruefen(string $art, array $e, string $geschlecht = '', bool $gespeichert = false, array $bekannt = []): array {
         $v = self::vorlage($art, $geschlecht);
         $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', self::PROCEDERE_MAX),
             'indikation' => self::sauber($e['indikation'] ?? '', self::INDIKATION_MAX),
@@ -353,7 +353,7 @@ final class Bausteine {
             }
             $aus['organe'][$o['id']] = ['c' => $c, 't' => mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($roh['t'] ?? null) ? $roh['t'] : '')), 0, 1500)];
         }
-        $aus['herde'] = Herde::pruefen($art, $v, $e['herde'] ?? null, $gespeichert);
+        $aus['herde'] = Herde::pruefen($art, $v, $e['herde'] ?? null, $gespeichert, $bekannt);
         $aus['lk'] = $aus['herde'] && is_string($e['lk'] ?? null) && isset(Herde::LYMPH[$e['lk']]) ? $e['lk'] : '';
         // Auffällige Lymphknoten beim Knoten angegeben: Der Normalbaustein „keine vergrößerten Lymphknoten“ gilt nicht mehr
         if ($aus['lk'] === 'auff' && ($lo = self::lymphOrgan($v))) {
@@ -381,6 +381,12 @@ final class Bausteine {
         return $o !== null && self::auffaellig($o, $befund['organe'][$o['id']]['c'] ?? []) !== [];
     }
 
+    /** Ist am Abschnitt der Baustein „Mikrokalk“ gewählt, aber bei keinem Herd dort Mikrokalk angegeben? */
+    public static function mikrokalkOffen(array $befund, string $organ): bool {
+        foreach (Herde::amOrgan($befund, $organ) as $h) if (($h['kalk'] ?? '') === 'ja') return false;
+        return preg_grep('/^(?!kein).*mikro(verkalk|kalk)/iu', $befund['organe'][$organ]['c'] ?? []) !== [];
+    }
+
     /**
      * Zustand der Seite aus den Formularfeldern (gleicher Weg für das Skript und für das Absenden ohne Skript) → Befund für pruefen().
      */
@@ -394,7 +400,8 @@ final class Bausteine {
         // Beurteilung gilt als eigener Text, sobald sie vom gezeigten Vorschlag abweicht
         $zeilen = static fn(string $t): string => trim(str_replace("\r\n", "\n", $t));
         $b['beurteilung'] = $zeilen($text('beurteilung'));
-        $b['hand'] = $b['beurteilung'] !== $zeilen($text('beu_auto')) && !isset($f['beu_neu']);
+        $b['beu_teil'] = $zeilen($text('beu_auto'));   // Vorschlag, auf dem der Text beruht: Steht er unverändert darin, wird nur dieser Teil nachgeführt
+        $b['hand'] = $b['beurteilung'] !== $b['beu_teil'] && !isset($f['beu_neu']);
         $b['dx_aus'] = array_values(array_diff(array_filter($feld('dx_da'), 'is_string'), array_filter($feld('dx'), 'is_string')));
         $art = $text('leistung_art');
         $seite = $text('leistung_seite') ?: 're';

@@ -152,10 +152,18 @@ final class Tirads {
     }
 
     /**
-     * Alles für den Ergebniskasten eines Herds. $lk = Lymphknoten (''|unauff|auff), $lkBaustein = am Abschnitt Halslymphknoten ist Auffälliges gewählt.
+     * Ergebnis für einen Herd im Befund: prüft zusätzlich, ob gewählte Bausteine den Angaben am Herd widersprechen (Lymphknoten, Mikrokalk).
+     */
+    public static function imBefund(array $vorlage, array $b, array $h, ?array $einst = null): array {
+        return self::ergebnis($h, $b['lk'], Bausteine::lymphAuffaellig($vorlage, $b), $einst, Bausteine::mikrokalkOffen($b, $h['organ']));
+    }
+
+    /**
+     * Alles für den Ergebniskasten eines Herds. $lk = Lymphknoten (''|unauff|auff), $lkBaustein = am Abschnitt Halslymphknoten ist Auffälliges gewählt,
+     * $kalkBaustein = am selben Abschnitt ist „Mikrokalk“ gewählt, aber bei keinem Knoten dort angegeben.
      * vorschlag null = keiner (Angaben fehlen, widersprüchlich, Maße ungewöhnlich).
      */
-    public static function ergebnis(array $h, string $lk, bool $lkBaustein = false, ?array $einst = null): array {
+    public static function ergebnis(array $h, string $lk, bool $lkBaustein = false, ?array $einst = null, bool $kalkBaustein = false): array {
         $einst ??= self::einstellung();
         $r = self::rechnen($h);
         $fehlt = $r['fehlt'];
@@ -164,7 +172,9 @@ final class Tirads {
         if ($lk === '') $fehlt[] = 'Lymphknoten';
         $wider = $r['widerspruch'];
         $lkGegen = $lk === 'unauff' && $lkBaustein;
-        if ($wider === '' && $lkGegen) $wider = 'Bei „Halslymphknoten“ ist Auffälliges gewählt, hier „unauffällig“. Bitte prüfen.';
+        $lkText = $lkGegen ? 'Bei „Halslymphknoten“ ist Auffälliges gewählt, hier „unauffällig“. Bitte prüfen.' : '';
+        if ($wider === '' && $kalkBaustein && $h['kalk'] === 'nein') $wider = 'Am selben Abschnitt ist „Mikrokalk“ gewählt, hier „kein Mikrokalk“. Bitte prüfen.';
+        if ($wider === '') $wider = $lkText;
         $frage = Herde::ungewoehnlich('schilddruese', $h);
         $hand = $h['hand'] !== '';
         $rechner = $wider === '' && !$fehlt && $frage === '' ? $r['stufe'] : 0;
@@ -173,7 +183,7 @@ final class Tirads {
         $w = Herde::wachstum($h);
         // Mit einer von Hand gewählten Stufe braucht der Vorschlag nur noch Maße und Lymphknoten
         if ($stufe && $masse && $lk !== '' && $frage === '' && !$lkGegen) $v = self::vorschlag($stufe, max($masse), $lk === 'auff', (bool)($w['relevant'] ?? false), $h['fnp'] === 'gutartig', $einst['werte']);
-        $e = ['errechnet' => $rechner, 'stufe' => $stufe, 'hand' => $hand, 'fehlt' => $fehlt, 'widerspruch' => $wider, 'gruende' => $r['gruende'], 'vorschlag' => $v, 'mm' => $masse ? max($masse) : 0.0, 'eigen' => $einst['eigen']];
+        $e = ['errechnet' => $rechner, 'stufe' => $stufe, 'hand' => $hand, 'fehlt' => $fehlt, 'widerspruch' => $hand ? $lkText : $wider, 'gruende' => $r['gruende'], 'vorschlag' => $v, 'mm' => $masse ? max($masse) : 0.0, 'eigen' => $einst['eigen']];
         // Kennung dessen, was im Kasten steht: „Übernehmen“ gilt nur für genau diesen Stand
         $e['kennung'] = substr(hash('sha256', (string)json_encode([$h['id'], Herde::masseKennung($h), $h['aufbau'], $h['echo'], $h['form'], $h['rand'], $h['kalk'], $h['fnp'], $h['hand'], $lk, $stufe, $v, self::FASSUNG, $einst['werte']])), 0, 16);
         return $e;
