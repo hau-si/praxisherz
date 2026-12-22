@@ -36,6 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Bilder auslagern:** Nach einer einstellbaren Zeit liegen die großen Dateien nur noch im Netzwerkordner, auf dem Server bleibt die Vorschau. „Bilder holen“ bringt sie für den Vergleich zurück.
 - **Schnellstart und Archiv:** weitere Knöpfe in T2med – „Schnellstart“ setzt den Patienten mit einem Klick auf die Warteliste (Untersuchung je Knopf einstellbar), „Archiv“ zeigt seine bisherigen Untersuchungen.
 - **Alte Bilder übernehmen:** vorhandene Bilderordner einlesen (JPEG, PNG, MP4, DICOM, Patientenangaben aus GDT).
+- **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Per GDT fehlen kodierte Diagnosen und Bilder als eigenes Dokument; das steht dann an der Untersuchung.
 
 ## Was man braucht
 

@@ -59,7 +59,7 @@ final class Speicher {
      */
     public static function kontextPatient(string $kontext, ?int $jetzt = null): ?array {
         $jetzt ??= time();
-        // Auftrag aus T2med als GDT-Datei (Zugang „GDT“): Patient aus dem gemerkten Auftrag (PraxisherzGdt der Basis).
+        // Auftrag aus T2med als GDT-Datei: Patient aus dem gemerkten Auftrag (PraxisherzGdt der Basis).
         if (class_exists('PraxisherzGdt') && \PraxisherzGdt::istKontext($kontext)) {
             $g = \PraxisherzGdt::holen(self::$data, $kontext, $jetzt);
             return $g === null ? null : ['id' => '', 'name' => (string)$g['patient']['name'], 'geburtsdatum' => (string)$g['patient']['geburtsdatum'], 'nummer' => (string)$g['patient']['nummer']];

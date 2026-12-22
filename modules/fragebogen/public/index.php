@@ -36,7 +36,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag aus T2med als GDT-Datei (eigener Haken unter Einrichtung → T2med → Zugang je Modul), sonst Aufruf über praxisherz:// mit FHIR-Kontext.
         if (PraxisherzGdt::istAufruf(fb_modul(), $eingabe)) $json(Start::ausGdt(fb_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(fb_modul(), $eingabe, fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {

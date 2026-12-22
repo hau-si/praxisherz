@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS visits (
     patient_name TEXT NOT NULL, patient_birthdate TEXT NOT NULL DEFAULT '', patient_address TEXT NOT NULL DEFAULT '[]',
     oauth_cipher TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
     completed_at INTEGER, mock_document_fail INTEGER NOT NULL DEFAULT 0,
-    signatur_offen INTEGER NOT NULL DEFAULT 0, patient_nummer TEXT NOT NULL DEFAULT '', signiert_at INTEGER NOT NULL DEFAULT 0
+    signatur_offen INTEGER NOT NULL DEFAULT 0, patient_nummer TEXT NOT NULL DEFAULT '', signiert_at INTEGER NOT NULL DEFAULT 0, platz TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS visits_context ON visits(context_id, patient_id);
 CREATE TABLE IF NOT EXISTS launch_tickets (
@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS payments (
     auto_print INTEGER NOT NULL DEFAULT 0, print_status TEXT NOT NULL DEFAULT '', print_error TEXT NOT NULL DEFAULT '', print_info TEXT NOT NULL DEFAULT '',
     t2med_done_at INTEGER, payment_method TEXT NOT NULL DEFAULT 'card',
     corrected_cents INTEGER, voided_at INTEGER, correction_note TEXT NOT NULL DEFAULT '',
-    ohne_unterschrift_von TEXT NOT NULL DEFAULT '', ohne_unterschrift_at INTEGER,
+    akte_weg TEXT NOT NULL DEFAULT '', ohne_unterschrift_von TEXT NOT NULL DEFAULT '', ohne_unterschrift_at INTEGER,
     ohne_umsatz_seit INTEGER, geklaert TEXT NOT NULL DEFAULT ''
 );
 CREATE UNIQUE INDEX IF NOT EXISTS reader_busy ON payments(reader_id)

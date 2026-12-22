@@ -5,7 +5,7 @@ namespace PraxisherzKasse;
 /** SQLite-Datei der Kasse (payments.sqlite) mit Schema-Pflege, Transaktionen und Dateisperren. */
 final class Database {
     /** Aktueller Stand des Schemas (PRAGMA user_version). */
-    private const STAND = 34;
+    private const STAND = 35;
 
     private const TEXT = "TEXT NOT NULL DEFAULT ''";
     private const NULL_ZAHL = 'INTEGER NOT NULL DEFAULT 0';
@@ -44,6 +44,7 @@ final class Database {
                 'signatur_offen' => $z, 'patient_nummer' => $t, 'signiert_at' => $z,
                 // Seit Stand 34: Start aus T2med lädt den Patienten nach der Antwort an den Starter (laedt = 1, Fehlertext in ladefehler);
                 // Kontaktdaten aus diesem Abruf verschlüsselt für kurze Zeit (App::KONTAKT_FRISCH), damit kein zweiter Abruf nötig ist.
+                'platz' => $t,      // PC, an dem der Besuch geöffnet wurde (GDT-Datei der Signatur im Hintergrund)
                 'laedt' => $z, 'ladefehler' => $t, 'kontakt_cipher' => $t, 'kontakt_at' => $z,
             ],
             'payments' => [
@@ -52,7 +53,7 @@ final class Database {
                 'auto_print' => $z, 'print_status' => $t, 'print_error' => $t, 'print_info' => $t,
                 't2med_done_at' => 'INTEGER', 'payment_method' => "TEXT NOT NULL DEFAULT 'card'",
                 'corrected_cents' => 'INTEGER', 'voided_at' => 'INTEGER', 'correction_note' => $t,
-                'ohne_unterschrift_von' => $t, 'ohne_unterschrift_at' => 'INTEGER',
+                'akte_weg' => $t, 'ohne_unterschrift_von' => $t, 'ohne_unterschrift_at' => 'INTEGER',
                 // Seit Stand 32: seit wann SumUp zu einer laufenden Kartenzahlung keinen Umsatz kennt, und wie sie geklärt wurde
                 // ('' | zeit | hand | dienst | doch | doppelt, siehe App::refreshPayment, nichtBezahlt, zahlungenAbgleichen).
                 'ohne_umsatz_seit' => 'INTEGER', 'geklaert' => $t,

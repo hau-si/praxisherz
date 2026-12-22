@@ -1900,7 +1900,7 @@ final class PraxisherzUebergabe {
             PraxisherzFhir::kontextPruefen($kontext);
             if ($token === '' || strlen($token) > 16000) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen. Bitte die Akte frisch aus T2med öffnen.');
             if ($bis <= $jetzt) throw new InvalidArgumentException('Der T2med-Zugang ist abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen.');
-            // Angaben zum Patienten (freiwillig): Ein Zielmodul mit Weg „GDT“ hat keinen Zugang zu FHIR und übernimmt ihn damit ohne Messauftrag.
+            // Angaben zum Patienten (freiwillig): Ein Zielmodul nur mit GDT hat keinen Zugang zu FHIR und übernimmt ihn damit ohne Messauftrag.
             if (($q = PraxisherzGdt::patientPruefen($patient)) !== null) $gdt = ['patient' => $q];
         }
         if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module. Bitte beide Module aktualisieren (Einrichtung → Module).');

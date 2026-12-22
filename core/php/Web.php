@@ -4429,7 +4429,7 @@ final class Web {
         return $out;
     }
 
-    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: Modul nicht auf GDT). */
+    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: GDT für das Modul aus). */
     /** GDT-Ergebnis, das nicht beim Agent ankommt: einmal je Datei und Grund ins Protokoll (der Agent fragt alle 2 s). */
     private function gdtFehlerMelden(string $mid, string $datei, string $grund): void {
         $schluessel = substr(hash('sha256', $mid . '|' . $datei . '|' . $grund), 0, 16);

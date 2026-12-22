@@ -46,7 +46,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         // Suchfeld am Symbol des Agenten: Namen und Nummern aus dem Patientenverzeichnis (nur PCs mit eigenem Telefon, gebremst)
         if (($eingabe['action'] ?? '') === 'suche') $antwort(Anrufe::pcSuche($eingabe));
         if (($eingabe['action'] ?? '') === 'waehlen') $antwort(Anrufe::telLink(Anlage::laden(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag aus T2med als GDT-Datei (eigener Haken unter Einrichtung → T2med → Zugang je Modul), sonst Aufruf über praxisherz:// mit FHIR-Kontext.
         if (PraxisherzGdt::istAufruf($k, $eingabe)) $antwort(Akte::ausGdt($eingabe, $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, ($eingabe['aktion'] ?? '') === Sms::AKTION ? 'sms' : 'akte'));
         // Zwei Einstiege aus T2med (praxisherz://?aktion=…): „Akteneintrag aus Telefon“ (telefon) und „SMS an Patienten“ (telefon-sms).
         if (($eingabe['aktion'] ?? '') === Sms::AKTION) $antwort(Akte::starten($eingabe, tf_t2med($k), $k, (string)($_SERVER['HTTP_HOST'] ?? ''), null, 'sms'));

@@ -72,7 +72,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 - Einen Scanner oder ein Multifunktionsgerät, das in einen Netzwerkordner (SMB) scannt. Für Faxe das Modul Telefon mit einer Leitung, die Fax überträgt.
 - Für die KI: einen eigenen Rechner mit Grafikkarte im Praxisnetz (OpenAI-kompatible Schnittstelle) **oder** einen externen Dienst, eingerichtet unter Einrichtung → Verbindungen → KI-Anbieter. Bei einem
   externen Dienst verlässt der vollständige Text jedes Dokuments die Praxis; das geht nur nach bestätigtem Datenschutz-Hinweis durch den Admin.
-- Für Suche und Ablage in T2med: Einrichtung → T2med → Zugang je Modul, Zeile „Dokumente“: GDT (ohne Freigabe) oder „ohne Aufruf“ (nur mit Freigabe durch T2med). Einen eigenen Schalter im Modul gibt es nicht.
+- Für Suche und Ablage in T2med: Einrichtung → T2med → Zugang je Modul, Zeile „Dokumente“: Device Flow (nur mit Freigabe durch T2med), GDT (ohne Freigabe) oder beides – dann ist GDT der Ersatz. Einen eigenen Schalter im Modul gibt es nicht.
 
 ## Einrichten
 

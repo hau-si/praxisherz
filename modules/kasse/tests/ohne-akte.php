@@ -172,6 +172,51 @@ try {
     $j = json_decode((string)file_get_contents($dateien[0] ?? '/dev/null'), true);
     check($d['doc_status'] === 'written' && $d['error_message'] === '' && $http->aufrufe === [] && count($dateien) === 1 && ($j['patient']['nummer'] ?? '') === '4711'
         && ($j['patient']['nachname'] ?? '') === 'Musterfrau' && str_contains((string)($j['text'] ?? ''), 'Barzahlung') && ($j['platz'] ?? '') === str_repeat('e', 16), 'GDT ohne Auftrag an den PC des Browsers: ' . json_encode([$d, $j]));
+    // 9. Aufruf aus T2med über FHIR und GDT zusätzlich an: Reihenfolge, Ablauf nach 4 Stunden, Ablehnung, ungeklärter Ausgang
+    foreach (glob("$g/erg/gdt-*.json") as $f) unlink($f);
+    file_put_contents("$g/verb/kasse.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$g/erg"]]));
+    $kPc = new PraxisherzModul('kasse', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['online' => true] + $pc))], "$g/verb");
+    PraxisherzKasse\Suite::use($kPc);
+    $app->zugangOhneAkte = null;
+    $bezahlt = function (string $nr, int $bis) use ($app, $ids): array {
+        [$mv, $mb] = besuch($app, $app->manualOpen()['url']);
+        $z = $app->start($mv, ['services' => $ids, 'request_id' => App::id(), 'method' => 'cash', 'patient_name' => 'Erika Musterfrau', 'patient_birthdate' => '1980-04-12', 'patient_nummer' => $nr]);
+        // als Aufruf aus T2med führen (Kontext, T2med-ID, Token)
+        $c = (new ReflectionMethod($app, 'encrypt'))->invoke($app, 'tok-aufruf');
+        $app->db->query('UPDATE visits SET context_id=?, patient_id=?, oauth_cipher=?, expires_at=? WHERE id=?', ['ctx-' . $nr, 'pat-' . $nr, $c, $bis, $mv['id']]);
+        return [$app->visit($mb, $mv['id']), $z, $mb];
+    };
+    $gdt = fn(): int => count(glob("$g/erg/gdt-*.json"));
+    [$v, $z] = $bezahlt('5001', time() + 3600);
+    $http->aufrufe = []; $http->status = 200;
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && $d['akte_weg'] === '' && $http->aufrufe === [['tok-aufruf', 'ctx-5001']] && $gdt() === 0, 'gültiger Aufruf: über FHIR: ' . json_encode($d));
+    [$v, $z, $mb] = $bezahlt('5002', time() - 60);
+    $http->aufrufe = [];
+    $d = $app->document($v, $z['id']);
+    $j = json_decode((string)file_get_contents(glob("$g/erg/gdt-*.json")[0] ?? '/dev/null'), true);
+    check($d['doc_status'] === 'written' && $http->aufrufe === [] && str_contains($d['akte_weg'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && ($j['patient']['nummer'] ?? '') === '5002' && $j['platz'] === str_repeat('e', 16),
+        'nach 4 Stunden per GDT an den PC des Browsers: ' . json_encode([$d, $j]));
+    $weg = false; try { $app->visit($mb, $v['id']); } catch (PraxisherzKasse\Problem) { $weg = true; }
+    check($weg, 'abgelaufener Vorgang ist nach dem Eintrag nicht mehr erreichbar');
+    [$v, $z] = $bezahlt('5003', time() + 3600);
+    $http->status = 403;
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'written' && str_contains($d['akte_weg'], 'abgelehnt') && $gdt() === 2, 'abgelehnt: per GDT weiter: ' . json_encode($d));
+    [$v, $z] = $bezahlt('5004', time() + 3600);
+    $http->status = 503;
+    $d = $app->document($v, $z['id']);
+    check($d['doc_status'] === 'unknown' && $gdt() === 2 && $app->document($v, $z['id'])['doc_status'] === 'unknown' && $gdt() === 2, 'ungeklärt: nicht per GDT und nicht ohne Bestätigung noch einmal: ' . json_encode($d));
+    $http->status = 200;
+    // Unterschriebenes Dokument der Signatur: Zugang abgelaufen, PDF und Eintrag per GDT an den PC, an dem der Besuch geöffnet wurde
+    [$v, $z] = $bezahlt('5005', time() - 60);
+    foreach (glob("$g/erg/gdt-*.json") as $f) unlink($f);
+    file_put_contents("$g/9.json", json_encode(['vorgang' => 9, 'ref' => $v['id'], 'titel' => 'IGeL-Vertrag', 'akte' => 'Aufgeklärt', 'zeit' => time()]));
+    file_put_contents("$g/9.pdf", "%PDF-1.4 erfunden");
+    PraxisherzKasse\Suite::use(new PraxisherzModul('kasse', [], "$g/verb"));      // Hintergrunddienst: niemand angemeldet, kein PC
+    $h = (new ReflectionMethod($app, 'signaturEinzeln'))->invoke($app, "$g/9.json", "$g/9.pdf", 9, time());
+    $j = json_decode((string)file_get_contents(glob("$g/erg/gdt-*.json")[0] ?? '/dev/null'), true);
+    check($gdt() === 1 && str_contains($h, 'per GDT, weil') && $j['pdf'] !== '' && $j['text'] === 'Aufgeklärt' && $j['patient']['nummer'] === '5005' && $j['platz'] === str_repeat('e', 16), 'Signatur nach Ablauf per GDT: ' . json_encode([$h, $j]));
     PraxisherzKasse\Suite::use(null);
     echo "Kasse: Zahlung ohne Aufruf aus der Akte in Ordnung.\n";
 } finally {

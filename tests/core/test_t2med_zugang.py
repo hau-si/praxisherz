@@ -66,7 +66,8 @@ class Pruefen(unittest.TestCase):
 
     def test_alte_einstellung_nur_gdt(self):
         # Vor den unabhängigen Haken gespeichert (Feld „gdt“ fehlt): weg = gdt heißt NUR GDT, auch mit übrig gebliebenem aufruf = true
-        c = {'t2med_zugang': {'sono': {'weg': 'gdt', 'aufruf': True, 'ohne': False, 'freigabe': ''}, 'kasse': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'},
+        c = {'t2med_zugang': {'sono': {'weg': 'gdt', 'aufruf': True, 'ohne': False, 'freigabe': ''},
+                               'kasse': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'},
                               'signatur': {'weg': 'fhir', 'aufruf': False, 'ohne': False, 'freigabe': ''}}}
         z = v.zugang_von(c, 'sono')
         self.assertEqual((z['weg'], z['gdt'], z['aufruf'], z['ohne']), ('gdt', True, False, False))

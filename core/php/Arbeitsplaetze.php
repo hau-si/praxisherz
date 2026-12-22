@@ -244,7 +244,7 @@ final class Arbeitsplaetze {
         return $kopf . $zeile('8100', sprintf('%05d', $gesamt)) . $rest;
     }
 
-    // ---- Ergebnisse auf dem GDT-Weg (Module mit Zugang „GDT“, PraxisherzGdt::senden) ------------------------------------------
+    // ---- Ergebnisse auf dem GDT-Weg (PraxisherzRueckweg der Modulhilfe) ------------------------------------------
 
     /** So lange darf ein GDT-Ergebnis warten (auf seinen Arbeitsplatz bzw. bis T2med das vorige übernommen hat). */
     public const GDT_ERGEBNIS_FRIST = 7 * 86400;

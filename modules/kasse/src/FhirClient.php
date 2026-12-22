@@ -316,7 +316,7 @@ final class FhirClient {
             $grund = "T2med hat das Dokument nicht angenommen (HTTP $code).";
         }
         if ($auskunft !== null && $auskunft !== '') $grund .= ' Auskunft von T2med: ' . $auskunft;
-        throw new TransportError($grund, false, $code);
+        throw self::nichtAngenommen($grund, $code);
     }
 
     /** Freitext-Eintrag mit Kürzel aus der Signatur (Text je Baustein in der Vorlage) als Transaktion. */
@@ -330,7 +330,13 @@ final class FhirClient {
         $abgelehnt = $code < 200 || $code > 299 || $status < 200 || $status > 299 || self::hatFehler($ergebnis['outcome']['issue'] ?? []);
         if ($abgelehnt) {
             $gemeldet = $status !== 0 ? $status : $code;
-            throw new TransportError("T2med hat den Akteneintrag nicht angenommen (HTTP $gemeldet).", false, $gemeldet);
+            throw self::nichtAngenommen("T2med hat den Akteneintrag nicht angenommen (HTTP $gemeldet).", $gemeldet);
         }
+    }
+
+    /** Nur ein klarer 4xx-Fehler (außer 408) heißt „sicher nicht geschrieben“; sonst sieht ein Mensch in der Akte nach. */
+    private static function nichtAngenommen(string $grund, int $code): TransportError {
+        $unklar = $code < 400 || $code === 408 || $code >= 500;
+        return new TransportError($grund . ($unklar ? ' Ob er trotzdem gespeichert ist, ist unklar: bitte zuerst in der Akte nachsehen.' : ''), $unklar, $code);
     }
 }

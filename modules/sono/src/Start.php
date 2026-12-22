@@ -100,7 +100,7 @@ final class Start {
     }
 
     /**
-     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
+     * Aufruf aus T2med als GDT-Datei: Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
      * (so lange nimmt die Basis das Ergebnis für diesen Auftrag an). Ziel (Archiv, Schnellstart) wie beim Aufruf über FHIR.
      */
     public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {

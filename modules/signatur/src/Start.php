@@ -77,7 +77,7 @@ final class Start {
     }
 
     /**
-     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient steht in der Datei, kein Abruf aus T2med. Der Kontext „gdt-…“ führt das
+     * Aufruf aus T2med als GDT-Datei: Patient steht in der Datei, kein Abruf aus T2med. Der Kontext „gdt-…“ führt das
      * Ergebnis später an denselben Auftrag zurück (Ablage::lauf).
      */
     public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {

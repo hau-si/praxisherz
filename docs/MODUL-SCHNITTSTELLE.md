@@ -150,13 +150,15 @@ freigegeben hat.**
   (`PraxisherzT2med::patientSuche|arztSuche|ortSuche`, nur dokumentierte Suchen), legt mit `PraxisherzT2med::kontextRessource()` per
   `POST /Encounter` einen Kontext an und liest die Kontext-ID aus dem `Location`-Kopf (`PraxisherzT2med::kontextAusLocation`). Ab dann
   wie beim Deep Link: Kontext-Identifier in jeder Ressource, höchstens 4 Stunden, bei Patientenwechsel ein neuer Kontext.
-- **Zugang je Modul (Basis ab 0.22.0-beta.320):** Unter Einrichtung → T2med → Zugang je Modul schaltet die Praxis je Modul drei Stufen:
-  GDT (Grundlage, keine Freigabe nötig), FHIR mit Aufruf aus der Akte (an/aus) und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med). Jedes Modul mit `t2med` oder `t2med_geraet` bekommt
-  `t2med_zugang` = `{weg: fhir|gdt, aufruf, ohne}`. Bei `weg = gdt` fehlen `t2med` und `t2med_geraet` ganz; `t2med_geraet` (und die
-  Zugangsdatei) gibt es nur noch mit `ohne = true`, und das setzt die Basis erst mit eingetragenem Datum der Freigabe durch T2med für genau dieses
-  Modul (Vorgabe von T2med, 15.12.2026). Mit `aufruf = false` lehnt die Basis `/starter/<modul>` ab (403) und der Agent bekommt die Aktionen des
+- **Zugang je Modul (core_api 16):** Unter Einrichtung → T2med → Zugang je Modul setzt die Praxis je Modul drei **unabhängige** Haken: GDT (keine
+  Freigabe nötig), FHIR mit Aufruf aus der Akte und Device Flow ohne Aufruf (nur mit Datum der Freigabe durch T2med für genau dieses Modul). Jedes Modul
+  mit `t2med` oder `t2med_geraet` bekommt `t2med_zugang` = `{gdt, aufruf, ohne, weg}` und bei GDT den Ergebnisordner `ordner`. `weg` ist nur noch
+  abgeleitet (`gdt` = ausschließlich GDT) und für ältere Module da; Module fragen `PraxisherzGdt::haken|an` statt `weg`. Eine alte Einstellung
+  `weg = gdt` ohne das Feld `gdt` heißt „nur GDT“. `t2med` fehlt nur, wenn allein GDT an ist; `t2med_geraet` (und die
+  Zugangsdatei) gibt es nur mit `ohne = true`. Ohne FHIR lehnt die Basis `/starter/<modul>` für `praxisherz://` ab (403), ohne GDT den Aufruf über die
+  GDT-Datei. Ist weder FHIR noch GDT an, bekommt der Agent die Aktionen des
   Moduls nicht. Die Gerätedateien für den GDT-Import in T2med baut die Basis (`T2medZugang::geraetDatei`, je Einstieg ein Gerät, Kürzel `PH<xx>`,
-  Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`); den GDT-Weg in den Modulen gibt es noch nicht.
+  Auftrag `<PHxx>T2MD.gdt`, Ergebnis `T2MD<PHxx>.gdt` in `C:\Praxisherz\GDT`).
 - Ohne Nummer und T2med-ID (Basis ab beta.218) nur mit `pruefen` => callable(array $p): bool (z. B. Name wie auf der Rechnung).
 - Genutzt von Sono, Fragebogen, Signatur und Kasse (sobald die Basis den Zugang gibt). Den Behandlungsfall (`EpisodeOfCare`) nicht suchen: er steht nicht auf der Funktionsübersicht; ohne
   Angabe nimmt T2med den jüngsten passenden.
@@ -777,8 +779,9 @@ Umgesetzt: Signatur → Kasse (Knopf „Zur Kasse“ in der Patientenkarte, Sign
 gibt `PraxisherzUebergabe::schreiben(…, $daten)` mit dem Datenordner des abgebenden Moduls Patient, Arbeitsplatz und Frist des Auftrags weiter
 (ohne Zugang zu T2med; `lesen()` liefert `art = gdt`, `patient`, `platz`). Das Zielmodul legt mit `PraxisherzGdt::uebernehmen($k, $daten, $d)` einen
 eigenen Kontext mit seiner Aktion an und schreibt das Ergebnis als **Ergebnis ohne Messauftrag** an sein GDT-Gerät zurück (in T2med „Annahme ohne
-Messauftrag“, so in den Gerätedateien der Basis). Nur mit Weg „GDT“; mit Weg FHIR meldet das Zielmodul, den Patienten dort aus T2med zu öffnen.
-Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Ein Zielmodul mit Weg GDT übernimmt ihn dann genauso
+Messauftrag“, so in den Gerätedateien der Basis). Dafür muss GDT im Zielmodul an sein; sonst meldet es, den Patienten dort aus T2med zu öffnen.
+Eine FHIR-Übergabe kann zusätzlich `patient` (Nummer, Name, Geburtsdatum, Geschlecht) tragen: Hat das Zielmodul GDT, aber kein FHIR, übernimmt es
+ihn genauso (`PraxisherzGdt::alsGdt($k, $d)` entscheidet das für alle Module)
 (Sono, Fragebogen, Telefon und Kasse geben ihn mit). Dokumente bietet den Patienten des Tabs im Patientenfeld mit einem Klick an.
 
 Kasse, Signatur, Sono, Fragebogen und (seit 0.22.0-beta.257) Telefon teilen sich den Patienten eines Browser-Tabs. Im Telefon gilt er zusätzlich nur
@@ -903,20 +906,44 @@ und enthält nie Patientendaten. Beim Import gilt „alles oder nichts“; über
   (alle Antworten), `{{alter}}`, `{{geschlecht}}`, `{{patient}}`, `{{<kennung>}}` (Antwort bzw. Ergebnis), `{{<kennung>.stufe}}` und `{{kommentar}}` (freier Kommentar beim
   Ausfüllen, höchstens 500 Zeichen; ohne diesen Platzhalter steht er als Zeile „Kommentar: …“ am Ende).
 
+## Rückweg in die Akte: `PraxisherzRueckweg` (core_api 16)
+
+Alles, was ein Modul in die Akte schreibt, geht über **eine** Stelle (Entscheidung des Nutzers 21.12.2026):
+`PraxisherzRueckweg::ablegen($k, $a)`. Reihenfolge: gültiger FHIR-Kontext des Aufrufs (4 Stunden) → Device Flow (nur mit Freigabe) → GDT (wenn
+eingeschaltet und Patientennummer bekannt). **Neue Ablagen nie an dieser Kette vorbei bauen.**
+
+- Ein abgelaufener Kontext (oder einer, der in weniger als `PUFFER` = 180 Sekunden abläuft, wenn es einen Ersatz gibt) wird nicht erst versucht.
+- Weiter geht es nur, wenn **sicher nichts geschrieben** wurde (abgelaufen, abgelehnt mit 4xx, keine Verbindung). Bei ungeklärtem Ausgang (Zeitablauf
+  nach dem Senden, 408, 5xx, unverständliche Antwort) wirft der FHIR-Zugriff `PraxisherzUnklar`; die Kette bricht ab, ein Mensch sieht in der Akte nach.
+  Hintergrunddienste wiederholen danach nicht von selbst. Der Code der Ausnahme ist der HTTP-Status bzw. `PraxisherzFhir::KEINE_VERBINDUNG`.
+- Mehrteilige Ablagen geben jeden Teil einzeln mit; was steht (`gesichert` wird sofort nach dem Schreiben gerufen), geht nie ein zweites Mal hinaus.
+- Der Patient ist immer derselbe: T2med-ID und Nummer aus dem Aufruf bzw. dem Verzeichnis, nie geraten. Module merken deshalb die Patientennummer
+  des FHIR-Aufrufs am Vorgang.
+
+| Feld in `$a` | Bedeutung |
+|---|---|
+| `kontext`, `token`, `bis` | Aufruf aus T2med (oder GDT-Kontext `gdt-…`); leer = kein Aufruf |
+| `patient` | `pid`, `nummer`, `nachname`, `vorname` (oder `name`), `geburtsdatum`, `geschlecht` |
+| `teile` | Liste `{name, fhir: fn($fhir, $kontext, $token), gdt: {text, pdf} oder null, nicht, steht, gesichert: fn($weg, $kontext), zusatz}`; `nicht` = was per GDT wegfällt (z. B. kodierte Diagnosen), `zusatz` = Fehler nur als Hinweis |
+| `fhir`, `daten`, `aktion`, `titel` | FHIR-Klasse des Moduls, Datenordner, Einstieg (Gerät) und Titel für GDT |
+| `platz` | PC für die GDT-Datei: Kennung oder Closure, die mit verständlicher Meldung wirft; ein GDT-Auftrag behält seinen PC; leer = PC der Person, im Hintergrund der nächste Agent |
+| `abgelaufen`, `kein_weg` | eigene Meldungen |
+
+Ergebnis: `weg` (fhir, geraet, gdt), `satz` („per GDT, weil der Zugang aus T2med abgelaufen war“), `grund`, `nicht`, `hinweise` und `text` – leer, wenn alles
+einfach über den Aufruf ging, sonst der Satz für die Anzeige am Vorgang. Geht kein Weg, wirft die Kette eine `RuntimeException` mit allen Gründen.
+`PraxisherzRueckweg::moeglich($k, $a)` sagt ohne Anfrage an T2med, welche Wege gerade gehen (für Knöpfe). `PraxisherzRueckweg::teile($text, $pdf, …)`
+baut die üblichen zwei Teile.
+
 ## GDT-Weg zu T2med (core_api 9, Basis ab 0.22.0-beta.321)
 
-**Vorrang Device Flow (Basis ab 0.22.0-beta.361):** Ist für ein Modul mit Weg GDT zusätzlich „ohne Aufruf“ freigegeben und eingeschaltet, bekommt es
-auch die Verbindungen `t2med` und `t2med_geraet`. `PraxisherzGdt::senden` (und damit `ablegen`/`zurueck`) legt dann zuerst über den Device Flow ab
-(`kontextOhneAkte` nach Patientennummer und Geburtsdatum, PDF als DocumentReference, Text als Freitext mit Kürzel `b`) und schreibt nur, wenn das nicht
-geht, die GDT-Datei. Ohne „ohne Aufruf“ bleibt es beim GDT-Weg. Module müssen dafür nichts ändern.
-
-Unter Einrichtung → T2med → Zugang je Modul wählt die Praxis je Modul FHIR oder GDT. Bei GDT bekommt das Modul in der Verbindung
-`t2med_zugang` die Felder `weg = "gdt"` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
-von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`). Kein `t2med`/`t2med_geraet`.
+Unter Einrichtung → T2med → Zugang je Modul schaltet die Praxis GDT je Modul ein, auch neben FHIR und Device Flow. Das Modul bekommt dann in
+`t2med_zugang` `gdt = true` und `ordner` (Ergebnisordner `/var/spool/praxisherz/arbeitsplatz/<modul>`, Gruppe des Moduls,
+von der Basis angelegt; Hintergrunddienste brauchen ihn in `ReadWritePaths`).
 
 **Hin (Aufruf):** T2med schreibt `C:\Praxisherz\GDT\<Kürzel>T2MD.gdt` (Satzart 6302). Der Agent (ab 2.10.0, im Prozess des Symbols) nimmt
 die Datei, schickt sie an `POST /starter/<modul>` mit `{action: "launch", aktion, gdt: <Base64>, arbeitsplatz: <16 Hex>}` und dem Kopf
-`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn das Modul auf GDT steht.
+`X-Praxisherz-Weg: gdt` und öffnet den Link der Antwort. Die Basis lässt den Aufruf nur zu, wenn GDT für
+das Modul an ist. Der Aufruf über `praxisherz://` geht daneben weiter; jeder Start merkt an seinem Kontext, über welchen Weg er kam.
 
 **Links `tel:` (Basis ab 0.22.0-beta.412, Agent ab 2.17.0):** Mit installiertem Telefon-Modul nennt der Sollzustand `tel` = `/starter/telefon`;
 der Agent meldet sich dann am PC für `tel:`-Links an und schickt beim Klick `{action: "waehlen", nummer, arbeitsplatz}` mit dem Kopf
@@ -932,13 +959,16 @@ arbeitsplatz}` liefert `{kurztaste: true|false, favoriten: [{name, nummer}]}` (h
 
 | Aufruf | Zweck |
 |---|---|
-| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn Aufruf und gewählter Weg nicht zusammenpassen |
+| `haken($k)` / `an($k)` | `{gdt, fhir}` = was für dieses Modul an ist (GDT-Datei, Aufruf über FHIR) / nur GDT |
+| `istAufruf($k, $eingabe)` | true = GDT-Aufruf; wirft, wenn dieser Weg für das Modul aus ist |
+| `alsGdt($k, $d)` | Übergabe aus einem anderen Modul als GDT-Kontext annehmen? |
 | `anlegen($k, $daten, $eingabe)` | liest den Auftrag, merkt Patient, Aktion, Arbeitsplatz 24 Stunden unter `<daten>/gdt/`; liefert `kontext` (`gdt-<32 Hex>`) und `patient` (wie `PraxisherzFhir::patientLesen`, ohne T2med-ID) |
 | `istKontext($kontext)` / `holen($daten, $kontext)` | Kontext erkennen bzw. den gemerkten Auftrag lesen |
 | `ablegen($k, $daten, $kontext, $text, $pdf, $titel)` | Ergebnis an den Auftrag zurück (gleicher Arbeitsplatz) |
-| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer (Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
+| `senden($k, $aktion, $patient, $text, $pdf, $titel, $platz)` | Ergebnis ohne Auftrag nach Patientennummer, über die Kette (Device Flow vor GDT; Nummer und Nachname nötig; `$platz` '' = der nächste Agent) |
 | `zurueck(…)` | `ablegen` bei GDT-Kontext, sonst `senden` |
-| `aktiv($k)` | GDT gewählt und Ergebnisordner vorhanden |
+| `schreiben(…)` | nur die GDT-Datei schreiben (benutzt die Kette) |
+| `aktiv($k)` | GDT an und Ergebnisordner vorhanden |
 
 Ein GDT-Kontext ist nie ein FHIR-Kontext: kein Token, keine Übergabe an andere Module (`PraxisherzUebergabe::schreiben` lehnt ab).
 
