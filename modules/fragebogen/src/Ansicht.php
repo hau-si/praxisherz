@@ -135,25 +135,26 @@ final class Ansicht {
 
     private static function zeile(array $e, bool $aktiv, string $reiter): string {
         $farbe = match ($e['status']) { 'ausgefuellt' => (int)$e['geb_ok'] === 0 ? 'rot' : 'blau', 'neu', 'offen' => 'gelb', 'abgelegt' => 'gruen', default => 'grau' };
+        // Marken nur, wo etwas zu tun ist; den normalen Stand sagen schon Reiter und Zeitangabe.
+        $wege = implode(', ', array_map(static fn($w) => ['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w, array_filter(explode(',', (string)$e['wege']))));
         $marken = match ($e['status']) {
-            'ausgefuellt' => self::tag('ausgefüllt', 'ok') . ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : ''),
+            'ausgefuellt' => ((int)$e['geb_ok'] === 0 ? self::tag('Geb.-Datum falsch', 'err') : '') . (($e['auto_fehler'] ?? '') !== '' ? self::tag('T2med-Fehler', 'err') : ''),
             'neu' => self::tag('wird übertragen', 'warn'),
-            'offen' => implode('', array_map(static fn($w) => self::tag(['qr' => 'QR-Code', 'pad' => 'Pad', 'sms' => 'SMS', 'email' => 'E-Mail', 'tablet' => 'Tablet'][$w] ?? $w), array_filter(explode(',', (string)$e['wege'])))),
-            'abgelegt' => self::tag('in T2med', 'ok') . (($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : ''),
-            'zurueckgezogen' => self::tag('zurückgezogen'),
-            default => self::tag('abgelaufen'),
+            'abgelegt' => ($e['kontakt_offen'] ?? '') !== '' ? self::tag('Kontakt prüfen', 'warn') : '',
+            default => '',
         };
         $zeit = match ($e['status']) {
             'ausgefuellt' => self::wann((int)$e['ausgefuellt']) . ' ausgefüllt',
             'abgelegt' => 'abgelegt ' . self::wann((int)$e['abgelegt']),
-            'neu', 'offen' => 'verschickt ' . self::wann((int)$e['erstellt']) . ' · gilt bis ' . date('d.m.', (int)$e['ablauf']),
-            default => 'bis ' . date('d.m.Y', (int)$e['ablauf']),
+            'neu', 'offen' => 'verschickt ' . self::wann((int)$e['erstellt']) . ($wege !== '' ? ' · ' . $wege : '') . ' · gilt bis ' . date('d.m.', (int)$e['ablauf']),
+            'zurueckgezogen' => 'zurückgezogen · galt bis ' . date('d.m.Y', (int)$e['ablauf']),
+            default => 'abgelaufen am ' . date('d.m.Y', (int)$e['ablauf']),
         };
         $wert = $e['punkte'] !== null ? (int)$e['punkte'] . ' Pkt.' : '';
         return '<div class="vg-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" data-suche="' . fb_h(mb_strtolower($e['name'] . ' ' . $e['titel'])) . '" data-bogen="' . fb_h($e['titel']) . '">'
             . '<a class="vg-zeile-kopf" href="' . fb_h(self::u('/', ['reiter' => $reiter, 'id' => $e['id']])) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span><strong>' . fb_h($e['name']) . '</strong><small>' . self::bogenSymbol(self::aussehenVon((int)$e['bogen_id']), 'klein') . fb_h($e['titel']) . '</small>' . (($e['pid'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
-            . ($wert !== '' ? '<span class="vg-wert">' . fb_h($wert) . '</span>' : '') . '</a><div class="vg-fuss"><small>' . fb_h($zeit) . '</small><div class="vg-marken">' . $marken . '</div></div>'
-            . self::zeilenKnoepfe($e, $reiter) . '</div>';
+            . ($wert !== '' ? '<span class="vg-wert">' . fb_h($wert) . '</span>' : '') . '</a>' . ($marken !== '' ? '<div class="vg-marken">' . $marken . '</div>' : '') . '<div class="vg-fuss"><small>' . fb_h($zeit) . '</small>'
+            . self::zeilenKnoepfe($e, $reiter) . '</div></div>';
     }
 
     /** Runde Knöpfe je Zeile: Archivieren bzw. Zurückholen (Recht „lesen“), Löschen (eigenes Recht „loeschen“, mit Rückfrage). */
@@ -163,7 +164,7 @@ final class Ansicht {
         if (self::$r['lesen'] && (int)($e['archiviert'] ?? 0) === 1) $o .= self::form('zurueckholen', $felder) . self::ib('zurueck', 'Aus dem Archiv zurückholen') . '</form>';
         elseif (self::$r['lesen'] && Einladungen::archivierbar($e)) $o .= self::form('archivieren', $felder) . self::ib('archiv', 'Archivieren') . '</form>';
         if (self::$r['loeschen'] && Einladungen::archivierbar($e)) $o .= self::form('loeschen', $felder) . self::ib('muell', 'Löschen', 'rot', ' data-loeschen="Fragebogen von ' . fb_h($e['name']) . ' löschen?"') . '</form>';
-        return $o !== '' ? '<div class="vg-fuss"><span class="vg-aktionen">' . $o . '</span></div>' : '';
+        return $o !== '' ? '<span class="vg-aktionen">' . $o . '</span>' : '';
     }
 
     private static function spalte(string $reiter, string $aktiv, array $zaehler): string {
@@ -171,12 +172,18 @@ final class Ansicht {
         $o = '<aside class="vg-spalte"><div class="vg-kopf"><h2>Fragebögen</h2><span class="vg-kopf-knoepfe">'
             . (self::$r['einladen'] ? '<a class="ib haupt" href="' . fb_h(self::u('/')) . '#einladen" title="Neuen Fragebogen schicken" aria-label="Neuen Fragebogen schicken">' . self::ico('plus') . '</a>' : '')
             . self::form('abgleich', [], 'inline') . self::ib('dreh', 'Jetzt mit dem Briefkasten abgleichen') . '</form></span></div><nav class="vg-reiter">';
+        $ablage = [];
         foreach (Einladungen::REITER as $r => $t) {
             if (!self::$r['lesen'] && in_array($r, ['ausgefuellt', 'abgelegt', 'archiv'], true)) continue;
+            // Arbeitsreiter oben in einer Reihe, das Abgelegte darunter als „Ablage: …“ (docs/MODUL-GESTALTUNG.md)
+            if (!in_array($r, ['ausgefuellt', 'verschickt'], true)) {
+                $ablage[] = '<a' . ($r === $reiter ? ' class="on" aria-current="true"' : '') . ' href="' . fb_h(self::u('/', ['reiter' => $r])) . '">' . fb_h($t) . '</a>';
+                continue;
+            }
             $o .= '<a class="vg-tab' . ($r === $reiter ? ' on' : '') . '" href="' . fb_h(self::u('/', ['reiter' => $r])) . '">' . fb_h($t)
-                . ($zaehler[$r] > 0 && !in_array($r, ['abgelegt', 'archiv'], true) ? '<span class="n">' . $zaehler[$r] . '</span>' : '') . '</a>';
+                . ($zaehler[$r] > 0 ? '<span class="n">' . $zaehler[$r] . '</span>' : '') . '</a>';
         }
-        $o .= '</nav><input type="search" placeholder="Name oder Fragebogen suchen" aria-label="Suchen" data-fb-suche>';
+        $o .= '</nav>' . ($ablage ? '<p class="vg-ablage">Ablage: ' . implode(' · ', $ablage) . '</p>' : '') . '<input type="search" placeholder="Name oder Fragebogen suchen" aria-label="Suchen" data-fb-suche>';
         $boegen = array_values(array_unique(array_column($liste, 'titel')));
         if (count($boegen) > 1) {
             $o .= '<div class="vg-chips"><button type="button" class="vg-chip on" data-fb-chip="">Alle</button>';
@@ -235,9 +242,9 @@ final class Ansicht {
         if (in_array($e['status'], ['ausgefuellt', 'abgelegt'], true)) {
             if (!self::$r['lesen']) return $o . '<p class="muted">Zum Ansehen der Antworten fehlt Ihnen das Recht.</p></section>';
             $inhalt = Einladungen::antworten($k, $e);
-            $tags = $e['status'] === 'abgelegt' ? self::tag('abgelegt ' . self::wann((int)$e['abgelegt']) . ($e['abgelegt_von'] !== '' ? ' von ' . $e['abgelegt_von'] : ''), 'ok') : self::tag('ausgefüllt ' . self::wann((int)$e['ausgefuellt']), 'ok');
-            $tags .= match ((int)$e['geb_ok']) { 1 => $e['freigegeben_von'] !== '' ? self::tag('Geburtsdatum geprüft', 'ok') : self::tag('Geburtsdatum stimmt', 'ok'), 0 => self::tag('Geburtsdatum passt nicht', 'err'), default => '' };
-            $o .= '<div class="fb-detail-kopf"><div><div class="fb-tags">' . $tags . '</div><h2>' . fb_h($e['titel']) . '</h2><p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . '</p></div>';
+            $stand = $e['status'] === 'abgelegt' ? 'abgelegt ' . self::wann((int)$e['abgelegt']) . ($e['abgelegt_von'] !== '' ? ' von ' . $e['abgelegt_von'] : '') : 'ausgefüllt ' . self::wann((int)$e['ausgefuellt']);
+            if ((int)$e['geb_ok'] === 1) $stand .= $e['freigegeben_von'] !== '' ? ' · Geburtsdatum geprüft' : ' · Geburtsdatum stimmt';
+            $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>' . ((int)$e['geb_ok'] === 0 ? '<div class="fb-tags">' . self::tag('Geburtsdatum passt nicht', 'err') . '</div>' : '') . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . '<br>' . fb_h($stand) . '</p></div>';
             if ($e['punkte'] !== null) {
                 $stufe = Boegen::stufe($e['bogen'], (int)$e['punkte']);
                 $o .= '<div class="fb-wert"><b>' . (int)$e['punkte'] . '</b><small>von ' . Boegen::hoechstens($e['bogen']) . ($stufe !== '' ? ' · ' . fb_h($stufe) : '') . '</small></div>';
@@ -276,7 +283,7 @@ final class Ansicht {
             $mess = Boegen::messwerte($e['bogen'], (array)($inhalt['antworten'] ?? []));
             if ($mess) $o .= '<p class="muted klein fb-messwerte">Für T2med vorgemerkt: ' . fb_h(implode(', ', array_map(static fn($k, $v) => Boegen::T2MED[$k][0] . ' ' . str_replace('.', ',', (string)$v) . ' ' . Boegen::T2MED[$k][1], array_keys($mess), $mess)))
                 . '. Als Messwert überträgt Praxisherz das, sobald T2med es über die Schnittstelle erlaubt; bis dahin steht es im Akteneintrag.</p>';
-            if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary>Akteneintrag für T2med (Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . ')</summary><p class="fb-akte-text">'
+            if ($e['bogen']['akte'] ?? true) $o .= '<details class="fold fb-akte"><summary><h3>Akteneintrag für T2med</h3><span class="muted klein">Vorschau, Kürzel ' . fb_h((string)($e['bogen']['kuerzel'] ?? 'FB')) . '</span></summary><p class="fb-akte-text">'
                 . fb_h(Boegen::akteText($e['bogen'], $inhalt, (string)$e['titel'])) . '</p>' . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag: ' . fb_h(Boegen::EINTRAGSARTEN[$x['art']] . ($x['titel'] !== '' ? ' „' . $x['titel'] . '“' : ''))
                     . '</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraege($e['bogen'], $inhalt)))
                 . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag, Kürzel ' . fb_h($x['kuerzel']) . ':</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraegeTyp($e['bogen'], $inhalt)))
@@ -307,8 +314,8 @@ final class Ansicht {
         }
         if (in_array($e['status'], ['neu', 'offen'], true)) {
             $link = Postfach::eingerichtet() ? Einladungen::link($e) : '';
-            $o .= '<div class="fb-detail-kopf"><div><div class="fb-tags">' . self::tag($e['status'] === 'neu' ? 'wird übertragen' : 'verschickt', 'warn') . self::tag('gilt bis ' . date('d.m.Y', (int)$e['ablauf'])) . '</div><h2>' . fb_h($e['titel']) . '</h2>'
-                . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . ($e['sms_hash'] !== '' ? ' · mit SMS-Code' : '') . '</p></div></div>';
+            $o .= '<div class="fb-detail-kopf"><div><h2>' . fb_h($e['titel']) . '</h2>'
+                . '<p class="muted">' . fb_h($e['name']) . ($e['geburtsdatum'] !== '' ? ' · geb. ' . self::datum($e['geburtsdatum']) : '') . ($e['sms_hash'] !== '' ? ' · mit SMS-Code' : '') . '<br>' . ($e['status'] === 'neu' ? 'wird übertragen' : 'verschickt ' . self::wann((int)$e['erstellt'])) . ' · gilt bis ' . date('d.m.Y', (int)$e['ablauf']) . '</p></div></div>';
             if ($e['status'] === 'neu') $o .= '<p class="fb-warnung">Die Einladung ist noch nicht im Briefkasten (wird jede Minute erneut versucht). Der Link funktioniert erst danach.</p>';
             $nachrichten = Einladungen::nachrichtenStand($k, $e);
             if ($nachrichten) {
@@ -322,19 +329,19 @@ final class Ansicht {
             $padStand = self::$r['einladen'] ? Pad::stand((string)($e['pad'] ?? '')) : '';
             if ($padStand !== '') {
                 $o .= '<div class="fb-padstand">' . self::tag($padStand === 'angezeigt' ? 'steht am Pad' : 'wartet auf ein freies Pad', 'warn')
-                    . self::form('pad-weg', $hier, 'inline') . '<button class="primary mit-icon">' . self::ico('zurueck') . 'Vom Pad nehmen</button></form></div>';
+                    . self::form('pad-weg', $hier, 'inline') . '<button class="secondary mit-icon">' . self::ico('zurueck') . 'Vom Pad nehmen</button></form></div>';
             }
             $amTablet = self::$r['einladen'] && (string)($e['tablet'] ?? '') !== '' ? Tablets::eins((string)$e['tablet']) : null;
             if ($amTablet) {
                 $o .= '<div class="fb-padstand">' . self::tag('steht am Tablet „' . $amTablet['name'] . '“', Tablets::verbunden($amTablet) ? 'ok' : 'warn')
                     . (Tablets::verbunden($amTablet) ? '' : ' <small class="muted">Das Tablet meldet sich gerade nicht.</small>')
-                    . self::form('tablet-weg', $hier, 'inline') . '<button class="primary mit-icon">' . self::ico('zurueck') . 'Vom Tablet nehmen</button></form></div>';
+                    . self::form('tablet-weg', $hier, 'inline') . '<button class="secondary mit-icon">' . self::ico('zurueck') . 'Vom Tablet nehmen</button></form></div>';
             }
             if ($link !== '') {
                 $o .= '<div class="fb-qr"><div class="fb-qr-bild">' . Qr::svg($link, 'role="img" aria-label="QR-Code zum Fragebogen"') . '</div><div><p>Der Patient kann den Code auch direkt vom Bildschirm scannen.</p>'
                     . '<p class="fb-link"><code>' . fb_h($link) . '</code></p>';
                 if (self::$r['einladen']) {
-                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="primary mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>'
+                    $o .= '<div class="fb-aktionen">' . self::form('senden', $hier + ['weg' => 'druck'], 'inline') . '<button class="' . (self::$bon ? 'primary' : 'secondary') . ' mit-icon"' . (self::$bon ? '' : ' disabled title="Kein Bondrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“)"') . '>'
                         . self::ico('druck') . 'Erneut drucken</button></form>'
                         . self::form('senden', $hier + ['weg' => 'pad'], 'inline') . '<button class="secondary mit-icon"' . (self::$pad ? '' : ' disabled title="Kein Unterschriftenpad eingerichtet (Modul Signatur)"') . '>'
                         . self::ico('pad') . 'Am Pad zeigen</button></form>' . self::tabletKnoepfe($hier)
@@ -347,8 +354,8 @@ final class Ansicht {
                 . self::ico('zurueck') . 'Zurückziehen</button></form></div>';
             return $o . '</section>';
         }
-        $o .= '<div class="fb-tags">' . self::tag($e['status'] === 'zurueckgezogen' ? 'zurückgezogen' : 'abgelaufen') . '</div><h2>' . fb_h($e['titel']) . '</h2><p class="muted">' . fb_h($e['name'])
-            . ' · Link galt bis ' . date('d.m.Y', (int)$e['ablauf']) . '. Nicht ausgefüllt.</p>';
+        $o .= '<h2>' . fb_h($e['titel']) . '</h2><p class="muted">' . fb_h($e['name'])
+            . ' · ' . ($e['status'] === 'zurueckgezogen' ? 'zurückgezogen' : 'abgelaufen') . ' · Link galt bis ' . date('d.m.Y', (int)$e['ablauf']) . '. Nicht ausgefüllt.</p>';
         $knoepfe = (self::$r['lesen'] && (int)($e['archiviert'] ?? 0) === 0 ? self::form('archivieren', $hier, 'inline') . self::ib('archiv', 'Archivieren') . '</form>' : '')
             . (self::$r['loeschen'] ? self::form('loeschen', $hier, 'inline') . self::ib('muell', 'Einladung löschen', 'rot', ' data-loeschen="Einladung löschen?"') . '</form>' : '');
         if ($knoepfe !== '') $o .= '<div class="fb-aktionen"><span class="rechts">' . $knoepfe . '</span></div>';
@@ -441,14 +448,14 @@ final class Ansicht {
             . ($faktor === 'sms' ? '<p class="muted klein">Der Patient bekommt zusätzlich einen Code per SMS (Einstellungen).</p>' : '')
             . '<div class="fb-korb-teil" data-fb-korb-teil><h3>Schicken (<span data-fb-anzahl>0</span>)</h3><ol class="fb-korb-liste" data-fb-korb></ol>'
             . '<p class="muted klein" data-fb-lehr-info hidden>Anmeldung zur Lehrpraxis: Es genügt die E-Mail-Adresse. Name, Anschrift und alles Weitere fragt der Bogen; ein Geburtsdatum ist nicht nötig.</p>'
-            . '<p class="fb-ablage" data-fb-ablage>Links einen Fragebogen anhaken</p><p class="muted klein" data-fb-korb-info hidden></p>'
+            . '<p class="fb-ablage" data-fb-ablage>Bitte einen Fragebogen anhaken</p><p class="muted klein" data-fb-korb-info hidden></p>'
             . '<details class="fb-gruppe-merken" data-fb-gruppe-merken hidden><summary>' . self::ico('ordner') . 'Als Gruppe merken</summary>'
             . '<label>Name der Gruppe<input maxlength="' . Auswahl::GRUPPE_NAME_MAX . '" placeholder="z. B. Neupatient privat" data-fb-gruppe-name></label>'
             . '<button type="button" class="secondary mit-icon" data-fb-gruppe-speichern>' . self::ico('haken') . 'Gruppe speichern</button>'
             . '<p class="muted klein">Gruppen gelten für alle im Team. Gleicher Name ersetzt die Gruppe.</p></details></div>'
             . self::versandwege($n)
             . self::fehltNoch($n)
-            . '<p class="muted klein">Ein Klick druckt bzw. verschickt sofort. Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, nur einmal; im Link stehen keine Patientendaten.</p></aside>';
+            . '<p class="muted klein fb-gilt">Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, einmal ausfüllbar' . self::hilfe('Ein Klick auf einen der Knöpfe druckt bzw. verschickt sofort. Im Link stehen keine Patientendaten.') . '</p></aside>';
         $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
         $o .= str_replace('<form method="post"', '<form method="post" id="fb-einladen"', self::form('einladen', [], 'fb-einladen-form')) . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
             . '<script type="application/json" id="fb-auswahl">' . str_replace('</', '<\/', (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
@@ -473,11 +480,11 @@ final class Ansicht {
             $o .= '<button class="' . ($weg === $haupt ? 'primary' : 'secondary') . ' mit-icon" name="weg" value="' . $weg . '" title="' . fb_h($geht ? $titel : $fehlt) . '"' . ($geht ? '' : ' disabled') . '>'
                 . self::ico($ico) . ($weg === $haupt ? $lang : $kurz) . '</button>';
         }
-        return '<h4 class="fb-weg-titel">QR-Code zum Scannen</h4><div class="fb-aktionen fb-wege-qr">' . $o . '</div>'
-            . '<h4 class="fb-weg-titel">Oder schicken</h4><div class="fb-aktionen fb-wege-sonst">'
-            . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . 'Per SMS</button>'
-            . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . 'Per E-Mail</button>'
-            . self::tabletKnoepfe(null) . '</div>';
+        return '<div class="fb-wege"><h4 class="fb-weg-titel">QR-Code zum Scannen</h4><div class="fb-aktionen fb-wege-qr">' . $o . '</div>'
+            . '<h4 class="fb-weg-titel">Oder schicken</h4><div class="fb-aktionen fb-wege-sonst' . (count(self::$tablets) > 1 ? ' viele' : '') . '">'
+            . '<button class="secondary mit-icon" name="weg" value="sms" data-handy="telefon"' . ($n['sms'] ? '' : ' disabled title="SMS ist in der Basis nicht eingerichtet"') . '>' . self::ico('sms') . '<span><span class="fb-per">Per </span>SMS</span></button>'
+            . '<button class="secondary mit-icon" name="weg" value="email"' . ($n['mail'] ? '' : ' disabled title="E-Mail ist in der Basis nicht eingerichtet"') . '>' . self::ico('mail') . '<span><span class="fb-per">Per </span>E-Mail</span></button>'
+            . self::tabletKnoepfe(null) . '</div></div>';
     }
 
     /** Warum ein Knopf grau ist, als lesbare Zeile mit dem Weg zur Einstellung (core.js macht die Wege für Berechtigte anklickbar). */
@@ -525,7 +532,7 @@ final class Ansicht {
         $v = Einladungen::verfahren();
         $alt = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM einladungen WHERE status IN ('neu', 'offen') AND LENGTH(schluessel) < 200")->fetchColumn();
         $o = '<p class="muted klein fb-verschl" data-fb-verschluesselung="' . ($v['hybrid'] ? 'hybrid' : 'ersatz') . '">Verschlüsselung neuer Einladungen: '
-            . ($v['hybrid'] ? self::tag('Hybridverfahren aktiv', 'ok') . ' X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
+            . ($v['hybrid'] ? 'Hybridverfahren aktiv, X25519 + ML-KEM-768, auch gegen künftige Quantencomputer geschützt.'
                 : self::tag('Ersatzverfahren', 'warn') . ' P-256 (bisheriges Verfahren). Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).');
         if ($alt > 0) $o .= ' ' . $alt . ' offene ' . ($alt === 1 ? 'Einladung nutzt' : 'Einladungen nutzen') . ' noch das bisherige Verfahren (neu verschicken, um umzustellen).';
         return $o . '</p>';
@@ -561,12 +568,13 @@ final class Ansicht {
             . self::form('muster-neu', [], 'inline') . '<button class="secondary mit-icon" title="Alle mitgelieferten Muster in der neuesten Fassung zusätzlich anlegen (ausgeschaltet, mit dem Zusatz „neues Muster“)">'
             . self::ico('plus') . 'Muster neu hinzufügen</button></form></div><section class="card">';
         $alle = Boegen::alle();
+        usort($alle, static fn($x, $y) => (int)$y['aktiv'] <=> (int)$x['aktiv']);   // eingeschaltete zuerst, sonst Reihenfolge wie bisher
         $o .= (count($alle) > 9 ? '<input type="search" class="fb-suchfeld" data-filtert="#fb-liste" placeholder="Fragebogen suchen" aria-label="Fragebogen suchen">' : '') . '<ul class="fb-vorlagen" id="fb-liste">';
         foreach ($alle as $b) {
             $fragen = count(array_filter($b['daten']['bausteine'] ?? [], static fn($x) => $x['typ'] !== 'info'));
             $o .= '<li' . ($b['aktiv'] ? '' : ' class="fb-aus"') . '>' . self::bogenSymbol(Boegen::aussehen($b), 'gross') . '<div><b>' . fb_h($b['titel']) . '</b>'
-                . (($b['daten']['wertung']['aktiv'] ?? false) ? ' ' . self::tag('mit Punkten') : '')
-                . implode('', array_map(static fn($c) => ' ' . self::tag(strtoupper($c)), array_keys($b['daten']['sprachen'] ?? []))) . '<small>' . fb_h(Auswahl::kategorie($b)) . ' · ' . fb_h($b['kurz']) . ' · ' . $fragen . ' Fragen · geändert ' . date('d.m.Y', $b['geaendert']) . '</small></div>'
+                . '<small>' . fb_h(Auswahl::kategorie($b)) . ' · ' . fb_h($b['kurz']) . ' · ' . $fragen . ' Fragen' . (($b['daten']['wertung']['aktiv'] ?? false) ? ' · mit Punkten' : '')
+                . (($b['daten']['sprachen'] ?? []) ? ' · auch ' . fb_h(implode(', ', array_map(static fn($c) => Boegen::SPRACHEN_DE[$c] ?? strtoupper((string)$c), array_keys($b['daten']['sprachen'])))) : '') . ' · geändert ' . date('d.m.Y', $b['geaendert']) . '</small></div>'
                 . self::schalter('bogen-aktiv', (int)$b['id'], (bool)$b['aktiv'], $b['titel'])
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen/export', ['id' => $b['id']])) . '" title="Als Datei sichern" aria-label="' . fb_h($b['titel']) . ' als Datei sichern">' . self::ico('export') . '</a>'
                 . '<a class="ib" href="' . fb_h(self::u('/vorlagen', ['id' => $b['id']])) . '" title="Bearbeiten" aria-label="' . fb_h($b['titel']) . ' bearbeiten">' . self::ico('stift') . '</a>'
@@ -608,12 +616,12 @@ final class Ansicht {
             . '<label>Kategorie<input name="kategorie" maxlength="' . Auswahl::KATEGORIE_MAX . '" list="fb-kategorien" value="' . fb_h(Auswahl::kategorieText($d['kategorie'] ?? '')) . '" placeholder="'
             . fb_h($b ? Auswahl::kategorie(['daten' => [], 'muster' => $b['muster'] ?? '']) : Auswahl::WEITERE) . '"></label><datalist id="fb-kategorien">'
             . implode('', array_map(static fn($x) => '<option value="' . fb_h($x) . '">', Auswahl::vorschlaege())) . '</datalist></div>'
-            . '<details class="fold fb-bogen"><summary><span>Bogen-Einstellungen</span><span class="muted klein">Einleitung, Akteneintrag, Kürzel, Punkte</span></summary>'
+            . '<details class="fold fb-bogen"><summary><h3>Bogen-Einstellungen</h3><span class="muted klein">Einleitung, Akteneintrag, Kürzel, Punkte</span></summary>'
             . '<div class="fb-raster"><label class="fb-check"><input type="checkbox" name="aktiv" value="1"' . (($b['aktiv'] ?? true) ? ' checked' : '') . '> Eingeschaltet (kann verschickt werden)</label>'
             . '<label class="fb-check"><input type="checkbox" name="akte" value="1"' . (($d['akte'] ?? true) ? ' checked' : '') . '> Antworten als Akteneintrag in T2med schreiben</label>'
             . '<label>Kürzel des Akteneintrags<input name="kuerzel" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" value="' . fb_h((string)($d['kuerzel'] ?? 'FB')) . '"></label></div>'
             . '<label>Einleitung (erste Seite für den Patienten)<textarea name="einleitung" rows="3" maxlength="3000">' . fb_h((string)($d['einleitung'] ?? '')) . '</textarea></label>'
-            . '<details class="fold"' . (($d['wertung']['aktiv'] ?? false) ? ' open' : '') . '><summary>Punkte zählen (Wertung)</summary><label class="fb-check"><input type="checkbox" name="wertung" value="1"'
+            . '<details class="fold"' . (($d['wertung']['aktiv'] ?? false) ? ' open' : '') . '><summary><h3>Punkte zählen (Wertung)</h3></summary><label class="fb-check"><input type="checkbox" name="wertung" value="1"'
             . (($d['wertung']['aktiv'] ?? false) ? ' checked' : '') . '> Punkte zusammenzählen (Skalen und Punkte der Antworten)</label>'
             . '<label>Stufen, je Zeile „ab Punkte: Text“<textarea name="stufen" rows="4" placeholder="0: geringe Belastung&#10;10: mittlere Belastung">' . fb_h($stufen) . '</textarea></label></details></details>'
             // Entwurf A (Wahl des Nutzers): links die Gliederung zum Anklicken und Ziehen, rechts nur der gewählte Baustein
@@ -682,7 +690,7 @@ final class Ansicht {
 
     /** Einstellungen → Tablets: anlegen, koppeln (QR-Code), umbenennen, entfernen. */
     private static function tabletsKarte(\PraxisherzModul $k, array $q): string {
-        $o = '<section class="card" id="tablets"><h2>Tablets ' . self::hilfe('Ein Tablet (z. B. ein iPad im Wartezimmer) zeigt eine Seite des Briefkastens. Sie schicken einen Fragebogen mit einem Klick dorthin; '
+        $o = '<section class="card" id="tablets" data-symbol="pad"><h2>Tablets ' . self::hilfe('Ein Tablet (z. B. ein iPad im Wartezimmer) zeigt eine Seite des Briefkastens. Sie schicken einen Fragebogen mit einem Klick dorthin; '
             . 'am Tablet stehen dann nur die Initialen, und der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet von selbst zum Ruhebild zurück. '
             . 'Das Tablet braucht nur Internet, keinen Zugang zum Praxisnetz.') . '</h2>';
         if (!Postfach::eingerichtet()) return $o . '<p class="muted">Bitte zuerst oben den Briefkasten verbinden.</p></section>';
@@ -711,7 +719,7 @@ final class Ansicht {
                 . self::form('tablet-loeschen', ['id' => $t['id']], 'inline rechts') . self::ib('muell', 'Tablet entfernen', 'rot', ' data-loeschen="Tablet entfernen?"') . '</form></div></div></details>';
         }
         if (count($liste) < Tablets::MAX) $o .= self::form('tablet-neu', [], 'fb-tablet-neu') . '<label>Neues Tablet<input name="name" maxlength="40" required placeholder="z. B. Wartezimmer"></label>'
-            . '<button class="primary mit-icon">' . self::ico('plus') . 'Tablet hinzufügen</button></form>';
+            . '<button class="' . ($liste ? 'secondary' : 'primary') . ' mit-icon">' . self::ico('plus') . 'Tablet hinzufügen</button></form>';
         return $o . '</section>';
     }
 
@@ -732,9 +740,10 @@ final class Ansicht {
     public static function einstellungen(\PraxisherzModul $k, string $meldung, array $q = []): string {
         $e = Einladungen::einstellungen();
         $s = Postfach::stand();
-        $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<div data-einst><section class="card" id="briefkasten"><h2>Briefkasten</h2>';
+        $o = self::kopfzeile('/einstellungen', 0, 'Einstellungen') . $meldung . '<div data-einst><section class="card" id="briefkasten" data-symbol="link"><h2>Briefkasten</h2>';
         if (Postfach::eingerichtet()) {
-            $o .= '<p>Verbunden mit <code>' . fb_h(Postfach::adresse()) . '</code>. ' . ($s ? ($s['ok'] ? self::tag('Abgleich ' . self::wann((int)$s['zeit']), 'ok') : self::tag('Fehler ' . self::wann((int)$s['zeit']), 'err') . ' ' . fb_h($s['meldung'])) : self::tag('noch kein Abgleich', 'warn')) . '</p>'
+            $o .= '<p>Verbunden mit <code>' . fb_h(Postfach::adresse()) . '</code>. ' . ($s ? ($s['ok'] ? self::tag('Abgleich ' . self::wann((int)$s['zeit']), 'ok') : '') : self::tag('noch kein Abgleich', 'warn')) . '</p>'
+                . ($s && !$s['ok'] ? '<p class="error">Abgleich fehlgeschlagen ' . fb_h(self::wann((int)$s['zeit'])) . ': ' . fb_h($s['meldung']) . '</p>' : '')
                 . self::echtheit()
                 . '<div class="fb-aktionen">' . self::form('abgleich', ['zurueck' => 'einstellungen'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dreh') . 'Verbindung prüfen</button></form>'
                 . self::form('briefkasten-pruefen', [], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Auf Veränderung prüfen</button></form>'
@@ -750,7 +759,7 @@ final class Ansicht {
             . '<li><code>https://fragebogen.…/einrichten</code> öffnen, den Code eingeben. Die Seite zeigt Adresse und Verbindungsschlüssel – beides hier eintragen.</li></ol>'
             . self::form('briefkasten', [], 'fb-raster') . '<label>Adresse<input name="url" required placeholder="https://fragebogen.praxis-beispiel.example.org" value="' . fb_h(Postfach::adresse()) . '"></label>'
             . '<label>Verbindungsschlüssel<input name="schluessel" autocomplete="off" placeholder="' . (Postfach::eingerichtet() ? 'leer lassen = unverändert' : '64 Zeichen') . '"></label>'
-            . '<div><button class="primary">Speichern und prüfen</button></div></form></details>';
+            . '<div class="fb-los"><button class="primary">Speichern und prüfen</button></div></form></details>';
         $r = Postfach::rechtliches();
         $eigen = Postfach::rechtlichesEigen();
         $marke = static fn(string $f): string => $eigen[$f] !== '' ? ' ' . self::tag('eigene Adresse', 'warn') : '';
@@ -763,18 +772,18 @@ final class Ansicht {
             . self::form('briefkasten-rechtliches', [], 'fb-raster')
             . '<label>Datenschutzerklärung' . $marke('datenschutz') . '<input name="datenschutz" type="url" maxlength="300" placeholder="' . $vor('datenschutz', 'https://praxis-beispiel.example.org/datenschutz/') . '" value="' . fb_h($eigen['datenschutz']) . '"></label>'
             . '<label>Impressum' . $marke('impressum') . '<input name="impressum" type="url" maxlength="300" placeholder="' . $vor('impressum', 'https://praxis-beispiel.example.org/impressum/') . '" value="' . fb_h($eigen['impressum']) . '"></label>'
-            . '<div><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
+            . '<div class="fb-los"><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
         $o .= self::tabletsKarte($k, $q);
-        $o .= '<section class="card" id="schutz">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';
+        $o .= '<section class="card" id="schutz" data-symbol="schloss">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';
         foreach (Einladungen::FAKTOREN as $f => $t) $o .= '<label class="fb-check"><input type="radio" name="faktor" value="' . $f . '"' . ($e['faktor'] === $f ? ' checked' : '') . '> ' . fb_h($t) . '</label>';
         $o .= '<p class="muted klein">Das Geburtsdatum fragt der Fragebogen immer ab; geprüft wird es hier auf dem Server. Der SMS-Code braucht eine Handynummer und SMS in der Basis.</p></fieldset><div class="fb-raster">'
             . '<label>Link gültig (Tage)<input type="number" name="link_tage" min="1" max="90" required value="' . $e['link_tage'] . '"></label>'
+            . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
+            . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . '<label class="fb-check"><input type="checkbox" name="automatisch" value="1"' . ($e['automatisch'] ? ' checked' : '') . '> Ausgefüllte Fragebögen automatisch in T2med ablegen '
             . '<small class="muted">(PDF und Akteneintrag, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist oder in den letzten 4 Stunden war)</small></label>'
             . '<label class="fb-check"><input type="checkbox" name="pruefung_sperre" value="1"' . ($e['pruefung_sperre'] ? ' checked' : '') . '> Neue Einladungen sperren, wenn der Briefkasten verändert wurde '
             . '<small class="muted">(sonst erscheint nur eine rote Warnung)</small></label>'
-            . '<label>Nach der Ablage in T2med behalten (Tage)<input type="number" name="behalten_tage" min="1" max="365" required value="' . $e['behalten_tage'] . '"></label>'
-            . '<label>Abgelaufene Einladungen behalten (Tage)<input type="number" name="abgelaufen_tage" min="1" max="365" required value="' . $e['abgelaufen_tage'] . '"></label></div>'
             . fb_modul()->ohneAufrufZeile('Ausgefüllte Bögen werden auch abgelegt, wenn die Akte nicht geöffnet ist – bei Patienten, die schon einmal aus T2med kamen oder im Verzeichnis mit Patientennummer stehen.')
             . '<p class="muted klein">Ausgefüllte, noch nicht abgelegte Fragebögen werden nie von selbst gelöscht.</p>'
             . '<h3 id="kontaktdaten">Neue Kontaktdaten aus dem Fragebogen' . self::hilfe('Gibt der Patient eine andere Telefonnummer oder E-Mail-Adresse an als in T2med steht, geschieht beim Ablegen das hier Gewählte. Bei „Rückfrage“ entscheidet das Praxisteam am abgelegten Fragebogen: ersetzen, zusätzlich eintragen oder nur als Akteneintrag.') . '</h3><div class="fb-raster">'
@@ -782,14 +791,14 @@ final class Ansicht {
             . '<label>E-Mail-Adresse<select name="kontakt_email">' . implode('', array_map(static fn($w, $x) => '<option value="' . $w . '"' . ($e['kontakt_email'] === $w ? ' selected' : '') . '>' . fb_h($x) . '</option>', array_keys(Einladungen::KONTAKT_REGELN), Einladungen::KONTAKT_REGELN)) . '</select></label>' . '</div>'
             . '<button class="primary">Speichern</button></form></section>';
         $kz = Boegen::eintragKuerzel();
-        $o .= '<section class="card" id="eintraege">' . self::form('eintragstypen') . '<h2>Eintragstypen in T2med</h2>'
+        $o .= '<section class="card" id="eintraege" data-symbol="herz">' . self::form('eintragstypen') . '<h2>Eintragstypen in T2med</h2>'
             . '<p class="muted">Fragen können im Editor einen eigenen Eintragstyp bekommen. Die Antwort steht dann als eigener Eintrag dieser Art in der Akte, mit „' . fb_h(trim(Boegen::VON_PATIENT))
             . '“ davor (Angabe des Patienten). Vorbelegt sind die Kürzel, die T2med für diese Karteikartentypen mitbringt (fa, soz, alc); heißen sie in Ihrem T2med anders, tragen Sie hier Ihr Kürzel ein. Ohne Kürzel bleibt die Antwort im Akteneintrag des Fragebogens.</p><div class="fb-raster">';
         foreach (Boegen::EINTRAEGE as $s => $name) $o .= '<label>' . fb_h($name) . ' (Kürzel)<input name="eintrag_' . $s . '" maxlength="10" pattern="[A-Za-z0-9ÄÖÜäöü]{1,10}" autocomplete="off" value="' . fb_h($kz[$s] ?? '') . '"></label>';
         $o .= '</div><button class="primary">Speichern</button></form></section>';
         // Versand und Einwilligung: Bogen, den „Fragebogen zur Einwilligung schicken“ (Praxis → Verzeichnis, Dokumente) verschickt
         $eb = Zentral::bogenId();
-        $o .= '<section class="card" id="einwilligung">' . self::form('einw-bogen') . '<h2>Versand und Einwilligung' . self::hilfe('Fordert jemand unter Praxis → Verzeichnis oder im Modul Dokumente den Fragebogen zur Einwilligung an, schickt dieses Modul ihn innerhalb einer Minute – per E-Mail, ohne E-Mail-Adresse per SMS. Was der Patient wählt (Rechnungen, Dokumente, Passwort) und seine unterschriebene Einwilligung gehen ins Verzeichnis.') . '</h2>'
+        $o .= '<section class="card" id="einwilligung" data-symbol="unterschrift">' . self::form('einw-bogen') . '<h2>Versand und Einwilligung' . self::hilfe('Fordert jemand unter Praxis → Verzeichnis oder im Modul Dokumente den Fragebogen zur Einwilligung an, schickt dieses Modul ihn innerhalb einer Minute – per E-Mail, ohne E-Mail-Adresse per SMS. Was der Patient wählt (Rechnungen, Dokumente, Passwort) und seine unterschriebene Einwilligung gehen ins Verzeichnis.') . '</h2>'
             . '<label>Fragebogen zur Einwilligung<select name="bogen"><option value="0"' . ($eb === 0 ? ' selected' : '') . '>– keiner –</option>';
         foreach (Boegen::alle() as $b) $o .= '<option value="' . (int)$b['id'] . '"' . ((int)$b['id'] === $eb ? ' selected' : '') . (!$b['aktiv'] ? ' disabled' : '') . '>' . fb_h($b['titel']) . (!$b['aktiv'] ? ' (ausgeschaltet)' : '') . '</option>';
         $o .= '</select></label><p class="muted klein">Der Bogen braucht eine Frage mit der Bedeutung „Einwilligung“ und eine Unterschrift (wie das Muster „Versand und Einwilligung“). '

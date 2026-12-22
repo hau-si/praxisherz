@@ -252,11 +252,12 @@ $pdo->prepare("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, 
 $pdo->prepare("INSERT INTO studien (nr, uid, art, geraet, quelle, nummer, name, vorname, nachname, geburtsdatum, status, erstellt, bilder_zeit) VALUES ('PH99000002', '1.2.999.2', 'carotis', 0, 'hand', '4711', 'Ösel Übermann', 'Ösel', 'Übermann', '1950-01-01', 'uebertragen', ?, ?)")->execute([time() - 3 * 86400, time() - 3 * 86400]);
 $o = aufruf($dir, '/sono/?bereich=alle', ALLE);
 check(str_contains($o, 'Übermann') && !str_contains($o, 'Hanna Probe') && str_contains($o, 'Letzte 14 Tage'), 'linke Liste nur 14 Tage');
+check(!str_contains($o, 'Bilder da</span>') && str_contains($o, 'class="vg-ablage"'), 'Liste ohne Marke für den normalen Stand, „Letzte 14 Tage“ in der Ablage-Zeile');
 $o = aufruf($dir, '/sono/?bereich=alle&q=815', ALLE);
-check(str_contains($o, 'Hanna Probe') && str_contains($o, 'Importiert') && !str_contains($o, 'Übermann') && str_contains($o, 'Suche aufheben'), 'Suche links über alle Untersuchungen (Nummer ohne Nullen)');
+check(str_contains($o, 'Hanna Probe') && str_contains($o, 'übernommen') && !str_contains($o, 'Übermann') && str_contains($o, 'Suche aufheben'), 'Suche links über alle Untersuchungen (Nummer ohne Nullen)');
 check(str_contains(aufruf($dir, '/sono/?q=übermann', ALLE), 'Ösel Übermann'), 'Suche mit Umlaut, ohne Groß-/Kleinschreibung');
 $o = aufruf($dir, '/sono/vorgaenge', ALLE);
-check(str_contains($o, 'aria-current="page"') && str_contains($o, 'so-vg-tabelle') && str_contains($o, 'Hanna Probe') && str_contains($o, 'Übermann') && str_contains($o, '>Importiert<') && str_contains($o, '03.05.2019'), 'Vorgänge zeigen alle Untersuchungen');
+check(str_contains($o, 'class="zeitwahl"') && str_contains($o, 'aria-current="true">Alle</a>') && str_contains($o, 'so-vg-tabelle') && str_contains($o, 'Hanna Probe') && str_contains($o, 'Übermann') && str_contains($o, '>Importiert<') && str_contains($o, '03.05.2019'), 'Vorgänge zeigen alle Untersuchungen');
 $o = aufruf($dir, '/sono/vorgaenge?stand=import', ALLE);
 check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Filter Importiert');
 $o = aufruf($dir, '/sono/vorgaenge?zeit=jahr&tag=2019-07-01', ALLE);

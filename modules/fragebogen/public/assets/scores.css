@@ -1,8 +1,8 @@
 /* Modul Fragebogen – Scores (Entwurf C mit Verlauf): links Patient, gemeinsame Angaben und die heutigen Scores, rechts Suche, Score und Verlauf. */
-.sc-zw { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.sc-zw { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .sc-links, .sc-rechts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .sc-links > .card, .sc-rechts > .card { margin: 0; }
-.sc-links h2, .sc-rechts h2 { font-size: 16px; margin: 0 0 8px; }
+.sc-links h2, .sc-rechts h2 { font-size: 18px; margin: 0 0 8px; }
 .sc-patient label { display: block; font-weight: 600; font-size: 13px; }
 .sc-patient p { margin: 4px 0 8px; }
 .sc-angabe { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #dce5e2; }
@@ -30,8 +30,8 @@ ul.sc-liste li.sc-leer { padding: 12px 6px; color: #5c6e69; }
 button.sc-zeile { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; text-align: left; background: none; border: 0; color: inherit; padding: 9px 8px; min-height: 0; font-weight: 400; cursor: pointer; border-radius: 10px; }
 button.sc-zeile:hover { background: #f3faf7; }
 button.sc-zeile strong { display: block; font-size: 15px; }
-button.sc-zeile small { color: #5c6e69; font-size: 13px; }
-.sc-kats { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+button.sc-zeile small { display: block; color: #5c6e69; font-size: 13px; }
+.sc-kats { display: flex; gap: 4px; flex-wrap: wrap; }
 ul.sc-liste .ib.an { color: #886100; background: #fff8e6; border-color: #ecd28a; }
 .sc-gewaehr { margin: 10px 0 0; }
 .sc-score .fb-detail-kopf h2 { font-size: 20px; margin: 0; }
@@ -85,13 +85,16 @@ tr[hidden].sc-verlauf-text { display: none; }
 button.sc-link { background: none; border: 0; padding: 0; min-height: 0; color: #12695d; font-weight: 600; text-align: left; cursor: pointer; text-decoration: underline; }
 .ib.sicher { background: #c0392b; border-color: #c0392b; color: #ffffff; }
 /* Editor */
-.sc-editor-zw { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
+.sc-editor-zw { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .sc-editor-zw > .card { margin: 0; }
 .sc-probe { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 .sc-probe h3, .sc-editor h3 { font-size: 15px; margin: 14px 0 6px; }
 .sc-probe .sc-eingabe { max-width: 55%; }
 .sc-probe-patient label, #sc-editor-form label { display: block; font-weight: 600; font-size: 13px; }
-.fb-bs-kopf input.sc-kennung { width: 150px; flex: none; margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+#sc-editor-form .fb-bs-frage { order: 1; flex: 1 1 100%; }
+#sc-editor-form .fb-bs-kopf::before { order: 0; display: none; }
+#sc-editor-form .fb-bs-kopf > select { order: 2; flex: 1 1 140px; min-width: 0; } #sc-editor-form .sc-reihe { order: 4; margin-left: auto; }
+.fb-bs-kopf input.sc-kennung { order: 3; width: 150px; flex: 1 1 110px; min-width: 0; margin: 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
 .fb-bs-kopf .sc-reihe { display: inline-flex; gap: 4px; }
 input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
 .sc-marken { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 8px; }
@@ -104,7 +107,7 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
   .sc-probe { position: static; max-height: none; }
 }
 /* Tablet hochkant: eine Spalte, der Patient steht über der Liste */
-@media (max-width: 1150px) {
+@media (max-width: 900px) {
   .sc-zw { grid-template-columns: minmax(0, 1fr); }
   .sc-rechts { display: contents; }
   .sc-rechts > .sc-pk { order: -1; }
@@ -114,7 +117,6 @@ input.sc-formel, textarea.sc-ausgabe-feld { font-family: ui-monospace, Menlo, Co
   .sc-kommentar input { flex-basis: 100%; }
   .sc-eingabe, .sc-probe .sc-eingabe { max-width: 100%; }
   .sc-ergebnis.haupt b { font-size: 28px; }
-  .fb-bs-kopf input.sc-kennung { width: 100%; }
   table.sc-verlauf-tabelle th:nth-child(4), table.sc-verlauf-tabelle td:nth-child(4) { display: none; }
 }
 

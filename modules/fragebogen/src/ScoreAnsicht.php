@@ -54,7 +54,7 @@ final class ScoreAnsicht {
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
             . '<div class="sc-zw"><aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte"><h2>Scores</h2>'
-            . '<div class="sc-suche"><input type="search" id="sc-suche" placeholder="Score suchen (Name, Stichwort, Fachgebiet)" aria-label="Score suchen" autocomplete="off">'
+            . '<div class="sc-suche"><input type="search" id="sc-suche" placeholder="Score suchen" title="Name, Stichwort oder Fachgebiet" aria-label="Score suchen" autocomplete="off">'
             . '<div class="vg-chips" id="sc-chips"></div></div>'
             . '<ul class="sc-liste" id="sc-liste"></ul><p class="muted klein sc-gewaehr">' . fb_h(Scores::HINWEIS) . '</p></section></aside>'
             . '<div class="sc-rechts"><div class="sc-pk"><div id="sc-pkarte"></div><div class="sc-patient" id="sc-patient" aria-live="polite"></div></div>'
@@ -86,6 +86,7 @@ final class ScoreAnsicht {
             return $o . self::editor($s);
         }
         $alle = Scores::alle();
+        usort($alle, static fn($x, $y) => (int)$y['aktiv'] <=> (int)$x['aktiv']);   // eingeschaltete zuerst, sonst Reihenfolge wie bisher
         $o .= self::reiter('scores') . '<div class="fb-werkzeuge"><a class="button primary mit-icon" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => 'scores', 'neu' => '1'])) . '">' . Ansicht::ico('plus') . 'Neuer Score</a>'
             . Ansicht::kiKnopf('score', 'Score', 'Welchen Score? z. B. „Punktesystem für das Risiko einer tiefen Beinvenenthrombose mit Einstufung niedrig/mittel/hoch“')
             . '<label class="button secondary mit-icon fb-import" data-ablage title="Datei wählen oder hierher ziehen">' . Ansicht::ico('import') . 'Importieren<input type="file" accept=".json,application/json" data-sc-import hidden></label>'
@@ -97,8 +98,7 @@ final class ScoreAnsicht {
         $o .= '<section class="card">' . (count($alle) > 9 ? '<input type="search" class="fb-suchfeld" data-filtert="#fb-liste" placeholder="Score suchen" aria-label="Score suchen">' : '') . '<ul class="fb-vorlagen" id="fb-liste">';
         foreach ($alle as $s) {
             $d = $s['daten'];
-            $o .= '<li' . ($s['aktiv'] ? '' : ' class="fb-aus"') . '><span class="mark-icon">' . Ansicht::ico('statistik') . '</span><div><b>' . fb_h($s['titel']) . '</b>' . ($s['aktiv'] ? '' : ' ' . Ansicht::tag('bitte prüfen', 'warn'))
-                . implode('', array_map(static fn($c) => ' ' . Ansicht::tag($c), $d['kategorien'])) . '<small>' . fb_h($s['kurz'] !== '' ? $s['kurz'] . ' · ' : '') . count($d['felder']) . ' Felder'
+            $o .= '<li' . ($s['aktiv'] ? '' : ' class="fb-aus"') . '><span class="mark-icon">' . Ansicht::ico('statistik') . '</span><div><b>' . fb_h($s['titel']) . '</b>' . '<small>' . ($s['aktiv'] ? '' : 'bitte prüfen · ') . fb_h($d['kategorien'] ? implode(', ', $d['kategorien']) . ' · ' : '') . fb_h($s['kurz'] !== '' ? $s['kurz'] . ' · ' : '') . count($d['felder']) . ' Felder'
                 . ($d['verfasser'] !== '' ? ' · von ' . fb_h($d['verfasser']) : '') . ' · geändert ' . date('d.m.Y', $s['geaendert']) . '</small></div>'
                 . Ansicht::schalter('score-aktiv', (int)$s['id'], (bool)$s['aktiv'], $s['titel'])
                 . '<a class="ib" href="' . fb_h(Ansicht::u('/scores/export', ['id' => $s['id']])) . '" title="Als Datei zum Weitergeben sichern" aria-label="' . fb_h($s['titel']) . ' als Datei sichern">' . Ansicht::ico('export') . '</a>'
@@ -143,7 +143,7 @@ final class ScoreAnsicht {
     /** Karte der Einstellungen (nur Admins). */
     public static function einstellungenKarte(): string {
         $e = Scores::einstellungen();
-        return '<section class="card" id="scores">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Ausgefüllte Scores bleiben als Verlauf je Patient auf diesem Server, damit Sie Werte vergleichen können. '
+        return '<section class="card" id="scores" data-symbol="statistik">' . Ansicht::form('score-einstellungen') . '<h2>Scores' . Ansicht::hilfe('Ausgefüllte Scores bleiben als Verlauf je Patient auf diesem Server, damit Sie Werte vergleichen können. '
             . 'Maßgeblich ist der Eintrag in der T2med-Akte. Gemerkte Angaben (Größe, Gewicht, Laborwerte) werden in neuen Scores nur vorbelegt, solange sie nicht zu alt sind.') . '</h2><div class="fb-raster">'
             . '<label>Verlauf aufbewahren (Tage)<input type="number" name="verlauf_tage" min="1" max="3650" required value="' . $e['verlauf_tage'] . '"></label>'
             . '<label>Gemerkte Angaben vorbelegen bis (Tage)<input type="number" name="angaben_tage" min="1" max="3650" required value="' . $e['angaben_tage'] . '"></label>'

@@ -11,6 +11,8 @@ final class Ansicht {
     }
 
     private static function datum(int $t): string { return $t > 0 ? date('d.m.Y H:i', $t) : '–'; }
+    /** Zeit in Listen wie in allen Modulen: „heute 14:30“, „gestern 14:30“, „03.12. 14:30“. */
+    private static function wann(int $t): string { sg_modul(); return $t > 0 ? \PraxisherzModul::wann($t) : '–'; }
 
     /** Seitenkopf wie in der Kasse: Start, Vorgänge, Editor und zuletzt Einstellungen (Zahnrad mit Text). */
     private static function kopfzeile(string $route, bool $darfVorlage, bool $admin, bool $darfVorgang = true): string {
@@ -27,7 +29,7 @@ final class Ansicht {
     private static function zeile(array $v, array $padNamen, string $csrfFeld, bool $darfVorgang): string {
         $h = 'sg_h';
         $abbrechbar = !in_array($v['status'], ['uebertragen', 'abgebrochen'], true);
-        $stat = '<span class="us-status s-' . $h($v['status']) . '">' . $h($v['status'] === 'uebertragen' && ($v['ablage'] ?? '') === 'personal' ? Ablage::STATI['personal'] : (Seite::STATI[$v['status']] ?? $v['status'])) . '</span>';
+        $stat = '<span class="' . self::statusKlasse($v['status']) . '">' . $h($v['status'] === 'uebertragen' && ($v['ablage'] ?? '') === 'personal' ? Ablage::STATI['personal'] : (Seite::STATI[$v['status']] ?? $v['status'])) . '</span>';
         if ($v['meldung'] !== '') $stat .= '<div class="muted klein-text">' . $h($v['meldung']) . '</div>';
         if ($v['status'] === 'unterschrieben' && isset(Ablage::STATI[$v['ablage'] ?? ''])) {
             $stat .= '<div class="muted klein-text">' . $h(Ablage::STATI[$v['ablage']]) . '</div>';
@@ -40,8 +42,8 @@ final class Ansicht {
         }
         if (in_array($v['status'], ['unterschrieben', 'uebertragen'], true) && ($rv = Rechnungsversand::text($v)) !== '') $stat .= '<div class="muted klein-text">Rechnungsversand laut Patient: ' . $h($rv) . '</div>';
         $suche = mb_strtolower($v['patient'] . ' ' . $v['titel'] . ' ' . (Seite::ARTEN[$v['art']] ?? $v['art']));
-        return '<tr data-art="' . $h($v['art']) . '" data-status="' . $h($v['status']) . '" data-archiv="' . ((int)($v['archiviert'] ?? 0) ? '1' : '0') . '" data-suche="' . $h($suche) . '"><td>' . $h(self::datum((int)$v['erstellt'])) . '</td><td>' . $h($v['patient']) . '</td><td>' . $h($v['titel']) . ((int)($v['vorlage_version'] ?? 0) > 0 ? '<div class="muted klein-text">Fassung ' . (int)$v['vorlage_version'] . '</div>' : '') . '</td><td>'
-            . $h($padNamen[(int)($v['pad_id'] ?? 0)] ?? '–') . '</td><td>' . $stat . '</td><td class="us-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang) . '</td></tr>';
+        return '<tr data-art="' . $h($v['art']) . '" data-status="' . $h($v['status']) . '" data-archiv="' . ((int)($v['archiviert'] ?? 0) ? '1' : '0') . '" data-suche="' . $h($suche) . '"><td>' . $h(self::wann((int)$v['erstellt'])) . '</td><td><strong>' . $h($v['patient']) . '</strong></td><td>' . $h($v['titel']) . ((int)($v['vorlage_version'] ?? 0) > 0 ? '<div class="muted klein-text">Fassung ' . (int)$v['vorlage_version'] . '</div>' : '') . '</td><td>'
+            . $h($padNamen[(int)($v['pad_id'] ?? 0)] ?? '–') . '</td><td>' . $stat . '</td><td class="us-aktionen"><div>' . self::aktionen($v, $csrfFeld, $darfVorgang) . '</div></td></tr>';
     }
 
     /** Ansicht eines Vorgangs ohne PDF: eingesetzter Text, wie er am Pad erscheint. */
@@ -55,35 +57,24 @@ final class Ansicht {
     }
 
     /** Knöpfe zu einem Vorgang je nach Status. */
-    private static function aktionen(array $v, string $csrfFeld, bool $darfVorgang, bool $links = false): string {
+    private static function aktionen(array $v, string $csrfFeld, bool $darfVorgang): string {
         if (!$darfVorgang) return '';
         // Ansehen: unterschrieben = das PDF, sonst der Dokumenttext (neues Fenster).
         $pdf = in_array($v['status'], ['unterschrieben', 'uebertragen'], true);
-        if ($links) {
-            // Linke Spalte der Startseite (Vorgangsspalte, docs/MODUL-GESTALTUNG.md): alle Aktionen als runde Symbolknöpfe.
-            $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
-            $o .= self::druckKnopf($v, $pdf);
-            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '', false, true);
-            if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
-        } else {
-            $o = '<a class="button secondary small" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener">' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '</a> ';
-            if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::knopf($csrfFeld, 'am-pad', (int)$v['id'], 'Zum Pad senden', 'primary small');
-            if ($v['status'] === 'am_pad') $o .= self::knopf($csrfFeld, 'vom-pad', (int)$v['id'], 'Vom Pad nehmen', 'small');
-        }
-        if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'primary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
+        // Startseite und „Vorgänge“: alle Aktionen als runde Symbolknöpfe (docs/MODUL-GESTALTUNG.md).
+        $o = '<a class="ib" href="' . sg_h(sg_basis() . '/ansehen/' . (int)$v['id']) . '" target="_blank" rel="noopener" title="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '" aria-label="' . ($pdf ? 'PDF ansehen' : 'Ansehen') . '">' . self::sym('ansehen') . '</a> ';
+        $o .= self::druckKnopf($v, $pdf);
+        if (in_array($v['status'], ['wartet', 'fehler'], true) && (int)($v['pad_id'] ?? 0) > 0) $o .= self::symbolKnopf($csrfFeld, 'am-pad', (int)$v['id'], self::sym('senden'), 'Zum Pad senden', '');
+        if ($v['status'] === 'am_pad') $o .= self::symbolKnopf($csrfFeld, 'vom-pad', (int)$v['id'], self::sym('rueckgaengig'), 'Vom Pad nehmen (bleibt offen)', '');
+        if (in_array($v['kontakt_status'] ?? '', ['offen', 'fehler'], true) && in_array($v['status'], ['unterschrieben', 'uebertragen'], true)) $o .= self::knopf($csrfFeld, 'kontakt-uebernehmen', (int)$v['id'], 'Kontaktdaten in T2med übernehmen', 'secondary small', 'Telefon und E-Mail dieses Patienten in T2med ändern? Alle anderen Angaben bleiben unverändert.');
         if ($v['status'] === 'unterschrieben' && (($v['ablage'] ?? '') === 'fehler' || (($v['ablage'] ?? '') === 'manuell' && ($v['quelle'] === 'kasse' || $v['kontext'] !== ''))))
-            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'primary small');
-        if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'primary small');
-        if ($v['status'] === 'am_pad') return $o . ($links ? self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true) : self::knopf($csrfFeld, 'abbrechen', (int)$v['id'], 'Abbrechen', 'danger small'));
-        if ($links) {
-            // Archivieren bzw. Zurückholen und Löschen (rot, mit Rückfrage).
-            return $o . ((int)($v['archiviert'] ?? 0) ? self::symbolKnopf($csrfFeld, 'zurueckholen', (int)$v['id'], self::sym('rueckgaengig'), 'Aus dem Archiv zurückholen', '')
-                    : self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::sym('archiv'), 'Archivieren (bleibt unter „Vorgänge“)', ''))
-                . self::symbolKnopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], self::sym('loeschen'), 'Löschen', 'Diesen Vorgang endgültig löschen?', true);
-        }
-        if ((int)($v['archiviert'] ?? 0)) $o .= self::knopf($csrfFeld, 'zurueckholen', (int)$v['id'], 'Zurückholen', 'small');
-        else $o .= self::knopf($csrfFeld, 'archivieren', (int)$v['id'], 'Archivieren', 'small');
-        return $o . self::knopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], 'Löschen', 'danger small', 'Diesen Vorgang endgültig löschen?');
+            $o .= self::knopf($csrfFeld, 'ablage-erneut', (int)$v['id'], $v['quelle'] === 'personal' ? 'Erneut an Personal geben' : ($v['ablage'] === 'fehler' ? 'Erneut in T2med ablegen' : 'In T2med ablegen'), 'secondary small');
+        if ($v['status'] === 'abgebrochen') $o .= self::knopf($csrfFeld, 'wiederaufnehmen', (int)$v['id'], 'Wieder aufnehmen', 'secondary small');
+        if ($v['status'] === 'am_pad') return $o . self::symbolKnopf($csrfFeld, 'abbrechen', (int)$v['id'], self::sym('schliessen'), 'Unterschrift abbrechen', '', true);
+        // Archivieren bzw. Zurückholen und Löschen (rot, mit Rückfrage).
+        return $o . ((int)($v['archiviert'] ?? 0) ? self::symbolKnopf($csrfFeld, 'zurueckholen', (int)$v['id'], self::sym('rueckgaengig'), 'Aus dem Archiv zurückholen', '')
+                : self::symbolKnopf($csrfFeld, 'archivieren', (int)$v['id'], self::sym('archiv'), 'Archivieren (bleibt unter „Vorgänge“)', ''))
+            . self::symbolKnopf($csrfFeld, 'vorgang-loeschen', (int)$v['id'], self::sym('loeschen'), 'Löschen', 'Diesen Vorgang endgültig löschen?', true);
     }
 
     public static function seite(string $route, string $csrf, array $vorgaenge, array $vorlagen, bool $darfVorgang, bool $darfVorlage, ?string $meldung, ?string $fehler, ?array $bearbeite = null, ?array $pad = null, array $pads = [], ?array $aktuell = null, string $platz = ''): string {
@@ -112,7 +103,7 @@ final class Ansicht {
 
         // Linke Spalte: offene Vorgänge (wie die Liste der Kasse), rechts groß Patient und Dokumentauswahl.
         // Wie in der Kasse: die letzten Tage (7), neuester oben, unabhängig vom Status.
-        // Vorgangsspalte wie in der Kasse: Reiter Offen | Erledigt | Archiv | Alle, Suche, Chips nach Dokumentart; Filter wirken im Browser (app.js).
+        // Vorgangsspalte wie in der Kasse: Reiter Offen | Erledigt, Zeile „Ablage: Archiv · Alle“, Suche, Chips nach Dokumentart; Filter wirken im Browser (app.js).
         $grenze = time() - 7 * 86400;
         $offene = array_values(array_filter($vorgaenge, fn($v) => (int)$v['erstellt'] >= $grenze));
         usort($offene, fn($x, $y) => ((int)$y['erstellt'] <=> (int)$x['erstellt']) ?: ((int)$y['id'] <=> (int)$x['id']));
@@ -124,28 +115,29 @@ final class Ansicht {
         $links = '<aside class="vg-spalte us-links" id="vg-spalte"><div class="vg-kopf"><h2>Vorgänge</h2><span class="vg-kopf-knoepfe"><a class="ib haupt vg-plus" href="' . $h(sg_basis()) . '/#n-form" title="Neuer Vorgang" aria-label="Neuer Vorgang">' . self::sym('plus') . '</a>'
             . '<a class="ib" href="' . $h(sg_basis()) . '/" title="Liste aktualisieren" aria-label="Liste aktualisieren">' . self::sym('aktualisieren') . '</a></span></div>'
             . '<div class="vg-reiter" role="tablist">';
-        foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt', 'archiv' => 'Archiv', 'alle' => 'Alle'] as $id => $text) {
+        foreach (['offen' => 'Offen', 'erledigt' => 'Erledigt'] as $id => $text) {
             $links .= '<button type="button" class="vg-tab' . ($id === 'offen' ? ' on' : '') . '" role="tab" aria-selected="' . ($id === 'offen' ? 'true' : 'false') . '" data-vg-reiter="' . $id . '">' . $text
-                . '<span class="n">' . ($id === 'alle' ? count($offene) : $zahl[$id]) . '</span></button>';
+                . '<span class="n">' . $zahl[$id] . '</span></button>';
         }
-        $links .= '</div><input type="search" id="vg-links-suche" placeholder="Name oder Dokument suchen" autocomplete="off" aria-label="Vorgänge durchsuchen">'
+        $links .= '</div><p class="vg-ablage">Ablage: <button type="button" data-vg-reiter="archiv" aria-pressed="false">Archiv</button> · <button type="button" data-vg-reiter="alle" aria-pressed="false">Alle</button></p><input type="search" id="vg-links-suche" placeholder="Name oder Dokument suchen" autocomplete="off" aria-label="Vorgänge durchsuchen">'
             . '<div class="vg-chips" role="group" aria-label="Dokumentart"><button type="button" class="vg-chip on" data-vg-art="" aria-pressed="true">Alle</button>';
         foreach (Seite::ARTEN as $k => $l) $links .= '<button type="button" class="vg-chip" data-vg-art="' . $h($k) . '" aria-pressed="false">' . $h(strtok($l, ' -') ?: $l) . '</button>';
         $links .= '</div><div class="vg-liste">';
         foreach ($offene as $v) {
             $links .= '<div class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
                 . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
-                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::datum((int)$v['erstellt'])) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
-                . '<span class="us-status s-' . $h($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']] ?? (Seite::STATI[$v['status']] ?? $v['status'])) . '</span></div>'
+                . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::wann((int)$v['erstellt'])) . (in_array($v['status'], ['wartet', 'am_pad', 'fehler'], true) ? '' : ' · ' . $h(mb_strtolower(self::STATUS_KURZ[$v['status']] ?? $v['status']))) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
+                // Marke nur, wo etwas zu tun oder im Gang ist; „wartet“ sagt schon der Reiter „Offen“.
+                . (in_array($v['status'], ['am_pad', 'fehler'], true) ? '<span class="' . self::statusKlasse($v['status']) . '">' . $h(self::STATUS_KURZ[$v['status']]) . '</span>' : '') . '</div>'
                 . ($v['meldung'] !== '' ? '<small>' . $h($v['meldung']) . '</small>' : '')
                 // Live-Vorschau des Pads (Vorschlag A): app.js lädt Bild und Stand alle 2 s.
                 . ($v['status'] === 'am_pad' ? '<div class="us-padvorschau" data-vorschau="' . $h(sg_basis() . '/pad-vorschau/' . (int)$v['id']) . '"><img alt="Was der Patient gerade am Pad sieht" hidden><div class="us-pv-stand muted klein-text"><span class="us-pv-punkt"></span><span class="us-pv-text">Pad wird verbunden …</span></div>'
                     . ($darfVorgang ? '<div class="us-pv-tasten" data-pad-tasten="' . (int)$v['id'] . '"><button type="button" class="button mit-icon" data-pad-taste="zurueck" title="Am Pad eine Seite zurück">' . self::sym('zurueck') . ' Zurück</button>'
                         . '<button type="button" class="button mit-icon" data-pad-taste="weiter" title="Am Pad eine Seite weiter – für den Patienten blättern">Weiter ' . self::sym('weiter') . '</button></div>' : '') . '</div>' : '')
-                . '<div class="vg-fuss"><span class="vg-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang, true) . '</span></div></div>';
+                . '<div class="vg-fuss"><span class="vg-aktionen">' . self::aktionen($v, $csrfFeld, $darfVorgang) . '</span></div></div>';
         }
         $links .= '</div><p class="vg-leer" id="vg-links-leer"' . ($zahl['offen'] ? ' hidden' : '') . '>' . ($offene ? 'Keine Vorgänge in dieser Ansicht.' : 'Keine Vorgänge in den letzten Tagen. Rechts einen neuen anlegen.') . '</p>'
-            . '<p class="muted klein-text">Vorgänge der letzten 7 Tage. Ältere und die Suche über alles stehen unter <a href="' . $h(sg_basis()) . '/vorgaenge">Vorgänge</a>.</p></aside>';
+            . '<p class="muted klein-text">Letzte 7 Tage · <a href="' . $h(sg_basis()) . '/vorgaenge">Alle in „Vorgänge“</a></p></aside>';
         // Patient aus T2med oder der Kasse: Kasten oben rechts (JS blendet ihn ein und das Patientenfeld im Formular aus).
         $rechts = '';
         // Patientenkarte (Entwurf B3, Bauteil der Basis, docs/MODUL-GESTALTUNG.md): ohne Patient mit Namensfeld, sonst Name groß,
@@ -183,8 +175,9 @@ final class Ansicht {
                     . '<label class="us-dok"><input type="radio" name="vorlage_id" value="' . (int)$v['id'] . '" data-art="' . $h($v['art']) . '" data-titel="' . $h($v['titel']) . '"' . ((int)$v['id'] === $vorwahl ? ' checked' : '')
                     . ((string)$v['leistungen'] !== '' ? ' data-leistungen="' . $h(mb_strtolower(str_replace(', ', '|', (string)$v['leistungen']))) . '"' : '') . ((int)$v['id'] === $festId ? ' data-standard="1"' : '')
                     . ' data-original="' . ((int)$v['original'] ?: (int)$v['id']) . '"' . ((int)$v['ablauf'] ? ' data-ablauf="1"' : '') . '>' . self::vorlageSymbol(Seite::aussehen($v)) . '<span><strong>' . $h($v['titel']) . '</strong>'
-                    . '<span class="muted klein-text">' . $h($gr ? implode(' · ', $gr) : (Seite::ARTEN[$v['art']] ?? $v['art']))
-                    . ((string)$v['sprache'] !== 'de' ? ' · ' . $h(Seite::SPRACHEN[$v['sprache']] ?? $v['sprache']) : '') . '</span><span class="us-gueltig" hidden></span></span></label>'
+                    // Die Gruppe steht schon über dem Abschnitt; nur bei den Favoriten (und bei mehreren Gruppen) steht sie an der Zeile (style.css).
+                    . '<span class="muted klein-text' . (count($gr) < 2 ? ' us-gr' : '') . '">' . $h($gr ? implode(' · ', $gr) : (Seite::ARTEN[$v['art']] ?? $v['art'])) . '</span>'
+                    . ((string)$v['sprache'] !== 'de' ? '<span class="muted klein-text">' . $h(Seite::SPRACHEN[$v['sprache']] ?? $v['sprache']) . '</span>' : '') . '<span class="us-gueltig" hidden></span></span></label>'
                     . (isset($fassungen[(int)$v['id']]) ? '<select class="us-sprache" data-fuer="' . (int)$v['id'] . '" aria-label="Sprache: ' . $h($v['titel']) . '"><option value="' . (int)$v['id'] . '">Deutsch</option>'
                         . implode('', array_map(fn($f) => '<option value="' . (int)$f['id'] . '">' . $h(Seite::SPRACHEN[$f['sprache']] ?? $f['sprache']) . '</option>', $fassungen[(int)$v['id']])) . '</select>' : '')
                     . '<button type="button" class="us-stern' . ($fav ? ' an' : '') . '" data-favorit="' . (int)$v['id'] . '" aria-pressed="' . ($fav ? 'true' : 'false') . '" title="' . ($fav ? 'Favorit entfernen' : 'Als Favorit oben anzeigen') . '" aria-label="Favorit: ' . $h($v['titel']) . '">' . self::sym('stern') . '</button></div>';
@@ -233,8 +226,7 @@ final class Ansicht {
                     . '<input type="hidden" id="n-leistung" name="leistung" value=""><input type="hidden" id="n-betrag" name="betrag" value="">'
                     . self::druckWeg(Druck::vorwahl())
                     . '<button class="primary mit-icon us-korb-los" type="submit">' . self::sym('senden') . ' Ans Pad schicken</button>'
-                    . '<details class="fold us-kontakt" id="n-kontakt"><summary>Weitere Patientendaten</summary><div class="us-body">'
-                    . '<p class="muted klein-text">Für Platzhalter im Dokument.</p>'
+                    . '<details class="fold us-kontakt" id="n-kontakt"><summary><h3>Weitere Patientendaten' . self::hilfe('Für die Platzhalter im Dokument, z. B. Anschrift oder Geburtsdatum. Bei Patienten aus T2med oder dem Verzeichnis sind sie schon ausgefüllt.') . '</h3></summary><div class="us-body">'
                     . '<input type="hidden" name="patient_id" id="n-patient-id" value=""><input type="hidden" name="nummer" id="n-nummer" value=""><input type="hidden" name="telefon_alt" id="n-telefon-alt" value=""><input type="hidden" name="email_alt" id="n-email-alt" value="">'
                     . '<label for="n-vorname">Vorname</label><input id="n-vorname" name="vorname" maxlength="80">'
                     . '<label for="n-nachname">Nachname</label><input id="n-nachname" name="nachname" maxlength="80">'
@@ -245,7 +237,7 @@ final class Ansicht {
                     . '<label for="n-adresse">Anschrift</label><input id="n-adresse" name="adresse" maxlength="200">'
                     . '<label class="check" id="n-kontakt-box" hidden><input type="checkbox" name="kontakt_uebernehmen" value="1"> Geänderte Telefonnummer und E-Mail nach der Unterschrift in T2med übernehmen (geschieht mit der Ablage von selbst)</label>'
                     . '</div></details>'
-                    . '<p class="muted klein-text">Ein Klick legt den Vorgang an und schickt das Dokument ans Pad. Der Patient steht oben in der Karte.</p></aside></div></form>';
+                    . '</aside></div></form>';
             }
             $rechts .= '</section>';
         }
@@ -295,8 +287,8 @@ final class Ansicht {
     /** Hilfe-Knopf „?“ der Basis (PraxisherzModul::hilfe, core_api 3): lange Erklärung erst auf Klick. */
     private static function hilfe(string $text): string { sg_modul(); return \PraxisherzModul::hilfe($text); }
 
-    private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false, bool $haupt = false): string {
-        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . ($haupt ? ' haupt' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
+    private static function symbolKnopf(string $csrfFeld, string $aktion, int $id, string $symbol, string $titel, string $frage, bool $rot = false): string {
+        return '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="id" value="' . $id . '"><button class="ib' . ($rot ? ' rot' : '') . '" type="submit" title="' . sg_h($titel) . '" aria-label="' . sg_h($titel) . '"'
             . ($frage !== '' ? ($rot ? ' data-loeschen="' . sg_h($frage) . '"' : ' data-frage="' . sg_h($frage) . '"') : '') . '>' . $symbol . '</button></form> ';
     }
 
@@ -362,12 +354,12 @@ final class Ansicht {
             . 'data-ki-platz="Welches Dokument? z. B. „Einwilligung in eine Reiseimpfberatung als Selbstzahlerleistung mit Hinweis auf die Kosten“">' . self::sym('ki') . '</button>'
             . '<a class="ib haupt" href="' . $h(sg_basis() . '/editor?vorlage=neu') . '" title="Neue Vorlage" aria-label="Neue Vorlage"' . ($neu ? ' aria-current="page"' : '') . '>' . self::sym('plus') . '</a></span>';
         // Export/Import (JSON-Datei, Bilder eingebettet; Import legt nur neue Vorlagen an).
-        $liste .= '<div class="ed-austausch"><a class="button klein" href="' . $h(sg_basis() . '/editor/export') . '" download>Alle exportieren</a>'
-            . '<label class="button klein" data-ablage title="Datei wählen oder hierher ziehen">Importieren …<input type="file" id="ed-import" accept=".json,application/json" hidden></label></div>'
+        $liste .= '<div class="ed-austausch"><a class="button secondary small" href="' . $h(sg_basis() . '/editor/export') . '" download>Alle exportieren</a>'
+            . '<label class="button secondary small" data-ablage title="Datei wählen oder hierher ziehen">Importieren …<input type="file" id="ed-import" accept=".json,application/json" hidden></label></div>'
             . '<p class="muted klein-text" id="ed-import-stand" role="status" aria-live="polite"></p>';
         $palette = '';
         foreach (Bausteine::TYPEN as $typ => $name) $palette .= '<button type="button" class="ed-baustein" data-typ="' . $h($typ) . '"><span class="zieh-griff" aria-hidden="true">' . self::sym('griff') . '</span>' . $h($name) . '</button>';
-        $export = $wahl ? '<a class="us-symbol" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::sym('herunter') . '</a>' : '';
+        $export = $wahl ? '<a class="ib" href="' . $h(sg_basis() . '/editor/export?id=' . (int)$wahl['id']) . '" download title="Diese Vorlage exportieren (Datei)" aria-label="Diese Vorlage exportieren">' . self::sym('herunter') . '</a>' : '';
         $loeschen = $wahl && (int)$wahl['id'] !== $fest
             ? '<form method="post" class="inline" action="' . $h(sg_basis() . '/editor') . '">' . $csrfFeld . '<input type="hidden" name="aktion" value="vorlage-loeschen"><input type="hidden" name="id" value="' . (int)$wahl['id'] . '">'
                 . '<button type="submit" class="ib rot" title="Vorlage löschen (bestehende Vorgänge behalten ihren Text)" aria-label="Vorlage löschen" data-loeschen="Vorlage löschen?">' . self::sym('loeschen') . '</button></form>'
@@ -376,13 +368,13 @@ final class Ansicht {
             . '<div class="ed-grid">'
             . '<aside class="ed-links"><section class="card ed-baukasten"><h2>Bausteine</h2><p class="muted klein-text">Anklicken oder ins Dokument ziehen.</p><div class="ed-palette">' . $palette . '</div></section>'
             . '<section class="card ed-auswahl"><div class="vg-kopf"><h2>Vorlagen</h2>' . $neuKnoepfe . '</div><nav class="ed-vorlagen" aria-label="Vorlagen">' . $liste . '</nav></section></aside>'
-            . '<section class="card ed-mitte"><div class="ed-kopf"><div class="ed-dok"><input id="ed-titel" maxlength="80" placeholder="Titel der Vorlage" aria-label="Titel der Vorlage">'
+            . '<section class="card ed-mitte"><div class="ed-kopf"><div class="ed-dok"><input id="ed-titel" maxlength="80" placeholder="Titel der Vorlage" aria-label="Titel der Vorlage"><div class="ed-felder">'
             . '<select id="ed-art" aria-label="Dokumentart"></select><input id="ed-kuerzel" maxlength="12" placeholder="Kürzel" title="Kürzel des Akteneintrags in T2med (z. B. EINW). Leer: kein Akteneintrag, nur das PDF." aria-label="Kürzel des Akteneintrags in T2med">'
             . '<input id="ed-gruppen" maxlength="200" list="ed-gruppenliste" placeholder="Gruppen, z. B. Aufklärungen" title="Gruppen (mit Komma trennen), z. B. Aufklärungen, Administratives, IGeL" aria-label="Gruppen der Vorlage">'
             . '<datalist id="ed-gruppenliste">' . implode('', array_map(fn($g) => '<option value="' . $h($g) . '">', Seite::alleGruppen($vorlagen))) . '</datalist>'
-            . '<label class="check"><input type="checkbox" id="ed-aktiv"> aktiv</label></div>'
+            . '<label class="check"><input type="checkbox" id="ed-aktiv"> aktiv</label></div></div>'
             . '<div class="ed-aktionen"><span class="muted klein-text" id="ed-fassung"></span>' . $export . $loeschen . '<button type="button" class="primary" id="ed-speichern">Speichern</button></div></div>'
-            . '<details class="ed-mehr" id="ed-mehr"><summary>Weitere Einstellungen</summary><div class="ed-mehr-felder">'
+            . '<details class="fold ed-mehr" id="ed-mehr"><summary><h3>Weitere Einstellungen</h3></summary><div class="ed-mehr-felder">'
             . '<label class="ed-label">Für IGeL-Leistungen (GOÄ-Ziffern oder Namen, mit Komma getrennt)<input id="ed-leistungen" maxlength="2000" placeholder="z. B. 5855, Reiseimpfung"></label>'
             . '<p class="muted klein-text">Kommt eine dieser Leistungen aus der Kasse, wird diese Vorlage gewählt; sonst der Standard-IGeL-Vertrag' . ($fest > 0 ? ' („' . $h((string)(Seite::vorlage($fest)['titel'] ?? '')) . '“)' : '') . '.</p>'
             . '<label class="check"><input type="checkbox" id="ed-ablauf"> Einwilligung mit Ablauf (gilt ' . Seite::einwilligungMonate() . ' Monate, zentral unter Einstellungen)</label>'
@@ -403,6 +395,11 @@ final class Ansicht {
     public static ?array $padSuche = null;
     public static int $padBearbeiten = 0;
 
+    /** Farbe = Zustand: grün am Pad, rot Fehler; alles andere ohne Farbe. */
+    private static function statusKlasse(string $status): string {
+        return 'us-status s-' . sg_h($status) . ' tag' . (['am_pad' => ' ok', 'fehler' => ' err'][$status] ?? '');
+    }
+
     /** Kurze Statuswörter für die schmale Vorgangsspalte. */
     private const STATUS_KURZ = ['wartet' => 'Wartet', 'am_pad' => 'Am Pad', 'unterschrieben' => 'Unterschrieben', 'uebertragen' => 'Abgelegt', 'fehler' => 'Fehler', 'abgebrochen' => 'Abgebrochen'];
 
@@ -410,7 +407,7 @@ final class Ansicht {
     /** Zentrale Gültigkeit von Einwilligungen (für alle Vorlagen mit „Einwilligung mit Ablauf“). */
     private static function ohneAkte(): string {
         $k = sg_modul();
-        return '<details class="fold" id="ohne-akte"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
+        return '<details class="fold" id="ohne-akte" data-symbol="herz"><summary><h2>Ablage nach mehr als 4 Stunden</h2>' . $k->ohneAufrufMarke() . '</summary><div class="us-body">'
             . $k->ohneAufrufZeile('Ist der Aufruf aus der Akte älter als 4 Stunden oder kommt der Patient aus dem Verzeichnis, legt die Signatur das unterschriebene Dokument trotzdem in T2med ab. Ohne Device Flow geht es per GDT, wenn GDT für die Signatur eingeschaltet ist.') . '</div></details>';
     }
 
@@ -439,7 +436,7 @@ final class Ansicht {
 
     private static function druckVorwahl(string $csrfFeld): string {
         $an = Druck::vorwahl();
-        return '<details class="fold" id="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
+        return '<details class="fold" id="drucken" data-symbol="drucken"><summary><h2>Drucken nach der Unterschrift' . self::hilfe('Ist das an, kommt das unterschriebene Dokument von selbst aus dem Praxisdrucker; beim Schicken ans Pad lässt es sich für den einzelnen Vorgang ab- oder anwählen. '
             . 'Vor der Unterschrift druckt ein Klick auf das Drucker-Symbol sofort ein Exemplar zum Mitlesen; danach wird dann nicht von selbst noch einmal gedruckt. Gedruckt wird am Praxisdrucker (Praxis → Drucker).') . '</h2><span class="tag ' . ($an ? 'ok">an' : '">aus') . '</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="druck-vorwahl">'
             . '<label class="check"><input type="checkbox" name="druck_nachher" value="1"' . ($an ? ' checked' : '') . '> Unterschriebenes Dokument von selbst drucken (vorgewählt)</label>'
@@ -448,7 +445,7 @@ final class Ansicht {
 
     private static function einwilligungsZeit(string $csrfFeld): string {
         $m = Seite::einwilligungMonate();
-        return '<details class="fold" id="einwilligungen"><summary><h2>Gültigkeit von Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
+        return '<details class="fold" id="einwilligungen" data-symbol="unterschrift"><summary><h2>Gültigkeit von Einwilligungen' . self::hilfe('Gilt für alle Vorlagen mit „Einwilligung mit Ablauf“ (im Editor unter „Weitere Einstellungen“, z. B. Datenschutz). Bei der Dokumentwahl steht dann je Patient „gültig bis …“ oder „abgelaufen“. '
             . 'Gemerkt werden nur ein Schlüssel des Patienten (T2med-Nummer oder Prüfsumme aus Name und Geburtsdatum), die Vorlage und der Zeitraum; ein Jahr nach dem Ablauf wird der Eintrag gelöscht. '
             . 'Eine neue Dauer gilt für künftige Unterschriften.') . '</h2><span class="tag ok">' . $m . ' Monate</span></summary><div class="us-body">'
             . '<form method="post" class="us-form us-reihe">' . $csrfFeld . '<input type="hidden" name="aktion" value="einwilligung-zeit">'
@@ -458,7 +455,7 @@ final class Ansicht {
 
     private static function pads(string $csrfFeld, array $pads): string {
         $h = 'sg_h';
-        $o = '<details class="fold" id="pads"' . ($pads || self::$padSuche !== null || self::$padBearbeiten ? ' open' : '') . '><summary><h2>Unterschriftenpads' . self::hilfe('Je Arbeitsplatz mit Pad einen Eintrag. Das Pad muss im Ethernet-Modus laufen (siehe „Pad ins Netzwerk bringen“); Adresse und Port stehen im Servicemenü. Bei mehreren aktiven Pads wählt man beim Anlegen eines Vorgangs, an welchem unterschrieben wird.') . '</h2>'
+        $o = '<details class="fold" id="pads" data-symbol="pad"' . ($pads || self::$padSuche !== null || self::$padBearbeiten ? ' open' : '') . '><summary><h2>Unterschriftenpads' . self::hilfe('Je Arbeitsplatz mit Pad einen Eintrag. Das Pad muss im Ethernet-Modus laufen (siehe „Pad ins Netzwerk bringen“); Adresse und Port stehen im Servicemenü. Bei mehreren aktiven Pads wählt man beim Anlegen eines Vorgangs, an welchem unterschrieben wird.') . '</h2>'
             . ($pads ? '<span class="tag ok">' . count($pads) . ' eingerichtet</span>' : '') . '</summary><div class="us-body">';
         $feld = static function (array $p, string $knopf) use ($h, $csrfFeld): string {
             $i = (int)($p['id'] ?? 0);
@@ -468,16 +465,16 @@ final class Ansicht {
                 . '<label>Adresse<input name="adresse" maxlength="100" required value="' . $h($p['adresse'] ?? '') . '" placeholder="z. B. 192.0.2.10"></label>'
                 . '<label>Port<input name="port" inputmode="numeric" maxlength="5" value="' . $h((string)($p['port'] ?? 1002)) . '"></label>'
                 . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . (!isset($p['aktiv']) || (int)$p['aktiv'] ? ' checked' : '') . '> aktiv</label>'
-                . '<button class="primary small" type="submit">' . $knopf . '</button>'
-                . ($i > 0 ? '<a class="button secondary small" href="?#pads">Abbrechen</a>' : '') . '</form>';
+                . '<p class="us-pad-los"><button class="' . ($i > 0 || !self::$padBearbeiten ? 'primary' : 'secondary') . '" type="submit">' . $knopf . '</button>'
+                . ($i > 0 ? ' <a class="button secondary" href="?#pads">Abbrechen</a>' : '') . '</p></form>';
         };
         foreach ($pads as $p) {
             $i = (int)$p['id'];
             if (self::$padBearbeiten === $i) { $o .= $feld($p, 'Speichern'); continue; }
             $o .= '<div class="us-pad-fest"><div><strong>' . $h($p['name']) . '</strong><div class="muted">' . ($p['arbeitsplatz'] !== '' ? $h($p['arbeitsplatz']) : 'kein Arbeitsplatz angegeben') . '</div></div>'
                 . '<div><code>' . $h($p['adresse']) . ':' . (int)$p['port'] . '</code></div>'
-                . '<div>' . ((int)$p['aktiv'] ? '<span class="tag ok">aktiv</span>' : '<span class="tag">pausiert</span>') . '</div>'
-                . '<div class="us-pad-aktion"><a class="icon-knopf" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::sym('bearbeiten') . '</a>'
+                . '<div>' . ((int)$p['aktiv'] ? '<span class="muted">aktiv</span>' : '<span class="tag warn">pausiert</span>') . '</div>'
+                . '<div class="us-pad-aktion"><a class="ib" href="?pad=' . $i . '#pads" title="Bearbeiten" aria-label="Pad ' . $h($p['name']) . ' bearbeiten">' . self::sym('bearbeiten') . '</a>'
                 . '<form method="post" class="inline">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-loeschen"><input type="hidden" name="id" value="' . $i . '">'
                 . '<button class="ib rot" type="submit" title="Pad löschen" aria-label="Pad ' . $h($p['name']) . ' löschen" data-loeschen="Pad löschen?">' . self::sym('loeschen') . '</button></form></div></div>';
         }
@@ -486,7 +483,7 @@ final class Ansicht {
         $netze = self::$padSuche['netze'] ?? Pad::eigeneNetze();
         $o .= '<form method="post" class="us-suche" autocomplete="off">' . $csrfFeld . '<input type="hidden" name="aktion" value="pad-suchen">'
             . '<label>Netz (die ersten drei Zahlen)<input name="netz" maxlength="15" required pattern="\d{1,3}\.\d{1,3}\.\d{1,3}" value="' . $h((string)($netze[0] ?? '')) . '" placeholder="z. B. 192.168.1"></label>'
-            . '<button class="primary small" type="submit">Suchen</button></form>';
+            . '<button class="secondary mit-icon" type="submit">' . self::sym('suche') . ' Suchen</button></form>';
         if (self::$padSuche !== null) {
             $bekannt = array_column($pads, 'adresse');
             $o .= '<div class="us-treffer" role="status">';
@@ -498,12 +495,11 @@ final class Ansicht {
                     . '<div><code>' . $h($a) . ':1002</code><div class="muted">antwortet auf Port 1002</div></div>'
                     . '<label>Name<input name="name" maxlength="40" required placeholder="z. B. Pad Empfang"></label>'
                     . '<label>Arbeitsplatz<input name="arbeitsplatz" maxlength="60" placeholder="z. B. Anmeldung"></label>'
-                    . '<button class="primary small" type="submit">Anlegen</button></form>';
+                    . '<p class="us-pad-los"><button class="secondary" type="submit">Anlegen</button></p></form>';
             }
             $o .= '</div>';
         }
         $o .= '<h3 id="netz">Pad ins Netzwerk bringen (Servicemenü)' . self::hilfe('Gilt für Delta und Alpha mit Netzwerkanschluss (nur diese beiden werden über die Adresse angesprochen). Angaben nach signotec; an diesem Pad nicht von uns geprüft.') . '</h3>'
-            . ''
             . '<ol class="us-schritte">'
             . '<li><strong>Pad ausschalten:</strong> das Pad vom Strom trennen, also Netzteil, USB-Kabel oder bei Power over Ethernet das Netzwerkkabel abziehen.</li>'
             . '<li><strong>Stift ansetzen:</strong> mit dem Stift die <strong>obere rechte Ecke des Displays</strong> berühren und den Stift dort gedrückt halten.</li>'
@@ -521,8 +517,8 @@ final class Ansicht {
         $stand = $pad['installiert']
             ? '<p class="notice" role="status">Installiert' . ($pad['version'] !== '' ? ': signoPAD-API Linux ' . $h($pad['version']) : '') . ($pad['zeit'] > 0 ? ', hochgeladen am ' . $h(date('d.m.Y H:i', (int)$pad['zeit'])) : '') . ($pad['von'] !== '' ? ' von ' . $h($pad['von']) : '') . '.</p>'
             : '<p class="muted">Noch nicht hochgeladen. Ohne diese Software kann das Pad nicht angesprochen werden.</p>';
-        $o = '<details class="fold" id="pad"' . ($pad['installiert'] ? '' : ' open') . '><summary><h2>Pad-Software von signotec</h2>'
-            . ($pad['installiert'] ? '<span class="tag ok">✓ erledigt</span>' : '<span class="tag warn">offen</span>') . '</summary><div class="us-body">' . $stand
+        $o = '<details class="fold" id="pad" data-symbol="import"' . ($pad['installiert'] ? '' : ' open') . '><summary><h2>Pad-Software von signotec</h2>'
+            . ($pad['installiert'] ? '<span class="tag ok">erledigt</span>' : '<span class="tag warn">offen</span>') . '</summary><div class="us-body">' . $stand
             . '<p>Die Software zum Ansprechen des Unterschriftenpads liefern wir nicht mit. Sie laden sie bei signotec herunter und hier hoch. So geht es:</p>'
             . '<ol class="us-schritte">'
             . '<li><strong>Herunterladen:</strong> Auf Ihrem Computer bei signotec das Paket <strong>signoPAD-API Linux</strong> herunterladen, eine ZIP-Datei mit dem Namen <code>signoPAD-API_Linux_9.0.1.zip</code> (die Versionsnummer kann neuer sein, rund 7 MB). Direkt: <a href="https://backend.signotec.com/wp-content/uploads/2025/11/signoPAD-API_Linux_9.0.1.zip" target="_blank" rel="noopener noreferrer">Version 9.0.1</a>; neuere Versionen auf <a href="https://www.signotec.com/en/help-centre/signopad-api/" target="_blank" rel="noopener noreferrer">signotec: signoPAD-API</a> unter Download für Linux. Es muss die Linux-Fassung sein, nicht Windows, Java oder Web.</li>'

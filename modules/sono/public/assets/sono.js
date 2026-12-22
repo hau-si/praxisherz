@@ -764,9 +764,9 @@
           };
           var t = feld('t', 120, 'Text im Befund', letzte ? 'Neuer Baustein …' : '');
           td(t, 'so-bs-t');
-          var icd = feld('icd', 8, 'ICD-10-Code', ''); icd.classList.toggle('fehler', !icdGueltig(z.icd));
+          var icd = feld('icd', 8, 'ICD-10-Code', 'ICD-10'); icd.classList.toggle('fehler', !icdGueltig(z.icd));
           td(icd, 'so-bs-icd');
-          td(feld('dx', 120, 'Diagnosetext', z.icd ? 'wie Text im Befund' : ''), 'so-bs-dx');
+          td(feld('dx', 120, 'Diagnosetext', z.icd ? 'wie Text im Befund' : 'Diagnosetext'), 'so-bs-dx');
           var wahl = function (schluessel, titel, werte) {
             var w = el('select'); w.setAttribute('aria-label', titel);
             werte.forEach(function (x) { var o = el('option', '', x[1]); o.value = x[0]; o.selected = z[schluessel] === x[0]; w.appendChild(o); });

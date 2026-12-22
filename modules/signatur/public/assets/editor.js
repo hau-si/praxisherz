@@ -251,7 +251,7 @@
     if (b.typ === 'trenner' || b.typ === 'seite') p.appendChild(el('p', 'muted', b.typ === 'seite' ? 'Am Pad beginnt hier eine neue Seite.' : 'Eine waagerechte Linie.'));
     else {
       // Eintrag in die T2med-Akte: eigener, meist kürzerer Text; {{antwort}} = Antwort am Pad.
-      var box = el('details', 'ed-akte'); if (b.akte) box.open = true;
+      var box = el('details', 'fold ed-akte'); if (b.akte) box.open = true;
       box.appendChild(el('summary', '', 'Eintrag in die Akte' + (b.akte ? ' ✓' : '')));
       var at = eingabe(b.akte || '', function (v) { if (v.trim()) b.akte = v; else delete b.akte; }, 2, 300);
       at.placeholder = b.typ === 'text' || b.typ === 'liste' || b.typ === 'bild' ? 'z. B. Aufklärung über Risiken erfolgt' : 'z. B. Einwilligung Fotos: {{antwort}}';

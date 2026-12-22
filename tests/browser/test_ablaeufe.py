@@ -308,6 +308,41 @@ class Ablaeufe(unittest.TestCase):
         pg.get_by_role('button', name='Standards speichern').wait_for()
         self.assertEqual(self.fehler, [])
 
+    def test_hauptknopf_ohne_rollen(self):
+        # Schmale Fenster: „QR-Code anzeigen“ bzw. „Ans Pad schicken“ haften unten (die Karte darf sie nicht mit overflow festhalten).
+        for pfad, wahl in (('/fragebogen/', '.fb-korb .fb-wege-qr button.primary'), ('/signatur/', '.us-korb-los')):
+            for breite in (1440, 1280, 1024, 390):
+                with self.subTest(pfad=pfad, breite=breite):
+                    pg = self.seite('module', pfad, breite)
+                    pg.set_viewport_size({'width': breite, 'height': 780})
+                    kasten = pg.locator(wahl).bounding_box()
+                    self.assertLessEqual(kasten['y'] + kasten['height'], 780)
+                    self.assertEqual(self.fehler, [])
+
+    def test_alle_versandwege_ohne_rollen(self):
+        # QR, Drucken, Pad, SMS, E-Mail und Tablet: auf jeder Fenstergröße sichtbar (schmal als haftende Leiste), nichts ragt über die Knöpfe hinaus.
+        for breite in (1440, 1280, 1024, 390):
+            with self.subTest(breite=breite):
+                pg = self.seite('module', '/fragebogen/', breite)
+                pg.set_viewport_size({'width': breite, 'height': 780})
+                unten = 780 - (62 if breite < 760 else 0)
+                werte = pg.locator('.fb-wege button, .fb-wege a.button').evaluate_all(
+                    'l => l.map(e => [e.innerText, e.getBoundingClientRect().bottom, e.scrollWidth - e.clientWidth])')
+                self.assertGreaterEqual(len(werte), 5)
+                for text, kante, ueber in werte:
+                    self.assertLessEqual(kante, unten, text)
+                    self.assertLessEqual(ueber, 1, text)
+
+    def test_signatur_ohne_pad_zeigt_das_feld(self):
+        # Fehlt das Pad, springt die Seite zum Feld; es darf nicht unter dem haftenden Knopf liegen.
+        pg = self.seite('module', '/signatur/', 390)
+        pg.set_viewport_size({'width': 390, 'height': 780})
+        pg.locator('.us-korb-los').click()
+        self.assertEqual(pg.evaluate('document.activeElement.id'), 'n-pad')
+        pg.wait_for_timeout(400)
+        feld, knopf = pg.locator('#n-pad').bounding_box(), pg.locator('.us-korb-los').bounding_box()
+        self.assertLessEqual(feld['y'] + feld['height'], knopf['y'])
+
     def test_fragebogen_schicken(self):
         pg = self.seite('module', '/fragebogen/', 1440)
         pg.locator('.fb-kachel input[type=checkbox]').first.check()
