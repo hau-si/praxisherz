@@ -241,18 +241,21 @@ final class Ki {
 
     /**
      * Teilaufträge zu einem Anliegen in die Warteschlange geben. $sekunden > 0 = Knopf: so lange warten und sonst als Wunsch vormerken.
-     * Liefert die Antworten oder null = es wartet noch etwas.
+     * Liefert die Antworten oder null = es wartet noch etwas. Vormerken und Einreihen geschieht unter einer Sperre: Räumt der Dienst gerade auf,
+     * sieht er entweder beides oder nichts davon.
      * @param array<string, array> $auftraege @return array<string, string>|null
      */
     private static function fragen(\PraxisherzModul $k, string $art, string $id, array $auftraege, int $sekunden): ?array {
         $wunsch = self::wunschDatei($art, $id);
-        if ($sekunden > 0) {
-            if (!is_dir(dirname($wunsch))) @mkdir(dirname($wunsch), 0700, true);
-            touch($wunsch);
-        }
         $aus = [];
         try {
-            foreach ($auftraege as $teil => $a) $aus[$teil] = $k->kiSchlange(self::BEREICH, "$art:$id", $a, (string)$teil, $sekunden > 0);
+            Anlage::gesperrt('kiwunsch', function () use ($k, $art, $id, $auftraege, $sekunden, $wunsch, &$aus) {
+                if ($sekunden > 0) {
+                    if (!is_dir(dirname($wunsch))) @mkdir(dirname($wunsch), 0700, true);
+                    touch($wunsch);
+                }
+                foreach ($auftraege as $teil => $a) $aus[$teil] = $k->kiSchlange(self::BEREICH, "$art:$id", $a, (string)$teil, $sekunden > 0);
+            });
             if ($sekunden > 0) {
                 $ende = time() + $sekunden;
                 foreach ($auftraege as $teil => $a) if ($aus[$teil] === null) $aus[$teil] = $k->kiSchlangeWarten(self::BEREICH, "$art:$id", $a, (string)$teil, max(0, $ende - time()));
@@ -374,8 +377,12 @@ final class Ki {
         if ($soll && !is_file(self::autoMarke())) Anlage::atomar(self::autoMarke(), "an\n", 0600);
         if (!$soll && is_file(self::autoMarke())) @unlink(self::autoMarke());
         if (!$soll && $k) {        // ausgeschaltet: nichts bleibt in der Warteschlange liegen
-            $k->kiSchlangeNur(self::BEREICH, []);
-            foreach (array_keys(self::wuensche()) as $w) @unlink(Anlage::$data . '/ki-wunsch/' . $w);
+            Anlage::gesperrt('kiwunsch', function () use ($k, $z) {
+                $neu = array_filter(array_keys(self::wuensche()), static fn(string $w): bool => (bool)($z[self::ART_AUFGABE[strstr($w, '.', true)] ?? ''] ?? false));
+                if ($neu) return;        // eben erst per Knopf bestellt; der Knopf setzt die Marke wieder
+                $k->kiSchlangeNur(self::BEREICH, []);
+                foreach (array_keys(self::wuensche()) as $w) @unlink(Anlage::$data . '/ki-wunsch/' . $w);
+            });
         }
     }
 
@@ -448,7 +455,8 @@ final class Ki {
         $arten = array_values(array_filter($arten, fn($a) => $z[$a === 'ki' ? 'zusammen' : 'umwandeln']));
         if ($z['antwort']) $arten[] = 'kisms';   // Antwortvorschläge für „Sonstiges“ vorbereiten
         self::$wartend = 0;
-        $wuensche = array_filter(self::wuensche(), static fn(string $w): bool => (bool)($z[self::ART_AUFGABE[strstr($w, '.', true)] ?? ''] ?? false), ARRAY_FILTER_USE_KEY);
+        $bekannt = self::wuensche();
+        $wuensche = array_filter($bekannt, static fn(string $w): bool => (bool)($z[self::ART_AUFGABE[strstr($w, '.', true)] ?? ''] ?? false), ARRAY_FILTER_USE_KEY);
         if (!$arten && !$wuensche) return [0, 0];
         $ton = $e['ton'] === 'anbieter' && $z['umwandeln'] ? 'anbieter' : 'lokal';
         $stand = json_decode((string)@file_get_contents(self::autoStand()), true);
@@ -463,7 +471,7 @@ final class Ki {
             // Jede Minute: was schon fertig ist oder gerade pausiert, gar nicht erst entschlüsseln (Kommentare lesen genügt)
             $da = array_column(array_filter(Vorgaenge::kommentare($k, $kennung, 'offen'), 'is_array'), 'art');
             foreach (array_diff($dran, $da) as $art) $behalten[] = "$art:$kennung";
-            foreach (array_intersect($gewuenscht, $da) as $art) self::fertig($k, $art, $kennung);
+            foreach (array_intersect($gewuenscht, $da) as $art) { self::fertig($k, $art, $kennung); unset($bekannt["$art.$kennung"]); }
             $offen = array_filter($dran, function ($art) use ($da, $stand, $kennung, $jetzt) {
                 $s = $stand[$art . ':' . $kennung] ?? ['n' => 0, 't' => 0];
                 return !in_array($art, $da, true) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
@@ -488,8 +496,15 @@ final class Ki {
             }
         }
         // Erledigt, gelöscht, Spam oder schon da: der Auftrag wird nicht mehr gebraucht.
-        $k->kiSchlangeNur(self::BEREICH, $behalten);
-        foreach (array_keys(self::wuensche()) as $w) if (!in_array(str_replace('.', ':', $w), $behalten, true)) @unlink(Anlage::$data . '/ki-wunsch/' . $w);
+        Anlage::gesperrt('kiwunsch', function () use ($k, $behalten, $bekannt) {
+            clearstatcache();
+            foreach (self::wuensche() as $w => $zeit) {
+                if (in_array(str_replace('.', ':', $w), $behalten, true)) continue;
+                if ($zeit !== ($bekannt[$w] ?? null)) $behalten[] = str_replace('.', ':', $w);      // während dieses Laufs per Knopf bestellt
+                else @unlink(Anlage::$data . '/ki-wunsch/' . $w);
+            }
+            $k->kiSchlangeNur(self::BEREICH, $behalten);
+        });
         $textFolgt = [];
         foreach (array_slice($todo, 0, self::AUTO_JE_LAUF) as [$art, $id, $schl, $s]) {
             try {

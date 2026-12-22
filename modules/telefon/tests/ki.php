@@ -414,6 +414,31 @@ $kiDienst('', '**DRINGEND:** Bitte heute zurückrufen.');
 check(Ki::automatisch($k) === [1, 0] && Vorgaenge::eins($k, $w4)['stand']['dringend'] === true && (glob("$dir/daten/ki-wunsch/*") ?: []) === [], 'Wunsch erfüllt, dringend erkannt');
 Ki::automatisch($k);
 check(!is_file(Ki::autoMarke()), 'danach ruht der Dienst wieder');
+// Knopf, während der Dienst schon läuft: Er kennt den neuen Wunsch noch nicht und darf ihn beim Aufräumen nicht wegwerfen
+if (function_exists('pcntl_fork')) {
+    $w6 = $anliegen('20261210_101600_000016');
+    Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'umwandeln' => '0a0a0a0a', 'automatisch' => 'text', 'datenschutz' => '1']);
+    $roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
+    $roh['auto_seit'] = time();                // $w6 ist älter: nur der Wunsch zählt
+    file_put_contents("$dir/daten/ki.json", json_encode($roh));
+    $pid = pcntl_fork();
+    if ($pid === 0) {
+        while (!is_file("$dir/los")) usleep(5000);
+        try { Ki::automatisch($neuesModul()); } catch (Throwable $x) { fwrite(STDERR, $x->getMessage() . "\n"); }
+        posix_kill(getmypid(), SIGKILL);       // ohne die Aufräumer dieses Tests
+    }
+    \PraxisherzTelefon\Anlage::gesperrt('kiwunsch', function () use ($dir, $k, $w6) {
+        touch("$dir/los");
+        usleep(1500000);                       // der Dienst hat die Wünsche gelesen und steht vor dem Aufräumen
+        check(Ki::zusammenfassen($k, $w6) === null, 'Knopf während des Laufs: kommt nach');
+    });
+    pcntl_waitpid($pid, $rc);
+    check(count($liegt()) === 1 && is_file("$dir/daten/ki-wunsch/ki.$w6"), 'der neue Wunsch übersteht das Aufräumen: ' . json_encode($liegt()));
+    check(Ki::automatisch($k) === [0, 0] && count($liegt()) === 1 && is_file("$dir/daten/ki-wunsch/ki.$w6"), 'und wartet weiter');
+    Vorgaenge::verschieben($w6);
+    Ki::automatisch($k);
+    check($liegt() === [] && !is_file("$dir/daten/ki-wunsch/ki.$w6"), 'erledigt: weg');
+}
 // Knopf und Dienst zugleich: nur ein Kommentar
 $n = count(Vorgaenge::eins($k, $w4)['kommentare']);
 Vorgaenge::kommentieren($k, $w4, 'zu spät', 'ki', 'KI', [], 0);
