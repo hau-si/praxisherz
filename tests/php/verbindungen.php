@@ -128,7 +128,7 @@ function test_seite(): void {
 
 /** Anmeldung ohne Aufruf aus der Akte (Device Flow, vorbereitet): Anfragen, Seite, Hilfen für Module. */
 function test_zugang_je_modul(): void {
-    [$env, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);
+    [$env, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => true, 'ohne' => false, 'freigabe' => '']]]);   // alte Einstellung: nur GDT, trotz aufruf = true
     $mods = [];
     foreach ($env->modules->all() as $id => $m) {
         if ($id === 'kasse') {
@@ -177,15 +177,31 @@ function test_zugang_je_modul(): void {
     $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'fhir_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
     check($r->status === 303 && $r->header('Location') === '/verwaltung/t2med?reiter=zugang', 'Rückweg Zugang');
     $a = req_v($env);
-    check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
-    // Ein Weg hin: GDT und FHIR zugleich gibt es nicht; GDT mit Device Flow schon; alles aus = kein Aufruf und kein Zugang
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'fhir_kasse' => '1']);
-    check($r->status === 422 && anfragen_v($env) === [], 'GDT und FHIR zugleich angenommen');
+    check($a['action'] === 't2med-zugang' && $a['daten']['kasse'] === ['weg' => 'fhir', 'gdt' => false, 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 'Auftrag Zugang: ' . json_encode($a));
+    // Drei unabhängige Haken: GDT und FHIR zugleich geht; alles aus = kein Aufruf und kein Zugang
+    $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'fhir_kasse' => '1']);
+    check(req_v($env)['daten']['kasse'] === ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'freigabe' => ''], 'GDT und FHIR zugleich');
     $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang', 'gdt_kasse' => '1', 'ohne_kasse' => '1', 'freigabe_kasse' => '2027-01-15']);
-    check(req_v($env)['daten']['kasse'] === ['weg' => 'gdt', 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 'GDT mit Device Flow');
+    check(req_v($env)['daten']['kasse'] === ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 'GDT mit Device Flow');
     $b->post('/verwaltung/verbindungen', ['aktion' => 't2med-zugang', 'zurueck' => 'zugang']);
     $a = req_v($env)['daten']['kasse'];
     check($a['weg'] === 'fhir' && $a['aufruf'] === false && $a['ohne'] === false, 'alles aus: ' . json_encode($a));
+    // Alle acht Kombinationen: jeder Haken bedeutet, was er sagt; Satz und gelbe Marke
+    $Z = \Praxisherz\Core\T2medZugang::class;
+    foreach ([false, true] as $g) foreach ([false, true] as $f) foreach ([false, true] as $o) {
+        $z = $Z::von(['kasse' => ['gdt' => $g, 'aufruf' => $f, 'ohne' => $o, 'freigabe' => '2027-01-15']], 'kasse');
+        check([$z['gdt'], $z['aufruf'], $z['ohne']] === [$g, $f, $o] && $z['weg'] === ($g && !$f ? 'gdt' : 'fhir'), 'Kombination ' . json_encode([$g, $f, $o]));
+        [, $c2] = con_env(['t2med_zugang' => ['kasse' => $z]]);
+        $b->web = fn() => $b->defaultWeb(null, null, $c2);
+        $p = $b->get('/verwaltung/t2med?reiter=zugang')->body;
+        check(str_contains($p, 'Kein Aufruf per Klick aus T2med') === (!$g && !$f) && str_contains($p, $Z::zustand($z, true)), 'Zustand ' . json_encode([$g, $f, $o]));
+        check(str_contains($p, 'name="gdt_kasse" value="1" checked') === $g && str_contains($p, 'name="fhir_kasse" value="1" checked') === $f, 'Haken ' . json_encode([$g, $f, $o]));
+    }
+    $z = ['gdt' => true, 'aufruf' => true, 'ohne' => false];
+    check($Z::zustand($z, true) === 'Patient per Klick: FHIR und GDT-Gerät. Zurück: FHIR, sonst GDT.', 'Satz: ' . $Z::zustand($z, true));
+    check($Z::zustand(['ohne' => true] + $z, true) === 'Patient per Klick: FHIR und GDT-Gerät. Zurück: FHIR, sonst Device Flow, sonst GDT.', 'Satz mit Device Flow');
+    check($Z::zustand(['gdt' => true, 'aufruf' => false, 'ohne' => true], false) === 'Zurück: Device Flow, sonst GDT.', 'Satz ohne Einstiege');
+    check(!str_contains((string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js'), 'data-t2-stufen'), 'kein gegenseitiges Ausschließen mehr im Browser');
 }
 
 function test_t2med_geraet(): void {

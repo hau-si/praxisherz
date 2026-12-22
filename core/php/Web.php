@@ -4355,7 +4355,7 @@ final class Web {
         if ($this->starter && $this->starter->verify($r->header('authorization'))) {
             $throttle->clear('starter');
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
-            // Weg GDT: nur Aufrufe des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt); Weg FHIR: nur mit Aufruf, nie mit GDT-Datei.
+            // Aufruf des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt) braucht den Haken GDT, der Deep Link „FHIR mit Aufruf“; beide gehen nebeneinander.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
             $weg = strtolower($r->header('x-praxisherz-weg'));
             $gdt = $weg === 'gdt';
@@ -4410,13 +4410,13 @@ final class Web {
         return $out;
     }
 
-    /** Ist dieses Modul auf den GDT-Weg eingestellt (Einrichtung → T2med → Zugang je Modul)? */
+    /** Ist GDT für dieses Modul eingeschaltet (Einrichtung → T2med → Zugang je Modul)? */
     private function gdtWeg(string $mid): bool {
         if (!$this->connections) return false;
-        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['weg'] === 'gdt';
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['gdt'];
     }
 
-    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
+    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit GDT. @return array<string,string> */
     private function gdtGeraete(): array {
         $out = [];
         $aktionen = $this->starterKontexte();
@@ -4871,22 +4871,25 @@ final class Web {
      */
     /**
      * Reiter „Zugang je Modul“ (Entscheidung des Nutzers 21.12.2026): die einzige Stelle, an der geschaltet wird, wie ein Modul mit T2med
-     * spricht – drei Stufen: GDT (Grundlage), FHIR mit Aufruf aus der Akte, Device Flow ohne Aufruf (nur mit Datum der Freigabe).
+     * spricht – drei unabhängige Haken: GDT, FHIR mit Aufruf aus der Akte, Device Flow ohne Aufruf (nur mit Datum der Freigabe).
      * Jede Zeile hat den Anker „zugang-<modul>“; die Module verweisen dorthin.
      */
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
         $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
-            . V::hilfe('GDT ist die Grundlage: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf ersetzt GDT, sobald T2med den Eintrag „Praxisherz“ angelegt hat. '
-            . 'Der Device Flow kommt dazu: Das Modul schreibt dann auch in die Akte, wenn sie nicht geöffnet ist. Er gilt nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
-            . 'Klappt der Device Flow einmal nicht, geht das Ergebnis bei GDT wie bisher als Datei.') . '</p>';
+            . V::hilfe('Jeder Haken gilt für sich. GDT: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf: Klick auf den Eintrag „Praxisherz“, den T2med anlegt. '
+            . 'Device Flow: Das Modul schreibt auch in die Akte, wenn sie nicht geöffnet ist – nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
+            . 'Zurück in die Akte geht es über FHIR, solange der Aufruf gilt (4 Stunden), sonst über den Device Flow, sonst als GDT-Datei. '
+            . 'Weiß Praxisherz nicht, ob T2med schon gespeichert hat, wechselt es den Weg nicht von selbst, damit nichts doppelt in der Akte steht.') . '</p>';
         if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med. ' . V::ziel('module') . '</p>';
         $stand = $st['t2med_zugang'] ?? [];
         $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
         $zeilen = '';
         $ohneAnmeldung = false;
+        $mitKlick = array_column($this->modules->starters(), 'modul');
         foreach ($module as $mid => $name) {
             $z = T2medZugang::von($stand, $mid);
+            $klick = in_array($mid, $mitKlick, true);
             $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
             $id = V::h($mid);
             $haken = static fn(string $feld, bool $an, string $was): string => '<label class="inline t2-stufe"><input type="checkbox" name="' . $feld . '_' . $id . '" value="1"' . ($an ? ' checked' : '')
@@ -4894,34 +4897,36 @@ final class Web {
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
-            $teile = [];
-            if ($z['weg'] === 'gdt') {
+            $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick)) . '</span>'];
+            if ($klick && !$z['gdt'] && !$z['aufruf']) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
+            if ($z['gdt']) {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                     $k = T2medZugang::kennungen($g['aktion']);
                     $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
                 }
-                $teile[] = '<span class="tag ok">GDT</span> <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
-            } else $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf aus der Akte</span>' : '<span class="tag">Kein Aufruf aus T2med</span>';
+                $teile[] = '<span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
+            }
             if ($z['ohne']) {
                 $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr id="zugang-' . $id . '" data-t2-stufen><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['weg'] === 'gdt', 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte')
+            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted small">Dieses Modul wird nicht aus T2med geöffnet.</span>')
                 . '</td><td data-t="3 Device Flow, ohne Aufruf">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
-        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
+        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
-            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>Grundlage</small></th><th>2 FHIR mit Aufruf<br><small>statt GDT</small></th><th>3 Device Flow<br><small>ohne Aufruf, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>ohne Freigabe</small></th><th>2 FHIR mit Aufruf<br><small>auch neben GDT</small></th><th>3 Device Flow<br><small>zusätzlich, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
             . '<details class="how"><summary>Was geht womit?</summary><div class="tabelle-rollen"><table><thead><tr><th></th><th>GDT</th><th>FHIR mit Aufruf</th><th>Device Flow</th></tr></thead><tbody>'
             . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td><td>ja (Aufruf aus T2med)</td><td>nein</td></tr>'
+            . '<tr><td>Reihenfolge beim Zurückschreiben</td><td>zuletzt, als Ersatz</td><td>zuerst, bis 4 Stunden nach dem Aufruf</td><td>danach</td></tr>'
             . '<tr><td>Dokument (PDF) in die Akte</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td><td>ja</td><td>ja</td></tr>'
             . '<tr><td>Eintrag in die Karteikarte</td><td>ja, als Befundtext des Geräts</td><td>ja, mit Kürzel</td><td>ja, mit Kürzel</td></tr>'
-            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>nein (nur lesen)</td><td>ja</td><td>ja</td></tr>'
+            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>nein (nur lesen; das Modul sagt, was offen bleibt)</td><td>ja</td><td>ja</td></tr>'
             . '<tr><td>Diagnosen</td><td>nur im Text</td><td>ja</td><td>ja</td></tr>'
-            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>ja, nach Patientennummer</td><td>nein</td><td>ja, nur mit Freigabe durch T2med</td></tr></tbody></table></div></details>'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>ja, nach Patientennummer</td><td>nein, nur bis 4 Stunden nach dem Aufruf</td><td>ja, nur mit Freigabe durch T2med</td></tr></tbody></table></div></details>'
             . '<details class="how"><summary>GDT-Gerät in T2med anlegen</summary><ol class="steps">'
             . '<li>Oben beim Modul „GDT“ einschalten, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
@@ -4933,12 +4938,12 @@ final class Web {
         return $o;
     }
 
-    /** Reiter GDT: Gerätedateien aller Module mit Weg GDT zum Herunterladen (Wunsch des Nutzers 19.12.2026). */
+    /** Reiter GDT: Gerätedateien aller Module mit GDT zum Herunterladen (Wunsch des Nutzers 19.12.2026). */
     private function t2medGdtDownloads(array $st): string {
         $stand = $st['t2med_zugang'] ?? [];
         $zeilen = '';
         foreach (T2medZugang::module($this->modules) as $mid => $name) {
-            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            if (!T2medZugang::von($stand, $mid)['gdt']) continue;
             foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                 $k = T2medZugang::kennungen($g['aktion']);
                 $zeilen .= '<tr><td>' . V::h($name) . '</td><td>' . V::h($g['name']) . '</td><td><code>' . V::h($k['gdt_id']) . '</code></td><td><code>' . V::h($k['auftrag'] . ' / ' . $k['ergebnis']) . '</code></td>'
@@ -4946,7 +4951,7 @@ final class Web {
             }
         }
         $o = '<h2 id="gdt-dateien">Gerätedateien für T2med</h2>';
-        if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Den Weg je Modul wählen Sie im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
+        if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Schalten Sie GDT je Modul ein im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
         return $o . '<p>Jede Datei in T2med unter „Externe Aufträge“ → „Geräteverwaltung“ importieren (Administratorrechte). Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</p>'
             . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a></p>';
@@ -4962,17 +4967,17 @@ final class Web {
             ->with('Content-Disposition', 'attachment; filename="' . T2medZugang::dateiname($g) . '"')->with('Cache-Control', 'no-store');
     }
 
-    /** Alle Gerätedateien der Module mit Weg GDT als ZIP. */
+    /** Alle Gerätedateien der Module mit GDT als ZIP. */
     private function t2medGdtAlle(string $admin): Response {
         $stand = $this->connections ? $this->connections->status()['t2med_zugang'] : [];
         $files = [];
         foreach (T2medZugang::module($this->modules) as $mid => $_) {
-            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            if (!T2medZugang::von($stand, $mid)['gdt']) continue;
             foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                 $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
             }
         }
-        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst eines umstellen (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
+        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst bei einem Modul einschalten (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
         $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });

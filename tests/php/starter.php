@@ -64,6 +64,17 @@ function test_aufruf_je_modul(): void {
     // GDT: nur der Agent mit GDT-Datei (Kopf X-Praxisherz-Weg) darf; FHIR-Module nie mit diesem Kopf.
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 204, 'GDT-Aufruf der Kasse abgelehnt');
     check($b->get('/_starter-pruefen/beispiel', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === 403, 'GDT-Aufruf bei FHIR erlaubt');
+    // Beide Haken: Deep Link und GDT-Datei gehen nebeneinander; die alte Einstellung (weg = gdt mit übrigem aufruf = true) bleibt nur GDT.
+    foreach ([[['gdt' => true, 'aufruf' => true], 204, 204], [['gdt' => true, 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 204, 204], [['gdt' => true, 'aufruf' => false, 'ohne' => true, 'freigabe' => '2027-01-15'], 403, 204],
+        [['gdt' => false, 'aufruf' => true, 'ohne' => true, 'freigabe' => '2027-01-15'], 204, 403], [['gdt' => false, 'aufruf' => false], 403, 403], [['weg' => 'gdt', 'aufruf' => true], 403, 204]] as [$z, $link, $datei]) {
+        [, $cz] = con_env(['t2med_zugang' => ['kasse' => $z]]);
+        $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
+            static fn(string $uri) => '<svg/>', null, null, $cz, null, null, null, null, null, null, $st);
+        check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k])->status === $link, 'Deep Link: ' . json_encode($z));
+        check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'gdt'])->status === $datei, 'GDT-Datei: ' . json_encode($z));
+    }
+    $b->web = fn() => new Web($env->config, $env->db, $env->users, new Praxisherz\Core\Auth($env->db, $env->users, $env->audit, $b->ip), $env->passkeys, $env->modules, $env->audit,
+        static fn(string $uri) => '<svg/>', null, null, $c, null, null, null, null, null, null, $st);
     // Links tel:… der PCs (Kopf X-Praxisherz-Weg: tel): nur für das Telefon-Modul, und nur wenn es installiert ist.
     check($b->get('/_starter-pruefen/kasse', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === 403, 'tel-Link an ein anderes Modul erlaubt');
     check($b->get('/_starter-pruefen/telefon', ['authorization' => 'Bearer ' . $k, 'x-praxisherz-weg' => 'tel'])->status === ($env->modules->has('telefon') ? 204 : 403), 'tel-Link: Telefon-Modul');

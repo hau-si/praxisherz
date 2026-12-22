@@ -2972,17 +2972,6 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var haupt = document.querySelector('main');
   if (haupt && document.querySelector('aside.side')) window.Praxisherz.wege(haupt);
 })();
-/* T2med → Zugang je Modul: GDT und FHIR mit Aufruf schließen sich aus (je Modul ein Weg hin); der Server prüft dasselbe. */
-(function () {
-  'use strict';
-  document.querySelectorAll('[data-t2-stufen]').forEach(function (zeile) {
-    var gdt = zeile.querySelector('input[name^="gdt_"]'), fhir = zeile.querySelector('input[name^="fhir_"]');
-    if (!gdt || !fhir) return;
-    gdt.addEventListener('change', function () { if (gdt.checked) fhir.checked = false; });
-    fhir.addEventListener('change', function () { if (fhir.checked) gdt.checked = false; });
-  });
-})();
-
 /* Handy: gewischte Leisten beginnen beim aktiven Knopf, damit man sieht, wo man ist. */
 (function () {
   'use strict';

@@ -819,20 +819,31 @@ def _eigener_ordner(path: Path, user: str, group: str | None) -> None:
 
 
 # ---- Zugang je Modul (Einrichtung → T2med → Zugang je Modul) -----------------------------------------------------
-# Je Modul ein Weg zu T2med, hin und zurück: „fhir“ (Aufruf aus der Akte und/oder ohne Aufruf) oder „gdt“ (Dateien über den Agent).
-# „Ohne Aufruf“ (Device Flow) gilt nur mit eingetragener Freigabe durch T2med für genau dieses Modul (Vorgabe von T2med 15.12.2026); seit
-# Basis beta.361 auch zusätzlich zu GDT: dann schreibt das Modul zuerst ohne Aufruf zurück, GDT bleibt die Grundstufe (Wunsch des Nutzers 17.12.2026).
+# Drei unabhängige Haken je Modul (Entscheidung des Nutzers 21.12.2026): „gdt“ (Dateien über den Agent), „aufruf“ (FHIR mit Aufruf aus der Akte)
+# und „ohne“ (Device Flow, nur mit eingetragener Freigabe durch T2med für genau dieses Modul). Beide Aufrufe können nebeneinander an sein; beim
+# Zurückschreiben nehmen die Module FHIR, sonst Device Flow, sonst GDT (PraxisherzRueckweg der Modulhilfe).
+# „weg“ wird nur noch abgeleitet (gdt = ausschließlich GDT), für Module mit älterer Fassung. Fehlt das Feld „gdt“ (gespeichert vor dieser
+# Fassung), gilt „weg“: gdt heißt NUR GDT, auch wenn daneben noch aufruf = true steht. Gleich gerechnet in core/php/T2medZugang.php.
 ZUGANG_WEGE = ('fhir', 'gdt')
 ZUGANG_DATUM = re.compile(r'^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$')
-ZUGANG_VORGABE = {'weg': 'fhir', 'aufruf': True, 'ohne': False, 'freigabe': ''}
+ZUGANG_VORGABE = {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''}
+
+
+def _zugang_haken(z: dict) -> tuple[bool, bool]:
+    """(gdt, aufruf) aus einem gespeicherten Eintrag; ohne Feld „gdt“ entscheidet das frühere Feld „weg“."""
+    if 'gdt' in z:
+        return z['gdt'] is True, z.get('aufruf') is True
+    if z.get('weg') == 'gdt':
+        return True, False
+    return False, z.get('aufruf', True) is True
 
 
 def zugang_von(config: dict, mid: str) -> dict:
-    """Gewählter Zugang eines Moduls; „ohne“ ist nur mit eingetragener Freigabe wirksam (bei FHIR und bei GDT)."""
-    z = {**ZUGANG_VORGABE, **((config.get('t2med_zugang') or {}).get(mid) or {})}
-    z['ohne'] = bool(z['ohne'] and z['freigabe'])
-    z['aufruf'] = bool(z['weg'] == 'fhir' and z['aufruf'])
-    return z
+    """Gewählter Zugang eines Moduls: drei unabhängige Haken; „ohne“ ist nur mit eingetragener Freigabe wirksam."""
+    roh = (config.get('t2med_zugang') or {}).get(mid) or {}
+    gdt, aufruf = _zugang_haken(roh)
+    freigabe = roh.get('freigabe') or ''
+    return {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': bool(roh.get('ohne') and freigabe), 'freigabe': freigabe}
 
 
 def set_zugang(config: dict, d: dict) -> None:
@@ -847,13 +858,14 @@ def set_zugang(config: dict, d: dict) -> None:
         if not isinstance(z, dict) or set(z) - set(ZUGANG_VORGABE):
             raise Fehler(f'Zugang je Modul ({mid}): Aufbau ungültig.')
         weg, freigabe = z.get('weg', 'fhir'), z.get('freigabe', '')
-        if weg not in ZUGANG_WEGE:
+        if weg not in ZUGANG_WEGE or not isinstance(z.get('gdt', False), bool):
             raise Fehler(f'Zugang je Modul ({mid}): Weg ist FHIR oder GDT.')
         if not isinstance(freigabe, str) or (freigabe and not ZUGANG_DATUM.match(freigabe)):
             raise Fehler(f'Zugang je Modul ({mid}): Datum der Freigabe im Format JJJJ-MM-TT.')
         if z.get('ohne') is True and not freigabe:
             raise Fehler(f'Zugang je Modul ({mid}): „Ohne Aufruf“ erst mit dem Datum der Freigabe durch T2med.')
-        neu[mid] = {'weg': weg, 'aufruf': z.get('aufruf') is True, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
+        gdt, aufruf = _zugang_haken({'aufruf': False, **z})
+        neu[mid] = {'weg': 'gdt' if gdt and not aufruf else 'fhir', 'gdt': gdt, 'aufruf': aufruf, 'ohne': z.get('ohne') is True, 'freigabe': freigabe}
     config['t2med_zugang'] = neu
 
 
@@ -879,8 +891,8 @@ def distribute(config: dict) -> list[str]:
         out = {}
         zugang = zugang_von(config, mid)
         if 't2med' in ids or 't2med_geraet' in ids:
-            out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'aufruf', 'ohne')}
-            if zugang['weg'] == 'gdt':
+            out['t2med_zugang'] = {k: zugang[k] for k in ('weg', 'gdt', 'aufruf', 'ohne')}
+            if zugang['gdt']:
                 # GDT-Weg: Ergebnisse (Satzart 6310 mit PDF) legt das Modul in seinen Ordner unter /var/spool/praxisherz/arbeitsplatz,
                 # die Basis (Gruppe ph-core) gibt sie dem Agent des Arbeitsplatzes (wie die Hinweise der Verbindung „arbeitsplatz“).
                 try:
@@ -890,7 +902,7 @@ def distribute(config: dict) -> list[str]:
                 except (Fehler, OSError) as e:
                     notes.append(f'{mid}: Ordner für GDT-Ergebnisse nicht anlegbar ({getattr(e, "strerror", None) or e})')
         if 't2med' in ids and config['t2med'] and (zugang['weg'] == 'fhir' or zugang['ohne']):
-            out['t2med'] = config['t2med']                  # bei GDT nur mit „ohne Aufruf“: für den Rückschrieb über den Device Flow
+            out['t2med'] = config['t2med']                  # nur GDT: keine FHIR-Zugangsdaten
         if 't2med_geraet' in ids and config.get('t2med') and config.get('t2med_geraet') and zugang['ohne']:
             g = config['t2med_geraet']
             out['t2med_geraet'] = {'datei': str(ZUGANG / f'{mid}.json'), 'client_id': g.get('client_id', ''),
