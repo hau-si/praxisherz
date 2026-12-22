@@ -486,6 +486,22 @@ class Updater(Umgebung):
         self.up.handle()      # ohne laufenden Vorgang bleibt alles stehen
         self.assertEqual(self.status()['state'], 'failed')
 
+    def test_haengendes_update_nach_installation_von_hand(self):
+        """install.sh von Hand über ein hängendes Update: Der nächste Neustart setzt nichts mehr zurück."""
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        snap = self.up.latest_snapshot('0.3.0')
+        self.assertFalse(self.up.von_hand_abgeschlossen())
+        self.up.set_status(state='running', step='installieren', from_version='0.3.0', to_version='0.4.0', snapshot=str(snap))
+        with open(self.up.STATE / '.sperre', 'w') as sperre:      # echter Vorgang läuft: nicht anfassen
+            self.up.fcntl.flock(sperre, self.up.fcntl.LOCK_EX)
+            self.assertFalse(self.up.von_hand_abgeschlossen())
+        self.assertEqual(self.status()['state'], 'running')
+        self.assertTrue(self.up.von_hand_abgeschlossen())
+        (self.t / 'daten' / 'core.sqlite').write_text(daten := 'seither geändert')
+        self.up.recover()
+        self.assertEqual((self.current(), self.data(), self.status()['state']), ('0.4.0', daten, 'done'))
+
     def test_von_hand_zurueck(self):
         self.publish('0.4.0')
         self.request({'action': 'installieren', 'version': '0.4.0'})

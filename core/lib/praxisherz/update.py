@@ -634,6 +634,22 @@ def unterbrochen_zuruecknehmen() -> None:
         recover()
 
 
+def von_hand_abgeschlossen() -> bool:
+    """Nach einer gelungenen Installation von Hand (install.sh): Hing davor ein Update auf „läuft“, ist es damit erledigt. Sonst nähme der nächste
+    Neustart die neue Basis samt aller Daten seither zurück, und Module und Webinterface warteten weiter. Hält ein echter Vorgang die Sperre: nichts tun."""
+    if read_status().get('state') != 'running':
+        return False
+    with open(STATE / '.sperre', 'a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return False
+        version = (CORE / 'current' / 'VERSION').read_text(encoding='utf-8').strip()
+        set_status(state='done', step='', to_version=version, snapshot=None, message=f'Version {version} von Hand installiert; das unterbrochene Update ist damit erledigt.')
+        log(f'Unterbrochenes Update durch die Installation von {version} von Hand erledigt.')
+    return True
+
+
 # ---- Anfragen des Webinterfaces ----------------------------------------------------------------------------------
 def handle() -> None:
     uid = app_uid()

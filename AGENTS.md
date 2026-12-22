@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.444 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.68, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.88, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.153, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.189, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.445 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.68, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.88, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.153, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.189, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -134,6 +134,10 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 ### Kennungen in Formularfeldern der Basis (Basis beta.443; Meldung des Nutzers 22.12.2026 „Bereich und Telefon je PC verwirft alle Änderungen“)
 
 - `Request::strings` nummerierte jedes Feld `name[<kennung>]` neu durch; die Kennung ging verloren (PC-Zuordnung, Sicherungsumfang `teil[]|netz[]`, `modul[]` der Absenderadressen, `notiz[]` der Vertretung). Jetzt behalten Zuordnungen ihre Kennung, Listen `feld[]` bleiben Listen. **Der Testbrowser `tests/php/browser.php` schickt Formulare seitdem durch `Request::strings`; Anfragen in Tests nie daran vorbei bauen.**
+
+### Hängendes Update und Installation von Hand (Basis beta.445; Update der VM blieb am 22.12.2026 auf „running“ stehen)
+
+- `update.von_hand_abgeschlossen` (`praxisherz-update von-hand`, am Ende von `install.sh` ohne `--aktualisieren`): Stand `running` ohne gehaltene Sperre ⇒ `done`, ohne Schnappschuss. Sonst springt `recover()` beim nächsten Neustart zurück, und `module.basis_abwarten` sowie das Webinterface bleiben blockiert. `install.sh` von Hand bricht ab, solange ein Vorgang `/var/lib/praxisherz/update/.sperre` hält. **`praxisherz-update start` = Rücksprung auf den Schnappschuss, dem Nutzer nie zum „Aufräumen“ nennen.**
 
 ### Update ohne Abbruch und ohne Verluste (Basis beta.442, Telefon beta.189, Dokumente beta.66, Kasse beta.153, Personal beta.68, Terminzettel beta.52; Vorfall beim Nutzer 22.12.2026)
 

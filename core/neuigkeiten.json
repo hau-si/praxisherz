@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.445",
+    "punkte": [
+      {
+        "titel": "Abgebrochene Updates lassen sich sauber abschließen",
+        "text": "Bleibt ein Update hängen, bringt eine Installation von Hand den Server auf den neuen Stand; Ihre Daten seither bleiben erhalten.",
+        "link": "/verwaltung/updates",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.444",
     "punkte": [
       {

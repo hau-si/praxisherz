@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.445
+
+- Hing ein Update auf „läuft“ und wird danach `install.sh` von Hand ausgeführt, gilt es jetzt als erledigt. Vorher hätte der nächste Neustart des
+  Servers die neue Basis samt aller Änderungen seither zurückgenommen, und die Module wären alt geblieben.
+- `install.sh` von Hand startet nicht, solange ein Update aus dem Webinterface läuft. Nicht auf einem echten Ubuntu 26.04 geprüft.
+
 ## 0.22.0-beta.444
 
 - „Rückgängig“ nach dem Anfragen der Einwilligung: In der Patientenkarte und im Verzeichnis steht der Knopf fünf Sekunden da; erst danach geht der

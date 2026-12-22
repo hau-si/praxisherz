@@ -63,6 +63,12 @@ fi
 [ -z "$kanal" ] || [ "$kanal" = stabil ] || [ "$kanal" = beta ] || { echo 'Kanal: stabil oder beta.'; exit 2; }
 [ -z "$admin_reset" ] || [[ $admin_reset =~ ^[a-z0-9._-]{1,64}$ ]] || { echo "Ungültiger Benutzername: $admin_reset"; exit 2; }
 
+# Läuft gerade ein Update aus dem Webinterface, hält es diese Sperre: nie zwei Installationen gleichzeitig.
+sperre=/var/lib/praxisherz/update/.sperre
+if [ -z "$update" ] && [ -f "$sperre" ] && ! flock -n "$sperre" true; then
+  echo 'Gerade läuft ein Update von Praxisherz. Bitte warten, bis es fertig ist (Einrichtung → Updates), und dann erneut starten.'; exit 1
+fi
+
 # Vorabprüfungen (nur Hinweise; die Installation läuft trotzdem weiter).
 if [ -z "$update" ]; then
   cores=$(nproc 2>/dev/null || echo 1)
@@ -422,6 +428,8 @@ if [ -n "$auto_names" ]; then
   echo "Einrichtung → Server festlegen."
 fi
 /opt/praxisherz/core/current/bin/praxisherz-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
+# Hing davor ein Update auf „läuft“, ist es mit dieser gelungenen Installation erledigt (sonst nähme der nächste Neustart sie zurück).
+if [ -z "$update" ]; then /opt/praxisherz/core/current/bin/praxisherz-update von-hand || echo 'Hinweis: Der Stand des Updates ließ sich nicht aktualisieren.'; fi
 # Angebot für Einrichtung → Module (GitHub darf fehlen) und Module auf den neuen Stand
 if [ -n "$update" ] && [ -z "$nosystemd" ]; then
   # Vom Updater gestartet: Er prüft die neue Basis erst nach diesem Skript und springt sonst zurück. Der Dienst wartet darauf (module.basis_abwarten).
