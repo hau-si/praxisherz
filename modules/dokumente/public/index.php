@@ -320,7 +320,7 @@ try {
             'aufgabe-erledigt', 'uebernehmen', 'uebernehmen-zurueck' => '',          // was übernommen werden darf, prüft Uebernahme je Person
             'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne', 'patient-stimmt' => $r['eingang'] ? 'eingang' : 'vidieren',
-            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
+            'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt-favorit', 'fax-frueher', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung', 'pp-einwilligung-zurueck' => 'fax',
             default => 'eingang',
         };
         if ($recht !== '' && !$r[$recht]) dk_weiter($zurueck, '', 'Dafür fehlt Ihnen das Recht.');
@@ -554,6 +554,9 @@ try {
                     }
                     Patientenpost::senden($k, $id, $_POST, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-gesendet');
+                case 'pp-einwilligung-zurueck':
+                    Patientenpost::anforderungZurueck($id, $wer);
+                    dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung-zurueck');
                 case 'pp-einwilligung':
                     Patientenpost::einwilligungAnfordern($id, $_POST, $wer);
                     dk_weiter($base . '/ausgang?id=' . $id, 'pp-einwilligung');
@@ -647,6 +650,10 @@ try {
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(dk_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
     $meldung = Ansicht::meldung($ok, $fehler);
+    if ($ok === 'pp-einwilligung' && $r['fax'] && ($rest = Patientenpost::anforderungRest(Faxen::eins((int)($_GET['id'] ?? 0)))) > 0) {
+        $meldung = Ansicht::form('pp-einwilligung-zurueck', (int)$_GET['id'], '<span role="status">Fragebogen wird gleich verschickt.</span><button class="secondary mit-icon">' . Ansicht::ico('zurueck') . 'Rückgängig</button>',
+            'rueck', 'data-nicht-merken data-rueck="' . $rest . '"');
+    }
     $inhalt = match ($rel) {
         '/' => Ansicht::eingang($meldung, $_GET, $personen, $k, 'eingang'),
         '/vidieren' => ($_GET['ansicht'] ?? '') === 'uebersicht' ? Ansicht::uebersicht($meldung, $personen) : Ansicht::eingang($meldung, $_GET, $personen, $k, 'vidieren'),

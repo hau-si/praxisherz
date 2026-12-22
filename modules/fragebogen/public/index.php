@@ -351,6 +351,8 @@ try {
         $id = is_string($_POST['id'] ?? null) ? $_POST['id'] : '';
         $darf = static fn(bool $b) => $b ?: throw new InvalidArgumentException('Dafür fehlt Ihnen das Recht.');
         $zurueck = $base . '/' . (isset($_POST['reiter']) && isset(Einladungen::REITER[$_POST['reiter']]) ? '?reiter=' . $_POST['reiter'] : '');
+        // SMS und E-Mail an Patienten bleiben ein paar Sekunden liegen, solange „Rückgängig“ dasteht
+        $warten = defined('PraxisherzModul::RUECK_WARTEN') ? PraxisherzModul::RUECK_WARTEN : 0;
         try {
             switch ($aktion) {
                 case 'einladen':
@@ -378,7 +380,7 @@ try {
                     try {
                         if (Postfach::eingerichtet()) {
                             // Der SMS-Code (falls verlangt) geht immer per SMS; der Link je nach Wahl.
-                            Einladungen::verschicken($k, $e, in_array($weg, ['sms', 'email'], true) ? [$weg] : [], $neu['code'], $praxis);
+                            Einladungen::verschicken($k, $e, in_array($weg, ['sms', 'email'], true) ? [$weg] : [], $neu['code'], $praxis, in_array($weg, ['sms', 'email'], true) ? $warten : 0, true);
                             if ($direkt) $gut = $ausgeben($e, $weg, $tablet);
                         } elseif ($neu['code'] !== '' || $weg !== 'qr') {
                             $fehler = 'Die Einladung ist angelegt, aber noch nicht ' . ($direkt ? 'ausgegeben' : 'verschickt') . ': Der Briefkasten ist nicht verbunden.';
@@ -394,8 +396,13 @@ try {
                     [$weg, $tablet] = $wegLesen(['sms', 'email', 'druck', 'pad'], 'sms');
                     $gut = 'gesendet';
                     if (in_array($weg, ['druck', 'pad', 'tablet'], true)) $gut = $ausgeben($e, $weg, $tablet);
-                    else Einladungen::verschicken($k, $e, [$weg], '', $praxis);
+                    else Einladungen::verschicken($k, $e, [$weg], '', $praxis, $warten);
                     fb_weiter($base . '/?reiter=verschickt&id=' . $id, $gut);
+                case 'senden-zurueck':
+                    $darf($r['einladen']);
+                    $art = Einladungen::zuruecknehmen($k, $id);
+                    if ($art === 'neu' && Postfach::eingerichtet()) Einladungen::abgleichen($k, $praxis);     // Link gleich ungültig
+                    fb_weiter($art === 'neu' ? $base . '/' : $base . '/?reiter=verschickt&id=' . $id, 'zurueckgenommen');
                 case 'tablet-weg':
                     $darf($r['einladen']);
                     $e = Einladungen::eins($id);
@@ -633,7 +640,8 @@ try {
     header('Content-Type: text/html; charset=utf-8');
     $ok = is_string($_GET['ok'] ?? null) ? $_GET['ok'] : null;
     $fehler = is_string($_GET['fehler'] ?? null) && is_string($_GET['s'] ?? null) && hash_equals(fb_zeichen($_GET['fehler']), $_GET['s']) ? $_GET['fehler'] : null;
-    $meldung = Ansicht::meldung($ok, $fehler);
+    $meldung = $ok === 'gesendet' && $r['einladen'] ? Ansicht::rueck((string)($_GET['id'] ?? '')) : '';
+    if ($meldung === '') $meldung = Ansicht::meldung($ok, $fehler);
     if ($rel === '/') Einladungen::aufraeumen();
     $inhalt = match ($rel) {
         '/' => Ansicht::start($k, $meldung, $_GET),

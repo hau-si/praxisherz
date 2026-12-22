@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.444",
+    "punkte": [
+      {
+        "titel": "Verschicken rückgängig machen",
+        "text": "Nach dem Schicken eines Fragebogens per SMS oder E-Mail steht fünf Sekunden „Rückgängig“ da, auch beim Anfragen der Einwilligung in der Patientenkarte.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.443",
     "punkte": [
       {

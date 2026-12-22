@@ -182,6 +182,7 @@ Fehlschläge werden 30 Minuten lang wiederholt. Je Modul höchstens 60 SMS und 1
 ```php
 $bereit = $k->nachrichtenBereit();                     // ['sms' => bool, 'mail' => bool]
 $job = $k->smsSenden('+491701234567', 'Ihr Rezept liegt zur Abholung bereit.');      // höchstens 320 Zeichen
+$job = $k->smsSenden($nr, $text, PraxisherzModul::RUECK_WARTEN);                          // erst nach 12 s, bis kurz davor: $k->nachrichtZurueck($job)
 $job = $k->mailSenden(['empfang@example.org'], 'Neues Fax eingegangen', $text);       // 1–5 Adressen, nur Text
 $k->nachricht($job);                                    // ['stand' => 'wartet'|'gesendet'|'fehler'|'unbekannt', 'meldung' => …]
 // Ab core_api 10 (Basis 0.22.0-beta.355): eine Datei anhängen, PDF oder ZIP, höchstens PraxisherzModul::ANHANG_MAX (8 MB)
@@ -741,7 +742,7 @@ per E-Mail. Bis Telefon 0.1.0-beta.127 lag das Telefonbuch im Modul Telefon; die
   `telefon` (Basis ab 0.22.0-beta.410, freiwillig): eine weitere Telefonnummer des Patienten, z. B. die Rückrufnummer aus einem Anliegen.
   Sie kommt zu seinen Nummern dazu, ersetzt keine und wird nicht doppelt eingetragen.
 
-  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: true` (jedes Modul, z. B. Dokumente
+  Alles außer `format` und `patient` ist freiwillig; leere oder ungültige Werte ändern nichts. `anfordern: false` = gleich danach zurücknehmen. `anfordern: true` (jedes Modul, z. B. Dokumente
   mit einem Klick) fordert den Fragebogen „Versand und Einwilligung“ an; nur das Modul Fragebogen meldet dazu `anfrage: "erledigt"` bzw.
   `anfrage: "fehler"` mit `anfrage_grund` adresse|bogen|versand|daten (Basis ab 0.22.0-beta.359). `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt

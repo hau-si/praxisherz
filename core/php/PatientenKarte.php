@@ -17,7 +17,7 @@ final class PatientenKarte {
         return $e ? $this->beschreiben($e) : null;
     }
 
-    /** Schritt an der Karte ausführen: widerrufen | muendlich | anfordern | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: widerrufen | muendlich | anfordern | anfordern-zurueck | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Praxis → Benutzer und Gruppen).');
         $e = Verzeichnis::sicher(is_array($in['patient'] ?? null) ? $in['patient'] : []);
@@ -36,7 +36,11 @@ final class PatientenKarte {
             case 'anfordern':
                 if (!$this->fragebogen) throw new \InvalidArgumentException('Das Modul Fragebogen ist nicht eingerichtet.');
                 Verzeichnis::anfordern($rid, $wer);
-                $text = 'Angefordert: Der Fragebogen geht in der nächsten Minute hinaus.';
+                return ['meldung' => 'Der Fragebogen wird gleich verschickt.', 'rueckgaengig' => ['aktion' => 'anfordern-zurueck', 'sekunden' => Verzeichnis::ANFRAGE_ZEIGEN],
+                    'verzeichnis' => $this->beschreiben(Verzeichnis::eintrag($rid) ?? $e)];
+            case 'anfordern-zurueck':
+                if (!Verzeichnis::anfordernZurueck($rid, $wer)) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');
+                $text = 'Zurückgenommen: Es wurde nichts verschickt.';
                 break;
             case 'rechnung-post':
                 Verzeichnis::rechnungSetzen($rid, 'post', $wer);

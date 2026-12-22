@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.444
+
+- „Rückgängig“ nach dem Anfragen der Einwilligung: In der Patientenkarte und im Verzeichnis steht der Knopf fünf Sekunden da; erst danach geht der
+  Fragebogen hinaus. Ein zu später Klick wird mit klarer Meldung abgelehnt.
+- Module können SMS und E-Mails kurz zurückhalten und zurücknehmen ($warten, nachrichtZurueck). Nicht mit echtem Versand geprüft.
+
 ## 0.22.0-beta.443
 
 - Dokumente 0.1.0-beta.67: „Patient stimmt“ gilt nach einem Klick für das ganze Dokument.

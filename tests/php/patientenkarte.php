@@ -70,7 +70,11 @@ check($sicher('4711', '', '', '') === '4711' && $sicher('4711', 'Max', 'Musterma
 check($sicher('', 'Eva', 'Muster', '1960-03-03') === null && $sicher('21', 'Eva', 'Muster', '1960-03-03') === '21'
     && Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03']) && Verzeichnis::mehrdeutig(['nummer' => '20', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03'])
     && !Verzeichnis::mehrdeutig(MAX), 'Namensvetter: nur die Nummer zählt');
-check($frage($a, ['aktion' => 'anfordern'])->status === 200 && $frage($a, ['aktion' => 'loeschen'])->status === 422, 'anfordern; unbekannter Schritt');
+$an = json_decode($frage($a, ['aktion' => 'anfordern'])->body, true);
+check(($an['rueckgaengig'] ?? null) === ['aktion' => 'anfordern-zurueck', 'sekunden' => 5] && $frage($a, ['aktion' => 'loeschen'])->status === 422, 'anfordern mit Rückgängig; unbekannter Schritt');
+$zur = json_decode($frage($a, ['aktion' => 'anfordern-zurueck'])->body, true);
+check(str_contains($zur['meldung'] ?? '', 'nichts verschickt') && ($zur['verzeichnis']['mail']['anfragen'] ?? false) === true && (int)Verzeichnis::eintrag($rid)['anfrage'] === 0, 'zurückgenommen, wieder anfragbar');
+check($frage($a, ['aktion' => 'anfordern-zurueck'])->status === 422, 'zweites Mal: zu spät');
 check(!preg_match('/4711|Mustermann|example\.org/', (string)@file_get_contents($env->dir . '/audit.log')), 'keine Patientendaten im Protokoll');
 
 // ---- Module (jede Anfrage in einem eigenen PHP-Prozess über die Vorschau) ------------------------------------------------------

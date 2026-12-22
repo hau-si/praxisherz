@@ -98,7 +98,24 @@ final class Patientenpost {
         if (!self::melden($p, array_filter(['email' => $email, 'handy' => $handy], 'strlen') + ['anfordern' => true, 'wer' => (string)$wer['name']])) {
             throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
         }
-        self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy]), 'verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung angefordert')]);
+        self::speichern($id, ['mail' => self::datenSetzen($f, ['email' => $email, 'handy' => $handy]), 'verlauf' => self::vermerk($f, (string)$wer['name'], self::ANGEFORDERT)]);
+    }
+
+    private const ANGEFORDERT = 'Fragebogen zur Einwilligung angefordert';
+
+    /** Sekunden, die „Rückgängig“ nach dem Anfordern noch dasteht (0 = nicht mehr; die Basis hält die Anforderung 12 Sekunden zurück). */
+    public static function anforderungRest(?array $f, ?int $jetzt = null, int $zeigen = 5): int {
+        $v = $f ? Faxen::verlauf($f) : [];
+        $l = $v ? $v[count($v) - 1] : [];
+        return ($l['t'] ?? '') === self::ANGEFORDERT ? max(0, min($zeigen, (int)$l['z'] + $zeigen + 1 - ($jetzt ?? time()))) : 0;
+    }
+
+    /** Eben angeforderten Fragebogen zurücknehmen. */
+    public static function anforderungZurueck(int $id, array $wer, ?int $jetzt = null): void {
+        $f = self::entwurf($id);
+        if (self::anforderungRest($f, $jetzt, 8) === 0) throw new \InvalidArgumentException('Zu spät: Der Fragebogen ist schon unterwegs.');
+        if (!self::melden(self::patient($f), ['anfordern' => false, 'wer' => (string)$wer['name']])) throw new \RuntimeException('Das Patientenverzeichnis der Basis ist nicht erreichbar.');
+        self::speichern($id, ['verlauf' => self::vermerk($f, (string)$wer['name'], 'Fragebogen zur Einwilligung zurückgenommen')]);
     }
 
     private static function speichern(int $id, array $felder): void {

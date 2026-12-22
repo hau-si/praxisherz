@@ -169,12 +169,13 @@ final class Einladungen {
      * Link per SMS und/oder E-Mail verschicken (über den Nachrichten-Ausgang der Basis); den SMS-Code immer in einer eigenen SMS.
      * Texte ohne Gesundheitsangaben; die übliche Einladung steht unter Praxis → Texte und Signatur, Einwilligung und Lehrpraxis fest hier. @return list<string> was verschickt wurde (für die Meldung)
      */
-    public static function verschicken(\PraxisherzModul $k, array $e, array $wege, string $code, string $praxis): array {
+    public static function verschicken(\PraxisherzModul $k, array $e, array $wege, string $code, string $praxis, int $warten = 0, bool $neu = false): array {
         $praxis = $praxis !== '' ? $praxis : 'Ihre Praxis';
         $bis = date('d.m.Y', (int)$e['ablauf']);
         $link = self::link($e);
         $gesendet = [];
         $jobs = [];
+        $rueck = $warten > 0 ? ['rueck' => $neu ? 'neu' : 'link', 'wege' => (string)$e['wege']] : [];     // „Rückgängig“: siehe zuruecknehmen()
         $ohneGeb = (string)$e['geburtsdatum'] === '';     // Anmeldung zur Lehrpraxis: kein Termin, kein Geburtsdatum
         // Fragebogen „Versand und Einwilligung“: kein Termin; der Text sagt, warum er kommt (Wunsch des Nutzers 17.12.2026).
         $einw = Zentral::istEinwilligung((array)$e['bogen']);
@@ -184,7 +185,7 @@ final class Einladungen {
             $text = $einw || $ohneGeb ? mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
                 : ': Bitte füllen Sie den Fragebogen aus (gültig bis ') . $bis . '): ' . $link
                 : $k->festerText('fragebogen_sms', ['praxis' => mb_substr($praxis, 0, 60), 'gueltig_bis' => $bis, 'link' => $link])['text'];
-            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, $text), 'zeit' => time()];
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, $text, $warten), 'zeit' => time()] + $rueck;
             $gesendet[] = 'SMS';
         }
         if (in_array('email', $wege, true)) {
@@ -195,11 +196,11 @@ final class Einladungen {
                 . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.";
             $betreff = ($einw ? 'Versand von Rechnungen und Dokumenten – ' : 'Fragebogen von ') . mb_substr($praxis, 0, 100);
             if (!$einw && !$ohneGeb) ['betreff' => $betreff, 'text' => $text] = $k->festerText('fragebogen_mail', ['praxis' => mb_substr($praxis, 0, 100), 'fragebogen' => self::welche($e), 'gueltig_bis' => $bis, 'link' => $link]);
-            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], $betreff, $text . "\n\n" . $k->signatur())];
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], $betreff, $text . "\n\n" . $k->signatur(), null, '', [], $warten)] + $rueck;
             $gesendet[] = 'E-Mail';
         }
         if ($code !== '') {
-            $jobs[] = ['art' => 'SMS-Code', 'zeit' => time(), 'job' => $k->smsSenden(self::handy((string)$e['telefon']), mb_substr($praxis, 0, 60) . ': Ihr Code für den Fragebogen lautet ' . $code . '. Bitte nicht weitergeben.')];
+            $jobs[] = ['art' => 'SMS-Code', 'zeit' => time(), 'job' => $k->smsSenden(self::handy((string)$e['telefon']), mb_substr($praxis, 0, 60) . ': Ihr Code für den Fragebogen lautet ' . $code . '. Bitte nicht weitergeben.', $warten)] + $rueck;
             $gesendet[] = 'SMS-Code';
         }
         if ($jobs) {
@@ -294,6 +295,38 @@ final class Einladungen {
         $o = array_fill_keys(array_keys(self::REITER), 0);
         foreach (Speicher::pdo()->query('SELECT status, archiviert, COUNT(*) AS n FROM einladungen WHERE vertretung = \'\' GROUP BY status, archiviert') as $z) $o[self::reiter($z['status'], (int)$z['archiviert'])] += (int)$z['n'];
         return $o;
+    }
+
+    /** Nachrichten des letzten Versands, der sich zurücknehmen lässt (gleiche Sekunde, mit „rueck“). @return list<array> */
+    private static function letzterVersand(array $e): array {
+        $alle = array_values(array_filter((array)json_decode((string)($e['nachrichten'] ?? '[]'), true), 'is_array'));
+        $letzte = $alle ? $alle[count($alle) - 1] : [];
+        if (!isset($letzte['rueck'])) return [];
+        return array_values(array_filter($alle, static fn($n) => isset($n['rueck']) && abs((int)($n['zeit'] ?? 0) - (int)$letzte['zeit']) <= 2));
+    }
+
+    /** Sekunden, die „Rückgängig“ nach dem Verschicken noch dasteht (0 = nicht mehr). */
+    public static function rueckRest(array $e, ?int $jetzt = null): int {
+        $n = self::letzterVersand($e);
+        if (!$n || !in_array($e['status'], ['neu', 'offen'], true) || !defined('PraxisherzModul::RUECK_ZEIGEN')) return 0;
+        return max(0, min(\PraxisherzModul::RUECK_ZEIGEN, (int)$n[0]['zeit'] + \PraxisherzModul::RUECK_ZEIGEN + 1 - ($jetzt ?? time())));
+    }
+
+    /** Gerade verschickte SMS/E-Mail zurücknehmen; eine eben erst angelegte Einladung wird ganz zurückgezogen. @return string neu|link */
+    public static function zuruecknehmen(\PraxisherzModul $k, string $id): string {
+        $e = self::eins($id);
+        $n = $e ? self::letzterVersand($e) : [];
+        $spaet = 'Zu spät: Die Nachricht ist schon unterwegs. Mit „Zurückziehen“ wird der Link ungültig.';
+        if (!$n) throw new \InvalidArgumentException($spaet);
+        $weg = [];
+        foreach ($n as $x) if ($k->nachrichtZurueck((string)$x['job'])) $weg[] = $x['job'];
+        if (!$weg) throw new \InvalidArgumentException($spaet);
+        $rest = array_values(array_filter((array)json_decode((string)$e['nachrichten'], true), static fn($x) => !in_array($x['job'] ?? '', $weg, true)));
+        Speicher::pdo()->prepare('UPDATE einladungen SET nachrichten = ?, wege = ?, geaendert = ? WHERE id = ?')
+            ->execute([(string)json_encode($rest), count($weg) === count($n) ? (string)($n[0]['wege'] ?? '') : (string)$e['wege'], time(), $id]);
+        if ($n[0]['rueck'] === 'neu') self::zurueckziehen($id);         // auch falls ein Teil schon hinaus ist: der Link gilt nicht mehr
+        if (count($weg) < count($n)) throw new \InvalidArgumentException('Nur zum Teil zurückgenommen: Eine Nachricht war schon unterwegs.' . ($n[0]['rueck'] === 'neu' ? ' Der Link gilt nicht mehr.' : ''));
+        return $n[0]['rueck'];
     }
 
     // ---- Ändern -----------------------------------------------------------------------------------------------------------

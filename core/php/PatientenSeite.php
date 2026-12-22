@@ -253,7 +253,10 @@ final class PatientenSeite {
         // Fragebogen „Versand und Einwilligung“ über das Modul Fragebogen (zuerst E-Mail, sonst SMS)
         $anfrage = '';
         if ((int)($e['anfrage'] ?? 0) > 0) {
-            $anfrage = '<p><span class="tag warn">Angefordert</span> Fragebogen zur Einwilligung am ' . date('d.m.Y H:i', (int)$e['anfrage']) . ' angefordert – das Modul Fragebogen schickt ihn in der nächsten Minute.</p>';
+            $rest = Verzeichnis::anfrageRest($e);
+            if ($rest > 0) $anfrage = $this->form('anfordern-zurueck', $rid . '<span>Fragebogen wird gleich verschickt.</span><button class="secondary mit-icon">' . V::icon('zurueck') . 'Rückgängig</button>',
+                ' data-nicht-merken data-rueck="' . $rest . '"', 'rueck');
+            $anfrage .= '<p><span class="tag warn">Angefordert</span> Fragebogen zur Einwilligung am ' . date('d.m.Y H:i', (int)$e['anfrage']) . ' angefordert – das Modul Fragebogen schickt ihn in der nächsten Minute.</p>';
         } elseif (!Verzeichnis::ohneRueckfrage($e)) {
             if ((string)($e['anfrage_stand'] ?? '') !== '') $anfrage = '<p class="error">Fragebogen nicht geschickt: ' . V::h(Verzeichnis::ANFRAGE_GRUND[$e['anfrage_stand']] ?? 'unbekannter Grund') . '.</p>';
             if ($this->fragebogen && ((string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '')) {

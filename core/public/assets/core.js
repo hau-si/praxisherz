@@ -1563,6 +1563,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (ok) setTimeout(function () { m.remove(); }, 6000);
     return m;
   };
+  // „Rückgängig“ nach dem Verschicken (Wunsch des Nutzers 22.12.2026): zählt am Knopf herunter und ruft dann ende(). Beim Klick hält die Zeit an.
+  // Der Server hält die Nachricht länger zurück, als der Knopf dasteht, und lehnt ein zu spätes Zurücknehmen selbst ab.
+  window.Praxisherz.rueckZeit = function (knopf, sekunden, ende) {
+    var rest = Math.max(1, Math.min(10, parseInt(sekunden, 10) || 5)), z = document.createElement('span'), uhr;
+    z.setAttribute('aria-hidden', 'true'); z.textContent = ' (' + rest + ')'; knopf.appendChild(z);
+    uhr = setInterval(function () { rest--; if (rest > 0) { z.textContent = ' (' + rest + ')'; return; } clearInterval(uhr); ende(); }, 1000);
+    knopf.addEventListener('click', function () { clearInterval(uhr); });
+  };
+  document.addEventListener('DOMContentLoaded', function () {
+    Array.prototype.forEach.call(document.querySelectorAll('form[data-rueck]'), function (f) {
+      var b = f.querySelector('button'); if (b) window.Praxisherz.rueckZeit(b, f.getAttribute('data-rueck'), function () { f.remove(); });
+    });
+  });
   // Anrufen vom Browser ohne Umweg (Wunsch des Nutzers 21.12.2026): das Telefon dieses Arbeitsplatzes (sonst „Mein Telefon“) wählt sofort.
   // Praxisherz.anrufen('0301234567', knopf) → Promise (true = gewählt). Holt die CSRF-Marke des Moduls Telefon (GET <telefon>/anrufe/marke,
   // nur gleiche Herkunft) und schickt POST <telefon>/anrufe/waehlen. Ohne Telefon im Menü oder ohne eigenes Telefon: Seite des Telefons mit der Nummer.
@@ -3518,7 +3531,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   }
   function chip(d) { var c = el('span', 'pk-ja ' + d.stufe); c.appendChild(P.symbol(d.stufe === 'ok' ? 'haken' : (d.stufe === 'err' ? 'schliessen' : 'uhr'))); c.appendChild(el('span', '', d.kurz || d.marke)); return c; }
   /** Zeile und Tafel der Einwilligungen; nach einem Schritt wird nur dieser Teil neu gezeichnet (eine angefangene SMS bleibt stehen). */
-  function einwilligungTeil(karte, k, stand, box, meldung) {
+  function einwilligungTeil(karte, k, stand, box, meldung, rueck) {
     var v = stand.verzeichnis, ds = null, arten = [], was = karte.phKarte;
     Array.prototype.forEach.call(karte.querySelectorAll('.pk-einw, .pk-tafel'), function (e) { e.remove(); });
     stand.module.forEach(function (x) { if (x.j.datenschutz) ds = x; });
@@ -3541,7 +3554,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
           if ('verzeichnis' in j) stand.verzeichnis = j.verzeichnis;
           if (j.datenschutz && ds) ds.j.datenschutz = j.datenschutz;
           // Inzwischen ein anderer Patient in dieser Karte: Der Stand ist gemerkt, gezeichnet wird nichts.
-          if (karte.isConnected && karte.phKarte === was && box.isConnected) einwilligungTeil(karte, k, stand, box, j.meldung || 'Vermerkt.');
+          if (karte.isConnected && karte.phKarte === was && box.isConnected) einwilligungTeil(karte, k, stand, box, j.meldung || 'Vermerkt.', j.rueckgaengig);
         }, function (f) { b.disabled = false; melden.className = 'pk-stand schlecht'; melden.textContent = f.message; });
       });
       return b;
@@ -3575,6 +3588,14 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     (karte.querySelector('.pk-text') || box.firstChild).appendChild(alle);
     platzieren(karte);
     if (meldung) { zeigen(karte, box, feld, true); melden.className = 'pk-stand gut'; melden.textContent = meldung; alle.focus({ preventScroll: true }); }
+    // „Rückgängig“ gleich nach dem Verschicken: Der Server hält den Fragebogen so lange zurück.
+    if (rueck && rueck.aktion) {
+      var zurueck = schritt('Rückgängig', '', basis(rueck.aktion)), zeile = el('div', 'rueck');
+      zurueck.insertBefore(P.symbol('zurueck'), zurueck.firstChild); zurueck.classList.add('mit-icon');
+      zeile.appendChild(melden); zeile.appendChild(zurueck); feld.insertBefore(zeile, feld.firstChild);
+      P.rueckZeit(zurueck, rueck.sekunden, function () { zurueck.remove(); });
+      zurueck.focus({ preventScroll: true });
+    }
   }
   /** „Offen für diesen Patienten“: ein kleines Feld je Modul mit Link an die Stelle; hat ein Modul mehrere Vorgänge, klappt „3 Anliegen“ ihre Liste auf. */
   function offenTeil(karte, stand, reihe, box) {

@@ -16,6 +16,7 @@ final class FaxAnsicht {
         'kim-gesendet' => 'Per KIM gesendet: an das Clientmodul übergeben.', 'fax-hochgeladen' => 'Hochgeladen. Jetzt Empfänger wählen.',
         'pp-entwurf' => 'Im Ausgang abgelegt. Jetzt E-Mail und Passwortweg prüfen.', 'pp-gesendet' => 'Die E-Mail ist unterwegs; das Passwort folgt per SMS bzw. ist das Geburtsdatum.',
         'pp-nochmal' => 'Wieder ein Entwurf. Beim Senden gibt es ein neues Passwort.',
+        'pp-einwilligung-zurueck' => 'Zurückgenommen: Es wurde nichts verschickt.',
         'pp-einwilligung' => 'Angefordert. Das Modul Fragebogen schickt dem Patienten in der nächsten Minute den Fragebogen „Versand und Einwilligung“ (per E-Mail, sonst per SMS).'];
     public const STAND = ['mail' => 'E-Mail wird verschickt', 'sms' => 'Passwort per SMS unterwegs', 'queued' => 'Wartet auf die Leitung', 'preparing' => 'Wird vorbereitet', 'calling' => 'Wählt', 'sending' => 'Sendet', 'retry' => 'Wartet auf den nächsten Versuch', 'abbruch' => 'Wird abgebrochen'];
 

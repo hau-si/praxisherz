@@ -453,7 +453,11 @@ final class Web {
                         return Response::redirect($p . '?id=' . $rid);
                     case 'anfordern':
                         Verzeichnis::anfordern($rid, $wer);
-                        $this->flash('Angefordert. Das Modul Fragebogen schickt den Fragebogen in der nächsten Minute.');
+                        $this->flash('Der Fragebogen wird gleich verschickt.');
+                        return Response::redirect($p . '?id=' . $rid);
+                    case 'anfordern-zurueck':
+                        if (!Verzeichnis::anfordernZurueck($rid, $wer)) throw new Problem('Zu spät: Der Fragebogen ist schon unterwegs.');
+                        $this->flash('Zurückgenommen: Es wurde nichts verschickt.');
                         return Response::redirect($p . '?id=' . $rid);
                     case 'import-anwenden':
                         $regel = Verzeichnis::regeln()['abweichend'];

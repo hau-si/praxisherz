@@ -67,6 +67,17 @@ check($e && $e['status'] === 'neu' && $e['name'] === 'Max Mustermann' && str_con
 $o = aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $e['id'], 'einladen');
 check(str_contains($o, 'Max Mustermann') && str_contains($o, 'wird übertragen') && str_contains($o, 'Zurückziehen'), 'offene Einladung');
 check(str_contains(aufruf($dir, '/fragebogen/druck/' . $e['id'], 'einladen'), '#CODE=404'), 'Bon erst mit Briefkasten');
+// „Rückgängig“ gleich nach dem Verschicken: nur kurz und nur mit dem Recht zum Schicken
+$rk = new PDO('sqlite:' . (glob("$dir/{daten,fragebogen}/*.db", GLOB_BRACE) ?: glob("$dir/*.db"))[0]);
+$versandt = static fn(int $vor) => $rk->prepare('UPDATE einladungen SET nachrichten = ? WHERE id = ?')->execute([json_encode([['art' => 'SMS', 'job' => '20260101-000000-abcdef', 'zeit' => time() - $vor, 'rueck' => 'neu', 'wege' => '']]), $e['id']]);
+$versandt(0);
+$o = aufruf($dir, '/fragebogen/?reiter=verschickt&ok=gesendet&id=' . $e['id'], 'einladen');
+check(preg_match('/<form data-nicht-merken data-rueck="[45]"[^>]*>.*?value="senden-zurueck".*?Rückgängig<\/button>/s', $o) === 1, 'Knopf Rückgängig nach dem Verschicken');
+check(!str_contains(aufruf($dir, '/fragebogen/?reiter=verschickt&id=' . $e['id'], 'einladen'), 'data-rueck'), 'nicht auf anderen Aufrufen');
+check(str_contains(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'senden-zurueck', 'id' => $e['id']]))), 'fehler='), 'schon unterwegs: Meldung');
+$versandt(30);
+check(!str_contains(aufruf($dir, '/fragebogen/?reiter=verschickt&ok=gesendet&id=' . $e['id'], 'einladen'), 'data-rueck'), 'nach ein paar Sekunden weg');
+$rk = null;
 check(str_contains(aufruf($dir, '/fragebogen/pdf/' . $e['id'], 'einladen'), '#CODE=403'), 'PDF nur mit „lesen“');
 $o = aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $post(['aktion' => 'zurueckziehen', 'id' => $e['id']]));
 check(str_contains(ort($o), 'ok=zurueck') && db($dir)->query('SELECT status FROM einladungen')->fetchColumn() === 'zurueckgezogen', 'zurückgezogen');

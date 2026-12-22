@@ -55,8 +55,17 @@ class Fehler(Exception):
     pass
 
 
+WARTEN_MAX = 120         # Sekunden, die ein Auftrag mit „ab“ höchstens zurückgehalten wird
+
+
 def log(text: str) -> None:
     print(f'nachrichten: {text}', flush=True)
+
+
+def zu_frueh(job: dict, now: float) -> bool:
+    """Auftrag mit „ab“ (Unixzeit, höchstens WARTEN_MAX in der Zukunft): erst ab dann verschicken."""
+    ab = job.get('ab') if isinstance(job, dict) else None
+    return isinstance(ab, int) and not isinstance(ab, bool) and now < ab <= now + WARTEN_MAX
 
 
 def pruefen(job: dict) -> dict:
@@ -241,7 +250,11 @@ def _ausgang(mid: str, ordner: Path, cfg: dict, now: float, send, grenze: dict, 
             continue
         try:
             alter = now - p.stat().st_mtime
-            job = pruefen(_lesen(p))
+            roh = _lesen(p)
+            if zu_frueh(roh, now):           # bis dahin kann das Modul die Nachricht zurücknehmen („Rückgängig“)
+                out['wartet'] += 1
+                continue
+            job = pruefen(roh)
             _anhang_lesen(ordner, name, job)
         except (Fehler, OSError) as e:
             _ergebnis(ordner, name, 'fehler', str(e))

@@ -440,10 +440,15 @@ final class PraxisherzModul {
         return str_starts_with($n, '+49') && !preg_match('/^\+491[567][0-9]{7,10}$/D', $n) ? '' : $n;
     }
 
-    public function smsSenden(string $an, string $text): string {
+    /** So lange bleibt eine Nachricht mit $warten liegen, damit nachrichtZurueck() sie noch erreicht; „Rückgängig“ steht RUECK_ZEIGEN Sekunden da. */
+    public const RUECK_WARTEN = 12;
+    public const RUECK_ZEIGEN = 5;
+
+    /** $warten: erst nach so vielen Sekunden verschicken (0 = gleich); bis kurz davor nimmt nachrichtZurueck() die Nachricht zurück. */
+    public function smsSenden(string $an, string $text, int $warten = 0): string {
         if (self::handy($an) !== $an) throw new InvalidArgumentException('Handynummer bitte im Format +491701234567.');
         if (trim($text) === '' || mb_strlen($text) > 320) throw new InvalidArgumentException('SMS-Text fehlt oder ist länger als 320 Zeichen.');
-        return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text]);
+        return $this->nachrichtAblegen(['art' => 'sms', 'an' => $an, 'text' => $text] + self::ab($warten));
     }
 
     /** Höchstgröße eines Anhangs (gleich MAX_ANHANG in core/lib/praxisherz/nachrichten.py). */
@@ -470,11 +475,11 @@ final class PraxisherzModul {
     }
 
     /** $von: Kennung einer Absenderadresse aus mailKonten() ('' = die für das Modul eingestellte Adresse). */
-    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null, string $von = '', array $kopf = []): string {
+    public function mailSenden(string|array $an, string $betreff, string $text, ?array $anhang = null, string $von = '', array $kopf = [], int $warten = 0): string {
         $an = array_values(array_filter((array)$an, fn($a) => is_string($a) && filter_var($a, FILTER_VALIDATE_EMAIL)));
         if (!$an || count($an) > 5) throw new InvalidArgumentException('Ein bis fünf gültige E-Mail-Adressen.');
         if (trim($betreff) === '' || mb_strlen($betreff) > 150 || trim($text) === '' || mb_strlen($text) > 20000) throw new InvalidArgumentException('Betreff oder Text fehlt oder ist zu lang.');
-        $auftrag = ['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text];
+        $auftrag = ['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text] + self::ab($warten);
         if ($von !== '') {
             if (!in_array($von, array_column($this->mailKonten(), 'id'), true)) throw new InvalidArgumentException('Diese Absenderadresse gibt es nicht mehr. Bitte eine andere wählen oder sie wieder eintragen (Einrichtung → Verbindungen → E-Mail).');
             $auftrag['von'] = $von;
@@ -492,6 +497,21 @@ final class PraxisherzModul {
         if (!str_starts_with($daten, $typ === 'application/pdf' ? '%PDF-' : "PK\x03\x04")) throw new InvalidArgumentException('Anhang passt nicht zur angegebenen Art.');
         if (strlen($daten) > self::ANHANG_MAX) throw new InvalidArgumentException('Anhang zu groß (höchstens ' . intdiv(self::ANHANG_MAX, 1048576) . ' MB).');
         return $this->nachrichtAblegen($auftrag + ['anhang' => ['name' => $name, 'typ' => $typ]], $daten);
+    }
+
+    private static function ab(int $warten): array { return $warten > 0 ? ['ab' => time() + min($warten, 60)] : []; }
+
+    /** Mit $warten abgelegte Nachricht zurücknehmen. false = zu spät, sie geht hinaus. */
+    public function nachrichtZurueck(string $job): bool {
+        $n = $this->verbindung('nachrichten');
+        if (!$n || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return false;
+        $datei = $n['ausgang'] . "/$job.json";
+        clearstatcache();
+        $a = json_decode((string)@file_get_contents($datei), true);
+        // Zwei Sekunden Abstand zum Dienst der Basis, der ab „ab“ verschickt: Was hier gelöscht wird, hat er sicher noch nicht begonnen.
+        if (!is_array($a) || !is_int($a['ab'] ?? null) || time() > $a['ab'] - 2 || !@unlink($datei)) return false;
+        @unlink($n['ausgang'] . "/$job.anhang");
+        return true;
     }
 
     private function nachrichtAblegen(array $auftrag, ?string $anhang = null): string {

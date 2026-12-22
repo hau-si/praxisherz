@@ -890,12 +890,39 @@ final class Verzeichnis {
         $db->commit();
     }
 
-    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst. */
-    public static function anfragen(int $max = 20): array {
+    /** Eine Anforderung bleibt so viele Sekunden liegen, bevor das Modul Fragebogen sie sieht; „Rückgängig“ steht ANFRAGE_ZEIGEN Sekunden da. */
+    public const ANFRAGE_WARTEN = 12;
+    public const ANFRAGE_ZEIGEN = 5;
+
+    /** Sekunden, die „Rückgängig“ nach einer Anforderung noch gezeigt wird (0 = nicht mehr). */
+    public static function anfrageRest(array $e, ?int $jetzt = null): int {
+        $a = (int)($e['anfrage'] ?? 0);
+        $rest = $a + self::ANFRAGE_ZEIGEN - ($jetzt ?? time());
+        return $a > 0 ? max(0, min(self::ANFRAGE_ZEIGEN, $rest)) : 0;
+    }
+
+    /** Anforderung zurücknehmen, solange das Modul Fragebogen sie noch nicht sehen kann. false = zu spät. */
+    public static function anfordernZurueck(int $rid, string $wer, ?int $jetzt = null): bool {
+        $jetzt ??= time();
+        $db = self::schreiben();
+        $db->beginTransaction();
+        $st = $db->prepare('UPDATE patienten SET anfrage = 0, geaendert = ? WHERE rid = ? AND anfrage > 0 AND anfrage > CAST(? AS INTEGER)');
+        $st->execute([$jetzt, $rid, $jetzt - self::ANFRAGE_WARTEN + 2]);
+        $ok = $st->rowCount() === 1;
+        if ($ok) self::vermerk($db, $rid, $wer, 'Fragebogen zur Einwilligung zurückgenommen, nicht verschickt', $jetzt);
+        $db->commit();
+        return $ok;
+    }
+
+    /** Angeforderte Fragebögen zur Einwilligung (für das Modul Fragebogen, nur lesend), älteste zuerst; ganz neue erst nach ANFRAGE_WARTEN. */
+    public static function anfragen(int $max = 20, ?int $jetzt = null): array {
         $db = self::db();
         if (!$db) return [];
-        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 ORDER BY anfrage LIMIT ?");
-        $st->bindValue(1, $max, \PDO::PARAM_INT);
+        $st = $db->prepare("SELECT rid FROM patienten WHERE art = 'patient' AND anfrage > 0 AND (anfrage <= ? OR anfrage > ?) ORDER BY anfrage LIMIT ?");
+        $jetzt ??= time();
+        $st->bindValue(1, $jetzt - self::ANFRAGE_WARTEN, \PDO::PARAM_INT);
+        $st->bindValue(2, $jetzt + 3600, \PDO::PARAM_INT);          // Uhr war verstellt: nicht ewig liegen lassen
+        $st->bindValue(3, $max, \PDO::PARAM_INT);
         $st->execute();
         return array_values(array_filter(array_map(fn($z) => self::eintrag((int)$z['rid']), $st->fetchAll())));
     }
@@ -1100,6 +1127,9 @@ final class Verzeichnis {
         if (($m['anfordern'] ?? false) === true && !self::ohneRueckfrage($e) && ((int)$e['anfrage'] === 0 || (string)$e['anfrage_stand'] !== '')) {
             $felder += ['anfrage' => $jetzt, 'anfrage_stand' => ''];
             $was[] = 'Fragebogen zur Einwilligung angefordert';
+        } elseif (($m['anfordern'] ?? null) === false && (int)$e['anfrage'] > $jetzt - self::ANFRAGE_WARTEN + 2) {     // „Rückgängig“ im Modul
+            $felder['anfrage'] = 0;
+            $was[] = 'Fragebogen zur Einwilligung zurückgenommen, nicht verschickt';
         }
         $antwort = is_string($m['anfrage'] ?? null) ? $m['anfrage'] : '';
         if ($modul === 'fragebogen' && (int)$e['anfrage'] > 0 && ($antwort === 'erledigt' || ($antwort === 'fehler' && isset(self::ANFRAGE_GRUND[(string)($m['anfrage_grund'] ?? '')])))) {

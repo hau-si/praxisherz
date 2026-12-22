@@ -159,6 +159,12 @@ check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="d
 Patientenpost::einwilligungAnfordern($ew, [], $anna);
 $m = $meldungen();
 check(count($m) === 1 && $m[0]['anfordern'] === true && $m[0]['email'] === 'erika@example.org' && $m[0]['patient']['geburtsdatum'] === '1985-05-12' && $m[0]['wer'] === 'Anna Muster', 'Anforderung an die Basis: ' . json_encode($m));
+check(Patientenpost::anforderungRest(Faxen::eins($ew)) === 5 && Patientenpost::anforderungRest(Faxen::eins($ew), time() + 7) === 0, 'Rückgängig nur kurz');
+check(str_contains(wirft(fn() => Patientenpost::anforderungZurueck($ew, $anna, time() + 30), 'zu spät'), 'Zu spät') && $meldungen() === [], 'zu spät: nichts gemeldet');
+Patientenpost::anforderungZurueck($ew, $anna);
+$m = $meldungen();
+check(count($m) === 1 && $m[0]['anfordern'] === false && Patientenpost::anforderungRest(Faxen::eins($ew)) === 0, 'Rückgängig an die Basis');
+Patientenpost::einwilligungAnfordern($ew, [], $anna); $meldungen();
 $zentral['anfrage'] = time();
 check(str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'angefordert am') && !str_contains(PatientenpostAnsicht::rechts(Faxen::eins($ew), $kf), 'name="dann" value="einwilligung"'), 'angefordert: kein zweiter Knopf');
 // Mündlich zugestimmt: geht raus, die Basis vermerkt die mündliche Einwilligung mit Namen

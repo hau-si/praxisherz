@@ -68,6 +68,19 @@ class Ausgaenge(unittest.TestCase):
         self.n.abarbeiten(send=self.senden)
         self.assertEqual(len(self.weg), 1)
 
+    def test_warten_fuer_rueckgaengig(self):
+        """Auftrag mit „ab“: vorher bleibt er liegen (das Modul kann ihn löschen), danach geht er einmal hinaus."""
+        jetzt = time.time()
+        p = self.t / 'nachrichten' / 'beta' / 'auftrag-1.json'
+        p.write_text(json.dumps({'art': 'sms', 'an': '+491701234567', 'text': 'Beispiel', 'ab': int(jetzt) + 12}))
+        self.n.abarbeiten(now=jetzt, send=self.senden)
+        self.assertEqual((self.weg, p.exists()), ([], True))
+        self.n.abarbeiten(now=jetzt + 13, send=self.senden)
+        self.n.abarbeiten(now=jetzt + 14, send=self.senden)
+        self.assertEqual((len(self.weg), p.exists()), (1, False))
+        for ab in ('x', True, int(jetzt) + 9999):        # ungültig oder viel zu weit weg: nie ewig liegen lassen
+            self.assertFalse(self.n.zu_frueh({'ab': ab}, jetzt))
+
     def test_vorabpruefung(self):
         self.assertTrue(self.da.noetig(), 'ohne Zeitmarke voll laufen')
         self.da.gelaufen()

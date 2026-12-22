@@ -470,6 +470,27 @@ check($code === 403 && str_contains($j['fehler'], 'Noch 4'), 'falscher Code');
 check($code === 200 && isset($j['bogen']), 'richtiger Code');
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']);
 
+// ---- „Rückgängig“ nach dem Verschicken ----------------------------------------------------------------------------------------
+$liegt = static fn(): int => count(glob("$dir/ausgang/*.json"));
+$da = $liegt();
+$r1 = Einladungen::anlegen($k, $aufnahme['id'], ['email' => 'max@example.org'] + $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis');
+Einladungen::verschicken($k, Einladungen::eins($r1['id']), ['email'], '123456', 'Praxis', 12, true);
+$e = Einladungen::eins($r1['id']);
+check($liegt() === $da + 2 && Einladungen::rueckRest($e) === 5 && Einladungen::rueckRest($e, time() + 20) === 0, 'E-Mail und SMS-Code warten');
+check(Einladungen::zuruecknehmen($k, $r1['id']) === 'neu' && $liegt() === $da && Einladungen::eins($r1['id'])['status'] === 'zurueckgezogen' && Einladungen::nachrichtenStand($k, Einladungen::eins($r1['id'])) === [], 'nichts verschickt, Einladung weg');
+$r2 = Einladungen::anlegen($k, $aufnahme['id'], ['email' => 'max@example.org'] + $patient, false, 'anna');
+Einladungen::abgleichen($k, 'Praxis');
+Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['sms'], '', 'Praxis');
+check(Einladungen::rueckRest(Einladungen::eins($r2['id'])) === 0 && str_contains((string)(function () use ($k, $r2) { try { Einladungen::zuruecknehmen($k, $r2['id']); } catch (InvalidArgumentException $x) { return $x->getMessage(); } })(), 'Zu spät'), 'ohne Wartezeit kein Rückgängig');
+Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['email'], '', 'Praxis', 12);
+check(Einladungen::zuruecknehmen($k, $r2['id']) === 'link' && Einladungen::eins($r2['id'])['status'] === 'offen' && Einladungen::eins($r2['id'])['wege'] === 'sms' && count(Einladungen::nachrichtenStand($k, Einladungen::eins($r2['id']))) === 1, 'erneutes Schicken zurückgenommen, Einladung bleibt');
+Einladungen::verschicken($k, Einladungen::eins($r2['id']), ['email'], '', 'Praxis', 12);
+$jobs = json_decode(Einladungen::eins($r2['id'])['nachrichten'], true); $datei = "$dir/ausgang/" . end($jobs)['job'] . '.json';
+file_put_contents($datei, json_encode(['ab' => time() + 1] + json_decode(file_get_contents($datei), true)));
+try { Einladungen::zuruecknehmen($k, $r2['id']); check(false, 'kurz vor dem Versand zurückgenommen'); } catch (InvalidArgumentException) { check(is_file($datei), 'zu spät: geht hinaus'); }
+Einladungen::zurueckziehen($r2['id']); Einladungen::abgleichen($k, 'Praxis');
+
 // ---- Unterschrift des Abgleichs -------------------------------------------------------------------------------------------
 $t = time();
 $koerper = json_encode(['zeit' => $t, 'neu' => [], 'weg' => [], 'quittung' => []]);
@@ -1330,7 +1351,7 @@ mkdir("$ewDir/spool", 0770, true);
 $V::$ordner = "$ewDir/patienten"; $V::$meldungen = "$ewDir/spool"; $V::$nurLesen = false; $V::zuruecksetzen();
 $ewRid = $V::speichern(0, ['nummer' => '4711', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970', 'email' => 'max@example.org'], 'patient', 'Test');
 $ewOhne = $V::speichern(0, ['nummer' => '4712', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburt' => '12.05.1985', 'tel' => ['0151 2345678']], 'patient', 'Test');
-$V::anfordern($ewRid, 'Carla'); $V::anfordern($ewOhne, 'Carla');
+$V::anfordern($ewRid, 'Carla', time() - 60); $V::anfordern($ewOhne, 'Carla', time() - 60);
 $V::zuruecksetzen();
 \PraxisherzPatienten::$ordner = "$ewDir/patienten"; \PraxisherzPatienten::$meldungen = "$ewDir/spool";
 // Vorbelegung beim Schicken: Handynummer und E-Mail aus dem Verzeichnis (Nummer, sonst Name + Geburtsdatum; Festnetz nie)

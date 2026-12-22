@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.88
+
+- „Rückgängig“ nach dem Verschicken eines Fragebogens per SMS oder E-Mail (fünf Sekunden). Eine neue Einladung wird dabei ganz zurückgezogen, der
+  Link gilt dann nicht mehr; beim erneuten Schicken bleibt sie bestehen.
+
 ## 0.1.0-beta.87
 
 - Einladungstexte aus der Basis; ausgefüllte und verschickte Bögen in der Patientenkarte.

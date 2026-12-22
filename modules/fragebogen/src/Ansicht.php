@@ -5,7 +5,7 @@ namespace PraxisherzFragebogen;
 /** Seiten des Moduls (Entwurf A vom 01.12.2026: Liste links, Antworten und „Neuen Fragebogen schicken“ rechts). Alle Texte maskiert. */
 final class Ansicht {
     public const MELDUNGEN = [
-        'eingeladen' => 'Einladung angelegt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
+        'eingeladen' => 'Einladung angelegt.', 'zurueckgenommen' => 'Zurückgenommen: Es wurde nichts verschickt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
         'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgelegt-weg' => 'An T2med übergeben. Auf welchem Weg, steht am abgelegten Bogen.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
@@ -121,6 +121,14 @@ final class Ansicht {
         // „…-weiter“: der nächste Bogen ist schon offen; die Bestätigung bleibt darüber stehen (kein p.notice, das core.js in die Karte rückt)
         if ($ok !== null && str_ends_with($ok, '-weiter') && isset(self::MELDUNGEN[$vor = substr($ok, 0, -7)])) return '<div class="notice fb-weiter" role="status" data-stelle-neu>' . fb_h(self::MELDUNGEN[$vor]) . ' Hier ist der nächste ausgefüllte Fragebogen.</div>';
         return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . fb_h(self::MELDUNGEN[$ok]) . '</p>' : '';
+    }
+
+    /** Gleich nach dem Verschicken per SMS oder E-Mail: „Rückgängig“ für ein paar Sekunden (core.js zählt herunter); '' = nichts zurückzunehmen. */
+    public static function rueck(string $id): string {
+        $e = Einladungen::eins($id);
+        $rest = $e ? Einladungen::rueckRest($e) : 0;
+        return $rest > 0 ? str_replace('<form ', '<form data-nicht-merken data-rueck="' . $rest . '" ', self::form('senden-zurueck', ['id' => $id], 'rueck', self::u('/')))
+            . '<span role="status">Fragebogen wird gleich verschickt.</span><button class="secondary mit-icon">' . self::ico('zurueck') . 'Rückgängig</button></form>' : '';
     }
 
     public static function kopfzeile(string $route, int $zahl = 0, string $titel = 'Fragebogen'): string {

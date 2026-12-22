@@ -547,6 +547,8 @@ button.pk-einw:hover { background: var(--grau-2); }
 .pk-sms-zahl.viel { font-weight: 700; }
 .pk-stand { margin: 0; font-size: 14px; font-weight: 600; color: var(--grau-9); }
 .pk-stand:empty { display: none; }
+/* „Rückgängig“ gleich nach dem Verschicken (data-rueck, Praxisherz.rueckZeit): Satz und Knopf in einer Zeile */
+.rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; padding: 10px 14px; border: 1px solid var(--gruen-4); border-radius: 10px; background: var(--gruen-2); color: var(--gruen-10); font-weight: 600; }
 .pk-stand.gut { color: var(--gruen-10); }
 .pk-stand.schlecht { color: var(--rot-9); }
 .pk-tafel { display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
