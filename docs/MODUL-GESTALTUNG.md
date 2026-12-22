@@ -74,7 +74,7 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
     `php -r 'require "core/php/bootstrap.php"; file_put_contents("core/public/assets/symbole.svg", Praxisherz\Core\Symbole::sammlung());'`
 - Liniensymbole im 24er-Raster, 18 × 18 px, Strichstärke immer 2, `aria-hidden="true"`. Keine Emojis und keine Zeichen wie Stern oder Zahnrad als Symbol, keine Bilddateien.
 - Gleiche Bedeutung, gleiches Symbol in allen Modulen (Auswahl; alle Namen stehen in `Symbole::GRUPPEN`): `start`, `liste` (Vorgänge, Listen, Protokolle), `einstellungen` (immer zuletzt),
-  `statistik`, `ki` (alles, was die KI macht), `griff` (Ziehen), `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
+  `statistik`, `ki` (alles, was die KI macht), `griff` (Ziehen), `bearbeiten`, `loeschen`, `ansehen`, `aktualisieren`, `archiv`, `senden`, `drucken`, `telefon`, `auflegen`, `weiterverbinden`, `mikrofon`/`mikrofon-aus`, `headset` (Telefonfenster), `fax`, `mail`, `sms`, `karte`, `bar`, `ueberweisung`, `stern`/`stern-voll` (Favorit).
   Untersuchungsarten der Sonographie: `sono-abdomen`, `sono-urogenital`, `sono-carotis`, `sono-echo`, `sono-venen`, `sono-schilddruese`, `sono-thorax`, `sono-aorta`.
   Einrichtungen (Gruppe „Einrichtungen“, seit Basis 0.22.0-beta.370, z. B. für feste Nummern im Verzeichnis): `arztpraxis`, `krankenhaus`, `apotheke`, `pflegeheim`, `labor`.
 - Medizinische Symbole (Gruppe „Medizin“, seit Basis 0.22.0-beta.243, u. a. für die Fragebögen): `herz`, `puls`, `lunge`, `magen`, `niere`, `gehirn`, `knochen`, `tropfen`,

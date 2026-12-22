@@ -1,5 +1,30 @@
 [
   {
+    "version": "0.22.0-beta.449",
+    "punkte": [
+      {
+        "titel": "Am PC telefonieren",
+        "text": "Ein Rechner mit Headset kann das Telefon sein, auch von zu Hause. Eingestellt wird das unter Einrichtung → Arbeitsplätze.",
+        "link": "/hilfe/arbeitsplatz#zuordnung",
+        "modul": "telefon",
+        "admin": true
+      },
+      {
+        "titel": "Rückruf statt Warten",
+        "text": "Wer lange in der Warteschlange ist, kann sich zurückrufen lassen. Einschalten unter Telefon → Einstellungen → Warteschlange.",
+        "link": "/telefon/einstellungen?b=ws-rueckruf",
+        "modul": "telefon",
+        "admin": true
+      },
+      {
+        "titel": "Aus T2med direkt zur Patientenübersicht",
+        "text": "Ein Klick in der Akte zeigt, was beim Patienten offen ist und was zuletzt war. Der Aufruf wird einmal in T2med eingerichtet.",
+        "link": "/verwaltung/t2med?reiter=drittanbieter",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.448",
     "punkte": [
       {

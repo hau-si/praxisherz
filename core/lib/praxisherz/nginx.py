@@ -93,6 +93,19 @@ def _module(m: dict) -> list[str]:
             lines.append(f'        proxy_set_header X-Praxisherz-{header} $praxisherz_{var};')
         lines.append(f'        proxy_pass http://unix:{socket}:;')
     lines.append('    }')
+    if web.get('websocket'):
+        # Nur mit Anmeldung und nur von unseren eigenen Seiten (Origin); Sitzung und Kopfzeilen der Basis gehen nicht mit weiter.
+        lines += [f'    location = {path}/ws {{', '        if ($http_origin != "https://$http_host") { return 403; }', f'        auth_request /_auth/{mid};',
+                  '        proxy_http_version 1.1;', '        proxy_set_header Host 127.0.0.1;', '        proxy_set_header Upgrade $http_upgrade;',
+                  '        proxy_set_header Connection "upgrade";', '        proxy_set_header Cookie "";', '        proxy_set_header Authorization "";',
+                  '        proxy_set_header Origin "";', '        proxy_connect_timeout 5s;', '        proxy_read_timeout 300s;', '        proxy_send_timeout 60s;',
+                  '        proxy_buffering off;', '        access_log off;', f'        proxy_pass http://127.0.0.1:{int(web["websocket"])}/ws;', '    }']
+        if web['protocol'] == 'fastcgi':
+            # Abmelden beim Schließen des Fensters (sendBeacon), auch wenn die Sitzung schon beendet ist: Das Modul prüft die Zufallskennung des Fensters.
+            lines += [f'    location = {path}/ws/zu {{', '        limit_except POST { deny all; }', '        if ($http_origin != "https://$http_host") { return 403; }',
+                      '        client_max_body_size 1k;', '        access_log off;'] + _fastcgi_common() + [
+                      f'        fastcgi_param SCRIPT_FILENAME {MODULE_ROOT.format(id=mid)}/{_safe(web["entry"])};', f'        fastcgi_param SCRIPT_NAME {path};',
+                      '        fastcgi_param PRAXISHERZ_OEFFENTLICH ws-zu;', f'        fastcgi_param PRAXISHERZ_PFAD {path};', f'        fastcgi_pass unix:{socket};', '    }']
     return lines
 
 

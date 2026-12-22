@@ -29,7 +29,7 @@ class T2med extends \PraxisherzFhir {
             if (!is_array($p) || ($p['resourceType'] ?? '') !== 'Patient' || !is_string($p['id'] ?? null) || !preg_match('/^[A-Za-z0-9.-]{1,64}$/D', $p['id'])) continue;
             $nummern = [];
             foreach ((array)($p['identifier'] ?? []) as $i) {
-                if (is_array($i) && ($i['system'] ?? '') === self::PATIENTENNUMMER && is_string($i['value'] ?? null) && preg_match('/^[1-9][0-9]{0,11}$/D', $i['value'])) $nummern[] = $i['value'];
+                if (is_array($i) && ($i['system'] ?? '') === self::PATIENTENNUMMER && is_string($i['value'] ?? null) && preg_match('/^0*([1-9][0-9]{0,11})$/D', $i['value'], $z)) $nummern[] = $z[1];      // führende Nullen zählen nirgends
             }
             $namen = array_values(array_filter((array)($p['name'] ?? []), fn($n) => is_array($n) && !in_array($n['use'] ?? '', ['old', 'maiden'], true)));
             usort($namen, fn($a, $b) => (['official' => 0, 'usual' => 1][$a['use'] ?? ''] ?? 2) <=> (['official' => 0, 'usual' => 1][$b['use'] ?? ''] ?? 2));

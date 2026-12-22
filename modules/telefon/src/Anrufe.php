@@ -14,7 +14,7 @@ final class Anrufe {
     /** Für Tests: Ersatz für die Rufgruppen der Anlage – fn('lesen') liefert wie Anlage::rufgruppenLesen, fn('schalten', [...]) schaltet. */
     public static $gruppen = null;
 
-    private static function aktion(?Ami &$ami, string $name, array $felder = []): array {
+    public static function aktion(?Ami &$ami, string $name, array $felder = []): array {
         if (self::$ami) return (self::$ami)($name, $felder);
         $ami ??= Ami::verbinden();
         return $ami->aktion($name, $felder);
@@ -72,6 +72,7 @@ final class Anrufe {
             if (strtolower($g['event'] ?? '') === 'devicestatechange' && preg_match('#^PJSIP/(\d{2,8})$#D', (string)($g['device'] ?? ''), $m)) $zustand[$m[1]] = strtoupper((string)($g['state'] ?? ''));
         }
         $gespraech = [];
+        $anrufe = Tischtelefon::anrufe($kanaele);
         $menue = 0;
         foreach ($kanaele as $c) {
             if (strtolower($c['event'] ?? '') !== 'coreshowchannel') continue;
@@ -104,7 +105,7 @@ final class Anrufe {
                 $s === 'NOT_INUSE' => 'frei',
                 default => 'aus',
             };
-            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? 'aus']
+            $telefone[] = ['nummer' => $nr, 'name' => (string)($n['name'] ?? ''), 'art' => $art, 'partner' => $g['partner'] ?? '', 'dauer' => $art === 'belegt' ? self::dauer($g['dauer'] ?? '') : '', 'schlange' => $mitglied[$nr] ?? 'aus', 'anrufe' => $anrufe[$nr] ?? []]
                 + ($g && $g['zustand'] === 'Ring' ? ['waehlt' => true] : []);      // „Ring“ = dieses Telefon ruft selbst an, „Ringing“ = es klingelt
         }
         $warten = [];
@@ -161,6 +162,8 @@ final class Anrufe {
         if ($d === null) return null;
         $out = [];
         foreach ($d['telefone'] as $pc => $nr) if (is_string($pc) && preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $pc) && is_string($nr) && preg_match('/^[0-9]{2,8}$/D', $nr)) $out[$pc] = $nr;
+        // „Dieser Rechner ist das Telefon“: die Nebenstelle dazu hat dieses Modul selbst angelegt
+        if (!empty($d['pc_telefone'])) foreach (PcTelefon::nebenstellen(Anlage::laden()) as $pc => $n) if (isset($d['pc_telefone'][$pc])) $out[$pc] = (string)$n['nummer'];
         return $out;
     }
 
@@ -202,8 +205,8 @@ final class Anrufe {
         if ($o === '' || !@is_dir($o) || is_link($o)) return;
         $plaetze = [];
         foreach (self::plaetzeEigen() as $schl => $nr) if (is_string($schl) && preg_match('/^@([A-Za-z0-9_.-]{1,64})$/D', $schl, $m) && is_string($nr) && $nr !== '') $plaetze[$m[1]] = $nr;
-        $neu = (string)json_encode(['format' => 1, 'telefone' => array_map(fn($n) => ['nummer' => (string)$n['nummer'], 'name' => (string)$n['name']], $cfg['nebenstellen'] ?? []),
-            'plaetze' => (object)$plaetze], JSON_UNESCAPED_UNICODE);
+        $neu = (string)json_encode(['format' => 1, 'telefone' => array_map(fn($n) => ['nummer' => (string)$n['nummer'], 'name' => (string)$n['name']] + (($n['pc'] ?? '') !== '' ? ['pc' => (string)$n['pc']] : []), $cfg['nebenstellen'] ?? []),
+            'plaetze' => (object)$plaetze, 'pc_moeglich' => Anlage::eingerichtet()] + (($f = PcTelefon::fehler()) !== '' ? ['pc_fehler' => $f] : []), JSON_UNESCAPED_UNICODE);
         $datei = $o . '/telefone.json';
         if ((string)@file_get_contents($datei) === $neu) return;
         if (@file_put_contents($datei . '.neu', $neu) === false) return;
@@ -512,6 +515,50 @@ final class Anrufe {
     }
 
     /** Beim Abmelden am PC: eigenes Telefon abmelden, wenn es angemeldet ist. Liefert die Nummer oder ''. */
+    /** Telefonfenster geschlossen bzw. geöffnet (PcTelefon): von der Warteschlange ab- und wieder anmelden; von Hand Abgemeldetes bleibt es. */
+    public static function fensterSchlange(string $nr, bool $offen): void {
+        if ($offen ? !isset(self::vonSelbstAb()[$nr]) : !self::anSchlange($nr)) return;
+        $ami = null;
+        if (!self::pause($ami, $nr, !$offen) && !$offen) return;
+        Anlage::gesperrt('plaetze', static function () use ($nr, $offen): void {
+            $a = self::vonSelbstAb();
+            if ($offen) unset($a[$nr]); else $a[$nr] = time();
+            Anlage::atomar(Anlage::$data . '/ws-von-selbst.json', (string)json_encode((object)$a), 0600);
+        });
+    }
+
+    /**
+     * Zustand aller Telefone zum Weiterverbinden, jetzt frisch: frei | belegt | aus (nicht angemeldet) | ruhe (Bitte nicht stören) | um (umgeleitet).
+     * Nur „frei“ nimmt einen direkt weiterverbundenen Anruf sicher an; sonst trennt die Anlage den Anrufer. @return array<string, string>
+     */
+    public static function erreichbar(array $cfg): array {
+        $ami = null;
+        $z = [];
+        foreach (self::aktion($ami, 'DeviceStateList') as $d) if (is_string($d['device'] ?? null)) $z[$d['device']] = strtoupper((string)($d['state'] ?? ''));
+        $out = [];
+        foreach ($cfg['nebenstellen'] ?? [] as $n) {
+            $nr = (string)$n['nummer'];
+            $s = $z['PJSIP/' . $nr] ?? '';
+            $out[$nr] = match (true) {
+                ($z['Custom:kfxcf' . $nr] ?? '') === 'INUSE' => 'um',
+                ($z['Custom:kfxdnd' . $nr] ?? '') === 'INUSE' => 'ruhe',
+                $s === 'NOT_INUSE' => 'frei',
+                in_array($s, ['', 'UNKNOWN', 'INVALID', 'UNAVAILABLE'], true) => 'aus',
+                default => 'belegt',
+            };
+        }
+        return $out;
+    }
+
+    /** Klingelt dieses Telefon gerade in der Warteschlange mit (eingetragen und nicht abgemeldet)? */
+    public static function anSchlange(string $nr): bool {
+        $ami = null;
+        foreach (self::aktion($ami, 'QueueStatus', ['Queue' => 'praxis']) as $q) {
+            if (strtolower($q['event'] ?? '') === 'queuemember' && ($q['stateinterface'] ?? $q['location'] ?? '') === 'PJSIP/' . $nr) return ($q['paused'] ?? '0') !== '1';
+        }
+        return false;
+    }
+
     public static function beimAbmelden(\PraxisherzModul $k, array $cfg): string {
         $eigen = self::abmeldenAn() ? self::meinTelefon($k, $cfg) : '';
         if ($eigen === '') return '';
@@ -529,6 +576,7 @@ final class Anrufe {
         if (!is_file(Anlage::$data . '/ws-von-selbst.json')) return '';
         $eigen = self::meinTelefon($k, $cfg);
         if ($eigen === '' || !isset(self::vonSelbstAb()[$eigen])) return '';
+        if (PcTelefon::zu($cfg, $eigen)) return '';     // PC als Telefon: erst das geöffnete Telefonfenster meldet es wieder an
         try {
             $ami = null;
             self::pause($ami, $eigen, false);
@@ -584,6 +632,11 @@ final class Anrufe {
         if ($nr === null) throw new \InvalidArgumentException('Bitte eine Telefonnummer eingeben (nur Ziffern, + am Anfang erlaubt).');
         $direkt = self::direkt($cfg, $eigen);
         $ami = null;
+        if (PcTelefon::istPc($cfg, $eigen)) foreach (self::aktion($ami, 'DeviceStateList') as $d) {
+            if (($d['device'] ?? '') === 'PJSIP/' . $eigen && in_array(strtoupper((string)($d['state'] ?? '')), ['UNAVAILABLE', 'INVALID'], true)) {
+                throw new \InvalidArgumentException('Das Telefonfenster dieses Rechners ist nicht offen. Bitte öffnen (Symbol neben der Uhr → „Telefon öffnen“) und noch einmal wählen.');
+            }
+        }
         // Im Gespräch nicht dazwischenfunken (das Telefon nimmt den Anruf zum Wählen auch an, wenn gerade etwas klingelt – Snom „always“).
         // Ein klingelnder Anruf aus der Warteschlange hindert nicht: er klingelt als zweiter Anruf weiter.
         foreach (self::aktion($ami, 'CoreShowChannels') as $c) {

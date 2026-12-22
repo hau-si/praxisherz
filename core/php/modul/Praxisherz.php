@@ -167,6 +167,8 @@ final class PraxisherzModul {
         if (!is_array($d) || !is_string($d['id'] ?? null) || !is_string($d['name'] ?? null)) return null;
         // core_api 14: Bereich (Kennung aus bereiche()) und Telefon (Nebenstelle), die unter Einrichtung → Arbeitsplätze diesem PC zugeordnet sind
         return ['id' => $d['id'], 'name' => $d['name'], 'online' => ($d['online'] ?? false) === true,
+            // Browser und Agent dieses PCs haben dieselbe Adresse; sonst ist der PC nur gewählt („Mein Arbeitsplatz“). Für alles, was nur am PC selbst gehen darf
+            'erkannt' => ($d['erkannt'] ?? false) === true,
             'bereich' => is_int($d['bereich'] ?? null) && $d['bereich'] > 0 ? $d['bereich'] : 0,
             'telefon' => is_string($d['telefon'] ?? null) && preg_match('/^[0-9]{2,8}$/D', $d['telefon']) ? $d['telefon'] : '',
             // Gerät dieses PCs für „Daten prüfen“: tablet:<Kennung> | pad:<Kennung> | '' = keines festgelegt
@@ -387,6 +389,9 @@ final class PraxisherzModul {
         $telefon = \Praxisherz\Core\Texte::telefonAus((string)($p['contact'] ?? ''));
         return [$name !== '' ? $name : trim((string)($v['name'] ?? '')), $telefon !== '' ? $telefon : (string)($v['telefon'] ?? '')];
     }
+
+    /** Seite der Basis, über die der Aufruf „Patientenübersicht“ aus T2med geht (Web::patientOeffnen): erklärt, wenn der Zugang zum Telefon fehlt. */
+    public const PATIENT_OEFFNEN = '/patient-oeffnen';
 
     /** Darf diese Person das Verzeichnis sehen (Recht der Basis „patienten“)? */
     public function darfPatienten(): bool { $m = $this->menue(); return (bool)$m['admin'] || in_array('patienten', (array)$m['basis'], true); }

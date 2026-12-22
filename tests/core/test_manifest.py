@@ -300,12 +300,19 @@ class Web(Fehler):
         up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
         m = manifest.check_text(replace(up, up + '\nprotocol = "fastcgi"\nentry = "public/index.php"'))
         self.assertEqual(m['web'], {'path': '/beispiel', 'upstream': 'unix:/run/praxisherz/beispiel/web.sock', 'protocol': 'fastcgi', 'entry': 'public/index.php',
-                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False, 'patient': False})
+                          'einstellungen': None, 'uploads': False, 'personen': False, 'hinweise': False, 'patient': False, 'websocket': None})
         self.assertEqual(manifest.check_text(BEISPIEL)['web']['protocol'], 'http')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"'), 'web', '„entry“ fehlt')
         self.invalid(replace(up, up + '\nprotocol = "uwsgi"'), 'web.protocol')
         self.invalid(replace(up, up + '\nentry = "public/index.php"'), 'web.entry', 'nur mit')
         self.invalid(replace(up, up + '\nprotocol = "fastcgi"\nentry = "../x.php"'), 'web.entry')
+
+    def test_websocket(self):
+        up = 'upstream = "unix:/run/praxisherz/beispiel/web.sock"'
+        self.assertEqual(manifest.check_text(replace(up, up + '\nwebsocket = 8768'))['web']['websocket'], 8768)
+        for schlecht in ('80', '443', '70000', '"8768"', 'true'):
+            with self.subTest(schlecht):
+                self.invalid(replace(up, up + f'\nwebsocket = {schlecht}'), 'web.websocket')
 
     def test_personen_alle(self):
         # [web] personen = "alle": auch Konten ohne Zugang zum Modul (Personal: Akte mit einem Konto verknüpfen)

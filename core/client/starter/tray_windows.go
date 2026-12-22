@@ -232,6 +232,7 @@ func tray(ordner string) error {
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
 	tz.feldAnlegen(inst)
+	telFensterStarten(ordner, func(an bool) { telStand.Lock(); telStand.hoerer = an; telStand.Unlock() })
 	schutzStarten(ordner, inst)
 	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
@@ -289,7 +290,9 @@ func (t *trayZustand) neustart() {
 		pCloseHandle.Call(t.mutex)
 	}
 	if exe, err := os.Executable(); err == nil {
-		_ = exec.Command(exe, "--tray").Start()
+		cmd := exec.Command(exe, "--tray")
+		cmd.Env = append(os.Environ(), neustartMarke+"=1")
+		_ = cmd.Start()
 	}
 	os.Exit(0)
 }

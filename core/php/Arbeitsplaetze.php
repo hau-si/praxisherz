@@ -211,6 +211,9 @@ final class Arbeitsplaetze {
         return $p && self::gleicheAdresse((string)$p['ip'], $ip) ? $p : null;
     }
 
+    /** Sitzt der Browser wirklich an diesem PC? Der Agent ist verbunden und meldet sich von derselben Adresse (das Cookie allein kann jeder auf jeden PC stellen). */
+    public static function erkannt(array $p, string $ip): bool { return time() - (int)$p['zuletzt'] <= self::ONLINE && $ip !== '' && self::gleicheAdresse((string)$p['ip'], $ip); }
+
     public function umbenennen(string $id, string $name): void {
         $name = trim($name);
         if (!preg_match(self::NAME, $name)) throw new Problem('Name: 1 bis 40 Zeichen (Buchstaben, Ziffern, Leerzeichen, . _ ( ) -).', 400);
@@ -299,8 +302,13 @@ final class Arbeitsplaetze {
 
     // ---- Anruf am Telefon des Arbeitsplatzes (Verbindung „arbeitsplatz“) ------------------------------------------------------
 
-    /** Höchstens so viele Patienten zur Auswahl (gleich AnrufMax im Agent und ANRUF_MAX im Modul Telefon). */
+    /** Ältere Agents zeigen höchstens drei Patienten (und bei mehr gar nichts). */
     public const ANRUF_MAX = 3;
+    /** So viele stehen höchstens in der Liste mit Suchfeld (gleich AnrufMax im Agent und ANRUF_MAX im Modul Telefon), ab dieser Agent-Version. */
+    public const ANRUF_LISTE = 50;
+    public const ANRUF_AGENT = '2.22.0';
+    /** Größte Datei eines Anrufs (gleich Anrufer::ANRUF_BYTES im Modul Telefon). */
+    private const ANRUF_BYTES = 32768;
     /** So lange gilt „Akte öffnen“ aus dem Fenster des Agenten (Sekunden) – danach säße vielleicht schon jemand anderes davor. */
     public const AKTE_FRIST = 60;
 
@@ -336,21 +344,29 @@ final class Arbeitsplaetze {
 
     /**
      * Klingelt gerade das Telefon dieses Arbeitsplatzes mit einem bekannten Anrufer? Liefert für den Agent Kennung, Titel und je Patient
-     * Anzeigetext und GDT-Satz (leer ohne Patientennummer; nur, wenn das Modul „In Praxisherz öffnen“ kennt: praxisherz = true), sonst null. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
+     * Anzeigetext und GDT-Satz (leer ohne Patientennummer; nur, wenn das Modul „In Praxisherz öffnen“ kennt: praxisherz = true), sonst null. Bei mehr als drei
+     * Patienten geht kein GDT-Satz mit (server = true, je Patient t2med): Der Klick holt ihn über das Modul. An einem Tischtelefon dazu telefon {lage, annehmen}. Liest nur, prüft jedes Feld; was nicht passt, gilt als nicht vorhanden.
      */
-    public function anruf(string $platz, ?int $jetzt = null): ?array {
+    public function anruf(string $platz, ?int $jetzt = null, string $version = ''): ?array {
+        $neu = version_compare($version !== '' ? $version : '0', self::ANRUF_AGENT, '>=');
         if (!preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $platz)) return null;
         $jetzt ??= time();
         $beste = null;
         foreach (@glob(self::anrufOrdner() . '/*/' . $platz . '.json') ?: [] as $datei) {
-            if (is_link($datei) || is_link(dirname($datei)) || !is_file($datei) || (int)@filesize($datei) > 8192) continue;
+            if (is_link($datei) || is_link(dirname($datei)) || !is_file($datei) || (int)@filesize($datei) > self::ANRUF_BYTES) continue;
             $d = json_decode((string)@file_get_contents($datei), true);
             if (!is_array($d) || ($d['format'] ?? null) !== 1 || ($d['art'] ?? '') !== 'anruf' || !preg_match('/^[0-9a-f]{16}$/D', (string)($d['kennung'] ?? ''))) continue;
             $zeit = $d['zeit'] ?? null; $bis = $d['bis'] ?? null;
             if (!is_int($zeit) || !is_int($bis) || $zeit > $jetzt + 60 || $bis <= $jetzt || $bis > $zeit + 3600) continue;
             $nummer = (string)($d['nummer'] ?? '');
             $p = $d['patienten'] ?? null;
-            if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) || !is_array($p) || !array_is_list($p) || count($p) < 1 || count($p) > self::ANRUF_MAX) continue;
+            $t = $d['telefon'] ?? null;
+            $telefon = $neu && is_array($t) && in_array($t['lage'] ?? null, ['klingelt', 'gespraech'], true) ? ['lage' => $t['lage'], 'annehmen' => ($t['annehmen'] ?? false) === true] : null;
+            if (!is_array($p) || !array_is_list($p) || count($p) > ($neu ? self::ANRUF_LISTE : self::ANRUF_MAX)) continue;
+            // Ohne bekannten Patienten nur, wenn es am Tischtelefon etwas zu klicken gibt (dann auch bei unterdrückter Nummer)
+            if (!preg_match('/^\+?[0-9]{3,20}$/D', $nummer) && !($nummer === '' && !$p && $telefon)) continue;
+            if (!$p && !$telefon) continue;
+            $server = count($p) > self::ANRUF_MAX;
             $liste = [];
             $oeffnen = ($d['oeffnen'] ?? false) === true;
             foreach ($p as $x) {
@@ -359,10 +375,11 @@ final class Arbeitsplaetze {
                 $geb = is_array($x) ? (string)($x['geburtsdatum'] ?? '') : '';
                 if ((!preg_match('/^[1-9][0-9]{0,11}$/D', $nr) && !($oeffnen && $nr === '')) || $name === '' || mb_strlen($name) > 60 || preg_match('/[\x00-\x1f\x7f]/', $name) || !mb_check_encoding($name, 'UTF-8')
                     || ($geb !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geb))) { $liste = null; break; }
-                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => $nr !== '' ? self::gdt($nr) : ''];
+                $liste[] = ['text' => $name . ($geb !== '' ? ' · geb. ' . substr($geb, 8, 2) . '.' . substr($geb, 5, 2) . '.' . substr($geb, 0, 4) : ''), 'gdt' => $nr !== '' && !$server ? self::gdt($nr) : ''] + ($server ? ['t2med' => $nr !== ''] : []);
             }
-            if (!$liste || ($beste !== null && $beste[0] >= $zeit)) continue;
-            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => 'Anruf von ' . $nummer, 'patienten' => $liste] + ($oeffnen ? ['praxisherz' => true] : [])];
+            if ($liste === null || ($beste !== null && $beste[0] >= $zeit)) continue;
+            $beste = [$zeit, ['kennung' => (string)$d['kennung'], 'titel' => $nummer !== '' ? 'Anruf von ' . $nummer : 'Anruf – Nummer unterdrückt', 'patienten' => $liste]
+                + ($oeffnen ? ['praxisherz' => true] : []) + ($server ? ['server' => true] : []) + ($telefon ? ['telefon' => $telefon] : [])];
         }
         return $beste[1] ?? null;
     }

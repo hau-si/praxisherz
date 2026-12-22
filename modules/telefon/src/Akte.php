@@ -46,7 +46,7 @@ final class Akte {
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
-        $start = ['kontext' => $kontext, 'basis' => $url, 'token' => $token, 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG];
+        $start = ['kontext' => $kontext, 'basis' => $url, 'token' => $token, 'ziel' => self::ziel($ziel), 'bis' => $jetzt + self::START_GUELTIG];
         self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($start + ['laedt' => true]), 'akte'));
         // Schneller Start: Antwort an den Starter sofort, den Patienten erst danach aus T2med lesen (der Browser öffnet sich parallel).
         self::nachDerAntwort(static function () use ($t2med, $k, $datei, $start): void {
@@ -61,8 +61,14 @@ final class Akte {
             if (is_file($datei)) self::dateiSchreiben($datei, $k->verschluesseln((string)json_encode($neu), 'akte'));
         });
         // Direkt ins Modul (spart die Startseite der Basis); „&m=telefon“ braucht die Anmeldeseite der Basis, falls erst angemeldet werden muss.
-        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+        return ['url' => 'https://' . $host . ($ziel === 'patient' ? Patientenaufruf::pfad() : tf_basis() . '/') . '#launch=' . $code . '&m=telefon'];
     }
+
+    /** Wohin der Browser nach dem Einlösen geht: akte (Anliegen), sms oder patient (Übersicht des Patienten, Patientenaufruf). */
+    private static function ziel(string $ziel): string { return in_array($ziel, ['sms', 'patient'], true) ? $ziel : 'akte'; }
+
+    /** Ziel zu einer Aktion aus T2med (Deep Link und GDT-Gerät). */
+    public static function zielZurAktion(string $aktion): string { return [Sms::AKTION => 'sms', Patientenaufruf::AKTION => 'patient'][$aktion] ?? 'akte'; }
 
     /** Ist GDT für das Telefon eingeschaltet (Einrichtung → T2med → Zugang je Modul)? */
     public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
@@ -78,10 +84,10 @@ final class Akte {
         $p = $g['patient'];
         self::aufraeumen($jetzt);
         $code = bin2hex(random_bytes(32));
-        $start = ['kontext' => $g['kontext'], 'basis' => '', 'token' => '', 'ziel' => $ziel === 'sms' ? 'sms' : 'akte', 'bis' => $jetzt + self::START_GUELTIG,
+        $start = ['kontext' => $g['kontext'], 'basis' => '', 'token' => '', 'ziel' => self::ziel($ziel), 'bis' => $jetzt + self::START_GUELTIG,
             'patient' => ['id' => '', 'nummer' => $p['nummer'], 'vorname' => $p['vorname'], 'nachname' => $p['nachname'], 'geburt' => $p['geburtsdatum'], 'telefone' => $p['telefon'] !== '' ? [$p['telefon']] : []]];
         self::dateiSchreiben(self::ordner() . '/start-' . hash('sha256', $code) . '.json', $k->verschluesseln((string)json_encode($start), 'akte'));
-        return ['url' => 'https://' . $host . tf_basis() . '/#launch=' . $code . '&m=telefon'];
+        return ['url' => 'https://' . $host . ($ziel === 'patient' ? Patientenaufruf::pfad() : tf_basis() . '/') . '#launch=' . $code . '&m=telefon'];
     }
 
     /** Unter PHP-FPM nach dem Senden der Antwort ausführen, sonst (Tests, Kommandozeile) sofort. */
@@ -107,14 +113,20 @@ final class Akte {
         return preg_match('/^[0-9a-f]{64}$/D', $code) === 1 && is_file(self::ordner() . '/start-' . hash('sha256', $code) . '.json');
     }
 
-    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten; $ziel = akte oder sms (wohin der Browser danach geht). */
+    /** Ziel eines noch nicht eingelösten Codes (akte, sms, patient), ohne ihn zu verbrauchen: Rechte prüfen, bevor der Patient gemerkt wird. */
+    public static function startZiel(string $code, \PraxisherzModul $k): string {
+        try { $s = json_decode($k->entschluesseln(trim((string)@file_get_contents(self::ordner() . '/start-' . hash('sha256', $code) . '.json')), 'akte'), true); } catch (\Throwable) { $s = null; }
+        return self::ziel(is_array($s) ? (string)($s['ziel'] ?? '') : '');
+    }
+
+    /** Code einlösen (einmal): Patient zum Kontext aus T2med lesen und für diese Person merken. Liefert den Patienten; $ziel = akte, sms oder patient (wohin der Browser danach geht). */
     public static function einloesen(string $code, T2med $t2med, \PraxisherzModul $k, ?int $jetzt = null, ?string &$ziel = null): array {
         $jetzt ??= time();
         $datei = self::ordner() . '/start-' . hash('sha256', $code) . '.json';
         $s = preg_match('/^[0-9a-f]{64}$/D', $code) ? self::startLesen($datei, $k) : null;
         @unlink($datei);
-        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med erneut „SMS an Patienten“ klicken.');
-        $ziel = ($s['ziel'] ?? '') === 'sms' ? 'sms' : 'akte';
+        if (!is_array($s) || (int)($s['bis'] ?? 0) < $jetzt) throw new \InvalidArgumentException('Der Aufruf aus T2med ist abgelaufen. Bitte in T2med noch einmal klicken.');
+        $ziel = self::ziel((string)($s['ziel'] ?? ''));
         if (!empty($s['laedt'])) throw new \RuntimeException('T2med hat den Patienten nicht rechtzeitig geliefert (über ' . self::LADEN_SEKUNDEN . ' Sekunden). Bitte erneut aus T2med öffnen.');
         if (is_string($s['fehler'] ?? null)) throw new \RuntimeException($s['fehler']);
         // Ältere Startdateien (vor dem Update angelegt) haben noch keinen Patienten.

@@ -144,6 +144,7 @@ final class Vorgaenge {
         // Einfacher Telefonablauf (Taste 1): Kienzlefon kennt nur „Sonstiges“, die Kategorie steht im Paket.
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') $t = 'Rezept/Überweisung';
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'ki_gespraech') $t = 'Anliegen';
+        if (($v['typ'] ?? '') === 'aufgelegt' && ($v['stand']['anrufe']['rueckruf'] ?? 0) > 0) $t = 'Rückruf zugesagt';      // Taste in der Warteschlange
         // Im Gespräch mit der KI aufgenommen (lib/kzf_live.py): Marke dahinter, ohne Anbieter oder Modell
         return (($v['daten']['quelle'] ?? '') === 'homepage' ? 'Homepage · ' : '') . $t . (($v['daten']['_kienzlefon']['ki_gespraech'] ?? false) === true ? ' · KI-Gespräch' : '');
     }
@@ -515,8 +516,8 @@ final class Vorgaenge {
             'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
             // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
             'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null,
-            // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs; selbst = von selbst erledigt oder zusammengelegt
-            'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0)] : null,
+            // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs, rueckruf = Zeit des Anrufs mit zugesagtem Rückruf; selbst = von selbst erledigt oder zusammengelegt
+            'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0), 'rueckruf' => (int)($d['anrufe']['rueckruf'] ?? 0), 'vielleicht' => (int)($d['anrufe']['vielleicht'] ?? 0)] : null,
             'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null,
             // zuletzt verschickte SMS oder E-Mail, solange sie sich zurücknehmen lässt (zuruecknehmen): job, art, von, zeit, ab … und vor = Stand vor dem Erledigen
             'rueck' => is_array($d['rueck'] ?? null) && is_string($d['rueck']['job'] ?? null) ? $d['rueck'] : null,
@@ -821,8 +822,10 @@ final class Vorgaenge {
         $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? ''));
         // Mehrfach angerufen, ohne jemanden zu erreichen: weiter oben (wer öfter anrief, zuerst)
         $oft = fn($v) => $ort === 'offen' ? Vorgaenge::vergeblich($v) : 0;
-        usort($out, fn($a, $b) => [$mir($b), $b['stand']['dringend'], $dran($b), $oft($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
-            <=> [$mir($a), $a['stand']['dringend'], $dran($a), $oft($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
+        // Zugesagte Rückrufe stehen gleich hinter den dringenden
+        $zu = fn($v) => $ort === 'offen' && Vorgaenge::rueckruf($v['stand']) > 0;
+        usort($out, fn($a, $b) => [$mir($b), $b['stand']['dringend'], $zu($b), $dran($b), $oft($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$mir($a), $a['stand']['dringend'], $zu($a), $dran($a), $oft($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
     }
 
@@ -842,14 +845,15 @@ final class Vorgaenge {
                 $p['vorname'] = implode(' ', $woerter);
             }
             if ($hand['art'] !== '') { $r['typ'] = self::HAND[$hand['art']][0]; $p['_kienzlefon']['ivr_kategorie'] = ''; }
-            return ['zeit' => (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
+            $rr = ($r['typ'] ?? '') === 'aufgelegt' ? (int)($stand['anrufe']['rueckruf'] ?? 0) : 0;      // die Uhrzeit der Zusage zählt, nicht die eines früheren Anrufs
+            return ['zeit' => $rr > 0 ? date('c', $rr) : (string)($p['_kienzlefon']['erstellt_am'] ?? $r['received_at'] ?? ''), 'typ' => (string)($r['typ'] ?? ''), 'daten' => $p] + $eintrag;
         } catch (\Throwable) {
             error_log('telefon: Vorgang ' . $id . ' ließ sich nicht entschlüsseln.');
             return ['fehler' => 'Ließ sich nicht entschlüsseln.'] + $eintrag;
         }
     }
 
-    /** Kennungen der offenen Anliegen ohne Spam (dringende zuerst, sonst älteste zuerst), ohne eines zu entschlüsseln. @return list<string> */
+    /** Kennungen der offenen Anliegen ohne Spam (dringende zuerst, dann zugesagte Rückrufe, sonst älteste zuerst), ohne eines zu entschlüsseln. @return list<string> */
     public static function offeneKennungen(): array {
         self::einsammeln();
         $out = [];
@@ -857,10 +861,10 @@ final class Vorgaenge {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             if (!preg_match(self::ID, $id) || is_link($f)) continue;
             $st = self::stand($id, 'offen');
-            if (!self::istSpam($id, $st)) $out[] = [!$st['dringend'], $id];
+            if (!self::istSpam($id, $st)) $out[] = [!$st['dringend'], self::rueckruf($st) === 0, $id];
         }
         sort($out);
-        return array_column($out, 1);
+        return array_column($out, 2);
     }
 
     /**
@@ -991,11 +995,14 @@ final class Vorgaenge {
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort vom Arzt' : $m['antworten'] . ' Antworten vom Arzt',
             'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . ($m['antworten'] === 1 ? '/?id=' . $m['antwort_id'] : '/?bereich=bearbeitung')];
         // „Hat aufgelegt“ zählt eigens und ohne Ton (die Person hat nichts hinterlassen)
-        $auf = count(array_filter(glob(self::ordner() . '/*_auf-*.json.enc') ?: [], function ($f) {
-            $s = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
-            return $s['status'] === 'neu' && !Wiedervorlage::spaeter($s);
-        }));
-        $n['neu'] -= $auf;
+        $auf = $zu = 0;
+        foreach (self::aufgelegtIds() as $id) {
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'neu' || Wiedervorlage::spaeter($s)) continue;
+            if (self::rueckruf($s) > 0) $zu++; else $auf++;
+        }
+        $n['neu'] -= $auf + $zu;
+        if ($zu > 0) $out[] = ['titel' => $zu === 1 ? '1 Rückruf zugesagt' : $zu . ' Rückrufe zugesagt', 'text' => 'Aus der Warteschlange', 'marke' => 'zurückrufen', 'stufe' => 'warn', 'zahl' => $zu, 'ton' => true, 'link' => $base . '/'];
         if ($auf > 0) $out[] = ['titel' => $auf === 1 ? '1 Anrufer hat aufgelegt' : $auf . ' Anrufer haben aufgelegt', 'text' => 'Zurückrufen', 'marke' => 'aufgelegt', 'stufe' => 'warn', 'zahl' => $auf, 'link' => $base . '/'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
             'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/'];
@@ -1478,6 +1485,13 @@ final class Vorgaenge {
         return $out;
     }
 
+    /** Zeit des Anrufs, in dem ein Rückruf zugesagt wurde (Taste in der Warteschlange); 0 = keiner oder seitdem gesprochen. */
+    public static function rueckruf(array $stand): int {
+        $a = $stand['anrufe'] ?? null;
+        $t = is_array($a) ? (int)($a['rueckruf'] ?? 0) : 0;
+        return $t > (int)($a['gespraech'] ?? 0) ? $t : 0;
+    }
+
     /** Vergebliche weitere Anrufe eines Anliegens (Reihenfolge der Liste): der erste „Hat aufgelegt“ zählt nicht, nach einem Gespräch keiner mehr. */
     public static function vergeblich(array $v): int {
         $a = $v['stand']['anrufe'] ?? null;
@@ -1488,17 +1502,18 @@ final class Vorgaenge {
     public static function aufgelegtAnlegen(\PraxisherzModul $k, string $nummer, int $zeit, bool $leer): string {
         $id = date('Ymd_His', $zeit) . '_auf-' . bin2hex(random_bytes(6));
         self::ablegen($k, $id, ['typ' => 'aufgelegt', 'received_at' => date('c', $zeit), 'payload' => ['quelle' => 'aufgelegt', 'telefon' => $nummer, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]]],
-            ['anrufe' => ['k' => [], 'leer' => $leer, 'gespraech' => 0]]);
+            ['anrufe' => ['k' => [], 'leer' => $leer, 'gespraech' => 0, 'rueckruf' => 0]]);
         return $id;
     }
 
-    /** Anrufe (Kennung → Zeit) an einem offenen Anliegen vermerken; jede Kennung zählt nur einmal. */
-    public static function anrufDazu(string $id, array $anrufe): void {
-        self::gesperrt(static function () use ($id, $anrufe): void {
+    /** Anrufe (Kennung → Zeit) an einem offenen Anliegen vermerken; jede Kennung zählt nur einmal. $rueckruf = Zeit eines zugesagten Rückrufs. */
+    public static function anrufDazu(string $id, array $anrufe, int $rueckruf = 0): void {
+        self::gesperrt(static function () use ($id, $anrufe, $rueckruf): void {
             if (self::ort($id) !== 'offen') return;
             $s = self::stand($id, 'offen');
-            $a = $s['anrufe'] ?? ['k' => [], 'leer' => false, 'gespraech' => 0];
+            $a = $s['anrufe'] ?? ['k' => [], 'leer' => false, 'gespraech' => 0, 'rueckruf' => 0];
             $a['k'] = array_slice($a['k'] + array_filter($anrufe, 'is_int'), -99, null, true);
+            $a['rueckruf'] = max((int)($a['rueckruf'] ?? 0), $rueckruf);
             self::standSchreiben($id, 'offen', ['anrufe' => $a] + $s);
         });
     }
@@ -1521,7 +1536,7 @@ final class Vorgaenge {
                 usort($alle, fn($a, $b) => (int)($a['zeit'] ?? 0) <=> (int)($b['zeit'] ?? 0));
                 self::kommentareSchreiben($modul, $ziel, 'offen', $alle);
             }
-            self::anrufDazu($ziel, $s['anrufe']['k'] ?? []);
+            self::anrufDazu($ziel, $s['anrufe']['k'] ?? [], self::rueckruf($s));
             $z = self::stand($ziel, 'offen');
             if ($s['dringend']) $z['dringend'] = true;
             if ($z['wv'] === null) $z['wv'] = $s['wv'];
@@ -1546,6 +1561,17 @@ final class Vorgaenge {
             if ($fertig) $s['selbst'] = ['art' => $art, 'zeit' => $zeit, 'telefon' => $telefon];
             self::standSchreiben($id, 'offen', $s);
             if ($fertig) self::verschieben($id, 'erledigt');
+        });
+    }
+
+    /** Zugesagter Rückruf an einer Nummer mehrerer Menschen: danach gab es ein Gespräch mit dieser Nummer, vielleicht mit jemand anderem. Bleibt offen. */
+    public static function vielleichtGesprochen(string $id, int $zeit): void {
+        self::gesperrt(static function () use ($id, $zeit): void {
+            if (self::ort($id) !== 'offen') return;
+            $s = self::stand($id, 'offen');
+            if (self::rueckruf($s) === 0 || self::rueckruf($s) > $zeit) return;
+            $s['anrufe']['vielleicht'] = $zeit;
+            self::standSchreiben($id, 'offen', $s);
         });
     }
 

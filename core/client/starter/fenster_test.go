@@ -96,7 +96,7 @@ func TestTelAuftrag(t *testing.T) {
 	for _, falsch := range []func() (string, error){
 		func() (string, error) { return telAuftrag(cfg, "akte", "x", 0, "", srv.Client()) },
 		func() (string, error) { return telAuftrag(cfg, "anrufer", "aaaaaaaaaaaaaaaa", 0, "", srv.Client()) },
-		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 3, "", srv.Client()) },
+		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 50, "", srv.Client()) },
 		func() (string, error) { return telAuftrag(cfg, "akte", "aaaaaaaaaaaaaaaa", 0, "4711", srv.Client()) },
 	} {
 		if _, err := falsch(); err == nil {
@@ -309,7 +309,7 @@ func TestFensterNamen(t *testing.T) {
 		}
 	}
 	for _, k := range func() []AnrufTeil {
-		a, _ := AnrufTeile(AnrufAnzeige{Patienten: []string{lang + " · geb. 01.02.1960"}})
+		a, _ := AnrufTeile(AnrufAnzeige{Patienten: []string{lang + " · geb. 01.02.1960"}}, false)
 		return a
 	}() {
 		if k.Text == "geb. 01.02.1960" {

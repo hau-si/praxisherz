@@ -1,5 +1,20 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.192
+
+- PC oder Mac als Telefon: Telefonfenster mit Annehmen, Stumm, Halten, Weiterverbinden, Tasten, Wahl von Mikrofon, Lautsprecher und Klingeln,
+  Probeanruf; daneben Patient, offene Anliegen und Notiz. Nur an einem Rechner mit verbundenem Agent. Die Sprache läuft direkt zum Server (UDP
+  12000–12999), dieses Netz muss freigegeben sein.
+- Lehnt die Anlage die Anmeldung des Telefonfensters einmal ab, versucht es das Fenster von selbst weiter.
+- Tischtelefon: Anrufe am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon). Bei mehreren Patienten mit derselben Nummer drei
+  gleich zur Auswahl, der Rest als durchsuchbare Liste.
+- Rückruf aus der Warteschlange (Vorgabe aus, Einstellungen → Warteschlange → Rückruf): nach einstellbarer Zeit (1 bis 15 Minuten, Vorgabe 2) mit
+  der 5. Der Wunsch steht sofort bei den Anliegen und geht am Tagesende nicht verloren. Braucht das Sprachmenü.
+- Aufruf „Patientenübersicht“ aus T2med. Patientennummern mit führenden Nullen aus T2med werden nicht mehr verworfen.
+- Leitungen erkennt die Anlage nur noch an der Adresse des Anbieters, nicht mehr am Namen im Anruf.
+- Rückruf, Leitungen und Sprachmenü mit Asterisk 22.5 geprüft, Gespräche am PC mit Asterisk 20 und Chromium; nicht mit echtem Headset, Telefon oder
+  Anbieter.
+
 ## 0.1.0-beta.191
 
 - Anliegen vom Band erscheinen sofort, auch wenn Umwandlung oder KI gerade nicht geht; der Text wird nachgetragen. Aufnahmen offener Anliegen

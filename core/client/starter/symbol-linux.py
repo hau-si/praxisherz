@@ -6,10 +6,12 @@
 # ältere Statussymbol von GTK. Ohne beides gibt es kein Symbol, der Sichtschutz läuft trotzdem.
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import threading
+import unicodedata
 
 import gi
 gi.require_version('Gtk', '3.0')
@@ -91,6 +93,12 @@ class Symbol:
         if self.fenster:
             self.fenster.umschalten()
 
+    def telefon_oeffnen(self):
+        def fertig(_code, text):
+            if text.strip():
+                hinweis('Telefon', text.strip())
+        im_hintergrund(['--telefon-oeffnen'], fertig)
+
     def eintrag(self, titel, aktion=None, menue=None):
         m = Gtk.MenuItem(label=titel)
         if aktion:
@@ -131,6 +139,8 @@ class Symbol:
         self.menue.append(Gtk.SeparatorMenuItem())
         if self.fenster is not None:
             self.eintrag('Letzte Anrufer und Wählen …' if a.get('Tel') else 'Zustand anzeigen', self.fenster_oeffnen)
+        if a.get('Hoerer'):
+            self.eintrag('Telefon öffnen', self.telefon_oeffnen)
         self.eintrag('Praxisherz öffnen', lambda: lauf(['--oeffnen']))
         self.eintrag('Drucker prüfen', self.pruefen)
         if a.get('Entfernen'):
@@ -856,53 +866,91 @@ class Schutz:
 
 
 # ---- Fenster „Anruf“: Akte des Anrufers öffnen ------------------------------------------------------------------------------------
+def anruf_norm(text):
+    text = text.lower().replace('ä', 'ae').replace('ö', 'oe').replace('ü', 'ue').replace('ß', 'ss')
+    return ''.join(c for c in unicodedata.normalize('NFD', text) if not '\u0300' <= c <= '\u036f')
+
+
+def anruf_passt(text, suche):
+    """Kommt jedes Wort im Namen vor? Ziffern gelten für das Geburtsdatum. Gleiche Regel wie AnrufPasst in anrufliste.go."""
+    m = re.fullmatch(r'(.+?) · geb\. ([0-9]{2})\.([0-9]{2})\.([0-9]{4})', text)
+    name, tag, monat, jahr = (anruf_norm(m[1]), m[2], m[3], m[4]) if m else (anruf_norm(text), '', '', '')
+
+    def zahl(a, b):
+        return a.isdigit() and int(a) == int(b)
+
+    def geburt(w):
+        if not tag:
+            return False
+        t = w.split('.')
+        if len(t) == 1:
+            return w == tag + monat + jahr if len(w) == 8 else jahr.startswith(w) or (len(w) == 2 and jahr[2:] == w) or (len(w) < 3 and zahl(w, tag))
+        return (zahl(t[0], tag) and (not t[1] or zahl(t[1], monat) or (len(t) == 2 and monat.startswith(t[1])))
+                and (len(t) < 3 or not t[2] or jahr.startswith(t[2]) or jahr[2:] == t[2]))
+    return all(geburt(w) if re.fullmatch('[0-9.]+', w) else w in name for w in re.split(r'[\s,;]+', anruf_norm(suche)) if w)
+
+
 class Anruf:
-    """Klingelt das Telefon dieses Arbeitsplatzes und kennt Praxisherz die Nummer, legt der Agent anruf.json ab (nur Anzeigetexte).
-    Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus und verschwindet, wenn der Anruf endet."""
+    """Klingelt das Telefon dieses Arbeitsplatzes, legt der Agent anruf.json ab (nur Anzeigetexte): Patienten zur Nummer und am Tischtelefon
+    dessen Lage (Annehmen, Ablehnen, Auflegen). Das Fenster erscheint rechts unten, nimmt der laufenden Arbeit nicht den Fokus (nur die Liste
+    mit Suchfeld bekommt ihn nach dem Klick auf „Alle anzeigen“) und verschwindet, wenn der Anruf endet."""
+
+    DIREKT, MAX = 3, 50    # gleich AnrufDirekt und AnrufMax in anruf.go
 
     def __init__(self):
         self.fenster = None
         self.kennung = ''   # gerade angezeigt
         self.weg = ''       # geschlossen oder Akte gewählt: dieser Anruf erscheint nicht wieder
+        self.daten = None
+        self.alle, self.such, self.wahl = False, '', -1
+        self.laeuft = False   # Annehmen, Ablehnen oder Auflegen unterwegs
 
     def lesen(self):
+        """Geprüfter Inhalt von anruf.json: {kennung, titel, patienten [(text, t2med, praxisherz)], server, telefon {lage, annehmen}|None} oder None."""
         try:
             with open(os.path.join(DATEN, 'anruf.json'), encoding='utf-8') as f:
-                d = json.loads(f.read(16384))
+                d = json.loads(f.read(65536))
             kennung, patienten = d.get('kennung'), d.get('patienten')
             t2med = d.get('t2med') if isinstance(d.get('t2med'), list) else []
+            t = d.get('telefon')
+            t = {'lage': t['lage'], 'annehmen': t.get('annehmen') is True} if isinstance(t, dict) and t.get('lage') in ('klingelt', 'gespraech') else None
             if (isinstance(kennung, str) and len(kennung) == 16 and all(c in '0123456789abcdef' for c in kennung) and isinstance(patienten, list)
-                    and 1 <= len(patienten) <= 3 and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
-                return kennung, str(d.get('titel') or 'Anruf')[:120], [(p, nr >= len(t2med) or t2med[nr] is True, d.get('praxisherz') is True) for nr, p in enumerate(patienten)]
+                    and (0 if t else 1) <= len(patienten) <= self.MAX and all(isinstance(p, str) and 0 < len(p) <= 120 for p in patienten)):
+                return {'kennung': kennung, 'titel': str(d.get('titel') or 'Anruf')[:120], 'server': d.get('server') is True, 'telefon': t,
+                        'patienten': [(p, nr >= len(t2med) or t2med[nr] is True, d.get('praxisherz') is True) for nr, p in enumerate(patienten)]}
         except (OSError, ValueError, TypeError, AttributeError):
             pass
-        return '', '', []
+        return None
 
     def schliessen(self):
         if self.fenster is not None:
             self.fenster.destroy()
-        self.fenster, self.kennung = None, ''
+        self.fenster, self.kennung, self.daten = None, '', None
+        self.alle, self.such, self.wahl = False, '', -1
 
     def tick(self):
-        kennung, titel, patienten = self.lesen()
-        if not kennung:
+        d = self.lesen()
+        if d is None:
             self.weg = ''
             self.schliessen()
-        elif kennung != self.kennung and kennung != self.weg:
+        elif d['kennung'] == self.weg:
             self.schliessen()
-            self.oeffnen(kennung, titel, patienten)
+        elif d['kennung'] != self.kennung:
+            self.schliessen()
+            self.oeffnen(d)
+        elif d != self.daten:   # z. B. angenommen: andere Knöpfe
+            self.daten = d
+            self.zeichnen()
         return True
 
     def zu(self):
         self.weg = self.kennung
         self.schliessen()
 
-    def wahl(self, nr):
-        lauf(['--anruf-wahl', self.kennung, str(nr)])
-        self.zu()
-
-    def praxisherz(self, nr):
+    def fragen(self, *args):
+        """Auftrag über das Telefon-Modul; nur Fehler melden sich."""
         def fertig(_code, text):
+            self.laeuft = False
             try:
                 r = json.loads(text or '{}')
             except ValueError:
@@ -910,11 +958,31 @@ class Anruf:
             if not r.get('ok'):
                 hinweis('Praxisherz', r.get('text') or 'Das hat nicht geklappt.')
             return False
-        im_hintergrund(['--telefon', 'praxisherz', self.kennung, str(nr)], fertig)
-        self.zu()
+        im_hintergrund(['--telefon', *args], fertig)
 
-    def oeffnen(self, kennung, titel, patienten):
-        self.kennung = kennung
+    def gewaehlt(self):
+        """Akte geöffnet: Am Tischtelefon bleibt das Fenster, „Auflegen“ wird noch gebraucht."""
+        if not self.daten['telefon']:
+            self.zu()
+
+    def akte(self, nr):
+        if self.daten['server']:
+            self.fragen('akte', self.kennung, str(nr))
+        else:
+            lauf(['--anruf-wahl', self.kennung, str(nr)])
+        self.gewaehlt()
+
+    def praxisherz(self, nr):
+        self.fragen('praxisherz', self.kennung, str(nr))
+        self.gewaehlt()
+
+    def leitung(self, was):
+        if not self.laeuft:   # Doppelklick: ein Auftrag
+            self.laeuft = True
+            self.fragen('telefon', self.kennung, was)
+
+    def oeffnen(self, daten):
+        self.kennung, self.daten = daten['kennung'], daten
         f = Gtk.Window(type=Gtk.WindowType.TOPLEVEL)
         f.set_title('Anruf – Praxisherz')
         f.set_keep_above(True)
@@ -924,37 +992,167 @@ class Anruf:
         f.set_resizable(False)
         f.set_border_width(14)
         f.connect('delete-event', lambda *_: self.zu() or True)
+        self.fenster = f
+        self.zeichnen()
+
+    @staticmethod
+    def text(inhalt, fett=False):
+        m = Gtk.Label()
+        m.set_markup('<b>' + GLib.markup_escape_text(inhalt) + '</b>') if fett else m.set_text(inhalt)
+        m.set_xalign(0)
+        m.set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
+        m.set_max_width_chars(1)
+        return m
+
+    @staticmethod
+    def knopf(titel, tun):
+        k = Gtk.Button(label=titel)
+        k.connect('clicked', lambda _b: tun())
+        return k
+
+    def zeichnen(self):
+        f, d = self.fenster, self.daten
+        if f.get_child():
+            f.get_child().destroy()
         kasten = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        kopf = Gtk.Label()
-        kopf.set_markup('<b>' + GLib.markup_escape_text(titel) + '</b>')
-        kopf.set_xalign(0)
-        kasten.pack_start(kopf, False, False, 0)
-        for nr, (text, t2med, praxisherz) in enumerate(patienten):
-            block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-            name = Gtk.Label(label=text)
-            name.set_xalign(0)
-            name.set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
-            name.set_max_width_chars(1)
-            block.pack_start(name, False, False, 0)
+        kasten.pack_start(self.text(d['titel'], fett=True), False, False, 0)
+        t = d['telefon']
+        if t:
             zeile = Gtk.Box(spacing=8)
-            for geht, titel, tun in ((t2med, T2MED, self.wahl), (praxisherz, PRAXISHERZ, self.praxisherz)):
-                if geht:
-                    knopf = Gtk.Button(label=titel)
-                    knopf.connect('clicked', lambda _b, n=nr, t=tun: t(n))
-                    zeile.pack_start(knopf, False, False, 0)
-            block.pack_start(zeile, False, False, 0)
-            kasten.pack_start(block, False, False, 0)
+            for titel, was in ([('Auflegen', 'auflegen')] if t['lage'] == 'gespraech' else ([('Annehmen', 'annehmen')] if t['annehmen'] else []) + [('Ablehnen', 'ablehnen')]):
+                k = self.knopf(titel, lambda w=was: self.leitung(w))
+                k.set_size_request(120, 34)
+                k.get_style_context().add_class('suggested-action' if was == 'annehmen' else 'destructive-action')
+                zeile.pack_start(k, False, False, 0)
+            if t['lage'] == 'klingelt' and not t['annehmen']:
+                zeile.pack_start(self.text('Am Telefon abheben.'), True, True, 0)
+            kasten.pack_start(zeile, False, False, 0)
+        lang = len(d['patienten']) > self.DIREKT
+        self.feld = None
+        if lang and self.alle:
+            self.liste_zeichnen(kasten)
+        else:
+            for nr, (text, t2med, praxisherz) in enumerate(d['patienten'][:self.DIREKT]):
+                block = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                block.pack_start(self.text(text), False, False, 0)
+                zeile = Gtk.Box(spacing=8)
+                for geht, titel, tun in ((t2med, T2MED, self.akte), (praxisherz, PRAXISHERZ, self.praxisherz)):
+                    if geht:
+                        zeile.pack_start(self.knopf(titel, lambda n=nr, w=tun: w(n)), False, False, 0)
+                block.pack_start(zeile, False, False, 0)
+                kasten.pack_start(block, False, False, 0)
+            if lang:
+                kasten.pack_start(self.knopf(f'Alle anzeigen ({len(d["patienten"])})', self.alle_zeigen), False, False, 0)
         kasten.set_size_request(352, -1)
         f.add(kasten)
         f.show_all()
+        if self.feld is not None:
+            self.feld.grab_focus()
+            self.feld.set_position(-1)
+        f.resize(1, 1)
         # rechts unten auf dem Hauptbildschirm, über der Leiste
         anzeige = Gdk.Display.get_default()
         monitor = anzeige.get_primary_monitor() or anzeige.get_monitor(0)
         if monitor:
             g = monitor.get_workarea()
-            breite, hoehe = f.get_size()
+            breite = max(f.get_preferred_width()[1], 380)
+            hoehe = f.get_preferred_height()[1]
             f.move(g.x + g.width - breite - 24, g.y + g.height - hoehe - 48)
-        self.fenster = f
+
+    # ---- mehr als drei Patienten: Liste mit Suchfeld ----
+    def alle_zeigen(self):
+        self.alle = True
+        self.fenster.set_accept_focus(True)
+        self.zeichnen()
+        self.fenster.present_with_time(Gtk.get_current_event_time())
+
+    def liste_zeichnen(self, kasten):
+        self.feld = Gtk.SearchEntry()
+        self.feld.set_placeholder_text('Name oder Geburtsdatum')
+        self.feld.set_max_length(60)
+        self.feld.set_text(self.such)
+        self.feld.connect('changed', self.getippt)
+        self.feld.connect('activate', lambda _e: self.eingabe())
+        self.feld.connect('key-press-event', self.taste)
+        kasten.pack_start(self.feld, False, False, 0)
+        self.liste = Gtk.ListBox()
+        self.liste.set_activate_on_single_click(False)
+        self.leer = self.text('Niemand passt.')
+        self.leer.show()
+        self.liste.set_placeholder(self.leer)
+        for text, _t, _p in self.daten['patienten']:
+            m = self.text(text)
+            m.set_margin_top(6)
+            m.set_margin_bottom(6)
+            m.set_margin_start(8)
+            m.set_margin_end(8)
+            self.liste.add(m)
+        self.liste.set_filter_func(lambda z: anruf_passt(self.daten['patienten'][z.get_index()][0], self.such))
+        self.rolle = Gtk.ScrolledWindow()
+        self.rolle.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        self.rolle.set_shadow_type(Gtk.ShadowType.IN)
+        self.rolle.set_size_request(-1, 220)
+        self.rolle.add(self.liste)
+        kasten.pack_start(self.rolle, False, False, 0)
+        zeile = Gtk.Box(spacing=8)
+        self.knopf_akte = self.knopf(T2MED, lambda: self.wahl >= 0 and self.akte(self.wahl))
+        zeile.pack_start(self.knopf_akte, False, False, 0)
+        self.knopf_ph = None
+        if any(p for _x, _t, p in self.daten['patienten']):
+            self.knopf_ph = self.knopf(PRAXISHERZ, lambda: self.wahl >= 0 and self.praxisherz(self.wahl))
+            zeile.pack_start(self.knopf_ph, False, False, 0)
+        kasten.pack_start(zeile, False, False, 0)
+        self.liste.connect('row-selected', self.markiert)
+        self.liste.connect('row-activated', lambda *_: self.eingabe())
+        self.markieren(self.wahl)
+
+    def zeilen(self):
+        return [nr for nr, (text, _t, _p) in enumerate(self.daten['patienten']) if anruf_passt(text, self.such)]
+
+    def markieren(self, nr):
+        da = self.zeilen()
+        if nr not in da:
+            nr = da[0] if da else -1
+        zeile = self.liste.get_row_at_index(nr) if nr >= 0 else None
+        self.liste.select_row(zeile)
+        self.markiert(None, zeile)
+        if zeile is not None:   # sichtbar halten
+            a, o = self.rolle.get_vadjustment(), zeile.get_allocation()
+            a.clamp_page(o.y, o.y + o.height)
+
+    def markiert(self, _liste, zeile):
+        self.wahl = zeile.get_index() if zeile is not None else -1
+        self.knopf_akte.set_sensitive(self.wahl >= 0 and self.daten['patienten'][self.wahl][1])
+        if self.knopf_ph:
+            self.knopf_ph.set_sensitive(self.wahl >= 0)
+
+    def getippt(self, _feld):
+        self.such = self.feld.get_text()
+        self.liste.invalidate_filter()
+        self.markieren(-1)
+
+    def taste(self, _feld, e):
+        if e.keyval in (Gdk.KEY_Up, Gdk.KEY_Down):
+            da = self.zeilen()
+            if da:
+                i = da.index(self.wahl) if self.wahl in da else 0
+                self.markieren(da[max(0, min(len(da) - 1, i + (1 if e.keyval == Gdk.KEY_Down else -1)))])
+            return True
+        if e.keyval == Gdk.KEY_Escape:   # zurück zu den ersten dreien
+            self.alle, self.such, self.wahl = False, '', -1
+            self.fenster.set_accept_focus(False)
+            GLib.idle_add(lambda: self.fenster is not None and self.zeichnen() and False)
+            return True
+        return False
+
+    def eingabe(self):
+        """Enter oder Doppelklick."""
+        if self.wahl >= 0:
+            _text, t2med, praxisherz = self.daten['patienten'][self.wahl]
+            if t2med:
+                self.akte(self.wahl)
+            elif praxisherz:
+                self.praxisherz(self.wahl)
 
 
 def main():

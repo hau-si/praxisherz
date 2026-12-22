@@ -13,7 +13,8 @@ namespace PraxisherzTelefon;
  * Liste: <daten>/anrufliste.enc (verschlüsselt mit dem Modulschlüssel). Einträge verschwinden am Abend des nächsten Praxistags.
  * Rückrufliste: Wer niemanden erreicht hat, wird ein Anliegen (Kennung „_auf-“, Typ „aufgelegt“) – ein Eintrag je Nummer bzw. Patient, mit Zähler.
  * Gibt es schon ein offenes Anliegen desselben Patienten oder derselben Nummer, steht der Anruf dort als Vermerk. Kommt ein Gespräch zustande,
- * erledigt sich der Eintrag selbst; sonst löscht ihn das Tagesende (tagesende(), Wunsch des Nutzers 22.12.2026). Diese Schritte stehen nur im Stand des Anliegens, nie unter „Bearbeitung“ (dort nur, was Personen getan haben).
+ * erledigt sich der Eintrag selbst. „Rückruf zugesagt“ (Taste in der Warteschlange, lib/kzf_rueckruf.py) ist derselbe Eintrag mit einer Zusage: Er
+ * erscheint immer, bleibt über das Tagesende hinaus und geht nie von selbst in ein anderes Anliegen. Alles andere löscht ihn das Tagesende (tagesende(), Wunsch des Nutzers 22.12.2026). Diese Schritte stehen nur im Stand des Anliegens, nie unter „Bearbeitung“ (dort nur, was Personen getan haben).
  */
 final class Anrufer {
     /** Ab dieser Uhrzeit am nächsten Praxistag ist ein Eintrag weg. */
@@ -28,8 +29,8 @@ final class Anrufer {
     public const MAX = 1500;
     /** Ergebnis → [Text, Ton (gut|rot|grau)] */
     public const ERGEBNIS = ['angenommen' => ['angenommen', 'gut'], 'aufgelegt' => ['hat aufgelegt', 'rot'], 'besetzt' => ['kam nicht durch (besetzt)', 'rot'],
-        'band' => ['auf Band gesprochen', 'grau'], 'leer' => ['Aufnahme leer', 'rot']];
-    private const OHNE_GESPRAECH = ['aufgelegt', 'besetzt', 'leer'];
+        'band' => ['auf Band gesprochen', 'grau'], 'leer' => ['Aufnahme leer', 'rot'], 'rueckruf' => ['Rückruf zugesagt', 'rot']];
+    private const OHNE_GESPRAECH = ['aufgelegt', 'besetzt', 'leer', 'rueckruf'];
     private const ZWECK = 'anrufliste';
 
     private static function ordner(): string { return Anlage::$data . '/anrufliste'; }
@@ -124,7 +125,7 @@ final class Anrufer {
     private static function aufraeumen(int $jetzt, ?array $paket): void {
         foreach (Vorgaenge::aufgelegtIds() as $id) {
             $s = Vorgaenge::stand($id);
-            if (Vorgaenge::inHand($s)) continue;
+            if (Vorgaenge::inHand($s) || Vorgaenge::rueckruf($s) > 0) continue;       // zugesagt ist zugesagt
             $k = $s['anrufe']['k'] ?? [];
             $t = $k ? max($k) : (int)strtotime(substr($id, 0, 8) . 'T' . substr($id, 9, 6));
             if ($s['selbst'] !== null) $t = max($t, Vorgaenge::bewegt($id));   // von Hand zurückgeholt: gilt bis zum Ende dieses Tages
@@ -204,7 +205,7 @@ final class Anrufer {
 
     private static function pruefen(array $n, int $jetzt): ?array {
         $art = (string)($n['art'] ?? '');
-        if (($n['format'] ?? 0) !== 1 || !preg_match('/^[0-9a-f]{16}$/D', (string)($n['id'] ?? '')) || !in_array($art, ['angenommen', 'aufgelegt', 'besetzt', 'erreicht'], true)
+        if (($n['format'] ?? 0) !== 1 || !preg_match('/^[0-9a-f]{16}$/D', (string)($n['id'] ?? '')) || !in_array($art, ['angenommen', 'aufgelegt', 'besetzt', 'erreicht', 'rueckruf'], true)
             || !is_int($n['zeit'] ?? null) || !is_int($n['ende'] ?? null) || $n['zeit'] > $jetzt + 300) return null;
         $nummer = preg_match('/^\+?[0-9]{3,20}$/D', (string)($n['nummer'] ?? '')) ? (string)$n['nummer'] : '';
         return ['id' => $n['id'], 'zeit' => $n['zeit'], 'ende' => max($n['zeit'], $n['ende']), 'nummer' => $nummer, 'art' => $art,
@@ -294,6 +295,9 @@ final class Anrufer {
     private static array $leute = [];
     private static function leute(string $nummer): array { return self::$leute[$nummer] ??= $nummer === '' ? [] : Verzeichnis::alleNachNummer($nummer, 10); }
 
+    /** Nummer mehrerer Menschen: mehr als ein Eintrag im Verzeichnis oder ein fester Eintrag (Pflegeheim, Praxis, Firma). */
+    private static function geteilt(array $leute): bool { return count($leute) > 1 || ($leute && $leute[0]['art'] !== 'patient'); }
+
     private static function verbuchen(\PraxisherzModul $k, array $liste, ?array $paket): array {
         self::$leute = [];
         $e = self::einstellungen();
@@ -312,27 +316,31 @@ final class Anrufer {
         foreach ($liste as $id => $x) {
             if (($x['fertig'] ?? false) || ($x['pruefen'] ?? false) || in_array($x['art'], ['angenommen', 'erreicht'], true)) continue;
             $key = self::key($x['nummer']);
-            if ($key === '' || !in_array($x['art'], self::OHNE_GESPRAECH, true) || $gesprochen($key, (int)$x['zeit']) !== null) { $liste[$id]['fertig'] = true; continue; }
             $leute = self::leute($x['nummer']);
+            $zusage = $x['art'] === 'rueckruf';
+            $ab = (int)$x[$zusage ? 'ende' : 'zeit'];      // Zusage: ab dem Tastendruck, nicht ab dem Beginn des Wartens – solange er wartet, kann nur jemand anderes durchkommen
+            if ($key === '' || !in_array($x['art'], self::OHNE_GESPRAECH, true) || ($gesprochen($key, $ab) !== null && !($zusage && self::geteilt($leute)))) { $liste[$id]['fertig'] = true; continue; }
             // 1. Schon ein Eintrag „Hat aufgelegt“ dieser Nummer oder dieses Patienten
             $ziel = '';
             foreach ($auf as $aid => $a) if (in_array($key, $a['wem']['keys'], true) || (count($leute) === 1 && $leute[0]['art'] === 'patient' && $a['wem']['rid'] === (int)$leute[0]['rid'])) $ziel = $aid;
+            // Zugesagter Rückruf: nicht in einen Eintrag, den schon jemand in der Hand hat oder der auf später liegt – sonst sähe ihn niemand unter „Neu“
+            if ($zusage && $ziel !== '' && Vorgaenge::rueckruf($s = Vorgaenge::stand($ziel)) === 0 && ($s['status'] !== 'neu' || $s['wv'] !== null)) $ziel = '';
             // 2. Ein anderes offenes Anliegen (Homepage, E-Mail, Band …) desselben Patienten
-            if ($ziel === '') foreach ($andere as $aid => $a) if (self::passt($key, $leute, $a['wem']) === 'ja') $ziel = $aid;
+            if ($ziel === '' && !$zusage) foreach ($andere as $aid => $a) if (self::passt($key, $leute, $a['wem']) === 'ja') $ziel = $aid;
             if ($ziel !== '') {
-                Vorgaenge::anrufDazu($ziel, [$id => (int)$x['zeit']]);
+                Vorgaenge::anrufDazu($ziel, [$id => $ab], $zusage ? $ab : 0);
                 $liste[$id]['fertig'] = true;
                 continue;
             }
             $kurz = $x['art'] === 'aufgelegt' && $x['ende'] - $x['zeit'] < self::KURZ;
-            $einzeln = $kurz || $e['mehrfach'];
+            $einzeln = !$zusage && ($kurz || $e['mehrfach']);
             // schon dazwischen miteinander gesprochen? Dann zählt der frühere Anruf nicht mehr mit
             $geredet = static fn(array $y): bool => array_filter($reden, fn($r) => self::key($r['nummer']) === $key && $r['zeit'] >= min($x['zeit'], $y['zeit']) && $r['zeit'] <= max($x['zeit'], $y['zeit'])) !== [];
             $weitere = $einzeln ? count(array_filter($liste, fn($y) => $y['id'] !== $id && !($y['gesprochen'] ?? false) && in_array($y['art'], self::OHNE_GESPRAECH, true) && self::key($y['nummer']) === $key && !$geredet($y))) : 0;
             if ($einzeln && $weitere === 0) { $liste[$id]['wartet'] = true; continue; }   // einmal angerufen (oder verwählt): bleibt offen, bis dieselbe Nummer noch einmal anruft
-            if (!$e['an'] || (!$e['zu'] && $x['art'] !== 'leer' && !self::telefonzeit((int)$x['zeit'], $paket))) { $liste[$id]['fertig'] = true; continue; }
+            if (!$zusage && (!$e['an'] || (!$e['zu'] && $x['art'] !== 'leer' && !self::telefonzeit((int)$x['zeit'], $paket)))) { $liste[$id]['fertig'] = true; continue; }
             $neu = Vorgaenge::aufgelegtAnlegen($k, $x['nummer'], (int)$x['zeit'], $x['art'] === 'leer');
-            Vorgaenge::anrufDazu($neu, [$id => (int)$x['zeit']]);
+            Vorgaenge::anrufDazu($neu, [$id => $ab], $zusage ? $ab : 0);
             $v = Vorgaenge::eins($k, $neu);
             if ($v !== null) $auf[$neu] = $v + ['wem' => self::wem($k, $v)];
             $liste[$id]['fertig'] = true;
@@ -340,7 +348,7 @@ final class Anrufer {
         // 3. Kam später ein richtiges Anliegen desselben Patienten dazu, wandert der Zähler dorthin
         foreach ($auf as $aid => $a) {
             $s = Vorgaenge::stand($aid);
-            if ($s['selbst'] !== null || Vorgaenge::inHand($s)) continue;     // von Hand zurückgeholt oder noch in der Hand (Rückfrage, Wiedervorlage): nur der Hinweis „vielleicht gleiches Anliegen“
+            if ($s['selbst'] !== null || Vorgaenge::inHand($s) || Vorgaenge::rueckruf($s) > 0) continue;     // von Hand zurückgeholt, Rückruf zugesagt oder noch in der Hand (Rückfrage, Wiedervorlage): nur der Hinweis „vielleicht gleiches Anliegen“
             foreach ($andere as $zid => $z) {
                 $nr = (string)($a['daten']['telefon'] ?? '');
                 if (self::passt(self::key($nr), self::leute($nr), $z['wem']) !== 'ja') continue;
@@ -359,6 +367,8 @@ final class Anrufer {
             $rid = count($leute) === 1 && $leute[0]['art'] === 'patient' ? (int)$leute[0]['rid'] : 0;
             foreach ($auf + $andere as $aid => $a) {
                 if (!in_array($key, $a['wem']['keys'], true) && ($rid === 0 || $a['wem']['rid'] !== $rid)) continue;
+                // Zusage an einer Nummer mehrerer Menschen (Heim, Familie, Firma): Wer da gesprochen hat, weiß niemand – nur ein Hinweis, die Zusage bleibt offen
+                if (self::geteilt($leute) && Vorgaenge::rueckruf(Vorgaenge::stand($aid)) > 0) { Vorgaenge::vielleichtGesprochen($aid, (int)$x['zeit']); continue; }
                 Vorgaenge::gesprochen($aid, (int)$x['zeit'], $x['art'], $x['telefon']);
             }
             $liste[$id]['fertig'] = true;
@@ -458,7 +468,9 @@ final class Anrufer {
      * Prüfwert zu einem Namen am PC: Kommt er beim Klick zurück, ist genau der angezeigte Patient gemeint – auch wenn sich das Verzeichnis inzwischen geändert
      * hat. Mit eigenem Schlüssel, damit sich am PC keine Nummer daraus zurückrechnen lässt.
      */
-    private static function pruef(string $id, array $p): string {
+    private static function pruef(string $id, array $p): string { return substr(hash_hmac('sha256', $id . '|' . (int)$p['rid'], self::pcSchluessel()), 0, 16); }
+
+    private static function pcSchluessel(): string {
         $datei = Anlage::$data . '/anrufer.key';
         $key = trim((string)@file_get_contents($datei));
         if (!preg_match('/^[0-9a-f]{64}$/D', $key)) {
@@ -470,7 +482,45 @@ final class Anrufer {
                 return $neu;
             });
         }
-        return substr(hash_hmac('sha256', $id . '|' . (int)$p['rid'], $key), 0, 16);
+        return $key;
+    }
+
+    // ---- Eine Nummer, mehrere Patienten: wer steht oben? ------------------------------------------------------------------
+    private const WAHL_MAX = 3000;
+    private static function wahlDatei(): string { return Anlage::$data . '/nummer-wahl.json'; }
+    /** Prüfwert einer Nummer (gleich zuletzt_gewaehlt in lib/telefon-ereignisse): In der Datei stehen weder Nummern noch Namen. */
+    private static function wahlKey(string $nummer): string { return ($key = self::key($nummer)) === '' ? '' : substr(hash_hmac('sha256', 'wahl|' . $key, self::pcSchluessel()), 0, 32); }
+    private static function wahlen(): array {
+        $d = json_decode((string)@file_get_contents(self::wahlDatei()), true);
+        return is_array($d) ? array_filter($d, static fn($x): bool => is_array($x) && is_int($x[0] ?? null) && is_int($x[1] ?? null)) : [];
+    }
+
+    /** Jemand hat bei dieser Nummer einen von mehreren Patienten gewählt: Er steht beim nächsten Anruf oben. Nur Patienten, die diese Nummer haben. */
+    public static function wahlMerken(string $nummer, int $rid): void {
+        try {
+            if ($rid <= 0 || ($key = self::wahlKey($nummer)) === '') return;
+            $leute = array_filter(Verzeichnis::alleNachNummer($nummer, 50), static fn(array $p): bool => $p['art'] === 'patient');
+            if (count($leute) < 2 || !in_array($rid, array_map(static fn(array $p): int => (int)$p['rid'], $leute), true)) return;
+            Anlage::gesperrt('nummerwahl', static function () use ($key, $rid): void {
+                $d = [$key => [$rid, time()]] + self::wahlen();
+                uasort($d, static fn(array $a, array $b): int => $b[1] <=> $a[1]);
+                Anlage::atomar(self::wahlDatei(), (string)json_encode((object)array_slice($d, 0, self::WAHL_MAX, true)), 0600);
+            });
+        } catch (\Throwable $e) { error_log('telefon: Wahl zur Nummer: ' . get_class($e)); }     // nur Bequemlichkeit: stört nie
+    }
+
+    /** Patienten einer Nummer für die Auswahl: erst mit offenem Anliegen, dann der zuletzt gewählte, sonst nach Namen. @param list<array> $leute @return list<array> */
+    public static function sortiert(\PraxisherzModul $k, string $nummer, array $leute): array {
+        if (count($leute) < 2) return $leute;
+        $offen = [];
+        if ($k->recht('vorgaenge')) {
+            Vorgaenge::einsammeln();
+            self::$leute = [];
+            foreach (Vorgaenge::offene($k) as $v) $offen[self::wem($k, $v)['rid']] = true;
+        }
+        $zuletzt = self::wahlen()[self::wahlKey($nummer)][0] ?? 0;
+        usort($leute, static fn(array $a, array $b): int => [!isset($offen[(int)$a['rid']]), (int)$a['rid'] !== $zuletzt] <=> [!isset($offen[(int)$b['rid']]), (int)$b['rid'] !== $zuletzt]);
+        return $leute;
     }
 
     /** Der am PC gewählte Patient: nach Prüfwert; ohne (ältere Agents) nach der Stelle in der Liste. @param list<array> $liste */
@@ -491,10 +541,17 @@ final class Anrufer {
      * vorhandenen GDT-Auftrag gibt (docs/MODUL-SCHNITTSTELLE.md). Nur Patienten zu einem Anrufer der Tagesliste.
      */
     public static function akte(\PraxisherzModul $k, string $pc, string $id, int $nr, string $pruef = ''): void {
-        if (Anrufe::telefonVonPc($pc) === '' || self::pcAus($pc)) throw new \InvalidArgumentException('Zu diesem PC gehört noch kein Telefon.');
-        $e = self::eintrag($k, $id);
-        if ($e === null) throw new \InvalidArgumentException('Dieser Anrufer steht nicht mehr in der Liste.');
-        $p = self::gewaehlt($e, self::wer($e['nummer'])['leute'], $nr, $pruef);
+        if (Anrufe::telefonVonPc($pc) === '') throw new \InvalidArgumentException('Zu diesem PC gehört noch kein Telefon.');
+        $rid = self::klingelt($pc, $id, $nr, time());
+        if ($rid !== null) {                // Fenster „Anruf“ mit Liste: der gerade laufende Anruf an diesem PC
+            $p = $rid > 0 ? Verzeichnis::eintrag($rid) : null;
+            if ($p === null || $p['art'] !== 'patient' || !preg_match('/^[1-9][0-9]{0,11}$/D', ltrim((string)$p['nummer'], '0'))) throw new \InvalidArgumentException('Diesen Patienten kann T2med nicht öffnen.');
+        } else {
+            if (self::pcAus($pc)) throw new \InvalidArgumentException('An diesem PC sind die letzten Anrufer ausgeschaltet.');
+            $e = self::eintrag($k, $id);
+            if ($e === null) throw new \InvalidArgumentException('Dieser Anrufer steht nicht mehr in der Liste.');
+            $p = self::gewaehlt($e, self::wer($e['nummer'])['leute'], $nr, $pruef);
+        }
         $o = Anrufe::basisOrdner();
         if ($o === '') throw new \RuntimeException('Praxisherz kann dem PC gerade nichts schicken.');
         $kennung = bin2hex(random_bytes(8));
@@ -539,11 +596,28 @@ final class Anrufer {
 
     /** Patient des Anrufs, der gerade am Telefon dieses PCs klingelt oder läuft (Datei von lib/telefon-ereignisse); null = die Kennung gehört nicht dazu. */
     private static function klingelt(string $pc, string $id, int $nr, int $jetzt): ?int {
+        $d = self::anrufAmPc($pc, $id, $jetzt);
+        if ($d === null) return null;
+        $rid = (int)($d['patienten'][$nr]['rid'] ?? 0);
+        if ($rid > 0 && count($d['patienten']) > 1) self::wahlMerken((string)$d['nummer'], $rid);
+        return $rid;
+    }
+
+    /** Der Anruf mit dieser Kennung, der gerade am Telefon dieses PCs klingelt oder läuft (Datei von lib/telefon-ereignisse), oder null. */
+    private static function anrufAmPc(string $pc, string $id, int $jetzt): ?array {
         $datei = Anrufe::basisOrdner() . "/$pc.json";
-        if (Anrufe::basisOrdner() === '' || !@is_file($datei) || is_link($datei) || (int)@filesize($datei) > 8192) return null;
+        if (Anrufe::basisOrdner() === '' || $pc === '' || !@is_file($datei) || is_link($datei) || (int)@filesize($datei) > self::ANRUF_BYTES) return null;
         $d = json_decode((string)@file_get_contents($datei), true);
-        if (!is_array($d) || ($d['art'] ?? '') !== 'anruf' || $id === '' || ($d['kennung'] ?? '') !== $id || (int)($d['bis'] ?? 0) <= $jetzt) return null;
-        return (int)($d['patienten'][$nr]['rid'] ?? 0);
+        return is_array($d) && ($d['art'] ?? '') === 'anruf' && $id !== '' && ($d['kennung'] ?? '') === $id && (int)($d['bis'] ?? 0) > $jetzt && is_array($d['patienten'] ?? null) ? $d : null;
+    }
+    /** Größte Datei eines Anrufs (50 Patienten; gleich Arbeitsplaetze::ANRUF_BYTES der Basis). */
+    private const ANRUF_BYTES = 32768;
+
+    /** Annehmen, Ablehnen, Auflegen im Fenster „Anruf“ des Agenten: nur der Anruf, der an diesem PC angezeigt wird, nur am Tischtelefon dieses PCs. */
+    public static function telefonTun(\PraxisherzModul $k, array $cfg, string $pc, string $id, string $was): void {
+        $n = Tischtelefon::nebenstelle($cfg, Anrufe::telefonVonPc($pc)) ?? throw new \InvalidArgumentException('Zu diesem PC gehört kein Tischtelefon.');
+        $d = self::anrufAmPc($pc, $id, time()) ?? throw new \InvalidArgumentException('Dieser Anruf ist schon vorbei.');
+        Tischtelefon::tun($k, $cfg, $n, $was, (string)($d['anruf'] ?? ''));
     }
 
     /**
@@ -559,12 +633,34 @@ final class Anrufer {
             if (is_array($d) && (int)($d['bis'] ?? 0) > ($jetzt ?? time())) $rid = (int)($d['rid'] ?? 0);
         }
         if ($rid <= 0) return ['ziel' => '', 'meldung' => 'Dieser Link gilt nicht mehr. Bitte am Symbol neben der Uhr noch einmal „In Praxisherz öffnen“ wählen.'];
+        return self::patientZiel($k, $rid);
+    }
+
+    /**
+     * Seite zu einem Patienten des Verzeichnisses für diese Person (auch für den Aufruf „Patientenübersicht“ aus T2med, Patientenaufruf).
+     * @return array{ziel:string, meldung:string} genau eines von beiden ist gefüllt
+     */
+    public static function patientZiel(\PraxisherzModul $k, int $rid): array {
         if ($k->darfPatienten()) return Verzeichnis::eintrag($rid) === null ? ['ziel' => '', 'meldung' => 'Diesen Patienten gibt es im Verzeichnis nicht mehr.']
             : ['ziel' => '/verwaltung/patienten?id=' . $rid . '&ansicht=uebersicht', 'meldung' => ''];
         $anliegen = $k->recht('vorgaenge') ? self::offenesAnliegen($k, $rid) : '';
         if ($anliegen !== '') return ['ziel' => tf_basis() . '/?id=' . rawurlencode($anliegen), 'meldung' => ''];
         return ['ziel' => '', 'meldung' => ($k->recht('vorgaenge') ? 'Zu diesem Patienten gibt es gerade kein offenes Anliegen. ' : '')
             . 'Für die Seite des Patienten fehlt Ihnen das Recht „Verzeichnis“. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.'];
+    }
+
+    /** Offene Anliegen dieses Patienten bzw. ohne Patienten die dieser Nummer, neueste zuerst (Telefonfenster am PC). @return list<array> */
+    public static function anliegenZu(\PraxisherzModul $k, int $rid, string $nummer): array {
+        Vorgaenge::einsammeln();
+        self::$leute = [];
+        $key = self::key($nummer);
+        $out = [];
+        foreach (Vorgaenge::offene($k) as $v) {
+            $w = self::wem($k, $v);
+            if ($rid > 0 ? $w['rid'] === $rid || ($w['rid'] === 0 && !$w['fremd'] && $key !== '' && in_array($key, $w['keys'], true)) : $key !== '' && $w['rid'] === 0 && in_array($key, $w['keys'], true)) $out[] = $v;
+        }
+        usort($out, static fn(array $a, array $b): int => strcmp((string)$b['id'], (string)$a['id']));
+        return $out;
     }
 
     /** Offenes Anliegen dieses Patienten: das neueste richtige, sonst „Hat aufgelegt“ ('' = keines). */

@@ -21,7 +21,8 @@ final class StatistikAnsicht extends Ansicht {
         $o .= '<div class="tf-kpi"><div class="card"><span class="muted">Heute</span><strong>' . (int)$a['heute'] . '</strong></div>'
             . '<div class="card"><span class="muted">Im Zeitraum</span><strong>' . (int)$a['zeitraum'] . '</strong></div>'
             . '<div class="card"><span class="muted">Angenommen</span><strong>' . ($a['angenommen'] === null ? '–' : (int)$a['angenommen'] . ' %') . '</strong>'
-            . ($a['aufgelegt'] ? '<span class="muted klein">' . (int)$a['aufgelegt'] . ' vorher aufgelegt</span>' : '') . '</div>'
+            . ($a['aufgelegt'] ? '<span class="muted klein">' . (int)$a['aufgelegt'] . ' vorher aufgelegt</span>' : '')
+            . (($a['rueckruf'] ?? 0) ? '<span class="muted klein">' . (int)$a['rueckruf'] . '-mal Rückruf gewünscht</span>' : '') . '</div>'
             . '<div class="card"><span class="muted">Ø Wartezeit</span><strong>' . Statistik::dauer($a['warten']) . '</strong></div></div>';
         $max = max(1, ...array_values($a['verlauf']));
         $o .= '<div class="tf-statgrid"><section class="card"><h2>Anrufe je Tag (letzte 14 Tage)</h2><div class="tf-balken" role="img" aria-label="Anrufe je Tag, letzte 14 Tage">';

@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Rückruf aus der Warteschlange zusagen (AGI, Kontext ph-rueckruf-zusage, siehe lib/kzf_rueckruf.py).
+
+Aufruf: AGI(<programm>/lib/rueckruf.agi,<datenordner>,<Beginn des Wartens>). Legt eine verschlüsselte Datei „rueckruf“ zu den Anrufen des Tages
+(<daten>/anrufliste, gelesen von src/Anrufer.php) und setzt PH_RR_OK=1 erst, wenn sie liegt – nur dann sagt die Anlage den Rückruf zu.
+Gleichzeitig meldet es „taste“ (UserEvent PraxisherzRueckruf) für die Statistik: So gibt es nie ein „taste“ ohne Eintrag.
+Kennung aus der Kennung des Anrufs: derselbe Anruf ergibt nie zwei Einträge. Protokolliert keine Nummern.
+"""
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import signal
+import sys
+import time
+from importlib.machinery import SourceFileLoader
+from importlib.util import module_from_spec, spec_from_loader
+from pathlib import Path
+
+
+def main() -> int:
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)     # legt der Anrufer jetzt schon auf: Die Taste gilt trotzdem
+    env = {}
+    for line in sys.stdin:
+        line = line.rstrip('\n')
+        if not line:
+            break
+        k, _, v = line.partition(':')
+        env[k.strip()] = v.strip()
+    if len(sys.argv) > 1:
+        os.environ['PRAXISHERZ_DATEN'] = sys.argv[1]
+    jetzt = int(time.time())
+    seit = int(sys.argv[2]) if len(sys.argv) > 2 and re.fullmatch(r'[0-9]{9,11}', sys.argv[2]) else jetzt
+    nummer, kennung = env.get('agi_callerid', ''), env.get('agi_uniqueid', '')
+    if not re.fullmatch(r'\+?[0-9]{6,20}', nummer) or not kennung:
+        return 1
+    pfad = str(Path(__file__).resolve().parent / 'telefon-ereignisse')
+    spec = spec_from_loader('telefon_ereignisse', SourceFileLoader('telefon_ereignisse', pfad))
+    ereignisse = module_from_spec(spec)
+    spec.loader.exec_module(ereignisse)
+    fid = hashlib.sha256(f'rueckruf|{kennung}'.encode()).hexdigest()[:16]
+    ziel = ereignisse.anrufliste_ordner() / f'{fid}.json.enc'
+    ereignisse.Anruferliste.ablegen({'id': fid, 'art': 'rueckruf', 'zeit': min(seit, jetzt), 'ende': jetzt, 'nummer': nummer, 'telefon': ''})
+    if not ziel.is_file():
+        return 1
+    try:                                             # beides geht auch noch, wenn der Anrufer schon aufgelegt hat
+        for befehl in ('SET VARIABLE PH_RR_OK 1', f'EXEC UserEvent "PraxisherzRueckruf,Schritt: taste,Sekunden: {max(0, jetzt - seit)}"'):
+            sys.stdout.write(befehl + '\n')
+            sys.stdout.flush()
+            while (zeile := sys.stdin.readline()) and not zeile[:1].isdigit():
+                pass                                 # „HANGUP“ überlesen
+    except OSError:
+        pass
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

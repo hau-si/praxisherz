@@ -1230,19 +1230,27 @@ final class Verzeichnis {
         [$nr, $vor, $nach] = [ltrim($t('nummer', 12), '0'), $t('vorname'), $t('nachname')];
         $geb = self::datum($t('geburtsdatum', 20));
         if ($nr !== '' && !ctype_digit($nr)) return 'nummer';
-        $e = self::finden($nr, $vor, $nach, $geb);
+        // nur_nummer (Aufruf aus T2med): Es zählt allein die Patientennummer. Wer nur Name und Geburtsdatum gemeinsam hat, ist jemand anderes.
+        $nurNummer = ($m['nur_nummer'] ?? false) === true;
+        $e = $nurNummer ? self::nachPatientennummer($nr) : self::finden($nr, $vor, $nach, $geb);
+        if ($nurNummer && ($nr === '' || ($e && $e['geburt'] !== '' && $geb !== $e['geburt']))) return 'nummer';
         $db = self::schreiben();
         $neu = false;
         if (!$e) {
             if (($m['anlegen'] ?? false) !== true || $nach === '' || $geb === '') return 'unbekannt';
             if ($nr !== '' && self::nachPatientennummer($nr)) return 'nummer';
+            if ($nurNummer) {        // mehrere Einträge mit dieser Nummer (führende Nullen) findet nachPatientennummer() nicht
+                $st = $db->prepare("SELECT 1 FROM patienten WHERE art = 'patient' AND ltrim(nummer, '0') = ?");
+                $st->execute([$nr]);
+                if ($st->fetchColumn() !== false) return 'nummer';
+            }
             $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, 'patient', 'hand', 0, ?, ?)")
                 ->execute(['m:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), (string)json_encode(['angelegt' => [$modul, $jetzt]]), $jetzt]);
             $e = self::eintrag((int)$db->lastInsertId());
             $neu = true;
         }
         $rid = (int)$e['rid'];
-        $felder = []; $was = [];
+        $felder = []; $was = $neu && $nurNummer ? ['Angelegt mit den Angaben aus T2med'] : [];
         $h = self::herkunft($e);
         $mail = self::email(self::text($m['email'] ?? '', self::EMAIL_MAX));
         if ($mail !== '' && $mail !== $e['email']) { $felder['email'] = $mail; $h['email'] = [$modul, $jetzt]; $was[] = 'E-Mail'; }
@@ -1311,6 +1319,7 @@ final class Verzeichnis {
         }
         if (!$felder && $telSchluessel === '') {
             if ($spaet) self::vermerk($db, $rid, 'Modul ' . $modul, implode(', ', $was), $jetzt);      // nur im Verlauf: warum das „Ja“ nicht gilt
+            elseif ($neu && $was) self::vermerk($db, $rid, (self::text($m['wer'] ?? '', 80) !== '' ? self::text($m['wer'], 80) . ' (' . $modul . ')' : 'Modul ' . $modul), implode(', ', $was), $jetzt);
             return $neu ? 'neu' : 'gleich';
         }
         $felder['herkunft'] = (string)json_encode($h);

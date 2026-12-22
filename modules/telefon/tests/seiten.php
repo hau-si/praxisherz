@@ -730,6 +730,17 @@ check(!str_contains($o, 'name="ohne_akte"') && str_contains($o, '/verwaltung/t2m
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe');
 check(str_contains($o, 'id="tf-anrufer"') && str_contains($o, 'Heute hat noch niemand angerufen'), 'Seite „Anrufe“ mit Tagesliste');
 check(str_contains(aufruf($dir, '/telefon/anrufe/liste', 'anrufe'), 'Letzte Anrufer') && str_contains(aufruf($dir, '/telefon/anrufe/liste', 'vorgaenge'), '#CODE=403'), 'Tagesliste nur mit Recht „anrufe“');
+// Rückruf aus der Warteschlange: aus, nur Admins, bleibt beim Speichern der Grenzen
+$o = aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin');
+check(str_contains($o, 'value="rueckruf-anbieten"') && str_contains($o, 'name="minuten" value="2"') && !preg_match('/name="an" value="1"[^>]* checked/', $o), 'Rückruf: Vorgabe aus, 2 Minuten');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', 'nebenstellen', 'benutzer', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Rückruf nur für Admins');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf, 'an' => '1', 'minuten' => '16']), '1 bis 15'), 'Minuten geprüft');
+check(str_contains(aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf, 'an' => '1', 'minuten' => '3', 'text' => ['angebot' => 'Ohne Ziffer']]), '{taste}'), 'Text geprüft');
+aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf, 'an' => '1', 'minuten' => '3', 'text' => ['angebot' => 'Rückruf? Bitte die {taste}.', 'zusage' => '']]);
+aufruf($dir, '/telefon/einstellungen?b=kanaele', '', 'admin', ['aktion' => 'kanaele-speichern', 'praxisherz-csrf' => $csrf, 'k_gesamt' => '4', 'k_telefon' => '3', 'k_fax' => '3', 'k_ueberlauf' => '2', 'max_wartend' => '5', 'rufversuch' => '120']);
+$c = json_decode((string)file_get_contents("$dir/daten/anlage.json"), true);
+check(($c['warteschlange']['rueckruf'] ?? null) === ['an' => true, 'minuten' => 3, 'texte' => ['angebot' => 'Rückruf? Bitte die {taste}.']], 'Rückruf gespeichert ' . json_encode($c['warteschlange'] ?? null));
+aufruf($dir, '/telefon/einstellungen?b=ws-rueckruf', '', 'admin', ['aktion' => 'rueckruf-anbieten', 'praxisherz-csrf' => $csrf, 'minuten' => '2']);
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin'), 'name="aktion" value="rueckrufliste"'), 'Haken der Rückrufliste');
 check(str_contains(aufruf($dir, '/telefon/einstellungen?b=rueckruf', 'nebenstellen', 'benutzer', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf]), 'nur Admins'), 'Haken nur für Admins');
 aufruf($dir, '/telefon/einstellungen?b=rueckruf', '', 'admin', ['aktion' => 'rueckrufliste', 'praxisherz-csrf' => $csrf, 'zu' => '1']);

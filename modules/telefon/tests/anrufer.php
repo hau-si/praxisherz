@@ -390,4 +390,81 @@ $anruf('angenommen', '0302220002', $um('2026-12-30 10:20'));
 $anruf('aufgelegt', '0302220002', $um('2026-12-30 10:40'));
 Anrufer::lauf($k, $um('2026-12-30 10:42'));
 check(array_filter($auf(), fn($v) => $v['daten']['telefon'] === '0302220002') === [], 'dazwischen gesprochen: der nächste einzelne Anruf zählt neu');
+
+// ---- „Rückruf zugesagt“ (Taste in der Warteschlange): kommt immer und sofort, ein Eintrag je Person, bleibt über Nacht
+$um = static fn(string $s): int => (int)strtotime($s);
+$von = static fn(string $n): array => array_values(array_filter($offen(), fn($v) => $v['typ'] === 'aufgelegt' && $v['daten']['telefon'] === $n));
+Anrufer::einstellungenSpeichern(false, false, true);         // Rückrufliste sogar ganz aus
+$anruf('aufgelegt', '0303330001', $um('2026-12-30 11:00'));
+$rr = $anruf('rueckruf', '0303330001', $um('2026-12-30 11:30'), 130);
+Anrufer::lauf($k, $um('2026-12-30 11:33'));
+$v = $von('0303330001');
+check(count($v) === 1 && Vorgaenge::rueckruf($v[0]['stand']) === $um('2026-12-30 11:30') + 130 && Vorgaenge::typText($v[0]) === 'Rückruf zugesagt', 'sofort da, auch ohne Rückrufliste');
+check(date('H:i', (int)strtotime($v[0]['zeit'])) === '11:32' && Anrufer::liste($k)[0]['art'] === 'rueckruf', 'mit der Uhrzeit der Zusage, auch unter „Letzte Anrufer“');
+check($offen()[0]['id'] === $v[0]['id'] && Ansicht::gruppen($v[0]) === ['rueckruf'], 'oben in der Liste, nicht unter der Blase „Aufgelegt“');
+$anruf('rueckruf', '0303330001', $um('2026-12-30 11:40'), 125);
+$anruf('aufgelegt', '0303330001', $um('2026-12-30 11:50'));
+Anrufer::lauf($k, $um('2026-12-30 11:53'));
+check(count($von('0303330001')) === 1 && Vorgaenge::rueckruf($von('0303330001')[0]['stand']) === $um('2026-12-30 11:40') + 125, 'zweiter Wunsch und Auflegen: derselbe Eintrag');
+$titel = array_column(Vorgaenge::hinweise('/telefon'), 'zahl', 'titel');
+check(($titel['1 Rückruf zugesagt'] ?? 0) === 1, 'eigener Hinweis ' . json_encode($titel, JSON_UNESCAPED_UNICODE));
+$html = Ansicht::start($offen(), 'neu', ['neu' => 1], $von('0303330001')[0], ['csrf' => 'tok', 'ich' => 'anna', 'waehlen' => true], null, null);
+check(str_contains($html, 'Rückruf zugesagt') && str_contains($html, 'data-gruppe="rueckruf"') && !str_contains($html, 'Hat aufgelegt</h2>'), 'Titel „Rückruf zugesagt“');
+$id = $von('0303330001')[0]['id'];
+Anrufer::lauf($k, $um('2027-01-04 00:05'));
+check(Vorgaenge::ort($id) === 'offen', 'das Tagesende löscht keine Zusage');
+$anruf('erreicht', '0303330001', $um('2027-01-04 09:00'));
+Anrufer::lauf($k, $um('2027-01-04 09:02'));
+check(Vorgaenge::ort($id) === 'erledigt' && Vorgaenge::rueckruf(Vorgaenge::stand($id)) === 0 && Vorgaenge::typText(Vorgaenge::eins($k, $id)) === 'Rückruf zugesagt', 'Gespräch: erledigt sich von selbst');
+// anderes offenes Anliegen derselben Nummer: die Zusage geht nicht von selbst darin unter; von Hand zusammengelegt bleibt sie sichtbar
+$hp = $homepage('sonstiges', ['vorname' => 'Rita', 'nachname' => 'Beispiel', 'telefon' => '0303330002'], $um('2027-01-04 09:10'));
+Vorgaenge::liste($k, 'neu');
+$anruf('rueckruf', '0303330002', $um('2027-01-04 09:30'), 130);
+Anrufer::lauf($k, $um('2027-01-04 09:33'));
+Anrufer::lauf($k, $um('2027-01-04 09:34'));
+check(count($von('0303330002')) === 1 && Vorgaenge::rueckruf(Vorgaenge::stand($hp)) === 0, 'eigener Eintrag neben dem anderen Anliegen');
+Vorgaenge::zusammenlegen($von('0303330002')[0]['id'], $hp, $k);
+$v = Vorgaenge::eins($k, $hp);
+$html = Ansicht::start([$v], 'neu', ['neu' => 1], $v, ['csrf' => 'tok', 'ich' => 'anna'], null, null);
+check(Vorgaenge::rueckruf($v['stand']) > 0 && $offen()[0]['id'] === $hp && substr_count($html, 'Rückruf zugesagt') >= 2, 'zusammengelegt: Zusage bleibt am Anliegen');
+// schon in Arbeit oder auf später: der neue Wunsch erscheint trotzdem unter „Neu“
+$anruf('rueckruf', '0303330003', $um('2027-01-04 09:40'));
+Anrufer::lauf($k, $um('2027-01-04 09:42'));
+$anruf('erreicht', '0303330003', $um('2027-01-04 09:45'));
+$anruf('rueckruf', '0303330003', $um('2027-01-04 09:50'));
+Anrufer::lauf($k, $um('2027-01-04 09:55'));
+check(count($von('0303330003')) === 1, 'nach einem Gespräch ein neuer Eintrag');
+Anrufer::einstellungenSpeichern(true, false, false);
+$anruf('aufgelegt', '0303330004', $um('2027-01-04 10:00'));
+Anrufer::lauf($k, $um('2027-01-04 10:02'));
+Wiedervorlage::setzen($k, $von('0303330004')[0]['id'], ['tag' => date('Y-m-d', time() + 86400 * 20)]);
+$anruf('rueckruf', '0303330004', $um('2027-01-04 10:10'));
+Anrufer::lauf($k, $um('2027-01-04 10:12'));
+check(count($von('0303330004')) >= 1 && Vorgaenge::rueckruf($von('0303330004')[0]['stand']) > 0 && $von('0303330004')[0]['stand']['wv'] === null, 'Wiedervorlage: Zusage steht eigens unter „Neu“');
+// Nummer mehrerer Menschen (Pflegeheim): Ein Gespräch mit jemand anderem nimmt niemandem die Zusage, weder während des Wartens noch danach
+Anrufer::einstellungenSpeichern(true, false, false);
+$anruf('angenommen', '0305550100', $um('2027-01-05 11:32'), 60, '201');
+Anrufer::lauf($k, $um('2027-01-05 11:33'));
+$anruf('rueckruf', '0305550100', $um('2027-01-05 11:30'), 300);
+Anrufer::lauf($k, $um('2027-01-05 11:36'));
+check(count($von('0305550100')) === 1 && Vorgaenge::rueckruf($von('0305550100')[0]['stand']) === $um('2027-01-05 11:35'), 'Gespräch während des Wartens: Zusage bleibt');
+$anruf('angenommen', '0305550100', $um('2027-01-05 12:10'), 30, '201');
+Anrufer::lauf($k, $um('2027-01-05 12:12'));
+$v = $von('0305550100')[0] ?? null;
+check($v !== null && Vorgaenge::rueckruf($v['stand']) > 0, 'Gespräch danach mit jemand anderem im Heim: Zusage bleibt');
+$html = Ansicht::start($offen(), 'neu', ['neu' => 1], $v, ['csrf' => 'tok', 'ich' => 'anna'], null, null);
+check(str_contains($html, 'vielleicht mit jemand anderem') && str_contains($html, '12:10'), 'mit Hinweis');
+// beides im selben Lauf, Familie mit gemeinsamer Nummer
+$anruf('rueckruf', '0307654321', $um('2027-01-05 13:00'), 120);
+$anruf('angenommen', '0307654321', $um('2027-01-05 13:05'), 30, '201');
+Anrufer::lauf($k, $um('2027-01-05 13:07'));
+check(count($von('0307654321')) === 1, 'Familie, ein Lauf: Zusage bleibt');
+// eine Person: derselbe Mensch hat inzwischen gesprochen; was vor dem Tastendruck war, zählt nicht
+$anruf('rueckruf', '0301234567', $um('2027-01-05 14:00'), 120);
+$anruf('angenommen', '0301234567', $um('2027-01-05 14:01'), 20, '201');
+Anrufer::lauf($k, $um('2027-01-05 14:03'));
+check(count($von('0301234567')) === 1, 'Gespräch vor dem Tastendruck zählt nicht');
+$anruf('angenommen', '0301234567', $um('2027-01-05 14:10'), 20, '201');
+Anrufer::lauf($k, $um('2027-01-05 14:12'));
+check(count($von('0301234567')) === 0, 'danach gesprochen: erledigt');
 echo "OK anrufer\n";

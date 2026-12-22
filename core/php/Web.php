@@ -283,6 +283,7 @@ final class Web {
             'POST /erste-schritte/ausblenden' => fn() => $this->ersteSchritteAus(),
             'POST /tour/gesehen' => fn() => $this->tourGesehen(),
             'GET /gesperrt' => fn() => $this->gesperrtSeite(),
+            'GET /patient-oeffnen' => fn() => $this->patientOeffnen(),
             'POST /konto/passwort' => fn() => $this->changePassword($r),
             'GET /konto/otp' => fn() => $this->enrollPage(),
             'POST /konto/otp' => fn() => $this->enroll($r),
@@ -412,6 +413,20 @@ final class Web {
     private function patientenWahl(Request $r): Response {
         if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).'], 403);
         return Response::json(['ok' => true, 'verzeichnis' => Verzeichnis::stand()['patienten'] > 0, 'treffer' => Verzeichnis::patientWahl($r->get('q', 100), 10)]);
+    }
+
+    /**
+     * Aufruf „Patientenübersicht“ aus T2med (Modul Telefon, aktion telefon-patient): weiter an das Telefon; der Code steht hinter dem # und bleibt im
+     * Browser. Wer das Telefon nicht öffnen darf, bekommt hier eine Erklärung statt der Fehlerseite des Webservers.
+     */
+    private function patientOeffnen(): Response {
+        $pfad = $this->modules->starterMap()[self::TEL_MODUL] ?? '';
+        if ($pfad !== '' && isset($this->users->access((int)$this->session['user_id'])[self::TEL_MODUL])) return Response::redirect($pfad . '/patient');
+        $body = '<section class="card" data-launch-ende><h2>Patientenübersicht aus T2med</h2><p class="error" role="alert">' . ($pfad === ''
+            ? 'Dafür muss das Modul Telefon installiert sein. Es liest den Patienten aus der geöffneten Akte.'
+            : 'Dafür fehlt Ihnen der Zugang zum Modul Telefon. Der Admin vergibt ihn unter Praxis → Benutzer und Gruppen.') . '</p>'
+            . ($this->darfPatienten() ? '<p><a class="button" href="' . PatientenSeite::PFAD . '">Patient im Verzeichnis suchen</a></p>' : '') . '</section>';
+        return Response::html(V::page('Patientenübersicht', $body, $this->nav(), $this->config->practice));
     }
 
     private function patienten(Request $r, bool $get): Response {
@@ -1393,7 +1408,7 @@ final class Web {
     /** PC des Browsers ({id, name, online}, dazu Bereich und Telefon) und die Bereiche der Praxis (Bereiche::kopf); leer, wenn es nichts gibt. */
     private function arbeitsplatzKopf(Request $r): string {
         $p = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
-        $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE] : []) + $this->bereiche()->kopf($p['id'] ?? null);
+        $d = ($p ? ['id' => $p['id'], 'name' => $p['name'], 'online' => time() - (int)$p['zuletzt'] <= Arbeitsplaetze::ONLINE, 'erkannt' => Arbeitsplaetze::erkannt($p, $r->remote)] : []) + $this->bereiche()->kopf($p['id'] ?? null);
         return $d ? rawurlencode(json_encode($d, JSON_UNESCAPED_UNICODE)) : '';
     }
 
@@ -4593,9 +4608,7 @@ final class Web {
 
     private function gdtErgebnisBauen(array $j, string $mid, string $system): ?array {
         if (!$this->gdtWeg($mid)) return null;
-        $aktion = (string)($j['aktion'] ?? '');
-        $g = T2medZugang::geraet($this->modules, $aktion);
-        if (!$g || $g['modul'] !== $mid) $aktion = T2medZugang::geraete($this->modules, $mid)[0]['aktion'];
+        $aktion = T2medZugang::rueckAktion($this->modules, $mid, (string)($j['aktion'] ?? ''));
         return T2medZugang::ergebnisAuftrag($j, $aktion, $mid, $system);
     }
 
@@ -4763,7 +4776,7 @@ final class Web {
             if (($json['stand'] ?? '') !== $stand) $out['soll'] = $soll;
             if ($this->karten()->schutzOffen((string)$platz['id'])) $out['sichtschutz_offen'] = true;
             // Klingelt das Telefon dieses Arbeitsplatzes mit bekanntem Anrufer (Modul Telefon, Verbindung „arbeitsplatz“): „Akte öffnen“ anbieten.
-            if (($anruf = $this->ap()->anruf((string)$platz['id'])) !== null) $out['anruf'] = $anruf;
+            if (($anruf = $this->ap()->anruf((string)$platz['id'], null, (string)($json['version'] ?? ''))) !== null) $out['anruf'] = $anruf;
             return Response::json($out);
         }
         if ($r->path === '/agent/karte' && $r->method === 'POST') {
@@ -4972,15 +4985,23 @@ final class Web {
         if (!$bereiche && !$mitTel && !$mitGeraet) return '';
         $zu = $be->zuordnung();
         $ohneAnrufer = $be->ohneAnrufer();
+        $pcMoeglich = $be->pcMoeglich();
+        $pcNr = $be->pcNebenstellen();
+        $pcFehler = $be->pcFehler();
+        $pcWartet = false;
         $zeilen = '';
         foreach ($pcs as $p) {
             $id = $p['id'];
             $b = '<select name="bereich[' . V::h($id) . ']" aria-label="Bereich von ' . V::h($p['name']) . '"><option value="0">– kein Bereich –</option>';
             foreach ($bereiche as $x) $b .= '<option value="' . $x['id'] . '"' . (($zu[$id]['bereich'] ?? 0) === $x['id'] ? ' selected' : '') . '>' . V::h($x['name']) . '</option>';
             $t = '<select name="telefon[' . V::h($id) . ']" aria-label="Telefon an ' . V::h($p['name']) . '"><option value="">– kein Telefon –</option>';
+            $selbst = ($zu[$id]['telefon'] ?? '') === Bereiche::PC_TELEFON;
+            if ($pcMoeglich || $selbst) $t .= '<option value="' . Bereiche::PC_TELEFON . '"' . ($selbst ? ' selected' : '') . '>Dieser Rechner ist das Telefon</option>';
+            if ($selbst && !isset($pcNr[$id])) $pcWartet = true;
+            $pcZeile = !$selbst ? '' : '<small class="muted pc-nebenstelle">' . (isset($pcNr[$id]) ? 'Nebenstelle ' . V::h($pcNr[$id]['nummer']) : 'Nebenstelle wird angelegt') . '</small>';
             foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
             $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td data-t="Bereich">' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
-                . ($mitTel ? '<td data-t="Telefon">' . $t . '</select></td><td data-t="Letzte Anrufer"><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
+                . ($mitTel ? '<td data-t="Telefon">' . $t . '</select>' . $pcZeile . '</td><td data-t="Letzte Anrufer"><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
                     . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '');
             if ($mitGeraet) {
                 $an = $jePc[$id] ?? '';
@@ -4993,11 +5014,13 @@ final class Web {
         }
         return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>' . ($mitGeraet ? 'Bereich, Telefon und Gerät je PC' : 'Bereich und Telefon je PC') . '</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
                 . 'Telefon: Damit wählt Praxisherz an diesem PC, und bei einem Anruf erscheint hier das Fenster zum Öffnen des Patienten. '
+                . ($pcMoeglich ? '„Dieser Rechner ist das Telefon“: Telefonieren mit dem Headset an diesem PC oder Mac, ohne Tischtelefon. Der Rechner bekommt eine eigene Nebenstelle; das kleine Telefonfenster öffnet sich nach der Anmeldung von selbst. ' : '')
                 . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.'
                 . ($mitGeraet ? ' Daten prüfen an: Auf diesem Tablet oder Unterschriftenpad erscheint die Seite „Stimmen Ihre Daten?“ nach einem Klick in der Patientenkarte.' : '')) . '</div>'
             . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
             . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '') . ($mitGeraet ? '<input type="hidden" name="pruefgeraet_da" value="1">' : '')
             . '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . ($mitGeraet ? '<th>Daten prüfen an</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . ($pcFehler !== '' && $pcWartet ? '<p class="error" role="alert">' . V::h($pcFehler) . '</p>' : '')
             . '<p><button class="primary">Speichern</button></p></form></section>';
     }
 

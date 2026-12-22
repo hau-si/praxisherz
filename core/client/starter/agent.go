@@ -50,7 +50,7 @@ var LadenTakt = 2 * time.Second
 var DownloadStille = 60 * time.Second
 
 // Version des Programms (scripts/starter-bauen setzt sie nicht; der Server vergleicht die Prüfsumme der Datei).
-const version = "2.21.0"
+const version = "2.22.0"
 
 // AgentConfig steht in agent.json (nur für SYSTEM und Administratoren lesbar).
 type AgentConfig struct {
@@ -500,7 +500,7 @@ func (a *Agent) Schritt() error {
 		Soll      *Soll     `json:"soll"`
 		// SichtschutzOffen: Der Sichtschutz dieses PCs wurde mit Anmeldename und Passwort aufgehoben.
 		SichtschutzOffen bool `json:"sichtschutz_offen"`
-		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu einem bis drei Patienten (anruf.go).
+		// Anruf: Das Telefon dieses Arbeitsplatzes klingelt, die Nummer passt zu Patienten bzw. am Tischtelefon gibt es Knöpfe (anruf.go).
 		Anruf *Anruf `json:"anruf"`
 	}
 	adresse, client := a.verbindung()

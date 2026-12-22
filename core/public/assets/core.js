@@ -262,6 +262,8 @@
     if (!Object.keys(karte).length) return;
     const gueltig = h => /^#launch=[0-9a-f]{64}&m=[a-z][a-z0-9-]{1,28}$/.test(h);
     let hash = gueltig(location.hash) ? location.hash : '';
+    // Seite, die den Aufruf ablehnt (z. B. kein Zugang zum Modul): Code verwerfen, sonst führte der nächste Klick doch noch dorthin.
+    if (document.querySelector('[data-launch-ende]')) { if (hash) history.replaceState(null, '', location.pathname + location.search); try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return; }
     if (hash) history.replaceState(null, '', location.pathname + location.search);
     const login = location.pathname === '/anmelden' || location.pathname.startsWith('/anmelden/') || location.pathname === '/konto/otp';
     try {

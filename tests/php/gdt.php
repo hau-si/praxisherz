@@ -3,6 +3,7 @@ declare(strict_types=1);
 // GDT-Weg zu T2med: Auftrag lesen (\PraxisherzGdt), Ergebnis ablegen, Satz 6310 bauen (T2medZugang), Ergebnisse an den Agent (Arbeitsplaetze).
 // Nur erfundene Daten.
 require __DIR__ . '/lib.php';
+require __DIR__ . '/verbindungen_hilfe.php';
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
 use Praxisherz\Core\{Arbeitsplaetze, T2medZugang};
@@ -235,15 +236,52 @@ function test_agent_ergebnisse(): void {
 }
 
 function test_geraete_zusammengelegt(): void {
-    // Echte Manifeste: Telefon hat nur das Gerät „SMS an Patienten“, Sono kein eigenes Gerät für das Archiv (Wunsch des Nutzers 16.12.2026).
+    // Echte Manifeste: Telefon hat „SMS an Patienten“ und „Patientenübersicht“, Sono kein eigenes Gerät für das Archiv (Wunsch des Nutzers 16.12.2026).
     $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
     $data = json_decode((string)$json, true);
     $m = Praxisherz\Core\Modules::fromArray(array_values(array_filter($data['modules'], fn($x) => in_array($x['module']['id'], ['telefon', 'sono'], true))));
     $a = static fn(string $mid) => array_column(T2medZugang::geraete($m, $mid), 'aktion');
-    check($a('telefon') === ['telefon-sms'], 'Telefon: nur SMS an Patienten: ' . implode(',', $a('telefon')));
+    check($a('telefon') === ['telefon-patient', 'telefon-sms'], 'Telefon: Patientenübersicht und SMS an Patienten: ' . implode(',', $a('telefon')));
     check(in_array('sono', $a('sono'), true) && in_array('sono-schnell-1', $a('sono'), true) && !in_array('sono-archiv', $a('sono'), true), 'Sono ohne Archiv-Gerät');
     check(T2medZugang::geraet($m, 'telefon') === null && T2medZugang::geraet($m, 'sono-archiv') === null, 'keine Einstiege telefon und sono-archiv mehr');
     check(T2medZugang::kennungen('telefon-sms')['ergebnis'] === 'T2MDPHTS.gdt', 'Akteneinträge des Telefons gehen als T2MDPHTS.gdt zurück');
+    check(T2medZugang::kennungen('telefon-patient')['ergebnis'] === 'T2MDPHTP.gdt' && T2medZugang::kennungen('telefon-patient')['auftrag'] === 'PHTPT2MD.gdt' && count(array_unique(T2medZugang::KUERZEL)) === count(T2medZugang::KUERZEL), 'Patientenübersicht: eigene Datei');
+}
+
+/** Patient per GDT aus einem anderen Modul ins Telefon übernommen: Der Akteneintrag geht wie bisher an „SMS an Patienten“, nie an „Patientenübersicht“. */
+function test_rueckweg_telefon_ersatzgeraet(): void {
+    [$env, $con] = con_env(['t2med_zugang' => ['telefon' => ['gdt' => true, 'aufruf' => false], 'sono' => ['gdt' => true, 'aufruf' => false]]]);
+    $json = shell_exec(escapeshellarg(dirname(__DIR__, 2) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__, 2) . '/modules'));
+    $m = Praxisherz\Core\Modules::fromArray(json_decode((string)$json, true)['modules']);
+    $r = new ReflectionClass(Praxisherz\Core\Web::class);
+    $web = $r->newInstanceWithoutConstructor();
+    foreach (['modules' => $m, 'connections' => $con] as $name => $wert) $r->getProperty($name)->setValue($web, $wert);
+    $bauen = static fn(array $j, string $mid): string => (string)($r->getMethod('gdtErgebnisBauen')->invoke($web, $j, $mid, 'windows')['datei'] ?? '');
+
+    $dir = $env->dir;
+    foreach (['verb', 'erg', 'daten'] as $o) if (!is_dir("$dir/$o")) mkdir("$dir/$o", 0700);
+    file_put_contents("$dir/verb/telefon.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => false, 'ordner' => "$dir/erg"]]));
+    $telefon = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'x'], "$dir/verb");
+    $jetzt = time();
+    $ablegen = static function (string $kontext) use ($telefon, $dir, $jetzt): array {
+        // wie Akte::inDieAkte: eigene Aktion telefon-sms, bei einem GDT-Kontext gilt dessen Aktion
+        $x = PraxisherzRueckweg::ablegen($telefon, ['kontext' => $kontext, 'daten' => "$dir/daten", 'aktion' => 'telefon-sms', 'titel' => 'Telefon', 'jetzt' => $jetzt,
+            'patient' => ['nummer' => '4711', 'nachname' => 'Müller', 'vorname' => 'Jürgen', 'geburtsdatum' => '1970-02-01'], 'teile' => PraxisherzRueckweg::teile('Rezept versandt', '', 'Telefon', $jetzt)]);
+        return json_decode((string)file_get_contents("$dir/erg/gdt-{$x['kennung']}.json"), true);
+    };
+    $u = PraxisherzGdt::uebernehmen($telefon, "$dir/daten", ['art' => 'gdt', 'bis' => $jetzt + 3600, 'platz' => str_repeat('ab', 8),
+        'patient' => ['nummer' => '4711', 'nachname' => 'Müller', 'vorname' => 'Jürgen', 'geburtsdatum' => '1970-02-01']], $jetzt);
+    $j = $ablegen($u['kontext']);
+    check($j['aktion'] === 'telefon' && $bauen($j, 'telefon') === 'T2MDPHTS.gdt', 'übernommener Patient: ' . $j['aktion'] . ' → ' . $bauen($j, 'telefon'));
+    // Aufruf über ein eigenes Gerät: Antwort an genau dieses Gerät (es ist an diesem PC eingerichtet)
+    foreach (['telefon-patient' => 'T2MDPHTP.gdt', 'telefon-sms' => 'T2MDPHTS.gdt'] as $aktion => $datei) {
+        $g = PraxisherzGdt::anlegen($telefon, "$dir/daten", ['gdt' => base64_encode(gdt_auftrag()), 'aktion' => $aktion, 'arbeitsplatz' => str_repeat('ab', 8)], $jetzt);
+        check($bauen($ablegen($g['kontext']), 'telefon') === $datei, "Auftrag $aktion: Antwort an sein Gerät");
+    }
+    // Aktion eines fremden Moduls oder unbekannt: ebenfalls das bisherige Ersatzgerät; andere Module unverändert (erstes Gerät)
+    check($bauen(['aktion' => 'sono'] + $j, 'telefon') === 'T2MDPHTS.gdt' && $bauen(['aktion' => ''] + $j, 'telefon') === 'T2MDPHTS.gdt', 'fremde Aktion');
+    check($bauen(['aktion' => 'unbekannt'] + $j, 'sono') === 'T2MDPHSO.gdt', 'Sono: erstes Gerät');
+    check(T2medZugang::rueckAktion($m, 'dokumente', 'x') === 'dokumente', 'Modul ohne Einstieg: sein einziges Gerät');
 }
 
 function test_hilfe_vom_autoloader(): void {

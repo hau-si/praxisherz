@@ -144,10 +144,10 @@ func telAnrufer(cfg *Config, client *http.Client) (TelStand, error) {
 	return aus, nil
 }
 
-// telAuftrag: Rückruf, Akte (T2med) oder Praxisherz zu einem Eintrag der Liste, praxisherz auch zum gerade klingelnden Anruf (nur die Kennung).
+// telAuftrag: Rückruf, Akte (T2med) oder Praxisherz zu einem Eintrag der Liste, akte und praxisherz auch zum gerade klingelnden Anruf (nur die Kennung).
 // Liefert bei „praxisherz“ und gegebenenfalls bei „waehlen“ einen Link für den Browser; wohin er führt, bestimmt der Server nach der Anmeldung.
 func telAuftrag(cfg *Config, aktion, id string, nr int, pruef string, client *http.Client) (string, error) {
-	if !anruferRe.MatchString(id) || (aktion != "waehlen" && aktion != "akte" && aktion != "praxisherz") || nr < 0 || nr > 2 || (pruef != "" && !anruferRe.MatchString(pruef)) {
+	if !anruferRe.MatchString(id) || (aktion != "waehlen" && aktion != "akte" && aktion != "praxisherz") || nr < 0 || nr >= AnrufMax || (pruef != "" && !anruferRe.MatchString(pruef)) {
 		return "", errors.New("unbekannter Eintrag")
 	}
 	daten := map[string]any{"action": aktion, "id": id, "nr": nr}
@@ -159,6 +159,15 @@ func telAuftrag(cfg *Config, aktion, id string, nr int, pruef string, client *ht
 		err = errors.New("Praxisherz lässt sich gerade nicht öffnen")
 	}
 	return link, err
+}
+
+// telLeitung: Annehmen, Ablehnen oder Auflegen am Tischtelefon dieses Platzes – nur der gerade angezeigte Anruf (Kennung aus anruf.json).
+func telLeitung(cfg *Config, was, id string, client *http.Client) error {
+	if !anrufKennungRe.MatchString(id) || (was != "annehmen" && was != "ablehnen" && was != "auflegen") {
+		return errors.New("unbekannter Eintrag")
+	}
+	_, err := telErgebnis(cfg, map[string]any{"action": "telefon", "was": was, "id": id}, client)
+	return err
 }
 
 // sucheLink: „In Praxisherz suchen“ – das Patientenverzeichnis im Browser. Dort gilt die Anmeldung mit ihren Rechten.
@@ -786,6 +795,14 @@ func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Co
 			return gewaehlt(telAuftrag(cfg, "praxisherz", args[1], nr, pruef, client))
 		}
 		return gewaehlt(telAuftrag(cfg, "waehlen", args[1], 0, "", client))
+	case "telefon": // Fenster „Anruf“: <Kennung> <annehmen|ablehnen|auflegen>
+		if len(args) != 3 {
+			return fehler(errors.New("unbekannter Eintrag"))
+		}
+		if err := telLeitung(cfg, args[2], args[1], client); err != nil {
+			return fehler(err)
+		}
+		return map[string]any{"ok": true, "text": ""}
 	case "suchen":
 		_ = oeffnen(cfg, sucheLink(cfg, lesen()))
 		return map[string]any{"ok": true, "text": ""}

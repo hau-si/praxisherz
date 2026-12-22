@@ -45,7 +45,7 @@ func main() {
 		case "--anruf-wahl":
 			// Klick im Fenster „Anruf“ der Skripte (macOS, Linux): <Kennung> <Nr>; der Dienst öffnet die Akte (anruf.go).
 			if len(os.Args) == 4 && anrufKennungRe.MatchString(os.Args[2]) {
-				if nr, err := strconv.Atoi(os.Args[3]); err == nil && nr >= 0 && nr < AnrufMax {
+				if nr, err := strconv.Atoi(os.Args[3]); err == nil && nr >= 0 && nr < AnrufDirekt {
 					if err := AnrufWahlSchreiben(datenOrdner(), os.Args[2], nr); err != nil {
 						fmt.Println("Nicht möglich: " + err.Error())
 						os.Exit(1)
@@ -62,6 +62,12 @@ func main() {
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
+			}
+			return
+		case "--telefon-oeffnen":
+			// „Telefon öffnen“ im Menü der Skripte (telefonfenster.go); Fehlertext auf der Standardausgabe
+			if err := telFensterJetzt(datenOrdner()); err != nil {
+				fmt.Print(err.Error())
 			}
 			return
 		case "--protokoll":
@@ -269,8 +275,9 @@ func ansichtJSON(ordner string, jetzt time.Time) string {
 		Ansicht
 		Neustart bool
 		Tel      bool
+		Hoerer   bool // dieser Rechner ist selbst das Telefon: „Telefon öffnen“ im Menü
 		Kurz     Kurzfassung
-	}{v, AgentAktualisiert(s, ok, version), tel, AnsichtKurz(v)})
+	}{v, AgentAktualisiert(s, ok, version), tel, tel && telFensterDa(), AnsichtKurz(v)})
 	return string(data)
 }
 

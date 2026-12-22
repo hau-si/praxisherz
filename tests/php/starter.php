@@ -50,6 +50,26 @@ function test_pruefpfad(): void {
     check($b->get('/_starter-pruefen', ['authorization' => 'Bearer ' . $k])->status === 429, 'Bremse nach Fehlversuchen');
 }
 
+function test_patient_oeffnen(): void {
+    // Aufruf „Patientenübersicht“ aus T2med: die Basis reicht weiter oder erklärt, was fehlt – nie die Fehlerseite des Webservers.
+    $env = new Env();
+    $mods = array_values($env->modules->all());
+    $b = new Browser($env);
+    check($b->get('/patient-oeffnen')->status === 303 && $b->last->header('Location') === '/anmelden?weiter=%2Fpatient-oeffnen', 'nicht angemeldet: nach der Anmeldung geht es hier weiter: ' . $b->last->header('Location'));
+    [$b] = admin_browser($env);
+    $b->get('/patient-oeffnen');
+    check($b->last->status === 200 && str_contains($b->last->body, 'muss das Modul Telefon installiert sein') && str_contains($b->last->body, 'data-launch-ende'), 'ohne Modul Telefon');
+    $t = $mods[1]; $t['module']['id'] = 'telefon'; $t['module']['name'] = 'Telefon'; $t['web']['path'] = '/telefon'; $t['starters'] = [['aktion' => 'telefon-patient', 'label' => 'Patientenübersicht']];
+    $env->modules = Modules::fromArray([...$mods, $t]);
+    $env->users = new Praxisherz\Core\Users($env->db, $env->secrets, $env->modules);
+    check($b->get('/patient-oeffnen')->status === 303 && $b->last->header('Location') === '/telefon/patient', 'weiter ins Telefon: ' . $b->last->status . $b->last->header('Location'));
+    $env->user('carla');
+    $c = new Browser($env, '192.0.2.31');
+    $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $c->get('/patient-oeffnen');
+    check($c->last->status === 200 && str_contains($c->last->body, 'fehlt Ihnen der Zugang zum Modul Telefon') && !str_contains($c->last->body, 'im Verzeichnis suchen'), 'ohne Zugang zum Telefon: Erklärung');
+}
+
 function test_aufruf_je_modul(): void {
     // Einrichtung → T2med → Zugang je Modul: Kasse auf GDT ⇒ Prüfpfad /_starter-pruefen/kasse nur mit GDT-Datei des Agents.
     [, $c] = con_env(['t2med_zugang' => ['kasse' => ['weg' => 'gdt', 'aufruf' => false, 'ohne' => false, 'freigabe' => '']]]);

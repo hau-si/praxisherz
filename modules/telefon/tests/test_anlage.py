@@ -124,7 +124,7 @@ class Anlage(unittest.TestCase):
         self.assertIn('[transport-udp]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:5070\n', p)
         self.assertIn('[transport-kfx-phone]\ntype=transport\nprotocol=udp\nbind=0.0.0.0:5060\nlocal_net=192.0.2.0/24\n', p)
         self.assertIn('password=geheim\\;mit\\\\zeichen\n', p)                     # ; und \ maskiert
-        self.assertIn('[kfx-leitung-l1]\ntype=endpoint\ntransport=transport-udp\ncontext=kfx-leitung-l1-in\ndisallow=all\nallow=alaw,ulaw\n', p)
+        self.assertIn('[kfx-leitung-l1]\ntype=endpoint\nidentify_by=ip\ntransport=transport-udp\ncontext=kfx-leitung-l1-in\ndisallow=all\nallow=alaw,ulaw\n', p)
         self.assertIn('contact_user=4930123456\nline=yes\nendpoint=kfx-leitung-l2\n', p)  # Fonial: Rufnummer als contact_user
         self.assertIn('outbound_proxy=sip:sbc.sip.plusnet.de\\;lr\n', p)   # wie Kienzlefax: ; maskiert
         self.assertIn('server_uri=sip:1234567t0@sipconnect.sipgate.de\n', p)

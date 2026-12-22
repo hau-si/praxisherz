@@ -119,6 +119,11 @@ function test_seite_und_kopf(): void {
     $m = new PraxisherzModul('kasse', ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode((string)json_encode($kopf))]);
     check($m->arbeitsplatz()['bereich'] === (int)$id && $m->arbeitsplatz()['telefon'] === '201' && $m->bereiche() === ['liste' => [['id' => (int)$id, 'name' => 'Empfang', 'farbe' => 2]], 'uebernommen' => false], 'Modulhilfe liest Bereich und Telefon');
     check((new PraxisherzModul('kasse', []))->bereiche() === null, 'ohne Kopf: keine Bereiche');
+    // „erkannt“ nur, wenn Agent und Browser dieselbe Adresse haben und der Agent verbunden ist
+    $ip = (string)$env->db->one('SELECT ip FROM arbeitsplaetze WHERE id = ?', [$p['id']])['ip'];
+    $jetzt = ['ip' => $ip, 'zuletzt' => time()];
+    check(Arbeitsplaetze::erkannt($jetzt, $ip) && !Arbeitsplaetze::erkannt($jetzt, '192.0.2.222') && !Arbeitsplaetze::erkannt($jetzt, '') && !Arbeitsplaetze::erkannt(['zuletzt' => time() - 600] + $jetzt, $ip), 'PC erkannt');
+    check(is_bool($kopf['erkannt'] ?? null) && $m->arbeitsplatz()['erkannt'] === $kopf['erkannt'] && $m->arbeitsplatz()['online'] === $kopf['online'], 'Kopf mit „erkannt“');
     // Gerät für „Daten prüfen“ je PC: Auswahl erst, wenn Fragebogen oder Signatur Geräte melden
     $seite = static fn(): string => $b->get('/hilfe/arbeitsplatz')->body;
     check(!str_contains($seite(), 'pruefgeraet') && !isset($kopf['pruefgeraet']) && $m->arbeitsplatz()['pruefgeraet'] === '', 'ohne Geräte keine Auswahl');
@@ -137,6 +142,25 @@ function test_seite_und_kopf(): void {
     check($b->post('/verwaltung/arbeitsplaetze', $zu + ['pruefgeraet_da' => '1', 'pruefgeraet' => [$p['id'] => 'pad:77']])->status === 422 && $be->pruefgeraetJePc() === [$p['id'] => 'pad:3'], 'unbekanntes Gerät abgelehnt');
     unlink(Bereiche::$wurzel . '/signatur/pruefgeraete.json');
     check(str_contains($seite(), 'Gerät nicht mehr da'), 'verschwundenes Gerät bleibt sichtbar');
+    // Dieser Rechner ist das Telefon: erst, wenn das Modul Telefon es kann; Nebenstelle und Kopf kommen von dort
+    $tel = Bereiche::$wurzel . '/telefon/telefone.json';
+    $melden = static fn(array $mehr, array $pc = []) => file_put_contents($tel, json_encode(['format' => 1, 'telefone' => array_merge([['nummer' => '201', 'name' => 'Empfang']], $pc), 'plaetze' => new stdClass()] + $mehr));
+    $melden([]);
+    $selbst = ['telefon' => [$p['id'] => 'pc']] + $zu;
+    check(!str_contains($seite(), 'Dieser Rechner ist das Telefon') && $b->post('/verwaltung/arbeitsplaetze', $selbst)->status === 422, 'ohne das Modul keine Auswahl');
+    $melden(['pc_moeglich' => true]);
+    check(str_contains($seite(), 'Dieser Rechner ist das Telefon'), 'Auswahl');
+    $b->post('/verwaltung/arbeitsplaetze', $selbst);
+    $d = json_decode((string)file_get_contents(Bereiche::$wurzel . '/telefon/pc-telefon.json'), true);
+    check(($d['pc_telefone'] ?? null) === [$p['id'] => 'EMPFANG-PC'] && $d['telefone'] === [], 'Auftrag an das Telefon: ' . json_encode($d));
+    check(str_contains($seite(), 'wird angelegt'), 'noch ohne Nebenstelle');
+    $melden(['pc_moeglich' => true], [['nummer' => '202', 'name' => 'EMPFANG-PC', 'pc' => $p['id']], ['nummer' => '203', 'name' => 'Frei', 'pc' => '-']]);
+    $kopf = json_decode(rawurldecode((string)$b->get('/_auth/kasse')->header('X-Praxisherz-Arbeitsplatz')), true);
+    check(($kopf['telefon'] ?? '') === '202' && str_contains($seite(), 'Nebenstelle 202') && !str_contains($seite(), '<option value="202"') && !str_contains($seite(), '<option value="203"'), 'eigene Nebenstelle');
+    $melden(['pc_moeglich' => true, 'pc_fehler' => 'Höchstens 100 <Telefone>.']);
+    check(str_contains($seite(), 'Höchstens 100 &lt;Telefone&gt;.'), 'Grund sichtbar');
+    $b->post('/verwaltung/arbeitsplaetze', $zu);
+    check(!str_contains((string)file_get_contents(Bereiche::$wurzel . '/telefon/pc-telefon.json'), 'pc_telefone'), 'wieder Tischtelefon');
     // Löschen mit Rückfrage am Knopf
     check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=bereiche')->body, 'data-loeschen="Bereich „Empfang“ löschen?"'), 'Löschen mit Rückfrage');
     $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'bereich-loeschen', 'id' => $id]);

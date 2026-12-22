@@ -244,18 +244,19 @@ document.addEventListener('click', (e) => {
   // Aufruf aus T2med: „Akteneintrag aus Telefon“ oder „SMS an Patienten“ (Server antwortet mit akte/weiter).
   // Musste sich die Person erst anmelden, hat die Anmeldeseite der Basis den Code im Tab gemerkt.
   const m = (() => { let h = location.hash || ''; if (!/launch=[0-9a-f]{64}/.test(h)) { try { h = sessionStorage.getItem('praxisherz-launch') || ''; } catch (e) { h = ''; } } try { sessionStorage.removeItem('praxisherz-launch'); } catch (e) { /* ohne sessionStorage */ } return h; })().match(/launch=([0-9a-f]{64})/);
-  if (!m) uebernehmen();
+  const seitePatient = document.getElementById('tf-laden-weg');      // Seite /telefon/patient (Aufruf „Patientenübersicht“)
+  if (!m) { if (seitePatient) { const l = document.getElementById('tf-laden'); if (l) { l.textContent = l.dataset.leer; l.className = 'tf-laden fehler'; } seitePatient.hidden = false; } else uebernehmen(); }
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
     const anzeige = document.getElementById('tf-laden');
-    const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } };
+    const zeige = (t, fehler) => { if (anzeige) { anzeige.hidden = false; anzeige.className = 'tf-laden' + (fehler ? ' fehler' : ''); anzeige.textContent = t; } if (fehler && seitePatient) seitePatient.hidden = false; };
     zeige('Aufruf aus T2med wird verarbeitet, Patient wird geladen …');
     const schritt = () => post(basis + '/verzeichnis/schritt', {code: m[1]}, {'X-Praxisherz-CSRF': csrf}).then((r) => {
       if (!r.ok) { zeige(r.j.fehler || ('Laden abgebrochen (HTTP ' + r.status + ').'), true); return; }
       if (r.j.akte) {
         // Für die anderen Module dieses Tabs merken (Kasse, Signatur, Sono, Fragebogen übernehmen ihn beim Öffnen).
-        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
-        location.href = r.j.weiter;
+        if (PH && r.j.kontext) { try { sessionStorage.setItem(TF_PH, PH.merken({modul: 'telefon', pfad: basis, ref: r.j.kontext, csrf, name: r.j.name, vorname: r.j.vorname, nachname: r.j.nachname, nummer: r.j.nummer, geburtsdatum: r.j.geburtsdatum})); } catch (e) { /* ohne sessionStorage */ } }
+        location.replace(r.j.weiter);      // „Zurück“ führt nicht noch einmal zum verbrauchten Aufruf
       }
     }).catch(() => zeige('Keine Verbindung zum Server. Bitte erneut aus T2med starten.', true));
     schritt();

@@ -4,9 +4,11 @@ package main
 
 // Fenster „Anruf“ (Windows): erscheint rechts unten über der Uhr, wenn das Telefon dieses Arbeitsplatzes klingelt und die Nummer zu
 // einem bis drei Patienten passt (anruf.go, AnrufTeile). Je Patient „In T2med öffnen“ und „In Praxisherz öffnen“; das Fenster nimmt der laufenden Arbeit nicht den
-// Fokus (WS_EX_NOACTIVATE) und verschwindet von selbst, wenn der Anruf endet. Läuft im Prozess des Symbols (--tray).
+// Fokus (WS_EX_NOACTIVATE; nur die Liste mit Suchfeld bekommt ihn nach dem Klick) und verschwindet von selbst, wenn der Anruf endet. Läuft im Prozess des Symbols (--tray).
 
 import (
+	"fmt"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -15,6 +17,7 @@ var (
 	pSendMessageW   = user32.NewProc("SendMessageW")
 	pDestroyWindow  = user32.NewProc("DestroyWindow")
 	pGetStockObject = gdi32.NewProc("GetStockObject")
+	pEnableWindow   = user32.NewProc("EnableWindow")
 )
 
 const (
@@ -30,6 +33,25 @@ const (
 	ssLeft           = 0x4080 // SS_ENDELLIPSIS, SS_NOPREFIX: lange Namen kürzen, „&“ zeigen
 	swShowNoActivate = 4
 	anrufKnopf       = 100
+	anrufFeldID      = 90
+	anrufListeID     = 91
+	wmAnrufNeu       = wmApp + 20 // wparam: was zu tun ist
+	anrufZeichnen    = 0
+	anrufOeffnen     = 1 // gewählten Patienten
+	anrufLeeren      = 2
+	anrufAlle        = 3
+	wsRahmen         = 0x00800000
+	wsVScroll        = 0x00200000
+	lbsNotify        = 0x0001
+	lbsFest          = 0x0100 // LBS_NOINTEGRALHEIGHT
+	lbAddString      = 0x0180
+	lbResetContent   = 0x0184
+	lbSetCurSel      = 0x0186
+	lbGetCurSel      = 0x0188
+	lbnSelChange     = 1
+	lbnDblClk        = 2
+	emSetSel         = 0x00B1
+	gwlExStyle       = ^uintptr(19) // -20
 )
 
 type anrufFenster struct {
@@ -39,7 +61,17 @@ type anrufFenster struct {
 	kinder      []uintptr
 	teile       []AnrufTeil // Knopf anrufKnopf+i gehört zu teile[i]
 	kennung     string      // gerade angezeigt
+	bild        string      // Kennung und Lage des gezeichneten Stands
+	a           AnrufAnzeige
 	weggeklickt string      // mit „Schließen“ ausgeblendet: dieser Anruf erscheint nicht wieder
+	laeuft      atomic.Bool // Annehmen, Ablehnen oder Auflegen unterwegs
+	alle        bool        // Liste mit Suchfeld (mehr als drei Patienten)
+	such        string
+	treffer     []int // Zeilen der Liste
+	wahl        int   // gewählter Patient, -1 = keiner
+	feld, liste uintptr
+	feldAlt     uintptr
+	feldRuf     uintptr
 	schrift     uintptr
 	fett        uintptr
 }
@@ -70,15 +102,48 @@ func anrufTakt() {
 	a, ok := AnrufLesen(f.ordner)
 	if !ok || a.Kennung == f.weggeklickt {
 		if f.kennung != "" {
-			pShowWindow.Call(f.hwnd, swHide)
-			f.kennung = ""
+			f.weg()
 		}
 		return
 	}
-	if a.Kennung == f.kennung {
+	bild := a.Kennung
+	if a.Telefon != nil { // angenommen: andere Knöpfe
+		bild += fmt.Sprint(a.Telefon.Lage, a.Telefon.Annehmen)
+	}
+	if bild == f.bild {
 		return
 	}
-	f.zeigen(a)
+	if a.Kennung != f.kennung {
+		f.alle, f.such, f.wahl = false, "", -1
+	}
+	f.a, f.bild = a, bild
+	f.zeigen()
+}
+
+// weg: Fenster ausblenden und Namen und Suchtext verwerfen.
+func (f *anrufFenster) weg() {
+	pShowWindow.Call(f.hwnd, swHide)
+	f.feld, f.liste = 0, 0
+	pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufLeeren, 0) // ein Knopf darf nicht verschwinden, während er seinen Klick meldet
+	f.kennung, f.bild, f.such, f.alle, f.a, f.teile = "", "", "", false, AnrufAnzeige{}, nil
+	f.fokus(false)
+}
+
+func (f *anrufFenster) leeren() {
+	f.feld, f.liste = 0, 0
+	for _, k := range f.kinder {
+		pDestroyWindow.Call(k)
+	}
+	f.kinder = nil
+}
+
+// fokus: Nur mit dem Suchfeld darf das Fenster die Tastatur bekommen; sonst stört es die laufende Arbeit nicht.
+func (f *anrufFenster) fokus(an bool) {
+	stil := uintptr(wsExToolwin | wsExTopmost)
+	if !an {
+		stil |= wsExNoActivate
+	}
+	pSetWindowLongPtr.Call(f.hwnd, gwlExStyle, stil)
 }
 
 func (f *anrufFenster) kind(klasse, text string, stil, id uintptr, x, y, w, h int32, schrift uintptr) {
@@ -90,21 +155,19 @@ func (f *anrufFenster) kind(klasse, text string, stil, id uintptr, x, y, w, h in
 	f.kinder = append(f.kinder, k)
 }
 
-func (f *anrufFenster) zeigen(a AnrufAnzeige) {
-	for _, k := range f.kinder {
-		pDestroyWindow.Call(k)
-	}
-	f.kinder = nil
+func (f *anrufFenster) zeigen() {
+	f.leeren()
 	px := func(v float64) int32 {
 		if tz != nil {
 			return tz.px(v)
 		}
 		return int32(v)
 	}
-	teile, hoch := AnrufTeile(a)
+	teile, hoch := AnrufTeile(f.a, f.alle)
 	f.teile = teile
 	breite := px(anrufWeite)
-	for i, k := range teile {
+	var feld, liste uintptr
+	for i, k := range teile { // genau ein Kind je Teil: kinder[i] gehört zu teile[i]
 		x, y, w, h := px(k.X), px(k.Y), px(k.W), px(k.H)
 		switch k.Art {
 		case "titel":
@@ -113,7 +176,22 @@ func (f *anrufFenster) zeigen(a AnrufAnzeige) {
 			f.kind("STATIC", k.Text, ssLeft, 0, x, y, w, h, f.schrift)
 		case "knopf":
 			f.kind("BUTTON", k.Text, bsPushButton, uintptr(anrufKnopf+i), x, y, w, h, f.schrift)
+		case "feld":
+			f.kind("EDIT", f.such, wsRahmen|esAutoHScroll, anrufFeldID, x, y, w, h, f.schrift)
+			feld = f.kinder[len(f.kinder)-1]
+			pSendMessageW.Call(feld, emSetLimitText, 60, 0)
+			if f.feldRuf == 0 {
+				f.feldRuf = syscall.NewCallback(anrufFeldProc)
+			}
+			f.feldAlt, _, _ = pSetWindowLongPtr.Call(feld, gwlpWndProc, f.feldRuf)
+		case "liste":
+			f.kind("LISTBOX", "", wsRahmen|wsVScroll|lbsNotify|lbsFest, anrufListeID, x, y, w, h, f.schrift)
+			liste = f.kinder[len(f.kinder)-1]
 		}
+	}
+	f.feld, f.liste = feld, liste
+	if liste != 0 {
+		f.filtern()
 	}
 	y := px(hoch)
 	rahmen, _, _ := pGetSystemMetrics.Call(4) // SM_CYCAPTION
@@ -122,7 +200,136 @@ func (f *anrufFenster) zeigen(a AnrufAnzeige) {
 	pSystemParametersInfoW.Call(0x30, 0, uintptr(unsafe.Pointer(&a2)), 0)                                                             // SPI_GETWORKAREA
 	pSetWindowPos.Call(f.hwnd, ^uintptr(0), uintptr(a2.R-breite-px(12)), uintptr(a2.B-h-px(12)), uintptr(breite), uintptr(h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
 	pShowWindow.Call(f.hwnd, swShowNoActivate)
-	f.kennung = a.Kennung
+	f.kennung = f.a.Kennung
+	if vorn, _, _ := pGetForegroundWindow.Call(); feld != 0 && vorn == f.hwnd { // Liste neu gezeichnet: weiter tippen
+		pSetFocus.Call(feld)
+		pSendMessageW.Call(feld, emSetSel, 60, 60)
+	}
+}
+
+// filtern: Liste nach dem Suchtext füllen; der gewählte Patient bleibt gewählt, sonst der erste.
+func (f *anrufFenster) filtern() {
+	f.treffer = AnrufTreffer(f.a, f.such)
+	pSendMessageW.Call(f.liste, lbResetContent, 0, 0)
+	zeile := 0
+	for i, nr := range f.treffer {
+		pSendMessageW.Call(f.liste, lbAddString, 0, uintptr(unsafe.Pointer(w16(f.a.Patienten[nr]))))
+		if nr == f.wahl {
+			zeile = i
+		}
+	}
+	if len(f.treffer) == 0 {
+		pSendMessageW.Call(f.liste, lbAddString, 0, uintptr(unsafe.Pointer(w16("Niemand passt."))))
+	}
+	f.waehlen(zeile)
+}
+
+// waehlen: Zeile markieren; die Knöpfe gelten für sie.
+func (f *anrufFenster) waehlen(zeile int) {
+	f.wahl = -1
+	if zeile >= 0 && zeile < len(f.treffer) {
+		f.wahl = f.treffer[zeile]
+		pSendMessageW.Call(f.liste, lbSetCurSel, uintptr(zeile), 0)
+	} else {
+		pSendMessageW.Call(f.liste, lbSetCurSel, ^uintptr(0), 0)
+	}
+	for i, k := range f.teile {
+		if k.Art == "knopf" && k.Nr == -1 && i < len(f.kinder) {
+			an := uintptr(0)
+			if f.wahl >= 0 && (k.Aktion != "akte" || f.t2med(f.wahl)) {
+				an = 1
+			}
+			pEnableWindow.Call(f.kinder[i], an)
+		}
+	}
+}
+
+func (f *anrufFenster) t2med(nr int) bool { return nr >= len(f.a.T2med) || f.a.T2med[nr] }
+
+// oeffnen: Enter oder Doppelklick in der Liste.
+func (f *anrufFenster) oeffnen() {
+	switch {
+	case f.wahl < 0:
+	case f.t2med(f.wahl):
+		f.tun("akte", f.wahl)
+	case f.a.Praxisherz:
+		f.tun("praxisherz", f.wahl)
+	}
+}
+
+// tun: Klick. Schreiben und Fragen im Hintergrund (wie im Symbol-Fenster): ein langsamer Virenscanner darf das Fenster nicht anhalten.
+func (f *anrufFenster) tun(aktion string, nr int) {
+	ordner, kennung := f.ordner, f.kennung
+	if kennung == "" {
+		return
+	}
+	if nr < 0 {
+		if nr = f.wahl; nr < 0 && (aktion == "akte" || aktion == "praxisherz") {
+			return
+		}
+	}
+	switch aktion {
+	case "alle":
+		pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufAlle, 0)
+		return
+	case "annehmen", "ablehnen", "auflegen":
+		if tz != nil && f.laeuft.CompareAndSwap(false, true) { // Doppelklick: ein Auftrag
+			go func() {
+				defer f.laeuft.Store(false)
+				telTun(tz.hwnd, ordner, "", func(cfg *Config) (string, error) { return "", telLeitung(cfg, aktion, kennung, nil) })
+			}()
+		}
+		return
+	case "akte":
+		if !f.a.Server {
+			go func() { _ = AnrufWahlSchreiben(ordner, kennung, nr) }()
+		} else if tz != nil {
+			go telTun(tz.hwnd, ordner, "", func(cfg *Config) (string, error) { return telAuftrag(cfg, "akte", kennung, nr, "", nil) })
+		}
+	case "praxisherz":
+		if tz != nil {
+			go praxisherzOeffnen(tz.hwnd, ordner, kennung, nr, "")
+		}
+	}
+	if aktion != "zu" && f.a.Telefon != nil { // „Auflegen“ wird noch gebraucht
+		return
+	}
+	f.weggeklickt = kennung
+	f.weg()
+}
+
+// anrufFeldProc: Tasten im Suchfeld (Pfeile, Enter, Esc).
+func anrufFeldProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
+	f := af
+	switch nachricht {
+	case wmKeyDown:
+		switch wparam {
+		case 0x0D: // Enter
+			f.oeffnen()
+			return 0
+		case 0x1B: // Esc: zurück zu den ersten dreien
+			f.alle, f.such = false, ""
+			f.fokus(false)
+			pPostMessageW.Call(f.hwnd, wmAnrufNeu, anrufZeichnen, 0) // nicht das Feld zerstören, während es seine Taste behandelt
+			return 0
+		case 0x26, 0x28: // Pfeil hoch, runter
+			r, _, _ := pSendMessageW.Call(f.liste, lbGetCurSel, 0, 0)
+			z := int(int32(r))
+			if wparam == 0x26 && z > 0 {
+				z--
+			} else if wparam == 0x28 && z < len(f.treffer)-1 {
+				z++
+			}
+			f.waehlen(z)
+			return 0
+		}
+	case wmChar:
+		if wparam == 0x0D || wparam == 0x1B { // sonst piept das Feld
+			return 0
+		}
+	}
+	r, _, _ := pCallWindowProcW.Call(f.feldAlt, hwnd, nachricht, wparam, lparam)
+	return r
 }
 
 func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
@@ -130,22 +337,43 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 	if f != nil {
 		switch nachricht {
 		case wmCommand:
-			id := int(wparam & 0xFFFF)
-			kennung := f.kennung
-			if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && kennung != "" {
-				// Schreiben und Fragen im Hintergrund (wie im Symbol-Fenster): ein langsamer Virenscanner darf das Fenster nicht anhalten.
-				ordner, nr := f.ordner, f.teile[i].Nr
-				switch f.teile[i].Aktion {
-				case "akte":
-					go func() { _ = AnrufWahlSchreiben(ordner, kennung, nr) }()
-				case "praxisherz":
-					if tz != nil {
-						go praxisherzOeffnen(tz.hwnd, ordner, kennung, nr, "")
+			id, art := int(wparam&0xFFFF), (wparam>>16)&0xFFFF
+			switch {
+			case id == anrufFeldID:
+				if art == enChange && f.feld != 0 && lparam == f.feld {
+					var puffer [64]uint16
+					pGetWindowTextW.Call(f.feld, uintptr(unsafe.Pointer(&puffer[0])), uintptr(len(puffer)))
+					f.such, f.wahl = syscall.UTF16ToString(puffer[:]), -1
+					f.filtern()
+				}
+			case id == anrufListeID:
+				if f.liste != 0 && (art == lbnSelChange || art == lbnDblClk) {
+					r, _, _ := pSendMessageW.Call(f.liste, lbGetCurSel, 0, 0)
+					f.waehlen(int(int32(r)))
+					if art == lbnDblClk {
+						pPostMessageW.Call(hwnd, wmAnrufNeu, anrufOeffnen, 0)
 					}
 				}
-				f.weggeklickt = kennung
-				pShowWindow.Call(hwnd, swHide)
-				f.kennung = ""
+			case art == 0: // BN_CLICKED
+				if i := id - anrufKnopf; i >= 0 && i < len(f.teile) && f.teile[i].Art == "knopf" {
+					f.tun(f.teile[i].Aktion, f.teile[i].Nr)
+				}
+			}
+			return 0
+		case wmAnrufNeu:
+			switch {
+			case f.kennung == "":
+				f.leeren()
+			case wparam == anrufOeffnen:
+				f.oeffnen()
+			case wparam == anrufAlle:
+				f.alle = true
+				f.fokus(true)
+				f.zeigen()
+				pSetForegroundWindow.Call(f.hwnd)
+				pSetFocus.Call(f.feld)
+			case wparam == anrufZeichnen:
+				f.zeigen()
 			}
 			return 0
 		case wmCtlColorStatic:
@@ -154,8 +382,7 @@ func anrufProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 			return weiss
 		case wmClose:
 			f.weggeklickt = f.kennung
-			pShowWindow.Call(hwnd, swHide)
-			f.kennung = ""
+			f.weg()
 			return 0
 		}
 	}

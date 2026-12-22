@@ -1,6 +1,8 @@
 """Anrufername (lib/anrufername.agi) und Anrufstatistik (lib/telefon-ereignisse) ohne Asterisk. Erfundene Daten."""
 import importlib.machinery
 import importlib.util
+import hashlib
+import hmac
 import io
 import json
 import os
@@ -155,6 +157,12 @@ class Statistik(unittest.TestCase):
                          [(cid, '2026-11-26', 9, 4), ('q:1795.2', '2026-11-26', 10, 4)])
         self.assertEqual(sorted(con.execute('SELECT route FROM routen').fetchall()), [('prescription',), ('queue',)])
         self.assertEqual(sorted(con.execute('SELECT ergebnis, sekunden FROM warten').fetchall()), [('angenommen', 42), ('aufgelegt', 90)])
+        # Rückruf aus der Warteschlange: eigenes Ergebnis
+        for n, schritte in (('71.1', ['taste']), ('72.1', [])):
+            ereignisse.verarbeiten(con, {'event': 'QueueCallerJoin', 'queue': 'praxis', 'linkedid': n}, 1_700_000_200)
+            for schritt in schritte:
+                ereignisse.verarbeiten(con, {'event': 'UserEvent', 'userevent': 'PraxisherzRueckruf', 'linkedid': n, 'schritt': schritt, 'sekunden': '130'}, 1_700_000_330)
+        self.assertEqual(con.execute("SELECT id, ergebnis, sekunden FROM warten WHERE id LIKE 'q:7_.1'").fetchall(), [('q:71.1', 'rueckruf', 130)])
         roh = (t / 'statistik.sqlite').read_bytes()
         self.assertNotIn(b'01701234567', roh)
         ereignisse.aufraeumen(con, jetzt + 3 * 366 * 86400)
@@ -218,7 +226,7 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
     def test_auswahl_und_grenzen(self):
         self.klingeln('030 1234567'.replace(' ', ''))
         d = json.loads((self.ordner / 'platz-empfang.json').read_text())
-        self.assertEqual([p['nummer'] for p in d['patienten']], ['4711', '4712'], 'zwei Patienten zur Auswahl')
+        self.assertEqual([p['nummer'] for p in d['patienten']], ['4712', '4711'], 'zwei Patienten zur Auswahl, nach Namen')
         self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'CANCEL'})
         self.assertEqual(list(self.ordner.iterdir()), [], 'woanders angenommen: weg')
         self.klingeln('0309999999')
@@ -232,20 +240,61 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
         con.commit()
         con.close()
         self.klingeln('0401111111')
-        self.assertEqual(list(self.ordner.iterdir()), [], 'mehr als drei Patienten: nichts')
+        d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+        self.assertEqual([p['rid'] for p in d['patienten']], [4, 5, 6, 7], 'mehr als drei Patienten: alle, für die Liste mit Suchfeld')
+        self.assertNotIn('telefon', d, 'Telefon ohne Eintrag in anlage.json: keine Knöpfe')
+        self.h.ereignis({'event': 'Hangup', 'uniqueid': '1700000000.11'})
+        # der bei dieser Nummer zuletzt gewählte zuerst (geschrieben von src/Anrufer.php wahlMerken)
+        (self.t / 'anrufer.key').write_text('ab' * 32)
+        key = hmac.new(('ab' * 32).encode(), b'wahl|49401111111', hashlib.sha256).hexdigest()[:32]
+        (self.t / 'nummer-wahl.json').write_text(json.dumps({key: [6, 1_700_000_000]}))
+        self.assertEqual([p['rid'] for p in ereignisse.patienten_fuer('0401111111')], [6, 4, 5, 7])
+        con = sqlite3.connect(self.t / 'zentral' / 'patienten.sqlite')
+        for i in range(100, 150):
+            con.execute('INSERT INTO patienten VALUES (?, ?, ?, ?, ?, ?)', (i, str(4700 + i), 'Anna', 'Muster', '', 'patient'))
+            con.execute('INSERT INTO telefone VALUES (?, ?, ?)', (i, '040 1111111', '49401111111'))
+        con.commit()
+        con.close()
+        self.klingeln('0401111111')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'mehr als 50 Patienten: nichts')
         (self.t / 't2med' / 'einstellungen.json').write_text(json.dumps({'anrufakte': False}))
         self.klingeln('01701234567')
         self.assertEqual(list(self.ordner.iterdir()), [], 'ausgeschaltet')
         # Anzeige „Warum kam kein Fenster?“: Gründe je Anruf, neuester zuerst, nie Nummern
         stand = json.loads((self.t / 'anruf-stand.json').read_text())
-        self.assertEqual([x['grund'] for x in stand], ['aus', 'viele', 'unterdrueckt', 'kein_platz', 'unbekannt', 'angeboten'])
+        self.assertEqual([x['grund'] for x in stand], ['aus', 'viele', 'angeboten', 'unterdrueckt', 'kein_platz', 'unbekannt', 'angeboten'])
         self.assertEqual(stand[0]['telefon'], '201')
         self.assertNotIn('0170', (self.t / 'anruf-stand.json').read_text())
         self.klingeln('202')
-        self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), 6, 'interner Anruf zählt nicht')
+        self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), 7, 'interner Anruf zählt nicht')
         for _ in range(20):
             self.klingeln('0309999999')
         self.assertEqual(len(json.loads((self.t / 'anruf-stand.json').read_text())), ereignisse.STAND_MAX)
+
+    def test_tischtelefon(self):
+        # Knöpfe am PC: Lage des Anrufs und ob „Annehmen“ geht; mit „Annehmen“ auch bei unbekannter und unterdrückter Nummer ein Fenster
+        def anlage(**mehr):
+            (self.t / 'anlage.json').write_text(json.dumps({'nebenstellen': [{'nummer': '201', 'name': 'Tisch', **mehr}]}))
+        anlage()
+        self.klingeln('01701234567')
+        d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+        self.assertEqual((d['telefon'], d['anruf']), ({'lage': 'klingelt', 'annehmen': False}, ereignisse.anruf_id('1700000000.11')))
+        self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'ANSWER'})
+        neu = json.loads((self.ordner / 'platz-labor.json').read_text())
+        self.assertEqual((neu['telefon']['lage'], neu['kennung'], neu['patienten']), ('gespraech', d['kennung'], d['patienten']))
+        self.h.ereignis({'event': 'Hangup', 'uniqueid': '1700000000.11'})
+        self.klingeln('0309999999')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'unbekannte Nummer ohne „Annehmen“: wie bisher nichts')
+        anlage(annehmen='dialog')
+        for roh, nummer in (('0309999999', '0309999999'), ('anonymous', '')):
+            self.klingeln(roh)
+            d = json.loads((self.ordner / 'platz-empfang.json').read_text())
+            self.assertEqual((d['nummer'], d['patienten'], d['telefon']['annehmen']), (nummer, [], True))
+            self.h.ereignis({'event': 'DialEnd', 'destuniqueid': '1700000000.11', 'dialstatus': 'BUSY'})
+        self.klingeln('202')
+        anlage(pc='pc-a')
+        self.klingeln('0309999999')
+        self.assertEqual(list(self.ordner.iterdir()), [], 'intern und PC als Telefon: nichts')
 
     def test_ohne_patientennummer(self):
         # Die Akte in T2med geht dann nicht, „In Praxisherz öffnen“ schon: angeboten ohne Nummer
@@ -325,6 +374,16 @@ class Tagesliste(unittest.TestCase):
         self.ende(cause='17')
         d = self.dateien()
         self.assertEqual((d[0]['art'], d[0]['nummer']), ('besetzt', ''))
+
+    def test_rueckruf_kein_zweites_aufgelegt(self):
+        """Den Eintrag „Rückruf zugesagt“ legt lib/rueckruf.agi ab; beim Auflegen danach kommt kein „aufgelegt“ dazu."""
+        for schritte, art in ((['taste'], []), ([], ['aufgelegt'])):
+            self.neu()
+            for schritt in schritte:
+                self.l.ereignis({'event': 'UserEvent', 'userevent': 'PraxisherzRueckruf', 'uniqueid': '1700000000.1',
+                    'linkedid': '1700000000.1', 'schritt': schritt}, 1_700_000_020)
+            self.ende()
+            self.assertEqual([x['art'] for x in self.dateien()], art)
 
     def test_angenommen(self):
         self.neu()

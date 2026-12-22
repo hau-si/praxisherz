@@ -34,6 +34,8 @@ if ($path === '/verwaltung/patienten' && ($_GET['ansicht'] ?? '') === 'uebersich
         ['werkzeuge' => Praxisherz\Core\PatientenSeite::werkzeuge('', 'patient'), 'breit' => true]);
     return true;
 }
+// Aufruf „Patientenübersicht“ aus T2med: die Basis reicht ans Telefon weiter
+if ($path === '/patient-oeffnen') { header('Location: /telefon/patient', true, 303); return true; }
 // Kasse unter derselben Adresse (Daten aus scripts/kasse-vorschau/init.php in $VORSCHAU_KASSE)
 if (str_starts_with($path, '/kasse') && (string)getenv('VORSCHAU_KASSE') !== '') {
     putenv('VORSCHAU_DATEN=' . getenv('VORSCHAU_KASSE'));
@@ -78,6 +80,9 @@ putenv('PRAXISHERZ_TELEFON_PERSONAL=' . $daten . '/austausch/personal_telefon');
 putenv('PRAXISHERZ_ASTERISK=' . $root . '/scripts/modul-vorschau/asterisk-vorschau');   // Ersatz: meldet eine laufende Anlage (erfunden)
 putenv('PRAXISHERZ_PROGRAMM=' . $root . '/modules/telefon');
 putenv('PRAXISHERZ_PATIENTEN_ORDNER=' . $daten . '/patienten');      // Patientenverzeichnis der Basis (Telefonbuch), angelegt von init-fax-telefon.php
+putenv('PRAXISHERZ_PATIENTEN_MELDUNGEN=' . $daten . '/meldungen');
+// Statt des Dienstes praxisherz-patienten: Meldungen übernehmen, sobald die Seite zum zweiten Mal nachfragt.
+if ($path === '/telefon/patient' && (int)($_GET['w'] ?? 0) > 1) exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/t2med-aufruf.php') . ' ' . escapeshellarg($daten) . ' uebernehmen');
 if ($modul === 'telefon') {
     require_once $root . '/core/php/modul/Praxisherz.php';
     $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', $_SERVER, $daten . '/verbindungen', $daten . '/schluessel');

@@ -70,7 +70,7 @@ LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewa
 SCHEMA_SECTIONS = {
     'module': {'id', 'name', 'version', 'core_api', 'description', 'requires'},
     'system': {'packages', 'services', 'user', 'data', 'disables'},
-    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise', 'patient'},   # starter: alt, wird nur noch angenommen
+    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise', 'patient', 'websocket'},   # starter: alt, nur noch angenommen
     'firewall': {'name', 'port', 'proto', 'scope'},
     'rights': {'id', 'label', 'mfa'},
     'backup': {'paths', 'snapshot', 'settings', 'exclude', 'optional'},
@@ -346,12 +346,18 @@ class _Checker:
         if not isinstance(patient, bool):
             self.error('web.patient', 'muss true oder false sein.')
             patient = False
+        # websocket: Port auf 127.0.0.1, den nginx unter <pfad>/ws nach der Anmeldeprüfung durchreicht (Telefon: PC als Telefon)
+        websocket = t.get('websocket')
+        if websocket is not None and (isinstance(websocket, bool) or not isinstance(websocket, int) or not 1024 <= websocket <= 65535
+                                      or ('tcp', websocket) in RESERVED_PORTS):
+            self.error('web.websocket', 'muss ein freier Port zwischen 1024 und 65535 sein.')
+            websocket = None
         settings = t.get('einstellungen')
         if settings is not None and (not isinstance(settings, str) or not re.fullmatch(r'/|/[A-Za-z0-9][A-Za-z0-9._-]{0,60}(/[A-Za-z0-9][A-Za-z0-9._-]{0,60}){0,3}', settings)):
             self.error('web.einstellungen', 'muss ein Pfad unter dem Webpfad sein, z. B. „/settings.php“.')
             settings = None
         return {'path': path, 'upstream': upstream, 'protocol': protocol, 'entry': entry, 'einstellungen': settings, 'uploads': uploads, 'personen': personen, 'hinweise': hinweise,
-                'patient': patient}
+                'patient': patient, 'websocket': websocket}
 
     def firewall(self, items: list) -> list:
         if len(items) > LIMITS['firewall']:

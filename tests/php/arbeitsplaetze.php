@@ -120,6 +120,21 @@ function test_agent(): void {
     check(!$falsch(['patienten' => $ohneNr, 'oeffnen' => true]), 'mit „oeffnen“');
     $r = json_decode($roh = ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf'];
     check($r['praxisherz'] === true && $r['patienten'][1] === ['text' => 'Neu, Nora', 'gdt' => ''] && $r['patienten'][0]['gdt'] === Arbeitsplaetze::gdt('4711') && !str_contains($roh, '98765'), 'Anruf mit „In Praxisherz öffnen“');
+    // Mehr als drei Patienten und Knöpfe am Tischtelefon: erst ab Agent 2.22.0, ohne GDT-Sätze, der Klick geht über das Modul
+    $neu = static function (array $aenderung, string $version = '2.22.0') use ($ordner, $a, $b, $auth, $anruf): ?array {
+        file_put_contents($ordner . '/telefon/' . $a['id'] . '.json', json_encode(array_replace($anruf, $aenderung)));
+        return json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => $version], $auth)->body, true)['anruf'] ?? null;
+    };
+    $viele = array_map(static fn(int $i): array => ['rid' => 900000 + $i, 'nummer' => $i % 2 ? (string)(4700 + $i) : '', 'name' => "Muster, Anna $i", 'geburtsdatum' => '1960-02-01'], range(1, 50));
+    $r = $neu(['patienten' => $viele, 'oeffnen' => true]);
+    check(count($r['patienten']) === 50 && $r['server'] === true && $r['patienten'][0] === ['text' => 'Muster, Anna 1 · geb. 01.02.1960', 'gdt' => '', 't2med' => true] && $r['patienten'][1]['t2med'] === false
+        && !str_contains((string)json_encode($r), '4701') && !str_contains((string)json_encode($r), '90000'), 'Liste ohne Patientennummern');
+    check($neu(['patienten' => $viele, 'oeffnen' => true], '2.20.9') === null && $neu(['patienten' => [...$viele, $viele[0]], 'oeffnen' => true]) === null, 'älterer Agent und mehr als 50: nichts');
+    check(!isset($neu([])['server']) && $neu([])['patienten'][0]['gdt'] !== '', 'bis drei wie bisher');
+    $tel = ['lage' => 'klingelt', 'annehmen' => true, 'kanal' => 'PJSIP/201-1'];
+    check($neu(['telefon' => $tel])['telefon'] === ['lage' => 'klingelt', 'annehmen' => true] && !isset($neu(['telefon' => $tel], '2.20.0')['telefon']) && !isset($neu(['telefon' => ['lage' => 'x']])['telefon']), 'Knöpfe am Tischtelefon');
+    check($neu(['patienten' => [], 'telefon' => $tel])['patienten'] === [] && $neu(['patienten' => [], 'nummer' => '', 'telefon' => $tel])['titel'] === 'Anruf – Nummer unterdrückt'
+        && $neu(['patienten' => []]) === null && $neu(['nummer' => '', 'telefon' => $tel]) === null && $neu(['patienten' => [], 'telefon' => $tel], '2.20.0') === null, 'unbekannte Nummer nur mit Knöpfen');
     unlink($ordner . '/telefon/' . $a['id'] . '.json');
     check(!isset(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf']), 'ohne Datei kein Anruf');
     // „Akte öffnen“ aus dem Fenster des Agenten: einmal, nur an diesem PC, nur frisch und nur vom Modul Telefon

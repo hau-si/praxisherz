@@ -53,7 +53,7 @@ class Ansicht {
         'Telefonieren' => [
             ['telefone', 'Telefone', 'telefon', [['/einstellungen', 'telefone', 'Telefone', false], ['/einstellungen', 'alle', 'Tasten und Töne für alle', true], ['/einstellungen', 'pc', 'Am PC', true], ['/einstellungen', 'einrichtung', 'Automatisch einrichten', true]]],
             ['warteschlange', 'Warteschlange', 'team', [['/rufgruppen', '', 'Wer klingelt', false], ['/rufgruppen', 'reihenfolge', 'Reihenfolge', true], ['/sprachmenue', 'ws-ansagen', 'Ansagen', false], ['/sprachmenue', 'ws-musik', 'Musik', false],
-                ['/einstellungen', 'kanaele', 'Grenzen', true]]],
+                ['/einstellungen', 'ws-rueckruf', 'Rückruf', true], ['/einstellungen', 'kanaele', 'Grenzen', true]]],
             ['sprachmenue', 'Sprachmenü', 'ansage', [['/sprachmenue', '', 'Ablauf', false], ['/einstellungen', 'sprachmenue', 'Stimme', true], ['/einstellungen', 'aufnahme', 'Aufnahme', true], ['/einstellungen', 'live', 'Gespräch mit der KI', true]]],
             ['zeiten', 'Zeiten und Ansagen', 'uhr', [['/sprachmenue', 'zeiten', 'Zeiten und Ansagen', false]]],
         ],
@@ -77,10 +77,10 @@ class Ansicht {
     public const NUR_MARKE = ['/einstellungen', '/sprachmenue', '/rufgruppen', '/rueckfragen'];
 
     /** Bereich, in dem das Ergebnis einer Aktion steht (wenn die Adresse keinen nennt). */
-    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckrufliste' => 'rueckruf', 'kurzverlauf' => 'verlauf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
+    public const BEREICH_ZUR_AKTION = ['leitung-speichern' => 'leitungen', 'leitung-loeschen' => 'leitungen', 'zwecke-speichern' => 'rufnummern', 'kanaele-speichern' => 'kanaele', 'ws-abmelden' => 'kanaele', 'rueckruf-anbieten' => 'ws-rueckruf', 'rueckrufliste' => 'rueckruf', 'kurzverlauf' => 'verlauf', 'pc-favoriten' => 'pc', 'netz-speichern' => 'netz',
         'sprachmenue-speichern' => 'sprachmenue', 'piper-einrichten' => 'sprachmenue', 'piper-entfernen' => 'sprachmenue', 'kokoro-einrichten' => 'sprachmenue', 'kokoro-entfernen' => 'sprachmenue',
         'ansagen-erzeugen' => 'sprachmenue', 'whisper-einrichten' => 'aufnahme', 'whisper-entfernen' => 'aufnahme', 'ohne-whisper' => 'aufnahme', 'nebenstellen-anlegen' => 'telefone', 'nebenstelle-speichern' => 'telefone',
-        'nebenstelle-mac' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
+        'nebenstelle-mac' => 'telefone', 'annehmen-probe' => 'telefone', 'annehmen-aus' => 'telefone', 'nebenstelle-geraet' => 'telefone', 'telefone-alle' => 'alle', 'firmware-quelle' => 'firmware', 'nebenstelle-loeschen' => 'telefone', 'passwort-neu' => 'telefone', 'zugang-zeigen' => 'telefone', 'telefon-neu' => 'telefone', 'firmware-link' => 'firmware', 'firmware-pruefen' => 'firmware', 'prov-speichern' => 'einrichtung', 'firmware-loeschen' => 'firmware', 'tasten-speichern' => 'alle', 'nebenstelle-tasten' => 'telefone',
         'prov-schluessel-neu' => 'einrichtung', 'verzeichnis-speichern' => 'verzeichnis', 'wartemusik' => 'wartemusik', 'ki-speichern' => 'ki', 'live-speichern' => 'live',
         'einfach-speichern' => 'e-ablauf', 'klingeln-speichern' => 'reihenfolge', 'rufgruppen-speichern' => 'reihenfolge'];
     /** Gewählter Bereich (?b=…), Einstellungen der Anlage und Zustand für die Punkte der Leiste, Admin. */
@@ -675,10 +675,11 @@ class Ansicht {
     public const ABLAGE = ['erledigt', 'papierkorb', 'spam'];
 
     /** Filterblasen der Liste: Titel je Gruppe (das Häkchen heißt „wird gezeigt“). Reihenfolge so, dass sie in der schmalen Liste zwei Zeilen füllen. */
-    public const GRUPPEN = ['rezept' => ['Rezepte'], 'email' => ['E-Mail'], 'aufgelegt' => ['Aufgelegt'], 'ueberweisung' => ['Überweisungen'], 'sonstiges' => ['Sonstiges']];
+    public const GRUPPEN = ['rezept' => ['Rezepte'], 'rueckruf' => ['Rückrufe'], 'email' => ['E-Mail'], 'aufgelegt' => ['Aufgelegt'], 'ueberweisung' => ['Überweisungen'], 'sonstiges' => ['Sonstiges']];
 
     /** Gruppen eines Anliegens für die Filterblasen: E-Mails sind eine eigene Gruppe; „Rezept/Überweisung“ vom Sprachmenü zählt zu beiden. */
     public static function gruppen(array $v): array {
+        if (Vorgaenge::rueckruf((array)($v['stand'] ?? [])) > 0) return ['rueckruf'];      // eigene Blase: „Aufgelegt“ ausgeblendet lässt zugesagte Rückrufe stehen
         if (($g = Vorgaenge::herkunft((string)$v['id'])) === 'email' || $g === 'aufgelegt') return [$g];
         if (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung') return ['rezept', 'ueberweisung'];
         $aus = [];
@@ -704,6 +705,7 @@ class Ansicht {
         if ($st['status'] === 'bearbeitung') {
             return ['gelb', 'warn', $st['bearbeiter'] === $ich ? 'ich' : ($st['name'] ?: 'in Bearbeitung')];
         }
+        if (Vorgaenge::rueckruf($st) > 0) return ['gelb', 'warn', ($v['typ'] ?? '') === 'aufgelegt' ? 'zurückrufen' : 'Rückruf zugesagt'];
         // mehrfach angerufen, ohne jemanden zu erreichen
         if (Vorgaenge::vergeblich($v) > 0) return ['gelb', 'warn', ($n = count($st['anrufe']['k'])) === 1 ? 'hat angerufen' : $n . ' Anrufe'];
         return ['grau', '', ''];   // „Neu“ sagt schon der Reiter; ohne Marke hat der Name Platz
@@ -1108,17 +1110,21 @@ class Ansicht {
         if ($text !== '') {
             $g = (int)$st['anrufe']['gespraech'];
             $leer = $eigen && $st['anrufe']['leer'];
+            $zu = Vorgaenge::rueckruf($st);
+            $vg = $zu > 0 && $st['anrufe']['vielleicht'] >= $zu ? $st['anrufe']['vielleicht'] : 0;
             $k = array_values($st['anrufe']['k']);
             rsort($k);
             $davor = array_map(Anrufer::wann(...), array_slice($k, 1, 12));
         }
         // Ein einzelner Anruf „Hat aufgelegt“ steht schon mit Uhrzeit im Kopf; die Zeile kommt erst, wenn es mehr zu sagen gibt
-        if ($text !== '' && (!$eigen || $davor || $leer || $g > 0)) {
+        if ($text !== '' && (!$eigen || $davor || $leer || $g > 0 || $vg > 0)) {
             $text = $eigen && !$davor ? '' : $text;
             $teile = [];
+            if (!$eigen && ($rr = (int)($st['anrufe']['rueckruf'] ?? 0)) > 0) $teile[] = 'Rückruf zugesagt: ' . self::wann($rr) . '.';
             if ($leer) $teile[] = 'Auf der Aufnahme ist nichts zu verstehen.';
             if ($davor) $teile[] = 'Davor: ' . implode(' · ', $davor);
             if ($g > 0) $teile[] = ($g >= $k[0] ? 'Danach' : 'Zuletzt') . ' gesprochen: ' . self::wann($g);
+            if ($vg > 0) $teile[] = 'Danach unter dieser Nummer gesprochen: ' . self::wann($vg) . ', vielleicht mit jemand anderem.';
             $o .= '<p class="tf-anruf-zeile">' . self::sym('anruf') . '<span>' . ($text !== '' ? '<strong>' . $h(mb_strtoupper(mb_substr($text, 0, 1)) . mb_substr($text, 1)) . '</strong>' : '')
                 . implode('', array_map(fn($x) => ' <small>' . $h($x) . '</small>', $teile)) . '</span></p>';
         }
@@ -1970,7 +1976,7 @@ class Ansicht {
         'kein_ordner' => ['err', 'Der Server kann den PCs noch nichts schicken. Bitte Praxisherz aktualisieren; bleibt der Hinweis, hilft die Person, die den Server eingerichtet hat.', '/verwaltung/updates', 'Updates öffnen'],
         'unterdrueckt' => ['warn', 'Nummer unterdrückt oder nicht lesbar'],
         'unbekannt' => ['warn', 'Nummer zu keinem Patienten im Verzeichnis'],
-        'viele' => ['warn', 'Nummer gehört zu mehr als drei Patienten'],
+        'viele' => ['warn', 'Nummer gehört zu mehr als 50 Patienten'],
         'ohne_nummer' => ['warn', 'Patient ohne Patientennummer.', '/verwaltung/patienten?ansicht=einlesen', 'Liste aus T2med einlesen'],
         'aus' => ['warn', '„Akte des Anrufers am PC anbieten“ war ausgeschaltet.', '/einstellungen?b=verzeichnis', 'Zum Schalter'],
         'verzeichnis' => ['err', 'Das Verzeichnis ließ sich nicht lesen.', '/verwaltung/patienten', 'Verzeichnis öffnen'],

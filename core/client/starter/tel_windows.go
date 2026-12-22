@@ -53,6 +53,7 @@ var telStand struct {
 	laedt     bool
 	meldung   string // nächste Sprechblase
 	warnung   bool
+	hoerer    bool // dieser Rechner ist selbst das Telefon (telefonfenster.go)
 	hotkey    bool // Tastenkürzel ist angemeldet (nur Fenster-Thread)
 }
 
@@ -129,7 +130,7 @@ func zwischenablage() string {
 // telMenue (Fenster-Thread): Menü am Mauszeiger. Liefert false, wenn es kein Telefon-Modul gibt (dann öffnet der Klick das Statusfenster).
 func telMenue(t *trayZustand) bool {
 	telStand.Lock()
-	aktiv, favoriten, taste := telStand.aktiv, append([]Favorit(nil), telStand.favoriten...), telStand.hotkey
+	aktiv, favoriten, taste, hoerer := telStand.aktiv, append([]Favorit(nil), telStand.favoriten...), telStand.hotkey, telStand.hoerer
 	telStand.Unlock()
 	if !aktiv {
 		return false
@@ -147,6 +148,10 @@ func telMenue(t *trayZustand) bool {
 		pAppendMenuW.Call(menue, flags, id, uintptr(unsafe.Pointer(w16(strings.ReplaceAll(text, "&", "&&")))))
 	}
 	trenner := func() { pAppendMenuW.Call(menue, 0x800, 0, 0) }
+	if hoerer {
+		zeile(4, "Telefon öffnen", false)
+		trenner()
+	}
 	zeile(3, "Name oder Nummer wählen …", false)
 	trenner()
 	ablage, ok := nummerAusText(zwischenablage())
@@ -174,6 +179,12 @@ func telMenue(t *trayZustand) bool {
 	switch {
 	case wahl == 1, wahl == 3: // das Feld „Name oder Nummer“ hat dort gleich den Fokus
 		t.oeffnen()
+	case wahl == 4:
+		go func() {
+			if err := telFensterJetzt(t.ordner); err != nil {
+				telMelden(t.hwnd, err.Error(), true)
+			}
+		}()
 	case wahl == 2:
 		go telWaehlenAmPC(t.hwnd, t.ordner, ablage)
 	case wahl >= 100 && int(wahl-100) < len(favoriten):

@@ -79,6 +79,11 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein. Die Texte stehen für alle Module unter Praxis → Texte und Signatur.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „SMS an Patienten“ öffnen – das wählt ihn auch für den Akteneintrag; Name und Geburtsdatum müssen passen).
+- **PC oder Mac als Telefon:** Unter Einrichtung → Arbeitsplätze → PCs „Dieser Rechner ist das Telefon“ wählen, dann telefoniert der Rechner mit Headset im
+  Telefonfenster: annehmen, stumm, halten, weiterverbinden, Patient und Notiz daneben. Braucht den verbundenen Agent; von zu Hause das VPN der Praxis.
+- **Tischtelefon vom PC bedienen:** Anruf am PC annehmen und auflegen, soweit das Telefon es kann (Probe je Telefon in den Einstellungen).
+- **Rückruf aus der Warteschlange (Vorgabe aus):** Wer länger wartet, kann mit der 5 einen Rückruf wünschen; er steht sofort bei den Anliegen.
+- **Patientenübersicht aus T2med:** ein Klick in der Akte öffnet die Übersicht des Patienten (Aufruf „Patientenübersicht“, FHIR oder GDT).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Letzte Anrufer (Seite „Anrufe“):** Wer hat heute angerufen – angenommen, auf Band, leere Aufnahme, hat aufgelegt oder kam nicht durch. Mit Namen, wenn
   die Nummer zu genau einem Patienten oder festen Eintrag gehört; Akte und Rückruf je ein Klick. Interne Anrufe, Faxe und eigene Anrufe stehen dort nicht.

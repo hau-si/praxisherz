@@ -100,9 +100,9 @@ for h in modules/signatur/bin/*; do sh -n "$h"; done
 
 step 'Modul Telefon (modules/telefon/tests)'
 python3 -B -m py_compile modules/telefon/lib/anlage.py modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/lib/kfx/fax-dienst modules/telefon/lib/kfx/fax-empfangen \
-  modules/telefon/lib/kfx/faxdienst.py modules/telefon/lib/zeiten-abgleich \
-  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
-if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
+  modules/telefon/lib/kfx/faxdienst.py modules/telefon/lib/zeiten-abgleich modules/telefon/tests/test_pc_telefon.py \
+  modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/kzf-bin/kienzlefon-agi
+if command -v ruff >/dev/null; then ruff check --no-cache --select E,F,W,B --line-length 180 modules/telefon/lib/anlage.py modules/telefon/lib/zeiten-abgleich modules/telefon/lib/kzf_einfach.py modules/telefon/lib/kzf_live.py modules/telefon/lib/kzf_rueckruf.py modules/telefon/lib/rueckruf.agi modules/telefon/lib/einfach-erzeugen modules/telefon/lib/ansagen-auftrag modules/telefon/lib/kzf-bin/kienzlefon-agi modules/telefon/lib/kzf_anpassung.py modules/telefon/lib/kzf-bin/kienzlefon-worker modules/telefon/lib/anrufername.agi modules/telefon/lib/telefon-ereignisse modules/telefon/tests; fi
 php modules/telefon/tests/telefon.php
 php modules/telefon/tests/seiten.php
 php modules/telefon/tests/t2med.php
@@ -114,7 +114,9 @@ php modules/telefon/tests/wiedervorlage.php
 php modules/telefon/tests/uebersicht.php
 php modules/telefon/tests/anliegen.php
 php modules/telefon/tests/anrufer.php
+php modules/telefon/tests/patientenaufruf.php
 php modules/telefon/tests/band.php
+php modules/telefon/tests/pc-telefon.php
 # Enthält einen durchgehenden Faxtest mit echtem Asterisk; ohne Asterisk wird er übersprungen.
 (cd modules/telefon/tests && python3 -B -m unittest discover -s . -p 'test_*.py')
 grep -qx "$(sed -nE 's/^version = "([^"]+)"$/\1/p' modules/telefon/module.toml | head -1)" modules/telefon/VERSION || { echo 'modules/telefon/VERSION passt nicht zu module.toml'; exit 1; }
@@ -225,6 +227,7 @@ step 'Browser: Kassieren, Anliegen erledigen, Fragebogen schicken'
 if python3 -c 'import playwright' 2>/dev/null; then python3 -B -m unittest tests/browser/test_ablaeufe.py tests/browser/test_ziehen.py tests/browser/test_dienstplan.py; else echo 'Playwright nicht installiert – Browser-Tests übersprungen.'; fi
 python3 -B -m unittest tests/browser/test_patientenkarte.py
 python3 -B -m unittest tests/browser/test_patient_uebersicht.py
+python3 -B -m unittest tests/browser/test_t2med_uebersicht.py
 python3 -B -m unittest tests/browser/test_kasse_rueck.py
 python3 -B -m unittest tests/browser/test_daten_pruefen.py
 python3 -B -m unittest tests/browser/test_fragebogen_karten.py

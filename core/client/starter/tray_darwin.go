@@ -4,18 +4,21 @@ package main
 
 // Symbol in der Menüleiste (macOS): symbol-macos.js über osascript. Das Skript fragt dieses Programm alle 5 Sekunden mit
 // „--ansicht“ nach dem Zustand (dieselbe Ansicht wie das Statusfenster unter Windows) und ruft für die Knöpfe „--oeffnen“,
-// „--anstoss …“ und „--protokoll“ auf. Endet es (z. B. nach einer Aktualisierung des Agents), startet launchd es neu.
+// „--anstoss …“ und „--protokoll“ auf. Endet es nach einer Aktualisierung des Agents,
+// startet das neue Programm; nach einem Fehler startet launchd es neu.
 
 import (
 	_ "embed"
 	"os"
 	"os/exec"
+	"syscall"
+	"time"
 )
 
 //go:embed symbol-macos.js
 var symbolSkript []byte
 
-func tray(string) error {
+func tray(ordner string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -34,7 +37,14 @@ func tray(string) error {
 	f.Close()
 	cmd := exec.Command("/usr/bin/osascript", "-l", "JavaScript", f.Name())
 	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe)
-	return cmd.Run()
+	telFensterStarten(ordner, telFensterMerken)
+	seit := time.Now()
+	if err := cmd.Run(); err != nil || time.Since(seit) < time.Minute {
+		return err // launchd startet neu
+	}
+	// Der Agent hat sich aktualisiert: das neue Programm übernimmt (das Telefonfenster ist dann schon offen)
+	_ = os.Remove(f.Name())
+	return syscall.Exec(exe, []string{exe, "--tray"}, append(os.Environ(), neustartMarke+"=1"))
 }
 
 // protokollZeigen öffnet das Protokoll in TextEdit; ohne Protokoll ein Hinweis für das Symbol.

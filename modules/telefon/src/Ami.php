@@ -14,8 +14,9 @@ final class Ami {
 
     private function __construct($s) { $this->s = $s; }
 
-    public static function verbinden(float $zeit = 2.0): self {
-        $z = json_decode((string)@file_get_contents(Anlage::$data . '/ami-web.json'), true);
+    /** $datei = Zugang (lib/anlage.py): ami-web.json, zum Annehmen am PC ami-abheben.json. */
+    public static function verbinden(float $zeit = 2.0, string $datei = 'ami-web.json'): self {
+        $z = json_decode((string)@file_get_contents(Anlage::$data . '/' . $datei), true);
         if (!is_array($z) || !is_string($z['user'] ?? null) || !is_string($z['secret'] ?? null)) throw new \RuntimeException('Die Telefonanlage ist noch nicht eingerichtet.');
         $s = @stream_socket_client('tcp://127.0.0.1:' . (int)($z['port'] ?? 5038), $errno, $errstr, $zeit);
         if (!is_resource($s)) throw new \RuntimeException('Die Telefonanlage antwortet nicht.');

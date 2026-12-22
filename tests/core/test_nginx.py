@@ -103,6 +103,23 @@ class Vorlage(unittest.TestCase):
             self.assertIn(f'auth_request /_auth/{mid};', b)
             self.assertIn('error_page 401 = @anmelden;', b)
 
+    def test_websocket_nur_mit_anmeldung_und_eigener_seite(self):
+        from praxisherz import manifest
+        m = manifest.check_text((Path(__file__).resolve().parents[2] / 'modules/telefon/module.toml').read_text())
+        b = block('\n'.join(nginx._module(m)), 'location = /telefon/ws {')
+        self.assertIn('auth_request /_auth/telefon;', b)
+        self.assertIn('proxy_pass http://127.0.0.1:8768/ws;', b)
+        self.assertIn('return 403;', b)
+        self.assertIn('$http_origin', b)
+        for kopf in ('Cookie', 'Authorization', 'Origin'):
+            self.assertIn(f'proxy_set_header {kopf} "";', b)
+        self.assertNotIn('/ws {', self.conf)
+        # Schließen des Fensters ohne Sitzung: nur POST von eigenen Seiten, das Modul weiß, dass niemand angemeldet ist
+        b = block('\n'.join(nginx._module(m)), 'location = /telefon/ws/zu {')
+        for z in ('limit_except POST', '$http_origin', 'return 403;', 'PRAXISHERZ_OEFFENTLICH ws-zu;', 'client_max_body_size 1k;'):
+            self.assertIn(z, b)
+        self.assertNotIn('PRAXISHERZ_BENUTZER', b)
+
     def test_http_modul_kopfzeilen_ersetzt(self):
         b = block(self.conf, 'location ^~ /beispiel/ {')
         for header in ('Benutzer', 'Name', 'Rolle', 'Rechte', 'Csrf', 'Bestaetigt'):

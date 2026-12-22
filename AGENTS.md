@@ -38,9 +38,17 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.448 (Agent 2.21.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.91, Briefkasten 0.1.0-beta.19, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.191, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.449 (Agent 2.22.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.91, Briefkasten 0.1.0-beta.19, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.192, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### PC als Telefon, Tischtelefon vom PC, Rückruf aus der Warteschlange, T2med-Aufruf „Patientenübersicht“ (Basis beta.449, Agent 2.22.0, Telefon beta.192; Wahl des Nutzers 22.12.2026: Entwurf C)
+
+- **PC als Telefon:** Basis meldet `pc_telefone` in `telefon/pc-telefon.json`, `PcTelefon::abgleichen` legt je Rechner eine Nebenstelle an (Feld `pc`, WebRTC, nur 127.0.0.1:8768 über nginx `<pfad>/ws`, `[web] websocket`). Seite `/telefon/fenster` (`FensterAnsicht`, `fenster.js`, `jssip.js` MIT). Zugang nur mit `arbeitsplatz()['erkannt']` (Agent verbunden und gleiche Adresse wie der Browser). **Kein Link darf das Telefonfenster verlassen** (fenster.js öffnet alle in einem neuen Tab). Schließen meldet `<pfad>/ws/zu` ohne Anmeldung mit geheimer Fensterkennung.
+- **Tischtelefon:** `src/Tischtelefon.php`; Anrufdaten mit Tasten nur an Agents ab `Arbeitsplaetze::ANRUF_AGENT`. **Ist eine Agent-Version veröffentlicht, neue Fähigkeiten nie an diese Version knüpfen, sondern an die nächste.**
+- **Rückruf:** `lib/kzf_rueckruf.py`, `lib/rueckruf.agi`; zugesagt wird erst, wenn der Eintrag liegt. Gehört die Nummer mehreren, nimmt ein Gespräch die Zusage nicht weg.
+- **T2med-Aufruf:** `src/Patientenaufruf.php`, Basis `GET /patient-oeffnen`; `T2medZugang::NUR_HIN|rueckAktion` = kein Rückweg über dieses Gerät als Ersatz. **Einen Patientenwechsel meldet T2med nicht von selbst; Bildschirm auslesen ist verworfen.**
+- **Tests:** Browser-Gespräche brauchen eine Netzwerkkarte (im abgeschotteten Netz `ip link add d0 type veth`), zwei Anlagen gleichzeitig belegen sich die Ports. GitHub prüft mit Ubuntu 26.04, PHP 8.5, Asterisk 22.5; `run-all.sh` schaltet Xdebug ab.
 
 ### Patientenübersicht, Daten prüfen, Bereitschaftsdienst bei Schließung, Fragebogen-Umbau, Tempo (Basis beta.447, Agent 2.21.0, Telefon beta.191, Fragebogen beta.90, Homepage beta.52 mit Plugin 0.13.0, Personal beta.69, Dokumente beta.70, Signatur beta.106, Sono beta.52, Kasse beta.155, Aufgaben beta.49, Briefkasten beta.18; Wünsche des Nutzers 22.12.2026)
 

@@ -71,7 +71,8 @@ sie merken sich den Stand beim Seitenaufruf (`Anfragen::praxisMerken`, `Postfach
 ## Arbeitsplatz und „Akte öffnen“ (Praxisherz-Agent)
 
 Die Basis weiß, an welchem PC der Browser sitzt, wenn dort der Praxisherz-Agent läuft (gleiche Adresse oder unter Mein Konto gewählt).
-PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online']` oder `null`.
+PHP: `$k->arbeitsplatz()` liefert `['id', 'name', 'online', 'erkannt']` oder `null`. `erkannt` = der Agent dieses PCs ist verbunden und
+meldet sich von derselben Adresse wie der Browser; sonst ist der PC nur gewählt („Mein Arbeitsplatz“). Was nur am PC selbst gehen darf (Telefonieren), daran prüfen.
 
 **Aufliegende Mitarbeiterkarte (seit Basis 0.22.0-beta.197):** Ist die Anmeldung mit Karte eingeschaltet, der Browser mit dem Kartenleser
 seines PCs verbunden und liegt dort eine geprüfte Karte, liefert `$k->karte()` `['login', 'seit', 'platz']` (Anmeldename der Person,
@@ -510,6 +511,21 @@ PraxisherzKarte::eintrag($zeit, 'Sono Abdomen', ['text' => 'von Carla', 'stand' 
 - **Notizzettel** gehören der Basis (Verzeichnis, Tabelle `notizen`): `POST /patienten/karte` mit `aktion` `notiz` {text, sendung} bzw. `notiz-weg` {kennung}. Die Antwort nennt im Feld `verzeichnis` `notizen` und
   `uebersicht` (Adresse); beides zeigt die Karte in jedem Modul, nur mit dem Recht auf das Verzeichnis.
 
+#### Ein Klick aus T2med: `telefon-patient`
+
+Der Einstieg „Patientenübersicht“ des Telefons (`praxisherz://?aktion=telefon-patient&…` oder das GDT-Gerät `PHTP`) öffnet diese Übersicht mit dem Patienten der geöffneten Akte:
+
+1. Der Starter bekommt `https://<server>/patient-oeffnen#launch=<Code>&m=telefon`. Diese Seite der Basis leitet nach `/telefon/patient` weiter; ohne Modul oder ohne Zugang zum Telefon
+   erklärt sie, was fehlt (`data-launch-ende`: `core.js` verwirft den Code). Ohne Anmeldung geht es nach der Anmeldung dort weiter.
+2. `/telefon/patient` löst den Code ein (`/telefon/verzeichnis/schritt`) und merkt den Patienten für den Tab (`Praxisherz.patient`), damit gilt er auch in den anderen Modulen.
+   Es genügt das Recht „Verzeichnis“ oder „Anliegen“; ohne beide bleibt der Patient ungelesen.
+3. Es entscheidet die **Patientennummer** (führende Nullen zählen nicht); widerspricht das Geburtsdatum, öffnet sich nichts. Mit dem Recht „Verzeichnis“ folgt die Übersicht, sonst das offene Anliegen.
+4. Fehlt der Patient, zeigt `/telefon/patient?k=<Prüfwert des Aufrufs>` den Knopf „Anlegen und Übersicht öffnen“ (Recht „Verzeichnis“). Er meldet den Patienten mit `anlegen` und `nur_nummer`.
+
+Kam der Patient über GDT aus einem anderen Modul ins Telefon, gehen Akteneinträge weiter an das Gerät „SMS an Patienten“ (`PHTS`), nie an „Patientenübersicht“ (`T2medZugang::NUR_HIN|rueckAktion`).
+
+Nummer, Name und Geburtsdatum stehen in keiner Adresse. Logik: `modules/telefon/src/Patientenaufruf.php`.
+
 ### „Daten prüfen“ (Tablet und Unterschriftenpad)
 
 Der Patient bestätigt am Gerät Handynummer und E-Mail, wählt bei „Privat“ den Weg der Rechnungen und beantwortet die noch offenen Einwilligungen. Den Knopf zeichnet die
@@ -614,11 +630,16 @@ Einzige Art bisher: `anruf` (Modul Telefon, `lib/telefon-ereignisse`):
 
 ```json
 {"format": 1, "art": "anruf", "kennung": "<16 Hex>", "zeit": 1700000000, "bis": 1700000900, "nummer": "+4930123456",
- "patienten": [{"nummer": "4711", "name": "Mustermann, Max", "geburtsdatum": "1960-02-01"}]}
+ "patienten": [{"nummer": "4711", "name": "Mustermann, Max", "geburtsdatum": "1960-02-01"}],
+ "anruf": "<16 Hex>", "telefon": {"lage": "klingelt", "annehmen": true}}
 ```
 
-- `patienten`: 1 bis 3 Einträge (`Arbeitsplaetze::ANRUF_MAX`), `nummer` = Patientennummer in T2med (ohne führende 0; leer nur mit `oeffnen`), `name` höchstens 60 Zeichen,
+- `patienten`: bis 50 Einträge (`Arbeitsplaetze::ANRUF_LISTE`; Datei höchstens 32 KB), in der Reihenfolge der Anzeige; `nummer` = Patientennummer in T2med (ohne führende 0; leer nur mit `oeffnen`), `name` höchstens 60 Zeichen,
   `geburtsdatum` leer oder JJJJ-MM-TT. Mehr Treffer oder unbekannte Nummer: keine Datei.
+- Mehr als drei (`ANRUF_MAX`): nur an Agents ab 2.22.0 (`ANRUF_AGENT`), ohne GDT-Sätze, mit `server: true` und je Patient `t2med`. Das Fenster zeigt drei und
+  „Alle anzeigen“ (Liste mit Suchfeld); jeder Klick geht mit Kennung und Stelle über das Modul (`akte`, `praxisherz`, unten). Ältere Agents bekommen wie bisher nichts.
+- Freiwillig `telefon` (nur am Tischtelefon, nur an Agents ab 2.22.0): `lage` klingelt | gespraech, `annehmen` = „Annehmen am PC“ ist für dieses Telefon
+  eingeschaltet. Mit `telefon` dürfen `patienten` und `nummer` (unterdrückt) leer sein. `anruf` = Prüfwert des Kanals, liest nur das Modul selbst.
 - `bis` > jetzt und höchstens 1 h nach `zeit`; das Modul löscht die Datei, sobald das Telefon nicht mehr klingelt bzw. aufgelegt ist.
 - Freiwillig `"oeffnen": true` und je Patient `rid` (Nummer im Verzeichnis, liest nur das Modul Telefon selbst): Das Fenster zeigt dann auch „In Praxisherz öffnen“ (unten).
 - Der Agent bekommt `anruf` {kennung, titel, patienten [{text, gdt}], praxisherz} (`praxisherz` nur bei `oeffnen`, `gdt` leer ohne Patientennummer) – den GDT-Satz (6301) baut die Basis, der Agent schreibt ihn nach einem Klick.
@@ -637,7 +658,8 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Die Basis übernimmt Arbeitsplätze und PC-Zuordnung einmal mit ihrer Kennung (gleicher Name schon da = ausgelassen) und lässt einen Bereich mit
   Aufgaben nicht löschen. Erst danach (`uebernommen`) übernimmt Aufgaben die Liste der Basis. Neue Bereiche der Basis haben Kennungen ab 1000.
 - `telefon/telefone.json` (Telefon → Basis): `{"format": 1, "telefone": [{"nummer", "name"}], "plaetze": {"<PC>": "<Nebenstelle>"}}` – Auswahl für
-  den Reiter „PCs“, `plaetze` einmal übernommen.
+  den Reiter „PCs“, `plaetze` einmal übernommen. Freiwillig: `"pc_moeglich": true` (ein Rechner kann selbst das Telefon sein), je Telefon `"pc": "<PC>"` (eigene
+  Nebenstelle dieses Rechners, nicht in der Auswahl; `-` = frei), `"pc_fehler"` (Text, wenn die Nebenstelle nicht angelegt werden konnte).
 - `fragebogen/pruefgeraete.json`, `signatur/pruefgeraete.json` (Modul → Basis, über `PraxisherzDaten::geraeteMelden`): `{"format": 1, "geraete": [{"id", "name"}]}` –
   Tablets (`tablet:…`) bzw. Unterschriftenpads (`pad:…`) für die Auswahl „Daten prüfen an“; bei jeder Änderung der Geräte neu schreiben.
 - `tasks/verzeichnis.json` (Basis → Aufgaben, 0644): `{"format": 1, "eintraege": {"<Eintrag>|<Bereich>": {"name", "telefon", "fax", "email", "gruppe"}}}` – feste
@@ -646,14 +668,20 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   Anfrage nach einer Änderung (`FesteEintraege::nachziehen`). Im Formular: `select[data-fest-wahl="name telefon …"]` mit `option[data-fest]` (core.js füllt und sperrt die Felder).
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
+  Freiwillig `"pc_telefone": {"<PC>": "<Name>"}`: Diese Rechner sind selbst das Telefon („Dieser Rechner ist das Telefon“). Das Modul legt je Rechner eine
+  Nebenstelle an bzw. löscht sie wieder; der Kopf `X-Praxisherz-Arbeitsplatz` nennt als `telefon` dann deren Nummer.
   Freiwillig `"ohne_anrufer": ["<PC>", …]`: dort zeigt das Fenster des Agenten keine Anrufer (Haken „Letzte Anrufer“ im Reiter „PCs“, Vorgabe an).
 - `telefon/akte-<16 Hex>.json` (Telefon → Basis, 0660): `{"format": 1, "art": "akte", "platz": "<PC>", "nummer": "<Patientennummer>", "zeit": <Unix-Zeit>}` –
   „Akte öffnen“ aus dem Fenster des Agenten. Die Basis macht beim nächsten Abruf dieses PCs einen GDT-Aufruf daraus und löscht die Datei; nach 60 Sekunden
   verfällt sie. Nur das Modul Telefon, nur für Anrufer seiner Tagesliste. Der Agent selbst bekommt nie eine Patientennummer genannt, nur Namen und Kennungen.
 
+Telefonfenster (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "fenster", "arbeitsplatz"}` antwortet `{ok, fenster}` – Pfad der Seite, die der Agent nach der
+Anmeldung am Rechner einmal öffnet; leer = dieser Rechner ist kein Telefon. Steht am Platz ein Tischtelefon, ist `fenster` leer und `tisch` nennt den Pfad: nur für „Telefon öffnen“ im Menü.
+`{"action": "telefon", "was": "annehmen"|"ablehnen"|"auflegen", "id": "<Kennung des Anrufs>", "arbeitsplatz"}` steuert das Tischtelefon dieses Platzes → `{ok}` oder `{error}`. Das Modul geht
+von Arbeitsplatz über das zugeordnete Telefon zum laufenden Anruf; Kanalnamen verlassen den Server nie, ein fremder oder beendeter Anruf wird abgelehnt.
 Agent ↔ Telefon (`POST /starter/telefon`, Kopf `X-Praxisherz-Weg: tel`): `{"action": "anrufer"}` liefert je Anrufer `akten` (Namen mit Patientennummer, für ältere Agents)
 und `patienten` [{name, t2med, pruef}] – gleiche Stellen wie `akten`, danach Patienten ohne Patientennummer (`t2med: false`). `{"action": "akte", "id", "nr", "pruef"}` öffnet T2med,
-`{"action": "praxisherz", "id", "nr", "pruef"}` (`id` auch die Kennung des klingelnden Anrufs, dann ohne `pruef`) antwortet `{ok, url}`: ein Link `/telefon/anrufer/oeffnen/<Zufallscode>`, 10 Minuten
+`{"action": "praxisherz", "id", "nr", "pruef"}` (`id` bei beiden auch die Kennung des klingelnden Anrufs, `nr` = 0 bis 49, dann ohne `pruef`) antwortet `{ok, url}`: ein Link `/telefon/anrufer/oeffnen/<Zufallscode>`, 10 Minuten
 gültig (im Pfad, weil die Weiterleitung zur Anmeldung keine Abfrage mitnimmt). `pruef` ist ein Prüfwert je Name: Er bestimmt den Patienten, nicht die Stelle; passt er zu
 keinem mehr (Verzeichnis geändert), lehnt der Server ab. Ältere Agents schicken bei `akte` nur die Stelle. Erst dort, nach der Anmeldung, bestimmt der Server das Ziel: die Übersicht des Patienten; ohne Recht auf das Verzeichnis sein offenes Anliegen.
 
@@ -874,6 +902,7 @@ für E-Mail, SMS und Erinnerungen. Bis Telefon 0.1.0-beta.127 lag das Telefonbuc
   Ein älteres „ja“ hebt dann einen seither vermerkten Widerruf nicht auf, und `geprueft` geht nie zurück; ein „nein“ gilt immer. `rechnung` post|postdup|mail,
   `dokumente` nein|mail, `passwort` sms|geb, `einwilligung` geschickt|ja|nein. Den Patienten sucht die Basis wie `finden`; unbekannt
   bleibt die Meldung ohne Wirkung, außer `anlegen` ist `true` (dann mit Nachname und Geburtsdatum als Eintrag „Von Hand“).
+  Mit `nur_nummer: true` zählt allein die Patientennummer (Aufruf aus T2med): Name und Geburtsdatum ordnen dann nie zu, und bei abweichendem Geburtsdatum oder doppelter Nummer ändert sich nichts.
 - **Einwilligung:** Als schriftlich gilt sie nur aus den Modulen `fragebogen` und `signatur` (der Patient hat dort selbst gewählt und
   unterschrieben); nur dann ist `ohneRueckfrage()` wahr. Schickt eines der beiden trotzdem `einw_quelle = muendlich` (Fragebogen: fester Link, dessen Kontakt das
   Verzeichnis nicht belegt), gilt auch ihr „ja“ nur als mündlich. Andere Module melden eine Zustimmung nur mit `einw_quelle = muendlich` und `wer`;

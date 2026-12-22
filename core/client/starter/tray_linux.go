@@ -46,11 +46,12 @@ func tray(ordner string) error {
 	cmd := exec.Command(python, f.Name())
 	cmd.Env = append(os.Environ(), "PRAXISHERZ_PROGRAMM="+exe, "PRAXISHERZ_DATEN="+ordner)
 	cmd.Stderr = os.Stderr
+	telFensterStarten(ordner, telFensterMerken)
 	err = cmd.Run()
 	var ende *exec.ExitError
 	if errors.As(err, &ende) && ende.ExitCode() == trayEnde {
 		_ = os.Remove(f.Name())
-		return syscall.Exec(exe, []string{exe, "--tray"}, os.Environ())
+		return syscall.Exec(exe, []string{exe, "--tray"}, append(os.Environ(), neustartMarke+"=1"))
 	}
 	return err
 }

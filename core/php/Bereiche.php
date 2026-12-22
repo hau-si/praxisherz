@@ -13,7 +13,8 @@ namespace Praxisherz\Core;
  *   (Kennungen bleiben, damit Pläne und Aufgaben passen), die Zahlen sperren das Löschen eines Bereichs mit Aufgaben.
  * - telefon/telefone.json (vom Modul Telefon): Telefone für die Auswahl und einmal die bisherige Zuordnung PC → Telefon.
  * - fragebogen/pruefgeraete.json, signatur/pruefgeraete.json (von den Modulen): Geräte für „Daten prüfen“ (Tablets, Unterschriftenpads) für die Auswahl.
- * - telefon/pc-telefon.json (von hier): Telefon je PC; gilt im Modul Telefon, sobald es da ist.
+ * - telefon/pc-telefon.json (von hier): Telefon je PC; gilt im Modul Telefon, sobald es da ist. PCs, die selbst das Telefon sind (self::PC_TELEFON),
+ *   stehen dort unter „pc_telefone“ mit ihrem Namen; das Modul legt je PC eine eigene Nebenstelle an und nennt sie in telefone.json (Feld „pc“).
  * Neue Bereiche bekommen Kennungen ab START_ID, damit sie nie mit noch nicht übernommenen aus Aufgaben zusammenfallen.
  */
 final class Bereiche {
@@ -25,6 +26,8 @@ final class Bereiche {
         11 => 'Dunkelblau', 12 => 'Indigo', 13 => 'Lila', 14 => 'Weinrot', 15 => 'Braun', 16 => 'Dunkelgrün', 17 => 'Petrol', 18 => 'Himmelblau', 19 => 'Anthrazit', 20 => 'Magenta'];
     private const PC = '/^[A-Za-z0-9_.-]{1,64}$/D';
     private const NEBENSTELLE = '/^[0-9]{2,8}$/D';
+    /** Wert in der Auswahl „Telefon“: Dieser Rechner ist das Telefon (Telefonfenster im Browser mit eigener Nebenstelle). */
+    public const PC_TELEFON = 'pc';
     private const MAX_BYTES = 262144;
     /** Nur für Tests: anderer Ordner statt /var/spool/praxisherz/arbeitsplatz. */
     public static ?string $wurzel = null;
@@ -105,7 +108,7 @@ final class Bereiche {
         foreach (is_array($d) ? $d : [] as $pc => $z) {
             if (!preg_match(self::PC, (string)$pc) || !is_array($z)) continue;   // Kennung nur aus Ziffern = PHP macht daraus eine Zahl
             $t = (string)($z['telefon'] ?? '');
-            $out[$pc] = ['bereich' => max(0, (int)($z['bereich'] ?? 0)), 'telefon' => preg_match(self::NEBENSTELLE, $t) ? $t : ''];
+            $out[$pc] = ['bereich' => max(0, (int)($z['bereich'] ?? 0)), 'telefon' => $t === self::PC_TELEFON || preg_match(self::NEBENSTELLE, $t) ? $t : ''];
         }
         return $out;
     }
@@ -129,7 +132,7 @@ final class Bereiche {
             $b = (int)($bereich[$id] ?? 0);
             $t = (string)($telefon[$id] ?? '');
             if ($b > 0 && !in_array($b, $ids, true)) throw new \InvalidArgumentException('Unbekannter Bereich.');
-            if ($t !== '' && !in_array($t, $tel, true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
+            if ($t === self::PC_TELEFON ? !$this->pcMoeglich() && ($pc[$id]['telefon'] ?? '') !== $t : $t !== '' && !in_array($t, $tel, true)) throw new \InvalidArgumentException('Unbekanntes Telefon.');
             $pc[$id] = ['bereich' => $b, 'telefon' => $t];
         }
         $this->zuordnungSichern($pc);
@@ -191,11 +194,29 @@ final class Bereiche {
         $this->zuordnungSichern($pc);
     }
 
-    /** Telefone laut Modul Telefon (telefon/telefone.json). @return list<array{nummer:string,name:string}> */
+    /** Kann das Modul Telefon einen PC selbst zum Telefon machen? */
+    public function pcMoeglich(): bool { return (self::lesen(self::ordner('telefon') . '/telefone.json')['pc_moeglich'] ?? false) === true; }
+
+    /** Warum das Modul Telefon die Nebenstelle eines PCs gerade nicht anlegen kann ('' = nichts zu melden). */
+    public function pcFehler(): string {
+        $t = self::lesen(self::ordner('telefon') . '/telefone.json')['pc_fehler'] ?? '';
+        return is_string($t) ? mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', $t)), 0, 300) : '';
+    }
+
+    /** Eigene Nebenstelle je PC, der selbst das Telefon ist (legt das Modul Telefon an). @return array<string, array{nummer:string,name:string}> */
+    public function pcNebenstellen(): array {
+        $out = [];
+        foreach ((array)(self::lesen(self::ordner('telefon') . '/telefone.json')['telefone'] ?? []) as $t) {
+            if (is_array($t) && preg_match(self::PC, (string)($t['pc'] ?? '')) && $t['pc'] !== '-' && preg_match(self::NEBENSTELLE, (string)($t['nummer'] ?? ''))) $out[$t['pc']] = ['nummer' => (string)$t['nummer'], 'name' => self::name($t['name'] ?? '')];
+        }
+        return $out;
+    }
+
+    /** Tischtelefone laut Modul Telefon (telefon/telefone.json), ohne die Nebenstellen der PCs. @return list<array{nummer:string,name:string}> */
     public function telefone(): array {
         $out = [];
         foreach ((array)(self::lesen(self::ordner('telefon') . '/telefone.json')['telefone'] ?? []) as $t) {
-            if (!is_array($t) || !preg_match(self::NEBENSTELLE, (string)($t['nummer'] ?? ''))) continue;
+            if (!is_array($t) || ($t['pc'] ?? '') !== '' || !preg_match(self::NEBENSTELLE, (string)($t['nummer'] ?? ''))) continue;
             $out[] = ['nummer' => (string)$t['nummer'], 'name' => self::name($t['name'] ?? '')];
         }
         return array_slice($out, 0, 200);
@@ -208,15 +229,23 @@ final class Bereiche {
     public function telefonMelden(): void {
         $ordner = self::ordner('telefon');
         if (!@is_dir($ordner) || is_link($ordner)) return;
-        $t = [];
-        foreach ($this->zuordnung() as $pc => $z) if ($z['telefon'] !== '') $t[$pc] = $z['telefon'];
+        $t = $selbst = [];
+        foreach ($this->zuordnung() as $pc => $z) {
+            if ($z['telefon'] === self::PC_TELEFON) $selbst[$pc] = $this->pcName((string)$pc);
+            elseif ($z['telefon'] !== '') $t[$pc] = $z['telefon'];
+        }
         $ohne = $this->ohneAnrufer();
-        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($ohne ? ['ohne_anrufer' => $ohne] : []));
+        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($selbst ? ['pc_telefone' => (object)$selbst] : []) + ($ohne ? ['ohne_anrufer' => $ohne] : []), JSON_UNESCAPED_UNICODE);
         $datei = $ordner . '/pc-telefon.json';
         if ((string)@file_get_contents($datei) === $neu) return;
         if (@file_put_contents($datei . '.neu', $neu) === false) return;
         @chmod($datei . '.neu', 0644);   // das Modul liest sie (Gruppe des Ordners ist ph-core); nichts Geheimes
         @rename($datei . '.neu', $datei);
+    }
+
+    /** Name des PCs aus der Liste der Arbeitsplätze, für die Nebenstelle. */
+    private function pcName(string $id): string {
+        return self::name((new Arbeitsplaetze($this->db))->holen($id)['name'] ?? '');
     }
 
     /**
@@ -264,6 +293,7 @@ final class Bereiche {
         $g = $pc !== null && ($id = $this->pruefgeraetJePc()[$pc] ?? '') !== '' ? ['pruefgeraet' => $id] : [];
         if (!$this->gesetzt()) return $g;
         $z = $pc !== null ? ($this->zuordnung()[$pc] ?? null) : null;
+        if ($z && $z['telefon'] === self::PC_TELEFON) $z['telefon'] = $this->pcNebenstellen()[$pc]['nummer'] ?? '';
         return ['bereiche' => $this->alle(), 'bereiche_uebernommen' => $this->db->setting('bereiche.importiert') === '1']
             + ($z && $z['bereich'] > 0 ? ['bereich' => $z['bereich']] : []) + ($z && $z['telefon'] !== '' ? ['telefon' => $z['telefon']] : []) + $g;
     }

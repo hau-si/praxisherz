@@ -21,7 +21,10 @@ final class T2medZugang {
 
     /** Kürzel der GDT-Geräte je Aktion (zwei Zeichen; mit „PH“ davor = Kürzel für die Austauschdateien, vier Zeichen). */
     public const KUERZEL = ['kasse' => 'KA', 'signatur' => 'SG', 'fragebogen' => 'FB', 'fragebogen-scores' => 'FS', 'sono' => 'SO', 'sono-archiv' => 'SA',
-        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'dokumente' => 'DK'];
+        'sono-schnell-1' => 'S1', 'sono-schnell-2' => 'S2', 'sono-schnell-3' => 'S3', 'telefon' => 'TF', 'telefon-sms' => 'TS', 'telefon-patient' => 'TP', 'dokumente' => 'DK'];
+
+    /** Einstiege, die nur einen Patienten öffnen: nie Ersatzgerät für ein Ergebnis (Praxen haben dafür womöglich kein Gerät in T2med eingerichtet). */
+    public const NUR_HIN = ['telefon-patient'];
 
     /** Informationstyp in T2med (Feld eintragFachinformationstyp): 2 = Befund, 145 = Sonographie (aus Exporten von T2med abgelesen). */
     public const INFOTYP = ['sono' => 145];
@@ -128,6 +131,16 @@ final class T2medZugang {
     public static function geraet(Modules $modules, string $aktion): ?array {
         foreach (self::module($modules) as $mid => $_) foreach (self::geraete($modules, $mid) as $g) if ($g['aktion'] === $aktion) return $g;
         return null;
+    }
+
+    /**
+     * Aktion des Geräts, an das ein Ergebnis geht: das Gerät des Auftrags; kennt das Modul keines zu dieser Aktion (Patient aus einem anderen Modul
+     * übernommen, Aktion = Modul-ID), sein erstes Gerät ohne die reinen Hinwege (NUR_HIN).
+     */
+    public static function rueckAktion(Modules $modules, string $mid, string $aktion): string {
+        $alle = array_column(self::geraete($modules, $mid), 'aktion');
+        if (in_array($aktion, $alle, true)) return $aktion;
+        return array_values(array_diff($alle, self::NUR_HIN))[0] ?? $alle[0];
     }
 
     /**

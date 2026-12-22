@@ -49,11 +49,14 @@ PHONE_PORT = 5060
 PHONE_PORT_VPN = 5062   # zweiter Port für Telefone hinter Routern, die SIP auf 5060 abfangen (SIP-ALG, z. B. UniFi im VPN)
 PHONE_PORT_TLS = 5063  # verschlüsselt (TLS für die Anmeldung, SRTP für die Sprache); 5061 gehört der TLS-Leitung von 1&1
 PHONE_PORTS = (PHONE_PORT, PHONE_PORT_VPN, PHONE_PORT_TLS)
+PROBE_CODE = '*43'       # PC als Telefon: Probeanruf – die Anlage schickt zurück, was sie hört
+PC_PORT = 8768   # PC als Telefon: WebSocket der Anlage, nur 127.0.0.1; dorthin reicht nur nginx nach der Anmeldeprüfung durch ([web] websocket in module.toml)
 TLS_PORT = 5061
 RTP_START, RTP_END = 12000, 12999
 AMI_PORT = 5038
 AMI_USER = 'praxisherz-fax'
 AMI_WEB_USER = 'praxisherz-web'
+AMI_ABHEBEN_USER = 'praxisherz-abheben'         # „Annehmen“ am PC für ein Tischtelefon (src/Tischtelefon.php): nur PJSIPNotify, das verlangt „system“
 AMI_EREIGNISSE_USER = 'praxisherz-ereignisse'   # Anrufstatistik (lib/telefon-ereignisse): lesen (call = Klingeln für „Akte öffnen“ am Arbeitsplatz), dazu Warteschlange (agent)
 CA_LIST = '/etc/ssl/certs/ca-certificates.crt'
 
@@ -76,7 +79,9 @@ ID = re.compile(r'^[a-z0-9]{1,12}$')
 NUMMER = re.compile(r'^\+?[0-9]{3,20}$')
 NEBENSTELLE = re.compile(r'^[1-8][0-9]{2,3}$')
 MAC = re.compile(r'^[0-9a-f]{12}$')
+PC = re.compile(r'^(-|[A-Za-z0-9_.-]{1,64})$')   # Arbeitsplatz der Basis; „-“ = Nebenstelle eines früheren PC-Telefons, wartet auf den nächsten PC
 PROV_SCHLUESSEL = re.compile(r'^[0-9a-f]{32}$')
+ANNEHMEN = ('', 'dialog', 'endpunkt', 'webmenue')   # Weg, auf dem dieses Tischtelefon nach einem Klick am PC abhebt (gleich Tischtelefon::WEGE)
 TELEFON_ADMIN = re.compile(r'^([A-Za-z0-9]{16,64}):([0-9]{6,12})$')   # Webmenü-Passwort:Admin-PIN eines Telefons (vergibt die Seite)
 ZEITSERVER_VORGABE = 'de.pool.ntp.org'
 ABRUF_SEKUNDEN = 86400   # so oft holen die Snom-Telefone ihre Einstellungen von selbst neu (settings_refresh_timer)
@@ -181,6 +186,14 @@ def _net(value, name: str) -> str:
 def did(value) -> str:
     """Rufnummer, wie sie der Anbieter in der Anfrage schickt: Ziffern, ein führendes + wird entfernt."""
     return str(value or '').strip().lstrip('+')
+
+
+def _rueckruf():
+    """lib/kzf_rueckruf.py (Rückruf aus der Warteschlange)."""
+    if str(Path(__file__).resolve().parent) not in sys.path:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import kzf_rueckruf
+    return kzf_rueckruf
 
 
 def check(cfg: dict) -> dict:
@@ -293,6 +306,10 @@ def check(cfg: dict) -> dict:
     ws = cfg.get('warteschlange') or {}
     out['warteschlange'] = {'max_wartend': _int(ws.get('max_wartend'), 'Wartende Anrufer', 1, 50, 5),
                             'rufversuch': _int(ws.get('rufversuch'), 'Rufversuch', RUFVERSUCH[0], RUFVERSUCH[1], RUFVERSUCH_VORGABE)}
+    try:
+        out['warteschlange']['rueckruf'] = _rueckruf().pruefen(ws.get('rueckruf'))
+    except ValueError as e:
+        raise Fehler(str(e)) from None
 
     seen = set()
     macs: dict[str, str] = {}
@@ -308,6 +325,11 @@ def check(cfg: dict) -> dict:
         pw = _text(raw.get('passwort'), f'Nebenstelle {num}: Passwort', 128, required=True)
         if len(pw) < 16 or not re.fullmatch(r'[A-Za-z0-9]+', pw):
             raise Fehler(f'Nebenstelle {num}: Passwort zu schwach (mindestens 16 Buchstaben und Ziffern).')
+        pc = str(raw.get('pc') or '')
+        if pc and not PC.match(pc):
+            raise Fehler(f'Nebenstelle {num}: Arbeitsplatz ungültig.')
+        if pc:       # der Rechner selbst ist das Telefon (Browser, WebSocket): kein Gerät, keine Einrichtung, immer eine Anmeldung
+            raw = {**{k: raw[k] for k in ('name', 'warteschlange', 'direkt') if k in raw}, 'tasten': []}
         mac = re.sub(r'[\s:.-]', '', str(raw.get('mac') or '')).lower()
         if mac and not MAC.match(mac):
             raise Fehler(f'Nebenstelle {num}: MAC-Adresse ungültig (12 Zeichen 0–9 und a–f, z. B. 00:04:13:A1:B2:C3).')
@@ -330,9 +352,12 @@ def check(cfg: dict) -> dict:
         admin = str(raw.get('admin') or '')
         if admin and not TELEFON_ADMIN.match(admin):
             raise Fehler(f'Nebenstelle {num}: Admin-Zugang des Telefons ungültig.')
-        out['nebenstellen'].append({'nummer': num, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
+        annehmen = str(raw.get('annehmen') or '')
+        if annehmen not in ANNEHMEN:
+            raise Fehler(f'Nebenstelle {num}: „Annehmen am PC“ ungültig.')
+        out['nebenstellen'].append({'nummer': num, 'annehmen': annehmen, 'name': _name(raw.get('name'), f'Nebenstelle {num}: Name', 30) or f'Telefon {num}',
                                     'passwort': pw, 'warteschlange': raw.get('warteschlange', True) is not False, 'mac': mac, 'modell': modell, 'port': port, 'admin': admin,
-                                    'webmenue': webmenue,
+                                    'webmenue': webmenue, 'pc': pc,
                                     'tasten': raw.get('tasten'), 'direkt': raw.get('direkt', True) is not False,
                                     'geraete': 2 if str(raw.get('geraete') or '1') == '2' else 1})
     if len(out['nebenstellen']) > 100:
@@ -400,10 +425,12 @@ def check(cfg: dict) -> dict:
             raise Fehler('Sprachmenü: Bitte zuerst mindestens ein Telefon anlegen, das in der Warteschlange klingelt.')
         if reihe != list(range(reihe[0], reihe[0] + len(reihe))):
             raise Fehler(f'Sprachmenü: Die Telefone der Warteschlange müssen fortlaufend nummeriert sein (z. B. 201, 202, 203); jetzt: {", ".join(map(str, reihe))}.')
+    if any(x['pc'] for x in out['nebenstellen']) and not pc_telefon_moeglich():
+        raise Fehler('Rechner als Telefon: Der Telefonanlage dieses Servers fehlt der Teil für Browser (Paket asterisk-modules).')
     nz = cfg.get('netz') or {}
     netz = {'lokal': _net(nz.get('lokal'), 'Netz der Telefone'), 'erlaubt': _net(nz.get('erlaubt'), 'Erlaubtes Netz für Telefone'),
             'extern': _pattern(nz.get('extern'), HOST, 'Öffentliche Adresse', 'praxis.example.org')}
-    if (out['nebenstellen'] or out['kienzlefon']['aktiv']) and not netz['lokal']:
+    if (any(not x['pc'] for x in out['nebenstellen']) or out['kienzlefon']['aktiv']) and not netz['lokal']:
         raise Fehler('Netz der Telefone: Bitte angeben (z. B. 192.0.2.0/24), sonst darf sich kein Telefon anmelden.')
     if not netz['erlaubt']:
         netz['erlaubt'] = netz['lokal']
@@ -546,6 +573,8 @@ def codecs_von(line: dict, carries_fax: bool) -> str:
 
 
 def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
+    """identify_by=ip: Eine Leitung erkennt Anrufe nur an der Adresse des Anbieters (identify) oder am Kennzeichen ihrer Anmeldung (line=yes),
+    nie am Namen im Absender – den könnte jeder einsetzen, auch über den WebSocket der PCs, und so ohne Zugang einen Anruf von außen vortäuschen."""
     v = ANBIETER[line['anbieter']]
     name = endpoint(line['id'])
     transport = 'transport-1und1-tls' if v.get('tls') else 'transport-udp'
@@ -576,7 +605,7 @@ def render_line(line: dict, carries_fax: bool, t38: bool = False) -> str:
            f'expiration={line["ablauf"]}\n' + (proxy + '\n' if proxy else '') +
            f'\n[{name}-auth]\ntype=auth\nauth_type=userpass\nusername={cfg_value(line["benutzer"])}\npassword={cfg_value(line["passwort"])}\n'
            f'\n[{name}-aor]\ntype=aor\ncontact={aor_contact}\n' + (proxy + '\n' if proxy else '') +
-           f'\n[{name}]\ntype=endpoint\ntransport={transport}\ncontext={name}-in\ndisallow=all\nallow={codecs}\n{media}'
+           f'\n[{name}]\ntype=endpoint\nidentify_by=ip\ntransport={transport}\ncontext={name}-in\ndisallow=all\nallow={codecs}\n{media}'
            f'outbound_auth={name}-auth\naors={name}-aor\ndirect_media=no\nrewrite_contact=yes\nrtp_symmetric=yes\nforce_rport=yes\n'
            f'{T38_AN if t38 else "t38_udptl=no\nt38_udptl_nat=no"}\n'
            f'from_user={cfg_value(line["from_user"] or line["benutzer"])}\nfrom_domain={line["domain"].split(":")[0]}\n'
@@ -621,6 +650,9 @@ def render_pjsip(c: dict) -> tuple[str, str]:
     allowed = [n for n in c['netz']['erlaubt'].split(',') if n]
     for x in c['nebenstellen']:
         n = x['nummer']
+        if x.get('pc'):
+            phone += pc_endpunkt(x)
+            continue
         acl = '' if '0.0.0.0/0' in allowed else ('deny=0.0.0.0/0.0.0.0\n' + ''.join(f'permit={a}\n' for a in allowed)
                                                   + 'contact_deny=0.0.0.0/0.0.0.0\n' + ''.join(f'contact_permit={a}\n' for a in allowed))
         phone += (f'\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
@@ -630,6 +662,22 @@ def render_pjsip(c: dict) -> tuple[str, str]:
                 f'force_rport=yes\ndevice_state_busy_at=1\nallow_subscribe=yes\ncall_group=1\npickup_group=1\n{acl}'
                 + ('media_encryption=sdes\nmedia_encryption_optimistic=no\n' if x.get('port') == PHONE_PORT_TLS else ''))
     return out, phone
+
+
+def opus_da() -> bool:
+    return (Path(module_dir()) / 'codec_opus_open_source.so').is_file()
+
+
+def pc_endpunkt(x: dict) -> str:
+    """PC als Telefon (Browser): Anmeldung nur über den WebSocket von nginx (Absender 127.0.0.1) – mit dem Passwort kommt niemand über die Ports der
+    Telefone herein. webrtc=yes schaltet ICE, DTLS-SRTP (Zertifikat erzeugt Asterisk je Start selbst, geprüft über den Fingerabdruck) und rtcp-mux ein.
+    rtp_timeout beendet ein Gespräch, wenn der Browser verschwindet, ohne aufzulegen."""
+    n = x['nummer']
+    return (f'\n; PC als Telefon\n[{n}-auth]\ntype=auth\nauth_type=userpass\nusername={n}\npassword={cfg_value(x["passwort"])}\n'
+            f'\n[{n}]\ntype=aor\nmax_contacts=1\nremove_existing=yes\nqualify_frequency=30\n'
+            f'\n[{n}]\ntype=endpoint\ncontext=kfx-phone-local\ndisallow=all\nallow={"opus," if opus_da() else ""}g722,alaw,ulaw\nwebrtc=yes\n'
+            f'auth={n}-auth\naors={n}\ncallerid={x["name"]} <{n}>\ndirect_media=no\nrtp_symmetric=yes\nforce_rport=yes\nrewrite_contact=yes\n'
+            'device_state_busy_at=1\ncall_group=1\npickup_group=1\nrtp_timeout=30\nrtp_timeout_hold=3600\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n')
 
 
 CAPACITY = r"""
@@ -900,6 +948,8 @@ def render_extensions(c: dict) -> tuple[str, str]:
             f' same => n,PauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n(ende),Hangup()\n'
             ' same => n(aus),NoOp(${DB_DELETE(kfxdnd/${KFX_N})})\n same => n,Set(DEVICE_STATE(Custom:kfxdnd${KFX_N})=NOT_INUSE)\n'
             f' same => n,UnpauseQueueMember(,${{KFX_WS}},,{WS_GRUND})\n same => n,Hangup()\nexten => _{RUHE_CODE}X.,1,Goto({RUHE_CODE},1)\n\n')
+    if any(x.get('pc') for x in c['nebenstellen']):
+        out += f'exten => {PROBE_CODE},1,NoOp(Probeanruf)\n same => n,Answer()\n same => n,Set(TIMEOUT(absolute)=60)\n same => n,Echo()\n same => n,Hangup()\n'
     # Klingelnden Anruf eines anderen Telefons heranholen (alle Telefone sind in einer Gruppe)
     out += f'exten => {HOLEN_CODE},1,NoOp(Anruf heranholen)\n same => n,Pickup()\n same => n,Hangup()\n'
     # Gezielt heranholen: Lampen-Taste einer Nebenstelle wählt beim Klingeln HOLEN_CODE + Nummer (Snom „blf …|*8“)
@@ -1085,11 +1135,14 @@ def render_queues(c: dict) -> tuple[str, str]:
     members = [x for x in c['nebenstellen'] if x['warteschlange']]
     # Nacheinander: ein Rufversuch umfasst die ganze Reihe (Kienzlefon liest timeout/retry von hier und teilt den Rufversuch danach ein).
     zyklus = sum(x['sekunden'] for x in c['kienzlefon']['klingeln']['reihe']) if klingeln_aktiv(c) else c['warteschlange'].get('rufversuch', RUFVERSUCH_VORGABE)
+    rr = _rueckruf()
+    if rr.aktiv(c) and not klingeln_aktiv(c):
+        zyklus = rr.rufversuch(c, zyklus)
     queues = ('; Erzeugt vom Modul telefon (Warteschlange aus Kienzlefax).\n\n[praxis]\nstrategy=ringall\n'
               'autofill=yes\nringinuse=no\njoinempty=yes\nleavewhenempty=no\n'
               f'; {zyklus} Sekunden Rufversuch + 1 Sekunde Pause, dann der nächste Rufversuch\ntimeout={zyklus}\nretry=1\ndefaultrule=kfx-phone-progressive\n'
               'announce-position=yes\nannounce-frequency=60\nmin-announce-frequency=60\nannounce-to-first-user=yes\nannounce-holdtime=no\n'
-              f'maxlen={c["warteschlange"]["max_wartend"]}\n')
+              f'maxlen={c["warteschlange"]["max_wartend"]}\n' + (rr.queue_zeilen(c, KZF_DATA) if rr.aktiv(c) else ''))
     for i, x in enumerate(members):
         queues += f'member => PJSIP/{x["nummer"]},{i},{x["name"]},PJSIP/{x["nummer"]},no\n'
     rules = '; Erzeugt vom Modul telefon (Kienzlefax).\n\n[kfx-phone-progressive]\n' + ''.join(f'penaltychange => {i * 20},,,{i}\n' for i in range(1, len(members)))
@@ -1126,8 +1179,25 @@ MODULES = (
     'app_record', 'app_echo', 'app_userevent', 'app_transfer', 'app_verbose', 'res_speech', 'res_agi', 'res_fax', 'res_fax_spandsp', 'res_musiconhold', 'res_clioriginate',
     'func_groupcount', 'func_db', 'app_directed_pickup', 'res_parking', 'func_lock', 'func_callerid', 'func_channel', 'func_strings', 'func_logic', 'func_math', 'func_devstate',
     'res_manager_devicestate',   # AMI DeviceStateList: Zustand der Telefone auf der Startseite (fehlte: alle „nicht angemeldet“)
+    'pbx_loopback', 'func_module',   # Rückruf aus der Warteschlange (lib/kzf_rueckruf.py); fehlt eines, gibt es kein Angebot
     'func_jitterbuffer', 'func_global', 'func_env', 'func_sha1', 'func_rand', 'func_timeout', 'func_pjsip_endpoint', 'func_pjsip_contact', 'func_pjsip_aor',
 )
+
+# Nur wenn ein PC als Telefon dient (Marke pc-telefon.an, gesetzt von anwenden): WebSocket-Anmeldung und – falls im Paket – der Codec Opus.
+PC_MODULE = ('res_http_websocket', 'res_pjsip_transport_websocket')
+PC_MODULE_WENN_DA = ('res_format_attr_opus', 'codec_opus_open_source')
+PC_MARKE = 'pc-telefon.an'
+
+
+def pc_telefon_moeglich() -> bool:
+    return all((Path(module_dir()) / f'{m}.so').is_file() for m in PC_MODULE)
+
+
+def module_liste() -> tuple[str, ...]:
+    if not (DATA / PC_MARKE).is_file():
+        return MODULES
+    return (*MODULES, *PC_MODULE, *(m for m in PC_MODULE_WENN_DA if (Path(module_dir()) / f'{m}.so').is_file()))
+
 
 INDICATIONS = """[general]
 country=de
@@ -1150,6 +1220,7 @@ stutter = 425+400
 def base_files() -> dict[str, str]:
     """Grunddateien ohne Zugangsdaten der Leitungen (asterisk.conf, Module, Protokoll, AMI, RTP)."""
     run = AST / 'run'
+    pc = (DATA / PC_MARKE).is_file()
     files = {
         'asterisk.conf': ('; Erzeugt vom Modul telefon von Praxisherz: eigene Asterisk-Instanz als ph-telefon.\n[directories]\n'
                           f'astetcdir => {ETC}\nastmoddir => {module_dir()}\nastvarlibdir => {AST / "lib"}\nastdbdir => {AST / "lib"}\n'
@@ -1157,7 +1228,7 @@ def base_files() -> dict[str, str]:
                           f'astspooldir => {AST / "spool"}\nastrundir => {run}\nastlogdir => {AST / "log"}\nastcachedir => {AST / "cache"}\nastsbindir => /usr/sbin\n\n'
                           '[options]\ndefaultlanguage = de\nhideconnect = yes\nastctlpermissions = 0600\nlive_dangerously = no\n'),
         'modules.conf': ('; Nur die Module, die die Anlage braucht (keine automatische Ladung: weniger Angriffsfläche, keine Fehlermeldungen).\n'
-                         '[modules]\nautoload=no\n' + ''.join(f'load => {m}.so\n' for m in MODULES)),
+                         '[modules]\nautoload=no\n' + ''.join(f'load => {m}.so\n' for m in module_liste())),
         'logger.conf': ('; Nur Warnungen und Fehler (Rufnummern sind personenbezogen); Aufräumen nach 7 Tagen (anlage.py pflege).\n'
                         '[general]\ndateformat=%F %T\nrotatestrategy=timestamp\nqueue_log=no\n\n[logfiles]\nmessages.log => warning,error\n'
                         # Abgelehnte Anmeldungen der Telefone (falsches Passwort, unbekannte Nebenstelle, Netz nicht erlaubt): Sicherheitsereignisse
@@ -1168,8 +1239,10 @@ def base_files() -> dict[str, str]:
         # „Einstellungen neu laden“ (Normalfall, Wunsch des Nutzers 20.12.2026): dasselbe ohne Neustart.
         'pjsip_notify.conf': '[snom-neu]\nEvent=>check-sync\\;reboot=true\n\n[snom-laden]\nEvent=>check-sync\\;reboot=false\n',
         'cel.conf': '[general]\nenable=no\n',
-        'http.conf': '[general]\nenabled=no\n',
-        'rtp.conf': f'[general]\nrtpstart={RTP_START}\nrtpend={RTP_END}\nicesupport=no\n',
+        # PC als Telefon: nur auf diesem Rechner, nur /ws (keine festen Dateien, keine Statusseite); die Anmeldung prüft vorher die Basis (nginx).
+        'http.conf': (f'[general]\nenabled=yes\nbindaddr=127.0.0.1\nbindport={PC_PORT}\ntlsenable=no\nenable_static=no\nenable_status=no\nsessionlimit=100\nservername=Praxisherz\n'
+                      if pc else '[general]\nenabled=no\n'),
+        'rtp.conf': f'[general]\nrtpstart={RTP_START}\nrtpend={RTP_END}\nicesupport={"yes" if pc else "no"}\n',
         'manager.conf': ('; AMI nur auf localhost, nur für den Fax-Dienst des Moduls.\n[general]\nenabled=yes\nwebenabled=no\n'
                          f'port={AMI_PORT}\nbindaddr=127.0.0.1\ndisplayconnects=no\nauthtimeout=10\nauthlimit=20\nchannelvars=KF_STATS_CALL_ID\n\n'
                          f'[{AMI_USER}]\nsecret={ami_secret()}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
@@ -1177,6 +1250,9 @@ def base_files() -> dict[str, str]:
                          f'; Seite „Anrufe“ der Weboberfläche: Zustand lesen und per Klick wählen (keine Systembefehle).\n'
                          f'[{AMI_WEB_USER}]\nsecret={ami_secret("ami-web.json", AMI_WEB_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=call,reporting\nwrite=call,originate,reporting,agent\n\n'
+                         '; „Annehmen“ am PC (src/Tischtelefon.php): Auftrag an ein Tischtelefon (SIP NOTIFY). Eigener Zugang, liest nichts.\n'
+                         f'[{AMI_ABHEBEN_USER}]\nsecret={ami_secret("ami-abheben.json", AMI_ABHEBEN_USER)}\n'
+                         'deny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\nwrite=system\n\n'
                          '; Anrufstatistik (lib/telefon-ereignisse): Ereignisse lesen; schreiben nur „agent“ (abgemeldete Telefone der Warteschlange wieder abmelden).\n'
                          f'[{AMI_EREIGNISSE_USER}]\nsecret={ami_secret("ami-ereignisse.json", AMI_EREIGNISSE_USER)}\ndeny=0.0.0.0/0.0.0.0\npermit=127.0.0.1/255.255.255.255\n'
                          'read=user,agent,call\nwrite=agent\n\n'
@@ -1596,7 +1672,7 @@ def grundgeruest() -> list[str]:
 def module_nachladen() -> None:
     """Neu in MODULES aufgenommene Module in die laufende Anlage laden (modules.conf gilt sonst erst beim nächsten Start)."""
     _, geladen = rx('module show')
-    for m in MODULES:
+    for m in module_liste():
         if f'{m}.so' not in geladen:
             rx(f'module load {m}.so')
 
@@ -1900,6 +1976,10 @@ def provisionierung_schreiben(c: dict) -> list[str]:
 
 def anwenden(cfg: dict) -> dict:
     c = check(cfg)
+    if any(x['pc'] for x in c['nebenstellen']):
+        write(DATA / PC_MARKE, '1\n', 0o600)
+    else:
+        (DATA / PC_MARKE).unlink(missing_ok=True)
     grund = grundgeruest()
     files = render(c)
     if c['kienzlefon']['aktiv']:
@@ -1913,11 +1993,14 @@ def anwenden(cfg: dict) -> dict:
         from kienzlefon.config import load_config
         kc = load_config(KZF_CONFIG)
         sonder, rot_dial = kc.special_queue.name, (f'Dial(PJSIP/{kc.ivr.red_extension},{kc.ivr.red_ring_seconds}' if kc.ivr.red_enabled else '')
-    files = geraete_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(klingelton_anwenden(files, c, sonder, rot_dial)))), c)
+    files = _rueckruf().anwenden(klingelton_anwenden(files, c, sonder, rot_dial), c, KZF_DATA, PROGRAM / 'lib' / 'rueckruf.agi', DATA,
+                                 national(c['telefon'].get('kennung_aus') or c['telefon'].get('nummer_ein') or ''))
+    files = geraete_anwenden(plus_doppelt_entfernen(zielname_anwenden(pfade_ersetzen(files))), c)
     if c['kienzlefon']['aktiv']:
         rufstufen_nullen(c)
         KZF_DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
         write(KZF_DATA / 'einfach.json', json.dumps(c['kienzlefon']['einfach'], ensure_ascii=False, indent=1) + '\n', 0o640)
+        write(KZF_DATA / 'rueckruf.json', json.dumps(c['warteschlange']['rueckruf'], ensure_ascii=False, indent=1) + '\n', 0o640)
     old = ''
     for name in ('pjsip.conf', 'pjsip-kfx-telefonie.conf'):
         try:
@@ -1933,8 +2016,15 @@ def anwenden(cfg: dict) -> dict:
     write(DATA / 'fax.json', json.dumps({'aktiv': bool(c['fax'].get('leitung')), 'nummer': c['fax'].get('nummer', ''),
                                          'kennung': c['fax'].get('kennung', '')}) + '\n', 0o600)
     result = {'ok': True, 'geaendert': changed, 'neustart': False, 'laeuft': running()}
-    if result['laeuft'] and 'modules.conf' in grund:
-        module_nachladen()
+    if result['laeuft']:       # ohne Neustart: laufende Gespräche bleiben
+        if 'rtp.conf' in grund:
+            rx('module reload res_rtp_asterisk.so')
+        if 'http.conf' in grund:
+            rx('module reload http')
+        if 'manager.conf' in grund:
+            rx('manager reload')
+        if 'modules.conf' in grund:
+            module_nachladen()
     if result['laeuft'] and changed:
         if transports(old) != transports(files['pjsip.conf'] + files.get('pjsip-kfx-telefonie.conf', '')):
             # Wie Kienzlefax: Transportänderung braucht einen Neustart; erst wenn kein Gespräch mehr läuft.

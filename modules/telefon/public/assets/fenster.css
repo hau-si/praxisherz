@@ -1,0 +1,95 @@
+/* Telefonfenster (FensterAnsicht.php, fenster.js): kleines eigenes Fenster ohne Seitenleiste. Karten, Knöpfe und Marken kommen aus core.css. */
+body.ff { min-height: 100vh; margin: 0; padding: 0 16px 16px; display: flex; flex-direction: column; box-sizing: border-box; }
+.ff [hidden] { display: none !important; }
+.ff h1 { margin: 0; font-size: 24px; letter-spacing: -.4px; overflow-wrap: anywhere; }
+.ff h2 { margin: 0 0 8px; font-size: 15px; }
+.ff .card { margin: 0 0 12px; padding: 16px; }
+.nur-vorlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ff-kopf { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.ff-titel { display: flex; align-items: center; gap: 6px; min-width: 0; color: #12695d; }
+.ff-titel strong { color: #203c43; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ff-stand { margin-left: auto; font-size: 13px; color: #5c6e69; white-space: nowrap; }
+.ff-schlange { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.ff-schlange input { width: 18px; height: 18px; margin: 0; }
+.ff-hinweis { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; padding: 10px 14px; border-radius: 12px; background: #fff0ca; color: #6b4d00; font-size: 14px; }
+.ff-hinweis.err { background: #f9e4df; color: #7f1d1d; }
+.ff-hinweis span { flex: 1; }
+.ff-hinweis :is(button, a.button) { flex: none; margin: 0; }
+.ff-raster { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; width: 100%; max-width: 1000px; margin: 0 auto; padding: 0; }
+@media (min-width: 720px) { .ff-raster:has(> .ff-rechts:not([hidden])) { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); } }
+.ff-raster:not(:has(> .ff-rechts:not([hidden]))) { max-width: 460px; }
+.ff-links, .ff-rechts { min-width: 0; }
+
+.ff-anruf { text-align: center; border-top: 4px solid #12695d; }
+.ff-anruf.klingelt { border-top-color: #d99a00; background: #fff8e6; }
+.ff-anruf.gehalten { border-top-color: #8a9b96; }
+.ff-lage { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: #12695d; font-variant-numeric: tabular-nums; }
+.ff-anruf.klingelt .ff-lage { color: #6b4d00; }
+.ff-nummer { margin: 2px 0 0; color: #5c6e69; font-size: 14px; min-height: 1.4em; }
+.ff-knoepfe { display: flex; justify-content: center; gap: 8px; margin: 16px 0 4px; }
+.ff-rund { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 56px; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: #4f635e; cursor: pointer; }
+.ff-kreis { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #e3ebe8; color: #203c43; }
+.ff-kreis svg { width: 24px; height: 24px; }
+.ff-wort { font-size: 12px; font-weight: 600; }
+.ff-rund:hover .ff-kreis { background: #dce5e2; }
+.ff-rund.gruen .ff-kreis { background: #12695d; color: #ffffff; }
+.ff-rund.gruen:hover .ff-kreis { background: #16503f; }
+.ff-rund.rot .ff-kreis { background: #b42318; color: #ffffff; }
+.ff-rund.rot:hover .ff-kreis { background: #7f1d1d; }
+.ff-rund[aria-pressed="true"] .ff-kreis, .ff-rund[aria-expanded="true"] .ff-kreis { background: #203c43; color: #ffffff; }
+.ff-rund:focus-visible { outline: none; }
+.ff-rund:focus-visible .ff-kreis { outline: 3px solid #12695d; outline-offset: 2px; }
+[data-ff-knoepfe="klingelt"] { gap: 40px; }
+[data-ff-knoepfe="klingelt"] .ff-kreis { width: 68px; height: 68px; }
+.ff-tasten { display: grid; grid-template-columns: repeat(3, 60px); justify-content: center; gap: 6px; margin-top: 12px; }
+.ff-tasten button { margin: 0; padding: 8px 0; font-size: 18px; }
+.ff-weiter, .ff-rueckfrage { margin-top: 14px; padding-top: 14px; border-top: 1px solid #dce5e2; text-align: left; }
+.ff-rueckfrage p { margin: 0 0 8px; }
+.ff-ziele { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; }
+.ff-ziele small { color: inherit; font-weight: 400; }
+.ff-ziele label:has(input:disabled) { opacity: .55; }
+.ff-feld { display: grid; gap: 4px; margin: 10px 0; font-weight: 600; font-size: 14px; }
+.ff-feld :is(input, select, meter) { margin: 0; width: 100%; box-sizing: border-box; }
+.ff-feld meter { height: 18px; }
+.ff-zeile { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ff-zeile button { margin: 0; }
+.ff-zweiter { background: #fff8e6; border-color: #ecd28a; }
+.ff-zweiter p, .ff-gehalten p { margin: 0 0 8px; }
+.ff-waehlen { display: flex; align-items: stretch; gap: 8px; margin: 0; }
+.ff-waehlen label { display: block; flex: 1; margin: 0; min-width: 0; }
+.ff-waehlen input { width: 100%; height: 100%; margin: 0 !important; box-sizing: border-box; font-size: 18px; }
+.ff-waehlen button { margin: 0 !important; flex: none; }
+.ff-letzte { margin-top: 16px; }
+.ff-liste, .ff-patienten { list-style: none; margin: 0; padding: 0; }
+.ff-liste li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #eef4f1; }
+.ff-liste li:first-child { border-top: 0; }
+.ff-l-zeit { flex: none; min-width: 42px; font-size: 13px; color: #5c6e69; font-variant-numeric: tabular-nums; }
+.ff-l-name { flex: 1; min-width: 0; display: grid; }
+.ff-l-name strong { overflow-wrap: anywhere; }
+.ff-l-name small { font-size: 13px; }
+.ff-l-gut, .ff-l-grau { color: #5c6e69; } .ff-l-rot { color: #b42318; }
+.ff-liste :is(button, a.button) { margin: 0; flex: none; }
+.ff-patient { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; margin: 0 0 6px; padding: 10px 12px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #203c43; text-align: left; }
+.ff-patient:hover { background: #f3faf7; border-color: #12695d; }
+.ff-patient strong { overflow-wrap: anywhere; }
+.ff-patient .muted { font-size: 13px; font-weight: 400; white-space: nowrap; }
+.ff-patient.gewaehlt { background: #eef4f1; border-color: #12695d; }
+.ff-wahl:has([data-ff-filterfeld]:not([hidden])) .ff-patienten { max-height: 340px; overflow-y: auto; }
+.ff-abheben { margin: 4px 0 0; }
+.ff-anruf button:disabled, .ff-zweiter button:disabled { opacity: .5; }
+.ff-notiz > label:first-child { display: grid; gap: 6px; margin: 0; font-weight: 600; }
+.ff-notiz textarea { width: 100%; box-sizing: border-box; margin: 0; resize: vertical; }
+.ff-notiz .tf-wvchips { margin: 10px 0; }
+.ff-breit { width: 100%; margin: 4px 0 0; }
+.ff-meldung { margin: 10px 0 0; font-size: 14px; color: #16503f; } .ff-meldung.err { color: #b42318; }
+.ff-ton { width: 100%; max-width: 1000px; margin: 0 auto 12px !important; box-sizing: border-box; order: 0; }
+.ff-ton-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 20px; }
+.ff-fuss { width: 100%; max-width: 1000px; margin: auto auto 0; padding-top: 8px; font-size: 13px; color: #5c6e69; } .ff-fuss p { margin: 0 0 4px; }
+.ff-leer { display: grid; place-items: center; min-height: 80vh; } .ff-leer .card { max-width: 460px; }
+@media (max-width: 460px) {
+  body.ff { padding: 0 10px 10px; }
+  .ff-kopf { gap: 8px; flex-wrap: wrap; }
+  .ff-knoepfe { gap: 2px; justify-content: space-between; } [data-ff-knoepfe="klingelt"], [data-ff-knoepfe="waehlt"], [data-tisch] .ff-knoepfe { justify-content: center; }
+  .ff-kreis { width: 48px; height: 48px; }
+  .ff-anliegen li { flex-wrap: wrap; } .ff-anliegen .ff-l-name { flex-basis: calc(100% - 50px); }
+}

@@ -1482,7 +1482,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .bereich-pc .ico { width: 14px; height: 14px; }
 .bereich-tabelle td, .bereich-tabelle th { padding: 10px 8px; text-align: left; vertical-align: middle; }
 @media (max-width: 760px) {
-  .bereich-tabelle select { min-width: 150px; } .bereich-tabelle td, .bereich-tabelle th { white-space: nowrap; }
+  .bereich-tabelle select { min-width: 150px; } .pc-nebenstelle { display: block; margin-top: 4px; } .bereich-tabelle td, .bereich-tabelle th { white-space: nowrap; }
   /* Bereich und Telefon je PC: je PC ein Block statt einer Tabelle zum Wischen, damit das Telefon nicht verdeckt ist */
   main table.pc-tabelle, .pc-tabelle tbody { display: block; overflow: visible; } .pc-tabelle thead { display: none; }
   .pc-tabelle tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }

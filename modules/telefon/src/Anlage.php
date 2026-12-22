@@ -343,6 +343,38 @@ final class Anlage {
         return $cfg;
     }
 
+    /** Rückruf aus der Warteschlange: Ansagen (gleich mit TEXTE in lib/kzf_rueckruf.py) und Grenzen in Minuten. */
+    public const RUECKRUF_TEXTE = [
+        'angebot' => ['Angebot', 'Möchten Sie nicht länger warten? Drücken Sie die {taste}, dann rufen wir Sie zurück. Sonst bleiben Sie einfach dran, Ihr Platz bleibt erhalten.'],
+        'zusage' => ['Nach dem Tastendruck', 'Wir rufen Sie zurück unter der Nummer, von der Sie anrufen. Auf Wiederhören.'],
+    ];
+    public const RUECKRUF_MINUTEN = [1, 15];
+
+    /** @return array{an:bool, minuten:int, texte:array<string,string>} Vorgabe aus; texte nur, was von der Vorlage abweicht */
+    public static function rueckruf(array $cfg): array {
+        $r = (array)($cfg['warteschlange']['rueckruf'] ?? []);
+        return ['an' => ($r['an'] ?? false) === true, 'minuten' => (int)($r['minuten'] ?? 0) ?: 2, 'texte' => array_filter((array)($r['texte'] ?? []), 'is_string')];
+    }
+
+    public static function rueckrufSpeichern(array $cfg, array $p): array {
+        $min = is_string($p['minuten'] ?? null) && preg_match('/^\d{1,2}$/D', trim($p['minuten'])) ? (int)trim($p['minuten']) : 0;
+        if ($min < self::RUECKRUF_MINUTEN[0] || $min > self::RUECKRUF_MINUTEN[1]) throw new \InvalidArgumentException('Bitte 1 bis 15 Minuten angeben.');
+        $texte = [];
+        foreach (self::RUECKRUF_TEXTE as $name => [$titel, $vorlage]) {
+            $t = trim((string)preg_replace('/\s+/u', ' ', is_string($p['text'][$name] ?? null) ? $p['text'][$name] : ''));
+            if (mb_strlen($t) > 300) throw new \InvalidArgumentException('„' . $titel . '“: höchstens 300 Zeichen.');
+            if ($t !== '' && $name === 'angebot' && !str_contains($t, '{taste}')) throw new \InvalidArgumentException('Im Angebot muss {taste} stehen: Dort sagt die Ansage die Ziffer.');
+            if ($t !== '' && $t !== $vorlage) $texte[$name] = $t;
+        }
+        $cfg['warteschlange']['rueckruf'] = ['an' => ($p['an'] ?? '') === '1', 'minuten' => $min, 'texte' => $texte];
+        return $cfg;
+    }
+
+    /** Sind beide Ansagen des Rückrufs erzeugt? Ohne sie bietet die Anlage nichts an. */
+    public static function rueckrufBereit(): bool {
+        return is_file(self::$data . '/kienzlefon/rueckruf/de_kienzlefon_rr/angebot.ulaw') && is_file(self::$data . '/kienzlefon/rueckruf/zusage.ulaw');
+    }
+
     public const SPRACHAUSGABE = ['piper' => 'Piper (lokal, Standard)', 'google' => 'Google (nur feste Praxistexte, Schlüssel nötig)', 'kokoro' => 'Kokoro-Thorsten (lokal, großer Download)'];
 
     /** Sprachmenü (Kienzlefon) ein/aus und Sprachausgabe der Ansagen. */

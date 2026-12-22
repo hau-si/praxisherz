@@ -27,7 +27,7 @@ final class Statistik {
         $tage = self::ZEITRAUM[$zeitraum] ?? 7;
         $heute = self::tag($jetzt);
         $von = self::tag($jetzt - ($tage - 1) * 86400);
-        $leer = ['heute' => 0, 'zeitraum' => 0, 'angenommen' => null, 'warten' => null, 'aufgelegt' => 0, 'tage' => [], 'routen' => [], 'muster' => [], 'von' => $von, 'bis' => $heute, 'daten' => false];
+        $leer = ['heute' => 0, 'zeitraum' => 0, 'angenommen' => null, 'warten' => null, 'aufgelegt' => 0, 'rueckruf' => 0, 'tage' => [], 'routen' => [], 'muster' => [], 'von' => $von, 'bis' => $heute, 'daten' => false];
         $verlauf = [];
         for ($i = 13; $i >= 0; $i--) $verlauf[self::tag($jetzt - $i * 86400)] = 0;
         $db = self::db();
@@ -50,7 +50,8 @@ final class Statistik {
         foreach ($st->fetchAll() as $z) $w[$z['ergebnis']] = $z;
         $an = (int)($w['angenommen']['n'] ?? 0);
         $out['aufgelegt'] = (int)($w['aufgelegt']['n'] ?? 0);
-        if ($an + $out['aufgelegt'] > 0) $out['angenommen'] = (int)round(100 * $an / ($an + $out['aufgelegt']));
+        $out['rueckruf'] = (int)($w['rueckruf']['n'] ?? 0);         // Taste in der Warteschlange: weder angenommen noch aufgelegt
+        if (($alle = $an + $out['aufgelegt'] + $out['rueckruf']) > 0) $out['angenommen'] = (int)round(100 * $an / $alle);
         if ($an > 0) $out['warten'] = (int)round((float)$w['angenommen']['s']);
         $st = $db->prepare('SELECT wochentag, stunde, COUNT(*) n FROM anrufe WHERE tag BETWEEN ? AND ? GROUP BY wochentag, stunde');
         $st->execute([$von, $heute]);

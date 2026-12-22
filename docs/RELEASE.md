@@ -1,5 +1,16 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.449
+
+- T2med: neuer Aufruf „Patientenübersicht“ (Aktion telefon-patient, GDT-Gerät PHTP): ein Klick in der Akte öffnet die Übersicht dieses Patienten.
+  Zugeordnet wird nur über Patientennummer und Geburtsdatum; bei Widerspruch öffnet sich nichts. Neue Patienten lassen sich mit den Angaben aus
+  T2med anlegen.
+- Einrichtung → Arbeitsplätze → PCs: „Dieser Rechner ist das Telefon“ zur Auswahl. nginx reicht dafür den WebSocket des Telefons nur nach Anmeldung
+  durch ([web] websocket in module.toml).
+- Agent 2.22.0: Menüpunkt „Telefon öffnen“, Annehmen und Auflegen am Tischtelefon, Liste bei mehr als drei Patienten mit derselben Nummer. Nicht
+  unter Windows und nicht am Mac ausgeführt.
+- Nicht mit T2med und nicht auf der VM geprüft.
+
 ## 0.22.0-beta.448
 
 - Fragebogen beta.91: Bewertung am Ende jedes Fragebogens. Basis sonst unverändert.
