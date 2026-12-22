@@ -177,6 +177,12 @@ final class Umplanen {
         });
     }
 
+    /** Akte gelöscht: Schritte mit Diensten dieser Person nicht länger aufheben. */
+    public static function personVergessen(int $ma): void {
+        $neu = array_filter(self::schritte(), static fn($x) => !in_array($ma, array_map('intval', array_column($x['felder'], 0)), true));
+        Speicher::einstellen('dienst_rueck', (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
+    }
+
     /** Gemerkter Schritt dieser Person (für die Meldung mit „Rückgängig“). */
     public static function schritt(string $k, string $login): ?array {
         $s = self::schritte()[$k] ?? null;

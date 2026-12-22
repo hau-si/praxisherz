@@ -198,6 +198,11 @@ final class Suite {
         try { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv(self::modul()); } catch (\RuntimeException) { return false; }
     }
 
+    /** Stand „ohne Aufruf aus der Akte“ (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): aus | an | anmeldung (fehlt oder abgelaufen). */
+    public static function ohneAufruf(): string {
+        try { $k = self::modul(); return !$k->ohneAufruf() ? 'aus' : ($k->ohneAufrufBereit() ? 'an' : 'anmeldung'); } catch (\RuntimeException) { return 'aus'; }
+    }
+
     /** Zertifikat der T2med-Verbindung als Datei für den FHIR-Client (nur wenn gesetzt). */
     private static function caFile(string $pem): string {
         $pem = trim($pem);

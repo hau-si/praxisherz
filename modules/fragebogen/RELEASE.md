@@ -1,5 +1,22 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.83
+
+- **QR-Code ist der Hauptweg beim Schicken** (Wahl des Nutzers 22.12.2026): oben „QR-Code zum Scannen“ mit Drucken, Pad und Bildschirm, darunter
+  SMS, E-Mail und Tablet; jeder Weg bleibt ein Klick. Groß und grün ist der erste QR-Weg, der wirklich geht (Bondrucker, sonst Pad, sonst Bildschirm) –
+  kein grauer Hauptknopf mehr. Nur Tests und Chromium (PC, Tablet- und Handybreite), nicht auf der VM.
+- Behoben: Die Echtheitsprüfung kannte die Dateien des Briefkastens 0.1.0-beta.17 noch nicht (sie hätte „unbekannte Version“ gemeldet).
+
+## 0.1.0-beta.82
+
+- Schalter „ohne Akte“ entfällt; ein geöffneter Bogen wählt seinen Patienten; Scores am Tablet in einer Spalte mit dem Patienten oben; klare
+  Meldung, wenn die Anmeldung bei T2med fehlt; Etikett „Verzeichnis“. Behoben: „Erneut an die Kasse geben“ hatte keine Wirkung.
+- Der Abgleich im Minutentakt schreibt keine Start- und Endzeilen mehr ins Protokoll.
+- Editor, Bogenliste und Korb mit dem gemeinsamen Ziehen; graue Versandknöpfe sagen darunter, was fehlt und wo man es einstellt; Versandknöpfe
+  stehen auch bei schmaleren Fenstern neben der Liste; Suchfeld in den Vorlagen für Fragebögen und Scores; einheitliche Reiter in Bewertung und
+  Vorlagen, gewählter Zeitraum der Bewertung wieder markiert; Verschlüsselungsverfahren unter Einstellungen → Briefkasten. Nur Tests und Chromium,
+  nicht auf der VM.
+
 ## 0.1.0-beta.81
 
 - **Fragebögen und Scores mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Unter Vorlagen steht bei

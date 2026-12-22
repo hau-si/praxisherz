@@ -10,6 +10,7 @@ ExecStart=/opt/praxisherz/core/current/bin/praxisherz-sicherung taeglich
 TimeoutStartSec=12h
 Nice=10
 IOSchedulingClass=idle
+CPUWeight=30
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes

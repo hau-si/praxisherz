@@ -29,7 +29,7 @@ final class Druck {
 
     private static function senden(\PraxisherzModul $k, string $pdf, string $titel): string {
         $q = self::drucker($k);
-        if ($q === '') throw new \RuntimeException('Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker).');
+        if ($q === '') throw new \RuntimeException('Es ist kein Praxisdrucker zugeordnet (Praxis → Drucker → „Wofür welcher Drucker?“).');
         if (!str_starts_with($pdf, '%PDF-')) throw new \RuntimeException('Das Dokument konnte nicht aufbereitet werden.');
         return $k->drucken($q, $pdf, $titel, ['media=A4']);
     }

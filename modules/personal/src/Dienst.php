@@ -518,14 +518,16 @@ final class Dienst {
         foreach ($weg as $i => $z) {
             // „soll“: wie viele Personen mit diesem Dienst an seinem Arbeitsplatz waren – daran erkennt Luecken, ob die Lücke wieder besetzt ist
             $weg[$i]['soll'] = Luecken::sollMerken($z);
+            // Ein Tauschangebot hängt am Dienst und geht mit ihm verloren: mitmerken
+            if ($t = self::tauschZu((int)$z['id'])) $weg[$i]['tausch'] = $t;
             self::loeschen((int)$z['id']);
         }
         if ($weg && $eintrag > 0) {
-            // Zum Zurückholen und für die Lücken gemerkt (nur eigene Kennungen, Tage und Uhrzeiten): 60 Tage, solange ein Dienst noch kommt auch länger
+            // Zum Zurückholen und für die Lücken gemerkt, solange einer der Dienste noch bevorsteht (Praxisurlaub wird oft Monate vorher eingetragen und wieder geändert)
             $heute = Zeiten::heute();
-            $m = array_filter(self::gemerkt(), static fn($x) => ($x['zeit'] ?? 0) > time() - 60 * 86400 || max([''] + array_column($x['dienste'], 'datum')) >= $heute);
+            $m = array_filter(self::gemerkt(), static fn($x) => max(['', ...array_column($x['dienste'], 'datum')]) >= $heute);
             $m[$eintrag] = ['zeit' => time(), 'antrag' => $antrag, 'dienste' => $weg];
-            Speicher::einstellen('dienste_weg', (string)json_encode(array_slice($m, -200, null, true), JSON_UNESCAPED_UNICODE));
+            Speicher::einstellen('dienste_weg', (string)json_encode(array_slice($m, -400, null, true), JSON_UNESCAPED_UNICODE));
         }
         return count($weg);
     }
@@ -562,6 +564,14 @@ final class Dienst {
         return is_array($d) ? array_filter($d, static fn($x) => is_array($x) && is_array($x['dienste'] ?? null)) : [];
     }
 
+    /** Akte gelöscht: auch die zum Zurückholen gemerkten Dienste dieser Person entfernen. */
+    public static function personVergessen(int $ma): void {
+        $m = self::gemerkt();
+        $neu = array_filter($m, static fn($x) => (int)($x['dienste'][0]['mitarbeiter'] ?? 0) !== $ma);
+        if (count($neu) !== count($m)) Speicher::einstellen('dienste_weg', (string)json_encode($neu, JSON_UNESCAPED_UNICODE));
+        Umplanen::personVergessen($ma);
+    }
+
     public static function weggefallen(int $eintrag): ?array { return self::gemerkt()[$eintrag] ?? null; }
 
     /**
@@ -577,13 +587,35 @@ final class Dienst {
             $ma = (int)$d['mitarbeiter'];
             $tag = (string)$d['datum'];
             if ($tag < Zeiten::heute() || !Personal::mitarbeiter($ma, Zeiten::heute()) || self::abwesend($ma, $tag) || self::belegt($ma, $tag, (int)$d['von'], (int)$d['bis']) || count(self::amTag($ma, $tag)) >= self::MAX_JE_TAG) continue;
-            self::pdo()->prepare('INSERT INTO dienste (mitarbeiter, datum, von, bis, pause, pausen, platz, plaetze, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-                ->execute([$ma, $tag, (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (string)$d['pausen'], (int)$d['platz'], (string)$d['plaetze'], (int)$d['schicht'], (string)$d['notiz']]);
+            // mit der alten Kennung (AUTOINCREMENT vergibt sie nie neu), damit ein Tauschangebot wieder passt
+            self::pdo()->prepare('INSERT INTO dienste (id, mitarbeiter, datum, von, bis, pause, pausen, platz, plaetze, schicht, notiz) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                ->execute([(int)$d['id'], $ma, $tag, (int)$d['von'], (int)$d['bis'], (int)$d['pause'], (string)$d['pausen'], (int)$d['platz'], (string)$d['plaetze'], (int)$d['schicht'], (string)$d['notiz']]);
+            if (is_array($t = $d['tausch'] ?? null)) {
+                self::pdo()->prepare('INSERT OR IGNORE INTO tausch (id, dienst, von, von_name, an, an_name, notiz, status, zeit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([(int)$t['id'], (int)$d['id'], (int)$t['von'], (string)$t['von_name'], (int)$t['an'], (string)$t['an_name'], (string)$t['notiz'], (string)$t['status'], (int)$t['zeit']]);
+            }
             self::geaendert($ma, $tag);
             $n++;
         }
         if (isset($m[$eintrag])) { unset($m[$eintrag]); Speicher::einstellen('dienste_weg', (string)json_encode($m, JSON_UNESCAPED_UNICODE)); }
         return $n;
+    }
+
+    /**
+     * Praxisurlaub aus den Öffnungszeiten hat Dienste entfernt ($n > 0) oder zurückgebracht ($n < 0): für die Praxisleitung merken, bis sie es
+     * gesehen hat; niemand hat dabei zugesehen. Mehrere Änderungen werden zusammengezählt, $tag = erster betroffener Tag.
+     */
+    public static function praxisurlaubMerken(int $n, string $tag): void {
+        if ($n === 0) return;
+        $alt = self::praxisurlaubHinweis();
+        $n += $alt['n'] ?? 0;
+        Speicher::einstellen('praxisurlaub_dienste', $n === 0 ? '' : (string)json_encode(['n' => $n, 'tag' => min($tag, $alt['tag'] ?? $tag)]));
+    }
+
+    /** @return array{n:int, tag:string}|null */
+    public static function praxisurlaubHinweis(): ?array {
+        $d = json_decode(Speicher::einstellung('praxisurlaub_dienste'), true);
+        return is_array($d) && is_int($d['n'] ?? null) && $d['n'] !== 0 && is_string($d['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['tag']) ? $d : null;
     }
 
     // ---- Stunden der Woche ---------------------------------------------------------------------------------------------------

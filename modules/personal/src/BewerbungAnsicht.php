@@ -215,7 +215,7 @@ final class BewerbungAnsicht {
         $o .= Ansicht::form('bewerbung-schritt', ['id' => $b['id'], 'ziel' => $wahl], 'pe-form', $hier)
             . (in_array($wahl, ['gespraech', 'probe'], true) ? Ansicht::feld('Termin', 'termin', $b['termin'], 'datetime-local', ' required') : '')
             . '<label class="pe-haken"><input type="checkbox" name="mail" value="1"' . ($mailMoeglich ? ' checked' : ' disabled') . '> E-Mail an die Bewerberin bzw. den Bewerber</label>'
-            . (!$mailMoeglich ? '<p class="muted">' . ($b['email'] === '' ? 'Keine E-Mail-Adresse eingetragen.' : 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen).') . ' Der Text lässt sich kopieren.</p>' : '')
+            . (!$mailMoeglich ? '<p class="muted">' . ($b['email'] === '' ? 'Keine E-Mail-Adresse eingetragen.' : 'Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).') . ' Der Text lässt sich kopieren.</p>' : '')
             . Ansicht::feld('Betreff', 'betreff', $betreff, 'text', ' maxlength="150"') . '<label>Text<textarea name="text" rows="8" maxlength="6000">' . self::h($text) . '</textarea></label>'
             . '<p class="actions"><button class="' . ($wahl === 'absage' ? 'secondary rot' : 'primary') . ' mit-icon"' . ($wahl === 'absage' ? ' data-frage="Wirklich absagen?"' : '') . '>' . Ansicht::ico($wahl === 'absage' ? 'schliessen' : 'haken') . $namen[$wahl] . '</button></p></form>';
         return $o;

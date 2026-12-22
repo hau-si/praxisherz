@@ -255,6 +255,33 @@ class Dienstplan(unittest.TestCase):
         expect(self.feld(pg, 'Carla', 3).locator('a[data-dienst]')).to_be_visible()
         self.assertEqual([], self.fehler)
 
+    def test_enter_traegt_keine_abwesenheit_ein(self):
+        pg = self.woche(self.seite())
+        self.feld(pg, 'Carla', 3).locator('a[data-dienst]').click()
+        karte = pg.locator('#dp-tag.wahl')
+        expect(karte).to_contain_text('Carla Muster')
+        karte.locator('summary', has_text='Krank').click()
+        karte.locator('details[open] input[name=bis]').focus()
+        pg.keyboard.press('Enter')
+        pg.wait_for_timeout(600)
+        expect(self.feld(pg, 'Carla', 3).locator('a[data-dienst]')).to_be_visible()
+        karte.locator('details[open] button').focus()
+        pg.keyboard.press('Enter')
+        expect(self.feld(pg, 'Carla', 3).locator('a[data-dienst]')).to_have_count(0)
+        self.assertEqual([], self.fehler)
+
+    def test_praxisurlaub_hinweis(self):
+        import sqlite3
+        pg = self.woche(self.seite())
+        with sqlite3.connect(self.db) as d:
+            d.execute("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('praxisurlaub_dienste', ?)", (f'{{"n":2,"tag":"{self.montag}"}}',))
+        pg.reload()
+        expect(pg.get_by_text('2 geplante Dienste sind weggefallen')).to_be_visible()
+        pg.locator('button', has_text='Verstanden').click()
+        expect(pg.get_by_text('2 geplante Dienste sind weggefallen')).to_have_count(0)
+        expect(pg.locator('table.pe-dp')).to_be_visible()
+        self.assertEqual([], self.fehler)
+
     def test_tage_gleich_breit(self):
         for breite in (1400, 1280):
             pg = self.woche(self.seite(breite))

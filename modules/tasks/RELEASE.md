@@ -1,5 +1,12 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.46
+
+- Hinweis auf fehlenden E-Mail-Versand nennt den genauen Weg.
+- Wochenraster mit Griff, auch mit dem Finger, und „Rückgängig“; „Pflicht“ und „optional“ ausgeschrieben; Vorrat und Gerätebuch am Handy als Karten;
+  mehrere PDFs auf einmal ins Gerätebuch, dort Suchfeld ab zehn Geräten; Warnung, wenn beim Verschieben eines Ablaufschritts eine Rechnung ihre
+  Grundlage verliert. Nur Tests und Chromium, nicht auf der VM.
+
 ## 0.1.0-beta.45
 
 - **Bereiche aus der Basis** (Wahl des Nutzers 21.12.2026: „ein Plan, eine Ausnahme“, Seite Entwurf A): Arbeitsplätze (Empfang, Labor …) und

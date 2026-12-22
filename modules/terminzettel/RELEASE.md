@@ -1,5 +1,11 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.49
+
+- „Zu den Druckern“ führt direkt zur Auswahl des Bondruckers.
+- Einrichtungsschritte am Handy lesbar; Ablagefläche für das Logo. Nur Tests und Chromium, nicht auf der VM.
+- Behoben: Die Texterkennung eines Bild-Belegs konnte auf einem stark ausgelasteten Server an der Zeitgrenze scheitern; sie rechnet jetzt mit einem Faden.
+
 ## 1.3.0-beta.48
 
 - `LICENSE`: Hinweis auf die Bibliothek purego im Praxisherz-Agent für macOS ergänzt (Basis 0.22.0-beta.399); die Datei muss in allen Teilen gleich sein. Keine Änderung am Modul selbst.

@@ -104,6 +104,35 @@ check(Mailarchiv::vorschlaegeAnwenden(0, 'Anna Muster') === 1 && (int)Dokumente:
 $k2 = Mailarchiv::mail(Dokumente::eins($m2));
 check(is_file("$dir/ax/zurueck/" . $k2['kennung'] . '.json') && $k2['telefon'] === 'zurueck' && !is_file("$dir/ax/zurueck/" . $mm['kennung'] . '.json'), 'Rücknahme im Telefon nur für die einsortierte E-Mail');
 check(json_decode((string)file_get_contents("$dir/ax/zurueck/" . $k2['kennung'] . '.json'), true) === ['kennung' => $k2['kennung']], 'Rücknahme enthält nur die Kennung');
+// Bis das Telefon den Wunsch gelesen hat, gilt sie weiter als Anliegen; behält das Telefon sie („bleibt“), wird sie nur dort beantwortet
+$ruecken = "$dir/ax/zurueck/" . $k2['kennung'] . '.json';
+$kopfT = ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna%20Muster', 'PRAXISHERZ_ROLLE' => 'user', 'PRAXISHERZ_CSRF' => str_repeat('b', 64)];
+$kT = new PraxisherzModul('dokumente', $kopfT + ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => ['/telefon/' => 'Telefon'], 'ids' => ['/telefon/' => 'telefon']]))], "$dir/verbindungen", "$dir/schluessel");
+$kOhne = new PraxisherzModul('dokumente', $kopfT, "$dir/verbindungen", "$dir/schluessel");
+check(Mailarchiv::imTelefon($kT, $k2) === 'link' && Mailarchiv::imTelefon($kOhne, $k2) === 'ohne', 'Wunsch noch nicht gelesen: weiter ein Anliegen');
+check(str_contains(wirft(fn() => Mailarchiv::antworten($kOhne, $m2, 'Guten Tag', $anna, 'Praxis', false), 'ohne Telefon-Zugang keine zweite Antwort'), 'im Telefon'), 'Grund genannt');
+$inhaltR = (string)file_get_contents($ruecken);
+touch($ruecken, time() - 90000); clearstatcache();
+check(Mailarchiv::imTelefon($kT, $k2) === '', 'einen Tag lang nicht gelesen: Antwort hier möglich');
+unlink($ruecken);
+check(Mailarchiv::imTelefon($kT, $k2) === '' && Mailarchiv::imTelefon($kOhne, $k2) === '', 'vom Telefon zurückgenommen: Antwort hier möglich');
+@mkdir("$dir/ax/mail-stand");
+$ordnerVor = (int)Dokumente::eins($m2)['mail_ordner'];
+Dokumente::erledigen($m2, 'Anna Muster');
+file_put_contents("$dir/ax/mail-stand/" . $k2['kennung'] . '-0a1b2c3d.json', json_encode(['kennung' => $k2['kennung'], 'stand' => 'bleibt', 'zeit' => time(), 'name' => '']));
+check(Mailarchiv::telefonStand() === 1 && Mailarchiv::mail(Dokumente::eins($m2))['telefon'] === 'offen' && Dokumente::eins($m2)['status'] === 'erledigt' && (int)Dokumente::eins($m2)['mail_ordner'] === $ordnerVor
+    && Mailarchiv::imTelefon($kT, Mailarchiv::mail(Dokumente::eins($m2))) === 'link', '„bleibt“: weiter im Telefon, Erledigtes bleibt erledigt');
+// Wer im Telefon Anliegen lesen darf, sagt das Telefon
+file_put_contents("$dir/ax/anliegen-personen.json", json_encode(['personen' => ['erika']]));
+check(Mailarchiv::imTelefon($kT, Mailarchiv::mail(Dokumente::eins($m2))) === 'ohne' && Mailarchiv::zaehler($kT) === Mailarchiv::zahlen(), 'ohne das Recht im Telefon: Hinweis statt Link, E-Mails zählen hier');
+file_put_contents("$dir/ax/anliegen-personen.json", json_encode(['personen' => ['anna', 'erika']]));
+$zv = Mailarchiv::zahlen(); $zz = Mailarchiv::zaehler($kT);
+check($zv['eingang'] > 0 && $zz['eingang'] === 0 && $zz['dringend'] === 0 && $zz['ordner'] === $zv['ordner'] && Mailarchiv::zaehler($kOhne) === $zv, 'Anliegen des Telefons zählen am Knopf nicht noch einmal: ' . json_encode([$zv, $zz]));
+unlink("$dir/ax/anliegen-personen.json");
+// alles zurück auf den Stand vor diesem Abschnitt
+Dokumente::oeffnen($m2, 'Anna Muster');
+Dokumente::setzen($m2, ['mail' => (string)json_encode(['telefon' => 'zurueck'] + json_decode((string)Dokumente::eins($m2)['mail'], true), JSON_UNESCAPED_UNICODE)]);
+file_put_contents($ruecken, $inhaltR);
 // Fehlerhafte Antwort der KI: Versuch gezählt, E-Mail bleibt
 Speicher::setzen('mail_sortieren', 'auto');
 $m4 = $neu(['von' => 'kv@example.org', 'name' => 'KV Beispielland', 'betreff' => 'Rundschreiben', 'text' => 'Bitte beachten.', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 50);
@@ -131,7 +160,7 @@ Dokumente::aufraeumen();
 check(Dokumente::eins($m4) !== null, 'erledigte E-Mails werden nicht nach 30 Tagen gelöscht');
 
 // ---- Rechnungsausgang ----
-check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht eingestellt'), 'ohne Ziel kein Export');
+check(str_contains(Mailarchiv::exportHindernis($k), 'noch nicht gewählt'), 'ohne Ziel kein Export');
 wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'fremd', 'Rechnungen', 'vorschlag', 30), 'unbekanntes Ziel');
 wirft(fn() => Mailarchiv::rechnungsZielSpeichern($k, 'nas1', '../etc', 'vorschlag', 30) ?? throw new RuntimeException('x'), 'Unterordner mit ..');
 Mailarchiv::rechnungsZielSpeichern($k, 'nas1', 'Buchhaltung/Rechnungen', 'vorschlag', 30);
@@ -147,7 +176,7 @@ check($dok > 0 && Dokumente::eins($dok)['quelle'] === 'email' && (int)Dokumente:
 wirft(fn() => Mailarchiv::anhangInEingang($m2, 1, 'Anna Muster'), 'nicht doppelt');
 
 // ---- Stand aus dem Telefon ----
-mkdir("$dir/ax/mail-stand", 0770);
+@mkdir("$dir/ax/mail-stand", 0770);
 $kenn = Mailarchiv::mail(Dokumente::eins($m1))['kennung'];
 file_put_contents("$dir/ax/mail-stand/$kenn-aa.json", json_encode(['kennung' => $kenn, 'stand' => 'antwort', 'zeit' => $jetzt, 'name' => 'Carla Beispiel', 'text' => 'Bitte kommen Sie um 10:30 Uhr.']));
 file_put_contents("$dir/ax/mail-stand/$kenn-bb.json", json_encode(['kennung' => $kenn, 'stand' => 'erledigt', 'zeit' => $jetzt + 1, 'name' => '']));
@@ -161,8 +190,11 @@ check(Dokumente::eins($m1)['status'] === 'offen', 'im Telefon wieder geöffnet')
 
 // ---- Antworten aus Dokumente ----
 wirft(fn() => Mailarchiv::antworten($k, $m3, '', $anna, 'Praxis Dr. Beispiel', false), 'leerer Text');
-Mailarchiv::antworten($k, $m4 = $neu(['von' => 'kollege@example.org', 'name' => 'Dr. Erika Beispiel', 'betreff' => 'Rückfrage', 'text' => 'Können Sie den Befund schicken?', 'antwort_id' => '<b2@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 10),
-    "Guten Tag,\n\nder Befund kommt per Fax.", $anna, 'Praxis Dr. Beispiel', true);
+$m4 = $neu(['von' => 'kollege@example.org', 'name' => 'Dr. Erika Beispiel', 'betreff' => 'Rückfrage', 'text' => 'Können Sie den Befund schicken?', 'antwort_id' => '<b2@example.org>', 'spam' => ['punkte' => 0, 'spam' => false, 'gruende' => []]], $jetzt - 10);
+check(str_contains(wirft(fn() => Mailarchiv::antworten($k, $m4, 'x', $anna, 'Praxis', false), 'offenes Anliegen'), 'im Telefon'), 'auch ohne Zugang zum Telefon gesperrt, solange das Anliegen dort offen ist');
+unlink("$dir/ax/telefon-schluessel.pem");       // ohne Modul Telefon
+Mailarchiv::antworten($k, $m4, "Guten Tag,\n\nder Befund kommt per Fax.", $anna, 'Praxis Dr. Beispiel', true);
+file_put_contents("$dir/ax/telefon-schluessel.pem", openssl_pkey_get_details($tk)['key']);
 $auftraege = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/nachrichten/*.json") ?: []);
 check(count($auftraege) === 1 && $auftraege[0]['an'] === ['kollege@example.org'] && $auftraege[0]['betreff'] === 'Re: Rückfrage' && str_contains($auftraege[0]['text'], "Mit freundlichen Grüßen\nPraxis Dr. Beispiel")
     && ($auftraege[0]['antwort_auf'] ?? '') === '<b2@example.org>', 'Antwort geht über die Basis: ' . json_encode($auftraege, JSON_UNESCAPED_UNICODE));

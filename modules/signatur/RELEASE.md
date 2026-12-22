@@ -1,5 +1,13 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.101
+
+- Schalter „ohne Akte“ entfällt; „Ablage möglich“ nur noch bei gültiger Anmeldung bei T2med. Patient des Tabs bleibt auch nach Ablauf des
+  T2med-Zugangs gewählt, am Tablet und Handy über der Liste. Etikett „Verzeichnis“, Hinweise mit Link zum Feld.
+- Editor: Bausteine am Griff ordnen (auch mit dem Finger), „Rückgängig“ nach dem Entfernen, Vorlagen in eigener Karte. Eigenschaften stehen auch bei
+  schmaleren Fenstern neben dem Dokument; am Handy führt das Antippen einer Zeile direkt dorthin und ein Knopf zurück. Hinweis mit Link, wenn kein
+  Pad eingerichtet ist. Nur Tests und Chromium, nicht am Pad oder auf der VM.
+
 ## 0.1.0-beta.100
 
 - **Vorlagen mit KI erstellen** (Wunsch des Nutzers 19.12.2026, Entwurf B; Basis ab 0.22.0-beta.403, core_api 12): Im Editor steht unter „+ Neue Vorlage“

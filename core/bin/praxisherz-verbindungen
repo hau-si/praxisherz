@@ -6,6 +6,7 @@
   praxisherz-verbindungen t2med-geraet  Anmeldung ohne Aufruf aus der Akte: abfragen und Token erneuern (praxisherz-t2med-geraet.timer)
   praxisherz-verbindungen google-beitraege [auffrischen]   Beiträge der Module im Google-Profil abgleichen (praxisherz-google-beitraege.timer)
   praxisherz-verbindungen guthaben    Guthaben bei seven.io und Letterxpress abfragen, unter der Schwelle per E-Mail warnen (praxisherz-guthaben.timer)
+  praxisherz-verbindungen platz       freien Speicherplatz prüfen, wird er knapp, per E-Mail warnen (praxisherz-platz.timer)
   praxisherz-verbindungen patienten   Patientenverzeichnis: Ordner und Rechte, einmal das Telefonbuch des Moduls Telefon übernehmen (Installer)
   praxisherz-verbindungen virenschutz          Virenschutz (ClamAV) einrichten oder entfernen (Auftrag aus Einrichtung → Sicherheit)
   praxisherz-verbindungen uebersetzung-lokal   lokale Übersetzung (LibreTranslate) einrichten oder entfernen (praxisherz-uebersetzung-lokal.service)
@@ -30,6 +31,11 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['guthaben']:
         for name in v.guthaben_lauf():
             print('Warnung verschickt: ' + name)
+        sys.exit(0)
+    if sys.argv[1:] == ['platz']:
+        from praxisherz import platz
+        if platz.lauf() == 'gewarnt':
+            print('Warnung verschickt: Festplatte fast voll.')
         sys.exit(0)
     if sys.argv[1:] == ['patienten']:
         from praxisherz import patienten

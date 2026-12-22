@@ -22,7 +22,7 @@ final class Config {
 
     public static function load(string $file = self::FILE): self {
         $raw = @file_get_contents($file);
-        if (!is_string($raw)) throw new \RuntimeException('Konfiguration ' . $file . ' fehlt. Bitte den Installer ausführen.');
+        if (!is_string($raw)) throw new \RuntimeException('Konfiguration ' . $file . ' fehlt. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).');
         $data = json_decode($raw, true);
         if (!is_array($data)) throw new \RuntimeException('Konfiguration ' . $file . ' ist kein gültiges JSON.');
         return self::fromArray($data);

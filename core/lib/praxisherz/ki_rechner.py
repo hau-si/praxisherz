@@ -21,7 +21,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
-from . import ki_zeiten
+from . import dateien, ki_zeiten
 
 NUTZER = 'ph-aus'
 NACHLAUF = 300          # Sekunden nach Praxisende, bevor automatisch ausgeschaltet wird
@@ -125,7 +125,7 @@ class Steuerung:
         if d.get('tun') == 'ein':
             m = mac(g[host])
             if not m:
-                self._merken(host, 'ein', False, 'Keine MAC-Adresse eingetragen.', now, log)
+                self._merken(host, 'ein', False, 'Zum Einschalten fehlt die MAC-Adresse des Rechners (Einrichtung → Verbindungen → KI, beim Anbieter).', now, log)
                 return
             try:
                 ki_zeiten.wecken(m, self.sende)
@@ -172,6 +172,5 @@ def befehl_schreiben(ordner: Path, host: str, tun: str, now: float | None = None
     """Vom root-Dienst: Auftrag an den KI-Dienst (der hat den SSH-Schlüssel)."""
     if tun not in ('ein', 'aus') or not host:
         raise ValueError('Befehl unbekannt.')
-    p = ordner / 'befehl.json'
-    p.write_text(json.dumps({'host': host, 'tun': tun, 'zeit': now or time.time()}), encoding='utf-8')
-    os.chmod(p, 0o644)
+    # Der Ordner gehört dem KI-Dienst: nie in eine dort untergeschobene Datei oder durch einen Verweis schreiben.
+    dateien.schreiben(ordner, 'befehl.json', json.dumps({'host': host, 'tun': tun, 'zeit': now or time.time()}).encode('utf-8'), 0o644)

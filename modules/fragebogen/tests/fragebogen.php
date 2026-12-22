@@ -140,7 +140,7 @@ check(str_contains($pdfText($pdfMit), 'Unterschrift nicht darstellbar') && !str_
 check(!str_contains($pdfText($pdfGut), 'nicht darstellbar') && (!function_exists('imagecreatefromstring') || str_contains($pdfGut, '/Im0')), 'übliche Unterschrift steht als Bild im PDF');
 
 // ---- Einstellungen und Hilfen ------------------------------------------------------------------------------------------------
-check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'ohne_akte' => false, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
+check(Einladungen::einstellungen() === ['faktor' => 'geburtsdatum', 'link_tage' => 14, 'behalten_tage' => 30, 'abgelaufen_tage' => 30, 'automatisch' => true, 'pruefung_sperre' => false, 'kontakt_telefon' => 'frage', 'kontakt_email' => 'frage'], 'Vorgaben');
 try { Einladungen::einstellungenSpeichern(['faktor' => 'sms', 'link_tage' => '0', 'behalten_tage' => '30', 'abgelaufen_tage' => '30']); check(false, '0 Tage angenommen'); } catch (InvalidArgumentException) {}
 check(Einladungen::handy('0170 1234567') === '+491701234567' && Einladungen::handy('0049 170/1234567') === '+491701234567' && Einladungen::handy('12') === '', 'Handynummer');
 
@@ -767,13 +767,11 @@ Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja');
 Uebertragung::automatisch($k, $t2, 'Praxis');
 check(end($t2->aufrufe) === ['kontakt', 'p-903', '0173 3333333', ''] && Einladungen::eins($a3)['kontakt_offen'] === '', '„Ja“: Telefonnummer in T2med ersetzt');
 try { Uebertragung::waehlen($k, Einladungen::eins($a3), 'ja'); check(false, 'doppelte Entscheidung'); } catch (InvalidArgumentException) {}
-// ohne geöffnete Akte (Device Flow der Basis): nur mit Einstellung, Anmeldung und T2med-ID; Geburtsdatum geht zur Prüfung mit
+// ohne geöffnete Akte (Device Flow der Basis): nur mit Zugang der Basis und T2med-ID; Geburtsdatum geht zur Prüfung mit
 $a4 = $auto('p-904', 'Paula Ohneakte', '');
 $ohneT2 = $auto('', 'Ohne Kennung', '');
 Uebertragung::automatisch($k, $t2, 'Praxis');
-check(Einladungen::eins($a4)['status'] === 'ausgefuellt' && $t2->ohneAkte === [], 'ohne Einstellung wartet der Bogen auf den Aufruf aus der Akte');
-Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1', 'ohne_akte' => '1']);
-check(Einladungen::einstellungen()['ohne_akte'] === true && Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 0, 'ohne Anmeldung der Basis: nichts');
+check(Einladungen::eins($a4)['status'] === 'ausgefuellt' && $t2->ohneAkte === [], 'ohne Zugang der Basis wartet der Bogen auf den Aufruf aus der Akte');
 file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(json_decode((string)file_get_contents("$dir/verbindungen/fragebogen.json"), true) + ['t2med_geraet' => ['datei' => "$dir/zugang/fragebogen.json", 'lanr' => '123456789']]));
 @mkdir("$dir/zugang");
 file_put_contents("$dir/zugang/fragebogen.json", json_encode(['token' => 'zugang-fb', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/fhir']));
@@ -1221,7 +1219,7 @@ check(Einladungen::eins($lpEin['id'])['name'] === 'Lea Marie Probe' && (int)Einl
 exec('rm -r ' . escapeshellarg($lpDir));
 \PraxisherzFragebogen\Lehranmeldung::$heute = null;
 
-// ---- Patientenverzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
+// ---- Verzeichnis der Basis: Wahl und Einwilligung melden, angeforderte Fragebögen zur Einwilligung schicken ----
 require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
 $Z = \PraxisherzFragebogen\Zentral::class;
 $V = \Praxisherz\Core\Verzeichnis::class;

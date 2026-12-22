@@ -77,8 +77,8 @@ final class Ki {
         $e = self::laden();
         if ($e['anbieter'] === '') return ['an' => false, 'anbieter' => null, 'grund' => ''];
         $a = ($k ?? dk_modul())->kiAnbieterMit($e['anbieter']);
-        if (!$a) return ['an' => false, 'anbieter' => null, 'grund' => 'Der gewählte KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI-Anbieter).'];
-        if ($e['nur_lokal'] && $a['extern']) return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ ist ein externer Dienst, erlaubt ist hier nur eine KI im Praxisnetz (Einstellungen → KI).'];
+        if (!$a) return ['an' => false, 'anbieter' => null, 'grund' => 'Die gewählte KI gibt es nicht mehr. Bitte wählen Sie unter Einstellungen → KI eine andere.'];
+        if ($e['nur_lokal'] && $a['extern']) return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ liegt außerhalb der Praxis, erlaubt ist nur eine KI im Praxisnetz. Bitte ändern Sie eines von beiden.'];
         if (!$a['bereit']) return ['an' => false, 'anbieter' => $a, 'grund' => 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.'];
         if ($a['extern'] && (!is_array($e['zugestimmt']) || ($e['zugestimmt']['anbieter'] ?? '') !== $a['id']))
             return ['an' => false, 'anbieter' => $a, 'grund' => '„' . $a['name'] . '“ ist ein externer Dienst: Bitte hier die Hinweise lesen und zustimmen.'];
@@ -173,7 +173,7 @@ final class Ki {
     /** Ein Dokument von der KI erfassen lassen (Dienst oder Knopf „Neu lesen lassen“). Danach sucht das Modul den Patienten in T2med. */
     public static function erfassen(\PraxisherzModul $k, int $id): void {
         $z = self::zustand($k);
-        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist nicht eingeschaltet (Einstellungen → KI).');
+        if (!$z['an']) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Die KI ist ausgeschaltet. Ein Admin schaltet sie unter Einstellungen → KI ein.');
         $d = Dokumente::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         if (!in_array($d['status'], ['lesen', 'offen', 'vidiert'], true)) throw new \InvalidArgumentException('Dieses Dokument lässt sich gerade nicht lesen.');
         if (trim($d['text']) === '') throw new \InvalidArgumentException('Das Dokument enthält keinen lesbaren Text (Texterkennung ohne Ergebnis).');

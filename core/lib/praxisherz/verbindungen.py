@@ -539,7 +539,7 @@ def set_uebersetzung(config: dict, d: dict) -> None:
 def test_uebersetzung(c: dict | None) -> str:
     """Schlüssel prüfen über die Nutzungsabfrage (es wird nichts übersetzt)."""
     if not c:
-        raise Fehler('Die Übersetzung ist nicht eingerichtet.')
+        raise Fehler('Die Übersetzung ist nicht eingerichtet (Einrichtung → Verbindungen → Übersetzung).')
     import urllib.request
     req = urllib.request.Request(deepl_url(c['api_key']) + '/usage', method='GET', headers={'Authorization': 'DeepL-Auth-Key ' + c['api_key'], 'Accept': 'application/json'})
     try:
@@ -559,7 +559,7 @@ def test_uebersetzung(c: dict | None) -> str:
 def letterxpress_balance(c: dict | None) -> float | None:
     """Guthaben bei Letterxpress abfragen (nichts wird gedruckt oder verschickt); None, wenn die Antwort keinen Betrag enthält."""
     if not c:
-        raise Fehler('Letterxpress ist nicht eingerichtet.')
+        raise Fehler('Letterxpress ist nicht eingerichtet (Einrichtung → Verbindungen → Letterxpress).')
     import urllib.request
     body = json.dumps({'auth': {'username': c['username'], 'apikey': c['api_key'], 'mode': c.get('modus', 'test')}}).encode()
     req = urllib.request.Request(LXP_URL + '/balance', data=body, method='GET', headers={'Accept': 'application/json', 'Content-Type': 'application/json'})
@@ -664,7 +664,7 @@ def _sms_call(c: dict, path: str, payload: dict | None) -> dict:
 def sms_balance(c: dict | None) -> float | None:
     """Guthaben bei seven.io abfragen (es wird nichts verschickt) und samt Zeit merken; None, wenn kein Betrag gemeldet wird."""
     if not c:
-        raise Fehler('SMS ist nicht eingerichtet.')
+        raise Fehler('SMS ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).')
     bal = _sms_betrag(_sms_call(c, 'balance', None))
     _balance_record('sms', bal)
     return bal
@@ -700,7 +700,7 @@ def balance_sms(c: dict | None) -> str:
 def send_sms(c: dict | None, to: str, text: str) -> None:
     """Eine SMS über die zentrale Verbindung (nur kurzer Text, keine Patientendaten)."""
     if not c:
-        raise Fehler('SMS ist nicht eingerichtet.')
+        raise Fehler('SMS ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).')
     if not isinstance(to, str) or not SMS_NUMBER.match(to):
         raise Fehler('Handynummer bitte im Format +491701234567 angeben.')
     if not isinstance(text, str) or not text.strip() or len(text) > 320 or CONTROL.search(text.replace('\n', ' ')):
@@ -1062,7 +1062,7 @@ def test_t2med(c: dict) -> str:
     """Server und Zertifikat prüfen, ohne einen FHIR-Aufruf: T2med erlaubt nur die dokumentierten Funktionen (kein /metadata),
     und jeder Aufruf braucht das Token, das es nur beim Öffnen aus der Akte mitgibt. Schlüssel und Pfad prüft der erste Aufruf aus T2med."""
     if not c:
-        raise Fehler('T2med ist nicht eingerichtet.')
+        raise Fehler('T2med ist nicht eingerichtet (Einrichtung → T2med → FHIR-Adresse).')
     ctx = ssl.create_default_context()
     if c.get('ca_pem'):
         ctx = ssl.create_default_context(cadata=c['ca_pem'])
@@ -1079,7 +1079,8 @@ def test_t2med(c: dict) -> str:
                 if hashlib.sha256(s.getpeercert(binary_form=True)).digest() != hashlib.sha256(der).digest():
                     raise Fehler('Der T2med-Server zeigt ein anderes Zertifikat als eingetragen.')
     except (OSError, ssl.SSLError) as e:
-        hint = ' Das Zertifikat lässt sich unter Einrichtung → T2med abrufen und nach Prüfung des Fingerabdrucks übernehmen.' if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
+        hint = ' Das Zertifikat lässt sich abrufen und nach Prüfung des Fingerabdrucks übernehmen (Einrichtung → T2med → Zertifikat).' \
+            if 'CERTIFICATE_VERIFY_FAILED' in str(e) else ''
         raise Fehler(f'T2med nicht erreichbar: {str(e)[:120]}.{hint}') from None
     ohne = '' if c.get('api_key') else ' Es ist noch kein API-Schlüssel eingetragen.'
     return ('T2med ist erreichbar und das Zertifikat stimmt. Schlüssel und Pfad der FHIR-Adresse prüft erst der erste Aufruf aus T2med '
@@ -1122,7 +1123,8 @@ def _google_post(url: str, data: bytes, headers: dict) -> dict:
         why = err.get('error_description') or (fehler if isinstance(fehler, str) else '') or (fehler.get('message') if isinstance(fehler, dict) else '') or ''
         if fehler == 'invalid_grant':
             # Dauer-Token abgelaufen oder widerrufen; im Teststatus der Google-App nach 7 Tagen (Google Auth Platform → Zielgruppe).
-            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. Bitte unter Einrichtung → Verbindungen neu mit Google verbinden. '
+            raise Fehler('Die Anmeldung bei Google ist abgelaufen oder wurde widerrufen. '
+                         'Bitte neu mit Google verbinden (Einrichtung → Verbindungen → E-Mail bzw. Einrichtung → Verbindungen → Google). '
                          'Läuft sie nach einer Woche wieder ab, steht die App bei Google noch auf „Test“: Google Auth Platform → Zielgruppe → '
                          '„App veröffentlichen“.') from None
         raise Fehler(f'Google lehnt ab (HTTP {e.code})' + (f': {CONTROL.sub(" ", str(why))[:160]}' if why else '') + '.') from None
@@ -1331,7 +1333,7 @@ def google_sync(config: dict) -> str:
         raise Fehler('Google-Unternehmensprofil: noch kein Standort gewählt.')
     z = config.get('zeiten')
     if not z:
-        raise Fehler('Noch keine Öffnungszeiten gespeichert (Praxis → Öffnungszeiten).')
+        raise Fehler('Noch keine Öffnungszeiten gespeichert (Praxis → Öffnungszeiten → Zeiten).')
     inhalt = google_inhalt(z)
     maske = []
     if g.get('regular') and inhalt['regularHours']['periods']:   # leere Woche nie schicken (würde alle Zeiten bei Google löschen)
@@ -1369,7 +1371,7 @@ def _gmail_access(c: dict) -> str:
 
 def test_mail(c: dict) -> str:
     if not c:
-        raise Fehler('E-Mail ist nicht eingerichtet.')
+        raise Fehler('E-Mail ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).')
     if c.get('art') == 'gmail':
         _gmail_access(c)
         return 'Anmeldung bei Google erfolgreich (keine Nachricht gesendet).'
@@ -1390,7 +1392,7 @@ def send_mail(c: dict | None, to: list[str], subject: str, body: str, anhang: di
     selben Gesprächsfaden (In-Reply-To, References) und eine Marke in Message-ID und X-Praxisherz-Marke."""
     from email.message import EmailMessage
     if not c:
-        raise Fehler('E-Mail ist nicht eingerichtet.')
+        raise Fehler('E-Mail ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).')
     to = [a for a in to if isinstance(a, str) and EMAIL.match(a)][:10]
     if not to:
         raise Fehler('Keine gültige Empfängeradresse.')
@@ -1856,6 +1858,12 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return f'Ziel „{d.get("name", "")}“ gespeichert.'
+    if action == 'ablage-aufgegeben':          # der Dienst ph-ablage führt aus; er allein hat Zugriff auf die Ordner der Module
+        try:
+            ablage.befehl_schreiben(str(req.get('tun') or ''), str(req.get('modul') or ''))
+        except ValueError as e:
+            raise Fehler(str(e)) from None
+        return 'Die Dateien werden in den nächsten Minuten erneut übertragen.' if req.get('tun') in ('erneut', 'jetzt') else 'Die Dateien werden gelöscht.'
     if action == 'ziel-loeschen':
         before = len(config['ablage'])
         config['ablage'] = [t for t in config['ablage'] if t['id'] != req.get('id')]

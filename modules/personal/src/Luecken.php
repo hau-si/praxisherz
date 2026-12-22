@@ -113,8 +113,8 @@ final class Luecken {
     private static function name(int $platz): string { return Dienst::plaetze()[$platz] ?? ''; }
 
     /** Lücken einer Abwesenheit: alle weggefallenen Dienste ab heute, auch die schon wieder besetzten (offen = false). @return list<array> */
-    public static function ausfall(int $eintrag): array {
-        $g = Dienst::weggefallen($eintrag);
+    public static function ausfall(int $eintrag, ?array $g = null): array {
+        $g ??= Dienst::weggefallen($eintrag);
         if (!$g) return [];
         $heute = Zeiten::heute();
         $weg = self::gelassen();
@@ -127,7 +127,7 @@ final class Luecken {
             $key = 'a' . $eintrag . '-' . (int)$d['id'];
             $rest = isset($weg[$key]) ? null : self::offen($d, self::amDatum($tag));
             $muster = Dienst::platzUebernahme($d) + $d;
-            unset($muster['soll']);
+            unset($muster['soll'], $muster['tausch']);
             $ganz = $rest === null || ($rest[0] <= (int)$d['von'] + self::REST && $rest[1] >= (int)$d['bis'] - self::REST);
             if (!$ganz) $muster = self::ausschnitt($muster, $rest[0], $rest[1]);
             $plaetze = array_values(array_unique(array_filter(array_map(self::name(...), Dienst::platzFolge($muster)))));
@@ -143,7 +143,7 @@ final class Luecken {
      */
     private static function ausfaelle(): array {
         $je = [];
-        foreach (array_reverse(array_keys(Dienst::gemerkt())) as $eintrag) foreach (self::ausfall((int)$eintrag) as $l) if ($l['offen']) $je[$l['tag'] . '|' . $l['platz']][] = $l;
+        foreach (array_reverse(Dienst::gemerkt(), true) as $eintrag => $g) foreach (self::ausfall((int)$eintrag, $g) as $l) if ($l['offen']) $je[$l['tag'] . '|' . $l['platz']][] = $l;
         $out = [];
         foreach ($je as $liste) {
             $da = [];

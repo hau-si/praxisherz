@@ -22,4 +22,4 @@ elif befehl == 'pjsip show contacts':
 elif befehl == 'core show channels count':
     print('1 active call')
 elif befehl == 'queue show praxis':
-    print('praxis has 0 calls (max unlimited)')
+    print('praxis has 2 calls (max unlimited)')   # wie die zwei Wartenden in router.php (Seite „Anrufe“)

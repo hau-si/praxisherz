@@ -30,6 +30,35 @@ class Dienstordner(unittest.TestCase):
         pfade = dict(strenge_dienste('fragebogen'))[WURZEL / 'modules/fragebogen/systemd/praxisherz-fragebogen-abgleich.service']
         self.assertIn('-/var/spool/praxisherz/nachrichten/fragebogen', pfade.split())
 
+    def test_vorrang_bei_speicher_und_rechenzeit(self):
+        """Telefon und Anmeldung gehen vor; was viel rechnet oder viel Speicher hält, weicht zuerst."""
+        def wert(pfad, name):
+            m = re.search(rf'^{name}=(-?\d+)$', (WURZEL / pfad).read_text(encoding='utf-8'), re.M)
+            return int(m.group(1)) if m else 0
+        tel, vor, dok = 'modules/telefon/systemd/praxisherz-telefon-', 'installer/vorlagen/praxisherz-', 'modules/dokumente/systemd/praxisherz-dokumente-'
+        self.assertLess(wert(tel + 'asterisk.service', 'OOMScoreAdjust'), wert(vor + 'core-php.service', 'OOMScoreAdjust'))
+        self.assertLess(wert(vor + 'core-php.service', 'OOMScoreAdjust'), 0)
+        for schwer in (tel + 'whisper', tel + 'ansagen', tel + 'zeiten', vor + 'libretranslate', dok + 'aufbereiten'):
+            self.assertEqual((wert(schwer + '.service', 'OOMScoreAdjust'), wert(schwer + '.service', 'CPUWeight')), (500, 30), schwer)
+            self.assertGreaterEqual(wert(schwer + '.service', 'Nice'), 10, schwer)
+        for lang in (vor + 'sicherung', vor + 'sicherung-anwenden'):
+            self.assertEqual(wert(lang + '.service', 'CPUWeight'), 30)
+
+    def test_minutendienste_fuellen_das_protokoll_nicht(self):
+        """LogLevelMax=notice nur zusammen mit SyslogLevel=notice (sonst fehlten auch die eigenen Zeilen) und nur bei Takt bis 60 s."""
+        for t in [*(WURZEL / 'installer/vorlagen').glob('*.timer'), *(WURZEL / 'modules').glob('*/systemd/*.timer')]:
+            m = re.search(r'^OnUnit(?:Active|Inactive)Sec=(\d+)(s|min)$', t.read_text(encoding='utf-8'), re.M)
+            oft = bool(m) and int(m.group(1)) * (60 if m.group(2) == 'min' else 1) <= 60
+            text = t.with_suffix('.service').read_text(encoding='utf-8') if t.with_suffix('.service').exists() else ''
+            self.assertEqual((oft, oft), ('\nLogLevelMax=notice\n' in text, '\nSyslogLevel=notice\n' in text), t.name)
+
+    def test_dokumente_aufbereiten_ohne_schleife(self):
+        """Die Marke, die den Dienst startet, entfernt systemd selbst vor dem Lauf; sonst startete er nach einem Absturz endlos neu."""
+        ordner = WURZEL / 'modules/dokumente/systemd'
+        marke = re.search(r'^PathExists=(\S+)$', (ordner / 'praxisherz-dokumente-aufbereiten.path').read_text(encoding='utf-8'), re.M).group(1)
+        self.assertIn(f'ExecStartPre=/usr/bin/rm -f {marke}\n', (ordner / 'praxisherz-dokumente-aufbereiten.service').read_text(encoding='utf-8'))
+        self.assertIn(marke.rsplit('/', 1)[1], (WURZEL / 'modules/dokumente/src/Verarbeitung.php').read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()

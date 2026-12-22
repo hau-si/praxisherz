@@ -1,5 +1,11 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.27
+
+- Listen laden Dokumenttexte nur noch bei der Volltextsuche (schneller bei vielen Dokumenten).
+- Word-Import: Dateien lassen sich auf die Seite ziehen, daneben abgelegte verlassen sie nicht; Zeitraum der Patientenbefragung mit denselben
+  Reitern wie überall. Nur Tests und Chromium.
+
 ## 0.1.0-beta.26
 
 - Filter-Chips sehen in allen Modulen gleich aus (Wahl des Nutzers 19.12.2026: gefüllt und rund, Auswahl dunkelgrün – wie in den Vorgangsspalten). „Neues Dokument“ im Handbuch ist das runde grüne „+“.

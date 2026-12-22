@@ -7,10 +7,10 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 14;
+    public const VERSION = 15;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
-    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 't2med' => '', 'eintrag' => '1', 'kuerzel' => 'n',
+    public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
         'dringend_arzt' => '1', 'fax_tage' => '90', 'fax_ausland' => '', 'fax_mail' => '', 'fax_drucker' => ''];
 
     public static function pdo(): \PDO {
@@ -199,6 +199,17 @@ final class Speicher {
             // Telefonate zum Dokument (JSON-Liste {zeit, wer, an, notiz}, ohne Telefonnummer).
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN akte_text TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN telefonate TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 15) {
+            // titel_hand: von der Praxis geänderter Titel ('' = Vorschlag nach den Benennungsregeln); versuche: begonnene Aufbereitungen (Absturz, Zeitgrenze).
+            $pdo->exec("ALTER TABLE dokumente ADD COLUMN titel_hand TEXT NOT NULL DEFAULT ''");
+            $pdo->exec('ALTER TABLE dokumente ADD COLUMN versuche INTEGER NOT NULL DEFAULT 0');
+            // Zähler und Hintergrund-Abfrage kommen damit ohne Durchlauf der ganzen Tabelle aus
+            $pdo->exec('CREATE INDEX dokumente_geaendert ON dokumente (geaendert)');
+            $pdo->exec('CREATE INDEX dokumente_zahlen ON dokumente (mail_ordner, status, wieder, dringend)');
+            $pdo->exec('DROP INDEX IF EXISTS dokumente_mail');
+            // Dringendes bleibt bei den Ärztinnen und Ärzten, bis es gesehen ist – auch erledigt; gilt für alles, was ab jetzt erledigt wird
+            $pdo->prepare('INSERT OR IGNORE INTO werte (schluessel, wert) VALUES (?, ?)')->execute(['dringend_ab', (string)time()]);
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

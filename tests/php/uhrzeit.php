@@ -85,6 +85,42 @@ function test_uhr_stellen_auf_der_code_seite(): void {
 }
 
 /** Die Uhr stellt nur ein Basis-Admin: Wer seine App selbst einrichtet, wählt den Code – und könnte sonst die Server-Uhr verschieben. */
+/** Uhr stellen hebt keine Sperre gegen das Raten von Codes auf; ohne passenden Code geht es höchstens dreimal. */
+function test_uhr_hebt_keine_sperre_auf(): void {
+    $env = new Env();
+    Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
+    Server::$unit = $env->dir . '/praxisherz-servername.path'; touch(Server::$unit);
+    $env->user('anna', true, otp: true);
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->post('/anmelden/code', ['code' => '000000']);
+    $anfrage = $env->dir . '/anfragen/servername.json';
+    for ($i = 1; $i <= 4; $i++) {
+        $env->db->query('DELETE FROM settings WHERE key=?', ['uhr.von_hand']);
+        $r = $b->post('/uhrzeit/stellen', ['zeit' => '2026-12-17T14:3' . $i]);
+        check($i <= 3 ? $r->status === 200 && is_file($anfrage) : $r->status === 429 && !is_file($anfrage) && str_contains($r->body, 'praxisherz-admin uhrzeit'), "Versuch $i: " . $r->status . substr(strip_tags($r->body), 0, 300));
+        if (is_file($anfrage)) unlink($anfrage);
+    }
+    $env->db->query("DELETE FROM settings WHERE key IN ('uhr.von_hand') OR key LIKE 'uhr.vor_code.%'");
+    for ($i = 0; $i < 11; $i++) {
+        $b->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+        $b->post('/anmelden/code', ['code' => '000000']);
+    }
+    $r = $b->post('/uhrzeit/stellen', ['zeit' => '2026-12-18T14:30']);
+    check($r->status !== 200 && !is_file($anfrage), 'Uhr trotz Sperre gestellt: ' . $r->status);
+}
+
+/** Uhr zurückgestellt: eine gespeicherte Sperre dauert nie länger als die Höchstdauer. */
+function test_sperre_nach_zurueckgestellter_uhr(): void {
+    $env = new Env();
+    $t = new Praxisherz\Core\Throttle($env->db, 'probe');
+    $t->fail('x', 1, 900);
+    $env->db->query("UPDATE settings SET value=json_set(value, '$.until', ?) WHERE key LIKE 'throttle:x:%'", [time() + 10 * 86400]);
+    try { $t->check('x'); check(false, 'keine Sperre'); } catch (Praxisherz\Core\Problem $e) { check($e->getMessage() !== '', 'Meldung'); }
+    $z = json_decode((string)$env->db->one("SELECT value FROM settings WHERE key LIKE 'throttle:x:%'")['value'], true);
+    check($z['until'] <= time() + Praxisherz\Core\Throttle::HOECHSTENS, 'Sperre dauert nach dem Zurückstellen der Uhr Tage');
+}
+
 function test_uhr_stellt_nur_ein_admin(): void {
     $env = new Env();
     Server::$state = $env->dir . '/servername'; mkdir(Server::$state);
@@ -153,6 +189,12 @@ function test_admin_rolle_ueber_gruppe_meldet_ab(): void {
     check((int)$env->db->query('SELECT COUNT(*) FROM sessions WHERE user_id=?', [$carla])->fetchColumn() === 0, 'Sitzung bleibt trotz neuer Admin-Rolle ohne zweiten Faktor offen');
     check($b->get('/verwaltung/benutzer')->status === 200, 'die handelnde Admin wurde selbst abgemeldet');
     check(str_contains(implode("\n", $env->audit->recent()), 'sitzungen-beendet'), 'Abmelden nicht protokolliert');
+}
+
+function test_bremse_je_anschluss(): void {
+    $n = [Praxisherz\Core\Throttle::class, 'normalize'];
+    check($n('2001:db8:1:2::1') === $n('2001:db8:1:2:9::1') && $n('2001:db8:1:2::1') !== $n('2001:db8:1:3::1'), 'IPv6: ein /64 ist ein Absender');
+    check($n('::ffff:192.0.2.7') === '192.0.2.7' && $n('192.0.2.7') === '192.0.2.7', 'verpackte IPv4-Adresse: nicht alle ein Absender');
 }
 
 run_tests();

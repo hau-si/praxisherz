@@ -43,7 +43,7 @@ final class Faxen {
 
     /** '' oder der Grund, warum an diese Nummer nicht gefaxt wird. */
     public static function gesperrt(string $n): string {
-        if (!str_starts_with($n, '49')) return Speicher::wert('fax_ausland') === '1' ? '' : 'Faxe ins Ausland sind ausgeschaltet (Dokumente → Einstellungen → Fax).';
+        if (!str_starts_with($n, '49')) return Speicher::wert('fax_ausland') === '1' ? '' : 'Faxe ins Ausland sind ausgeschaltet. Ein Admin kann sie unter Einstellungen → Fax erlauben.';
         foreach (self::GESPERRT as $v) if (str_starts_with($n, '49' . $v)) return 'Sonderrufnummern (0900, 0137, 0138, 019, 118) sind für Faxe gesperrt.';
         return '';
     }

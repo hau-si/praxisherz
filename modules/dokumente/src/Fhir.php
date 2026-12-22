@@ -16,10 +16,10 @@ class Fhir extends \PraxisherzFhir {
      */
     public function patientSuchen(array $zugang, string $nachname, string $vorname, string $geburtsdatum): array {
         $token = (string)($zugang['token'] ?? '');
-        if ($token === '') throw new \RuntimeException('Keine Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med).');
+        if ($token === '') throw new \RuntimeException('Die Anmeldung von Praxisherz bei T2med ist abgelaufen. Ein Admin erneuert sie unter Einrichtung → T2med.');
         if (trim($nachname) === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $geburtsdatum)) throw new \InvalidArgumentException('Für die Suche braucht es Nachname und Geburtsdatum.');
         $a = $this->anfrage($this->basisUrl() . \PraxisherzT2med::patientSuche($nachname, $vorname, $geburtsdatum), $token);
-        if ($a['status'] !== 200) throw new \RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . (in_array($a['status'], [401, 403], true) ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
+        if ($a['status'] !== 200) throw new \RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . (in_array($a['status'], [401, 403], true) ? ' Ein Admin prüft bitte Anmeldung und Schlüssel unter Einrichtung → T2med.' : ''));
         $b = $a['body'];
         $roh = [];
         if (($b['resourceType'] ?? '') === 'Patient') $roh[] = $b;

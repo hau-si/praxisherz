@@ -79,6 +79,10 @@ class Vorlage(unittest.TestCase):
         # Auf 443 nur die festen Dateien der Basis gepackt (CSS, Skripte, Symbole), nie Seiten oder JSON mit Sitzungsmarken.
         assets = teile[0].split('location ^~ /assets/ {', 1)[1].split('\n    }', 1)[0]
         self.assertNotIn('gzip', teile[0].replace(assets, ''))
+        # Dateien mit ?v=<Prüfsumme> bleiben im Browser; HSTS gilt trotz eigener Kopfzeilen weiter
+        self.assertIn('add_header Cache-Control $praxisherz_feste_dateien;', assets)
+        self.assertIn('Strict-Transport-Security', assets)
+        self.assertIn('map $arg_v $praxisherz_feste_dateien {', self.conf)
         arten = assets.split('gzip_types', 1)[1].split(';', 1)[0]
         self.assertEqual(arten.split(), ['text/css', 'application/javascript', 'text/javascript', 'image/svg+xml'])
         self.assertEqual(nginx.AGENT_PORT, 8444)

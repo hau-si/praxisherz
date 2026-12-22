@@ -34,6 +34,10 @@ final class Web {
         try {
             $response = $this->route($req);
         } catch (Problem $e) {
+            // Abgelehntes Formular: zurück auf die Seite mit dem Formular, die Meldung steht dort beim Knopf (core.js) – keine Sackgasse.
+            $zurueck = $req->method === 'POST' && ($this->session['stage'] ?? '') === 'full' && in_array($e->http, [400, 403, 409, 422, 429], true)
+                && !str_contains($req->header('accept'), 'application/json') && str_contains($req->header('accept'), 'text/html') ? $this->herkunft($req) : '';
+            if ($zurueck !== '') { $this->flash($e->getMessage(), true); return self::secure(Response::redirect($zurueck)); }
             $response = str_starts_with($req->path, '/_') || str_contains($req->header('accept'), 'application/json') || str_contains($req->path, '/passkey')
                 ? Response::json(['error' => $e->getMessage()], $e->http)
                 : Response::html(V::page('Hinweis', V::error($e->getMessage()) . '<p><a href="/">Zur Startseite</a></p>', $this->nav(), $this->config->practice), $e->http);
@@ -87,7 +91,7 @@ final class Web {
         $zeilen[] = 'Zuletzt geprüft: ' . ($s['geprueft'] ? V::date($s['geprueft']) : 'noch nie');
         $body = ($s['wartet'] ? '<div class="working" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span><div><strong>Die Lizenz wird geprüft …</strong><p>Die Seite lädt sich gleich selbst neu.</p></div></div>' : '')
             . V::error($error)
-            . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$s['service'] ? '<p class="error">Der Lizenz-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($s['zustand'] === 'ok' ? '✓' : '!') . '</span><div><strong>' . $kopf . '</strong>'
             . '<span class="muted">' . implode(' · ', $zeilen) . '</span></div></div>'
             . ($s['zustand'] !== 'ok' ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ($s['bald'] ? '<p class="error">' . V::h($l->hinweis()) . '</p>' : ''))
@@ -98,7 +102,7 @@ final class Web {
             . $this->aboBereich($s, $csrf)
             . '<details class="fold"' . (in_array($s['status'], ['gueltig', 'pausiert'], true) ? '' : ' open') . '><summary><h2>Lizenzschlüssel ' . ($s['schluessel'] !== '' ? 'ändern' : 'eintragen') . '</h2></summary>'
             . '<form method="post" action="/verwaltung/lizenz" class="box">' . $csrf . '<input type="hidden" name="aktion" value="schluessel">'
-            . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
+            . V::input('schluessel', 'Lizenzschlüssel', 'text', '', 'id="schluessel" required autocomplete="off" spellcheck="false" maxlength="40" placeholder="PH-XXXXX-XXXXX-XXXXX-XXXXX-XXXXX"')
             . '<p class="muted">Den Schlüssel erhalten Sie vom Herausgeber. Er gilt für genau einen Server.</p><button' . ($s['wartet'] ? ' disabled' : '') . '>Schlüssel speichern und prüfen</button></form></details>';
         $response = Response::html(V::page('Lizenz', $body, $this->nav(), $this->config->practice, null, $opts), $error ? 409 : 200);
         return $s['wartet'] ? $response->with('Refresh', '3') : $response;
@@ -202,11 +206,11 @@ final class Web {
      * Rückmeldung nach „Absenden → Weiterleitung“: Der Server merkt sich den Text zur Sitzung und setzt ihn auf der nächsten Seite
      * oben in main (core.js rückt ihn dann direkt hinter den angeklickten Knopf). Ohne diese Meldung bliebe die Seite stumm.
      */
-    private function flash(string $text): void {
+    private function flash(string $text, bool $fehler = false): void {
         if (!$this->token) return;
         $key = 'flash:' . substr(hash('sha256', $this->token), 0, 24);
         $this->db->query("DELETE FROM settings WHERE key LIKE 'flash:%' AND updated_at < ?", [time() - 3600]);
-        $this->db->store($key, json_encode(['t' => mb_substr($text, 0, 300), 'at' => time()], JSON_UNESCAPED_UNICODE));
+        $this->db->store($key, json_encode(['t' => mb_substr($text, 0, $fehler ? 1000 : 300), 'f' => $fehler, 'at' => time()], JSON_UNESCAPED_UNICODE));
     }
 
     private function applyFlash(Request $req, Response $response): Response {
@@ -217,7 +221,7 @@ final class Web {
         $this->db->query('DELETE FROM settings WHERE key=?', [$key]);
         $f = json_decode($raw, true);
         if (!is_array($f) || time() - (int)($f['at'] ?? 0) > 120 || !is_string($f['t'] ?? null) || $f['t'] === '') return $response;
-        $meldung = V::notice($f['t']);
+        $meldung = !empty($f['f']) ? V::error($f['t']) : V::notice($f['t']);
         $response->body = (string)preg_replace_callback('#<main\b[^>]*>(?:<header class="seitenkopf">.*?</header>)?#s', static fn(array $m): string => $m[0] . $meldung, $response->body, 1);
         return $response;
     }
@@ -263,7 +267,7 @@ final class Web {
         }
         if ($stage === 'otp') return $r->path === '/anmelden/code' ? ($get ? $this->codePage() : $this->code($r)) : ($r->path === '/anmelden/code/sms' && !$get ? $this->smsCodeSend() : Response::redirect('/anmelden/code'));
         if ($stage === 'enroll') return $r->path === '/konto/otp' ? ($get ? $this->enrollPage() : $this->enroll($r)) : Response::redirect('/konto/otp');
-        if ($stage !== 'full') return Response::redirect('/anmelden' . ($get && $r->path !== '/' ? '?weiter=' . rawurlencode($r->path) : ''));
+        if ($stage !== 'full') return Response::redirect('/anmelden' . ($get && $r->path !== '/' ? '?weiter=' . rawurlencode($this->mitAbfrage($r)) : ''));
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
@@ -320,7 +324,7 @@ final class Web {
         return $out;
     }
 
-    // ---- Patientenverzeichnis (Praxis → Patienten; Recht „core:patienten“, MFA vorgewählt) ------------------------------------
+    // ---- Verzeichnis (Praxis → Verzeichnis; Recht „core:patienten“, MFA vorgewählt) ------------------------------------
 
     /** Module mit der Verbindung „patienten“ (lesen das Verzeichnis). @return array<string,string> */
     private function patientenNutzer(): array {
@@ -333,12 +337,12 @@ final class Web {
 
     /** Patientenwahl der Module (core.js Praxisherz.telefonbuchSuche): nur Nummer, Namen und Geburtsdatum, nie Telefonnummern. */
     private function patientenWahl(Request $r): Response {
-        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Patientenverzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).'], 403);
+        if (!$this->darfPatienten()) return Response::json(['ok' => false, 'fehler' => 'Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).'], 403);
         return Response::json(['ok' => true, 'verzeichnis' => Verzeichnis::stand()['patienten'] > 0, 'treffer' => Verzeichnis::patientWahl($r->get('q', 100), 10)]);
     }
 
     private function patienten(Request $r, bool $get): Response {
-        if (!$this->darfPatienten()) throw new Problem('Für das Patientenverzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        if (!$this->darfPatienten()) throw new Problem('Für das Verzeichnis fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
         $p = PatientenSeite::PFAD;
         $wer = (string)($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
         if (!$get && ($r->path === $p . '/einlesen' || $r->path === $p . '/einlesen/lesen')) {
@@ -397,12 +401,12 @@ final class Web {
                         $this->flash('Gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen');
                     case 'regeln':
-                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         Verzeichnis::regelnSpeichern($r->post);
                         $this->flash('Regeln gespeichert.');
                         return Response::redirect($p . '?ansicht=einstellungen#regeln');
                     case 'alle-loeschen':
-                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Nur für Admins.', 403);
+                        if (!((int)$this->session['user_admin'] === 1)) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
                         if (trim($r->field('bestaetigung', 40)) !== PatientenSeite::LOESCHEN_TEXT) throw new \InvalidArgumentException('Zum Löschen bitte genau „' . PatientenSeite::LOESCHEN_TEXT . '“ eintippen.');
                         Verzeichnis::loeschen();
                         $this->audit->write((string)$this->session['login'], 'verzeichnis-patienten-geloescht', '');
@@ -428,6 +432,8 @@ final class Web {
         elseif ($ansicht === 'einstellungen') $body = $seite->einstellungen($st, array_values($this->patientenNutzer()));
         else {
             $id = (int)$r->get('id', 12);
+            // ?nr= = Patientennummer (Patient dieses Tabs aus einem Modul, core.js data-ph-angebot)
+            if ($id === 0 && $r->get('nr', 12) !== '' && ($p2 = Verzeichnis::nachPatientennummer($r->get('nr', 12))) !== null) $id = (int)$p2['rid'];
             $eintrag = $id > 0 ? Verzeichnis::eintrag($id) : null;
             if ($eintrag && $eintrag['art'] !== $art) $eintrag = null;
             $filter = $r->get('filter', 10);
@@ -437,7 +443,7 @@ final class Web {
             $d['liste'] = Verzeichnis::liste($art, $d['q'], $d['gruppe'], 200, $d['filter']);
             $body = $seite->liste($d);
         }
-        return Response::html(V::page('Patienten', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
+        return Response::html(V::page('Verzeichnis', V::error($fehler) . $body, $this->nav(), $this->config->practice, 'Praxis',
             ['werkzeuge' => PatientenSeite::werkzeuge($ansicht, $art), 'breit' => true]), $fehler ? 422 : 200);
     }
 
@@ -855,7 +861,10 @@ final class Web {
                 . '<form method="post" action="/verwaltung/neustart">' . $csrf . '<input type="hidden" name="art" value="' . $art . '"><button class="danger" data-loeschen="' . $titel . '?">' . $titel . '</button></form></section>';
             $body = '<p class="muted">Läuft gerade ein Update, eine Sicherung oder eine Zahlung an der Kasse, bitte erst warten.</p>'
                 . $karte('dienste', 'Dienste neu starten', 'Webinterface und alle Module werden neu gestartet. Das dauert wenige Sekunden; laufende Anmeldungen bleiben bestehen.')
-                . $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung; nach etwa ein bis zwei Minuten ist Praxisherz wieder da und Sie müssen sich neu anmelden.');
+                . $karte('server', 'Server neu starten', 'Der ganze Server startet neu. Alle Arbeitsplätze verlieren kurz die Verbindung; nach etwa ein bis zwei Minuten ist Praxisherz wieder da und Sie müssen sich neu anmelden.')
+                . '<section class="card" id="installer"><h2>Installer ausführen</h2><p>Meldet eine Seite „Der Dienst … ist nicht eingerichtet“, fehlt dem Server ein Schritt der Installation. Diese Befehle am Server (Konsole oder SSH) nacheinander eingeben; '
+                . 'der zweite fragt nach dem Passwort. Einstellungen und Daten bleiben erhalten.</p><p><code class="secret">cd ~/praxisherz &amp;&amp; git pull</code></p><p><code class="secret">sudo bash installer/install.sh</code></p>'
+                . '<p class="muted">Bei einer Installation über die Start-ISO oder die fertige VM: <code class="secret">sudo bash /opt/praxisherz/core/current/installer/install.sh</code>. Danach diese Seite neu laden.</p></section>';
             return Response::html(V::page('Server', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
         }
         $st = $this->srv()->status();
@@ -1105,7 +1114,7 @@ final class Web {
     }
 
     private function sso(): Oidc {
-        if (!$this->oidc) throw new Problem('Anmeldung für Dienste ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->oidc) throw new Problem('Anmeldung für Dienste ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->oidc;
     }
 
@@ -1479,7 +1488,7 @@ final class Web {
                     $this->flash('Gespeichert.');
                     break;
                 case 'anlernen':
-                    if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten.', 409);
+                    if (!$k->an()) throw new Problem('Bitte zuerst die Anmeldung mit Karte einschalten (Einrichtung → Sicherheit → Karten).', 409);
                     $k->anlernenStarten((int)$r->field('person', 9), $r->field('platz', 20), $r->field('name', 60));
                     break;
                 case 'anlernen-abbrechen':
@@ -1619,7 +1628,7 @@ final class Web {
         if (!$e instanceof ClockProblem || !$this->session) return '';
         // Die Uhr stellt nur ein Basis-Admin: Wer seine App selbst einrichtet, könnte sonst mit einem passend gewählten Code die Server-Uhr
         // (und damit Stempelzeiten, Fristen, Protokolle) um Stunden verschieben.
-        if ((int)$this->session['user_admin'] !== 1) return V::notice('Der Code passt zu einer anderen Uhrzeit: Die Uhr des Servers oder Ihres Telefons geht falsch. Bitte die Uhr des Telefons prüfen oder einen Admin bitten, die Uhr des Servers zu stellen (Einrichtung → Server).');
+        if ((int)$this->session['user_admin'] !== 1) return V::notice('Der Code passt zu einer anderen Uhrzeit: Die Uhr des Servers oder Ihres Telefons geht falsch. Bitte die Uhr des Telefons prüfen oder einen Admin bitten, die Uhr des Servers zu stellen (Einrichtung → Server → Uhrzeit).');
         return '<form method="post" action="/uhrzeit/korrigieren" class="box notice">' . V::csrf($this->session['csrf'])
             . '<p>Server-Zeit jetzt: <strong>' . date('d.m.Y H:i:s') . '</strong>, laut Ihrem Telefon etwa <strong>' . date('d.m.Y H:i:s', time() + $e->skew) . '</strong>.</p>'
             . '<button>Uhrzeit des Servers korrigieren</button></form>';
@@ -1665,6 +1674,11 @@ final class Web {
                 $zeit = $r->field('zeit', 20);
                 $ziel = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/D', $zeit) ? strtotime($zeit) : false;
                 if ($ziel === false) throw new Problem('Bitte Datum und Uhrzeit angeben.', 422);
+                if ($stage === 'otp') {
+                    // Vor dem Code darf die Uhr keine Sperre gegen das Raten von Codes aushebeln (Uhr eine Stunde vor = Sperre vorbei).
+                    if ($this->auth->gesperrt($this->session)) throw new Problem('Zurzeit gilt eine Sperre wegen falscher Codes. Solange lässt sich die Uhr hier nicht von Hand stellen; der Abgleich mit dem Zeitserver geht weiter.', 429);
+                    if (!$this->auth->uhrVorCode($this->session)) throw new Problem('Die Uhr wurde für dieses Konto schon ' . Auth::UHR_VOR_CODE . '-mal von Hand gestellt, ohne dass danach ein Code gepasst hat. Bitte den Zeitserver nehmen oder an der Server-Konsole „sudo praxisherz-admin uhrzeit“ eingeben.', 429);
+                }
                 $this->srv()->uhrSetzen($ziel);
                 $this->db->store('uhr.von_hand', (string)time());
                 $this->audit->write($wer, 'uhrzeit-von-hand', date('Y-m-d H:i', $ziel) . ' (vorher ' . date('Y-m-d H:i') . ')' . ($stage === 'otp' ? ' vor dem code' : ''));
@@ -1685,6 +1699,7 @@ final class Web {
         $back = $this->session['stage'] === 'otp' ? '/anmelden/code' : '/konto/otp';
         if ($skew === null) return Response::redirect($back);
         if ((int)$this->session['user_admin'] !== 1) throw new Problem('Die Uhrzeit des Servers stellt nur ein Admin.', 403);
+        if ($this->session['stage'] === 'otp' && $this->auth->gesperrt($this->session)) throw new Problem('Zurzeit gilt eine Sperre wegen falscher Codes. Bitte warten oder an der Server-Konsole „sudo praxisherz-admin uhrzeit“ eingeben.', 429);
         $this->srv()->setClock($skew);
         $this->audit->write((string)$this->session['login'], 'uhrzeit-korrigiert', ($skew > 0 ? '+' : '') . $skew . ' s');
         $body = V::notice('Die Uhrzeit des Servers wird korrigiert. Danach bitte den aktuellen Code aus der App eingeben.')
@@ -1708,7 +1723,8 @@ final class Web {
     private function smsCodeSend(): Response {
         $uid = (int)$this->session['user_id'];
         try {
-            if (!$this->smsReady($uid)) throw new Problem('SMS-Codes sind nicht eingerichtet.', 409);
+            if (!$this->smsReady($uid)) throw new Problem($this->smsDa() ? 'Ein Code per SMS geht noch nicht: Es fehlt Ihre Handynummer. Sie tragen sie nach der Anmeldung ein (Mein Konto → Handynummer).'
+                : 'Ein Code per SMS geht noch nicht: Der SMS-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → SMS).', 409);
             $code = $this->auth->smsCodeIssue($this->session);
             $this->con()->sendSms($this->phoneOf($uid), 'Praxisherz: Ihr Code lautet ' . $code . ' (10 Minuten gültig). Niemandem weitergeben.');
         } catch (Problem $e) {
@@ -1850,7 +1866,7 @@ final class Web {
     public ?SystemStatus $system = null;
 
     /**
-     * Nach einem Update mit neuer Fassung des Patientenverzeichnisses stellt die Basis die Datei einmal um (neue Spalten und Tabellen). Module
+     * Nach einem Update mit neuer Fassung des Verzeichnisses stellt die Basis die Datei einmal um (neue Spalten und Tabellen). Module
      * öffnen sie nur lesend und sähen bis dahin kein Verzeichnis. Je Fassung einmal (gemerkt in den Einstellungen), wirft nie.
      */
     private function verzeichnisUmstellen(): void {
@@ -2109,7 +2125,7 @@ final class Web {
         } catch (\Throwable) {
         }
         $zukunft = $prog !== null && $prog['pro_jahr'] > 0 ? min(100 - $used, (int)round(100 * $prog['pro_jahr'] / $gesamt)) : 0;
-        $level = $used >= 95 ? 'bad' : ($used >= 85 ? 'warn' : 'ok');
+        $level = $used >= 95 || SystemStatus::knapp($frei, $gesamt) ? 'bad' : ($used >= 85 ? 'warn' : 'ok');
         if ($prog === null) $text = 'Hochrechnung folgt: Der Zuwachs wird täglich gemessen und nach einigen Tagen berechnet.';
         elseif ($prog['pro_jahr'] <= 0) $text = 'Kein Zuwachs messbar (Verlauf über ' . $prog['tage'] . ' Tage).';
         else {
@@ -2218,7 +2234,7 @@ final class Web {
                 $this->users->emailRemove($uid);
                 $notice = 'E-Mail-Adresse entfernt.';
             } else {
-                if (!$this->mailReady()) throw new Problem('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen). Ohne ihn lässt sich die Adresse nicht bestätigen.', 409);
+                if (!$this->mailReady()) throw new Problem('Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Ohne ihn lässt sich die Adresse nicht bestätigen.', 409);
                 $code = $this->users->emailStart($uid, $address);
                 $this->con()->sendMail($address, 'Praxisherz: E-Mail-Adresse bestätigen', "Guten Tag " . ($user['display'] ?: $user['login']) . ",\n\nIhr Bestätigungscode für diese Adresse (1 Stunde gültig):\n\n" . $code
                     . "\n\nGib ihn in Praxisherz unter „Mein Konto → E-Mail-Adresse“ ein. Sie müssen dazu angemeldet sein.\n\nWar das nicht Ihre Anfrage, können Sie diese Nachricht ignorieren.\n");
@@ -2303,7 +2319,7 @@ final class Web {
         $folds = $fold('E-Mail-Adresse', $ok($mail !== '', 'bestätigt', $pending !== '' ? 'wartet auf Bestätigung' : 'nicht hinterlegt'),
             '<p class="muted">Mit einer bestätigten Adresse können Sie sich auf der Anmeldeseite selbst einen Link zum Neusetzen des Passworts schicken lassen'
             . ($needsOtp ? ' (für Admin-Konten mit Authenticator-App gilt das nicht: sie werden an der Server-Konsole zurückgesetzt)' : '') . '.'
-            . ($this->mailReady() ? '' : ' <strong>Der E-Mail-Versand ist noch nicht eingerichtet</strong> (Einrichtung → Verbindungen).') . '</p>'
+            . ($this->mailReady() ? '' : ' <strong>Der E-Mail-Versand ist noch nicht eingerichtet</strong> (Einrichtung → Verbindungen → E-Mail).') . '</p>'
             . ($pending !== '' ? '<p class="notice">Wartet auf Bestätigung: ' . V::h($pending) . '. Den Code aus der E-Mail hier eingeben.</p><form method="post" action="/konto/email-code" class="box">' . $csrf
                 . V::input('code', 'Bestätigungscode (z. B. 1234-5678-9012-3456)', 'text', '', 'inputmode="numeric" autocomplete="one-time-code" maxlength="24" required placeholder="0000-0000-0000-0000"') . '<button>Code bestätigen</button></form>' : '')
             . '<form method="post" action="/konto/email" class="box">' . $csrf . V::input('email', 'E-Mail-Adresse (leer lassen zum Entfernen)', 'email', $mail !== '' ? $mail : $pending, 'maxlength="254" autocomplete="email" placeholder="name@praxis.de"')
@@ -2311,7 +2327,7 @@ final class Web {
         $handy = $this->users->handy($uid);
         $folds .= $fold('Handynummer', $ok($handy !== '', 'hinterlegt', 'nicht hinterlegt'),
             '<p class="muted">Unter dieser Nummer erreicht Sie die Praxis. E-Mail-Adresse und Handynummer pflegen Sie nur hier; Ihre Personalakte (Modul Personal) übernimmt beide von selbst.</p>'
-            . ($needsOtp ? '<p class="muted">An diese Nummer geht auch der SMS-Code, wenn Sie die Authenticator-App nicht dabeihaben (nur wenn unter Einrichtung → Verbindungen SMS eingerichtet ist).'
+            . ($needsOtp ? '<p class="muted">An diese Nummer geht auch der SMS-Code, wenn Sie die Authenticator-App nicht dabeihaben (nur wenn SMS eingerichtet ist: Einrichtung → Verbindungen → SMS).'
                 . ($handy !== '' && $phone === '' ? ' <strong>Für den SMS-Code bitte eine Handynummer in der Form 01701234567 oder +491701234567 eintragen.</strong>' : '') . '</p>' : '')
             . '<form method="post" action="/konto/handy" class="box">' . $csrf . V::input('handy', 'Handynummer (leer lassen zum Entfernen)', 'tel', $handy, 'maxlength="40" autocomplete="tel" placeholder="0151 23456789"')
             . '<button>Speichern</button></form>');
@@ -2396,7 +2412,7 @@ final class Web {
                 $this->audit->write((string)$user['login'], 't2med-anmeldung-entfernt');
                 return $this->account(null, 'T2med-Anmeldung entfernt.');
             }
-            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit Karte ist ausgeschaltet.', 409);
+            if (!$t2->an()) throw new Problem('Die Anmeldung in T2med mit der Karte ist noch ausgeschaltet (Einrichtung → Sicherheit → Karten → Anmeldung in T2med).', 409);
             $this->auth->throttle->check('login');
             if (!$this->users->verifyPassword($user, $r->field('eigenes'))) {
                 $this->auth->throttle->fail('login');
@@ -2435,7 +2451,7 @@ final class Web {
     private function newCodes(): Response {
         if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm('/konto');
         $uid = (int)$this->session['user_id'];
-        if (!$this->users->hasOtp($this->users->find($uid))) throw new Problem('Zuerst die Authenticator-App einrichten.', 409);
+        if (!$this->users->hasOtp($this->users->find($uid))) throw new Problem('Bitte zuerst die Authenticator-App einrichten (Mein Konto → Authenticator-App).', 409);
         $codes = $this->users->newRecoveryCodes($uid);
         $this->audit->write((string)$this->session['login'], 'wiederherstellungscodes-erneuert');
         return Response::html(V::page('Wiederherstellungscodes', V::notice('Die bisherigen Codes gelten nicht mehr.') . V::codes($codes) . '<p><a class="button" href="/konto">Weiter</a></p>', $this->nav(), $this->config->practice));
@@ -2449,9 +2465,9 @@ final class Web {
 
     // ---- Passkeys -----------------------------------------------------------------------------------------------
     private function passkeysOn(): Passkeys {
-        if (!$this->passkeys) throw new Problem('Passkeys sind nicht verfügbar: Praxisherz hat keinen Servernamen (nur IP-Adressen).', 409);
+        if (!$this->passkeys) throw new Problem('Passkeys gehen erst, wenn der Server einen Namen hat (Einrichtung → Server).', 409);
         if (!hash_equals($this->passkeys->rpId, strtolower((string)preg_replace('/:443$/', '', $this->req->header('host'))))) {
-            throw new Problem('Passkeys funktionieren nur unter ' . $this->passkeys->origin() . '.', 409);
+            throw new Problem('Passkeys gehen nur, wenn Sie Praxisherz unter seinem Namen öffnen: ' . $this->passkeys->origin(), 409);
         }
         return $this->passkeys;
     }
@@ -2505,6 +2521,21 @@ final class Web {
     }
 
     // ---- Bestätigen heikler Aktionen ----------------------------------------------------------------------------
+    /** Seite, von der ein Formular kam (Referer, nur eigener Server und erlaubte Adressen), mit Abfrage; '' = unbekannt. */
+    private function herkunft(Request $r): string {
+        $u = parse_url($r->header('referer'));
+        if (!is_array($u) || ($u['scheme'] ?? '') !== 'https' || !$this->config->ownHost((string)($u['host'] ?? '') . (isset($u['port']) ? ':' . $u['port'] : ''))) return '';
+        $ziel = (string)($u['path'] ?? '') . (isset($u['query']) ? '?' . $u['query'] : '');
+        return $ziel !== '/' && !str_starts_with($ziel, '/bestaetigen') && $this->next($ziel) === $ziel ? $ziel : '';
+    }
+
+    /** Seite samt Abfrage (Reiter, Eintrag) als Ziel nach Anmeldung oder Bestätigung; geht die Abfrage nicht durch die Prüfung, nur die Seite. */
+    private function mitAbfrage(Request $r): string {
+        $q = http_build_query(array_filter($r->query, 'is_string'));
+        $ziel = $r->path . ($q !== '' ? '?' . $q : '');
+        return $this->next($ziel) === $ziel ? $ziel : $r->path;
+    }
+
     private function needConfirm(string $back): Response { return Response::redirect('/bestaetigen?weiter=' . rawurlencode($back)); }
 
     private function confirmPage(string $weiter, ?string $error = null): Response {
@@ -2540,9 +2571,13 @@ final class Web {
     }
 
     private function admin(Request $r, bool $get): Response {
-        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Nur für Basis-Admins.', 403);
+        if ((int)$this->session['user_admin'] !== 1) throw new Problem('Diese Einstellung kann nur ein Admin ändern.', 403);
         // Verwaltung nur mit frischer Bestätigung (24 Stunden) – schon beim Öffnen, damit keine Eingaben verloren gehen.
-        if (!$this->auth->confirmedRecently($this->session)) return $this->needConfirm($get ? $r->path : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
+        if (!$this->auth->confirmedRecently($this->session)) {
+            // Nach der Bestätigung zurück genau dorthin, wo der Knopf stand (mit Reiter und Auswahl), nicht auf den Anfang des Bereichs.
+            $hier = $get ? $this->mitAbfrage($r) : $this->herkunft($r);
+            return $this->needConfirm($hier !== '' && $this->next($hier) === $hier ? $hier : (string)preg_replace('#/(link|loeschen)$#', '', $r->path));
+        }
         $admin = (string)$this->session['login'];
         // Änderungen an Konten und Gruppen können jemandem eine Admin-Rolle geben. Wer dadurch neu den zweiten Faktor braucht, wird
         // abgemeldet: Seine offene Sitzung wurde ohne Code eröffnet und gälte sonst sofort mit Admin-Rechten weiter.
@@ -2871,7 +2906,7 @@ final class Web {
     private function userLink(int $id, string $admin): Response {
         $user = $this->users->find($id);
         if (!$user) throw new Problem('Benutzer nicht gefunden.', 404);
-        if ($id === (int)$this->session['user_id']) throw new Problem('Das eigene Passwort bitte unter „Mein Konto“ ändern.', 409);
+        if ($id === (int)$this->session['user_id']) throw new Problem('Ihr eigenes Passwort ändern Sie in Ihrem Konto (Mein Konto → Passwort).', 409);
         if ($this->users->needsOtp($user)) throw new Problem('Admin-Konten werden nur an der Server-Konsole zurückgesetzt.', 403);
         $this->users->resetCredentials($id);
         $this->audit->write($admin, 'einrichtungslink-erzeugt', $user['login']);
@@ -3153,7 +3188,7 @@ final class Web {
             if ($wartet) $refresh = '5; url=/verwaltung/assistent?schritt=3';
             $inhalt = '<h2>Schritt 3 von 5: Welche Module möchten Sie nutzen?</h2><p class="muted">Sie können später jederzeit weitere hinzufügen oder entfernen (Einrichtung → Module).</p>'
                 . ($wartet ? '<p class="notice" role="status">Es wird installiert: noch ' . count($wartet) . (count($wartet) === 1 ? ' Modul' : ' Module') . '. Die Seite lädt von selbst neu; Sie können schon weitergehen.</p>' : '')
-                . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+                . (!$st['service'] ? '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
                 . ($karten === '' ? '<p class="muted leerstand">Keine Module gefunden. Unter Einrichtung → Module lässt sich nach Modulen suchen.</p>' : $form('module', '<div class="as-raster">' . $karten . '</div>' . $fuss($st['available'] && !$wartet ? '<button class="primary">Gewählte installieren</button>' : '')));
         } elseif ($schritt === 4) {
             $inhalt = '<h2>Schritt 4 von 5: Den ersten Praxis-PC einrichten</h2><p class="muted">Der Praxisherz-Agent richtet auf einem PC alles in einem Schritt ein: Zertifikat, Drucker und den Aufruf aus T2med. Laden Sie das Paket an dem PC herunter, an dem Sie gerade sitzen, und führen Sie es einmal aus. Kennt der PC den Namen des Servers noch nicht, öffnen Sie Praxisherz dort über die IP-Adresse des Servers – den Namen trägt das Paket dann selbst ein.</p>'
@@ -3239,7 +3274,7 @@ final class Web {
 
     // ---- Firewall -----------------------------------------------------------------------------------------------
     private function fw(): Firewall {
-        if (!$this->firewall) throw new Problem('Die Firewall ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->firewall) throw new Problem('Die Firewall ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->firewall;
     }
 
@@ -3258,7 +3293,7 @@ final class Web {
                 . '<p><strong>Diese Seite ist mit den neuen Regeln erreichbar?</strong> Dann jetzt bestätigen – sonst werden die vorherigen Regeln um '
                 . V::h(date('H:i:s', (int)$st['deadline'])) . ' Uhr wiederhergestellt.</p><button>Firewall bestätigen</button></form>';
         }
-        if (!$o['service']) $body .= '<p class="error">Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
+        if (!$o['service']) $body .= '<p class="error">Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
         $nets = [];
         foreach ($o['network']['interfaces'] as $i) foreach ($i['addresses'] as $a) if ($a['private']) $nets[$a['network']] = $i['name'];
         foreach ($c['cidrs'] as $n) $nets[$n] ??= 'gespeichert';
@@ -3334,7 +3369,7 @@ final class Web {
 
     // ---- Module -------------------------------------------------------------------------------------------------
     private function store(): ModuleAdmin {
-        if (!$this->store) throw new Problem('Die Modulverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->store) throw new Problem('Die Modulverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->store;
     }
 
@@ -3358,7 +3393,7 @@ final class Web {
         } elseif ($st['last']) {
             $body .= $st['last']['ok'] ? V::notice($st['last']['message']) : V::error('Nicht erfolgreich: ' . $st['last']['message']);
         }
-        if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen.</p>';
+        if (!$st['service']) $body .= '<p class="error">Die Modulverwaltung ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>';
         $opts = ['werkzeuge' => $werkzeuge];
         if ($protokoll) {
             $body .= '<section class="card"><h2>Protokoll</h2>' . ($st['log'] ? '<pre class="notes">' . V::h(implode("\n", $st['log'])) . '</pre>' : '<p class="muted leerstand">Noch keine Einträge.</p>') . '</section>';
@@ -3370,6 +3405,7 @@ final class Web {
         foreach ([...$st['installed'], ...$st['available']] as $x) $namen[(string)$x['id']] = (string)$x['name'];
         $da = array_map(fn($x) => (string)$x['id'], $st['installed']);
         $nameVon = fn(array $ids) => implode(', ', array_map(fn($i) => $namen[$i] ?? $i, $ids));
+        $modulLinks = fn(array $ids) => implode(', ', array_map(fn($i) => '<a class="ziel" href="#m-' . V::h((string)$i) . '">' . V::h((string)($namen[$i] ?? $i)) . '</a>', $ids));
         $zeilen = '';
         foreach ($st['installed'] as $m) {
             $hidden = '<input type="hidden" name="id" value="' . V::h($m['id']) . '">';
@@ -3397,7 +3433,7 @@ final class Web {
                 . '<small><strong>' . V::h($m['name']) . ' entfernen.</strong> Ohne Häkchen bleiben die Daten erhalten; eine spätere Installation übernimmt sie.</small>'
                 . '<label class="check"><input type="checkbox" name="daten" value="1"> Auch alle Daten löschen (nicht rückgängig zu machen)</label>'
                 . '<label class="muted">Zur Bestätigung den Namen „' . V::h($m['name']) . '“ eintippen<input name="bestaetigung" autocomplete="off" required maxlength="80" placeholder="' . V::h($m['name']) . '"></label>'
-                . ($nutzer ? '<small class="error">Wird noch gebraucht von: ' . V::h($nameVon($nutzer)) . '. Erst dieses Modul entfernen.</small>' : '')
+                . ($nutzer ? '<small class="error">Wird noch gebraucht von: ' . $modulLinks($nutzer) . '. Erst dieses Modul entfernen.</small>' : '')
                 . '<button class="danger"' . ($nutzer ? ' disabled' : $off) . '>' . V::icon('st:papierkorb') . ' Modul entfernen</button></form></details></div></details>';
             // Eine Pille für beides: „↑ Auf x.y“ spielt das Update ein, „✓ aktuell ⟳“ sieht nach einem Update.
             $pille = $m['update']
@@ -3406,15 +3442,15 @@ final class Web {
                 : '<form method="post" action="/verwaltung/module"><input type="hidden" name="aktion" value="pruefen">' . $csrf . '<button class="pille ok" title="Aktuell – klicken, um nach einem Update zu sehen"' . $off . '>✓ aktuell ' . V::icon('st:aktualisieren') . '</button></form>';
             $logo = $m['path'] ? '<a class="t-ico mod-open" href="' . V::h($m['path']) . '/" title="' . V::h($m['name']) . ' öffnen" aria-label="' . V::h($m['name']) . ' öffnen">' . V::icon('modul:' . $m['id']) . '</a>'
                 : '<span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span>';
-            $zeilen .= '<div class="mod-zeile">' . $logo . '<div><p class="mod-name">' . V::h($m['name']) . '</p>' . ($m['description'] !== '' ? '<p class="muted mod-desc">' . V::h($m['description']) . '</p>' : '') . '</div>'
+            $zeilen .= '<div class="mod-zeile" id="m-' . V::h($m['id']) . '">' . $logo . '<div><p class="mod-name">' . V::h($m['name']) . '</p>' . ($m['description'] !== '' ? '<p class="muted mod-desc">' . V::h($m['description']) . '</p>' : '') . '</div>'
                 . '<p class="muted mod-ver">' . V::h($m['version']) . '</p><span class="mod-zustand">' . $zustand . '</span><div class="mod-rechts">' . $pille . '</div>' . $more . '</div>';
         }
         $weitere = '';
         foreach ($st['available'] as $m) {
             $fehlt = array_values(array_filter((array)($m['requires'] ?? []), fn($r) => !in_array($r, $da, true)));
-            $weitere .= '<div class="mod-zeile available"><span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span><div><p class="mod-name">' . V::h($m['name']) . '</p>'
+            $weitere .= '<div class="mod-zeile available" id="m-' . V::h($m['id']) . '"><span class="t-ico">' . V::icon('modul:' . $m['id']) . '</span><div><p class="mod-name">' . V::h($m['name']) . '</p>'
                 . '<p class="muted mod-desc">' . ($m['description'] !== '' ? V::h($m['description']) . ' · ' : '') . ($m['source'] === 'github' ? 'von GitHub' : 'mit der Basis geliefert') . ($m['path'] ? ' · Adresse ' . V::h($m['path']) : '') . '</p>'
-                . ($fehlt ? '<p class="muted mod-desc">Braucht zuerst: <strong>' . V::h($nameVon($fehlt)) . '</strong></p>' : '') . '</div>'
+                . ($fehlt ? '<p class="muted mod-desc">Braucht zuerst: <strong>' . $modulLinks($fehlt) . '</strong></p>' : '') . '</div>'
                 . '<p class="muted mod-ver">' . V::h($m['version']) . ($m['signed'] === false ? ' <span class="tag warn">nicht signiert</span>' : '') . '</p><span class="mod-zustand"><span class="tag">verfügbar</span></span>'
                 . '<div class="mod-rechts"><form method="post" action="/verwaltung/module">' . $csrf . '<input type="hidden" name="aktion" value="installieren"><input type="hidden" name="id" value="' . V::h($m['id']) . '">'
                 . '<button' . ($fehlt ? ' disabled title="Erst ' . V::h($nameVon($fehlt)) . ' installieren"' : $off) . '>' . V::icon('st:herunter') . ' Installieren</button></form></div><span></span></div>';
@@ -3474,7 +3510,7 @@ final class Web {
 
     // ---- Updates ------------------------------------------------------------------------------------------------
     private function up(): Updates {
-        if (!$this->updates) throw new Problem('Updates sind auf diesem Server nicht verfügbar.', 503);
+        if (!$this->updates) throw new Problem('Updates sind auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->updates;
     }
 
@@ -3511,7 +3547,7 @@ final class Web {
         $kind = $failed ? 'err' : ($st['available'] ? 'new' : 'ok');
         $head = $failed ? 'Nicht erfolgreich' : ($st['available'] ? 'Neue Version verfügbar: Basis ' . $st['available'][0]['version'] : 'Aktuell – keine neuere Version');
         $body = $working . V::error($error) . V::notice($notice)
-            . (!$st['service'] ? '<p class="error">Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$st['service'] ? '<p class="error">Der Update-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<section class="card"><div class="update-state ' . $kind . '"><span class="big" aria-hidden="true">' . ($failed ? '!' : ($st['available'] ? '↑' : '✓')) . '</span><div><strong>' . V::h($head) . '</strong>'
             . '<span class="muted">Installiert: Basis ' . V::h($st['installed']) . ' · Zustand: ' . V::h($labels[$st['state']] ?? $st['state'])
             . ($st['message'] !== '' ? ' (' . V::h($st['message']) . ')' : '') . ' · Zuletzt geprüft: ' . V::date($st['checked_at']) . '</span></div></div>'
@@ -3519,7 +3555,7 @@ final class Web {
             . $rows
             . '<p class="muted">Module werden mit aktualisiert, sofern unter <a href="/verwaltung/module">Module</a> die automatischen Updates eingeschaltet sind (täglich nach der Prüfung; ein gerade beschäftigtes Modul, z. B. bei laufender Zahlung, kommt am nächsten Tag dran).</p></section>';
         $kanalName = $st['channel'] === 'beta' ? 'Beta' : 'Stabil';
-        $body .= '<details class="fold"><summary><h2>Kanal und Signaturprüfung <span class="tag">' . $kanalName . '</span></h2></summary><form method="post" action="/verwaltung/updates" class="box">' . $csrf . '<input type="hidden" name="aktion" value="kanal">'
+        $body .= '<details class="fold" id="signatur"><summary><h2>Kanal und Signaturprüfung <span class="tag">' . $kanalName . '</span></h2></summary><form method="post" action="/verwaltung/updates" class="box">' . $csrf . '<input type="hidden" name="aktion" value="kanal">'
             . '<label class="check"><input type="radio" name="kanal" value="stabil"' . ($st['channel'] === 'stabil' ? ' checked' : '') . '> Stabil (empfohlen)</label>'
             . '<label class="check"><input type="radio" name="kanal" value="beta"' . ($st['channel'] === 'beta' ? ' checked' : '') . '> Beta (Vorabversionen zum Testen)</label>'
             . '<h3>Signaturprüfung</h3>'
@@ -3576,7 +3612,7 @@ final class Web {
 
     // ---- Verbindungen -------------------------------------------------------------------------------------------
     private function con(): Connections {
-        if (!$this->connections) throw new Problem('Verbindungen sind auf diesem Server nicht verfügbar.', 503);
+        if (!$this->connections) throw new Problem('Verbindungen sind auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->connections;
     }
 
@@ -3638,7 +3674,7 @@ final class Web {
             in_array($teil, ['ki', 'ki-entfernen', 'ki-vorrang', 'ki-rechner', 'ki-rechner-befehl'], true) => 'ki',
             in_array($teil, ['uebersetzung-lokal', 'uebersetzung-lokal-weg'], true) => 'lokal',
             str_starts_with($teil, 'google') => 'google',
-            in_array($teil, ['ziel', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
+            in_array($teil, ['ziel', 'ablage-aufgegeben', 'ziel-loeschen', 'hostkey-holen', 'hostkey-uebernehmen', 'ablage', 'smb', 'sftp'], true) => 'ablage',
             default => '',
         };
     }
@@ -3653,7 +3689,7 @@ final class Web {
             . ($st['pending'] ? '<p class="notice" role="status">Wird übernommen … Die Seite aktualisiert sich gleich von selbst.</p>'
                 : ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : ''))
             . implode('', array_map(fn($n) => '<p class="error">' . V::h($n) . '</p>', $st['hinweise']))
-            . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            . (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
             . '<p class="muted hilfe-zeile verb-intro">Zugänge, die mehrere Module brauchen – einmal eintragen.'
             . V::hilfe('Ein Modul bekommt nur die Verbindungen, die es anmeldet. Passwörter und Schlüssel werden nach dem Speichern nie wieder angezeigt. Die Verbindung zu T2med (FHIR) steht unter Einrichtung → T2med.') . '</p>';
         // E-Mail und KIM (MailSeite)
@@ -3695,7 +3731,7 @@ final class Web {
         $sms = $st['sms'] ?? [];
         $niedrig = $this->con()->guthabenNiedrig($st);
         $guthabenZeile = fn(string $key) => isset($niedrig[$key]) ? '<p class="error">Guthaben bei ' . V::h($niedrig[$key]['name']) . ': ' . number_format($niedrig[$key]['wert'], 2, ',', '.') . ' € – unter der Schwelle von '
-            . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen">Schwelle ändern</a></p>' : '';
+            . $niedrig[$key]['schwelle'] . ' €. Bitte beim Anbieter aufladen. <a href="/verwaltung/verbindungen?v=grenzen#guthaben">Schwelle ändern</a></p>' : '';
         $body .= '<section><h2>SMS (seven.io)</h2>' . $fehlerZeile('sms') . $guthabenZeile('sms') . '<p class="muted">Für Einmalcodes als Ersatz bei der Admin-Anmeldung und später für Nachrichten der kienzlefon-App. Schlüssel unter seven.io → Entwickler → API-Schlüssel anlegen.</p>'
             . '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('sms')
             . $this->tipInput('api_key', 'API-Schlüssel von seven.io', 'Bei seven.io unter Entwickler → API-Schlüssel → „API-Key anlegen“: Label z. B. „Praxisherz“, Umgebung Live (Sandbox verschickt nichts), Gültig bis Unbegrenzt, Zugriff auf Subaccounts aus. Berechtigungen nur „sms“ (Versand) und „balance“ (Schlüssel prüfen); alle anderen aus.', 'password', '', 'autocomplete="new-password" placeholder="' . V::h($set((bool)($sms['schluessel_gesetzt'] ?? false))) . '"')
@@ -3739,7 +3775,7 @@ final class Web {
         foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $kiModule[(string)$u['modul']] = (string)$u['name'];
         $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
         // Netzwerkspeicher
-        $body .= '<section><h2>Netzwerkspeicher</h2>';
+        $body .= '<section><h2>Netzwerkspeicher</h2>' . $this->ablageLiegt();
         foreach ($st['ablage'] as $t) {
             $id = (string)$t['id'];
             $body .= '<div class="box wide"><h3>' . V::h((string)$t['name']) . ' <span class="tag">' . V::h(strtoupper((string)$t['art'])) . '</span></h3><p><code>'
@@ -3785,7 +3821,7 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Patientenverzeichnis (Praxis → Patienten)', 'postfaecher' => 'E-Mail und KIM empfangen'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Verzeichnis (Praxis → Verzeichnis)', 'postfaecher' => 'E-Mail und KIM empfangen'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
@@ -3852,7 +3888,8 @@ final class Web {
             . V::input('warnung', 'Warnung per E-Mail ab (Prozent der Grenze)', 'number', (string)(int)$g['warnung'], 'min="50" max="99" required')
             . V::input('mail', 'E-Mail-Adresse für die Warnung', 'email', (string)$g['mail'], 'maxlength="200" placeholder="praxis@example.org"')
             . '<p class="hint">Die Warnung kommt einmal, wenn der eingestellte Anteil erreicht ist, und noch einmal, wenn die Grenze erreicht ist. '
-            . 'Dafür muss der E-Mail-Versand eingerichtet sein. Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . 'Ohne Adresse gibt es keine Warnung, nur die Sperre.</p>'
+            . ($this->mailReady() ? '' : '<p class="error">Warnungen kommen erst an, wenn der E-Mail-Versand eingerichtet ist (Einrichtung → Verbindungen → E-Mail).</p>')
             . '<h3 id="guthaben">Guthaben beim Anbieter</h3><div class="form-zwei">'
             . V::input('guthaben_sms', 'seven.io: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_sms'] ?? 0), 'min="0" max="10000"')
             . V::input('guthaben_briefe', 'Letterxpress: warnen unter … € (0 = nie)', 'number', (string)(int)($g['guthaben_briefe'] ?? 0), 'min="0" max="10000"')
@@ -3877,7 +3914,7 @@ final class Web {
         elseif ($zustand === 'wird_entfernt') $o .= '<p class="notice">Wird deinstalliert … (bitte später neu laden).</p>';
         elseif ($zustand === 'aus' && (string)($l['meldung'] ?? '') !== '') $o .= '<p class="muted">' . V::h((string)$l['meldung']) . '</p>';
         elseif ($zustand === 'bereit') $o .= '<div class="status-ok">Bereit. Sprachen: ' . V::h(implode(', ', array_map(static fn($c) => $auswahl[$c] ?? strtoupper($c), array_diff($an, ['de', 'en'])) ?: ['nur Deutsch und Englisch'])) . '</div>';
-        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen.</p></section>';
+        if (!$auswahl) return $o . '<p class="error">Der Dienst für Verbindungen meldet noch keinen Stand. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p></section>';
         $o .= '<form method="post" action="/verwaltung/verbindungen" class="box wide">' . $this->hidden('uebersetzung-lokal') . '<fieldset><legend>Sprachen</legend><div class="sprach-raster">';
         foreach ($auswahl as $code => $name) $o .= '<label class="check"><input type="checkbox" name="sprachen[]" value="' . V::h((string)$code) . '"' . (in_array($code, $an, true) ? ' checked' : '') . '> ' . V::h((string)$name) . '</label>';
         $o .= '</div></fieldset><button' . ($zustand === 'laeuft_einrichtung' ? ' disabled' : '') . '>' . ($zustand === 'bereit' ? 'Sprachen übernehmen' : 'Einrichten') . '</button></form>';
@@ -3943,6 +3980,26 @@ final class Web {
         return $o . '</section>';
     }
 
+    /** Was für den Netzwerkspeicher noch auf dem Server liegt: wartende Dateien und Aufgegebenes je Modul (nur Zahl, Größe und Zeit). */
+    private function ablageLiegt(): string {
+        $o = '';
+        $zeile = static fn(array $x): string => $x['zahl'] . ($x['zahl'] === 1 ? ' Datei' : ' Dateien') . ' (' . SystemStatus::bytes($x['bytes']) . ')' . ($x['seit'] ? ' seit ' . View::date($x['seit']) : '');
+        foreach ($this->con()->ablageLiegt() as $art => $je) foreach ($je as $modul => $x) {
+            $name = V::h($this->modules->name($modul));
+            $knopf = fn(string $tun, string $attr, string $text) => '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('ablage-aufgegeben', ['tun' => $tun, 'modul' => $modul]) . '<button ' . $attr . '>' . $text . '</button></form> ';
+            if ($art === 'wartend') {
+                // Seit über einem Tag (roter Punkt in der Einrichtung): Grund und ein Weg, es zu beenden
+                $o .= '<li><strong>' . $name . '</strong>: ' . V::h($zeile($x)) . ' <span class="tag warn">wartet</span> <span class="muted">– Praxisherz versucht es weiter' . ($x['meldung'] !== '' ? '. Zuletzt: ' . V::h($x['meldung']) : '') . '</span> '
+                    . ($x['seit'] > 0 && $x['seit'] < time() - 86400 ? $knopf('jetzt', 'class="secondary"', 'Jetzt versuchen')
+                        . $knopf('verwerfen', 'class="danger" data-loeschen="Wartende Dateien löschen?" title="Gelöscht wird, was seit über einem Tag wartet. Auf dem Netzwerkspeicher liegen diese Dateien nicht."', 'Löschen') : '') . '</li>';
+                continue;
+            }
+            $o .= '<li><strong>' . $name . '</strong>: ' . V::h($zeile($x)) . ' <span class="tag err">aufgegeben</span> ' . $knopf('erneut', 'class="secondary"', 'Erneut versuchen')
+                . $knopf('loeschen', 'class="danger" data-loeschen="Diese Dateien löschen?" title="Die Dateien werden vom Server gelöscht. Auf dem Netzwerkspeicher liegen sie nicht."', 'Löschen') . '</li>';
+        }
+        return $o === '' ? '' : '<div class="box wide" id="ablage-liegt"><h3>Noch nicht auf dem Netzwerkspeicher</h3><ul>' . $o . '</ul></div>';
+    }
+
     private function connectionsAction(Request $r, string $admin): Response {
         $c = $this->con();
         $f = fn(string $k, int $n = 300) => $r->field($k, $n);
@@ -4003,6 +4060,7 @@ final class Web {
                     $c->saveTarget(['id' => $f('id', 40), 'name' => $f('name', 80), 'art' => $f('art', 10), 'host' => $f('host'), 'freigabe' => $f('freigabe', 100), 'port' => $f('port', 10),
                         'ordner' => $f('ordner'), 'benutzer' => $f('benutzer', 100), 'passwort' => $f('passwort'), 'domaene' => $f('domaene', 100), 'gast' => $f('gast') === '1']);
                     $what = 'ziel ' . $f('id', 40); break;
+                case 'ablage-aufgegeben': $c->ablageAufgegeben($f('tun', 10), $f('modul', 40)); $what = 'ablage-aufgegeben ' . $f('tun', 10) . ' ' . $f('modul', 40); break;
                 case 'ziel-loeschen': $c->removeTarget($f('id', 40)); $what = 'ziel-entfernt ' . $f('id', 40); break;
                 case 'entfernen': $c->remove($f('was', 20)); $what = 'entfernt ' . $f('was', 10); break;
                 case 'pruefen': $c->test($f('art', 20), $f('id', 40)); $what = 'pruefen ' . $f('art', 10) . ' ' . $f('id', 40); break;
@@ -4124,17 +4182,17 @@ final class Web {
         if ($reiter === 'fhir') {
             $set = static fn(bool $on) => $on ? 'gespeichert – leer lassen für unverändert' : '';
             $zurueck = ['zurueck' => 't2med'];
-            $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '')
+            $body .= (!$st['service'] ? '<p class="error">Der Dienst für Verbindungen ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '')
                 . '<h2>Verbindung zu T2med (FHIR)</h2><p class="muted">Einmal für alle Module: Darüber lesen sie Patientendaten aus T2med und schreiben Dokumente und Einträge zurück.</p>'
                 . '<form method="post" action="/verwaltung/verbindungen" class="t2-form">' . $this->hidden('t2med', $zurueck) . '<div class="form-zwei"><div>'
-                . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
-                . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
+                . V::input('base_url', 'Adresse des FHIR-Servers', 'url', (string)($t2['base_url'] ?? ''), 'id="t2-adresse" placeholder="https://t2med-server:16567/aps/fhir/api/r4"')
+                . V::input('api_key', 'API-Schlüssel der FHIR-Schnittstelle', 'password', '', 'id="t2-schluessel" title="API-Schlüssel der Praxis aus dem Vertrag mit T2med" autocomplete="new-password" placeholder="' . V::h($set((bool)($t2['api_key_gesetzt'] ?? false))) . '"')
                 . '<p class="muted small hilfe-zeile">Woher kommt der Schlüssel?' . V::hilfe('Schlüssel der FHIR-Schnittstelle (wird als X-API-Key gesendet). Jede Praxis trägt hier ihren eigenen Schlüssel aus dem Vertrag mit T2med ein; ohne Schlüssel verbinden sich die Module nicht mit T2med. Der Schlüssel ist an eine T2med-Version gebunden: Nach einem Update von T2med kann ein neuer nötig sein. Den Demo-Schlüssel von T2med nie im Praxisbetrieb verwenden. Antwortet T2med mit „FHIR-API-Key fehlt oder ist ungültig“, passt der Wert nicht, z. B. wenn hier das Client Secret des Drittanbieters steht.') . '</p>'
                 . V::checkbox('api_key_entfernen', '1', 'Gespeicherten Schlüssel entfernen', false)
                 . '<label>Weitere erlaubte fhirBasisUrl aus T2med (eine je Zeile)<textarea name="launch_urls" rows="2">' . V::h(implode("\n", array_diff((array)($t2['launch_urls'] ?? []), [(string)($t2['base_url'] ?? '')]))) . '</textarea></label>'
                 . '<p class="muted small hilfe-zeile">Meist leer.' . V::hilfe('Die „erlaubte fhirBasisUrl“ ist die FHIR-Adresse, die T2med beim Aufruf mitschickt (Platzhalter fhirBasisUrl). Die Adresse des FHIR-Servers oben gilt immer als erlaubt; weitere Zeilen nur, wenn T2med sich anders meldet. Bei einer Ablehnung zeigt das Modul den tatsächlich gesendeten Wert.') . '</p></div><div>'
                 . '<label>Zertifikat des T2med-Servers (PEM, optional)' . (($t2['zertifikat'] ?? '') !== '' ? ' – gespeichert, SHA-256 <code>' . V::h(substr((string)$t2['zertifikat'], 0, 16)) . '…</code>' : '')
-                . '<textarea name="ca_pem" rows="5" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
+                . '<textarea name="ca_pem" id="t2-zertifikat" rows="5" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>'
                 . V::checkbox('ca_entfernen', '1', 'Gespeichertes Zertifikat entfernen', false)
                 . V::checkbox('pin', '1', 'Nur genau dieses Zertifikat annehmen (Pinning)', (bool)($t2['pin'] ?? false))
                 . '</div></div><button>Speichern</button></form>';
@@ -4146,7 +4204,7 @@ final class Web {
                     . $this->testLine($st['tests'], 't2med') . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 't2med'] + $zurueck) . '<button>Verbindung prüfen</button></form> '
                     . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('entfernen', ['was' => 't2med'] + $zurueck) . '<button class="danger" data-loeschen="T2med-Verbindung entfernen?">Entfernen</button></form>';
             }
-            if ($t2) $body .= $this->t2medGeraetTeil($st, $zurueck);
+            $body .= $this->t2medGeraetTeil($st, $zurueck);
             V::$status['Verbindung zu T2med (FHIR)'] = [trim((string)($t2['base_url'] ?? '')) !== '' && (bool)($t2['api_key_gesetzt'] ?? false), 'eingerichtet', 'nicht eingerichtet'];
         } elseif ($reiter === 'zugang') {
             $body .= $this->t2medZugangTeil($st);
@@ -4210,7 +4268,7 @@ final class Web {
         $art = $r->field('art', 10);
         try {
             if (!in_array($art, ['dienste', 'server'], true)) throw new Problem('Unbekannte Art des Neustarts.', 422);
-            if (!is_file(self::$restartUnit)) throw new Problem('Der Neustart-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+            if (!is_file(self::$restartUnit)) throw new Problem('Der Neustart-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
             $file = $this->db->directory . '/anfragen/neustart.json';
             if (is_file($file)) throw new Problem('Ein Neustart wurde schon angefordert.', 409);
             $dir = dirname($file);
@@ -4227,7 +4285,7 @@ final class Web {
 
     // ---- Drucker ------------------------------------------------------------------------------------------------
     private function pr(): Printers {
-        if (!$this->printers) throw new Problem('Die Druckerverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->printers) throw new Problem('Die Druckerverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->printers;
     }
 
@@ -4286,7 +4344,7 @@ final class Web {
     // --- Arbeitsplatz-Starter (zentral für alle Module) ---------------------------------------------------------
 
     private function st(): Starter {
-        if (!$this->starter) throw new Problem('Die Starterverwaltung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->starter) throw new Problem('Die Starterverwaltung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->starter;
     }
 
@@ -4586,7 +4644,7 @@ final class Web {
         }
         $platz = $this->ap()->fuerBrowser($r->remote, Arbeitsplaetze::cookieWert($r));
         if (!$platz) return Response::json(['error' => 'Dieser PC ist nicht erkannt. Bitte Praxisherz einmal über den Agent öffnen (Aufruf aus T2med oder „Praxisherz öffnen“ am Symbol in der Taskleiste) oder unter Mein Konto → Mein Arbeitsplatz „Diesen PC erkennen“.', 'waehlen' => '/konto#arbeitsplatz'], 409);
-        if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ ist gerade nicht verbunden (PC aus oder Dienst gestoppt).'], 409);
+        if (time() - (int)$platz['zuletzt'] > Arbeitsplaetze::ONLINE) return Response::json(['error' => 'Der Agent auf „' . $platz['name'] . '“ antwortet gerade nicht. Bitte den PC einschalten oder neu starten (Einrichtung → Arbeitsplätze zeigt den Stand).'], 409);
         $gdt = Arbeitsplaetze::gdt((string)($json['patientennummer'] ?? ''));
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
         $this->audit->write((string)$this->session['login'], 'akte-oeffnen', $modul . ' → ' . $platz['name']);
@@ -4644,7 +4702,7 @@ final class Web {
 
     private function arbeitsplatzFold(callable $fold, string $csrf): string {
         $liste = $this->ap()->liste();
-        if (!$liste) return '';
+        if (!$liste) return '<div id="arbeitsplatz">' . $fold('Mein Arbeitsplatz', '<span class="tag fold-status">noch kein PC</span>', '<p class="leerstand">Noch kein PC ist mit Praxisherz verbunden. ' . V::ziel('paket') . '</p>') . '</div>';
         $gewaehlt = Arbeitsplaetze::cookieWert($this->req);
         $jetzt = $this->ap()->fuerBrowser($this->req?->remote ?? '', $gewaehlt);
         $opt = '<option value="">Automatisch</option>';
@@ -4812,66 +4870,66 @@ final class Web {
      * standardmäßig zugeklappt. Erst nutzen, wenn T2med die Erweiterung in der Anlage 2 freigegeben hat.
      */
     /**
-     * Reiter „Zugang je Modul“ (Entwurf A, Wahl des Nutzers 16.12.2026): je Modul eine Zeile mit Weg FHIR oder GDT (hin und zurück derselbe),
-     * bei FHIR „mit Aufruf“ und „ohne Aufruf“ (nur mit Datum der Freigabe durch T2med), bei GDT die Gerätedateien zum Import in T2med.
+     * Reiter „Zugang je Modul“ (Entscheidung des Nutzers 21.12.2026): die einzige Stelle, an der geschaltet wird, wie ein Modul mit T2med
+     * spricht – drei Stufen: GDT (Grundlage), FHIR mit Aufruf aus der Akte, Device Flow ohne Aufruf (nur mit Datum der Freigabe).
+     * Jede Zeile hat den Anker „zugang-<modul>“; die Module verweisen dorthin.
      */
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
-        $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Jedes Modul spricht mit T2med auf genau einem Weg: FHIR oder GDT.'
-            . V::hilfe('FHIR: Aufruf aus der Akte und/oder ohne Aufruf. GDT: Dateien über den Praxisherz-Agent am PC. „Ohne Aufruf“ darf ein Modul erst nutzen, wenn T2med es für genau dieses Modul schriftlich freigegeben hat; '
-            . 'tragen Sie dafür das Datum der Freigabe ein. Bei GDT ist „ohne Aufruf“ eine Zusatzstufe: Ergebnisse gehen dann zuerst über die Anmeldung ohne Aufruf in die Akte, '
-            . 'geht das nicht (z. B. Anmeldung abgelaufen), wie bisher als GDT-Datei.') . '</p>';
-        if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med.</p>';
+        $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
+            . V::hilfe('GDT ist die Grundlage: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf ersetzt GDT, sobald T2med den Eintrag „Praxisherz“ angelegt hat. '
+            . 'Der Device Flow kommt dazu: Das Modul schreibt dann auch in die Akte, wenn sie nicht geöffnet ist. Er gilt nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
+            . 'Klappt der Device Flow einmal nicht, geht das Ergebnis bei GDT wie bisher als Datei.') . '</p>';
+        if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med. ' . V::ziel('module') . '</p>';
         $stand = $st['t2med_zugang'] ?? [];
         $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
         $zeilen = '';
+        $ohneAnmeldung = false;
         foreach ($module as $mid => $name) {
             $z = T2medZugang::von($stand, $mid);
             $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
             $id = V::h($mid);
-            $weg = '<label class="inline"><input type="radio" name="weg_' . $id . '" value="fhir"' . ($z['weg'] === 'fhir' ? ' checked' : '') . '> FHIR</label> '
-                . '<label class="inline"><input type="radio" name="weg_' . $id . '" value="gdt"' . ($z['weg'] === 'gdt' ? ' checked' : '') . '> GDT</label>';
-            $aufruf = '<label class="inline"><input type="checkbox" name="aufruf_' . $id . '" value="1"' . (($roh['aufruf'] ?? true) === true ? ' checked' : '') . '> Mit Aufruf aus T2med</label>';
+            $haken = static fn(string $feld, bool $an, string $was): string => '<label class="inline t2-stufe"><input type="checkbox" name="' . $feld . '_' . $id . '" value="1"' . ($an ? ' checked' : '')
+                . ' aria-label="' . V::h($name . ': ' . $was) . '"> <span class="an">An</span><span class="aus">Aus</span></label>';
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
-            $ohne = '<span class="t2-ohne"><label class="inline"><input type="checkbox" name="ohne_' . $id . '" value="1"' . (($roh['ohne'] ?? false) === true ? ' checked' : '') . '> Ohne Aufruf</label>'
+            $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
+            $teile = [];
             if ($z['weg'] === 'gdt') {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                     $k = T2medZugang::kennungen($g['aktion']);
                     $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
                 }
-                $zustand = '<span class="tag warn">GDT</span>' . ($z['ohne'] ? ' <span class="tag ok">zuerst ohne Aufruf zurück, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>'
-                    . ($geraetDa ? '' : ' <span class="tag warn">Anmeldung ohne Aufruf fehlt</span>') : '') . ' <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
-            } else {
-                $teile = [];
-                $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf an</span>' : '<span class="tag">Aufruf aus</span>';
-                if (($roh['ohne'] ?? false) === true && $z['ohne']) $teile[] = '<span class="tag ok">ohne Aufruf, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>'
-                    . ($geraetDa ? '' : ' <span class="tag warn">Anmeldung ohne Aufruf fehlt</span>');
-                $zustand = implode(' ', $teile);
+                $teile[] = '<span class="tag ok">GDT</span> <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
+            } else $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf aus der Akte</span>' : '<span class="tag">Kein Aufruf aus T2med</span>';
+            if ($z['ohne']) {
+                $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
+                if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr><td><strong>' . V::h($name) . '</strong></td><td>' . $weg . '</td><td>' . $aufruf . '</td><td>' . $ohne . '</td><td>' . $zustand . '</td></tr>';
+            $zeilen .= '<tr id="zugang-' . $id . '" data-t2-stufen><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['weg'] === 'gdt', 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte')
+                . '</td><td data-t="3 Device Flow, ohne Aufruf">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
-            . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Weg</th><th>FHIR: mit Aufruf</th><th>Ohne Aufruf (Device Flow)</th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>Grundlage</small></th><th>2 FHIR mit Aufruf<br><small>statt GDT</small></th><th>3 Device Flow<br><small>ohne Aufruf, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
-            . ($gdtModule ? ' <a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
-            . '<details class="how"><summary>Was geht womit?</summary><table><thead><tr><th></th><th>FHIR</th><th>GDT</th></tr></thead><tbody>'
-            . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Aufruf aus T2med)</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td></tr>'
-            . '<tr><td>Dokument (PDF) in die Akte</td><td>ja</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td></tr>'
-            . '<tr><td>Eintrag in die Karteikarte</td><td>ja, mit Kürzel</td><td>ja, als Befundtext des Geräts</td></tr>'
-            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>ja</td><td>nein (nur lesen)</td></tr>'
-            . '<tr><td>Diagnosen</td><td>ja</td><td>nur im Text</td></tr>'
-            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>nur mit Freigabe durch T2med</td><td>ja, nach Patientennummer</td></tr></tbody></table></details>'
+            . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
+            . '<details class="how"><summary>Was geht womit?</summary><div class="tabelle-rollen"><table><thead><tr><th></th><th>GDT</th><th>FHIR mit Aufruf</th><th>Device Flow</th></tr></thead><tbody>'
+            . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td><td>ja (Aufruf aus T2med)</td><td>nein</td></tr>'
+            . '<tr><td>Dokument (PDF) in die Akte</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td><td>ja</td><td>ja</td></tr>'
+            . '<tr><td>Eintrag in die Karteikarte</td><td>ja, als Befundtext des Geräts</td><td>ja, mit Kürzel</td><td>ja, mit Kürzel</td></tr>'
+            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>nein (nur lesen)</td><td>ja</td><td>ja</td></tr>'
+            . '<tr><td>Diagnosen</td><td>nur im Text</td><td>ja</td><td>ja</td></tr>'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>ja, nach Patientennummer</td><td>nein</td><td>ja, nur mit Freigabe durch T2med</td></tr></tbody></table></div></details>'
             . '<details class="how"><summary>GDT-Gerät in T2med anlegen</summary><ol class="steps">'
-            . '<li>Oben beim Modul „GDT“ wählen, speichern und die Gerätedatei(en) herunterladen.</li>'
+            . '<li>Oben beim Modul „GDT“ einschalten, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
-            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (Einrichtung → Arbeitsplätze, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
+            . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (<a href="/hilfe/arbeitsplatz#plaetze">Arbeitsplätze ansehen</a>, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
             . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
             . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p></details>';
-        V::$status['Zugang je Modul'] = [true, count($module) . ' Module', ''];
+        V::$status['Zugang je Modul'] = [!$ohneAnmeldung, count($module) . ' Module', 'Anmeldung fehlt'];
         return $o;
     }
 
@@ -4914,7 +4972,7 @@ final class Web {
                 $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
             }
         }
-        if (!$files) return Response::html(V::page('T2med', V::error('Kein Modul ist auf GDT eingestellt.'), $this->nav()), 404);
+        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst eines umstellen (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
         $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
@@ -4934,8 +4992,9 @@ final class Web {
         $o = '<details class="fold"' . ($vorgang ? ' open' : '') . ' id="t2med-geraet"><summary><strong>Anmeldung ohne Aufruf aus der Akte (Device Flow)</strong> ' . $zustand . '</summary>'
             . '<p class="notice">Vorbereitet für eine spätere Freigabe durch T2med. Bitte erst nutzen, wenn T2med diese Anmeldung für Praxisherz freigegeben hat; zum Ausprobieren nur mit einer Testumgebung.</p>'
             . '<p>Damit kann Praxisherz auch ohne Klick in der Akte auf T2med zugreifen, z. B. um einen ausgefüllten Fragebogen später abzulegen. Die Praxis bestätigt die Anmeldung einmal in T2med; danach erneuert Praxisherz den Zugang selbst. '
-            . 'Für jeden solchen Eintrag sucht Praxisherz den Patienten nach Name und Geburtsdatum, nimmt ihn nur bei genau einem Treffer mit derselben Patientennummer und legt dann einen Kontext an (Arzt aus der LANR, Betriebsstätte aus der BSNR). Jedes Modul schaltet das in seinen Einstellungen selbst ein. '
-            . 'Nur Module, die diese Anmeldung ausdrücklich anfordern, bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
+            . 'Für jeden solchen Eintrag sucht Praxisherz den Patienten nach Name und Geburtsdatum, nimmt ihn nur bei genau einem Treffer mit derselben Patientennummer und legt dann einen Kontext an (Arzt aus der LANR, Betriebsstätte aus der BSNR). '
+            . 'Welche Module das dürfen, legen Sie unter Einrichtung → T2med → Zugang je Modul fest (nur mit Datum der Freigabe). Nur diese Module bekommen ein kurzlebiges Zugangstoken; Client-Secret und Refresh-Token bleiben in der Basis (nur root).</p>'
+            . (trim((string)($st['t2med']['base_url'] ?? '')) === '' ? '<p class="error">Zuerst fehlt die Adresse des FHIR-Servers. ' . V::ziel('t2med-adresse') . '</p>' : '')
             . '<ol class="steps"><li>In T2med unter <strong>„Drittanbieter-Zugriffe verwalten“</strong> den Zugang für Praxisherz anlegen. Das <strong>Client-Secret</strong> zeigt T2med dabei nur einmal an: gleich kopieren.</li>'
             . '<li>Client-ID und Client-Secret unten eintragen und speichern.</li><li><strong>„Anmelden“</strong> klicken und die angezeigte Adresse im Browser öffnen.</li>'
             . '<li>Dort einmal mit den <strong>Benutzerdaten aus T2med</strong> anmelden (Benutzername und Passwort wie im T2med-Client), dann den Code eingeben und den Zugriff bestätigen.</li></ol>'
@@ -4944,8 +5003,8 @@ final class Web {
             . V::input('client_secret', 'Client-Secret', 'password', '', 'maxlength="500" autocomplete="new-password" placeholder="' . V::h(($g['secret_gesetzt'] ?? false) ? 'gespeichert – leer lassen für unverändert' : '') . '"')
             . V::checkbox('client_secret_entfernen', '1', 'Gespeichertes Client-Secret entfernen', false)
             . V::input('auth_url', 'Adresse des Anmeldeservers (leer = wie FHIR-Adresse, Port 16596)', 'url', (string)($g['auth_url'] ?? ''), 'placeholder="https://t2med-server:16596"')
-            . V::input('lanr', 'LANR des Arztes für Einträge ohne Aufruf aus der Akte', 'text', (string)($g['lanr'] ?? ''), 'inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
-            . V::input('bsnr', 'BSNR der Betriebsstätte (nur nötig, wenn der Arzt in mehreren arbeitet)', 'text', (string)($g['bsnr'] ?? ''), 'inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
+            . V::input('lanr', 'LANR des Arztes für Einträge ohne Aufruf aus der Akte', 'text', (string)($g['lanr'] ?? ''), 'id="t2-lanr" inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
+            . V::input('bsnr', 'BSNR der Betriebsstätte (nur nötig, wenn der Arzt in mehreren arbeitet)', 'text', (string)($g['bsnr'] ?? ''), 'id="t2-bsnr" inputmode="numeric" pattern="[0-9]{9}" maxlength="9"')
             . '<button>Speichern</button></form>';
         if ($g) {
             if ($vorgang) {
@@ -5024,7 +5083,7 @@ final class Web {
         $werkzeuge .= V::drehpfeil('/verwaltung/drucker', 'suchen', 'Netzwerk und USB nach Druckern durchsuchen', V::csrf($this->session['csrf']), $busy);
         $body = V::error($error) . ($st['last'] ? '<p class="' . (($st['last']['ok'] ?? false) ? 'notice' : 'error') . '">' . V::h((string)($st['last']['meldung'] ?? '')) . '</p>' : '')
             . ($busy ? '<p class="notice">Vorgang läuft …</p>' : '') . ($st['error'] !== '' ? '<p class="error">' . V::h($st['error']) . '</p>' : '')
-            . (!$st['service'] ? '<p class="error">Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '');
+            . (!$st['service'] ? '<p class="error">Der Druckerdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '');
         $host = $this->printerHost();
         $fold = fn(string $id, string $titel, string $inhalt, bool $offen = false) => '<details class="fold" id="' . $id . '"' . ($offen ? ' open' : '') . '><summary><h2>' . V::h($titel) . '</h2></summary>' . $inhalt . '</details>';
         if ($bereich === 'drucker') {
@@ -5067,7 +5126,7 @@ final class Web {
             if ($st['fileshares']) {
                 $fs = '<p>Module können einen Ordner anbieten, in den Arbeitsplätze Dateien ziehen. Die Anmeldung in Windows '
                     . 'erfolgt mit dem angezeigten Benutzer und einem Kennwort, das Sie hier vergeben (8 bis 64 Zeichen). Erreichbar nur, wenn die Firewall '
-                    . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist.</p>';
+                    . '„Drucken über Windows-Freigabe (445)“ für das Praxisnetz freigegeben ist (Einrichtung → Sicherheit → Firewall).</p>';
                 foreach ($st['fileshares'] as $f) {
                     $user = 'ph-' . $f['modul'];
                     $fs .= '<form method="post" action="/verwaltung/drucker" class="box">' . $this->hidden('dateifreigabe', ['key' => $f['key']])
@@ -5090,17 +5149,18 @@ final class Web {
             $virtualRows = '';
             foreach ($st['queues'] as $q) if ($q['modul'] !== '') $virtualRows .= $this->virtualPrinterCard($q, $host, $dis);
             $body .= '<section class="card"><h2>Virtuelle Drucker</h2><p class="muted">Legen Module an (z. B. „vKasse“, „vTermine“): In T2med oder anderen Programmen drucken, das Modul verarbeitet den Auftrag. Sie werden nicht von Hand angelegt. '
-                . 'Virtuelle Drucker sind immer per IPP freigegeben; das wirkt erst, wenn die <a href="/verwaltung/firewall">Firewall</a> Drucken (IPP, Port 631) aus den Praxisnetzen zulässt.</p>'
+                . 'Virtuelle Drucker sind immer per IPP freigegeben; das wirkt erst, wenn die <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> Drucken (IPP, Port 631) aus den Praxisnetzen zulässt.</p>'
                 . ($virtualRows !== '' ? '<div class="vp-liste">' . $virtualRows . '</div>' : '<p>Noch keine.</p>')
                 . $this->virtualPrinterHelp($st['queues'])
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('abgleichen') . '<button class="secondary"' . $dis . '>Virtuelle Drucker der Module abgleichen</button></form></section>';
         } elseif ($bereich === 'zuordnung') {
             $roles = $this->printerRoles();
             $pick = '';
+            $keiner = !array_filter($st['queues'], static fn($q) => $q['modul'] === '');
             foreach (self::PRINTER_ROLES as $k => $label) {
                 $opts = '<option value="">– keiner –</option>';
                 foreach ($st['queues'] as $q) if ($q['modul'] === '') $opts .= '<option value="' . V::h($q['name']) . '"' . ($roles[$k] === $q['name'] ? ' selected' : '') . '>' . V::h($q['name']) . '</option>';
-                $pick .= '<label>' . V::h($label) . '<select name="' . $k . '">' . $opts . '</select></label>';
+                $pick .= '<label>' . V::h($label) . '<select name="' . $k . '" id="rolle-' . $k . '">' . $opts . '</select></label>';
             }
             $width = $this->bonWidth();
             $pick .= '<label>Papierbreite des Bondruckers' . V::hilfe('Gilt für alle Module, die Bons drucken (Kasse, Terminzettel). 58 mm: Epson TM-m10, 80 mm: Epson TM-m30III.') . '<select name="bonbreite"><option value="58"' . ($width === 58 ? ' selected' : '') . '>58 mm (Epson TM-m10)</option><option value="80"' . ($width === 80 ? ' selected' : '') . '>80 mm (Epson TM-m30III)</option></select></label>';
@@ -5110,6 +5170,7 @@ final class Web {
                 . '<label>Auflösung des Etikettendruckers<select name="etikett_dpi"><option value="203"' . ($et['dpi'] === 203 ? ' selected' : '') . '>203 dpi (8 Punkte je mm, z. B. ZD411d)</option>'
                 . '<option value="300"' . ($et['dpi'] === 300 ? ' selected' : '') . '>300 dpi (12 Punkte je mm)</option></select></label>';
             $body .= '<section class="card"><div class="kartenkopf"><h2>Wofür welcher Drucker?</h2>' . V::hilfe('Module drucken auf diese Zuordnung; in den Einstellungen der Module wird kein Drucker und keine Papierbreite mehr gewählt.') . '</div>'
+                . ($keiner ? '<p class="error">Es gibt noch keinen Drucker zur Auswahl. Bitte zuerst einen eintragen (Praxis → Drucker → Drucker hinzufügen).</p>' : '')
                 . '<form method="post" action="/verwaltung/drucker">' . $this->hidden('rollen') . '<div class="form-zwei">' . $pick . '</div><button>Zuordnung speichern</button></form></section>';
         } else {
             $jobRows = '';
@@ -5163,7 +5224,7 @@ final class Web {
         if ($blocks === '') return '';
         return ($inline ? '<div class="box">' : '<details class="box"><summary><strong>Anleitung: virtuelle Drucker an den Arbeitsplätzen einrichten</strong></summary>')
             . '<p>Nur die virtuellen Drucker der Module werden an den Arbeitsplätzen (T2med-PC) eingerichtet. Echte Drucker und der Bondrucker brauchen keine Freigabe und keine Einrichtung am Arbeitsplatz: die Module drucken von hier aus.</p>'
-            . '<p><strong>Voraussetzung:</strong> In der <a href="/verwaltung/firewall">Firewall</a> Drucken (IPP, Port 631) aus dem Praxisnetz erlauben. IPP ist bei jedem virtuellen Drucker immer freigegeben und der Standardweg für Windows, Mac und alle anderen. '
+            . '<p><strong>Voraussetzung:</strong> In der <a href="/verwaltung/sicherheit?bereich=firewall">Firewall</a> Drucken (IPP, Port 631) aus dem Praxisnetz erlauben. IPP ist bei jedem virtuellen Drucker immer freigegeben und der Standardweg für Windows, Mac und alle anderen. '
             . 'Die Windows-Freigabe (Samba) ist optional und standardmäßig aus; neues Windows (ab 11 24H2) unterstützt sie nicht mehr.</p>'
             . $blocks
             . '<h3>In T2med</h3><ul><li>„vTermine“: Einstellungen → Kalender → Terminliste (DIN A6), Drucker „vTermine“ wählen.</li>'
@@ -5300,7 +5361,7 @@ final class Web {
 
     // ---- Sicherung ----------------------------------------------------------------------------------------------
     private function bk(): Backup {
-        if (!$this->backup) throw new Problem('Die Sicherung ist auf diesem Server nicht verfügbar.', 503);
+        if (!$this->backup) throw new Problem('Die Sicherung ist auf diesem Server nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         return $this->backup;
     }
 
@@ -5327,7 +5388,7 @@ final class Web {
         $body = V::error($error)
             . ($st['letzte'] ? '<p class="' . ($st['letzte']['ok'] ? 'notice' : 'error') . '">' . V::h((string)$st['letzte']['meldung']) . '</p>' : '')
             . ($busy ? '<p class="notice">Vorgang läuft: ' . V::h($st['laeuft'] ?: 'wird übernommen') . ' …</p>' : '')
-            . (!$st['service'] ? '<p class="error">Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen.</p>' : '');
+            . (!$st['service'] ? '<p class="error">Der Sicherungsdienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).</p>' : '');
         if ($protokoll) {
             $zeilen = array_values(array_filter($this->audit->recent(500), fn($l) => str_contains($l, 'sicherung') || str_contains($l, 'einstellungen-export')));
             $body .= '<section class="card"><h2>Protokoll</h2><p class="muted">Aufträge an die Sicherung und Exporte, neueste zuerst.</p>'
@@ -5343,11 +5404,12 @@ final class Web {
             $zopts = implode('', array_map(fn($t) => '<option value="' . V::h((string)$t['id']) . '">' . V::h((string)$t['name']) . ' (' . V::h(strtoupper((string)$t['art'])) . ')</option>', $targets));
             $body .= '<section class="card"><div class="update-state err"><span class="big" aria-hidden="true">!</span><div><strong>Die Datensicherung ist noch nicht eingerichtet</strong>'
                 . '<span class="muted">Ohne Sicherung gehen Daten bei einem Ausfall verloren.</span></div></div></section>';
+            $body .= '<p class="muted" id="online">Ein Onlinespeicher kommt als zweite Sicherung dazu, sobald das Ziel hier eingerichtet ist.</p>';
             $body .= $fold('ziel', 'Ziel der Sicherung', '<p>Die Sicherung wird auf dem Server verschlüsselt (restic). Das Passwort wird zufällig erzeugt und einmal auf einem Schlüsselblatt '
                 . 'ausgegeben – ohne dieses Blatt lässt sich die Sicherung nach einem Totalausfall nicht lesen.</p>'
                 . '<form method="post" action="/verwaltung/sicherung" class="box wide">' . $this->hidden('einrichten')
                 . '<label class="check"><input type="radio" name="art" value="ziel" checked> Netzwerkspeicher aus „Verbindungen“ (SFTP empfohlen)</label>'
-                . ($zopts !== '' ? '<label>Ziel<select name="id">' . $zopts . '</select></label>' : '<p class="error">Noch kein Ziel unter <a href="/verwaltung/verbindungen">Verbindungen</a> eingetragen.</p>')
+                . ($zopts !== '' ? '<label>Ziel<select name="id">' . $zopts . '</select></label>' : '<p class="error">Bitte zuerst den Netzwerkspeicher (NAS) eintragen (Einrichtung → Verbindungen → Netzwerkspeicher).</p>')
                 . V::input('ordner', 'Unterordner auf dem Ziel', 'text', 'praxisherz-sicherung')
                 . '<label class="check"><input type="radio" name="art" value="rest"> restic-REST-Server (z. B. im Nur-Anfügen-Modus auf dem NAS)</label>'
                 . V::input('url', 'Adresse', 'url', '', 'placeholder="https://nas.example.org:8000/praxisherz"') . V::input('benutzer', 'Benutzer (REST)', 'text')
@@ -5372,6 +5434,12 @@ final class Web {
             . $form('pruefen', 'Prüfen', 'secondary') . $form('pruefen', 'Prüfen und 5 % lesen', 'secondary', ['lesen' => '1'])
             . $form('probe', 'Probe-Wiederherstellung', 'secondary') . $form('aufraeumen', 'Aufräumen', 'secondary')
             . V::hilfe('Nachts sichern, sonntags aufräumen und prüfen, am ersten Sonntag im Monat zusätzlich lesen und probeweise wiederherstellen.') . '</p></section>';
+        if ($st['reste']) {
+            $body .= '<section class="card" id="reste"><h2>Unterbrochenes Wiederherstellen</h2><p>Ein Wiederherstellen wurde nicht zu Ende geführt. Die Daten von davor liegen noch auf dem Server. Bitte prüfen Sie den betroffenen Teil und stellen Sie ihn '
+                . 'bei Bedarf unten noch einmal wieder her. Danach können Sie die alten Daten löschen.</p><ul>'
+                . implode('', array_map(fn($x) => '<li><code>' . V::h($x['pfad']) . '</code> (' . SystemStatus::bytes($x['bytes']) . ', ' . V::date($x['zeit']) . ')</li>', $st['reste']))
+                . '</ul><form method="post" action="/verwaltung/sicherung" class="inline">' . $this->hidden('reste-loeschen') . '<button class="danger" data-loeschen="Alte Daten löschen?" title="Die Daten von vor dem Wiederherstellen werden endgültig gelöscht."' . $dis . '>Alte Daten löschen</button></form></section>';
+        }
         $sel = fn(string $v, string $cur) => $v === $cur ? ' selected' : '';
         $days = '';
         foreach (['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'] as $i => $d) $days .= '<option value="' . $i . '"' . $sel((string)$i, (string)$z['wochentag']) . '>' . $d . '</option>';
@@ -5392,7 +5460,8 @@ final class Web {
                 : (($st['online_sicherung']['ok'] ?? false) ? '<span class="tag ok">in Ordnung</span>' : '<span class="tag err">Fehler</span>')), $st['online'] && !($st['online_sicherung']['ok'] ?? true));
         $body .= $fold('benachrichtigung', 'Benachrichtigung bei Fehlern', '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('mail-an')
             . V::input('an', 'E-Mail-Empfänger (bis zu 5, durch Komma getrennt; leer = keine)', 'text', implode(', ', $st['mail_an']), 'maxlength="1300"')
-            . '<p>Verschickt über die <a href="/verwaltung/verbindungen">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
+            . '<p>Verschickt über die <a href="/verwaltung/verbindungen?v=mail">zentrale E-Mail-Verbindung</a>, wenn Sicherung, Prüfung oder Probe fehlschlagen.</p>'
+            . ($this->mailReady() ? '' : '<p class="error">Es kommt noch keine Warnung an: Der E-Mail-Versand ist nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).</p>')
             . ($st['letzte_mail'] && !($st['letzte_mail']['ok'] ?? false) ? '<p class="error">Letzter Versand fehlgeschlagen: ' . V::h((string)($st['letzte_mail']['meldung'] ?? '')) . '</p>' : '')
             . '<button' . $dis . '>Speichern</button></form>', !empty($st['mail_an']) ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag opt">nicht eingerichtet</span>');
         $body .= $fold('platz', 'Platzbedarf', self::platzTeil($st['platz'], (array)$st['teile'] + array_combine(array_map(static fn($i) => 'netz-' . $i, array_keys($st['netzordner'])), array_map(static fn($n) => 'Netzwerkordner ' . $n['name'], $st['netzordner']))), ($st['platz']['ziel'] ?? null) ? '<span class="tag opt">' . V::h(self::groesse($st['platz']['ziel']['belegt'])) . ' belegt</span>' : '');
@@ -5497,7 +5566,7 @@ final class Web {
         $o = '<form method="post" action="/verwaltung/sicherung" class="box">' . $this->hidden('umfang')
             . '<p>Hier steht, was in die Sicherung kommt. Mit allen Haken genügt diese eine Sicherung für die ganze Praxis.</p>'
             . '<h3>Auf dem Praxisherz-Server</h3><ul class="umfang-liste">'
-            . '<li><strong>Basis</strong> <span class="tag ok">immer dabei</span><span class="muted">Benutzer, Einstellungen, Verbindungen, Patientenverzeichnis, Protokoll</span></li>';
+            . '<li><strong>Basis</strong> <span class="tag ok">immer dabei</span><span class="muted">Benutzer, Einstellungen, Verbindungen, Verzeichnis, Protokoll</span></li>';
         foreach ($umfang as $mid => $m) {
             $o .= '<li><strong>' . V::h((string)$m['name']) . '</strong> <span class="tag ok">immer dabei</span><span class="muted">alle Daten des Moduls auf dem Server</span>';
             foreach ($m['teile'] as $tid => $t) {
@@ -5509,14 +5578,14 @@ final class Web {
             . '<h3>Netzwerkordner ' . V::hilfe('Ordner auf dem Netzwerkspeicher, in die Module ablegen – zum Beispiel exportierte Sonobilder, Befunde oder Dokumente. '
                 . 'Mit Haken holt die Sicherung sie nur lesend dazu. Ein Ordner kommt nie in eine Sicherung auf demselben Gerät (das brächte keine Sicherheit), '
                 . 'sondern in die Sicherung auf einem anderen Gerät oder im Onlinespeicher. Der erste Lauf kann je nach Menge viele Stunden dauern, danach gehen nur Änderungen durch.') . '</h3>';
-        if (!$netz) $o .= '<p class="muted">Kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen).</p>';
+        if (!$netz) $o .= '<p class="muted">Noch kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).</p>';
         else {
             $o .= '<ul class="umfang-liste">';
             foreach ($netz as $id => $n) {
                 $wohin = array_keys(array_filter(['erste Sicherung' => $n['erstes'], 'Onlinespeicher' => $n['online']]));
                 $o .= '<li><label class="check"><input type="checkbox" name="netz[' . V::h((string)$id) . ']" value="1"' . ($n['an'] ? ' checked' : '') . ($wohin ? '' : ' disabled') . '> <strong>' . V::h($n['name']) . '</strong></label> '
                     . ($wohin ? '<span class="tag ' . ($n['an'] ? 'ok' : 'opt') . '">' . ($n['an'] ? 'wird gesichert in: ' : 'möglich in: ') . V::h(implode(' und ', $wohin)) . '</span>'
-                        : '<span class="tag warn">liegt auf dem Gerät der Sicherung</span><span class="muted">Dafür braucht es den Onlinespeicher oder ein Sicherungsziel auf einem anderen Gerät.</span>')
+                        : '<span class="tag warn">liegt auf dem Gerät der Sicherung</span><span class="muted">Dafür braucht es einen Onlinespeicher (Einrichtung → Sicherung → Onlinespeicher) oder ein Sicherungsziel auf einem anderen Gerät.</span>')
                     . '</li>';
             }
             $o .= '</ul>';
@@ -5568,7 +5637,7 @@ final class Web {
             . '<li>Den dort angezeigten öffentlichen Schlüssel beim Anbieter hinterlegen (Datei <code>.ssh/authorized_keys</code> auf dem Speicher) und den Fingerabdruck des Servers bestätigen.</li>'
             . '<li>Danach erscheint der Speicher unten in der Auswahl „Anbieter und Standort“. Bucket und Schlüssel bleiben dann leer.</li></ol>'
             . '<p class="muted">Hetzner betreibt Storage Boxen in Deutschland und in Finnland – bitte beim Bestellen einen Standort in Deutschland wählen.'
-            . ($sftp ? '' : ' Bisher ist unter „Verbindungen“ kein SFTP-Speicher eingetragen.') . '</p></details>';
+            . ($sftp ? '' : ' Bisher ist noch kein SFTP-Speicher eingetragen (Einrichtung → Verbindungen → Netzwerkspeicher).') . '</p></details>';
         return $text . '<details class="how"><summary>So bereiten Sie den Speicher beim Anbieter vor</summary><ol>'
             . '<li>Beim Anbieter ein Konto anlegen und den Vertrag zur Auftragsverarbeitung (AV-Vertrag) abschließen.</li>'
             . '<li>Einen Speicher („Bucket“) an einem Standort in Deutschland anlegen, nicht öffentlich. Den Namen notieren.</li>'
@@ -5755,8 +5824,8 @@ final class Web {
 
     /** Nur eigene, einfache Pfade als Weiterleitungsziel (keine fremden Adressen, kein „//“). */
     private function next(string $target): string {
-        // Pfad im eigenen Server, auf Wunsch mit einfacher Abfrage (?bereich=…&id=…), damit man nach der Anmeldung wieder genau dort steht.
-        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9_.=&%+-]{0,300})?$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
+        // Pfad im eigenen Server, auf Wunsch mit einfacher Abfrage (?bereich=…&id=…) und Anker (#feld), damit man nach der Anmeldung wieder genau dort steht.
+        return preg_match('#^/(?!/)[A-Za-z0-9/_.-]{0,200}(\?[A-Za-z0-9_.=&%+-]{0,300})?(\#[A-Za-z][A-Za-z0-9_-]{0,60})?$#D', $target) && !str_contains($target, '..') && !str_starts_with($target, '/_') ? $target : '/';
     }
 
     /** Ziel nach der Code-Eingabe bzw. OTP-Einrichtung (beim Passwortschritt gemerkt). */

@@ -266,7 +266,7 @@ final class App {
             'T2med hat eine FHIR-Adresse übergeben, die hier nicht freigegeben ist.',
             'Von t2med (fhirBasisUrl): ' . self::diagnosticAddress($adresse),
             'Im Server erlaubt (launch_urls): ' . implode(', ', $gezeigt),
-            'Bitte unter Einrichtung → T2med bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
+            'Bitte unter Einrichtung → T2med → FHIR-Adresse bei „Erlaubte fhirBasisUrl aus T2med“ nachsehen. Gemeint ist die FHIR-Adresse, nicht die Adresse der Kasse.',
         ]));
     }
 
@@ -351,9 +351,10 @@ final class App {
             'csrf' => $browser['csrf'],
             'manual' => $manuell,
             'ohne_akte' => self::ohneAkte($visit),
-            // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Einstellung, Zugang der Basis)
+            // gedruckte Rechnung: Zahlung geht über die Anmeldung ohne Aufruf aus der Akte in T2med (Zugang der Basis)
             'akte_ohne_aufruf' => (($visit['patient_id'] === 'inbox' || (self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) && $this->ohneAkteZugang() !== null)
                 || ($this->gdtOhneAuftrag($visit)),
+            'akte_hinweis' => $this->akteHinweis($visit),
             // Einstellung: nach erfolgreicher Zahlung ohne Klick in T2med eintragen (app.js autoDokument)
             'auto_dokument' => $this->config->get('fhir', 'auto_document', false) === true,
             'patient' => ['name' => $visit['patient_name'], 'birthdate' => $visit['patient_birthdate'], 'nummer' => (string)($visit['patient_nummer'] ?? '')],
@@ -1638,7 +1639,7 @@ final class App {
         if ($status === 'simulated') $text = 'Testdruck erfolgreich simuliert. Es wurde nichts an den Drucker gesendet.';
         return ['status' => $status, 'message' => $text];
     }
-    /** Wer gerade arbeitet, für Vermerke im Patientenverzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
+    /** Wer gerade arbeitet, für Vermerke im Verzeichnis ('' ohne Anmeldung, z. B. im Hintergrund). */
     private static function wer(): string { try { return self::bestaetigtVon(); } catch (\Throwable) { return ''; } }
     /** Name und Anmeldename der angemeldeten Person für den Vermerk „ohne Unterschrift bestätigt“. */
     public static function bestaetigtVon(): string {
@@ -2136,7 +2137,7 @@ final class App {
             if ($zeile['payment_status'] !== 'successful') throw new Problem('Die Zahlung ist noch nicht als erfolgreich bestätigt.', 409);
             if (self::istGdt($visit)) return $this->gdtDokument($visit, $zeile);
             // Ohne Patientenakte gibt es nichts zu schreiben, nur abzuschließen. Rechnungen aus dem Eingang ohne Aufruf aus T2med
-            // (nur gedruckt) gehen mit der Einstellung „Zahlung ohne Aufruf aus der Akte eintragen“ über die Anmeldung der Basis in die Akte.
+            // (nur gedruckt) gehen über die Anmeldung der Basis in die Akte, wenn der Device Flow dort für die Kasse eingeschaltet ist.
             $tokenOhneAkte = null;
             $ausBuch = self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '' && (string)$visit['patient_birthdate'] !== '';
             // Zugang „GDT“: freie Eingabe mit Patient aus dem Telefonbuch geht ohne Auftrag nach Patientennummer an T2med
@@ -2218,11 +2219,11 @@ final class App {
     }
 
     /**
-     * Anmeldung ohne Aufruf aus der Akte (Device Flow der Basis) für gedruckte Rechnungen: nur mit Einstellung
-     * invoice_inbox.ohne_akte, im Live-Betrieb und mit gültigem Zugang; sonst null.
+     * Anmeldung ohne Aufruf aus der Akte (Device Flow der Basis) für gedruckte Rechnungen und Patienten aus dem Verzeichnis: nur im
+     * Live-Betrieb und wenn die Basis der Kasse einen gültigen Zugang gibt (Einrichtung → T2med → Zugang je Modul); sonst null.
      */
     private function ohneAkteZugang(): ?array {
-        if (!$this->config->get('invoice_inbox', 'ohne_akte', false) || $this->config->get('fhir', 'mode') !== 'live') return null;
+        if ($this->config->get('fhir', 'mode') !== 'live') return null;
         if ($this->zugangOhneAkte !== null) return ($this->zugangOhneAkte)();
         try {
             $modul = Suite::modul();
@@ -2231,6 +2232,18 @@ final class App {
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Warum eine Zahlung ohne Aufruf aus T2med nicht in die Akte kommt: '' (kommt hinein oder gibt es nicht) | anmeldung (eingeschaltet, Anmeldung bei
+     * T2med fehlt; für alle) | zugang (nicht eingeschaltet; nur Admins, die es ändern können). app.js zeigt dazu den Link zur Einstellung.
+     */
+    private function akteHinweis(array $visit): string {
+        if ($this->config->get('fhir', 'mode') !== 'live' || self::istGdt($visit) || $this->gdtOhneAuftrag($visit)) return '';
+        if ($visit['patient_id'] !== 'inbox' && !(self::isManual($visit) && (string)($visit['patient_nummer'] ?? '') !== '')) return '';
+        if ($this->ohneAkteZugang() !== null) return '';
+        if (Suite::ohneAufruf() !== 'aus') return 'anmeldung';
+        try { return !Suite::gdt() && Suite::isAdmin() ? 'zugang' : ''; } catch (\RuntimeException) { return ''; }
     }
 
     /**

@@ -271,6 +271,8 @@ update_option('praxisherz_anfrage_geheim', $geheimVorher); update_option('praxis
 $quelle = (string)file_get_contents(dirname(__DIR__) . '/wordpress/praxisherz-hinweise/praxisherz-hinweise.php');
 check(!preg_match('/\b(str_contains|str_starts_with|str_ends_with|array_is_list)\(|\?->|\bmatch\s*\(/', $quelle), 'Plugin ohne Sprachmittel ab PHP 8');
 unset($_SERVER['REMOTE_ADDR']);
+check(praxisherz_anfrage_netz('2001:db8:1:2::1') === praxisherz_anfrage_netz('2001:db8:1:2:9::1') && praxisherz_anfrage_netz('::ffff:192.0.2.7') === '192.0.2.7'
+    && praxisherz_anfrage_netz('192.0.2.7') === '192.0.2.7' && praxisherz_anfrage_netz('2001:db8:1:3::1') !== praxisherz_anfrage_netz('2001:db8:1:2::1'), 'IPv6: ein /64 ist ein Anschluss');
 
 // ---- Formular und schwebender Knopf ----
 update_option('praxisherz_anfrage', ['schluessel' => $fh['schluessel'], 'arten' => ['rezept', 'ueberweisung', 'sonstiges'], 'knopf' => true]);

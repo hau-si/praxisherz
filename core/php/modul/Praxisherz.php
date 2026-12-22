@@ -134,6 +134,7 @@ final class PraxisherzModul {
         $file = dirname(__DIR__) . '/View.php';
         if (!is_file($file)) return $inhalt;
         require_once dirname(__DIR__) . '/Symbole.php';   // die Symbole des Rahmens (View::icon) stehen in der gemeinsamen Tabelle
+        require_once dirname(__DIR__) . '/Ziele.php';
         require_once $file;
         $m = $this->menue();
         $nav = ['apps' => $m['apps'], 'appmeta' => array_map(fn($id) => ['id' => $id, 'todo' => false], $m['ids']), 'settings' => [], 'login' => $m['login'], 'name' => $m['name'] !== '' ? $m['name'] : $this->name(), 'farbe' => $m['farbe'], 'admin' => $m['admin'],
@@ -248,7 +249,7 @@ final class PraxisherzModul {
      */
     public function etikettenDrucken(array $etiketten, string $auftrag = 'Etiketten'): string {
         $queue = $this->druckerRollen()['etikett'];
-        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet: Praxis → Drucker → „Wofür welcher Drucker?“.');
+        if ($queue === '') throw new RuntimeException('Kein Etikettendrucker zugeordnet (Praxis → Drucker → Etikettendrucker).');
         if (!$etiketten) throw new InvalidArgumentException('Keine Etiketten ausgewählt.');
         if (count($etiketten) > 500) throw new InvalidArgumentException('Höchstens 500 Etiketten auf einmal.');
         return $this->drucken($queue, PraxisherzEtikett::zpl($etiketten, $this->etikett()), $auftrag, ['raw']);
@@ -266,7 +267,7 @@ final class PraxisherzModul {
     public function verweigern(): never {
         http_response_code(403);
         header('Content-Type: text/plain; charset=utf-8');
-        exit("Dafür fehlt das Recht. Bitte den Admin fragen.\n");
+        exit("Dafür fehlt das Recht. Der Admin vergibt es unter Praxis → Benutzer und Gruppen.\n");
     }
 
     /** Zentrale Verbindungen, die das Modul in [[connections]] angemeldet hat (t2med, mail, ablage), sonst null. */
@@ -290,6 +291,37 @@ final class PraxisherzModul {
         if (!is_array($d) || !is_string($d['token'] ?? null) || $d['token'] === '' || (int)($d['bis'] ?? 0) <= time() + $puffer) return null;
         $nr = static fn($x) => is_string($x) && preg_match('/^\d{9}$/D', $x) ? $x : '';
         return ['token' => $d['token'], 'bis' => (int)$d['bis'], 'base_url' => (string)($d['base_url'] ?? ''), 'lanr' => $nr($v['lanr'] ?? ''), 'bsnr' => $nr($v['bsnr'] ?? '')];
+    }
+
+    /**
+     * Darf dieses Modul ohne Aufruf aus der Akte schreiben (Device Flow)? Geschaltet wird das nur in der Basis (Einrichtung → T2med → Zugang je
+     * Modul, mit Datum der Freigabe durch T2med); ist es an, bekommt das Modul die Verbindung „t2med_geraet“. Eigene Schalter in den Modulen gibt
+     * es nicht (Entscheidung des Nutzers 21.12.2026). Den Zugang selbst liefert t2medZugang() – null, solange die Anmeldung bei T2med fehlt.
+     */
+    public function ohneAufruf(): bool { return $this->verbindung('t2med_geraet') !== null; }
+
+    /** Eingeschaltet und bei T2med angemeldet: Nur dann „Ablage möglich“ ankündigen (sonst fehlt die Anmeldung oder sie ist abgelaufen). */
+    public function ohneAufrufBereit(): bool { return $this->ohneAufruf() && $this->t2medZugang() !== null; }
+
+    /** Marke mit dem Stand des Device Flows: aus | an | an, Anmeldung fehlt. */
+    public function ohneAufrufMarke(): string {
+        if (!$this->ohneAufruf()) return '<span class="tag">aus</span>';
+        return $this->ohneAufrufBereit() ? '<span class="tag ok">an</span>' : '<span class="tag warn">an, Anmeldung bei T2med fehlt</span>';
+    }
+
+    /** Zeile für die Einstellungen eines Moduls: Stand des Device Flows und direkter Link zu seiner Zeile in der Basis. $wozu = ein Satz, was dann geht. */
+    public function ohneAufrufZeile(string $wozu): string {
+        $fehlt = $this->ohneAufruf() && !$this->ohneAufrufBereit();
+        return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
+    }
+
+    /** Direkter Link zu einer Einstellung der Basis (Ziele::ALLE); wer dort kein Recht hat, liest „Bitte den Admin fragen“. */
+    public function ziel(string $ziel, string $zusatz = '', ?string $text = null): string {
+        $file = dirname(__DIR__) . '/Ziele.php';
+        if (!is_file($file)) return '';
+        require_once $file;
+        $m = $this->menue();
+        return \Praxisherz\Core\Ziele::link($ziel, (bool)$m['admin'], (array)$m['basis'], $zusatz, $text);
     }
 
     /** Eigenes Geheimnis verschlüsseln (z. B. Letterxpress- oder SumUp-Schlüssel). Schlüssel nur für dieses Modul lesbar. */
@@ -363,7 +395,7 @@ final class PraxisherzModul {
         if (trim($betreff) === '' || mb_strlen($betreff) > 150 || trim($text) === '' || mb_strlen($text) > 20000) throw new InvalidArgumentException('Betreff oder Text fehlt oder ist zu lang.');
         $auftrag = ['art' => 'mail', 'an' => $an, 'betreff' => $betreff, 'text' => $text];
         if ($von !== '') {
-            if (!in_array($von, array_column($this->mailKonten(), 'id'), true)) throw new InvalidArgumentException('Diese Absenderadresse ist in der Basis nicht eingerichtet.');
+            if (!in_array($von, array_column($this->mailKonten(), 'id'), true)) throw new InvalidArgumentException('Diese Absenderadresse gibt es nicht mehr. Bitte eine andere wählen oder sie wieder eintragen (Einrichtung → Verbindungen → E-Mail).');
             $auftrag['von'] = $von;
         }
         // $kopf: antwort_auf = Message-ID der Nachricht, auf die geantwortet wird (selber Gesprächsfaden); marke = 16 Hex-Zeichen des Moduls,
@@ -383,9 +415,9 @@ final class PraxisherzModul {
 
     private function nachrichtAblegen(array $auftrag, ?string $anhang = null): string {
         $n = $this->verbindung('nachrichten');
-        if (!$n || !is_dir((string)($n['ausgang'] ?? ''))) throw new RuntimeException('Der Nachrichten-Ausgang der Basis ist für dieses Modul nicht eingerichtet.');
-        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).'
-            : 'E-Mail ist in der Basis nicht eingerichtet (Einrichtung → Verbindungen).');
+        if (!$n || !is_dir((string)($n['ausgang'] ?? ''))) throw new RuntimeException('Der Versand von SMS und E-Mail ist für dieses Modul noch nicht eingerichtet. Bitte zuerst SMS oder E-Mail einrichten (Einrichtung → Verbindungen); ist das geschehen, das Modul aktualisieren (Einrichtung → Module).');
+        if (!($n[$auftrag['art']] ?? false)) throw new RuntimeException($auftrag['art'] === 'sms' ? 'SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).'
+            : 'E-Mail ist noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail).');
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         $dir = (string)$n['ausgang'];
         $json = (string)json_encode($auftrag, JSON_UNESCAPED_UNICODE);
@@ -523,9 +555,9 @@ final class PraxisherzModul {
         }
         $n = $this->verbindung('ki');
         $dir = (string)($n['ausgang'] ?? '');
-        if (!$n || $dir === '' || !is_dir($dir)) throw new RuntimeException('Die KI-Verbindung der Basis ist für dieses Modul nicht eingerichtet.');
+        if (!$n || $dir === '' || !is_dir($dir)) throw new RuntimeException('Die KI ist für dieses Modul noch nicht eingerichtet. Bitte einen Anbieter eintragen (Einrichtung → Verbindungen → KI); gibt es schon einen, das Modul aktualisieren (Einrichtung → Module).');
         $a = $this->kiAnbieterMit((string)$auftrag['anbieter']);
-        if (!$a) throw new RuntimeException('Der gewählte KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI).');
+        if (!$a) throw new RuntimeException('Den gewählten KI-Anbieter gibt es nicht mehr. Bitte einen anderen wählen oder ihn wieder eintragen (Einrichtung → Verbindungen → KI).');
         if (!$a['bereit']) throw new RuntimeException('Für diesen KI-Anbieter sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt (Einrichtung → Verbindungen → KI).');
         if ($ton !== null) {
             if (!@copy($ton, "$dir/.$job.ton.neu")) throw new RuntimeException('Aufnahme konnte nicht abgelegt werden.');
@@ -596,7 +628,7 @@ final class PraxisherzModul {
      */
     public function ablegen(string $ziel, string $daten, string $name, string $unterordner = '', ?DateTimeInterface $datum = null): string {
         $a = $this->verbindung('ablage');
-        if (!$a) throw new RuntimeException('Verbindung „ablage“ ist für dieses Modul nicht eingerichtet.');
+        if (!$a) throw new RuntimeException('Für dieses Modul ist kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).');
         if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
         $datum ??= new DateTimeImmutable();
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
@@ -617,7 +649,7 @@ final class PraxisherzModul {
      */
     public function lauschen(?string $ziel, string $ordner = '', array $endungen = ['pdf']): void {
         $a = $this->verbindung('ablage');
-        if (!$a) throw new RuntimeException('Verbindung „ablage“ ist für dieses Modul nicht eingerichtet.');
+        if (!$a) throw new RuntimeException('Für dieses Modul ist kein Netzwerkspeicher eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).');
         $datei = (string)$a['ausgang'] . '/lauschen.anfrage';
         if ($ziel === null || $ziel === '' || trim($ordner, '/') === '') { @unlink($datei); return; }
         if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
@@ -646,7 +678,7 @@ final class PraxisherzModul {
      */
     public function holen(string $ziel, string $ordner, string $name): string {
         $a = $this->verbindung('ablage');
-        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Vom Netzwerkspeicher lässt sich nichts holen: Es ist keiner eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).');
         if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
         if (!preg_match('/^[A-Za-z0-9_][A-Za-z0-9_., -]{0,150}\.[A-Za-z0-9]{1,8}$/D', $name) || !preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner oder Dateiname ungültig.');
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
@@ -664,7 +696,7 @@ final class PraxisherzModul {
      */
     public function geholt(string $job): ?array {
         $a = $this->verbindung('ablage');
-        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Vom Netzwerkspeicher lässt sich nichts holen: Es ist keiner eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).'];
         $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
         if (!is_array($d)) return null;
         $pfad = $a['geholt'] . "/$job.daten";
@@ -678,7 +710,7 @@ final class PraxisherzModul {
      */
     public function auflisten(string $ziel, string $ordner): string {
         $a = $this->verbindung('ablage');
-        if (!$this->holenMoeglich()) throw new RuntimeException('Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.');
+        if (!$this->holenMoeglich()) throw new RuntimeException('Vom Netzwerkspeicher lässt sich nichts holen: Es ist keiner eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).');
         if (!in_array($ziel, array_column($a['ziele'], 'id'), true)) throw new RuntimeException('Unbekanntes Ziel.');
         if (!preg_match('~^[A-Za-z0-9_./ -]{1,200}$~D', $ordner) || str_contains($ordner, '..')) throw new RuntimeException('Ordner ungültig.');
         $job = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
@@ -696,7 +728,7 @@ final class PraxisherzModul {
      */
     public function aufgelistet(string $job): ?array {
         $a = $this->verbindung('ablage');
-        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Lesezugriff auf den Netzwerkspeicher ist nicht eingerichtet.'];
+        if (!$a || !is_string($a['geholt'] ?? null) || !preg_match('/^[A-Za-z0-9_-]{8,64}$/D', $job)) return ['ok' => false, 'meldung' => 'Vom Netzwerkspeicher lässt sich nichts holen: Es ist keiner eingerichtet (Einrichtung → Verbindungen → Netzwerkspeicher).'];
         $d = json_decode((string)@file_get_contents($a['geholt'] . "/$job.json"), true);
         if (!is_array($d)) return null;
         if (empty($d['ok']) || !is_array($d['namen'] ?? null)) return ['ok' => false, 'meldung' => mb_substr((string)($d['meldung'] ?? 'Der Ordner konnte nicht gelesen werden.'), 0, 200)];
@@ -712,7 +744,7 @@ final class PraxisherzModul {
 
     private function key(string $zweck): string {
         $hex = trim((string)@file_get_contents($this->schluessel . '/' . $this->id . '.key'));
-        if (strlen($hex) !== 64) throw new RuntimeException('Schlüssel des Moduls fehlt.');
+        if (strlen($hex) !== 64) throw new RuntimeException('Der Schlüssel des Moduls fehlt. Bitte das Modul neu installieren (Einrichtung → Module); die Daten bleiben erhalten.');
         return sodium_crypto_generichash('modul:' . $this->id . ':' . $zweck, sodium_hex2bin($hex), SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
     }
 
@@ -734,7 +766,7 @@ final class PraxisherzModul {
      * $optionen: CUPS-Optionen „name=wert“ (z. B. media=A4, sides=two-sided-long-edge, raw).
      */
     public function drucken(string $drucker, string $daten, string $titel, array $optionen = []): string {
-        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet.');
+        if (!in_array($drucker, array_column($this->drucker(), 'name'), true)) throw new RuntimeException('Drucker „' . $drucker . '“ ist in Praxisherz nicht eingerichtet. Bitte einen anderen wählen (Praxis → Drucker → „Wofür welcher Drucker?“) oder ihn neu eintragen (Praxis → Drucker → Drucker hinzufügen).');
         $args = ['/usr/bin/lp', '-d', $drucker, '-t', mb_substr((string)preg_replace('/[^A-Za-z0-9 ._\/-]/', '', $titel), 0, 60) ?: 'Praxisherz'];
         foreach ($optionen as $o) {
             if (!is_string($o) || !preg_match('/^[a-z][a-z0-9-]{0,40}(=[A-Za-z0-9_.,-]{1,60})?$/D', $o)) throw new RuntimeException('Druckoption ungültig.');
@@ -828,8 +860,8 @@ class PraxisherzFhir {
     public const PATIENT = 'https://fhir.t2med.de/StructureDefinition/FhirApiPatient|1.0.0';
     public const ANHANG = 'https://fhir.t2med.de/StructureDefinition/FhirApiDocumentReferenceAnhang|1.0.0';
     /** Ohne API-Schlüssel der Praxis gibt es keinen Ersatz (der Schlüssel steht nie im Quelltext). */
-    public const OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte unter Einrichtung → T2med den API-Schlüssel der Praxis eintragen.';
-    public const NICHT_EINGERICHTET = 'T2med ist in der Basis nicht eingerichtet (Einrichtung → T2med).';
+    public const OHNE_SCHLUESSEL = 'Kein T2med-API-Schlüssel eingetragen. Bitte den Schlüssel der Praxis eintragen (Einrichtung → T2med → API-Schlüssel).';
+    public const NICHT_EINGERICHTET = 'T2med ist noch nicht eingerichtet (Einrichtung → T2med → FHIR-Adresse).';
 
     /** Kennung im Kopf User-Agent (je Modul überschreiben). */
     protected const AGENT = 'praxisherz';
@@ -879,7 +911,7 @@ class PraxisherzFhir {
     public function patient(string $kontext, string $token): array {
         $antwort = $this->anfrage($this->basisUrl() . '/Patient?' . http_build_query(['identifier' => self::KONTEXT . '|' . $kontext]), $token);
         if ($antwort['status'] !== 200) throw new RuntimeException('Patient konnte nicht aus T2med geladen werden (HTTP ' . $antwort['status'] . '). ' . match (true) {
-            $antwort['status'] === 401, $antwort['status'] === 403 => 'T2med lehnt den Zugriff ab: den API-Schlüssel (Einrichtung → T2med) und den Drittanbieter-Zugriff in T2med prüfen; außerdem muss der Aufruf frisch aus der Patientenakte kommen.',
+            $antwort['status'] === 401, $antwort['status'] === 403 => 'T2med lehnt den Zugriff ab: den API-Schlüssel (Einrichtung → T2med → API-Schlüssel) und den Drittanbieter-Zugriff in T2med prüfen; außerdem muss der Aufruf frisch aus der Patientenakte kommen.',
             $antwort['status'] === 404 => 'Die Adresse oder der Kontext ist T2med unbekannt. Bitte frisch aus der Patientenakte öffnen und die FHIR-Adresse prüfen.',
             default => 'Bitte frisch aus der Patientenakte öffnen.',
         });
@@ -994,9 +1026,9 @@ class PraxisherzFhir {
      */
     public function kontextOhneAkte(array $zugang, array $patient): array {
         $token = (string)($zugang['token'] ?? '');
-        if ($token === '') throw new RuntimeException('Keine Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        if ($token === '') throw new RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
         $lanr = (string)($zugang['lanr'] ?? '');
-        if (!preg_match('/^\d{9}$/D', $lanr)) throw new RuntimeException('Für Einträge ohne Aufruf aus der Akte fehlt die LANR (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
+        if (!preg_match('/^\d{9}$/D', $lanr)) throw new RuntimeException('Für Einträge ohne Aufruf aus der Akte fehlt die LANR (Einrichtung → T2med → LANR und BSNR).');
         $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
@@ -1008,7 +1040,7 @@ class PraxisherzFhir {
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)($patient['geburtsdatum'] ?? ''))) throw new RuntimeException('Ohne Geburtsdatum legt Praxisherz nichts ohne Aufruf aus der Akte ab.');
         $basis = $this->basisUrl();
         $liste = function (array $a, string $typ): array {
-            if ($a['status'] !== 200) throw new RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . ($a['status'] === 401 || $a['status'] === 403 ? ' Anmeldung ohne Aufruf aus der Akte und API-Schlüssel prüfen.' : ''));
+            if ($a['status'] !== 200) throw new RuntimeException('T2med hat die Suche abgelehnt (HTTP ' . $a['status'] . ').' . ($a['status'] === 401 || $a['status'] === 403 ? ' Bitte die Anmeldung (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte) und den Schlüssel (Einrichtung → T2med → API-Schlüssel) prüfen.' : ''));
             $b = $a['body']; $r = [];
             if (($b['resourceType'] ?? '') === $typ) $r[] = $b;
             elseif (($b['resourceType'] ?? '') === 'Bundle') foreach ($b['entry'] ?? [] as $e) if (($e['resource']['resourceType'] ?? '') === $typ) $r[] = $e['resource'];
@@ -1034,7 +1066,7 @@ class PraxisherzFhir {
             : 'Der Patient ist in T2med nicht eindeutig. Bitte aus T2med öffnen.');
         $p = reset($treffer);
         $aerzte = $liste($this->anfrage($basis . PraxisherzT2med::arztSuche('', $lanr), $token, 'GET', null, [], ''), 'Practitioner');
-        if (count($aerzte) !== 1 || !is_string($aerzte[0]['id'] ?? null)) throw new RuntimeException('Zur LANR gibt es in T2med ' . (count($aerzte) ? 'mehrere Arztrollen' : 'keine Arztrolle') . '.');
+        if (count($aerzte) !== 1 || !is_string($aerzte[0]['id'] ?? null)) throw new RuntimeException('Zur LANR gibt es in T2med ' . (count($aerzte) ? 'mehrere Arztrollen' : 'keine Arztrolle') . '. Bitte prüfen (Einrichtung → T2med → LANR und BSNR).');
         $arzt = $aerzte[0]['id'];
         $orte = $liste($this->anfrage($basis . PraxisherzT2med::ortSuche($arzt), $token, 'GET', null, [], ''), 'Organization');
         $bsnr = (string)($zugang['bsnr'] ?? '');
@@ -1043,7 +1075,7 @@ class PraxisherzFhir {
             return false;
         }));
         if (count($orte) !== 1 || !is_string($orte[0]['id'] ?? null))
-            throw new RuntimeException(count($orte) ? 'Der Arzt arbeitet in mehreren Betriebsstätten: bitte die BSNR eintragen (Einrichtung → T2med).' : 'Zur LANR' . ($bsnr !== '' ? ' und BSNR' : '') . ' gibt es in T2med keine Betriebsstätte.');
+            throw new RuntimeException(count($orte) ? 'Der Arzt arbeitet in mehreren Betriebsstätten: bitte die BSNR eintragen (Einrichtung → T2med → LANR und BSNR).' : 'Zur LANR' . ($bsnr !== '' ? ' und BSNR' : '') . ' gibt es in T2med keine Betriebsstätte. Bitte prüfen (Einrichtung → T2med → LANR und BSNR).');
         $a = $this->anfrage($basis . '/Encounter', $token, 'POST', PraxisherzT2med::kontextRessource($p['id'], $arzt, $orte[0]['id']), [], PraxisherzT2med::ENCOUNTER_PROFIL);
         $kontext = PraxisherzT2med::kontextAusLocation((string)($a['location'] ?? '')) ?? (($a['body']['resourceType'] ?? '') === 'Encounter' && is_string($a['body']['id'] ?? null) ? $a['body']['id'] : null);
         if ($a['status'] < 200 || $a['status'] > 299 || $kontext === null) {
@@ -1109,7 +1141,7 @@ class PraxisherzFhir {
         $detail = self::fehlerText($body);
         if ($status >= 200 && $status < 300 && $detail === null) return;
         $grund = match (true) {
-            $status === 401, $status === 403 => 'T2med lehnt den Zugriff ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte frisch aus der Patientenakte öffnen und erneut ablegen.',
+            $status === 401, $status === 403 => 'T2med lehnt den Zugriff ab (Aufruf älter als 4 Stunden oder API-Schlüssel falsch). Bitte frisch aus der Patientenakte öffnen und erneut ablegen; hilft das nicht, den Schlüssel prüfen (Einrichtung → T2med → API-Schlüssel).',
             $status === 413 => 'Das PDF ist für T2med zu groß.',
             default => 'T2med hat den Eintrag nicht angenommen (HTTP ' . $status . ').',
         };
@@ -1156,7 +1188,7 @@ class PraxisherzFhir {
         curl_exec($curl);
         $fehler = curl_errno($curl); $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $this->zeiten = self::zeitenVon($curl);
-        if ($fehler || $zuGross) throw new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Verbindung unter Einrichtung → T2med prüfen.');
+        if ($fehler || $zuGross) throw new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL ' . $fehler . '). Bitte die Adresse (Einrichtung → T2med → FHIR-Adresse) und das Zertifikat (Einrichtung → T2med → Zertifikat) prüfen.');
         $json = json_decode($roh, true);
         return ['status' => $status, 'body' => is_array($json) ? $json : null, 'location' => mb_substr($location, 0, 500)];
     }
@@ -1175,7 +1207,7 @@ class PraxisherzFhir {
         $key = $cert === false ? false : @openssl_pkey_get_public($cert);
         $d = $key === false ? false : openssl_pkey_get_details($key);
         $der = is_array($d) ? base64_decode(str_replace(['-----BEGIN PUBLIC KEY-----', '-----END PUBLIC KEY-----', "\r", "\n"], '', (string)($d['key'] ?? '')), true) : false;
-        if (!$der) throw new RuntimeException('Zertifikatsbindung benötigt genau ein lesbares T2med-Serverzertifikat.');
+        if (!$der) throw new RuntimeException('Das Zertifikat von T2med fehlt oder ist nicht lesbar. Bitte neu abrufen und übernehmen (Einrichtung → T2med → Zertifikat).');
         return 'sha256//' . base64_encode(hash('sha256', $der, true));
     }
 }
@@ -1401,7 +1433,7 @@ final class PraxisherzGdt {
 
     /** Ergebnis über den Device Flow: Kontext nach Patientennummer und Geburtsdatum, PDF als Anhang, Text als Freitext (Befund). Wirft bei jedem Fehler. */
     private static function ueberGeraet(PraxisherzModul $k, array $patient, string $text, string $pdf, string $titel, int $jetzt): void {
-        $zugang = $k->t2medZugang() ?? throw new RuntimeException('Keine Anmeldung ohne Aufruf.');
+        $zugang = $k->t2medZugang() ?? throw new RuntimeException('Die Anmeldung ohne Aufruf aus der Akte ist nicht eingerichtet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).');
         $v = (array)$k->verbindung('t2med');
         if (self::$fhirFabrik) $fhir = (self::$fhirFabrik)($v);
         else {
@@ -1433,7 +1465,7 @@ final class PraxisherzGdt {
     public static function senden(PraxisherzModul $k, string $aktion, array $patient, string $text, string $pdf = '', string $titel = '', string $platz = '', ?int $jetzt = null): string {
         if (self::weg($k) !== 'gdt') throw new RuntimeException('Dieses Modul ist nicht auf GDT eingestellt (Einrichtung → T2med → Zugang je Modul).');
         $ordner = (string)($k->verbindung('t2med_zugang')['ordner'] ?? '');
-        if ($ordner === '' || !is_dir($ordner)) throw new RuntimeException('Der Ordner für GDT-Ergebnisse fehlt. Bitte Praxisherz (Basis) aktualisieren.');
+        if ($ordner === '' || !is_dir($ordner)) throw new RuntimeException('Der Ordner für GDT-Ergebnisse fehlt. Bitte Praxisherz aktualisieren (Einrichtung → Updates).');
         $nr = ltrim((string)($patient['nummer'] ?? ''), '0');
         if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) throw new RuntimeException('Ohne Patientennummer geht nichts per GDT an T2med.');
         if (!preg_match('/^[a-z][a-z0-9-]{0,30}$/D', $aktion)) $aktion = $k->id;
@@ -1614,7 +1646,7 @@ final class PraxisherzUebergabe {
             // Angaben zum Patienten (freiwillig): Ein Zielmodul mit Weg „GDT“ hat keinen Zugang zu FHIR und übernimmt ihn damit ohne Messauftrag.
             if (($q = PraxisherzGdt::patientPruefen($patient)) !== null) $gdt = ['patient' => $q];
         }
-        if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module (bitte beide Module aktualisieren).');
+        if (!self::bereit($von, $ziel)) throw new RuntimeException('Für diese Übergabe fehlt der gemeinsame Ordner der beiden Module. Bitte beide Module aktualisieren (Einrichtung → Module).');
         $ordner = self::ordner($von, $ziel) . '/uebergabe-' . $ziel;
         if (!is_dir($ordner) && !@mkdir($ordner, 0770)) throw new RuntimeException('Übergabeordner nicht anlegbar.');
         @chmod($ordner, 0770);
@@ -1722,11 +1754,11 @@ final class PraxisherzDatei {
 }
 
 /**
- * Patientenverzeichnis der Basis (Praxis → Patienten) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
+ * Verzeichnis der Basis (Praxis → Verzeichnis) für Module mit `[[connections]] id = "patienten"` (ab core_api 11, Basis 0.22.0-beta.358):
  * Telefonbuch (Patienten und feste Nummern), Handy, E-Mail, Wünsche für Rechnungen und Dokumente, Einwilligung in den Versand per E-Mail.
  * Lesen: verzeichnis() liefert die Klasse Praxisherz\Core\Verzeichnis der Basis, nur lesend (finden, nachPatientennummer, patientWahl, suchen,
  * nachNummer, eintrag, ohneRueckfrage, handyVon …). Ändern nur über melden(): eine Datei im Ordner der Meldungen, die Basis übernimmt sie
- * (Format in docs/MODUL-SCHNITTSTELLE.md, „Patientenverzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
+ * (Format in docs/MODUL-SCHNITTSTELLE.md, „Verzeichnis“). Das Modul gehört dafür zur Gruppe ph-patienten (Modulverwaltung).
  */
 final class PraxisherzPatienten {
     /** Tests: anderer Ordner des Verzeichnisses bzw. der Meldungen (sonst die der Basis). */
@@ -1763,7 +1795,7 @@ final class PraxisherzPatienten {
         $dir = self::$meldungen ?? (getenv('PRAXISHERZ_PATIENTEN_MELDUNGEN') ?: '/var/spool/praxisherz/patienten');
         if (!@is_dir($dir)) return false;
         $json = (string)json_encode(['format' => 1] + $m, JSON_UNESCAPED_UNICODE);
-        if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Patientenverzeichnis zu groß.');
+        if (strlen($json) > 16000) throw new RuntimeException('Meldung an das Verzeichnis zu groß.');
         $name = date('Ymd-His') . '-' . bin2hex(random_bytes(6));
         if (@file_put_contents("$dir/.$name.neu", $json) !== strlen($json)) { @unlink("$dir/.$name.neu"); return false; }
         @chmod("$dir/.$name.neu", 0640);                  // Gruppe ph-patienten: die Basis (ph-core) liest sie

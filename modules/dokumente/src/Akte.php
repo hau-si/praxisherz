@@ -4,7 +4,8 @@ namespace PraxisherzDokumente;
 
 /**
  * Patientenbezug und Ablage in T2med. Beides läuft über die Anmeldung ohne Aufruf aus der Akte (Einrichtung → T2med; Verbindung
- * „t2med_geraet“) und nur, wenn es unter Einstellungen → T2med eingeschaltet ist (Vorgabe aus, erst nach Freigabe durch T2med).
+ * „t2med_geraet“) oder per GDT. Eingeschaltet wird nur in der Basis (Einrichtung → T2med → Zugang je Modul): GDT ohne Freigabe, ohne Aufruf nur mit
+ * dem Datum der Freigabe durch T2med. Einen eigenen Schalter hat das Modul nicht mehr (Entscheidung des Nutzers 21.12.2026).
  *
  * Zuordnen: eine Suche mit Nachname, Vorname und Geburtsdatum aus dem Dokument. Genau ein Treffer = zugeordnet; mehrere = die
  * Anmeldung wählt; keiner = unbekannt. Ablegen: Kontext über PraxisherzFhir::kontextOhneAkte (prüft Geburtsdatum und Patientennummer
@@ -13,20 +14,29 @@ namespace PraxisherzDokumente;
 final class Akte {
     public const MAX_AKTE = 10 * 1024 * 1024;   // größere Dateien nimmt Praxisherz nicht in die Akte (Grenze von T2med nicht dokumentiert)
 
-    public static function an(): bool { return Speicher::wert('t2med') === '1'; }
+    public const ZUGANG = '/verwaltung/t2med?reiter=zugang#zugang-dokumente';
+    public const ANMELDUNG = '/verwaltung/t2med#t2med-geraet';
 
-    /** Zugang der Basis oder null (nicht eingeschaltet, nicht angemeldet, abgelaufen). */
-    public static function zugang(\PraxisherzModul $k): ?array { return self::an() ? $k->t2medZugang(60) : null; }
+    /** Gibt die Basis diesem Modul einen Weg nach T2med (GDT oder ohne Aufruf mit Freigabe)? */
+    public static function an(?\PraxisherzModul $k = null): bool {
+        $k ??= dk_modul();
+        return self::gdt($k) || $k->verbindung('t2med_geraet') !== null;
+    }
 
     /** Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Ablage als GDT-Ergebnis nach Patientennummer, keine Suche in T2med. */
     public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
 
     /** Warum geht T2med gerade nicht? '' = es geht. */
     public static function hindernis(\PraxisherzModul $k): string {
-        if (!self::an()) return 'Die Verbindung zu T2med ist für dieses Modul nicht eingeschaltet (Einstellungen → T2med).';
-        if (self::gdt($k)) return '';
-        if ($k->t2medZugang(60) === null) return 'Praxisherz ist nicht bei T2med angemeldet (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).';
-        return '';
+        return self::hinweis($k)['text'] ?? '';
+    }
+
+    /** Derselbe Grund mit direktem Link zur Einstellung (für Admins). @return array{text:string,link:string,knopf:string}|null */
+    public static function hinweis(\PraxisherzModul $k): ?array {
+        if (self::gdt($k)) return null;
+        if (!self::an($k)) return ['text' => 'Das Ablegen in T2med ist für Dokumente noch nicht freigeschaltet.', 'link' => self::ZUGANG, 'knopf' => 'Freischalten'];
+        if ($k->t2medZugang(60) === null) return ['text' => 'Praxisherz ist nicht bei T2med angemeldet.', 'link' => self::ANMELDUNG, 'knopf' => 'Zur Anmeldung'];
+        return null;
     }
 
     /** Patienten des Dokuments in T2med suchen und den Stand merken. Liefert den neuen Stand (gefunden | mehrdeutig | unbekannt). */
@@ -168,7 +178,7 @@ final class Akte {
         if (!in_array($d['status'], ['offen', 'vidiert'], true)) throw new \InvalidArgumentException($d['status'] === 'arzt' ? 'Das Dokument liegt noch bei Ärztin oder Arzt.' : 'Dieses Dokument lässt sich gerade nicht ablegen.');
         $grund = self::hindernis($k);
         if ($grund !== '') throw new \RuntimeException($grund);
-        if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Das Dokument ist noch keinem Patienten in T2med zugeordnet.');
+        if ($d['p_stand'] !== 'gefunden' || $d['p_pid'] === '') throw new \InvalidArgumentException('Bitte bestätigen Sie zuerst oben den Patienten.');
         // Passt der Patient zum Text? Sonst nur mit ausdrücklicher Bestätigung (falsche Akte ist der teuerste Fehler).
         $zweifel = (int)$d['dok_ok'] ? '' : Wissen::patientPasst($d);
         if ($zweifel !== '' && !$trotzdem) throw new \InvalidArgumentException($zweifel . ' Bitte den Patienten prüfen und die Ablage ausdrücklich bestätigen.');

@@ -121,6 +121,9 @@
     senden(f, k, k && k.name && aktion && f.classList.contains('pe-dp-chips') ? '.pe-dp-tag button[name=' + css(k.name) + '][value=' + css(k.value) + ']' : null);
   });
 
+  // Enter im Datum trägt niemanden krank oder in Urlaub ein – das tut nur der Knopf darunter
+  dp.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.pe-dp-abw input')) e.preventDefault(); });
+
   // „Krank“ aufgeklappt: Formular samt Knopf ins sichtbare Stück der Karte rollen (am Handy läge es sonst unter dem Rand)
   dp.addEventListener('toggle', (e) => {
     const d = e.target, karte = d.open && d.matches('.pe-dp-abw details') && d.closest('.pe-dp-tag');

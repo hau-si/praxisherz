@@ -172,7 +172,7 @@ let uebernahmeId = '';
   const schon = (patient() || {}).ph || '';
   uebergabe = PH.holen('kasse', schon).then(h => {
     if (!h) return null;
-    if (h.fehler) { meldung(h.fehler); return null; }
+    if (h.fehler) { meldung(h.fehler, !!h.ersatz); return null; }
     uebernahmeId = h.id;
     return api('uebergabe_einloesen', {code: h.code, von: h.von}).then(r => { startHash = '#' + (r.url.split('#')[1] || ''); }).catch(e => meldung(e.message));
   });
@@ -342,7 +342,7 @@ function versandLeiste() {
     const post = plan('post'), mail = plan('mail'), aus = wahl.length - post.length - mail.length;
     const zeilen = [['Per Post', post.length + (post.some(i => i.versand.duplikat) ? ' (davon ' + post.filter(i => i.versand.duplikat).length + ' mit Duplikat)' : '')], ['Per E-Mail', String(mail.length) + (mail.length ? ' (verschlüsselt)' : '')]];
     if (aus) zeilen.push(['Ausgelassen', aus + ' (kein Versandweg gespeichert oder Versand nicht möglich)']);
-    // Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad): nur nach dieser Warnung; gilt dann als mündlich (Praxis → Patienten).
+    // Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad): nur nach dieser Warnung; gilt dann als mündlich (Praxis → Verzeichnis).
     const ohne = mail.filter(i => i.versand.ohne_einwilligung).length;
     if (ohne) zeilen.push(['Achtung', ohne + ' per E-Mail ohne schriftliche Einwilligung – nur senden, wenn diese Patienten mündlich zugestimmt haben; das wird mit Ihrem Namen vermerkt.']);
     zeilen.push(['Folge', versand.live ? 'Post kostet Porto und Druck; ein zweiter Versand derselben Rechnung ist nicht möglich.' : 'Testmodus der Kasse: E-Mails werden nicht verschickt.']);
@@ -404,6 +404,13 @@ async function listeLaden(still) {
     const offen = items.filter(i => gruppe(i) === 'offen'), neueste = offen[0];
     const neu = neueste && bekannt && !bekannt.has(neueste.id);
     bekannt = new Set(items.map(i => i.id));
+    // Im Tab ist schon ein Patient gewählt (Verzeichnis oder anderes Modul): seine offene Rechnung, sonst die freie Eingabe mit seinem Namen.
+    const imTab = ersterLauf && !startSeite && PH && PH.derselbe ? PH.lesen() : null;
+    if (imTab && imTab.quelle) {
+      const seine = offen.find(i => i.birthdate && PH.derselbe(imTab, {name: i.patient, geburtsdatum: i.birthdate}));
+      ersterLauf = false;
+      if (seine) oeffnen(seine); else frei();
+    }
     if (!startSeite && neueste && (ersterLauf || (neu && frisch(neueste) && (aktiv === null || (fertig !== null && aktiv === fertig)) && !inArbeit()))) oeffnen(neueste);
     if (ersterLauf && !neueste && !startSeite) frei();
     ersterLauf = false;

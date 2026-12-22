@@ -153,7 +153,7 @@ final class Geraete {
     public static function dienst(?int $jetzt = null): array {
         $d = json_decode((string)@file_get_contents(Speicher::$data . '/dienst.json'), true);
         $frisch = is_array($d) && (int)($d['zeit'] ?? 0) > ($jetzt ?? time()) - 60;
-        return ['laeuft' => $frisch, 'warteliste' => $frisch && !empty($d['warteliste']), 'bilder' => $frisch && !empty($d['bilder']),
+        return ['laeuft' => $frisch, 'warteliste' => $frisch && !empty($d['warteliste']), 'bilder' => $frisch && !empty($d['bilder']), 'stau' => $frisch && !empty($d['stau']),
             'ports' => ['warteliste' => (int)($d['ports']['warteliste'] ?? 11112), 'bilder' => (int)($d['ports']['bilder'] ?? 11113)]];
     }
 }

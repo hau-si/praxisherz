@@ -39,7 +39,7 @@ function tip(field) {
     const line = el('span', null, 'tip-option'); line.append(el('strong', (field.choices[value] || value) + ': '), document.createTextNode(text)); box.append(line);
   }
   if (field.example) { const line = el('span', null, 'tip-example'); line.append(el('strong', 'Beispiel: '), el('code', field.example)); box.append(line); }
-  const button = el('button', 'i', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
+  const button = el('button', '?', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
   button.onclick = event => { event.preventDefault(); const open = !button.classList.contains('open');
     document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); button.classList.toggle('open', open); };
   button.append(box);
@@ -60,19 +60,50 @@ document.addEventListener('click', event => { if (!event.target.closest('.tip'))
 document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); });
 
 async function api(action, data = {}) { return rawApi(action, data); }
+// Verlangt das Speichern erst Passwort und Code, bleiben die Eingaben im Tab liegen und stehen nach der Rückkehr wieder im Formular
+// (Wunsch des Nutzers 21.12.2026). Passwörter, Schlüssel und Zertifikate nie – die sind danach neu einzutragen.
+const EINGABEN = 'ks-einstellungen-eingaben';
+const eingabeFeld = (bereich, name) => document.querySelector('#s-' + CSS.escape(bereich) + ' [name="' + CSS.escape(name) + '"]');
+function eingabenMerken(action, data) {
+  if (action !== 'save' || !data.section || !data.values) return;
+  const werte = {}; let geheim = false;
+  for (const [k, w] of Object.entries(data.values)) {
+    const feld = eingabeFeld(data.section, k);
+    if (!feld || feld.type === 'password' || feld.placeholder && /CERTIFICATE|Zertifikat/.test(feld.placeholder)) { if (w) geheim = true; continue; }
+    werte[k] = w;
+  }
+  try { sessionStorage.setItem(EINGABEN, JSON.stringify({zeit: Date.now(), bereich: data.section, werte, geheim})); } catch (_) { /* ohne sessionStorage neu eintippen */ }
+}
+function eingabenZurueck() {
+  let m = null;
+  try { m = JSON.parse(sessionStorage.getItem(EINGABEN) || 'null'); sessionStorage.removeItem(EINGABEN); } catch (_) { return; }
+  if (!m || Date.now() - m.zeit > 600000) return;
+  let form = null;
+  for (const [k, w] of Object.entries(m.werte)) {
+    const feld = eingabeFeld(m.bereich, k); if (!feld) continue;
+    form = feld.form;
+    if (feld.type === 'checkbox') feld.checked = !!w; else feld.value = w;
+  }
+  if (!form) return;
+  form.dispatchEvent(new Event('change', {bubbles: true}));
+  location.hash = 's-' + m.bereich;
+  message('Bestätigt. Ihre Eingaben sind noch da – bitte noch einmal auf „Speichern“ klicken.' + (m.geheim ? ' Passwörter und Schlüssel bitte neu eintragen.' : ''));
+}
 async function rawApi(action, data = {}) {
   const response = await fetch(BASE + 'settings-api.php', {method: 'POST', credentials: 'same-origin',
     headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({action, ...data})});
   const result = await response.json().catch(() => ({}));
   // Heikle Änderung: erst mit Passwort und Code bei Praxisherz bestätigen, danach kommt der Browser hierher zurück.
-  if (response.status === 403 && result.bestaetigen) { location.href = result.bestaetigen; throw new Error(result.error); }
+  if (response.status === 403 && result.bestaetigen) { eingabenMerken(action, data); if (window.Praxisherz && Praxisherz.stelleMerken) Praxisherz.stelleMerken(); location.href = result.bestaetigen; throw new Error(result.error); }
   if (response.status === 401) { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname); throw new Error(result.error || 'Bitte anmelden.'); }
   if (!response.ok) throw new Error(result.error || 'Fehler ' + response.status);
   return result;
 }
 function message(text, error) {
   if (text && $('lade')) $('lade').hidden = true; const m = $('message'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('error', !!error);
-  if (text) window.scrollTo({top: 0, behavior: 'smooth'});
+  // Seite bleibt stehen: Ist die Meldung oben nicht im Bild, schwebt sie kurz unten (Stil .schwebt aus core.css)
+  clearTimeout(message.uhr); m.classList.remove('schwebt');
+  if (text && m.getBoundingClientRect().bottom < 0) { m.classList.add('schwebt'); message.uhr = setTimeout(() => m.classList.remove('schwebt'), error ? 20000 : 8000); }
 }
 function show(view) { if ($('lade')) $('lade').hidden = true; for (const id of ['settings']) if ($(id)) $(id).hidden = id !== view; }
 
@@ -158,11 +189,12 @@ function render(data) {
       const ok = gdt || !!(data.connections && data.connections.t2med);
       const note = el('p', gdt ? 'Die Kasse ist über GDT an T2med angebunden (Dateien über den Praxisherz-Agent). '
         : ok ? 'Die T2med-Verbindung von Praxisherz ist eingerichtet. ' : 'Die T2med-Verbindung von Praxisherz ist noch nicht eingerichtet. ', ok ? 'notice' : 'inline-error');
-      note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: '/verwaltung/t2med'}));
+      note.append(el('a', gdt ? 'Zugang ansehen (Einrichtung → T2med → Zugang je Modul)' : ok ? 'Verbindung prüfen (Einrichtung → T2med)' : 'Jetzt in Praxisherz einrichten (Einrichtung → T2med)', null, {href: gdt ? ZUGANG : '/verwaltung/t2med'}));
       form.prepend(note);
       form.append(t2medSetupHelp());
       if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
+    if (section.id === 'invoice_inbox') form.insertBefore(ohneAufruf((data.connections || {}).ohne_aufruf), buttons);
     form.oninput = form.onchange = event => {
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.
       if (section.id === 'printing' && event.target.name === 'model' && form.elements.width_dots) form.elements.width_dots.value = '';
@@ -176,6 +208,17 @@ function render(data) {
     applyVisibility(form, section);
   }
   layoutTabs(data);
+}
+
+// Eintrag in die Akte ohne Aufruf aus T2med: Geschaltet wird das nur in der Basis; hier Stand und direkter Weg dorthin.
+const ZUGANG = '/verwaltung/t2med?reiter=zugang#zugang-kasse';
+function ohneAufruf(stand) {
+  const p = el('p', null, 'hilfe-zeile', {id: 'ohne-aufruf'}), s = el('span', 'Zahlungen zu gedruckten Rechnungen und zu Patienten aus dem Verzeichnis ohne Aufruf aus der Akte in T2med eintragen: ');
+  s.append(el('span', stand === 'an' ? 'an' : stand === 'anmeldung' ? 'an, Anmeldung bei T2med fehlt' : 'aus', 'tag' + (stand === 'an' ? ' ok' : stand === 'anmeldung' ? ' warn' : '')), ' ');
+  if (stand === 'anmeldung') s.append(el('a', 'Jetzt anmelden', 'ziel', {href: '/verwaltung/t2med#t2med-geraet'}), ' · ');
+  s.append(el('a', 'Zugang je Modul öffnen', 'ziel', {href: ZUGANG}));
+  p.append(s, tip({tip: 'Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss in T2med mit Name und Geburtsdatum genau einmal vorkommen, bei Patienten aus dem Verzeichnis muss auch die Patientennummer passen. Sonst bleibt es beim Hinweis, die Zahlung von Hand zu dokumentieren.', label: 'Ohne Aufruf aus der Akte'}));
+  return p;
 }
 
 // ---- Virtuelle Drucker „vKasse“ und „vBriefversand“ (legt Praxisherz aus module.toml an) ---------------
@@ -417,7 +460,7 @@ async function loadSettings() {
   if (document.body.dataset.seite === 'igel') { show('settings'); loadCatalog(); return; }
   if (data.role === 'staff') { staffMode(data); return; }
   document.body.classList.remove('staff');
-  render(data); show('settings'); loadInbox();
+  render(data); show('settings'); loadInbox(); eingabenZurueck();
 }
 
 // Mitarbeiter-Zugang: nur die freigegebenen Bereiche, keine Einstellungen oder Schlüssel.

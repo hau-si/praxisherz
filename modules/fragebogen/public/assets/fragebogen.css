@@ -6,7 +6,6 @@
 .vg-liste { max-height: calc(100vh - 290px); }
 .vg-zeile a.vg-zeile-kopf { text-decoration: none; }
 .vg-zeile[hidden] { display: none; }
-.pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 0 14px; }
 .fb-detail-kopf { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
 .fb-detail-kopf h2 { margin: 8px 0 2px; }
 .fb-detail-kopf p.muted { margin: 0 0 10px; }
@@ -50,6 +49,7 @@ p.klein, .klein { font-size: 13px; }
 .fb-import { cursor: pointer; }
 .fb-import input[hidden] { display: none !important; }
 ul.fb-vorlagen { list-style: none; margin: 0; padding: 0; }
+input.fb-suchfeld { max-width: 360px; margin: 0 0 10px; }
 ul.fb-vorlagen li { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 ul.fb-vorlagen li:first-child { border-top: 0; }
 ul.fb-vorlagen li > div { flex: 1; min-width: 0; }
@@ -72,6 +72,8 @@ ol.fb-bausteine > li.info { background: #f1f5f4; }
 .fb-bs-mehr .breit { grid-column: 1 / -1; }
 .fb-speichern { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
 @media (max-width: 1100px) { .fb-zw { grid-template-columns: minmax(0, 1fr); } .vg-liste { max-height: none; } }
+/* Eine Spalte (Tablet, Handy): der Patient steht über der Liste */
+@media (max-width: 1100px) { .fb-zw > .fb-rechts { display: contents; } .fb-zw > .fb-rechts > .fb-pk { order: -1; } }
 @media (max-width: 760px) { .fb-qr-bild, .fb-qr-bild svg { width: 150px; height: 150px; } table.fb-antworten td:first-child { width: 50%; } }
 button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 button.mit-icon .ico { width: 18px; height: 18px; flex: none; }
@@ -118,9 +120,7 @@ details.fb-extra summary { cursor: pointer; font-size: 13px; font-weight: 650; c
 .fb-aktionen button .tag { margin-left: 4px; }
 
 /* Bewertung: Auswertung mit Verlauf */
-.fb-bw-reiter { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
 .fb-bw-zeit { margin: 0 0 12px; }
-.fb-bw-zeit a.vg-chip { text-decoration: none; padding: 5px 12px; font-size: 13px; }
 .fb-bw-kacheln { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 0 0 14px; }
 .fb-bw-kachel { background: #ffffff; border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
 .fb-bw-kachel > span { font-size: 12px; font-weight: 700; color: #5c6e69; text-transform: uppercase; }
@@ -301,7 +301,10 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-gruppe-merken > summary .ico { width: 16px; height: 16px; }
 .fb-korb .fb-aktionen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-top: 8px; }
 .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { justify-content: center; margin: 0; padding: 8px 6px; min-width: 0; min-height: 0; font-size: 14px; white-space: nowrap; }
-.fb-korb .fb-aktionen > [value="qr"], .fb-korb .fb-aktionen > .primary { grid-column: 1 / -1; }
+.fb-weg-titel { margin: 14px 0 0; color: #5c6e69; font-size: 13px; font-weight: 600; }
+.fb-korb .fb-weg-titel + .fb-aktionen { margin-top: 6px; }
+.fb-korb .fb-aktionen > button.primary { grid-column: 1 / -1; padding: 14px 10px; font-size: 15px; white-space: normal; }
+.fb-korb .fb-wege-sonst > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* Zweispaltig, solange es geht: die Versandknöpfe bleiben neben der Liste erreichbar (auch bei 1400 und 1000 px Fensterbreite) */
 @container (max-width: 680px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 248px; gap: 14px; } .fb-korb { padding: 12px 10px; } .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { font-size: 13px; } }
 @container (max-width: 545px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 200px; } .fb-korb .fb-aktionen { grid-template-columns: minmax(0, 1fr); } }

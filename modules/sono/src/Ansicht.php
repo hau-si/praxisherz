@@ -147,7 +147,7 @@ final class Ansicht {
      * dort füllt sie Name, Geburtsdatum und Patientennummer.
      */
     public static function patientWahl(bool $imFormular): string {
-        $ablage = Speicher::wert('ohne_akte') === '1' ? 'Übertragung in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen.' : '';
+        $ablage = sono_modul()->ohneAufrufBereit() ? 'Übertragung in T2med ohne Aufruf aus der Akte möglich, wenn Name, Geburtsdatum und Patientennummer zu genau einem Patienten passen.' : '';
         return '<div id="so-phwahl" data-formular="' . ($imFormular ? '1' : '0') . '" data-neu="' . sono_h(self::u('/', ['neu' => 1])) . '"' . ($ablage !== '' ? ' data-ablage="' . sono_h($ablage) . '"' : '') . '></div>';
     }
 
@@ -167,7 +167,7 @@ final class Ansicht {
             . ($patient ? '<a class="button secondary small mit-icon" id="so-archiv" href="' . sono_h(self::archivZiel($patient)) . '">' . self::ico('archiv') . 'Archiv des Patienten</a>' : '') . '</div><form method="post" action="' . sono_h(self::u('/')) . '" class="stack">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anlegen">';
         if ($patient) $o .= '<input type="hidden" name="kontext" value="' . sono_h((string)$patient['kontext']) . '">';
         else {
-            $o .= '<p class="lead" data-so-handtext>Am einfachsten: den Patienten in T2med öffnen und dort „Sono“ anklicken – Name, Geburtsdatum und Patientennummer kommen dann von selbst. Sonst oben im Telefonbuch suchen oder von Hand eintragen:</p>'
+            $o .= '<p class="lead" data-so-handtext>Am einfachsten: den Patienten in T2med öffnen und dort „Sono“ anklicken – Name, Geburtsdatum und Patientennummer kommen dann von selbst. Sonst oben im Verzeichnis suchen oder von Hand eintragen:</p>'
                 . '<div class="so-felder" data-so-handfelder><label>Name<input name="name" required maxlength="160" placeholder="Vorname Nachname" autocomplete="off"></label><label>Geburtsdatum<input name="geburtsdatum" inputmode="numeric" placeholder="TT.MM.JJJJ" maxlength="10" autocomplete="off"></label>'
                 . '<label>Patientennummer aus T2med ' . self::hilfe('Nach der Patientennummer heißt der Ordner im Netzwerk, und über sie finden sich die Voruntersuchungen. Ohne Nummer landet die Untersuchung unter „ohne-Nummer“.') . '<input name="nummer" inputmode="numeric" maxlength="32" autocomplete="off"></label></div>';
         }
@@ -387,7 +387,7 @@ final class Ansicht {
             . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'
-                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('bearbeiten') . 'Wieder öffnen</button></form>';
+                . '<button class="secondary mit-icon" type="submit" data-frage="Befund wieder öffnen? In T2med bleibt das bisherige Dokument stehen; beim erneuten Übertragen kommt ein weiteres dazu.">' . self::ico('rueckgaengig') . 'Wieder öffnen</button></form>';
         }
         return $o . '</span></div></section>';
     }

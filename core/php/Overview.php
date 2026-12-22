@@ -9,6 +9,8 @@ namespace Praxisherz\Core;
  */
 final class Overview {
     public static string $state = '/var/lib/praxisherz/ueberblick';
+    /** Nur Tests: feste Werte ['frei' => …, 'gesamt' => …] statt der echten Festplatte. */
+    public static ?array $platte = null;
     public const MANUAL = ['ca' => 'Zertifizierungsstelle auf allen Arbeitsplätzen eingerichtet', 'codes' => 'Wiederherstellungscodes der Admins ausgedruckt und verwahrt',
         'name' => 'Servername auf den Arbeitsplätzen bekannt (Router/DNS oder hosts-Datei)',
         'anmeldung' => 'Praxisherz unter dem neuen Namen geöffnet und neu angemeldet', 'passkeys' => 'Passkeys unter dem neuen Namen neu angelegt (oder keine vorhanden)',
@@ -115,6 +117,9 @@ final class Overview {
         'Dienste mit Anmeldung' => ['web', false, 'name'],
         'Versand von E-Mail und SMS' => ['web', false, 'betrieb'],
         'Verträge zur Auftragsverarbeitung' => ['web', false, 'betrieb'],
+        'Festplatte des Servers fast voll' => ['web', false, 'betrieb'],
+        'Dateien liegen noch auf dem Server' => ['web', false, 'sicherung'],
+        'Unterbrochenes Wiederherstellen' => ['web', false, 'sicherung'],
         'Netzwerkspeicher eingetragen' => ['web', true, 'sicherung'],
         'Datensicherung eingerichtet' => ['web', false, 'sicherung'],
         'Schlüsselblatt gedruckt' => ['web', false, 'sicherung'],
@@ -160,10 +165,10 @@ final class Overview {
         $out[] = self::item('Admin mit Authenticator-App', $admins && count($withOtp) === count($admins) ? 'done' : ($admins ? 'error' : 'open'),
             $admins ? count($withOtp) . ' von ' . count($admins) . ' Admins mit Zwei-Faktor-Anmeldung' . (count($withOtp) < count($admins) ? ' – dringend empfohlen: unter Mein Konto → Authenticator-App einrichten' : '') : 'Noch kein Admin', '/verwaltung/benutzer');
         $out[] = self::item('Mindestens zwei Admins (Vertretung)', count($admins) >= 2 ? 'done' : 'open', 'Fällt ein Admin aus, kommt sonst nur noch die Konsole weiter.', '/verwaltung/benutzer');
-        $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Unter „Mein Konto“ neu erzeugen', '/konto');
+        $out[] = self::item('Wiederherstellungscodes für jeden Admin', $admins && count($codes) === count($admins) ? 'done' : 'open', 'Jeder Admin unter Mein Konto → Authenticator-App neu erzeugen', '/konto#k-otp');
         $out[] = self::item(self::MANUAL['codes'], isset($manual['codes']) ? 'done' : 'open', 'Auf Papier ausdrucken und sicher verwahren; danach hier bestätigen', '/verwaltung/einrichtung', 'codes');
         $out[] = self::item(self::MANUAL['anmeldung'], isset($manual['anmeldung']) ? 'done' : 'open', 'Praxisherz unter dem Namen aus „Server“ öffnen, dort neu anmelden', '/verwaltung/server', 'anmeldung');
-        $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto', 'passkeys');
+        $out[] = self::item(self::MANUAL['passkeys'], isset($manual['passkeys']) ? 'done' : 'open', 'Unter „Mein Konto“ neu anlegen; sie gelten nur für den Namen, unter dem sie angelegt wurden', '/konto#k-passkeys', 'passkeys');
         $out[] = ['ort' => 'pc'] + self::item(self::MANUAL['name'], isset($manual['name']) ? 'done' : 'open', 'Einmal im Router bzw. DNS eintragen – oder auf jedem PC in der Datei hosts', '/hilfe/arbeitsplatz#name', 'name');
         // Mit Modulen, die aus T2med starten, bringt das Paket je PC (Praxisherz-Agent) Zertifikat, Starter und Drucker mit; sonst bleibt nur das Zertifikat von Hand.
         // Die Zahl der angemeldeten Agenten hilft beim Bestätigen.
@@ -185,14 +190,20 @@ final class Overview {
         }
         $liz = (new Lizenz($this->db))->stand();
         if ($liz['zustand'] !== 'aus') {
-            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz');
+            $out[] = self::item('Lizenz gültig', $liz['zustand'] === 'ok' && !$liz['bald'] ? 'done' : 'error', (new Lizenz($this->db))->hinweis(), '/verwaltung/lizenz#schluessel');
         }
         if ($this->updates) {
             $u = $this->updates->status();
             $out[] = self::item('Updates: Signaturprüfung (optional)', $u['signatur'] === 'pflicht' ? 'done' : 'info',
-                $u['signatur'] === 'pflicht' ? 'Nur signierte Versionen' : 'Derzeit ohne Signaturprüfung – einschalten, sobald Releases signiert werden', '/verwaltung/updates');
+                $u['signatur'] === 'pflicht' ? 'Nur signierte Versionen' : 'Derzeit ohne Signaturprüfung – einschalten, sobald Releases signiert werden', '/verwaltung/updates#signatur');
             $out[] = self::item('Updates: kürzlich nach neuen Versionen gesehen', $u['checked_at'] > time() - 3 * 86400 && !$u['error'] ? 'done' : ($u['error'] ? 'error' : 'open'),
                 $u['error'] ? (string)$u['error'] : ($u['checked_at'] ? 'Zuletzt ' . View::date($u['checked_at']) : 'Noch nie'), '/verwaltung/updates');
+        }
+        // Nur wenn es eng wird: Bei voller Platte speichert kein Modul mehr, Sicherung und Updates scheitern.
+        $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
+        if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {
+            $out[] = self::item('Festplatte des Servers fast voll', 'error', 'Nur noch ' . SystemStatus::bytes($platte['frei']) . ' von ' . SystemStatus::bytes($platte['gesamt'])
+                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/');
         }
         if ($this->connections) {
             $c = $this->connections->status();
@@ -201,6 +212,15 @@ final class Overview {
                 $out[] = self::item('Versand von E-Mail und SMS: ' . ($art === 'mail' ? 'E-Mail' : 'SMS') . ' scheitert', 'error',
                     $f['meldung'] . ($f['seit'] ? ' (seit ' . View::date($f['seit']) . ')' : ''), '/verwaltung/verbindungen?v=' . $art);
             }
+            // Seit über einem Tag nicht angekommen oder aufgegeben: Die Dateien fehlen auf dem Netzwerkspeicher und belegen Platz auf dem Server.
+            $liegt = $this->connections->ablageLiegt();
+            $alt = array_filter($liegt['wartend'], fn($x) => $x['seit'] > 0 && $x['seit'] < time() - 86400);
+            $zahl = array_sum(array_column($alt, 'zahl')) + array_sum(array_column($liegt['aufgegeben'], 'zahl'));
+            if ($zahl) {
+                $bytes = array_sum(array_column($alt, 'bytes')) + array_sum(array_column($liegt['aufgegeben'], 'bytes'));
+                $out[] = self::item('Dateien liegen noch auf dem Server statt auf dem Netzwerkspeicher', 'error', $zahl . ($zahl === 1 ? ' Datei' : ' Dateien') . ' (' . SystemStatus::bytes($bytes)
+                    . ') konnten nicht abgelegt werden – Verbindung zum Netzwerkspeicher prüfen', '/verwaltung/verbindungen?v=ablage');
+            }
             $out[] = self::item('Netzwerkspeicher eingetragen', $c['ablage'] ? 'done' : 'open', count($c['ablage']) . ' Ziel(e)', '/verwaltung/verbindungen?v=ablage');
             // AVV: nur, wenn eine eingerichtete Verbindung einen braucht; „ignoriert“ zählt als erledigt (Wunsch des Nutzers).
             if (array_filter(Avv::bedarf($c), fn($b) => $b['noetig'])) {
@@ -208,16 +228,19 @@ final class Overview {
                 $namen = ['mail' => 'E-Mail', 'sms' => 'SMS', 'letterxpress' => 'Letterxpress', 'uebersetzung' => 'DeepL', 'ki' => 'KI', 'ablage' => 'Netzwerkspeicher'];
                 $out[] = self::item('Verträge zur Auftragsverarbeitung (AVV)', $offen ? 'open' : 'done',
                     $offen ? 'Noch offen: ' . implode(', ', array_map(fn($k) => $namen[$k] ?? $k, $offen)) . ' – an der Kachel hochladen, als erledigt markieren oder ignorieren' : 'Für alle Verbindungen vermerkt',
-                    '/verwaltung/verbindungen');
+                    '/verwaltung/verbindungen' . ($offen ? '?v=' . rawurlencode((string)reset($offen)) : ''));
             }
         }
         if ($this->backup) {
             $b = $this->backup->status();
             $last = $b['letzte_sicherung'];
-            $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', '/verwaltung/sicherung');
+            $out[] = self::item('Datensicherung eingerichtet', $b['eingerichtet'] ? 'done' : 'open', '', $b['eingerichtet'] ? '/verwaltung/sicherung' : '/verwaltung/sicherung#ziel');
             $out[] = self::item('Schlüsselblatt gedruckt', $b['eingerichtet'] && !$b['blatt'] ? 'done' : 'open', 'Blatt drucken und in den Tresor legen, dann „vom Server löschen“', '/verwaltung/sicherung#blatt');
             $out[] = self::item('Letzte Sicherung erfolgreich (höchstens 36 Stunden alt)', $last && ($last['ok'] ?? false) && (int)($last['zeit'] ?? 0) > time() - 36 * 3600 ? 'done' : ($last && !($last['ok'] ?? false) ? 'error' : 'open'),
                 $last ? View::date((int)($last['zeit'] ?? 0)) : 'Noch keine', '/verwaltung/sicherung');
+            if ($b['reste']) {
+                $out[] = self::item('Unterbrochenes Wiederherstellen', 'error', 'Die Daten von davor belegen noch ' . SystemStatus::bytes(array_sum(array_column($b['reste'], 'bytes'))) . ' – prüfen, danach löschen', '/verwaltung/sicherung#reste');
+            }
             $snap = !in_array('Schreibgeschützte Schnappschüsse am NAS sind nicht als eingerichtet bestätigt (Schutz vor Erpressungstrojanern).', $b['warnungen'], true) && $b['eingerichtet'];
             $out[] = ['ort' => 'nas'] + self::item('Schreibgeschützte Schnappschüsse am NAS', $snap ? 'done' : 'open', 'Am NAS einrichten, dann auf der Seite Sicherung bestätigen', '/verwaltung/sicherung#schutz');
             $probe = $b['letzte_probe'];

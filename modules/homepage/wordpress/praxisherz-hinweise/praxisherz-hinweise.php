@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Praxisherz-Hinweise
  * Description: Zeigt Mitteilungen aus Praxisherz (Vertretung, Impfstoff lieferbar, Sonderöffnungszeiten, freier Text) auf der Homepage an: als Leiste oben, Kasten auf der Startseite, Fenster beim Öffnen oder an der Stelle des Kurzcodes [praxisherz_hinweise].
- * Version: 0.11.0
+ * Version: 0.11.1
  * Requires at least: 5.3
  * Requires PHP: 7.4
  * Author: Praxisherz
@@ -33,7 +33,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('PRAXISHERZ_HINWEISE_VERSION', '0.11.0');
+define('PRAXISHERZ_HINWEISE_VERSION', '0.11.1');
 /** Dateien des Plugins: nur diese ersetzt die automatische Aktualisierung (ab 0.5.0). */
 define('PRAXISHERZ_HINWEISE_DATEIEN', ['praxisherz-hinweise.php', 'hinweise.css', 'hinweise.js', 'oeffnung.js', 'anfrage.js', 'anfrage.css', 'readme.txt']);
 define('PRAXISHERZ_HINWEISE_ARTEN', ['vertretung', 'impfstoff', 'oeffnungszeiten', 'frei']);
@@ -606,9 +606,17 @@ function praxisherz_anfrage_pow_ok(string $ticket, string $zahl, int $bits): boo
     return $rest === 0 || (ord($h[$voll]) >> (8 - $rest)) === 0;
 }
 
+/** IPv6 auf das /64-Netz kürzen (so viel hat jeder Anschluss); in IPv6 verpackte IPv4-Adressen (::ffff:…) wie die IPv4-Adresse selbst. */
+function praxisherz_anfrage_netz(string $ip): string {
+    $b = strpos($ip, ':') !== false ? @inet_pton($ip) : false;
+    if ($b === false || strlen($b) !== 16) return $ip;
+    if (substr($b, 0, 12) === str_repeat("\0", 10) . "\xff\xff") return (string)inet_ntop(substr($b, 12));
+    return bin2hex(substr($b, 0, 8)) . '::/64';
+}
+
 /** Anschluss nur als Prüfsumme (wechselt täglich), für die Grenzen je Stunde und Tag. */
 function praxisherz_anfrage_anschluss(string $ip, int $jetzt): string {
-    return substr(hash_hmac('sha256', $ip . '|' . gmdate('Y-m-d', $jetzt), praxisherz_anfrage_geheim()), 0, 24);
+    return substr(hash_hmac('sha256', praxisherz_anfrage_netz($ip) . '|' . gmdate('Y-m-d', $jetzt), praxisherz_anfrage_geheim()), 0, 24);
 }
 
 function praxisherz_anfrage_zaehlen(string $name, int $dauer, bool $erhoehen): int {

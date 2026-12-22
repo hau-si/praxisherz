@@ -326,13 +326,11 @@ check(Uebertragung::pdfDatei($id) !== null, 'PDF gemerkt');
 wirft(fn() => Studien::befundSpeichern($k, $id, $b, 'anna'), 'übertragener Befund ist nicht änderbar');
 Uebertragung::abschliessen($k, $fhir, $hand, 'anna', false);
 check(Studien::eins($hand)['status'] === 'uebertragen' && count($fhir->dokumente) === 1, 'Abschließen ohne T2med');
-// ohne Aufruf aus der Akte: nur mit Einstellung und Anmeldung der Basis; Kontext über die Suche (Patientennummer geprüft)
+// ohne Aufruf aus der Akte: nur mit Zugang der Basis; Kontext über die Suche (Patientennummer geprüft)
 $ga = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711'], 'abdomen', 0, 'hand', 'anna');
 $bildAnlegen($ga, 1, 1);
 $gs = Studien::eins($ga);
-check(str_contains(Uebertragung::hindernis($k, $gs), 'nicht aus T2med gestartet') && Uebertragung::ohneAkte($k, $gs) === null, 'ohne Einstellung: Aufruf aus der Akte nötig');
-Speicher::setzen('ohne_akte', '1');
-check(Uebertragung::ohneAkte($k, $gs) === null, 'ohne Anmeldung der Basis: nichts');
+check(str_contains(Uebertragung::hindernis($k, $gs), 'nicht aus T2med gestartet') && Uebertragung::ohneAkte($k, $gs) === null, 'ohne Zugang der Basis: Aufruf aus der Akte nötig');
 file_put_contents("$dir/verbindungen/sono.json", json_encode(json_decode((string)file_get_contents("$dir/verbindungen/sono.json"), true) + ['t2med_geraet' => ['datei' => "$dir/zugang/sono.json", 'lanr' => '123456789']]));
 @mkdir("$dir/zugang");
 file_put_contents("$dir/zugang/sono.json", json_encode(['token' => 'zugang-ga', 'bis' => time() + 600, 'base_url' => 'https://t2med.example.org/aps/fhir/api/r4']));
@@ -348,7 +346,6 @@ Speicher::pdo()->prepare('UPDATE studien SET kontext = ? WHERE id = ?')->execute
 check(str_contains(Uebertragung::hindernis($k, Studien::eins($fremd)), 'anderen Patienten'), 'fremder Kontext bleibt gesperrt, auch mit Anmeldung');
 Studien::loeschen($fremd);
 Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$ga); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$ga);
-Speicher::setzen('ohne_akte', '');
 unlink("$dir/zugang/sono.json");
 $dr = Fhir::dokumentRessource('ctx-1', '%PDF-x', 'Sonographie', time());
 check($dr['resourceType'] === 'DocumentReference' && $dr['content'][0]['attachment']['contentType'] === 'application/pdf' && $dr['content'][0]['attachment']['data'] === base64_encode('%PDF-x'), 'DocumentReference');
@@ -688,7 +685,7 @@ check(str_starts_with($ohne, '%PDF-1.') && !str_contains($ohne, '/Subtype /Image
 $buch = Studien::anlegen(['name' => 'Beispiel, Erika', 'geburtsdatum' => '14.06.1958', 'nummer' => '2305'], 'echo', 0, 'telefonbuch', 'anna');
 Ansicht::$csrf = "csrf-test";
 $kb = Ansicht::patientKarte(Studien::eins($buch));
-check(Studien::eins($buch)['quelle'] === 'telefonbuch' && str_contains($kb, 'pk-marke pk-akte neutral buch') && str_contains($kb, 'Telefonbuch') && str_contains($kb, 'Akte öffnen') && str_contains($kb, 'data-pk-nummer="2305"'), 'Telefonbuch-Karte: ' . $kb);
+check(Studien::eins($buch)['quelle'] === 'telefonbuch' && str_contains($kb, 'pk-marke pk-akte neutral buch') && str_contains($kb, 'Verzeichnis') && str_contains($kb, 'Akte öffnen') && str_contains($kb, 'data-pk-nummer="2305"'), 'Telefonbuch-Karte: ' . $kb);
 $kh = Ansicht::patientKarte(Studien::eins(Studien::anlegen(["name" => "Probe, Jonas", "geburtsdatum" => "03.09.1991"], "echo", 0, "hand", "anna")));
 check(str_contains($kh, 'Von Hand') && !str_contains($kh, 'Akte öffnen') && !str_contains($kh, ' buch'), 'Karte von Hand ohne Nummer: ' . $kh);
 echo "Sono: Fachlogik in Ordnung\n";

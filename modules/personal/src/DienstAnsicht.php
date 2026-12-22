@@ -186,6 +186,7 @@ final class DienstAnsicht {
                     . ' (' . $t['von_name'] . ' → ' . $t['an_name'] . ') wurde ' . Dienst::TAUSCH[$t['status']] . ($t['e_name'] !== '' ? ' von ' . $t['e_name'] : '') . '.') . '</p>';
             }
         }
+        $o .= self::praxisurlaubMeldung(self::u(['ansicht' => $ansicht === 'plan' ? '' : $ansicht, 'woche' => $montag]));
         $offen = count(Dienst::tauschListe($leitung ? ['offen', 'angenommen'] : ['offen']));
         $wartet = $leitung ? count(Dienst::tauschListe(['angenommen'])) : 0;   // rot nur, was die Leitung bestätigen muss
         $o .= '<nav class="unter-reiter" aria-label="Ansichten">';
@@ -867,6 +868,19 @@ final class DienstAnsicht {
         return $o . '</details>';
     }
 
+    private static function praxisurlaubText(array $h): string {
+        $n = abs($h['n']);
+        return $h['n'] > 0 ? ($n === 1 ? 'Ein geplanter Dienst ist' : $n . ' geplante Dienste sind') . ' weggefallen, weil in den Öffnungszeiten ein Praxisurlaub eingetragen wurde.'
+            : ($n === 1 ? 'Ein Dienst steht' : $n . ' Dienste stehen') . ' wieder im Plan, weil ein Praxisurlaub in den Öffnungszeiten geändert wurde.';
+    }
+
+    /** Für die Praxisleitung, bis sie es gesehen hat: Praxisurlaub aus den Öffnungszeiten hat Dienste entfernt oder zurückgebracht. */
+    private static function praxisurlaubMeldung(string $hier): string {
+        if (!self::darf() || !($h = Dienst::praxisurlaubHinweis())) return '';
+        return '<div class="notice pe-wegmeldung" role="status"><p>' . self::h(self::praxisurlaubText($h)) . '</p><div class="pe-zeile"><a class="button secondary mit-icon" href="' . self::h(self::u(['woche' => Zeiten::montag($h['tag'])])) . '">' . Ansicht::ico('kalender')
+            . 'Woche ab ' . self::h(self::tagText(Zeiten::montag($h['tag']))) . ' ansehen</a>' . Ansicht::form('praxisurlaub-gesehen', [], 'inline', $hier) . '<button class="button secondary" type="submit">Verstanden</button></form></div></div>';
+    }
+
     /** @return list<array> Hinweise für „Mein Überblick“ */
     public static function hinweise(?array $ich): array {
         $out = [];
@@ -876,6 +890,9 @@ final class DienstAnsicht {
         if (self::darf() && ($l = Luecken::andereWochen())) {
             $n = array_sum($l);
             $out[] = ['titel' => $n === 1 ? '1 Dienst nach einem Ausfall offen' : $n . ' Dienste nach einem Ausfall offen', 'text' => 'Wer springt ein? ' . Dienst::wocheText((string)array_key_first($l)), 'marke' => 'Lücke', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['woche' => array_key_first($l)])];
+        }
+        if (self::darf() && ($h = Dienst::praxisurlaubHinweis())) {
+            $out[] = ['titel' => 'Dienstplan durch Praxisurlaub geändert', 'text' => self::praxisurlaubText($h), 'marke' => 'geändert', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u(['woche' => Zeiten::montag($h['tag'])])];
         }
         if (!$ich) return $out;
         foreach (Dienst::ungesehen((int)$ich['id']) as $w) {

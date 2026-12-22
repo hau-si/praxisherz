@@ -114,6 +114,22 @@ function test_sperre_nach_fehlversuchen(): void {
     check(!str_contains(implode("\n", $env->audit->recent()), 'falsch-falsch'), 'Passwort im Protokoll');
 }
 
+/** Das eigene Passwort zwischendurch setzt nur den Zähler des Absenders zurück, nicht den des fremden Kontos. */
+function test_eigene_anmeldung_loest_die_kontobremse_nicht(): void {
+    $env = new Env();
+    $env->user('anna');
+    $env->user('bert');
+    $b = new Browser($env, '192.0.2.20');
+    for ($i = 0; $i < 12; $i++) {
+        if ($i % 4 === 0) $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+        $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'Anna', 'password' => 'falsch-falsch-' . $i]);
+        check($i >= Praxisherz\Core\Auth::PASSWORT_KONTO_VERSUCHE || !str_contains($r->body, 'Zu viele'), 'zu früh gesperrt: ' . $i);
+    }
+    $r = (new Browser($env, '192.0.2.20'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    check($r->status === 401 && str_contains($r->body, 'Zu viele'), 'fremdes Konto lässt sich mit eigenen Anmeldungen dazwischen weiter durchprobieren');
+    check((new Browser($env, '192.0.2.21'))->post('/anmelden', ['login' => 'anna', 'password' => 'Wiesen-Blume-Fahrrad-7'])->status === 303, 'Person von einem anderen PC aus gesperrt');
+}
+
 function test_unbekanntes_konto_gleiche_meldung(): void {
     $env = new Env();
     $env->user('anna');
@@ -434,7 +450,7 @@ function test_weiterleitung_nur_auf_eigene_pfade(): void {
     $b = new Browser($env);
     $b->req('POST', '/anmelden?weiter=' . rawurlencode('/telefon/?bereich=neu&id=20261211_080000_a1'), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check($b->last->header('Location') === '/telefon/?bereich=neu&id=20261211_080000_a1', 'Abfrage hinter dem Pfad nicht übernommen');
-    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#b', '/x??a'] as $bad) {
+    foreach (['/x?a=<b>', '/x?a="b', '/x?a=1#"b', '/x?a=1#a#b', '/x??a'] as $bad) {
         $b = new Browser($env);
         $b->req('POST', '/anmelden?weiter=' . rawurlencode($bad), ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
         check($b->last->header('Location') === '/', "Weiterleitung auf $bad");
@@ -477,6 +493,22 @@ function test_sitzung_laeuft_ab(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $env->db->query('UPDATE sessions SET created_at=?', [time() - 13 * 3600]);
     check($b->get('/')->status === 303, 'Höchstdauer überschritten, Sitzung gültig');
+}
+
+/** Die gleitende Verlängerung schreibt nicht bei jeder Anfrage, verlängert aber weiter. */
+function test_sitzung_schreibt_selten(): void {
+    $env = new Env();
+    $env->user('bert');
+    $b = new Browser($env);
+    $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
+    $b->get('/');
+    $ende = (int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'];
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 5]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] === $ende - 5, 'schreibt wegen weniger Sekunden');
+    $env->db->query('UPDATE sessions SET expires_at=?', [$ende - 120]);
+    $b->get('/');
+    check((int)$env->db->one('SELECT expires_at FROM sessions')['expires_at'] >= $ende, 'Sitzung nicht verlängert');
 }
 
 function test_neuer_sitzungsschluessel_nach_code(): void {
@@ -551,6 +583,27 @@ function test_passkey_bestaetigt_heikle_aktion(): void {
     $o = json_decode($b->post('/bestaetigen/passkey/optionen', [], ['x-praxisherz-csrf' => $b->csrf])->body, true);
     $r = $b->post('/bestaetigen/passkey', ['json' => json_encode($device->get($o) + ['weiter' => '/verwaltung/benutzer'])], ['x-praxisherz-csrf' => $b->csrf]);
     check($r->status === 200 && $b->get('/verwaltung/benutzer')->status === 200, 'Passkey-Bestätigung wirkt nicht: ' . $r->body);
+}
+
+function test_zurueck_an_dieselbe_stelle(): void {
+    $env = new Env();
+    [$b] = admin_browser($env);
+    $b->get('/verwaltung/verbindungen');
+    $html = ['accept' => 'text/html,application/xhtml+xml'];
+    $von = $html + ['referer' => 'https://' . $b->host . '/verwaltung/sicherheit?bereich=zugang'];
+    // Abgelehntes Formular: zurück auf seine Seite, die Meldung steht dort als Fehler – keine Sackgasse „Zur Startseite“
+    $r = $b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet', 'idle' => '2'], $von);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/sicherheit?bereich=zugang', 'Fehler führt nicht zurück zum Formular: ' . $r->status . ' ' . $r->header('Location'));
+    $seite = $b->get('/verwaltung/sicherheit?bereich=zugang')->body;
+    check(str_contains($seite, '<p class="error" role="alert">') && !str_contains($b->get('/verwaltung/sicherheit?bereich=zugang')->body, '<p class="error" role="alert">'), 'Fehlermeldung fehlt oder bleibt stehen');
+    // Fremde Herkunft oder Skript: wie bisher
+    check($b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet'], $html + ['referer' => 'https://fremd.example.org/x'])->status === 403, 'fremde Herkunft als Ziel genommen');
+    check($b->req('POST', '/verwaltung/zugang', ['csrf' => 'veraltet'], ['accept' => 'application/json', 'referer' => $von['referer']])->status === 403, 'Skript bekommt eine Weiterleitung');
+    // Passwortabfrage: danach zurück mit Reiter und Auswahl
+    $env->db->query('UPDATE sessions SET confirmed_at=0');
+    check($b->get('/verwaltung/verbindungen?v=mail&a=neu')->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/verbindungen?v=mail&a=neu'), 'Bestätigung vergisst die Auswahl (GET)');
+    check($b->post('/verwaltung/zugang', ['idle' => '2', 'idle_einheit' => 'd'], $von)->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/sicherheit?bereich=zugang'), 'Bestätigung vergisst die Seite (POST)');
+    check($b->post('/verwaltung/zugang', ['idle' => '2'], $html + ['referer' => 'https://fremd.example.org/x'])->header('Location') === '/bestaetigen?weiter=' . rawurlencode('/verwaltung/zugang'), 'fremde Herkunft bei der Bestätigung');
 }
 
 function test_admin_mit_passkey_ohne_otp_muss_otp_einrichten(): void {

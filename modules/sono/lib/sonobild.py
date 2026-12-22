@@ -28,6 +28,7 @@ ROH = {'1.2.840.10008.1.2', '1.2.840.10008.1.2.1', '1.2.840.10008.1.2.2', '1.2.8
 MAX_EINZEL = 400          # höchstens so viele Einzelbilder aus einem Clip
 KLEIN = 360               # Kantenlänge der Vorschaubilder
 FFMPEG = '/usr/bin/ffmpeg'
+NICE = ['/usr/bin/nice', '-n', '10']     # Filme wandeln nur, wenn sonst nichts wartet (Telefon, Bildempfang)
 
 
 class Nichtunterstuetzt(Exception):
@@ -100,7 +101,7 @@ def _takt(ds) -> float:
 
 
 def _film_aus_jpeg(jpegs: list[bytes], takt: float, ziel: str) -> None:
-    befehl = [FFMPEG, '-nostdin', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', f'{takt:.3f}', '-i', '-',
+    befehl = [*NICE, FFMPEG, '-nostdin', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', f'{takt:.3f}', '-i', '-',
               '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-movflags', '+faststart', '-f', 'mp4', ziel]
     subprocess.run(befehl, input=b''.join(jpegs), check=True, capture_output=True, timeout=900)
 
@@ -142,7 +143,7 @@ def verarbeiten(pfad: str, ordner: str, nummer: int, clips: str = 'video') -> li
             quelle = os.path.join(tmp, 'strom')
             _schreiben(quelle, strom)
             ziel = os.path.join(ordner, f'{nummer}.mp4')
-            kopf = [FFMPEG, '-nostdin', '-loglevel', 'error', '-y', '-i']
+            kopf = [*NICE, FFMPEG, '-nostdin', '-loglevel', 'error', '-y', '-i']
             ende = ['-movflags', '+faststart', '-f', 'mp4', ziel]
             kopie = subprocess.run(kopf + [quelle, '-c', 'copy'] + ende, capture_output=True, timeout=900)
             if kopie.returncode != 0:

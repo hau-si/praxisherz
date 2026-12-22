@@ -921,9 +921,18 @@ final class Ansicht {
         $o = '<section class="card"><h2>Was steht an? ' . self::hilfe('Praxisherz rechnet die Fristen aus den Akten: Probezeit, Befristung, nächste Tarifstufe, Auffrischungen, fehlende Pflichtnachweise, Gespräche und Jubiläen. '
             . 'Sie sehen nur Fristen aus Bereichen, für die Sie das Recht haben. Wie weit die Vorschau reicht, steht unter Einstellungen → Erinnerungen.') . '</h2>';
         if (!$fristen) return $o . '<p class="muted leerstand">Nichts steht an.</p></section>';
-        $o .= '<ul class="pe-fristen">';
-        foreach ($fristen as $f) $o .= self::fristZeile($f, true, self::u('/team', ['ansicht' => 'fristen']));
-        return $o . '</ul></section>';
+        // Nach Dringlichkeit in Abschnitten; Späteres ist zugeklappt, solange davor noch etwas steht
+        $teile = ['Überfällig' => [], 'In den nächsten 30 Tagen' => [], 'Fehlt noch' => [], 'Später' => []];
+        foreach ($fristen as $f) $teile[$f['art'] === 'fehlt' ? 'Fehlt noch' : ['err' => 'Überfällig', 'warn' => 'In den nächsten 30 Tagen'][$f['stufe']] ?? 'Später'][] = $f;
+        $davor = count($teile['Überfällig']) + count($teile['In den nächsten 30 Tagen']) + count($teile['Fehlt noch']);
+        foreach ($teile as $titel => $liste) {
+            if (!$liste) continue;
+            $zeilen = '<ul class="pe-fristen">';
+            foreach ($liste as $f) $zeilen .= self::fristZeile($f, true, self::u('/team', ['ansicht' => 'fristen']));
+            $zeilen .= '</ul>';
+            $o .= $titel === 'Später' ? '<details class="how pe-fristteil"' . ($davor === 0 ? ' open' : '') . '><summary>' . $titel . ' (' . count($liste) . ')</summary>' . $zeilen . '</details>' : '<h3 class="pe-fristteil">' . $titel . ' (' . count($liste) . ')</h3>' . $zeilen;
+        }
+        return $o . '</section>';
     }
 
     private static function gehaltSeite(array $get = []): string {
@@ -950,17 +959,19 @@ final class Ansicht {
             $link = '<a href="' . pe_h(self::u('/team', ['id' => $m['id'], 'reiter' => 'vertrag'])) . '"><strong>' . pe_h($m['name']) . '</strong></a><br><small>' . pe_h($m['beruf'] !== '' ? $m['beruf'] : Personal::ARTEN[$m['art']]) . '</small>';
             $fobi = Nachweise::kostenJahr((int)$m['id'], $jahr);
             $sum['fobi'] += $fobi;
-            $fobiZelle = '<td class="pe-zahl">' . ($fobi > 0 ? Personal::euro($fobi) : '–') . '</td>';
-            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td colspan="8" class="muted">kein Vertragsstand</td>' . $fobiZelle . '<td></td></tr>'; continue; }
+            $fobiZelle = '<td class="pe-zahl pe-mehrsp">' . ($fobi > 0 ? Personal::euro($fobi) : '–') . '</td>';
+            // Zellen einzeln statt über colspan: schmale Fenster blenden einzelne Spalten aus (.pe-mehrsp)
+            $leer = static fn(string $text): string => '<td class="muted" colspan="2">' . $text . '</td><td class="pe-mehrsp"></td><td class="pe-mehrsp"></td><td class="pe-mehrsp"></td><td></td><td></td>';
+            if (!$v) { $zeilen .= '<tr><td>' . $link . '</td><td></td>' . $leer('kein Vertragsstand') . $fobiZelle . '<td></td></tr>'; continue; }
             // Ohne Gehalt (z. B. Gesellschafterin/Gesellschafter): nur die Stunden zeigen, nicht in die Summen
-            if ($v['modus'] === 'ohne') { $ohne++; $zeilen .= '<tr><td>' . $link . '</td><td>ohne Gehalt</td><td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td colspan="6" class="muted">zählt in den Summen nicht mit</td>' . $fobiZelle . '<td></td></tr>'; continue; }
+            if ($v['modus'] === 'ohne') { $ohne++; $zeilen .= '<tr><td>' . $link . '</td><td>ohne Gehalt</td><td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td>' . '<td class="muted" colspan="3">zählt in den Summen nicht mit</td><td class="pe-mehrsp"></td><td class="pe-mehrsp"></td><td class="pe-mehrsp"></td>' . $fobiZelle . '<td></td></tr>'; continue; }
             $r = Tarif::rechner($m, $v, $heute);
             $g = $r['gehalt'];
             $n = Tarif::naechsteStufe($m, $v, $heute);
             $sum['stunden'] += (float)$v['stunden']; $sum['monat'] += $g['monat_cent']; $sum['sonder'] += $r['sonder']['cent']; $sum['kosten_monat'] += $r['kosten_monat_cent']; $sum['kosten_jahr'] += $r['kosten_jahr_cent']; $sum['n']++;
             $zeilen .= '<tr><td>' . $link . '</td><td>' . ($v['modus'] === 'tarif' ? pe_h(Tarif::gruppeText($g['tarif'], $g['gruppe']) . ' · ' . str_replace(' Berufsjahr', '', $g['stufe_text'])) : ($v['modus'] === 'azubi' ? pe_h($g['stufe_text']) : ($v['modus'] === 'stunde' ? 'Stundenlohn ' . Personal::euro((int)$v['lohn_cent']) : 'frei vereinbart'))) . '</td>'
-                . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
-                . '<td class="pe-zahl" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
+                . '<td class="pe-zahl">' . Personal::komma((float)$v['stunden']) . '</td><td class="pe-zahl">' . Personal::euro($g['monat_cent']) . '</td><td class="pe-zahl pe-mehrsp">' . Personal::euro($r['stunde_cent']) . '</td><td class="pe-zahl pe-mehrsp">' . Personal::euro($r['ohne_urlaub_cent']) . '</td>'
+                . '<td class="pe-zahl pe-mehrsp" title="' . pe_h(Personal::komma($r['krank_tage'], 1) . ' Krankheitstage in den letzten 12 Monaten') . '">' . Personal::euro($r['krank_cent']) . '</td>'
                 . '<td class="pe-zahl">' . Personal::euro($r['sonder']['cent']) . '</td><td class="pe-zahl">' . Personal::euro($r['kosten_monat_cent']) . '</td>' . $fobiZelle . '<td>' . ($n ? Personal::d($n['datum']) . ($n['mehr_cent'] > 0 ? '<br><small>+' . Personal::euro($n['mehr_cent']) . '</small>' : '') : '–') . '</td></tr>';
         }
         $o = '<div class="pe-werte">' . self::wert('Stellen', Personal::komma($sum['stunden'] / (float)$t['wochenstunden'], 2) . ' Vollzeit', $sum['n'] . ' Personen · ' . Personal::komma($sum['stunden']) . ' Std. / Woche' . ($ohne > 0 ? ' · dazu ' . $ohne . ' ohne Gehalt' : ''))
@@ -970,8 +981,8 @@ final class Ansicht {
             . self::wert('Fortbildungen ' . $jahr, Personal::euro($sum['fobi']), 'Kosten aller Einträge unter „Fortbildungen“ in diesem Jahr') . '</div>'
             . '<section class="card"><h2>Gehalt und Kosten' . ($wahl !== '' ? ' – ' . pe_h(Personal::ARTEN[$wahl]) : '') . '</h2>' . $filter;
         if ($zeilen === '') return $o . '<p class="muted leerstand">Noch keine Akten.</p></section>';
-        return $o . '<div class="pe-breit"><table class="pe-gehalt"><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl">€/Std.</th><th class="pe-zahl">ohne Urlaub</th><th class="pe-zahl">mit Krankheit ' . self::hilfe('Fiktiver Stundenlohn je tatsächlich anwesender Stunde: ohne Urlaub, Feiertage und die eingetragenen Krankheitstage der letzten zwölf Monate, mit Sonderzahlung.') . '</th><th class="pe-zahl">Sonderzahlung</th>'
-            . '<th class="pe-zahl">Kosten/Monat</th><th class="pe-zahl">Fortbildung ' . $jahr . '</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
+        return $o . '<label class="check pe-mehrwahl"><input type="checkbox"> Alle Spalten zeigen (Stundenwerte, Fortbildung)</label><div class="pe-breit"><table class="pe-gehalt"><tr><th>Name</th><th>Gruppe · Stufe</th><th class="pe-zahl">Std./Wo.</th><th class="pe-zahl">Brutto</th><th class="pe-zahl pe-mehrsp">€/Std.</th><th class="pe-zahl pe-mehrsp">ohne Urlaub</th><th class="pe-zahl pe-mehrsp">mit Krankheit ' . self::hilfe('Fiktiver Stundenlohn je tatsächlich anwesender Stunde: ohne Urlaub, Feiertage und die eingetragenen Krankheitstage der letzten zwölf Monate, mit Sonderzahlung.') . '</th><th class="pe-zahl">Sonderzahlung</th>'
+            . '<th class="pe-zahl">Kosten/Monat</th><th class="pe-zahl pe-mehrsp">Fortbildung ' . $jahr . '</th><th>Nächste Stufe</th></tr>' . $zeilen . '</table></div><p class="pe-hin">Stand heute. Arbeitgeberanteile sind pauschal gerechnet (Einstellungen → Rechner).</p>' . self::OHNE_GEWAEHR . '</section>';
     }
 
     // ---- Team → Fortbildungen: Übersicht Person × Art, Meldungen bestätigen, für mehrere eintragen -----------------------------
@@ -1245,7 +1256,7 @@ final class Ansicht {
             $m = self::$melden;
             $zustand = !Fristen::mailAdressen() ? self::tag('keine E-Mail', 'opt') : (!self::$mailBereit ? self::tag('E-Mail nicht eingerichtet', 'warn') : ($m && $m['stand'] === 'fehler' ? self::tag('Versand gescheitert', 'err') : self::tag('E-Mail an', 'ok')));
             $o .= '<details class="fold" id="erinnerungen"><summary><strong>Erinnerungen</strong> ' . $zustand . '</summary>'
-                . (!self::$mailBereit && Fristen::mailAdressen() ? '<p class="notice warn">E-Mail ist in der Basis noch nicht eingerichtet (Einrichtung → Verbindungen). Bis dahin erscheinen Fristen nur in Praxisherz.</p>' : '')
+                . (!self::$mailBereit && Fristen::mailAdressen() ? '<p class="notice warn">E-Mail ist in der Basis noch nicht eingerichtet (Einrichtung → Verbindungen → E-Mail). Bis dahin erscheinen Fristen nur in Praxisherz.</p>' : '')
                 . ($m && $m['stand'] === 'fehler' ? '<p class="error" role="alert">Die letzte Erinnerung ging nicht raus: ' . pe_h(mb_substr((string)$m['meldung'], 0, 200)) . '</p>' : '')
                 . self::form('erinnerung-speichern', [], 'pe-form', $hier . '#erinnerungen') . '<div class="pe-felder">'
                 . self::feld('Vorschau unter „Fristen“ in Tagen', 'vorschau_tage', Fristen::einstellung('vorschau_tage'), 'number', ' min="14" max="730" required')

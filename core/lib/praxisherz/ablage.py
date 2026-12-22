@@ -12,6 +12,7 @@ Module legen Aufträge in ihren Ausgangsordner /var/spool/praxisherz/ablage/<mod
 """
 from __future__ import annotations
 
+import errno
 import fcntl
 import hashlib
 import ipaddress
@@ -19,12 +20,13 @@ import json
 import os
 import re
 import secrets
-import shutil
 import subprocess
 import tempfile
 import time
 import unicodedata
 from pathlib import Path
+
+from . import dateien
 
 E = os.environ.get
 TARGETS = Path(E('PRAXISHERZ_ABLAGE_ZIELE', '/etc/praxisherz/verbindungen/ablage.json'))
@@ -35,7 +37,10 @@ SFTP = E('PRAXISHERZ_SFTP', '/usr/bin/sftp')
 KEYSCAN = E('PRAXISHERZ_SSH_KEYSCAN', '/usr/bin/ssh-keyscan')
 IDENTITY = Path(E('PRAXISHERZ_ABLAGE_SCHLUESSEL', '/var/lib/praxisherz/ablage/.ssh/id_ed25519'))
 MAX_FILE = 200 * 1024 * 1024
-MAX_TRIES = 48                      # stündlich: zwei Tage lang erneut versuchen
+AUFGEBEN_NACH = 2 * 86400           # nur ungültige Aufträge (fehlende Datei, gelöschtes Ziel …): nach zwei Tagen nach „fehlgeschlagen“
+# Ist nur das Ziel nicht erreichbar, bleibt der Auftrag im Ausgang, bis es wieder geht. Abstand der Versuche: (ab Versuch, Sekunden).
+PAUSEN = ((48, 3600), (12, 900), (0, 0))
+ZIEL_FEHLER = 2                     # so viele Fehlschläge hintereinander an einem Ziel, dann ruht es bis zum nächsten Durchlauf
 
 TARGET_ID = re.compile(r'^[a-z][a-z0-9-]{1,30}$')
 HOST = re.compile(r'^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$')
@@ -52,6 +57,10 @@ HOSTKEY = re.compile(r'^\S+ (ssh-ed25519|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384
 
 class Fehler(Exception):
     pass
+
+
+class Ungueltig(Fehler):
+    """Der Auftrag selbst ist falsch; ein späterer Versuch hilft nur, wenn jemand etwas ändert."""
 
 
 # ---- Prüfung der Angaben -----------------------------------------------------------------------------------------
@@ -308,9 +317,111 @@ def load_targets() -> dict[str, dict]:
 def _status(jobs: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     tmp = STATE / '.status.neu'
-    tmp.write_text(json.dumps({'zeit': int(time.time()), 'auftraege': jobs}, ensure_ascii=False, indent=1))
+    tmp.write_text(json.dumps({'zeit': int(time.time()), 'auftraege': jobs, **liegengeblieben(jobs)}, ensure_ascii=False, indent=1))
     os.chmod(tmp, 0o644)
     os.replace(tmp, STATE / 'status.json')
+
+
+def _modulordner() -> list[Path]:
+    return [p for p in sorted(SPOOL.iterdir()) if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and p.is_dir() and not p.is_symlink()] if SPOOL.is_dir() else []
+
+
+def liegengeblieben(jobs: dict | None = None) -> dict:
+    """Für die Anzeige der Basis, je Modul Zahl, Bytes und Zeit der ältesten Datei: „wartend“ (im Ausgang, wird weiter versucht) und
+    „aufgegeben“ (Ordner fehlgeschlagen; dort holt sie niemand mehr von selbst ab). Bei Wartendem steht der letzte Fehlergrund dabei (aus den Ständen der Aufträge)."""
+    out: dict = {'wartend': {}, 'aufgegeben': {}}
+    for d in _modulordner():
+        for art, ordner in (('wartend', d), ('aufgegeben', d / 'fehlgeschlagen')):
+            zahl = summe = 0
+            seit = 0
+            try:
+                namen = [] if ordner.is_symlink() else os.listdir(ordner)
+            except OSError:
+                continue
+            for n in namen:
+                try:
+                    st = os.lstat(ordner / n)
+                except OSError:
+                    continue
+                if n.endswith('.daten'):
+                    summe += st.st_size
+                elif n.endswith('.json'):
+                    zahl += 1
+                    seit = min(seit or int(st.st_mtime), int(st.st_mtime))
+            if zahl or (summe and art == 'aufgegeben'):
+                out[art][d.name] = {'zahl': zahl, 'bytes': summe, 'seit': seit}
+        fehler = [j for k, j in (jobs or {}).items() if k.startswith(d.name + '/') and not k.endswith('/lauschen') and isinstance(j, dict)
+                  and j.get('zustand') == 'fehler' and j.get('meldung')]
+        if d.name in out['wartend'] and fehler:
+            out['wartend'][d.name]['meldung'] = str(max(fehler, key=lambda j: (int(j.get('versuche') or 0) > 0, int(j.get('zeit') or 0)))['meldung'])[:200]
+    return out
+
+
+def _anfrage(pfad: Path, grenze: int, fehler: str) -> dict:
+    """Auftrags- bzw. Anfragedatei eines Moduls lesen: nur eine normale Datei, nie über einen Verweis, nie wartend (Pipe)."""
+    try:
+        roh = dateien.lesen(pfad, grenze)
+        d = json.loads(roh.decode('utf-8')) if len(roh) <= grenze else None
+    except (OSError, ValueError):
+        d = None
+    if not isinstance(d, dict):
+        raise Ungueltig(fehler)
+    return d
+
+
+BEFEHLE = ('erneut', 'loeschen', 'jetzt', 'verwerfen')       # die letzten beiden gelten Wartendem: ohne Pause versuchen bzw. nach WARTET_LANGE löschen
+WARTET_LANGE = 86400
+MODUL = re.compile(r'[a-z][a-z0-9-]{1,28}')
+
+
+def befehl_schreiben(tun: str, modul: str) -> None:
+    """Vom root-Dienst der Verbindungen: Liegengebliebenes eines Moduls noch einmal versuchen oder löschen (praxisherz-ablage-lauschen führt aus)."""
+    if tun not in BEFEHLE or not MODUL.fullmatch(modul):
+        raise ValueError('Unbekannte Auswahl.')
+    dateien.schreiben(STATE, f'befehl-{modul}.json', json.dumps({'tun': tun, 'modul': modul}).encode('utf-8'), 0o644)
+
+
+def _befehle() -> tuple[bool, set[str]]:
+    """Wartende Befehle ausführen (nur unter der Sperre aufrufen); liefert, ob es welche gab, und die Module, deren Wartendes sofort dran ist."""
+    jetzt: set[str] = set()
+    da = sorted(STATE.glob('befehl-*.json')) if STATE.is_dir() else []
+    for p in da:
+        try:
+            d = json.loads(dateien.lesen(p, 1024).decode('utf-8'))
+        except (OSError, ValueError):
+            d = {}
+        p.unlink(missing_ok=True)
+        ordner = SPOOL / str(d.get('modul')) / 'fehlgeschlagen'
+        if d.get('tun') == 'jetzt' and MODUL.fullmatch(str(d.get('modul'))):
+            jetzt.add(d['modul'])
+            continue
+        if d.get('tun') == 'verwerfen' and MODUL.fullmatch(str(d.get('modul'))) and ordner.parent in _modulordner():
+            for meta in ordner.parent.glob('*.json'):
+                if _alter(meta) >= WARTET_LANGE:
+                    meta.unlink(missing_ok=True)
+                    meta.with_suffix('.daten').unlink(missing_ok=True)
+            continue
+        if d.get('tun') not in BEFEHLE or not MODUL.fullmatch(str(d.get('modul'))) or ordner.parent.is_symlink() or ordner.is_symlink() or not ordner.is_dir():
+            continue
+        if d['tun'] == 'erneut':
+            _zurueck(ordner)
+            continue
+        for f in list(ordner.iterdir()):
+            if f.suffix in ('.daten', '.json') and (f.is_symlink() or not f.is_dir()):
+                f.unlink(missing_ok=True)
+    return bool(da), jetzt
+
+
+def _zurueck(ordner: Path) -> None:
+    """Aufgegebenes zurück in den Ausgang; die Frist beginnt neu. „.daten“ kommt vor „.json“: ein Auftrag steht nie ohne seine Datei im Ausgang."""
+    for f in sorted(ordner.iterdir()):
+        ziel = ordner.parent / f.name
+        if f.suffix in ('.daten', '.json') and f.is_file() and not f.is_symlink() and not os.path.lexists(ziel):
+            try:
+                os.utime(f)              # die Dateien gehören dem Modul; mit Schreibrecht der Gruppe ist „jetzt“ erlaubt
+            except OSError:
+                pass
+            os.rename(f, ziel)
 
 
 LISTEN_EXT = re.compile(r'^[a-z0-9]{2,5}$')
@@ -324,11 +435,7 @@ def listen(module_dir: Path, targets: dict[str, dict]) -> dict:
     info = {'modul': module_dir.name, 'zeit': int(time.time()), 'zustand': 'ok', 'anzahl': 0}
     request = module_dir / 'lauschen.anfrage'
     try:
-        if request.is_symlink() or request.stat().st_size > 2048:
-            raise Fehler('Lauschordner: Anfrage ungültig.')
-        req = json.loads(request.read_text(encoding='utf-8'))
-        if not isinstance(req, dict):
-            raise Fehler('Lauschordner: Anfrage ungültig.')
+        req = _anfrage(request, 2048, 'Lauschordner: Anfrage ungültig.')
         target = targets.get(str(req.get('ziel')))
         if target is None:
             raise Fehler('Lauschordner: unbekanntes Ziel.')
@@ -361,8 +468,8 @@ def listen(module_dir: Path, targets: dict[str, dict]) -> dict:
                 while dest.exists():
                     dest = inbox / f'{n}-{lokal}'
                     n += 1
-                shutil.copyfile(local, dest)
-                os.chmod(dest, 0o664)   # das Modul (Besitzer des Ordners, nicht in der Gruppe ph-ablage) muss lesen können; der Ordner (2770) schließt andere aus
+                # Rechte: das Modul (Besitzer des Ordners, nicht in der Gruppe ph-ablage) muss lesen können; der Ordner (2770) schließt andere aus
+                dateien.schreiben(inbox, dest.name, local, 0o664)
                 try:
                     remote.remove(folder, name)
                 except Fehler:
@@ -413,11 +520,9 @@ def holen(module_dir: Path, targets: dict[str, dict]) -> int:
         job = meta.stem
         ergebnis = {'ok': False, 'zeit': int(time.time())}
         try:
-            if not JOB.match(job) or meta.is_symlink() or meta.stat().st_size > 2048:
+            if not JOB.match(job):
                 raise Fehler('Anfrage ungültig.')
-            req = json.loads(meta.read_text(encoding='utf-8'))
-            if not isinstance(req, dict):
-                raise Fehler('Anfrage ungültig.')
+            req = _anfrage(meta, 2048, 'Anfrage ungültig.')
             target = targets.get(str(req.get('ziel')))
             if target is None:
                 raise Fehler('Unbekanntes Ziel.')
@@ -437,10 +542,9 @@ def holen(module_dir: Path, targets: dict[str, dict]) -> int:
                 Remote(target, Path(tmp)).fetch(folder, name, local)
                 if local.stat().st_size > MAX_FILE:
                     raise Fehler('Die Datei ist zu groß.')
-                dest = ziel / f'{job}.daten'
-                shutil.copyfile(local, dest)
-                os.chmod(dest, 0o664)       # wie im Eingang des Lauschordners: das Modul liest als Besitzer des Ordners
-            ergebnis.update(ok=True, groesse=dest.stat().st_size)
+                groesse = local.stat().st_size
+                dateien.schreiben(ziel, f'{job}.daten', local, 0o664)       # wie im Eingang des Lauschordners: das Modul liest als Besitzer des Ordners
+            ergebnis.update(ok=True, groesse=groesse)
             geholt += 1
         except _Fertig:
             pass
@@ -451,10 +555,7 @@ def holen(module_dir: Path, targets: dict[str, dict]) -> int:
         except OSError:
             pass
         if JOB.match(job):
-            antwort = ziel / f'.{job}.neu'
-            antwort.write_text(json.dumps(ergebnis, ensure_ascii=False), encoding='utf-8')
-            os.chmod(antwort, 0o664)
-            os.replace(antwort, ziel / f'{job}.json')
+            dateien.schreiben(ziel, f'{job}.json', json.dumps(ergebnis, ensure_ascii=False).encode('utf-8'), 0o664)
     return geholt
 
 
@@ -477,12 +578,23 @@ def lauschen_nur() -> dict:
                    and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and (p / 'lauschen.anfrage').is_file()] if SPOOL.is_dir() else []
     hol_dirs = [p for p in sorted(SPOOL.iterdir()) if p.is_dir() and not p.is_symlink()
                 and re.fullmatch(r'[a-z][a-z0-9-]{1,28}', p.name) and hat_holen(p)] if SPOOL.is_dir() else []
-    if not module_dirs and not hol_dirs:
+    befehle = STATE.is_dir() and any(STATE.glob('befehl-*.json'))
+    if not module_dirs and not hol_dirs and not befehle:
         return {}
     sperre = _sperre(False)
     if sperre is None:
         return {}
     try:
+        gab_es, jetzt = _befehle() if befehle else (False, set())
+        if gab_es:
+            try:
+                jobs = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
+                for k, j in jobs.items():        # keine Pause mehr: Der nächste Durchlauf (alle fünf Minuten, ohne die kurze Frist dieses Laufs) versucht es
+                    if k.split('/')[0] in jetzt and j.get('zustand') == 'fehler':
+                        j['versuche'] = 0
+                _status(jobs)
+            except (OSError, ValueError):
+                pass
         targets = load_targets()
         for p in hol_dirs:                  # Lesezugriff der Module (Bilder zurückholen): wartet nicht auf den stündlichen Durchlauf
             holen(p, targets)
@@ -512,56 +624,124 @@ def process() -> dict:
             sperre.close()
 
 
+def _alter(meta: Path) -> float:
+    try:
+        return time.time() - os.lstat(meta).st_mtime
+    except OSError:
+        return 0
+
+
+def _aufgeben(module_dir: Path, meta: Path) -> bool:
+    failed = module_dir / 'fehlgeschlagen'
+    try:
+        failed.mkdir(mode=0o770, exist_ok=True)
+        if failed.is_symlink():
+            return False
+        for f in (meta.with_suffix('.daten'), meta):
+            if os.path.lexists(f):
+                os.rename(f, failed / f.name)
+    except OSError:
+        return False
+    return True
+
+
+def _pause(versuche: int) -> int:
+    return next(sekunden for ab, sekunden in PAUSEN if versuche >= ab)
+
+
+def _aufgegebenes_zurueck() -> None:
+    """Einmalig: Früher galt ein Auftrag schon nach rund vier Stunden ohne Netzwerkspeicher als aufgegeben. Diese Dateien kommen zurück in den
+    Ausgang; wirklich ungültige landen danach wieder in „fehlgeschlagen“."""
+    marke = STATE / 'aufgegebenes-zurueck'
+    if marke.exists():
+        return
+    for module_dir in _modulordner():
+        ordner = module_dir / 'fehlgeschlagen'
+        if ordner.is_symlink() or not ordner.is_dir():
+            continue
+        _zurueck(ordner)
+    marke.write_text(str(int(time.time())))
+
+
+def _uebertragen(meta: Path, targets: dict[str, dict], tot: dict) -> tuple[str, str]:
+    """Einen Auftrag übertragen; liefert (Ziel, Pfad auf dem NAS). Hochgeladen wird immer eine eigene Kopie: Der Ausgang gehört dem Modul,
+    es könnte die Datei nach der Prüfung gegen einen Verweis auf die Zugangsdaten dieses Dienstes austauschen."""
+    if not JOB.match(meta.stem):
+        raise Ungueltig('Auftrag ungültig.')
+    req = _anfrage(meta, 4096, 'Auftrag ungültig.')
+    target = targets.get(str(req.get('ziel')))
+    if target is None:
+        raise Ungueltig('Unbekanntes Ziel.')
+    name = str(req.get('name', ''))
+    if not NAME.match(name):
+        raise Ungueltig('Dateiname ungültig.')
+    try:
+        folder = folder_for(remote_dir(str(req.get('ordner', ''))), str(req.get('jahr', '0000')), str(req.get('monat', '00')))
+    except Fehler as e:
+        raise Ungueltig(str(e)) from None
+    if tot.get(target['id'], 0) >= ZIEL_FEHLER:
+        raise _Ruht
+    with tempfile.TemporaryDirectory(prefix='praxisherz-ablage-') as tmp:
+        kopie = Path(tmp) / 'datei'
+        try:
+            dateien.kopie_holen(meta.with_suffix('.daten'), kopie, MAX_FILE)
+        except ValueError:
+            raise Ungueltig('Datei fehlt oder ist zu groß.') from None
+        except OSError as e:
+            if e.errno in (errno.ENOENT, errno.ELOOP, errno.EINVAL, errno.ENXIO):
+                raise Ungueltig('Datei fehlt oder ist zu groß.') from None
+            raise                                        # z. B. kein Platz für die Kopie: später erneut
+        try:
+            path = Remote(target, Path(tmp)).put_verified(kopie, folder, name)
+        except (Fehler, OSError, ValueError, subprocess.SubprocessError):
+            tot[target['id']] = tot.get(target['id'], 0) + 1
+            raise
+    tot[target['id']] = 0
+    return target['id'], path
+
+
+class _Ruht(Exception):
+    """Das Ziel antwortet in diesem Durchlauf nicht; der Auftrag wartet, ohne als Versuch zu zählen."""
+
+
 def _abarbeiten() -> dict:
     targets = load_targets()
     try:
         old = json.loads((STATE / 'status.json').read_text(encoding='utf-8')).get('auftraege', {})
     except (OSError, ValueError):
         old = {}
-    jobs = {}
-    for module_dir in sorted(p for p in SPOOL.iterdir() if p.is_dir() and not p.is_symlink()) if SPOOL.is_dir() else []:
+    _aufgegebenes_zurueck()
+    jetzt = _befehle()[1]
+    jobs: dict = {}
+    tot: dict = {}
+    now = int(time.time())
+    geaendert = TARGETS.stat().st_mtime if TARGETS.exists() else 0      # Zugang neu gespeichert: gleich wieder versuchen, ohne Pause
+    for module_dir in _modulordner():
         module = module_dir.name
-        if not re.fullmatch(r'[a-z][a-z0-9-]{1,28}', module):
-            continue
         for meta in sorted(module_dir.glob('*.json')):
-            job = meta.stem
-            key = f'{module}/{job}'
-            data_file = meta.with_suffix('.daten')
-            info = {'modul': module, 'versuche': old.get(key, {}).get('versuche', 0) + 1, 'zeit': int(time.time())}
+            key = f'{module}/{meta.stem}'
+            vorher = old.get(key) if isinstance(old.get(key), dict) and old[key].get('zustand') == 'fehler' else {}
+            versuche = int(vorher.get('versuche') or 0)
+            info = {'modul': module, 'versuche': versuche + 1, 'zeit': int(time.time())}
+            if module not in jetzt and versuche and int(vorher.get('zeit') or 0) > geaendert and 0 <= now - int(vorher['zeit']) < _pause(versuche):
+                jobs[key] = vorher
+                continue
             try:
-                if not JOB.match(job) or meta.is_symlink() or data_file.is_symlink() or meta.stat().st_size > 4096:
-                    raise Fehler('Auftrag ungültig.')
-                req = json.loads(meta.read_text(encoding='utf-8'))
-                if not isinstance(req, dict):
-                    raise Fehler('Auftrag ungültig.')
-                target = targets.get(str(req.get('ziel')))
-                if target is None:
-                    raise Fehler('Unbekanntes Ziel.')
-                if not data_file.is_file() or data_file.stat().st_size > MAX_FILE:
-                    raise Fehler('Datei fehlt oder ist zu groß.')
-                name = str(req.get('name', ''))
-                if not NAME.match(name):
-                    raise Fehler('Dateiname ungültig.')
-                folder = folder_for(remote_dir(str(req.get('ordner', ''))), str(req.get('jahr', '0000')), str(req.get('monat', '00')))
-                with tempfile.TemporaryDirectory(prefix='praxisherz-ablage-') as tmp:
-                    path = Remote(target, Path(tmp)).put_verified(data_file, folder, name)
+                ziel, path = _uebertragen(meta, targets, tot)
                 meta.unlink()
-                data_file.unlink()
-                info.update(zustand='abgelegt', ziel=target['id'], pfad=path)
+                meta.with_suffix('.daten').unlink()
+                info.update(zustand='abgelegt', ziel=ziel, pfad=path)
+            except _Ruht:
+                info = {**info, **vorher, 'zustand': 'fehler', 'versuche': versuche, 'meldung': vorher.get('meldung') or 'Der Netzwerkspeicher antwortet nicht.'}
             except (Fehler, OSError, ValueError, subprocess.SubprocessError) as e:
                 info.update(zustand='fehler', meldung=str(e)[:200])
-                if info['versuche'] >= MAX_TRIES:
-                    failed = module_dir / 'fehlgeschlagen'
-                    failed.mkdir(mode=0o770, exist_ok=True)
-                    for f in (meta, data_file):
-                        if f.exists() and not f.is_symlink():
-                            shutil.move(str(f), failed / f.name)
+                if isinstance(e, Ungueltig) and _alter(meta) >= AUFGEBEN_NACH and _aufgeben(module_dir, meta):
                     info['zustand'] = 'aufgegeben'
             jobs[key] = info
-    for module_dir in sorted(p for p in SPOOL.iterdir() if p.is_dir() and not p.is_symlink()) if SPOOL.is_dir() else []:
-        if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', module_dir.name) and hat_holen(module_dir):
+    for module_dir in _modulordner():
+        if hat_holen(module_dir):
             holen(module_dir, targets)
-        if re.fullmatch(r'[a-z][a-z0-9-]{1,28}', module_dir.name) and (module_dir / 'lauschen.anfrage').is_file():
+        if (module_dir / 'lauschen.anfrage').is_file():
             jobs[f'{module_dir.name}/lauschen'] = listen(module_dir, targets)
     # Erledigte Einträge eine Woche lang anzeigen.
     for key, info in old.items():

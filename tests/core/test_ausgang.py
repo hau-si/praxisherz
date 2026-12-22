@@ -1,0 +1,111 @@
+"""Gemeinsame Ausgänge der Module (Nachrichten, KI): untergeschobene Pipes und Verweise, volle Platte, Vorabprüfung ohne Auftrag."""
+import errno
+import importlib
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'core' / 'lib'))
+
+
+class Ausgaenge(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.t = Path(d.name)
+        for n in ('nachrichten/alpha', 'nachrichten/beta', 'ki/alpha', 'nstate', 'kstate'):
+            (self.t / n).mkdir(parents=True)
+        (self.t / 'nachrichten.json').write_text(json.dumps({'module': ['alpha', 'beta'], 'sms': {'dienst': 'x'}}))
+        (self.t / 'ki.json').write_text(json.dumps({'module': ['alpha'], 'anbieter': [
+            {'id': 'aaaaaaaa', 'art': 'lokal', 'name': 'Test', 'url': 'http://192.0.2.5:8000/v1', 'modell_text': 'm'}]}))
+        env = {'PRAXISHERZ_NACHRICHTEN_KONFIG': self.t / 'nachrichten.json', 'PRAXISHERZ_NACHRICHTEN_SPOOL': self.t / 'nachrichten',
+               'PRAXISHERZ_NACHRICHTEN_STATE': self.t / 'nstate', 'PRAXISHERZ_KI_KONFIG': self.t / 'ki.json', 'PRAXISHERZ_KI_SPOOL': self.t / 'ki',
+               'PRAXISHERZ_KI_STATE': self.t / 'kstate'}
+        p = mock.patch.dict(os.environ, {k: str(v) for k, v in env.items()})
+        p.start()
+        self.addCleanup(p.stop)
+        import praxisherz.ki
+        import praxisherz.nachrichten
+        import praxisherz.nachrichten_da
+        self.n = importlib.reload(praxisherz.nachrichten)
+        self.da = importlib.reload(praxisherz.nachrichten_da)
+        self.ki = importlib.reload(praxisherz.ki)
+        self.weg = []
+
+    def sms(self, mid='beta', name='auftrag-1'):
+        (self.t / 'nachrichten' / mid / f'{name}.json').write_text(json.dumps({'art': 'sms', 'an': '+491701234567', 'text': 'Beispiel'}))
+
+    def senden(self, cfg, job):
+        self.weg.append(job['an'])
+
+    def test_pipe_statt_auftrag_haelt_niemanden_auf(self):
+        """Eine Pipe unter dem Namen des Auftrags, des Anhangs oder der Antwortdatei: Die Nachrichten der anderen Module gehen trotzdem hinaus."""
+        a = self.t / 'nachrichten' / 'alpha'
+        os.mkfifo(a / 'pipe-0001.json')
+        (a / 'ordner-01.json').mkdir()
+        (a / 'anhang-01.json').write_text(json.dumps({'art': 'mail', 'an': 'max@example.org', 'betreff': 'x', 'text': 'y',
+                                                      'anhang': {'name': 'a.pdf', 'typ': 'application/pdf'}}))
+        os.mkfifo(a / 'anhang-01.anhang')
+        os.mkfifo(a / '.pipe-0001.ergebnis.neu')
+        (a / 'verweis1.ergebnis').symlink_to(self.t / 'fremd')
+        self.sms()
+        r = self.n.abarbeiten(send=self.senden)
+        self.assertEqual((r['gesendet'], r['fehler'], self.weg), (1, 2, ['+491701234567']))
+        self.assertFalse((a / 'pipe-0001.json').exists())
+        self.assertIn('Anhang fehlt', json.loads((a / 'anhang-01.ergebnis').read_text())['meldung'])
+        self.assertFalse((self.t / 'fremd').exists())
+
+    def test_volle_platte_verschickt_nie_doppelt(self):
+        self.sms()
+        with mock.patch.object(self.n, '_ergebnis', side_effect=OSError(errno.ENOSPC, 'voll')):
+            self.n.abarbeiten(send=self.senden)
+        self.n.abarbeiten(send=self.senden)
+        self.assertEqual(len(self.weg), 1)
+
+    def test_vorabpruefung(self):
+        self.assertTrue(self.da.noetig(), 'ohne Zeitmarke voll laufen')
+        self.da.gelaufen()
+        self.assertFalse(self.da.noetig())
+        self.sms()
+        self.assertTrue(self.da.noetig())
+        (self.t / 'nachrichten' / 'beta' / 'auftrag-1.json').unlink()
+        self.assertFalse(self.da.noetig())
+        self.assertTrue(self.da.noetig(time.time() + self.da.PAUSE + 1), 'Aufräumen und Monatswarnung laufen weiter mit')
+        with mock.patch.object(self.da.os, 'scandir', side_effect=PermissionError):
+            self.assertTrue(self.da.noetig(), 'im Zweifel voll laufen')
+
+    def test_ki_pipe_blockiert_den_dienst_nicht(self):
+        a = self.t / 'ki' / 'alpha'
+        os.mkfifo(a / 'pipe-0001.json')
+        (a / 'ordner-01.json').mkdir()
+        (a / 'auftrag-1.json').write_text(json.dumps({'art': 'text', 'anbieter': 'aaaaaaaa', 'anweisung': 'Fasse zusammen.', 'text': 'Beispiel'}))
+        v = self.ki.Verteiler()
+        with mock.patch.object(self.ki, 'fragen', return_value='kurz'):
+            v.schritt()
+            v.warten(10)
+        self.assertEqual(json.loads((a / 'auftrag-1.ergebnis').read_text())['text'], 'kurz')
+        self.assertEqual([p.name for p in a.glob('*.json')], ['ordner-01.json'])
+
+    def test_befehl_schreibt_nie_durch_einen_verweis(self):
+        from praxisherz import ki_rechner
+        o = self.t / 'rechner'
+        o.mkdir()
+        geheim = self.t / 'konfiguration.json'
+        geheim.write_text('geheim')
+        geheim.chmod(0o600)
+        (o / 'befehl.json').symlink_to(geheim)
+        ki_rechner.befehl_schreiben(o, '192.0.2.30', 'ein', now=1000)
+        self.assertEqual((geheim.read_text(), geheim.stat().st_mode & 0o777), ('geheim', 0o600))
+        self.assertFalse((o / 'befehl.json').is_symlink())
+        self.assertEqual(json.loads((o / 'befehl.json').read_text())['tun'], 'ein')
+        self.assertEqual([p.name for p in o.iterdir()], ['befehl.json'])
+
+
+if __name__ == '__main__':
+    unittest.main()

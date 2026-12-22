@@ -57,7 +57,7 @@ class Uebersetzung {
             $liste = is_array($a['body']['translations'] ?? null) ? $a['body']['translations'] : null;
             if ($a['status'] !== 200 || $liste === null || count($liste) !== count($teil)) {
                 throw new \RuntimeException(match (true) {
-                    $a['status'] === 403 => 'DeepL lehnt den Schlüssel ab. Bitte unter Einrichtung → Verbindungen prüfen.',
+                    $a['status'] === 403 => 'DeepL lehnt den Schlüssel ab. Bitte prüfen (Einrichtung → Verbindungen → Übersetzung).',
                     $a['status'] === 456 => 'Das Zeichenkontingent bei DeepL ist für diesen Monat aufgebraucht.',
                     $a['status'] === 429 => 'DeepL ist gerade ausgelastet. Bitte in einer Minute noch einmal versuchen.',
                     default => 'DeepL hat nicht wie erwartet geantwortet (HTTP ' . $a['status'] . ').',

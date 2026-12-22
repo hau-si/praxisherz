@@ -105,7 +105,7 @@ check(str_contains($o, 'class="fb-sym pf-9 klein"'), 'Symbol in den Kacheln');
 check(str_contains($o, 'data-fb-ws') && str_contains($o, 'data-fb-korb') && str_contains($o, 'fb-pk-kontakt') && str_contains($o, 'form="fb-einladen" data-fb-feld="email"') && str_contains($o, 'id="fb-einladen"')
     && substr_count($o, 'name="name"') === 1 && !str_contains($o, 'von Hand – oder in T2med') && str_contains($o, 'vg-kopf-knoepfe') && str_contains($o, 'data-fb-abschnitt="fav"') && str_contains($o, 'data-fb-abschnitt="k:Aufnahme und Verwaltung"'), 'Abschnitte, Zeilen und gewählte Bögen');
 $wahlApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/auswahl', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
-// Vorbelegung von Handynummer und E-Mail aus dem Patientenverzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
+// Vorbelegung von Handynummer und E-Mail aus dem Verzeichnis: nur mit CSRF-Marke und Recht, ohne Verzeichnis leere Antwort
 $kontaktApi = static fn(array $d, string $rechte = 'einladen', array $kk = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF]): string => aufruf($dir, '/fragebogen/kontakt', $rechte, 'mitarbeiter', null, $kk, (string)json_encode($d));
 $o = $kontaktApi(['nummer' => '4711', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']);
 check(str_contains($o, '#CODE=200') && str_contains($o, '"telefon":""') && str_contains($o, '"email":""'), 'Kontakt-Abfrage ohne Verzeichnis: leer');
@@ -180,6 +180,9 @@ check(str_contains($o, 'name="und" value="ablegen" hidden data-fb-frei-ablegen d
 // freigeben und ablegen: ohne gültigen Kontext freigegeben, aber nicht abgelegt (gleiche Prüfungen wie „In T2med ablegen“)
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'freigeben', 'id' => $id, 'und' => 'ablegen', 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen') && (int)$pdo->query("SELECT geb_ok FROM einladungen WHERE id = " . $pdo->quote($id))->fetchColumn() === 1, 'Freigeben und ablegen: freigegeben, Ablage verlangt Kontext');
+// „Erneut an die Kasse geben“ kommt im Verteiler an (vorher: unbekannte Aktion)
+$o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'versand-melden', 'id' => $id]));
+check(str_contains(urldecode(ort($o)), 'Nicht weitergegeben') || str_contains(ort($o), 'versand-gemeldet'), 'Rechnungsversand erneut melden: ' . ort($o));
 $o = aufruf($dir, '/fragebogen/', 'lesen', 'mitarbeiter', $post(['aktion' => 'ablegen', 'id' => $id, 'kontext' => 'gibtsnicht']));
 check(str_contains(urldecode(ort($o)), 'in T2med öffnen'), 'Ablegen nur mit T2med-Kontext');
 $o = aufruf($dir, '/fragebogen/?reiter=ausgefuellt&id=' . $id, 'lesen');
@@ -279,6 +282,11 @@ check(str_contains(ort(aufruf($dir, '/fragebogen/einstellungen', 'einladen', 'mi
 $o = aufruf($dir, '/fragebogen/', '', 'admin');
 check(str_contains($o, 'fb-tablet-plus') && str_contains($o, 'href="/fragebogen/einstellungen#tablets"'), 'ohne Tablet: Plus führt Admins zu den Einstellungen');
 check(!str_contains(aufruf($dir, '/fragebogen/', 'einladen'), 'fb-tablet-plus'), 'ohne Tablet: kein Plus ohne Adminrecht');
+// QR-Code ist der Hauptweg: genau ein kräftiger Knopf, der hier auch geht (ohne Bondrucker und Pad der Bildschirm), er steht im Formular zuerst
+$wege = substr($o, (int)strpos($o, 'fb-wege-qr'), 6000);
+check((bool)preg_match('~^fb-wege-qr"><button class="primary mit-icon" name="weg" value="(druck|pad|qr)" title="[^"]*">~', $wege), 'Hauptknopf ist ein QR-Weg und nie grau');
+check(preg_match_all('~name="weg" value="(druck|pad|qr)"~', $wege, $m) === 3 && count(array_unique($m[1])) === 3, 'alle drei QR-Wege genau einmal');
+check(strpos($wege, 'value="sms"') > strpos($wege, 'fb-wege-sonst') && str_contains($wege, 'value="email"'), 'SMS und E-Mail direkt darunter');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => '']));
 check(str_contains(urldecode(ort($o)), 'Namen für das Tablet'), 'Tablet braucht einen Namen');
 $o = aufruf($dir, '/fragebogen/einstellungen', '', 'admin', $post(['aktion' => 'tablet-neu', 'name' => 'Wartezimmer']));

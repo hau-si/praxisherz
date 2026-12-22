@@ -47,6 +47,17 @@ final class Antworttexte {
      * Unbekannte Platzhalter und zu lange Texte werden abgelehnt.
      */
     public static function speichern(array $in): void {
+        // Ein einzelner Text (Feld „einzeln“): die übrigen und das Kürzel bleiben, wie sie sind
+        if (!empty($in['einzeln'])) {
+            $da = self::laden();
+            $texte = array_column($da['texte'], null, 'id');
+            foreach ((array)($in['text'] ?? []) as $i => $text) {
+                $id = (string)(((array)($in['id'] ?? []))[$i] ?? '');
+                $texte[isset($texte[$id]) ? $id : 'neu' . $i] = ['id' => $id, 'titel' => (string)(((array)($in['titel'] ?? []))[$i] ?? ''), 'art' => (string)(((array)($in['art'] ?? []))[$i] ?? 'alle'), 'text' => (string)$text];
+            }
+            $in = ['kuerzel' => $in['kuerzel'] ?? $da['kuerzel'], 'weg' => $in['weg'] ?? []];
+            foreach ($texte as $t) foreach ($t as $f => $w) $in[$f][] = $w;
+        }
         $kuerzel = trim((string)($in['kuerzel'] ?? 'TEL'));
         if (!preg_match('/^[A-Za-z0-9]{1,8}$/D', $kuerzel)) throw new \InvalidArgumentException('Kürzel für Akteneinträge: 1 bis 8 Buchstaben oder Ziffern, z. B. TEL.');
         $weg = array_flip(array_map('strval', is_array($in['weg'] ?? null) ? $in['weg'] : []));

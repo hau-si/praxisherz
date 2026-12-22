@@ -143,7 +143,7 @@ final class Verzeichnis {
         $nachname = trim($nachname);
         // Namenstreffer: Vor- und Nachname; falsch verstandener Nachname: Vorname + Geburtsdatum.
         if ($nachname !== '') foreach (self::suchen(trim("$vorname $nachname"), 30, 'patient') as $p) $merken($p, 'name');
-        if ($geb !== '' && ($vorname !== '' || $nachname !== '')) foreach (self::suchen($vorname !== '' ? $vorname : $nachname, 50, 'patient') as $p) if ($p['geburt'] === $geb) $merken($p, 'name');
+        if ($geb !== '' && ($vorname !== '' || $nachname !== '')) foreach (self::mitGeburt($vorname !== '' ? $vorname : $nachname, $geb) as $p) $merken($p, 'name');
         foreach ($treffer as &$p) {
             if ($geb !== '' && $p['geburt'] === $geb) $p['gruende']['geburt'] = true;
             $g = $p['gruende'];
@@ -156,6 +156,31 @@ final class Verzeichnis {
         usort($liste, fn($a, $b) => [$b['punkte'], $a['nachname'], $a['vorname']] <=> [$a['punkte'], $b['nachname'], $b['vorname']]);
         if ($liste && $liste[0]['punkte'] > 2) $liste = array_values(array_filter($liste, fn($p) => $p['punkte'] > 2));
         return array_slice($liste, 0, $max);
+    }
+
+    /**
+     * Patienten mit diesem Namensteil und genau diesem Geburtsdatum. Das Datum steht in der Abfrage (patientWahl), sonst schnitte bei häufigen
+     * Vornamen die Höchstzahl den Richtigen ab. Einträge ohne Patientennummer findet weiter die Namenssuche.
+     */
+    private static function mitGeburt(string $name, string $geb): array {
+        $out = [];
+        $ohne = false;
+        foreach (self::patientWahl(date('d.m.Y', (int)strtotime($geb . ' 12:00')) . ' ' . $name, 50) as $w) {
+            $p = $w['nummer'] !== '' ? self::nachPatientennummer($w['nummer']) : null;
+            if ($p === null) $ohne = true; elseif ($p['geburt'] === $geb) $out[$p['rid']] = $p;
+        }
+        if ($ohne) foreach (self::suchen($name, 50, 'patient') as $p) if ($p['geburt'] === $geb) $out[$p['rid']] = $p;
+        return array_values($out);
+    }
+
+    /** Kennzeichen des Stands des Verzeichnisses (Änderungszeit und Größe); '' = keins oder gerade erst geändert (dann nichts merken). */
+    public static function fassung(): string {
+        $k = self::basis();
+        if ($k === null) return '';
+        $f = $k::datei();
+        clearstatcache(true, $f);
+        $z = (int)@filemtime($f);
+        return $z > 0 && $z < time() - 1 ? $z . ':' . (int)@filesize($f) : '';
     }
 
     /**

@@ -47,7 +47,7 @@ final class KartenSeite {
             . V::hilfe('Gebraucht werden: der Praxisherz-Agent auf dem PC (Windows), ein USB-Kartenleser für kontaktlose Karten (PC/SC, z. B. ACS ACR1252U) und Karten vom Typ MIFARE DESFire EV2 oder EV3. '
                 . 'Einfache Karten (125 kHz, MIFARE Classic) lassen sich kopieren und werden nicht angenommen. Die Karte wird bei jedem Auflegen vom Server mit einem geheimen Schlüssel geprüft; die Kartennummer allein genügt nicht.') . '</p>'
             . '<form method="post" action="/verwaltung/karten">' . $this->hidden('speichern') . '<div class="form-zwei"><div>'
-            . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $this->k->an())
+            . '<div id="karten-an">' . V::checkbox('an', '1', 'Anmeldung mit Karte einschalten', $this->k->an()) . '</div>'
             . V::checkbox('sperren', '1', 'Rechner sperren, wenn die Karte abgenommen wird (Windows-Sperrbildschirm; entsperren wie gewohnt)', $this->k->sperren())
             . '<label>Sperren erst nach … Sekunden (0 = sofort, höchstens ' . Karten::VERZOEGERUNG_MAX . ') ' . V::hilfe('In dieser Zeit kann die nächste Person ihre Karte auflegen; dann wird nicht gesperrt. '
                 . 'Abgemeldet wird in Praxisherz immer sofort. Andere Programme auf dem Bildschirm (z. B. T2med) bleiben bis zum Sperren sichtbar. Je PC lässt sich das unten anders einstellen.')
@@ -60,7 +60,7 @@ final class KartenSeite {
             . '<select name="aussehen">' . $aussehenWahl . '</select></label>'
             . V::checkbox('stempel', '1', 'Auf dem Sichtschutz „Ausstempeln“ und „Pause beginnen“ anbieten (braucht das Modul Personal mit Zeiterfassung)', $this->k->stempel())
             . '</div></div><button>Speichern</button></form>';
-        if (!$plaetze) return $o . '<p class="muted leerstand">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst unter Einrichtung → Arbeitsplätze einen PC einrichten.</p>';
+        if (!$plaetze) return $o . '<p class="muted leerstand" id="karten-t2med">Noch kein Arbeitsplatz mit Praxisherz-Agent. Zuerst einen PC einrichten (Einrichtung → Arbeitsplätze → PC einrichten).</p>';
 
         // Angelernte Karten
         $o .= '<h3 id="karten-liste">Karten</h3>';

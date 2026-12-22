@@ -9,10 +9,12 @@
 Ins Protokoll kommen nur Zahlen und Gerätenamen, nie Patientendaten."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -31,13 +33,19 @@ PORT_BILD = int(os.environ.get('SONO_PORT_BILDER', '11113'))
 WURZEL = '1.2.826.0.1.3680043.8.498.'          # UID-Wurzel von pydicom (frei verwendbar)
 RUHE = 1.5                                     # Sekunden, die eine empfangene Datei unverändert liegen muss
 ABLAGE_TAKT = 10
+ABLAGE_PAUSE = 300                             # nach einem Lauf, der nichts bewegt hat (z. B. Ziel in der Basis entfernt)
+PLATZ_MIN = 200 << 20                          # weniger frei: ein Fehler beim Wandeln liegt am Server, nicht an der Datei
+SERVERFEHLER = {errno.ENOSPC, errno.EDQUOT, errno.EIO, errno.EMFILE, errno.ENFILE, errno.ENOMEM, errno.EROFS, errno.EACCES, errno.EPERM, errno.EAGAIN}
+FEHLER_TAGE = 30                               # nicht lesbare Empfangsdateien (Ordner fehler), höchstens FEHLER_MAX Bytes
+FEHLER_MAX = 2 << 30
 ARTEN = {'abdomen': 'Sonographie Abdomen', 'urogenital': 'Sonographie Urogenital', 'carotis': 'Duplex Carotiden', 'echo': 'Echokardiographie',
          'venen': 'Sonographie Beinvenen', 'schilddruese': 'Sonographie Schilddruese', 'thorax': 'Thoraxsonographie', 'aorta': 'Aortenscreening',
          'frei': 'Sonographie'}
 # Feste Kennung je Untersuchungsart in der Warteliste (Schema 99PH); Geräte, die das können, ordnen ihr eine Voreinstellung zu.
 KENNUNG = {'abdomen': 'ABD', 'urogenital': 'URO', 'carotis': 'CAR', 'echo': 'ECHO', 'venen': 'VEN', 'schilddruese': 'SD', 'thorax': 'THX', 'aorta': 'AO', 'frei': 'SONO'}
 GEHOLT_TAGE = 7        # aus dem Netzwerkordner zurückgeholte Bilder bleiben so lange auf dem Server
-ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0}
+ZUSTAND = {'ablage': 0.0, 'proc': None, 'aufraeumen': 0.0, 'stand': 0.0, 'lage': None}
+STAU: dict[str, tuple[int, float]] = {}        # Ordner → (Versuche, nicht vor)
 
 
 def log(text: str) -> None:
@@ -279,12 +287,43 @@ def datei_verarbeiten(c, pfad: str, daten: str = DATEN, jetzt=time.time, ueberna
     return 'bild'
 
 
+def _serverfehler(exc: Exception, daten: str, versuche: int = 0) -> bool:
+    """Liegt es am Server (Platte voll, Datenbank gesperrt …) statt an der Datei? Dann darf die Datei auf keinen Fall weg."""
+    if isinstance(exc, subprocess.CalledProcessError):
+        if exc.returncode in (126, 127):                                 # /usr/bin/nice findet das Wandelprogramm nicht
+            return True
+        if exc.returncode in (-9, 137) and versuche < 5:                 # vom System beendet (Speichermangel); danach liegt es an dieser Datei
+            return True
+    if isinstance(exc, (sqlite3.OperationalError, MemoryError)) or (isinstance(exc, OSError) and exc.errno in SERVERFEHLER):
+        return True
+    if isinstance(exc, FileNotFoundError) and str(exc.filename or '').startswith('/usr/bin/'):       # Wandelprogramm fehlt
+        return True
+    try:
+        return shutil.disk_usage(daten).free < PLATZ_MIN                 # ffmpeg und dcmtk melden eine volle Platte nur als Fehlschlag
+    except OSError:
+        return True
+
+
+def _beiseite(pfad: str, daten: str) -> None:
+    """Nicht lesbare Datei nach <daten>/fehler legen: Das Gerät hat sie schon als angenommen gemeldet, sie soll nicht spurlos verschwinden."""
+    ziel = os.path.join(daten, 'fehler')
+    os.makedirs(ziel, mode=0o700, exist_ok=True)
+    os.utime(pfad)                                                       # die Frist zählt ab jetzt
+    os.replace(pfad, os.path.join(ziel, f'{int(time.time())}_{os.path.basename(pfad)}'))
+
+
 def eingang_verarbeiten(c, daten: str = DATEN, jetzt=time.time, ordner: str = 'eingang') -> dict:
     """Alle fertig empfangenen Dateien im Eingang verarbeiten; die DICOM-Datei wird danach gelöscht (behalten werden JPEG bzw. MP4).
+
+    Eine nicht lesbare Datei kommt nach „fehler“. Bei einem Fehler des Servers (volle Platte) bleibt alles liegen und wird mit wachsender
+    Pause erneut versucht.
 
     ordner 'import' = DICOM-Dateien aus der Übernahme alter Bilderordner (Dateiname „<Patientennummer>_<Kennung>.dcm“)."""
     eingang = os.path.join(daten, ordner)
     zahl = {'bild': 0, 'messwerte': 0, 'doppelt': 0, 'unbekannt': 0, 'fehler': 0}
+    versuche, nicht_vor = STAU.get(ordner, (0, 0.0))
+    if jetzt() < nicht_vor <= jetzt() + 600:
+        return zahl
     try:
         namen = sorted(os.listdir(eingang))
     except OSError:
@@ -305,15 +344,24 @@ def eingang_verarbeiten(c, daten: str = DATEN, jetzt=time.time, ordner: str = 'e
         except Exception as exc:                                   # kaputte oder noch unvollständige Datei
             if c.in_transaction:
                 c.execute('ROLLBACK')
+            if _serverfehler(exc, daten, versuche):
+                pause = min(300, 10 * 2 ** min(versuche, 5))
+                STAU[ordner] = (versuche + 1, jetzt() + pause)
+                log(f'Empfangene Dateien warten, der Server kann gerade nicht speichern ({type(exc).__name__}); nächster Versuch in {pause} s.')
+                return zahl
             if alter < 120:
                 continue
             ergebnis = 'fehler'
             log(f'Empfangene Datei nicht lesbar: {type(exc).__name__}')
         zahl[ergebnis] += 1
         try:
-            os.unlink(pfad)
+            if ergebnis == 'fehler':
+                _beiseite(pfad, daten)
+            else:
+                os.unlink(pfad)
         except OSError:
             pass
+    STAU.pop(ordner, None)
     if zahl['fehler'] and ordner == 'eingang':
         c.execute("INSERT INTO einstellungen (name, wert) VALUES ('empfang_fehler', ?) ON CONFLICT(name) DO UPDATE SET wert=excluded.wert", (str(int(jetzt())),))
     return zahl
@@ -329,14 +377,44 @@ def ablage_anstossen(c, jetzt=time.monotonic, starten=None) -> bool:
     ZUSTAND['proc'] = None
     if jetzt() - ZUSTAND['ablage'] < ABLAGE_TAKT or wert(c, 'ablage_ziel') == '':
         return False
-    offen = c.execute('SELECT 1 FROM bilder WHERE abgelegt=0 LIMIT 1').fetchone()
-    offen = offen or c.execute("SELECT 1 FROM studien WHERE status='uebertragen' AND pdf_abgelegt=0 LIMIT 1").fetchone()
-    if not offen:
+    # dieselbe Bedingung wie in Uebertragung::ablage: Bilder ohne Patientennummer warten dort bis zu einem Tag
+    bilder = c.execute("SELECT COUNT(*) FROM bilder b JOIN studien s ON s.id=b.studie WHERE b.abgelegt=0 AND s.quelle != 'import' AND s.status != 'abgebrochen' "
+                       "AND (s.nummer != '' OR s.status = 'uebertragen' OR s.bilder_zeit < ?)", (int(time.time()) - 86400,)).fetchone()[0]
+    pdfs = c.execute("SELECT COUNT(*) FROM studien WHERE status='uebertragen' AND pdf_abgelegt=0 AND quelle != 'import'").fetchone()[0]
+    if not bilder and not pdfs:
         return False
+    lage = (bilder, pdfs, wert(c, 'ablage_ziel'))
+    if lage == ZUSTAND['lage'] and jetzt() - ZUSTAND['ablage'] < ABLAGE_PAUSE:
+        return False                 # der letzte Lauf hat nichts bewegt: warten, bis ein Bild dazukommt oder das Ziel wechselt
+    ZUSTAND['lage'] = lage
     ZUSTAND['ablage'] = jetzt()
     starten = starten or (lambda: subprocess.Popen(['/usr/bin/php', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'haken.php'), 'ablage']))
     ZUSTAND['proc'] = starten()
     return True
+
+
+def _reste_entfernen(daten: str, nun: int) -> None:
+    """Abgebrochene Übernahmen (import/teil-…) und Zwischenordner nach einem Tag, nicht lesbare Dateien nach FEHLER_TAGE bzw. über FEHLER_MAX."""
+    def eintraege(ordner: str) -> list:
+        try:
+            with os.scandir(os.path.join(daten, ordner)) as liste:
+                return [(e.stat(follow_symlinks=False), e) for e in liste]
+        except OSError:
+            return []
+
+    for ordner in ('import', 'eingang'):
+        for st, e in eintraege(ordner):
+            if st.st_mtime > nun - 86400:
+                continue
+            if e.is_dir(follow_symlinks=False) and e.name.startswith('tmp'):
+                shutil.rmtree(e.path, ignore_errors=True)
+            elif ordner == 'import' and e.name.startswith('teil-') and e.is_file(follow_symlinks=False):
+                os.unlink(e.path)
+    summe = 0
+    for st, e in sorted(eintraege('fehler'), key=lambda x: -x[0].st_mtime):
+        summe += st.st_size
+        if e.is_file(follow_symlinks=False) and (st.st_mtime < nun - FEHLER_TAGE * 86400 or summe > FEHLER_MAX):
+            os.unlink(e.path)
 
 
 def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
@@ -345,6 +423,7 @@ def aufraeumen(c, daten: str = DATEN, jetzt=time.time) -> int:
     c.execute('DELETE FROM kontexte WHERE bis < ?', (nun,))
     c.execute('DELETE FROM starts WHERE bis < ?', (nun,))
     c.execute('DELETE FROM unbekannt WHERE zeit < ?', (nun - 30 * 86400,))
+    _reste_entfernen(daten, nun)
     monate = max(0, min(240, int(wert(c, 'behalten_monate', '0') or 0)))
     if monate == 0:
         return 0
@@ -376,7 +455,8 @@ def stand_schreiben(daten: str, laeuft: dict[str, bool], jetzt=time.time) -> Non
     neu = os.path.join(daten, '.dienst.json.neu')
     with open(os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600), 'w', encoding='utf-8') as f:
         ports = {'warteliste': PORT_WL, 'bilder': PORT_BILD}
-        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports}, f)
+        json.dump({'zeit': int(jetzt()), 'warteliste': laeuft.get('warteliste', False), 'bilder': laeuft.get('bilder', False), 'ports': ports,
+                   'stau': any(v > 1 for v, _ in STAU.values())}, f)
     os.replace(neu, os.path.join(daten, 'dienst.json'))
 
 
@@ -414,10 +494,11 @@ def haupt() -> int:
                 if time.monotonic() - ZUSTAND['stand'] > 10:
                     ZUSTAND['stand'] = time.monotonic()
                     stand_schreiben(DATEN, {n: p is not None and p.poll() is None for n, p in kinder.items()})
-            except sqlite3.Error as exc:
+            except (sqlite3.Error, OSError) as exc:          # OSError: z. B. volle Platte beim Schreiben von Warteliste oder Stand
                 if c.in_transaction:
                     c.execute('ROLLBACK')
-                log(f'Datenbank: {type(exc).__name__}')
+                log(f'{"Datenbank" if isinstance(exc, sqlite3.Error) else "Speichern nicht möglich"}: {type(exc).__name__}')
+                time.sleep(5)
             time.sleep(1)
     finally:
         for p in kinder.values():

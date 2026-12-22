@@ -96,7 +96,7 @@ final class Ki {
             if ($e[$aufgabe] === '') continue;
             $a = $k->kiAnbieterMit($e[$aufgabe]);
             $out['anbieter'][$aufgabe] = $a;
-            $grund = !$a ? 'Der für „' . $titel . '“ gewählte KI-Anbieter ist in der Basis nicht mehr eingerichtet (Einrichtung → Verbindungen → KI-Anbieter).'
+            $grund = !$a ? 'Der für „' . $titel . '“ gewählte KI-Anbieter ist nicht mehr eingerichtet.'
                 : (!$a['bereit'] ? 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.'
                 : ($a['extern'] && !in_array($a['id'], $ok, true) ? '„' . $a['name'] . '“ ist ein externer Dienst: Bitte unten die Hinweise lesen und zustimmen.'
                 : ($aufgabe === 'umwandeln' && $e['modell_ton'] === '' && $a['modell_ton'] === '' ? 'Für „' . $a['name'] . '“ ist kein Modell für Aufnahmen eingetragen (in der Basis oder hier).' : '')));
@@ -202,15 +202,15 @@ final class Ki {
     }
 
     private static function vorgang(\PraxisherzModul $k, string $id): array {
-        foreach (['offen', 'erledigt', 'papierkorb'] as $b) {
-            foreach (Vorgaenge::liste($k, $b) as $x) if ($x['id'] === $id && !isset($x['fehler'])) return $x;
-        }
+        Vorgaenge::einsammeln();
+        $v = preg_match('/^[A-Za-z0-9_-]{1,80}$/D', $id) ? Vorgaenge::eins($k, $id) : null;
+        if ($v !== null && !isset($v['fehler']) && !($v['ort'] === 'offen' && Vorgaenge::istSpam($id, $v['stand']))) return $v;
         throw new \InvalidArgumentException('Anliegen nicht gefunden.');
     }
 
     private static function bereit(\PraxisherzModul $k, string $aufgabe): void {
         $z = self::zustand($k);
-        if (!$z[$aufgabe]) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Dafür ist keine KI gewählt (Einstellungen → KI-Zusammenfassung).');
+        if (!$z[$aufgabe]) throw new \InvalidArgumentException($z['grund'] !== '' ? $z['grund'] : 'Dafür ist noch keine KI gewählt.');
     }
 
     /** Aufnahmen des Anliegens, die in Text umgewandelt werden dürfen (nur Anliegenfelder, nie Name, Geburtsdatum oder Nummer). */
@@ -354,8 +354,16 @@ final class Ki {
         $stand = is_array($stand) ? array_filter($stand, fn($x) => is_array($x) && (int)($x['t'] ?? 0) > $jetzt - 14 * 86400) : [];
         $ok = $fehler = 0;
         $todo = [];
-        foreach (Vorgaenge::liste($k, 'offen') as $v) {
-            if (isset($v['fehler']) || ($v['typ'] ?? '') === 'kienzlefon_error') continue;
+        foreach (Vorgaenge::offeneKennungen() as $kennung) {
+            // Jede Minute: was schon fertig ist oder gerade pausiert, gar nicht erst entschlüsseln (Kommentare lesen genügt)
+            $da = array_column(array_filter(Vorgaenge::kommentare($k, $kennung, 'offen'), 'is_array'), 'art');
+            $offen = array_filter($arten, function ($art) use ($da, $stand, $kennung, $jetzt) {
+                $s = $stand[$art . ':' . $kennung] ?? ['n' => 0, 't' => 0];
+                return !in_array($art, $da, true) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
+            });
+            if (!$offen) continue;
+            $v = Vorgaenge::eins($k, $kennung);
+            if ($v === null || isset($v['fehler']) || ($v['typ'] ?? '') === 'kienzlefon_error') continue;
             $zeit = strtotime((string)$v['zeit']) ?: (int)$v['geaendert'];
             $alt = $zeit < (int)$e['auto_seit'];
             $vorhanden = array_column(array_filter($v['kommentare'], 'is_array'), 'art');

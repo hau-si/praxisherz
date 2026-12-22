@@ -96,7 +96,7 @@ final class Firewall {
 
     public function apply(array $input, string $client): array {
         $config = $this->validate($input, $client);
-        if (!is_file(self::$unit)) throw new Problem('Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen.', 503);
+        if (!is_file(self::$unit)) throw new Problem('Der Firewall-Dienst ist nicht eingerichtet. Bitte den Installer ausführen (Einrichtung → Server → Installer ausführen).', 503);
         if (in_array($this->status()['state'], ['pending', 'requested'], true)) throw new Problem('Eine Firewall-Änderung wartet noch auf Bestätigung.', 409);
         $this->db->store(self::KEY, json_encode($config, JSON_THROW_ON_ERROR));
         @unlink($this->dir() . '/firewall-bestaetigt');

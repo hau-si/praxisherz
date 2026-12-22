@@ -79,37 +79,105 @@
 
   document.querySelectorAll('[data-print]').forEach((b) => b.addEventListener('click', () => window.print()));
 
-  // Rückmeldung bleibt bei der Aktion: Nach dem Absenden eines Formulars zeigt der Server die Meldung oben auf der Seite.
-  // Hier wird sie direkt hinter den Block mit dem angeklickten Knopf gesetzt (und ins Bild gerollt), statt ganz oben zu stehen.
-  (function meldungNahe() {
-    const KEY = 'praxisherz.meldung';
-    document.addEventListener('submit', (e) => {
-      const form = e.target;
-      if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post') return;
-      try {
-        sessionStorage.setItem(KEY, JSON.stringify({
-          path: location.pathname, index: Array.prototype.indexOf.call(document.forms, form), action: form.getAttribute('action') || '',
-          knopf: e.submitter ? (e.submitter.name || '') + '=' + (e.submitter.value || '') : '', at: Date.now(),
-        }));
-      } catch (err) { /* ohne sessionStorage bleibt die Meldung oben */ }
-    }, true);
-    const start = () => {
-      let ziel = null;
-      try { ziel = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
-      if (!ziel || ziel.path !== location.pathname || Date.now() - ziel.at > 30000) return;
-      const meldung = document.querySelector('main > p.notice[role=status], main > p.error, main > div > p.notice[role=status], main > div > p.error[role=alert]');
-      if (!meldung || meldung.closest('.working')) return;
-      let form = document.forms[ziel.index];
-      if (!form || (form.getAttribute('action') || '') !== ziel.action) form = Array.prototype.find.call(document.forms, (f) => (f.getAttribute('action') || '') === ziel.action);
-      if (!form) return;
-      const block = form.closest('[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body') || form;   // data-meldung-hier = Meldung ans Ende dieses Kastens
-      const offen = block.closest('details');
-      if (offen) offen.open = true;
-      meldung.classList.add('nahe');
-      block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : 'afterend', meldung);
-      meldung.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  // Zurück an dieselbe Stelle (Meldung des Nutzers 21.12.2026): Nach dem Absenden eines Formulars baut der Server die Seite neu auf, der
+  // Browser stand danach ganz oben. Beim Absenden merkt sich der Tab die Stelle (nur Kennung des Formulars, Höhe, aufgeklappte Bereiche –
+  // keine Eingaben), danach steht derselbe Knopf wieder an derselben Stelle im Bild und die Meldung direkt darunter. Das gilt auch, wenn
+  // dazwischen Passwort und Code verlangt wurden (/bestaetigen): Dann bleibt der Merker bis zur Rückkehr liegen.
+  let zurueckVonBestaetigen = false;
+  (function stelleHalten() {
+    const KEY = 'praxisherz.stelle';
+    const FELDER = ['aktion', 'action', 'id', 'nummer', 'modul', 'punkt', 'art'];
+    const BLOCK = '[data-meldung-hier], .mod-card, .box, .vp-karte, section.card, .fold-body';
+    const pfad = location.pathname;
+    const kennung = (form) => FELDER.map((n) => { const f = form.querySelector('input[type=hidden][name="' + n + '"]'); return f ? n + '=' + String(f.value).slice(0, 80) : ''; }).join('|');
+    const titel = (d) => { const z = d.querySelector(':scope > summary'); return d.id || (z ? z.textContent.trim().slice(0, 60) : ''); };
+    const oben = (el) => el.getBoundingClientRect().top;
+    const speichern = (m) => { try { sessionStorage.setItem(KEY, JSON.stringify(m)); } catch (err) { /* ohne sessionStorage wie früher */ } };
+    const merken = (form, knopf) => {
+      const el = knopf && knopf.getClientRects && knopf.getClientRects().length ? knopf : form;
+      const offen = [];
+      for (let d = form.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (d.open) offen.push(titel(d));
+      const anker = form.closest('main [id]');
+      speichern({ pfad: pfad, suche: location.search, hash: location.hash, zeit: Date.now(), y: window.scrollY, versatz: oben(el), knopf: el === knopf ? (knopf.textContent || '').trim().slice(0, 60) : '',
+        action: form.getAttribute('action') || '', index: Array.prototype.indexOf.call(document.forms, form), kennung: kennung(form), anker: anker ? anker.id : '', offen: offen });
     };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    let alt = null;
+    try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (err) { /* unlesbar = keiner */ }
+    if (pfad === '/bestaetigen') {
+      // Seite „Bestätigen“: Merker der Ausgangsseite behalten (höchstens 10 Minuten)
+      if (alt && Date.now() - alt.zeit < 600000) speichern(Object.assign(alt, { bestaetigt: true }));
+      return;
+    }
+    try { sessionStorage.removeItem(KEY); } catch (err) { /* nichts zu tun */ }
+    // Manche Seiten zeigen den Fehler unter der Adresse des Formulars statt unter der Ausgangsseite
+    if (alt && ((alt.pfad !== pfad && String(alt.action).split(/[?#]/)[0] !== pfad) || Date.now() - alt.zeit > (alt.bestaetigt ? 600000 : 60000))) alt = null;
+    zurueckVonBestaetigen = !!(alt && alt.bestaetigt);
+    if (!/^\/(anmelden|einrichten|passwort)/.test(pfad)) {
+      document.addEventListener('submit', (e) => {
+        const form = e.target;
+        if (form instanceof HTMLFormElement && (form.getAttribute('method') || '').toLowerCase() === 'post' && !form.target) merken(form, e.submitter);
+      }, true);
+    }
+    // Für Seiten, die ohne Formular speichern (Kasse): vor dem Sprung zu /bestaetigen aufrufen
+    window.Praxisherz = window.Praxisherz || {};
+    window.Praxisherz.stelleMerken = () => speichern({ pfad: pfad, suche: location.search, hash: location.hash, zeit: Date.now(), y: window.scrollY, versatz: 0, knopf: '', action: '', index: -1, kennung: '-', anker: '', offen: [] });
+    if (!alt) return;
+
+    const finden = () => {
+      const f = Array.prototype.slice.call(document.forms);
+      const gleich = f.filter((x) => kennung(x) === alt.kennung && alt.kennung.replace(/\|/g, '') !== '');
+      const amPlatz = document.forms[alt.index];
+      if (gleich.length) return gleich.indexOf(amPlatz) !== -1 ? amPlatz : gleich[0];
+      if (amPlatz && kennung(amPlatz) === alt.kennung && (amPlatz.getAttribute('action') || '') === alt.action) return amPlatz;
+      return null;
+    };
+    const knopfIn = (form) => alt.knopf === '' ? form : Array.prototype.find.call(form.elements, (x) => x.tagName === 'BUTTON' && (x.textContent || '').trim().slice(0, 60) === alt.knopf) || form;
+    const rollen = (dy) => window.scrollTo({ top: Math.max(0, window.scrollY + dy), behavior: 'instant' });
+    let bewegt = false;
+    ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach((n) => window.addEventListener(n, () => { bewegt = true; }, { capture: true, passive: true, once: true }));
+    const start = () => {
+      const form = finden();
+      const meldung = document.querySelector('main > p.notice[role=status], main > p.error, main > div > p.notice[role=status], main > div > p.error[role=alert]');
+      const gilt = meldung && !meldung.closest('.working') ? meldung : null;
+      const kasten = gilt ? null : document.querySelector('main div.notice[role=status]');
+      // Der Server zeigt auf eine andere Stelle (#anker) oder andere Auswahl: nicht dazwischengehen
+      const eigenesZiel = location.hash !== '' && location.hash !== alt.hash;
+      const anker = alt.anker ? document.getElementById(alt.anker) : null;
+      const platz = form || anker;
+      document.querySelectorAll('main details').forEach((d) => { if (!d.open && alt.offen.indexOf(titel(d)) !== -1 && (!platz || d.contains(platz))) d.open = true; });
+      if (platz) for (let e = platz; e; e = e.parentElement) if (e.einstWaehlen && e.hidden) e.einstWaehlen();
+      if (alt.bestaetigt && form && !gilt && location.search === alt.suche) {
+        const p = document.createElement('p');
+        p.className = 'notice nahe';
+        p.setAttribute('role', 'status');
+        p.textContent = alt.knopf ? 'Bestätigt. Bitte noch einmal auf „' + alt.knopf + '“ klicken.' : 'Bestätigt. Bitte noch einmal absenden.';
+        form.insertAdjacentElement('afterend', p);
+      }
+      if (gilt && platz) {
+        const block = platz.closest(BLOCK) || platz;   // data-meldung-hier = Meldung ans Ende dieses Kastens
+        for (let d = block.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+        gilt.classList.add('nahe');
+        gilt.classList.remove('schwebt');
+        block.insertAdjacentElement(block.matches('.fold-body, section.card, [data-meldung-hier]') ? 'beforeend' : (form ? 'afterend' : 'beforeend'), gilt);
+      }
+      const halten = () => {
+        if (bewegt || eigenesZiel) return;
+        if (form && form.getClientRects().length) rollen(oben(knopfIn(form)) - alt.versatz);
+        else if (location.search === alt.suche) rollen(alt.y - window.scrollY);
+        if (gilt && platz) gilt.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      };
+      halten();
+      // Kein Platz am Knopf (Eintrag gelöscht, Meldung in eigenem Kasten): Die Seite bleibt stehen, die Meldung schwebt kurz unten im Bild.
+      const lose = gilt && !platz ? gilt : kasten;
+      if (lose && !bewegt && !eigenesZiel && window.scrollY > 0 && lose.getBoundingClientRect().bottom < 0) {
+        lose.classList.add('schwebt');
+        setTimeout(() => lose.classList.remove('schwebt'), lose.classList.contains('error') ? 20000 : 8000);
+      }
+      // Seiten, die sich erst im Browser aufbauen oder Bilder nachladen: kurz nachführen, bis jemand selbst rollt
+      let mal = 0;
+      const uhr = setInterval(() => { if (bewegt || ++mal > 12) clearInterval(uhr); else halten(); }, 120);
+    };
+    if (document.readyState === 'complete') start(); else document.addEventListener('DOMContentLoaded', start);
   })();
 
   // Eingaben behalten (Wunsch des Nutzers 19.12.2026): Lehnt der Server ein Formular mit einer Fehlermeldung ab, baut er die Seite neu
@@ -127,14 +195,13 @@
       return !GEHEIM.test(el.name) && !/password|one-time-code/.test(el.getAttribute('autocomplete') || '');
     });
     const kennung = (form) => {
-      const a = form.querySelector('input[type=hidden][name=aktion]');
-      const id = form.querySelector('input[type=hidden][name=id]');
-      return (form.getAttribute('action') || '') + '|' + (a ? a.value : '') + '|' + (id ? id.value : '');
+      const teil = (n) => { const f = form.querySelector('input[type=hidden][name=' + n + ']'); return f ? f.value : ''; };
+      return (form.getAttribute('action') || '') + '|' + ['aktion', 'id', 'nummer', 'modul', 'punkt'].map(teil).join('|');   // mehrere gleiche Formulare auseinanderhalten
     };
     document.addEventListener('submit', (e) => {
       const form = e.target;
       if (!(form instanceof HTMLFormElement) || (form.method || '').toLowerCase() !== 'post' || form.hasAttribute('data-nicht-merken')) return;
-      if (/^\/(anmelden|einrichten|passwort)/.test(location.pathname)) return;
+      if (/^\/(anmelden|einrichten|passwort|bestaetigen)/.test(location.pathname)) return;
       try {
         const zahl = {};
         const werte = felder(form).map((el) => {
@@ -149,9 +216,10 @@
     }, true);
     const start = () => {
       let alt = null;
+      if (location.pathname === '/bestaetigen') return;   // dazwischen Passwort und Code verlangt: Eingaben bis zur Rückkehr behalten
       try { alt = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (err) { return; }
-      if (!alt || Date.now() - alt.at > 60000 || !Array.isArray(alt.werte)) return;
-      if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
+      if (!alt || Date.now() - alt.at > (zurueckVonBestaetigen ? 600000 : 60000) || !Array.isArray(alt.werte)) return;
+      if (!zurueckVonBestaetigen) if (!document.querySelector('p.error:not([hidden]), div.error:not([hidden])') || document.querySelector('main p.notice[role=status]:not(.err), main div.notice[role=status]:not(.err)')) return;
       const form = Array.prototype.find.call(document.forms, (f) => kennung(f) === alt.k);
       if (!form) return;
       const zahl = {};
@@ -258,31 +326,67 @@ document.addEventListener('change', function (e) {
   if (f) f.requestSubmit();
 });
 
-// Tooltips (.hilfe mit data-tip, .tip mit .tip-box) bleiben im sichtbaren Bereich: Reicht der Platz nicht, wird der ganze Tooltip
-// verschoben (im Zweifel in die Fenstermitte), nie schmaler gemacht.
+// Hilfetexte werden nie abgeschnitten (Wunsch des Nutzers 21.12.2026): alle drei Arten – „?“-Knopf (.hilfe-knopf mit data-hilfe), .hilfe mit
+// data-tip und .tip mit .tip-box – zeigt eine einzige Sprechblase über allem (popover, oberste Ebene). Sie liegt nie in einem Kasten mit
+// verstecktem Rand, weicht am Bildschirmrand aus, klappt bei Bedarf nach oben und rollt bei sehr langem Text in sich.
+// Dieser Block steht gleichlautend in core.js und in modules/kasse/public/assets/tipfit.js (Kasse im iframe ohne core.js; Test vergleicht).
 (function () {
-  const M = 12;
-  const fit = (t) => {
-    const vw = document.documentElement.clientWidth;
-    if (t.classList.contains('hilfe')) {
-      const w = Math.min(280, vw - 2 * M), r = t.getBoundingClientRect();
-      const left = r.left + r.width / 2 - w / 2;
-      const target = Math.max(M, Math.min(left, vw - w - M));
-      t.style.setProperty('--tip-shift', Math.round(target - left) + 'px');
-      return;
-    }
-    const box = t.querySelector('.tip-box');
-    if (!box) return;
-    box.style.setProperty('--tip-shift', '0px');
-    const r = box.getBoundingClientRect();
-    if (r.width === 0) return;
-    const target = r.width > vw - 2 * M ? (vw - r.width) / 2 : Math.max(M, Math.min(r.left, vw - r.width - M));
-    box.style.setProperty('--tip-shift', Math.round(target - r.left) + 'px');
+  if (window.phTips) return;
+  window.phTips = true;
+  document.documentElement.classList.add('ph-tips');
+  const RAND = 10;
+  let blase = null, anker = null, fest = false, uhr = 0;
+  const art = (el) => el && el.closest ? el.closest('.hilfe-knopf[data-hilfe], .hilfe[data-tip], .tip') : null;
+  const zu = () => {
+    clearTimeout(uhr);
+    if (anker && anker.matches('.hilfe-knopf')) anker.setAttribute('aria-expanded', 'false');
+    if (blase) blase.remove();
+    blase = null; anker = null; fest = false;
   };
-  const on = (e) => { const t = e.target.closest && e.target.closest('.hilfe, .tip'); if (t) requestAnimationFrame(() => fit(t)); };
-  document.addEventListener('mouseover', on);
-  document.addEventListener('focusin', on);
-  document.addEventListener('click', on);
+  const legen = () => {
+    if (!blase) return;
+    const vw = document.documentElement.clientWidth, vh = window.innerHeight, a = anker.getBoundingClientRect();
+    if (!anker.isConnected || a.width === 0 || a.bottom < 0 || a.top > vh) { zu(); return; }
+    const unten = vh - a.bottom - 8 - RAND, oben = a.top - 8 - RAND;
+    blase.style.maxHeight = 'none';
+    const hoch = blase.offsetHeight, nachOben = hoch > unten && oben > unten;
+    blase.style.maxHeight = Math.max(60, nachOben ? oben : unten) + 'px';
+    blase.style.left = Math.round(Math.max(RAND, Math.min(a.left + a.width / 2 - blase.offsetWidth / 2, vw - blase.offsetWidth - RAND))) + 'px';
+    blase.style.top = Math.round(nachOben ? a.top - 8 - blase.offsetHeight : a.bottom + 8) + 'px';
+  };
+  const auf = (el, bleibt) => {
+    if (anker === el && blase) { fest = fest || bleibt; return; }
+    zu();
+    blase = document.createElement('div');
+    blase.className = 'ph-blase'; blase.setAttribute('role', 'note');
+    const kasten = el.classList.contains('tip') ? el.querySelector('.tip-box') : null;
+    if (kasten) Array.prototype.forEach.call(kasten.childNodes, (n) => blase.appendChild(n.cloneNode(true)));
+    else blase.textContent = el.getAttribute('data-hilfe') || el.getAttribute('data-tip') || '';
+    if (!blase.textContent.trim()) { blase = null; return; }
+    anker = el; fest = !!bleibt;
+    (el.closest('dialog[open]') || document.body).appendChild(blase);
+    if (blase.showPopover) { blase.setAttribute('popover', 'manual'); try { blase.showPopover(); } catch (e) { /* dann als festes Feld über der Seite */ } }
+    blase.addEventListener('mouseenter', () => clearTimeout(uhr));
+    blase.addEventListener('mouseleave', spaeter);
+    if (el.matches('.hilfe-knopf')) el.setAttribute('aria-expanded', 'true');
+    legen();
+  };
+  function spaeter() { clearTimeout(uhr); uhr = setTimeout(() => { if (!fest) zu(); }, 180); }
+  document.addEventListener('mouseover', (e) => { const t = art(e.target); if (t && !t.matches('.hilfe-knopf') && !fest) { clearTimeout(uhr); auf(t, false); } });
+  document.addEventListener('mouseout', (e) => { if (blase && !fest && art(e.target) === anker) spaeter(); });
+  document.addEventListener('focusin', (e) => { const t = art(e.target); if (t && !t.matches('.hilfe-knopf') && !fest) auf(t, false); });
+  document.addEventListener('focusout', (e) => { if (blase && !fest && art(e.target) === anker) spaeter(); });
+  document.addEventListener('click', (e) => {
+    if (blase && blase.contains(e.target)) return;
+    const t = art(e.target);
+    if (!t) { zu(); return; }
+    e.preventDefault();
+    if (t.matches('.hilfe-knopf')) e.stopPropagation();
+    if (anker === t && fest) zu(); else auf(t, true);
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') zu(); });
+  window.addEventListener('scroll', (e) => { if (blase && e.target !== blase) legen(); }, true);
+  window.addEventListener('resize', legen);
 })();
 
 // Seitenleiste: Gruppen (Anwendungen, Praxis, Betrieb) einklappen und die Einträge jeder Gruppe per Ziehen sortieren (oder Alt + Pfeil nach oben/unten).
@@ -884,16 +988,96 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 (function () {
   'use strict';
   function oeffnen() {
-    var id = decodeURIComponent((window.location.hash || '').slice(1));
+    var id = '';
+    try { id = decodeURIComponent((window.location.hash || '').slice(1)); } catch (e) { return; }
     if (!id || !/^[A-Za-z][\w-]*$/.test(id)) return;
     var ziel = document.getElementById(id);
     for (var e = ziel; e; e = e.parentElement) if (e.tagName === 'DETAILS') e.open = true;
     // Ziel ist eine Hülle um eine Ausklappzeile (z. B. „Hinweise“ in Mein Konto): diese öffnen.
     if (ziel && ziel.tagName !== 'DETAILS' && ziel.firstElementChild && ziel.firstElementChild.tagName === 'DETAILS') ziel.firstElementChild.open = true;
-    if (ziel) ziel.scrollIntoView({ block: 'start' });
+    if (!ziel) return;
+    // Ein verstecktes Feld lässt sich nicht zeigen: dann der nächste sichtbare Rahmen.
+    while (ziel.parentElement && !ziel.getClientRects().length) ziel = ziel.parentElement;
+    ziel.scrollIntoView({ block: ziel.offsetHeight > window.innerHeight * .6 ? 'start' : 'center' });
+    // Kurz hervorheben, damit das gesuchte Feld ins Auge fällt; ein Eingabefeld bekommt auch die Schreibmarke.
+    var feld = /^(INPUT|SELECT|TEXTAREA)$/.test(ziel.tagName) ? ziel : (ziel.tagName === 'LABEL' ? ziel.querySelector('input, select, textarea') : null);
+    if (feld && !feld.disabled && feld.type !== 'hidden') feld.focus({ preventScroll: true });
+    ziel.classList.add('ziel-da');
+    setTimeout(function () { ziel.classList.remove('ziel-da'); }, 2600);
   }
   window.addEventListener('hashchange', oeffnen);
+  // Bestätigungs- und Anmeldeseite: Der Browser behält den Anker beim Weiterleiten in der Adresse. Er geht mit, damit man danach am Feld steht.
+  if (/^\/(bestaetigen|anmelden)$/.test(location.pathname) && /^#[A-Za-z][\w-]{0,60}$/.test(location.hash) && !/^#(launch|uebergabe)/.test(location.hash)) {
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="weiter"]'), function (f) { if (f.value.indexOf('#') < 0) f.value += location.hash; });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-next]'), function (f) { var z = f.getAttribute('data-next') || '/'; if (z.indexOf('#') < 0) f.setAttribute('data-next', z + location.hash); });
+    Array.prototype.forEach.call(document.querySelectorAll('form[action*="weiter="]'), function (f) {
+      f.setAttribute('action', f.getAttribute('action').replace(/([?&]weiter=)([^&#]*)/, function (g, a, b) { return b.indexOf('%23') >= 0 ? g : a + b + encodeURIComponent(location.hash); }));
+    });
+    return;
+  }
   oeffnen();
+})();
+
+/*
+ * Wege zu Einstellungen: Steht in einer Meldung oder einem Hinweis „Einrichtung → Verbindungen → SMS“, wird daraus ein Link genau dorthin
+ * (Tabelle Ziele::ALLE der Basis, mitgeliefert in #ph-wege; Wunsch des Nutzers 21.12.2026). Gilt für alle Seiten im Rahmen und auch für Meldungen, die
+ * erst später erscheinen. Wer dort kein Recht hat, liest bei Fehlern „Bitte den Admin fragen“. Nicht in Knöpfen, Links, Feldern und [data-ohne-wege].
+ */
+(function () {
+  'use strict';
+  var quelle = document.getElementById('ph-wege'), wege = {};
+  if (!quelle) return;
+  try { wege = JSON.parse(quelle.textContent || '{}'); } catch (e) { return; }
+  var namen = Object.keys(wege);   // längste zuerst (vom Server sortiert)
+  var AUS = 'a, button, script, style, textarea, input, select, option, code, pre, nav, summary, [contenteditable], [data-ohne-wege]';
+  /** Erster Weg im Text ab Stelle „ab“ (an derselben Stelle der längste), sonst null. */
+  function finde(text, ab) {
+    var best = null;
+    for (var i = 0; i < namen.length; i++) {
+      var pos = text.indexOf(namen[i], ab);
+      if (pos >= 0 && (!best || pos < best.pos)) best = { pos: pos, name: namen[i] };
+    }
+    return best;
+  }
+  function hier(adresse) { return adresse.indexOf('#') < 0 && adresse === location.pathname + location.search; }
+  function verlinken(wurzel) {
+    if (!wurzel || (wurzel.textContent || '').indexOf('→') < 0) return;
+    var w = document.createTreeWalker(wurzel, NodeFilter.SHOW_TEXT), knoten = [], n;
+    while ((n = w.nextNode())) if (n.nodeValue.indexOf('→') >= 0 && n.parentElement && !n.parentElement.closest(AUS)) knoten.push(n);
+    knoten.forEach(function (t) {
+      var f, ab = 0, fremd = false, vater = t.parentElement;
+      // Den Text nur anfassen, wenn wirklich ein Link hineinkommt: Jede Änderung ruft den Beobachter unten wieder auf. Ohne Recht oder auf der
+      // Seite selbst bleibt der Weg deshalb unverändert stehen, sonst liefe das ohne Ende.
+      while ((f = finde(t.nodeValue, ab))) {
+        var adresse = wege[f.name];
+        if (!adresse || hier(adresse)) { if (!adresse) fremd = true; ab = f.pos + f.name.length; continue; }
+        // In Flex-Zeilen (Haken mit Text) würde der Link den Satz in Spalten zerlegen: Text vorher zusammenhalten.
+        if (/flex|grid/.test(vater.ownerDocument.defaultView.getComputedStyle(vater).display)) {
+          var halt = vater.ownerDocument.createElement('span');
+          vater.insertBefore(halt, t); halt.appendChild(t); vater = halt;
+        }
+        var rest = t.splitText(f.pos), danach = rest.splitText(f.name.length), a = vater.ownerDocument.createElement('a');
+        a.href = adresse; a.className = 'ziel'; a.textContent = f.name;
+        if (vater.ownerDocument !== document) a.target = '_top';
+        rest.parentNode.replaceChild(a, rest);
+        t = danach; ab = 0;
+      }
+      var meldung = fremd ? vater.closest('p.error, .error, [role="alert"]') : null;
+      if (meldung && !/Admin/.test(meldung.textContent)) meldung.appendChild(document.createTextNode(' Bitte den Admin fragen.'));
+    });
+  }
+  window.Praxisherz = window.Praxisherz || {};   // das Bauteil selbst folgt weiter unten in dieser Datei
+  window.Praxisherz.verlinken = verlinken;
+  function los() {
+    verlinken(document.querySelector('main'));
+    if (window.MutationObserver) new MutationObserver(function (l) {
+      l.forEach(function (m) {
+        if (m.type === 'characterData') { if (m.target.parentElement) verlinken(m.target.parentElement); return; }
+        Array.prototype.forEach.call(m.addedNodes, function (k) { if (k.nodeType === 1) verlinken(k); else if (k.nodeType === 3 && k.parentElement) verlinken(k.parentElement); });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
 })();
 
 /*
@@ -908,6 +1092,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var leiste = null;
   var ende = 0;          // Zeitpunkt der Abmeldung laut Server (ms)
   var uhr = null;
+  var naechste = null;   // genau eine geplante Nachfrage (sonst vervielfachen sie sich mit jeder Antwort)
+  function spaeter(ms) { if (naechste) clearTimeout(naechste); naechste = setTimeout(function () { naechste = null; fragen(false); }, ms); }
   function zur_anmeldung() { location.href = '/anmelden?weiter=' + encodeURIComponent(location.pathname + location.search); }
   function weg() { if (leiste) { leiste.remove(); leiste = null; } if (uhr) { clearInterval(uhr); uhr = null; } }
   function zeigen() {
@@ -944,16 +1130,16 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ende = Date.now() + rest * 1000;
     if (rest <= VORHER) zeigen(); else weg();
     // Nächste Nachfrage kurz vor der Warnzeit, sonst alle 20 Sekunden, solange die Leiste steht.
-    setTimeout(function () { fragen(false); }, Math.max(15, rest <= VORHER ? 20 : rest - VORHER - 5) * 1000);
+    spaeter(Math.max(15, rest <= VORHER ? 20 : rest - VORHER - 5) * 1000);
   }
   function fragen(bleiben) {
     fetch('/sitzung/stand' + (bleiben ? '?bleiben=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json' } })
       .then(function (r) { if (r.status === 401) { zur_anmeldung(); return null; } return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && typeof d.rest === 'number') planen(d.rest); else if (d !== null) setTimeout(function () { fragen(false); }, 60000); })
-      .catch(function () { setTimeout(function () { fragen(false); }, 60000); });
+      .then(function (d) { if (d && typeof d.rest === 'number') planen(d.rest); else if (d !== null) spaeter(60000); })
+      .catch(function () { spaeter(60000); });
   }
   // Nach dem Laden der Seite ist die Sitzung frisch: erst kurz vor der Warnzeit nachfragen.
-  setTimeout(function () { fragen(false); }, Math.max(15, grenze - VORHER - 5) * 1000);
+  spaeter(Math.max(15, grenze - VORHER - 5) * 1000);
 })();
 
 /*
@@ -1213,8 +1399,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     marke.className = 'pk-marke' + (akte ? ' pk-akte' : '') + (o.t2med ? '' : ' neutral') + (buch ? ' buch' : '');
     if (akte) { marke.type = 'button'; marke.title = 'Patientenakte in T2med öffnen'; } else if (o.t2med) marke.title = 'Patient aus T2med übergeben';
     marke.appendChild(window.Praxisherz.symbol(o.t2med ? 'herz-voll' : (buch ? 'adressbuch' : 'person'), 'ico ' + (o.t2med ? 'pk-herz' : 'pk-person')));
-    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || (buch ? 'Telefonbuch' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
-    if (!akte && buch) marke.title = 'Patient aus dem Telefonbuch';
+    var et = document.createElement('span'); et.textContent = o.t2med ? 'T2med' : (o.etikett || (buch ? 'Verzeichnis' : (o.quelle === 'hand' ? 'Von Hand' : 'Patient'))); marke.appendChild(et);
+    if (!akte && buch) marke.title = 'Patient aus dem Verzeichnis';
     if (akte) { var ak = document.createElement('small'); ak.className = 'pk-akte-text'; ak.textContent = 'Akte öffnen'; marke.appendChild(ak); }
     k.appendChild(marke);
     var text = document.createElement('div'); text.className = 'pk-text';
@@ -1224,6 +1410,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var info = document.createElement('span'); info.className = 'pk-info'; info.textContent = o.info || ''; text.appendChild(info);
     k.appendChild(text);
     if (o.knoepfe && o.knoepfe.length) {
+      // Reihenfolge überall gleich: Aktionen des Moduls, zuletzt die Mülltonne.
+      o.knoepfe = o.knoepfe.filter(Boolean).sort(function (a, b) { return (a.classList.contains('pk-weg') ? 1 : 0) - (b.classList.contains('pk-weg') ? 1 : 0); });
       var kn = document.createElement('div'); kn.className = 'pk-knoepfe';
       o.knoepfe.forEach(function (e) { if (e) kn.appendChild(e); });
       k.appendChild(kn);
@@ -1286,7 +1474,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     return fetch(pfad + '/anrufe/marke', { credentials: 'same-origin', headers: { 'X-Praxisherz-Hintergrund': '1' } })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('Telefon nicht erreichbar (HTTP ' + r.status + ').')); })
       .then(function (m) {
-        if (!m.telefon) { frei(); window.Praxisherz.meldung('Diesem Arbeitsplatz ist kein Telefon zugeordnet. Das Telefon öffnet sich mit der Nummer.', false, bei); setTimeout(zurSeite, 1500); return false; }
+        if (!m.telefon) { frei(); window.Praxisherz.meldung('Diesem PC ist noch kein Telefon zugeordnet (Einrichtung → Arbeitsplätze → Bereich und Telefon). Das Telefon öffnet sich mit der Nummer.', false, bei); setTimeout(zurSeite, 4000); return false; }
         return fetch(pfad + '/anrufe/waehlen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': m.csrf }, body: JSON.stringify({ nummer: nr }) })
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { frei(); if (!r.ok || !j.ok) throw new Error(j.fehler || 'Wählen nicht möglich (HTTP ' + r.status + ').'); window.Praxisherz.meldung(j.meldung || 'Ihr Telefon wählt.', true, bei); return true; }); });
       })
@@ -1385,7 +1573,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     melden('KI-Anbieter werden geladen …');
     frage({ aktion: 'anbieter' }).then(function (j) {
       z.liste = j.anbieter || [];
-      if (!z.liste.length) { schritt(0); melden('Es ist noch kein KI-Anbieter eingerichtet. Das geht unter Einrichtung → Verbindungen → KI.', true); return; }
+      if (!z.liste.length) { schritt(0); melden('Es ist noch keine KI eingerichtet (Einrichtung → Verbindungen → KI).', true); return; }
       melden(''); beschreiben();
     }).catch(function (e) { melden(e.message, true); });
     if (box.scrollIntoView) box.scrollIntoView({ block: 'nearest' });
@@ -1400,11 +1588,17 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   // dem T2med-Zugang über eine einmalige Übergabe des Servers. Neuer Aufruf aus T2med = neuer Patient; „Entfernen“ = vergessen.
   // Jedes Modul merkt sich die Kennung (id) des Patienten, den es übernommen hat; passt sie nicht mehr, entfernt es seinen Patienten.
   window.Praxisherz.patient = (function () {
-    var KEY = 'ph-patient', DAUER = 4 * 3600 * 1000;
+    // Der gewählte Patient bleibt im Tab, bis ein anderer gewählt oder er entfernt wird (Wunsch des Nutzers 21.12.2026) – auch über Reiter- und
+    // Modulwechsel. Mit T2med-Zugang gilt er 4 Stunden; danach bleibt derselbe Patient ohne Zugang gewählt (ersatz). Nach 12 Stunden ist Schluss.
+    var KEY = 'ph-patient', DAUER = 4 * 3600 * 1000, TAG = 12 * 3600 * 1000;
+    function neueId() { return Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
+    /** Geburtsdatum immer als JJJJ-MM-TT (manche Module kennen es nur als TT.MM.JJJJ). */
+    function iso(t) { var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(String(t || '').trim()); return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : String(t || ''); }
     function lesen() {
       try {
         var p = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-        if (p && /^[0-9a-f]{16}$/.test(p.id || '') && Number(p.zeit) + DAUER > Date.now()) return p;
+        var alter = p ? Date.now() - Number(p.zeit) : 0;
+        if (p && /^[0-9a-f]{16}$/.test(p.id || '') && alter < TAG) return !p.quelle && alter >= DAUER ? ersatz(p) : p;
         sessionStorage.removeItem(KEY);
       } catch (e) { /* ohne sessionStorage */ }
       return null;
@@ -1412,13 +1606,23 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     function merken(d) {
       var alt = lesen();
       if (alt && alt.modul === d.modul && alt.ref === d.ref) return alt.id;
-      var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+      var id = neueId();
       var p = { id: id, zeit: Date.now(), modul: String(d.modul), pfad: String(d.pfad).replace(/\/$/, ''), ref: String(d.ref), csrf: String(d.csrf || ''),
-        name: String(d.name || '').slice(0, 120), geburtsdatum: String(d.geburtsdatum || '').slice(0, 10), nummer: String(d.nummer || '').slice(0, 12) };
+        name: String(d.name || '').slice(0, 120), vorname: String(d.vorname || '').slice(0, 80), nachname: String(d.nachname || '').slice(0, 80),
+        geburtsdatum: iso(d.geburtsdatum).slice(0, 10), nummer: String(d.nummer || '').slice(0, 12) };
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
       return id;
     }
     function vergessen() { try { sessionStorage.removeItem(KEY); } catch (e) { /* ohne sessionStorage */ } }
+    /**
+     * Zugang zu T2med abgelaufen: derselbe Patient bleibt gewählt, aber ohne Zugang. Name und Geburtsdatum kamen aus T2med; mit Patientennummer gilt er
+     * wie aus dem Verzeichnis gewählt, sonst wie von Hand. Die 12 Stunden zählen weiter ab der ersten Wahl. Nachname = letztes Wort (wie überall beim Teilen eines ganzen Namens). null = ohne Namen.
+     */
+    function ersatz(p) {
+      var w = String(p.name || '').trim().split(/\s+/), nach = p.nachname || w.pop() || '';
+      if (!nach) { vergessen(); return null; }
+      return waehlen({ quelle: p.nummer && p.geburtsdatum ? 'telefonbuch' : 'hand', vorname: p.nachname ? p.vorname : w.join(' '), nachname: nach, geburtsdatum: p.geburtsdatum, nummer: p.nummer }, Number(p.zeit));
+    }
     /** Gilt der Patient mit dieser Kennung noch (nicht entfernt, kein neuer Patient aus T2med)? */
     function gilt(id) { var p = lesen(); return !!p && p.id === id; }
     /**
@@ -1435,26 +1639,93 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       return anfrage.then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (a) {
           if (a.ok && /^[0-9a-f]{32}$/.test(a.j.code || '')) return { code: a.j.code, von: p.modul, id: p.id, name: p.name };
-          // Zugang abgelaufen, Modul nicht erreichbar oder neu angemeldet: Patient nicht weiter anbieten.
-          vergessen();
-          return { fehler: (a.j.error || 'Der Patient ließ sich nicht übernehmen.') + ' Bitte bei Bedarf erneut aus T2med öffnen.', id: p.id };
+          // Zugang abgelaufen, Modul nicht erreichbar oder neu angemeldet: Der Patient bleibt gewählt, nur ohne Zugang zu T2med.
+          var neu = ersatz(p);
+          if (neu) melden(neu);
+          return { fehler: (a.j.error || 'Der Zugang zu T2med ließ sich nicht übernehmen.') + (neu ? ' Der Patient bleibt gewählt; für Einträge in die Akte bitte erneut aus T2med öffnen.' : ' Bitte bei Bedarf erneut aus T2med öffnen.'), id: p.id, ersatz: neu };
         }, function () { return null; });
     }
     /**
      * Patient ohne T2med wählen (Telefonbuch oder von Hand; Praxisherz.patientWahl): gilt wie ein Aufruf aus T2med für alle Module dieses Tabs,
      * aber ohne Modul und ohne Zugang zu T2med (holen() übergibt nichts). d = {quelle: telefonbuch|hand, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}.
+     * seit = Zeitpunkt der ersten Wahl (ms), nur beim Ersatz nach abgelaufenem Zugang; sonst jetzt.
      */
-    function waehlen(d) {
-      var id = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(8)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    function waehlen(d, seit) {
+      var id = neueId(), geb = iso(d.geburtsdatum);
       var vor = String(d.vorname || '').trim().slice(0, 80), nach = String(d.nachname || '').trim().slice(0, 80);
-      var p = { id: id, zeit: Date.now(), quelle: d.quelle === 'telefonbuch' ? 'telefonbuch' : 'hand', modul: '', pfad: '', ref: '', csrf: '',
+      var p = { id: id, zeit: seit > 0 ? seit : Date.now(), quelle: d.quelle === 'telefonbuch' ? 'telefonbuch' : 'hand', modul: '', pfad: '', ref: '', csrf: '',
         vorname: vor, nachname: nach, name: (vor + ' ' + nach).trim().slice(0, 120),
-        geburtsdatum: /^\d{4}-\d{2}-\d{2}$/.test(d.geburtsdatum || '') ? d.geburtsdatum : '', nummer: /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer).replace(/^0+(?=\d)/, '') : '' };
+        geburtsdatum: /^\d{4}-\d{2}-\d{2}$/.test(geb || '') ? geb : '', nummer: /^[0-9]{1,12}$/.test(d.nummer || '') ? String(d.nummer).replace(/^0+(?=\d)/, '') : '' };
       try { sessionStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ohne sessionStorage */ }
       return p;
     }
-    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen };
+    /** Den Auswahlkarten dieser Seite (patientWahl) sagen, dass der Tab jetzt einen anderen Patienten hat. */
+    function melden(p) { try { document.dispatchEvent(new CustomEvent('ph-gewaehlt', { detail: p })); } catch (e) { /* ohne DOM (Tests) */ } }
+    /**
+     * Ein Eintrag oder Dokument dieses Patienten wurde ausdrücklich geöffnet (Verzeichnis, Untersuchung, Fragebogen …): Er gilt ab jetzt im Tab.
+     * Ist es derselbe wie bisher (Patientennummer, sonst Name und Geburtsdatum), ändert sich nichts – ein Zugang zu T2med bleibt erhalten.
+     * Seiten nennen ihn im Attribut data-ph-oeffnet = JSON {quelle, vorname, nachname, geburtsdatum JJJJ-MM-TT, nummer}. Nur Einträge mit Geburtsdatum.
+     */
+    function oeffnen(d) {
+      if (!d || !String(d.nachname || '').trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.geburtsdatum || '')) return lesen();
+      var alt = lesen();
+      if (alt && derselbe(alt, d)) return alt;
+      var p = waehlen({ quelle: d.nummer && d.quelle !== 'hand' ? 'telefonbuch' : 'hand', vorname: d.vorname, nachname: d.nachname, geburtsdatum: d.geburtsdatum, nummer: d.nummer });
+      melden(p);
+      return p;
+    }
+    /** Derselbe Mensch? Patientennummer entscheidet; sonst alle Namensteile und das Geburtsdatum. d darf statt vorname/nachname auch name haben. */
+    function derselbe(p, d) {
+      var ohneNull = function (n) { return String(n || '').replace(/^0+/, ''); }, wort = function (s) { return String(s || '').toLowerCase().split(/[\s,]+/).filter(Boolean).sort().join(' '); };
+      if (ohneNull(p.nummer) && ohneNull(d.nummer)) return ohneNull(p.nummer) === ohneNull(d.nummer);
+      return wort(p.name) === wort(d.name || (String(d.vorname || '') + ' ' + String(d.nachname || ''))) && (!p.geburtsdatum || !d.geburtsdatum || p.geburtsdatum === d.geburtsdatum);
+    }
+    /** Alles, was der Tab über Patienten weiß (auch die Kopien der Module), beim Abmelden und beim Wechsel der Person. Der Aufruf aus T2med (praxisherz-launch) bleibt. */
+    function alleVergessen() {
+      try {
+        for (var i = sessionStorage.length - 1; i >= 0; i--) {
+          var k = sessionStorage.key(i) || '';
+          if (/^(ph-patient|sg-patient|sg-zurueck|so-ph|fb-patient|sc-patient|tf-ph|ks-patient|ks-manual|praxisherz\.eingaben|ph-login)$|^ks-(auswahl|start)-/.test(k)) sessionStorage.removeItem(k);
+        }
+      } catch (e) { /* ohne sessionStorage */ }
+    }
+    return { lesen: lesen, merken: merken, vergessen: vergessen, gilt: gilt, holen: holen, waehlen: waehlen, oeffnen: oeffnen, derselbe: derselbe, alleVergessen: alleVergessen };
   })();
+  // Datenschutz: Der Patient steht nur im sessionStorage dieses Tabs und verschwindet auf der Anmeldeseite (Abmelden, „Benutzer wechseln“, Abmeldung bei
+  // Untätigkeit) und sobald eine andere Person angemeldet ist. Läuft vor den Skripten der Module (core.js steht im Kopf an erster Stelle).
+  (function () {
+    var P = window.Praxisherz.patient, wer = document.querySelector('a.side-person[data-login]');
+    if (/^\/(anmelden|einrichten|passwort-vergessen)(\/|$)/.test(location.pathname)) { P.alleVergessen(); return; }
+    if (!wer) return;
+    var login = wer.getAttribute('data-login') || '';
+    try {
+      var bisher = sessionStorage.getItem('ph-login');
+      if (bisher !== null && bisher !== login) P.alleVergessen();
+      sessionStorage.setItem('ph-login', login);
+    } catch (e) { /* ohne sessionStorage */ }
+    var offen = document.querySelector('[data-ph-oeffnet]');
+    if (offen) { try { P.oeffnen(JSON.parse(offen.getAttribute('data-ph-oeffnet') || 'null')); } catch (e) { /* unlesbar */ } }
+  })();
+  // Verzeichnis ohne geöffneten Eintrag: den Patienten dieses Tabs anbieten (Karte wie in den Modulen; „Öffnen“ über die Patientennummer, sonst Suche nach dem Namen).
+  (function () {
+    var platz = document.querySelector('[data-ph-angebot]'), P = window.Praxisherz.patient, p = platz ? P.lesen() : null;
+    if (!p || !p.name || !window.Praxisherz.patientKarte) return;
+    var pfad = platz.getAttribute('data-ph-angebot') || '/verwaltung/patienten';
+    var auf = document.createElement('a'); auf.className = 'button pk-knopf'; auf.textContent = 'Öffnen'; auf.title = 'Eintrag im Verzeichnis öffnen';
+    auf.href = pfad + (p.nummer ? '?nr=' + encodeURIComponent(p.nummer) : '?q=' + encodeURIComponent(p.nachname || p.name));
+    var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
+    var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+    platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '),
+      t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
+  })();
+  // „Patient entfernen“ auf Seiten, die ihre Karte selbst zeichnen (Verzeichnis): data-ph-weg = Adresse danach.
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-ph-weg]') : null;
+    if (!b) return;
+    e.preventDefault();
+    window.Praxisherz.patient.vergessen();
+    location.href = b.getAttribute('data-ph-weg') || location.pathname;
+  });
   /**
    * Patientenwahl ohne T2med (Entwurf A, Basis 0.22.0-beta.261; gleich in allen Modulen): leere Patientenkarte mit Suche im Telefonbuch des Moduls
    * Telefon (Recht „im Telefonbuch suchen“; nur Nummer, Namen, Geburtsdatum) und „Von Hand“; nach der Wahl die Patientenkarte mit Marke
@@ -1464,20 +1735,20 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
    * einen hat), entfernen()}. Liefert {neu: zeichnen}.
    */
   /*
-   * Patient im Telefonbuch suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
+   * Patient im Verzeichnis suchen (Regeln: docs/MODUL-GESTALTUNG.md, „Patient wählen“): ein Suchfeld für Namensteile, Geburtsdatum (TT.MM.JJJJ) und
    * Patientennummer, Treffer mit Name, Geburtsdatum und Nummer (nie Telefonnummern), Pfeiltasten und Enter oder Klick wählen. Fragt
    * GET /patienten/wahl?q= der Basis (Recht „core:patienten“). o.waehlen(t) bekommt {nummer, vorname, nachname, geburt};
    * o.ohne(satz) meldet „nichts gefunden“, leeres Telefonbuch oder Fehler (dann bietet das Modul „Von Hand eintragen“ an, falls es das gibt).
    */
   window.Praxisherz.telefonbuchSuche = function (feld, o) {
     o = o || {};
-    // Seit Basis 0.22.0-beta.358 fragt die Suche immer das Patientenverzeichnis der Basis (Praxis → Patienten, Recht „core:patienten“); o.pfad gilt nicht mehr.
+    // Seit Basis 0.22.0-beta.358 fragt die Suche immer das Verzeichnis der Basis (Praxis → Verzeichnis, Recht „core:patienten“); o.pfad gilt nicht mehr.
     if (!feld) return null;
     var el = function (tag, klasse, text) { var e = document.createElement(tag); if (klasse) e.className = klasse; if (text != null) e.textContent = text; return e; };
     var datum = function (iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? m[3] + '.' + m[2] + '.' + m[1] : ''; };
     var liste = o.liste;
     if (!liste) { liste = el('ul', 'ph-treffer'); (o.nach || feld).insertAdjacentElement('afterend', liste); }
-    liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Telefonbuch');
+    liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Verzeichnis');
     if (!liste.id) liste.id = 'ph-treffer-' + Math.random().toString(36).slice(2, 8);
     feld.setAttribute('aria-controls', liste.id); feld.setAttribute('autocomplete', 'off');
     var treffer = [], aktiv = -1, nr = 0, uhr = null;
@@ -1511,11 +1782,11 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
         .then(function (a) {
           if (meine !== nr) return;
-          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Patientenverzeichnis nicht möglich (HTTP ' + a.status + ').'), true); return; }
+          if (!a.ok) { treffer = []; zeige([], a.d.fehler || a.d.error || ('Suche im Verzeichnis nicht möglich (HTTP ' + a.status + ').'), true); return; }
           treffer = Array.isArray(a.d.treffer) ? a.d.treffer : [];
-          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten).', true);
-          else if (!treffer.length) zeige([], o.nichts || 'Nicht im Telefonbuch gefunden.', true);
-          else zeige(treffer, treffer.length + ' Treffer im Telefonbuch · Pfeiltasten und Enter', false);
+          if (!a.d.verzeichnis) zeige([], o.leer || 'Das Verzeichnis ist noch leer (Praxis → Verzeichnis → Liste einlesen).', true);
+          else if (!treffer.length) zeige([], o.nichts || 'Nicht im Verzeichnis gefunden.', true);
+          else zeige(treffer, treffer.length + ' Treffer im Verzeichnis · Pfeiltasten und Enter', false);
         })
         .catch(function () { if (meine === nr) zeige([], 'Keine Verbindung zum Server.', true); });
     };
@@ -1541,7 +1812,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (d.getFullYear() !== +m[3] || d.getMonth() !== +m[2] - 1 || d.getDate() !== +m[1] || d > new Date()) return '';
       return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
     };
-    // Suche nur mit Recht auf das Patientenverzeichnis der Basis (body[data-verzeichnis], gesetzt von View::page).
+    // Suche nur mit Recht auf das Verzeichnis der Basis (body[data-verzeichnis], gesetzt von View::page).
     var telPfad = document.body.hasAttribute('data-verzeichnis');
     var info = function (p) { return [p.geburtsdatum ? 'geb. ' + datum(p.geburtsdatum) : '', p.nummer ? 'Patientennummer ' + p.nummer : ''].filter(Boolean).join(' · '); };
     function gewaehlt(p) {
@@ -1559,15 +1830,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var karte = el('section', 'patient-karte ph-wahl'); karte.setAttribute('aria-label', 'Patient wählen');
       var marke = el('div', 'pk-marke neutral'); marke.appendChild(sym('suche', 'ico pk-person')); marke.appendChild(el('span', '', 'Patient')); karte.appendChild(marke);
       var text = el('div', 'pk-text ph-suche'), feld = el('input'), hinweis = el('span', 'muted ph-wahl-hinweis');
-      feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Telefonbuch suchen');
+      feld.type = 'search'; feld.autocomplete = 'off'; feld.setAttribute('aria-label', 'Patient im Verzeichnis suchen');
       feld.placeholder = 'Patient suchen: Name, Geburtsdatum oder Patientennummer';
       if (telPfad) { text.appendChild(sym('suche')); text.appendChild(feld); }
-      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Patientenverzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
+      hinweis.textContent = telPfad ? 'Oder in T2med beim Patienten aufrufen.' : 'Ohne Recht auf das Verzeichnis: Patient von Hand eingeben oder in T2med aufrufen.';
       text.appendChild(hinweis); karte.appendChild(text);
       var knoepfe = el('div', 'pk-knoepfe'), hand = el('button', 'pk-knopf secondary mit-icon');
       hand.type = 'button'; hand.appendChild(sym('bearbeiten')); hand.appendChild(document.createTextNode(' Von Hand')); hand.setAttribute('aria-expanded', 'false');
       knoepfe.appendChild(hand); karte.appendChild(knoepfe);
-      var liste = el('ul', 'ph-treffer'); liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Telefonbuch');
+      var liste = el('ul', 'ph-treffer'); liste.hidden = true; liste.setAttribute('role', 'listbox'); liste.setAttribute('aria-label', 'Treffer im Verzeichnis');
       // Eingabe von Hand: überall dieselben Felder (Nachname, Vorname, Geburtsdatum TT.MM.JJJJ, Patientennummer freiwillig)
       var form = el('form', 'ph-hand'); form.hidden = true; form.noValidate = true;
       var felder = [['nachname', 'Nachname', 80, ''], ['vorname', 'Vorname', 80, ''], ['geburtsdatum', 'Geburtsdatum', 10, 'TT.MM.JJJJ'], ['nummer', 'Patientennummer (freiwillig)', 12, '']];
@@ -1588,13 +1859,21 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       ziel.appendChild(karte); ziel.appendChild(liste); ziel.appendChild(form);
       if (!telPfad) return;
       var suche = window.Praxisherz.telefonbuchSuche(feld, { liste: liste, nichts: 'Nichts gefunden. Bitte anders suchen oder von Hand eingeben.',
-        leer: 'Das Patientenverzeichnis ist noch leer (Praxis → Patienten). Bitte von Hand eingeben.',
+        leer: 'Das Verzeichnis ist noch leer (Praxis → Verzeichnis → Liste einlesen). Bitte von Hand eingeben.',
         waehlen: function (t) { nehmen({ quelle: 'telefonbuch', vorname: t.vorname, nachname: t.nachname, geburtsdatum: t.geburt, nummer: t.nummer }); } });
       if (suche) feld.addEventListener('input', function () { form.hidden = true; });
     }
     function zeichnen() { var p = PH && PH.lesen(); if (p && p.quelle) gewaehlt(p); else leer(); return p && p.quelle ? p : null; }
     var start = zeichnen();
     if (start && o.waehlen) o.waehlen(start, true);   // true = schon im Tab gewählt (nicht eben angeklickt)
+    // Der Tab bekam gerade einen anderen Patienten (Zugang zu T2med abgelaufen, Eintrag geöffnet): Karte und Modul ziehen nach.
+    // Zeichnet ein Modul seine Karte neu, gilt nur die jüngste Auswahl an diesem Platz.
+    var ich = ziel.phWahl = {};
+    document.addEventListener('ph-gewaehlt', function (e) {
+      if (ziel.phWahl !== ich || !ziel.isConnected || !e.detail || !e.detail.quelle) return;
+      gewaehlt(e.detail);
+      if (o.waehlen) o.waehlen(e.detail, true);
+    });
     return { neu: zeichnen };
   };
   window.Praxisherz.t2medMarke = function (titel) {
@@ -1807,28 +2086,6 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   window.addEventListener('pageshow', function () { Array.prototype.forEach.call(document.querySelectorAll('[data-wartet]'), frei); });
 })();
 
-// Hilfe an Ort und Stelle (Entwurf A): Ein „?“-Knopf (data-hilfe="Text") zeigt die Erklärung direkt unter der Überschrift bzw. dem Feld;
-// ein zweiter Klick oder Esc schließt sie. Texte nur als textContent.
-(function () {
-  'use strict';
-  var zu = function (knopf) { var b = knopf._blase; if (b) b.remove(); knopf._blase = null; knopf.setAttribute('aria-expanded', 'false'); };
-  document.addEventListener('click', function (e) {
-    var knopf = e.target.closest ? e.target.closest('.hilfe-knopf[data-hilfe]') : null;
-    if (!knopf) return;
-    e.preventDefault(); e.stopPropagation();
-    if (knopf._blase) { zu(knopf); return; }
-    var blase = document.createElement('p');
-    blase.className = 'hilfe-blase'; blase.setAttribute('role', 'note'); blase.textContent = knopf.getAttribute('data-hilfe');
-    var bei = knopf.closest('h1, h2, h3, h4, legend, label, summary, p, th') || knopf;
-    if (bei.tagName === 'LEGEND' || bei.tagName === 'TH') bei.appendChild(blase); else bei.insertAdjacentElement('afterend', blase);
-    knopf._blase = blase; knopf.setAttribute('aria-expanded', 'true');
-  });
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    Array.prototype.forEach.call(document.querySelectorAll('.hilfe-knopf[aria-expanded="true"]'), zu);
-  });
-})();
-
 // Einstellungen der Module einheitlich (Entwurf C, Wahl des Nutzers 02.12.2026): Ein Behälter mit data-einst, dessen Kinder Ausklappzeilen
 // (details.fold) oder Karten (section.card mit Überschrift) sind, wird zu „Bereiche links mit Zustandspunkt, Inhalt rechts“. Rot zuerst, dann Gelb. Ohne Skript bleiben die Ausklappzeilen.
 // Der gewählte Bereich steht in der Adresse (#id), damit Links aus dem Einrichtungs-Überblick weiter stimmen.
@@ -1869,7 +2126,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       knoepfe.push(k);
     });
     kasten.insertBefore(nav, zeilen[0]); kasten.insertBefore(inhalt, zeilen[0]);
-    zeilen.forEach(function (z) { inhalt.appendChild(z); });
+    zeilen.forEach(function (z) { inhalt.appendChild(z); z.einstWaehlen = function () { waehlen(z, false); }; });
     Array.prototype.slice.call(kasten.children).forEach(function (k) { if (k !== nav && k !== inhalt) inhalt.appendChild(k); });   // übrige Hinweise unter den Bereich
     kasten.classList.add('einst-an');
     ordnen();
@@ -1978,7 +2235,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   });
 })();
 
-// Praxis → Patienten: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
+// Praxis → Verzeichnis: Liste aus T2med (CSV) einlesen. Die Datei geht roh in Teilen an die Basis (Anfragen bis 1 MB), danach liest der
 // Server sie in kurzen Schritten; der Balken zeigt beides. Datei wählen oder auf die Fläche ziehen – es beginnt sofort.
 // Dazu: Patientennummer aus T2med nur nach dem Haken unter der Warnung bearbeitbar.
 (function () {
@@ -2552,8 +2809,10 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       if (!e.altKey || e.ctrlKey || e.shiftKey || ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].indexOf(e.key) < 0) return;
       var z = zeileVon(e.target);
       if (!z || darf(z, null) !== true) return;
-      var von = listeVon(z), liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
+      var von = listeVon(z);
+      if (!von) return;   // Zeile außerhalb der Listen (z. B. Palette): hier gibt es nichts zu ordnen
       if (o.raster) { e.preventDefault(); tastSchritt(z, e.key); return; }
+      var liste = von, vor = null, alle = zeilen(von), i = alle.indexOf(z);
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         if (e.key === 'ArrowUp') { if (i < 1) return; vor = alle[i - 1]; } else { if (i > alle.length - 2) return; vor = alle[i + 2] || null; }
@@ -2615,6 +2874,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     [].forEach.call(document.querySelectorAll('.ablage-an'), function (f) { f.classList.remove('ablage-an'); });
     if (ja) flaechen().forEach(function (f) { f.classList.add('ablage-an'); });
   }
+  // Direkt auf einem normalen Datei-Feld (auch „Ordner wählen“) legt der Browser die Datei selbst hinein.
+  var eigenesFeld = function (t) { return !!(t && t.matches && t.matches('input[type="file"]:not(:disabled)') && !t.closest(FLAECHEN)); };
   function hinein(f, liste) {
     var feld = f.querySelector('input[type="file"]:not(:disabled)'), dt = new DataTransfer(), alle = [].slice.call(liste);
     if (!feld) return;
@@ -2634,12 +2895,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     if (!datei(e)) return;
     clearTimeout(aus); aus = setTimeout(function () { zeigen(false); }, 300);
     zeigen(true);
+    if (eigenesFeld(e.target)) return;
     e.preventDefault();
   });
   window.addEventListener('drop', function (e) {
     if (!datei(e)) return;
     zeigen(false);
-    if (e.defaultPrevented) return;   // die Fläche hat die Datei selbst genommen
+    if (e.defaultPrevented || eigenesFeld(e.target)) return;   // die Fläche hat die Datei selbst genommen
     e.preventDefault();
     var alle = flaechen(), f = e.target.closest && e.target.closest(FLAECHEN);
     f = f || (alle.length === 1 ? alle[0] : null);
@@ -2648,28 +2910,37 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   });
 })();
 
-// ---- Menüwege in Hinweisen und Meldungen werden zu Links („Einrichtung → T2med“, „Einstellungen → Zeiterfassung“) -------------------
-// Praxisherz.wege(element, {ziel: '_top'}): macht bekannte Wege im Text anklickbar, auch in später eingefügten Meldungen. Nur, wenn die Person
-// den Bereich öffnen darf (er steht dann in der Seitenleiste bzw. die Knopfleiste hat „Einstellungen“); sonst bleibt der Text, wie er ist.
+// Lange Listen beim Tippen filtern: <input type="search" data-filtert="#liste"> blendet die Kinder des Behälters aus, in denen ein Wort fehlt
+// (Umlaute und Groß-/Kleinschreibung egal; Tabellenköpfe bleiben).
+document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
+  'use strict';
+  var liste = document.querySelector(feld.dataset.filtert);
+  if (!liste) return;
+  var norm = function (t) { return t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss'); };
+  var leer = document.createElement('p');
+  leer.className = 'filter-leer'; leer.hidden = true; leer.setAttribute('role', 'status'); leer.textContent = 'Nichts gefunden.';
+  (liste.closest('table') || liste).after(leer);
+  var filtern = function () {
+    var worte = norm(feld.value).split(/\s+/).filter(Boolean), da = 0;
+    [].forEach.call(liste.children, function (z) {
+      if (z.querySelector(':scope > th')) return;
+      var text = norm(z.textContent), passt = worte.every(function (w) { return text.indexOf(w) >= 0; });
+      z.classList.toggle('filter-weg', !passt);
+      if (passt) da++;
+    });
+    leer.hidden = da > 0;
+  };
+  feld.addEventListener('input', filtern);
+  filtern();   // nach „Zurück“ steht der Suchtext noch im Feld
+});
+
+// ---- Wege innerhalb eines Moduls („Einstellungen → Zeiterfassung“) werden zu Links -------------------------------------------------
+// Wege der Basis („Einrichtung → …“, „Praxis → …“) macht oben Praxisherz.verlinken aus der Tabelle Ziele::ALLE. Hier nur „Einstellungen → …“ des geöffneten
+// Moduls. Praxisherz.wege(element, {ziel: '_top'}) für einen eigenen Bereich (z. B. die eingebettete Kasse), auch für später eingefügte Meldungen.
 (function () {
   'use strict';
   window.Praxisherz = window.Praxisherz || {};
-  var BASIS = {
-    'Praxis': {'Öffnungszeiten': '/verwaltung/zeiten', 'Patienten': '/verwaltung/patienten', 'Benutzer und Gruppen': '/verwaltung/benutzer', 'Drucker': '/verwaltung/drucker'},
-    'Einrichtung': {'Praxisdaten': '/verwaltung/praxis', 'Arbeitsplätze': '/hilfe/arbeitsplatz', 'Server': '/verwaltung/server', 'T2med': '/verwaltung/t2med', 'Verbindungen': '/verwaltung/verbindungen',
-      'Dienste': '/verwaltung/sso', 'Sicherung': '/verwaltung/sicherung', 'Updates': '/verwaltung/updates', 'Module': '/verwaltung/module', 'Sicherheit': '/verwaltung/sicherheit'}
-  };
-  // Genauer: Unterpunkt des Wegs oder ein Wort im selben Satz → Reiter der Seite
-  var GENAU = {
-    '/verwaltung/verbindungen': [[/Übersetzung/i, '?v=uebersetzung'], [/Netzwerkspeicher|Netzwerkordner/i, '?v=ablage'], [/Monatsgrenze/i, '?v=grenzen'], [/Letterxpress/i, '?v=letterxpress'], [/SMS/, '?v=sms'], [/E-?Mail/i, '?v=mail'], [/KI\b/, '?v=ki']],
-    '/verwaltung/drucker': [[/Wofür welcher|zuordne|zugeordnet|Bondrucker|Etikett|Praxisdrucker/i, '?bereich=zuordnung'], [/[Vv]irtuelle/, '?bereich=virtuell']],
-    '/verwaltung/praxis': [[/Konto|IBAN/, '?bereich=konto'], [/Kleinunternehmer|Steuer/, '?bereich=steuer']],
-    '/verwaltung/zeiten': [[/Bereitschaftsdienst/, '?ansicht=dienst'], [/Vertretungspraxen/, '?ansicht=praxen'], [/→ Vertretung/, '?ansicht=vertretung'], [/Feiertag/, '?ansicht=feiertage'], [/→ Urlaube/, '?ansicht=urlaube']],
-    '/verwaltung/t2med': [[/Zugang je Modul/, '?reiter=zugang'], [/Drittanbieter/, '?reiter=drittanbieter']],
-    '/hilfe/arbeitsplatz': [[/Bereich/, '?ansicht=bereiche']],
-    '/verwaltung/sicherheit': [[/→ Karten/, '?bereich=karten'], [/Firewall/, '?bereich=firewall']]
-  };
-  // „Einstellungen → …“ innerhalb eines Moduls: Seite und Anker
+  // „Einstellungen → …“: Seite und Anker
   var MODUL = {
     '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung & Druck': 's-ablauf', 'Zahlung & T2med': 's-ablauf', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-invoice_inbox', 'Praxis & Rechnungen': 's-practice'}],
     '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
@@ -2678,24 +2949,15 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     '/sono': ['/sono/einstellungen', {'Geräte': 'geraete', 'Bilder': 'bilder', 'Befund-PDF': 'pdf'}],
     '/tasks': ['/tasks/listen', {'Zeitfenster': 'zeitfenster', 'Arbeitsplätze': 'arbeitsplaetze', 'Benachrichtigung': 'benachrichtigung'}]
   };
-  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], .tour-blase';
+  var NICHT = 'a, button, summary, textarea, select, script, style, svg, label, [contenteditable], [data-hochladen], [data-ohne-wege], .tour-blase';
   function escape(t) { return t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function auswahl(namen) { return namen.sort(function (a, b) { return b.length - a.length; }).map(escape).join('|'); }
   var modul = null, muster = null;
   function vorbereiten() {
-    if (muster) return;
+    if (muster !== null) return;
     Object.keys(MODUL).forEach(function (p) { if (location.pathname === p || location.pathname.indexOf(p + '/') === 0) modul = MODUL[p]; });
-    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;
-    var teile = ['(Praxis) → (' + auswahl(Object.keys(BASIS.Praxis)) + ')', '(Einrichtung) → (' + auswahl(Object.keys(BASIS.Einrichtung)) + ')'];
-    if (modul) teile.push('(Einstellungen) → (' + auswahl(Object.keys(modul[1])) + ')');
-    muster = new RegExp('(?:' + teile.join('|') + ')(?![\\wäöüß-])(?: → „?[A-ZÄÖÜ][\\wäöüÄÖÜß-]*(?: (?:und|je|welcher) [A-ZÄÖÜ][\\wäöüß]*)?\\??“?)?', 'g');
-  }
-  function adresse(gruppe, name, umfeld) {
-    if (gruppe === 'Einstellungen') return modul[0] + '#' + modul[1][name];
-    var ziel = BASIS[gruppe][name];
-    if (!document.querySelector('aside.side a[href="' + ziel + '"]')) return '';
-    (GENAU[ziel] || []).some(function (g) { if (!g[0].test(umfeld)) return false; ziel += g[1]; return true; });
-    return ziel;
+    if (modul && !document.querySelector('main a[href="' + modul[0] + '"], main a[href^="' + modul[0] + '?"]')) modul = null;   // ohne Recht kein Link
+    muster = modul ? new RegExp('Einstellungen → (' + auswahl(Object.keys(modul[1])) + ')(?![\\wäöüß-])', 'g') : false;
   }
   function umsetzen(knoten, ziel) {
     var text = knoten.nodeValue;
@@ -2705,10 +2967,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     muster.lastIndex = 0;
     var m, ab = 0, dok = knoten.ownerDocument, neu = dok.createDocumentFragment(), etwas = false;
     while ((m = muster.exec(text))) {
-      var gruppe = m[1] || m[3] || m[5], name = m[2] || m[4] || m[6];
-      var satzAb = Math.max(text.lastIndexOf('. ', m.index), 0), satzBis = text.indexOf('. ', m.index + m[0].length);
-      var href = adresse(gruppe, name, m[0].indexOf(' → ', gruppe.length + 3) > 0 ? m[0] : text.slice(satzAb, satzBis < 0 ? undefined : satzBis));
-      if (!href) continue;
+      var href = modul[0] + '#' + modul[1][m[1]];
       var a = dok.createElement('a');
       a.href = href; a.textContent = m[0]; a.className = 'weg-link';
       if (ziel) a.target = ziel;
@@ -2721,6 +2980,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   }
   function lauf(wurzel, ziel) {
     vorbereiten();
+    if (!muster) return;
     if (wurzel.nodeType === 3) { umsetzen(wurzel, ziel); return; }
     if (wurzel.nodeType !== 1 || wurzel.textContent.indexOf(' → ') < 0) return;
     var w = wurzel.ownerDocument.createTreeWalker(wurzel, 4), alle = [], n;
@@ -2735,4 +2995,23 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   };
   var haupt = document.querySelector('main');
   if (haupt && document.querySelector('aside.side')) window.Praxisherz.wege(haupt);
+})();
+/* T2med → Zugang je Modul: GDT und FHIR mit Aufruf schließen sich aus (je Modul ein Weg hin); der Server prüft dasselbe. */
+(function () {
+  'use strict';
+  document.querySelectorAll('[data-t2-stufen]').forEach(function (zeile) {
+    var gdt = zeile.querySelector('input[name^="gdt_"]'), fhir = zeile.querySelector('input[name^="fhir_"]');
+    if (!gdt || !fhir) return;
+    gdt.addEventListener('change', function () { if (gdt.checked) fhir.checked = false; });
+    fhir.addEventListener('change', function () { if (fhir.checked) gdt.checked = false; });
+  });
+})();
+
+/* Handy: gewischte Leisten beginnen beim aktiven Knopf, damit man sieht, wo man ist. */
+(function () {
+  'use strict';
+  document.querySelectorAll('main .start-tools, .hp-werkzeuge, .qm-werkzeuge, .einst-nav, main .vg-reiter, main .unter-reiter').forEach(function (l) {
+    var a = l.querySelector('[aria-current], [aria-selected="true"], .primary, .on');
+    if (a && l.scrollWidth > l.clientWidth) l.scrollLeft = Math.max(0, a.offsetLeft - l.offsetLeft - (l.clientWidth - a.offsetWidth) / 2);
+  });
 })();

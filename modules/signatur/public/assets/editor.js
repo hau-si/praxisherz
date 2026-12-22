@@ -91,7 +91,7 @@
         window.Praxisherz.rueckgaengig('Zeile entfernt.', function () { bloecke.splice(Math.min(i, bloecke.length), 0, weg); gewaehlt = bloecke.indexOf(weg); aendern(); alles(); });
       });
       z.appendChild(griff); z.appendChild(typ); z.appendChild(inhalt); z.appendChild(knoepfe);
-      z.addEventListener('click', function () { gewaehlt = i; alles(i); });
+      z.addEventListener('click', function () { gewaehlt = i; alles(i); zuEigenschaften(); });
       z.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target === z) { gewaehlt = i; alles(i); } });
       d.appendChild(z);
     });
@@ -99,6 +99,9 @@
     // Nach dem Neuzeichnen bleibt der Fokus auf der Zeile bzw. dem Pfeilknopf (sonst müsste man sie mit der Tastatur neu ansteuern)
     if (typeof fokus === 'number') { var zf = d.children[fokus], kf = zf && art ? zf.querySelector('[data-k="' + art + '"]:not(:disabled)') : null; if (kf || zf) (kf || zf).focus({ preventScroll: true }); }
   }
+  // Am Handy stehen die Eigenschaften unter dem Dokument: nach dem Antippen einer Zeile dorthin rollen, „Zurück zum Dokument“ führt wieder zur Zeile.
+  function untereinander() { return $('ed-eigenschaften').closest('.ed-rechts').getBoundingClientRect().left <= $('ed-dokument').getBoundingClientRect().left + 40; }
+  function zuEigenschaften() { if (untereinander()) $('ed-eigenschaften').closest('.card').scrollIntoView({ block: 'start' }); }
   function verschieben(von, nach, art) {
     if (nach < 0 || nach >= bloecke.length || von === nach) return false;
     var b = bloecke.splice(von, 1)[0];
@@ -206,8 +209,8 @@
           });
           p.appendChild(el('p', 'muted klein-text', 'Für E-Mail braucht die Kasse die E-Mail-Adresse und – beim Passwort per SMS – die Handynummer: am besten davor einen Baustein „Patientendaten“ mit E-Mail und Telefon setzen, den der Patient am Pad bestätigt oder ändert. Mit seiner Unterschrift unter dem Dokument bestätigt der Patient auch diese Wahl; schreiben Sie den Wunsch deshalb am besten in die Möglichkeit selbst („Per E-Mail als geschützte Datei, Passwort per SMS“).'));
         }
-        // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Patientenverzeichnis der Basis (Praxis → Patienten).
-        [['dokversand', 'Dokumentenversand: Die Antwort legt im Patientenverzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
+        // Dokumentenversand und Einwilligung in den Versand per E-Mail: gehen ins Verzeichnis der Basis (Praxis → Verzeichnis).
+        [['dokversand', 'Dokumentenversand: Die Antwort legt im Verzeichnis fest, ob der Patient Dokumente per E-Mail bekommt', [['', '– keine Bedeutung –'], ['mail', 'Dokumente per E-Mail'], ['nein', 'Dokumente nur in der Praxis']], ['mail', 'nein']],
          ['einwilligung', 'Einwilligung in den Versand per E-Mail (gilt mit der Unterschrift am Pad als schriftlich)', [['', '– keine Bedeutung –'], ['ja', 'Willigt ein'], ['nein', 'Willigt nicht ein']], ['ja', 'nein']]].forEach(function (art) {
           var name = art[0];
           p.appendChild(haken(art[1], Array.isArray(b[name]), function (an) {
@@ -276,6 +279,10 @@
     v.innerHTML = o + '<div class="ed-pknoepfe"><span>Zurück</span><span class="h">Weiter</span></div>';
   }
 
+  var zurueck = el('button', 'secondary mit-icon ed-zurueck'); zurueck.type = 'button';
+  zurueck.appendChild(sym('hoch')); zurueck.appendChild(document.createTextNode('Zurück zum Dokument'));
+  zurueck.addEventListener('click', function () { var z = $('ed-dokument').children[Math.max(gewaehlt, 0)]; if (z) z.scrollIntoView({ block: 'center' }); });
+  $('ed-eigenschaften').after(zurueck);
   function alles(fokus, art) { dokument(fokus, art); eigenschaften(); vorschau(); }
 
   // ---- Kopf: Titel, Art, aktiv, Fassung, Speichern ----

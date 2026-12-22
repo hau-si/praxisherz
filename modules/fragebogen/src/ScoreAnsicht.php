@@ -50,7 +50,7 @@ final class ScoreAnsicht {
         }
         $e = Scores::einstellungen();
         $daten = ['scores' => $liste, 'favoriten' => Scores::favoriten($k->benutzer()), 'angaben' => self::angabenListe(), 'tage' => $e['angaben_tage'], 'loeschen' => Ansicht::$r['loeschen'],
-            'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => Einladungen::einstellungen()['ohne_akte']];
+            'offen' => (int)($q['id'] ?? 0), 'wer' => $k->name() !== '' ? $k->name() : $k->benutzer(), 'ohneAkte' => $k->ohneAufrufBereit()];
         return $o . '<script type="application/json" id="sc-daten">' . self::json($daten) . '</script>'
             // Raster wie in allen Modulen mit Patient: links die Liste (Scores), rechts oben die Patientenkarte, darunter die Arbeitsfläche.
             . '<div class="sc-zw"><aside class="sc-links"><section class="card sc-spalte" id="sc-liste-karte"><h2>Scores</h2>'
@@ -69,9 +69,9 @@ final class ScoreAnsicht {
 
     /** Reiter der Vorlagen-Seite: Fragebögen | Scores. */
     public static function reiter(string $aktiv): string {
-        $o = '<nav class="vg-reiter fb-art" aria-label="Art der Vorlage">';
+        $o = '<nav class="unter-reiter" aria-label="Art der Vorlage">';
         foreach (['' => 'Fragebögen', 'scores' => 'Scores'] as $art => $text) {
-            $o .= '<a class="vg-tab' . ($art === $aktiv ? ' on' : '') . '" href="' . fb_h(Ansicht::u('/vorlagen', ['art' => $art])) . '"' . ($art === $aktiv ? ' aria-current="page"' : '') . '>' . $text . '</a>';
+            $o .= '<a href="' . fb_h(Ansicht::u('/vorlagen', ['art' => $art])) . '"' . ($art === $aktiv ? ' aria-current="page"' : '') . '>' . $text . '</a>';
         }
         return $o . '</nav>';
     }
@@ -94,7 +94,7 @@ final class ScoreAnsicht {
             return $o . \PraxisherzModul::leer('statistik', 'Noch kein Score angelegt. Legen Sie einen eigenen an oder übernehmen Sie eine Datei, '
                 . 'die Kolleginnen und Kollegen z. B. im Forum teilen („Importieren“).') . '<p class="muted klein">' . fb_h(Scores::HINWEIS) . '</p>';
         }
-        $o .= '<section class="card"><ul class="fb-vorlagen">';
+        $o .= '<section class="card">' . (count($alle) > 9 ? '<input type="search" class="fb-suchfeld" data-filtert="#fb-liste" placeholder="Score suchen" aria-label="Score suchen">' : '') . '<ul class="fb-vorlagen" id="fb-liste">';
         foreach ($alle as $s) {
             $d = $s['daten'];
             $o .= '<li' . ($s['aktiv'] ? '' : ' class="fb-aus"') . '><span class="mark-icon">' . Ansicht::ico('statistik') . '</span><div><b>' . fb_h($s['titel']) . '</b>' . ($s['aktiv'] ? '' : ' ' . Ansicht::tag('bitte prüfen', 'warn'))

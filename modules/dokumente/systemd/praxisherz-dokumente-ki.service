@@ -6,6 +6,9 @@ ConditionPathExists=/var/lib/praxisherz/dokumente/ki.an
 
 [Service]
 Type=oneshot
+# Läuft mindestens jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
 User=ph-dokumente
 Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/dokumente
 ExecStart=/usr/bin/php /opt/praxisherz/dokumente/current/lib/haken.php ki

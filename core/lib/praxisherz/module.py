@@ -35,7 +35,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import manifest, patienten, release, update
+from . import dateien, manifest, patienten, release, update
 
 E = os.environ.get
 STATE = Path(E('PRAXISHERZ_MODULE_STATE', '/var/lib/praxisherz/module'))
@@ -62,6 +62,15 @@ HEALTH_SECONDS = int(E('PRAXISHERZ_MODULE_HEALTH_SECONDS', '60'))
 SYSTEMD_RUN = Path(E('PRAXISHERZ_SYSTEMD_RUN', '/run/systemd/system'))
 KEEP_RELEASES = 3
 KEEP_SNAPSHOTS = 3
+SNAPSHOT_TAGE = 14                                # ältere Schnappschüsse der Module entfernen; der neueste bleibt immer
+# Große Teile der Datenordner, die sich neu laden oder erzeugen lassen: nicht im Schnappschuss vor einem Update, der Rückweg übernimmt sie
+# aus dem laufenden Datenordner. Bewusst eine eigene Liste (backup.exclude der Module nennt auch Aufnahmen und Dateien der Programmversion).
+NEU_LADBAR = {
+    'telefon': ('firmware', 'piper', 'kokoro', 'whisper', 'kienzlefon/modelle', 'kienzlefon/piper-voices', 'kienzlefon/kokoro', 'stimmproben'),
+    'dokumente': ('vorschau', 'arbeit'),
+}
+# Dateien, die nach dem Anlegen nie mehr geändert werden: im Schnappschuss nur verlinkt (kein zusätzlicher Platz).
+UNVERAENDERLICH = {'sono': re.compile(r'studien/\d+/\d{1,6}(?:-\d{1,4})?\.(?:jpg|mp4)')}
 # beispiel: nur für Tests, nie installierbar.
 EXCLUDED = frozenset({'beispiel'})
 ID = re.compile(r'^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$')
@@ -350,7 +359,7 @@ def braucht_patienten(m: dict) -> bool:
 
 
 def patienten_zugang(m: dict) -> None:
-    """Patientenverzeichnis der Basis: Modul mit der Verbindung „patienten“ in die Gruppe ph-patienten (lesen, Meldungen ablegen), sonst
+    """Verzeichnis der Basis: Modul mit der Verbindung „patienten“ in die Gruppe ph-patienten (lesen, Meldungen ablegen), sonst
     heraus; das frühere Telefonbuch des Moduls Telefon einmal übernehmen (vor dessen Haken, der die alte Datei danach löscht)."""
     if OWNER or DATA != Path('/var/lib/praxisherz'):
         return                                          # Tests ohne root: nichts am System ändern
@@ -360,7 +369,7 @@ def patienten_zugang(m: dict) -> None:
         if hinweis:
             log(hinweis)
     except (OSError, RuntimeError, subprocess.SubprocessError, sqlite3.Error) as e:
-        log(f'Patientenverzeichnis: {type(e).__name__}')
+        log(f'Verzeichnis: {type(e).__name__}')
 
 
 def _write(path: Path, text: str, mode: int) -> None:
@@ -443,7 +452,9 @@ def fpm_conf(m: dict) -> str:
         '[global]', 'error_log = syslog', f'syslog.ident = praxisherz-{mid}-php', 'log_level = notice', 'daemonize = no', '',
         f'[{mid}]', f'listen = /run/praxisherz/{mid}/web.sock',
         f'; Der Ordner /run/praxisherz/{mid} (0750, ph-{mid}:www-data) lässt nur das Modul und nginx hinein.', 'listen.mode = 0666',
-        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 500', 'clear_env = yes',
+        'pm = ondemand', 'pm.max_children = 8', 'pm.process_idle_timeout = 60s', 'pm.max_requests = 500',
+        # Auffangnetz: max_execution_time zählt Wartezeit auf Programme und Netz nicht; hängende Anfragen belegten sonst auf Dauer die acht Plätze.
+        'request_terminate_timeout = 300s', 'clear_env = yes',
         'catch_workers_output = yes', 'decorate_workers_output = no', f'env[PRAXISHERZ_MODUL] = {mid}', 'env[PATH] = /usr/bin:/bin',
         f'env[HOME] = /var/lib/praxisherz/{mid}', 'env[TMPDIR] = /tmp',
         'php_admin_value[open_basedir] = ' + ':'.join(readable), 'php_admin_value[date.timezone] = Europe/Berlin',
@@ -694,38 +705,26 @@ def service_action(mid: str, restart: bool) -> str:
     return f'{mid}: Dienste ' + ('neu gestartet.' if restart else 'gestartet.')
 
 
+def drucker_names(mid: str) -> list[str]:
+    """Virtuelle Drucker des Moduls (eigene Einheiten, laufen als Modulbenutzer)."""
+    return sorted(p.name for p in UNITS.glob(f'praxisherz-drucker-{mid}-*') if UNIT_NAME.match(p.name))
+
+
 def stop(mid: str) -> None:
-    for n in unit_names(mid):
+    # Zeitgeber und Pfad-Einheiten zuerst: sie könnten einen eben angehaltenen Dienst gleich wieder starten.
+    for n in sorted(unit_names(mid), key=lambda n: n.endswith('.service')):
         _systemctl('stop', n)
 
 
-def _ohne_sonderdateien(folder: str, names: list[str]) -> list[str]:
-    """Sockets, Pipes und Gerätedateien (z. B. asterisk.ctl der laufenden Telefonanlage) lassen sich nicht kopieren und gehören nicht in den Schnappschuss."""
-    skip = []
-    for n in names:
-        try:
-            mode = os.lstat(os.path.join(folder, n)).st_mode
-        except OSError:
-            continue
-        if stat.S_ISSOCK(mode) or stat.S_ISFIFO(mode) or stat.S_ISCHR(mode) or stat.S_ISBLK(mode):
-            skip.append(n)
-    return skip
-
-
-def _besitz_uebernehmen(src: Path, dst: Path) -> None:
-    """Besitzer und Gruppe jeder Datei von src auf die Kopie dst übertragen (copytree als root legt sonst alles als root an)."""
-    if os.geteuid() != 0:
-        return
-    for folder, dirs, files in os.walk(src):
-        rel = os.path.relpath(folder, src)
-        for n in ['', *dirs, *files]:
-            q = os.path.join(folder, n) if n else folder
-            z = os.path.normpath(os.path.join(dst, rel, n))
-            try:
-                st = os.lstat(q)
-                os.lchown(z, st.st_uid, st.st_gid)
-            except OSError:
-                continue   # nicht mitkopiert (Socket, Pipe) oder inzwischen entfernt
+def drucker_anhalten(mid: str) -> list[str]:
+    """Laufende virtuelle Drucker des Moduls anhalten (sie schreiben in den Datenordner). Liefert, was danach wieder starten muss."""
+    liefen = []
+    for n in drucker_names(mid):
+        r = _systemctl('is-active', n)
+        if r is not None and r.returncode == 0:
+            liefen.append(n)
+        _systemctl('stop', n)
+    return liefen
 
 
 def _snap_zeit(p: Path) -> int:
@@ -734,48 +733,116 @@ def _snap_zeit(p: Path) -> int:
     return int(ende) if ende.isdigit() else 0
 
 
-def snapshot(mid: str, version: str) -> Path | None:
+def _hart(mid: str):
+    muster = UNVERAENDERLICH.get(mid)
+    return (lambda rel: bool(muster.fullmatch(rel))) if muster else None
+
+
+def snapshot(mid: str, version: str, anhalten=None) -> Path | None:
+    """Kopie des Datenordners als Rückweg. Mit „anhalten“ (Funktion) in zwei Durchgängen: große Dateien vorab bei laufendem Modul, dann
+    anhalten, dann Datenbanken und alles inzwischen Geänderte – so ist der Stand stimmig und das Modul steht nur kurz.
+    Neu ladbare Teile (NEU_LADBAR) fehlen darin; restore() übernimmt sie aus dem bisherigen Datenordner."""
     data = DATA / mid
     if not data.is_dir():
+        if anhalten:
+            anhalten()
         return None
+    ohne, hart = NEU_LADBAR.get(mid, ()), _hart(mid)
     target = STATE / 'schnappschuesse' / mid / f'{version}-{time.time_ns()}'
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(target.parent, 0o700)
+    schnappschuesse_aufraeumen(mid, KEEP_SNAPSHOTS - 1)        # erst Platz schaffen, dann prüfen und kopieren
+    zu_wenig = dateien.platz_fehlt(target.parent, dateien.groesse(data, ohne, hart))
+    if zu_wenig:
+        raise Fehler(zu_wenig + ' Das Modul läuft unverändert weiter.')
     try:
-        shutil.copytree(data, target, symlinks=True, ignore=_ohne_sonderdateien)
+        if anhalten:
+            dateien.kopieren(data, target, ohne, hart, vorab=True)
+            anhalten()
+        dateien.kopieren(data, target, ohne, hart)
     except BaseException:
         shutil.rmtree(target, ignore_errors=True)   # halber Schnappschuss (z. B. Datenträger voll): nie als Rückweg, Platz freigeben
         raise
-    _besitz_uebernehmen(data, target)
-    snaps = sorted((p for p in target.parent.iterdir() if p != target), key=_snap_zeit)
-    for old in snaps[:-(KEEP_SNAPSHOTS - 1)]:
-        shutil.rmtree(old, ignore_errors=True)
     return target
 
 
+def schnappschuesse_aufraeumen(mid: str | None = None, behalten: int = KEEP_SNAPSHOTS) -> None:
+    """Höchstens „behalten“ Schnappschüsse je Modul, ältere als SNAPSHOT_TAGE nur, solange es der neueste ist."""
+    wurzel = STATE / 'schnappschuesse'
+    grenze = (time.time() - SNAPSHOT_TAGE * 86400) * 1e9
+    for ordner in ([wurzel / mid] if mid else sorted(wurzel.iterdir()) if wurzel.is_dir() else []):
+        if not ordner.is_dir() or ordner.name == 'core':
+            continue
+        snaps = sorted((p for p in ordner.iterdir() if p.is_dir()), key=_snap_zeit)
+        for n, alt in enumerate(snaps):
+            if n < len(snaps) - behalten or (n < len(snaps) - 1 and _snap_zeit(alt) < grenze):
+                shutil.rmtree(alt, ignore_errors=True)
+
+
+def aufraeumen() -> None:
+    """Nächtlicher Schritt: alte Schnappschüsse der Module entfernen (nie während einer Installation)."""
+    STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
+    with open(STATE / '.sperre', 'w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        schnappschuesse_aufraeumen()
+
+
+def _ohne_verweis(wurzel: Path, rel: str) -> bool:
+    """Ist kein Ordner auf dem Weg zu wurzel/rel ein Verweis?"""
+    p = wurzel
+    for teil in rel.split('/')[:-1]:
+        p = p / teil
+        if p.is_symlink():
+            return False
+    return True
+
+
+def _ein_datentraeger(a: Path, b: Path) -> bool:
+    return a.stat().st_dev == b.stat().st_dev
+
+
 def restore(mid: str, snap: Path) -> None:
-    """Datenordner aus dem Schnappschuss zurückholen. Der bisherige Ordner verschwindet erst, wenn die Kopie vollständig da ist."""
+    """Datenordner aus dem Schnappschuss zurückholen. Auf demselben Datenträger zieht der Schnappschuss selbst um (braucht keinen Platz, er ist
+    damit verbraucht), sonst wird er kopiert. Der bisherige Ordner verschwindet erst danach; neu ladbare Teile, die im Schnappschuss fehlen
+    (NEU_LADBAR), ziehen aus ihm um."""
     data = DATA / mid
     if not snap.is_dir():
         raise Fehler('Der Schnappschuss der Daten fehlt; die Daten bleiben unverändert.')
     neu = data.with_name(data.name + '.zurueck')
     alt = data.with_name(data.name + '.vorher')
+    if not data.exists() and alt.is_dir():
+        os.rename(alt, data)        # ein früherer Rückweg brach genau zwischen den beiden Umbenennungen ab
     shutil.rmtree(neu, ignore_errors=True)
     shutil.rmtree(alt, ignore_errors=True)
-    shutil.copytree(snap, neu, symlinks=True)
-    _besitz_uebernehmen(snap, neu)
-    if os.geteuid() == 0 and not OWNER:
-        # Schnappschüsse älterer Fassungen gehören ganz root: Was root gehört, bekommt wieder der Modulbenutzer.
-        user = pwd.getpwnam(owner(mid))
-        for folder, dirs, files in os.walk(neu):
-            for n in ['', *dirs, *files]:
-                q = os.path.join(folder, n) if n else folder
-                if os.lstat(q).st_uid == 0:
-                    os.lchown(q, user.pw_uid, user.pw_gid)
+    umziehen = _ein_datentraeger(snap, DATA)
+    quelle = snap if umziehen else neu
+    try:
+        if not umziehen:
+            zu_wenig = dateien.platz_fehlt(DATA, dateien.groesse(snap), dateien.GB // 20)
+            if zu_wenig:
+                raise Fehler(zu_wenig + ' Die Daten bleiben unverändert.')
+            dateien.kopieren(snap, neu)
+        if os.geteuid() == 0 and not OWNER:
+            # Schnappschüsse älterer Fassungen gehören ganz root: Was root gehört, bekommt wieder der Modulbenutzer.
+            user = pwd.getpwnam(owner(mid))
+            dateien.besitz_setzen(quelle, user.pw_uid, user.pw_gid, nur_von=0)
+    except BaseException:
+        shutil.rmtree(neu, ignore_errors=True)
+        raise
     had = data.exists()
     if had:
         os.rename(data, alt)
-    os.rename(neu, data)
+    try:
+        os.rename(quelle, data)
+    except OSError:
+        if had:
+            os.rename(alt, data)
+        raise
     if had:
+        for rel in NEU_LADBAR.get(mid, ()):
+            q, z = alt / rel, data / rel
+            if os.path.lexists(q) and not os.path.lexists(z) and z.parent.is_dir() and _ohne_verweis(alt, rel) and _ohne_verweis(data, rel):
+                os.rename(q, z)
         shutil.rmtree(alt, ignore_errors=True)
 
 
@@ -806,17 +873,23 @@ def install(mid: str, version: str | None = None) -> str:
     account(mid)
     patienten_zugang(m)
     angehalten = False
+    drucker_liefen: list[str] = []
+
+    def anhalten() -> None:
+        nonlocal angehalten
+        angehalten = True
+        stop(mid)
+        drucker_liefen.extend(drucker_anhalten(mid))
+
     try:
-        snap = snapshot(mid, current) if have else None
-        if have:
-            angehalten = True
-            stop(mid)
+        snap = snapshot(mid, current, anhalten) if have else None
         previous = deploy(folder, m)
     except BaseException as e:
         # Nach dem Anhalten darf das Modul nie stehen bleiben (z. B. voller Datenträger): alte Fassung wieder starten.
         shutil.rmtree(work, ignore_errors=True)
         if angehalten:
             _wieder_starten(mid)
+            _drucker_starten(drucker_liefen)
         if isinstance(e, OSError) and e.errno == errno.ENOSPC:
             raise Fehler('Der Datenträger ist voll. Das Modul läuft unverändert weiter.') from None
         raise
@@ -844,11 +917,14 @@ def install(mid: str, version: str | None = None) -> str:
         if have and previous is not None and previous != (PROGRAMS / mid / 'current').resolve():
             stop(mid)
             _switch(mid, previous)
+            daten = ''
             if snap is not None:
                 try:
                     restore(mid, snap)
                 except (Fehler, OSError) as e3:
-                    log(f'{mid}: Daten nicht zurückgeholt: {e3 if isinstance(e3, Fehler) else type(e3).__name__}')
+                    grund = str(e3) if isinstance(e3, Fehler) else f'Fehler beim Zurückholen ({type(e3).__name__}).'
+                    log(f'{mid}: Daten nicht zurückgeholt: {grund} Schnappschuss: {snap}')
+                    daten = f' Achtung: Die Daten von vor dem Update ließen sich nicht zurückholen: {grund} Bitte unter Einrichtung → Sicherung wiederherstellen.'
             try:
                 old = validate(PROGRAMS / mid / 'current', mid)
                 start(units(PROGRAMS / mid / 'current', old))
@@ -856,14 +932,22 @@ def install(mid: str, version: str | None = None) -> str:
             except Fehler as e2:
                 log(f'{mid}: Rücksprung unvollständig: {e2}')
             log(f'{mid}: auf {current} zurückgesprungen.')
-            raise Fehler(f'{e} Zurück auf {current}.') from None
+            raise Fehler(f'{str(e)[:100] if daten else e} Zurück auf {current}.{daten}') from None
         _remove(mid, m, delete_data=False, run_hook=False)
         raise e from None
     finally:
+        _drucker_starten(drucker_liefen)
         shutil.rmtree(work, ignore_errors=True)
     cleanup(mid)
     log(f'{mid}: {new} {"aktualisiert" if have else "installiert"}.')
     return f'{m["module"]["name"]} {new} ' + ('aktualisiert, Dienste neu gestartet.' if have else 'installiert. Rechte vergeben unter Praxis → Benutzer und Gruppen.')
+
+
+def _drucker_starten(names: list[str]) -> None:
+    """Vor dem Schnappschuss angehaltene virtuelle Drucker wieder starten (falls es sie noch gibt)."""
+    for n in names:
+        if (UNITS / n).is_file():
+            _systemctl('start', n)
 
 
 def _wieder_starten(mid: str) -> None:

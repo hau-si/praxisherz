@@ -33,7 +33,7 @@
     var schon = ''; try { schon = sessionStorage.getItem(SO_PH) || ''; } catch (e) { /* ohne sessionStorage */ }
     PH.holen('sono', schon).then(function (h) {
       if (!h) return;
-      if (h.fehler) { melden(h.fehler, false, document.querySelector('.seitenkopf')); return; }
+      if (h.fehler) { melden(h.fehler, !!h.ersatz, document.querySelector('.seitenkopf')); return; }
       try { sessionStorage.setItem(SO_PH, h.id); } catch (e) { /* ohne sessionStorage */ }
       melden('Patient ' + (h.name || '') + ' wird übernommen …', true, document.querySelector('.seitenkopf'));
       var daten = new URLSearchParams();

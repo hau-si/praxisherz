@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import dateien
 from . import manifest
 from . import release
 
@@ -341,12 +342,19 @@ def _ownership(root: Path) -> dict[str, list[int]]:
 
 def _apply_ownership(root: Path, owners: dict, fallback: os.stat_result) -> None:
     """Besitzer wiederherstellen; Dateien ohne Eintrag bekommen den Besitzer des Zielordners."""
-    for p in [root, *root.rglob('*')]:
-        uid, gid = owners.get(str(p.relative_to(root)), [fallback.st_uid, fallback.st_gid])
+    # Über geöffnete Ordner (dir_fd), nie über zusammengesetzte Pfade: ein ausgetauschter Verweis führt sonst zu fremden Dateien.
+    def setze(name: str, dfd: int, rel: str) -> None:
+        uid, gid = owners.get(rel, [fallback.st_uid, fallback.st_gid])
         try:
-            os.lchown(p, uid, gid)
-        except PermissionError:
-            pass   # nicht als root gestartet (Tests)
+            os.chown(name, uid, gid, dir_fd=dfd, follow_symlinks=False)
+        except (PermissionError, FileNotFoundError):
+            pass   # nicht als root gestartet (Tests) bzw. inzwischen entfernt
+
+    for wurzel, ordner, namen, dfd in os.fwalk(root, topdown=False, follow_symlinks=False):
+        for n in (*ordner, *namen):
+            setze(n, dfd, os.path.relpath(os.path.join(wurzel, n), root))
+        if Path(wurzel) == Path(root):
+            setze('.', dfd, '.')
 
 
 def _nicht_sichern(folder: str, names: list[str]) -> list[str]:
@@ -508,6 +516,10 @@ def install(version: str, rollback_to_local: bool = False) -> None:
         busy = busy_modules()
         if busy:
             raise Fehler('Gerade beschäftigt: ' + ', '.join(busy) + '. Bitte später erneut versuchen.')
+        # Vor dem ersten Schreiben: Platz für den Schnappschuss der Daten, dazu Luft für Programm und Pakete.
+        zu_wenig = dateien.platz_fehlt(STATE, dateien.groesse(DATA) + dateien.groesse(SETTINGS), dateien.GB)
+        if zu_wenig:
+            raise Fehler(zu_wenig)
     except (Fehler, release.Fehler, OSError, ValueError, KeyError) as e:
         shutil.rmtree(work, ignore_errors=True)
         log(f'Abgebrochen: {e}')

@@ -175,8 +175,6 @@ button.tk-gross { width: 100%; justify-content: center; padding: 16px; font-size
 .tk button.mit-icon { display: inline-flex; align-items: center; gap: 6px; }
 /* Listen: Bereiche links, Inhalt rechts (Gerüst der Basis, [data-einst]) */
 .tk .einst-nav button { justify-content: flex-start; width: 100%; }
-.tk .einst-inhalt > details.fold { margin: 0 0 12px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; background: #ffffff; }
-.tk .einst-inhalt > details.fold > summary h2 { margin: 0 0 8px; }
 
 /* Gruppen und SSB der Bestellartikel */
 .tk .tag.tk-ssb { background: #e6eefb; color: #1f4f82; }
@@ -364,7 +362,12 @@ li.tk-rz.opt .tk-rztext { color: #4f635e; }
 .tk-rztext { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; line-height: 1.25; }
 .tk-rztext small { display: block; color: #5c6e69; font-size: 12px; }
 form.tk-pform { margin: 0; flex: none; }
-button.tk-pf { min-width: 0; min-height: 0; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
+/* In den schmalen Tageszellen steht „Pflicht“ bzw. „optional“ unter dem Text */
+.tk-rzelle li.tk-rz { flex-wrap: wrap; }
+.tk-rzelle li.tk-rz .tk-rztext { flex: 1 1 calc(100% - 28px); }
+.tk-rzelle li.tk-rz .tk-pform { margin-left: 24px; }
+@media (pointer: coarse) { .tk-rzelle li.tk-rz .tk-rztext { flex-basis: calc(100% - 48px); } .tk-rzelle li.tk-rz .tk-pform { margin-left: 32px; } button.tk-pf { height: 28px; } }
+button.tk-pf { min-width: 0; min-height: 0; height: 22px; padding: 0 6px; border: 0; border-radius: 6px; font-size: 12px; font-weight: 700; cursor: pointer; }
 button.tk-pf.p { background: #f9e4df; color: #993d2b; }
 button.tk-pf.o { background: #e6eefb; color: #1f4f82; }
 /* Bearbeiten und „aus diesem Tag nehmen“ erst beim Zeigen oder mit Fokus (die Zellen sind schmal) */
@@ -410,3 +413,4 @@ form.tk-kopieform label { margin: 0 0 8px; }
   table.tk-karten td:first-child, table.tk-karten td.tk-rechts { flex: 1 1 100%; }
   table.tk-karten td:empty { display: none; }
 }
+input.tk-suchfeld { max-width: 360px; margin: 0 0 10px; }

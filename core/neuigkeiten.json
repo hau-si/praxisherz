@@ -1,5 +1,61 @@
 [
   {
+    "version": "0.22.0-beta.435",
+    "punkte": [
+      {
+        "titel": "Telefon neu geordnet",
+        "text": "Alles zu einem Anliegen steht auf einen Blick, auch am Handy. In den Einstellungen zeigt eine Übersicht, was noch fehlt.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Hinweise führen direkt zum Feld",
+        "text": "Wege wie „Einrichtung → Verbindungen“ in Hinweisen und Meldungen lassen sich anklicken.",
+        "link": ""
+      },
+      {
+        "titel": "Kasse öffnet die richtige Rechnung",
+        "text": "Ist ein Patient gewählt, öffnet die Kasse gleich seine offene Rechnung.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Urlaub genehmigen mit Vorschau",
+        "text": "Sie sehen vorher, welche Dienste wegfallen, und können es rückgängig machen. Geschlossene Tage bleiben im Dienstplan frei.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "Faxe warten nicht mehr",
+        "text": "Faxe und Passwort-SMS gehen auch dann sofort hinaus, wenn gerade ein langes Dokument gelesen wird.",
+        "link": "/dokumente/ausgang",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Ultraschallbilder gehen nicht verloren",
+        "text": "Kann der Server gerade nicht speichern, bleiben die Bilder liegen und werden von selbst nachgeholt.",
+        "link": "/sono/einstellungen#zustand",
+        "modul": "sono",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.434",
+    "punkte": [
+      {
+        "titel": "Die Seite springt nicht mehr",
+        "text": "Nach dem Speichern, nach einer Fehlermeldung und nach der Passwortabfrage stehen Sie wieder genau dort, wo Sie waren. Die Meldung erscheint beim Knopf.",
+        "link": ""
+      },
+      {
+        "titel": "Hilfetexte immer ganz lesbar",
+        "text": "Die Erklärungen hinter dem Fragezeichen werden nicht mehr abgeschnitten, auch nicht am Handy.",
+        "link": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.433",
     "punkte": [
       {

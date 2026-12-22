@@ -25,7 +25,7 @@ final class Request {
         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $body = $method === 'POST' && (str_starts_with($path, '/agent/') || $path === '/arbeitsplatz/akte') ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
-        // Liste aus T2med fürs Patientenverzeichnis: roh in Teilen (Verzeichnis::TEIL_MAX), nur dieser Pfad
+        // Liste aus T2med fürs Verzeichnis: roh in Teilen (Verzeichnis::TEIL_MAX), nur dieser Pfad
         if ($method === 'POST' && $path === '/verwaltung/patienten/einlesen') $body = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
         return new self($method, $path === '' ? '/' : $path,
             self::strings($_GET), self::strings($_POST), self::strings($_COOKIE), $headers, (string)($_SERVER['REMOTE_ADDR'] ?? ''), $body,
