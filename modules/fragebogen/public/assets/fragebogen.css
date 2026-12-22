@@ -326,33 +326,42 @@ button.zieh-griff:hover, button.zieh-griff:focus-visible { background: #e5f3ed; 
 .fb-weg-titel { margin: 14px 0 0; color: #5c6e69; font-size: 13px; font-weight: 600; }
 .fb-korb .fb-weg-titel + .fb-aktionen { margin-top: 6px; }
 .fb-korb .fb-aktionen > button.primary { grid-column: 1 / -1; padding: 14px 10px; font-size: 15px; white-space: normal; }
-.fb-korb .fb-wege-sonst > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.fb-korb .fb-wege-sonst > :last-child:nth-child(odd), .fb-korb .fb-wege-sonst.viele > [value^="tablet:"] { grid-column: 1 / -1; }
+.fb-korb .fb-wege-sonst > [value^="tablet:"] { white-space: normal; overflow-wrap: break-word; }
+.fb-wege .tag { white-space: nowrap; flex: none; }
 /* Zweispaltig, solange es geht: die Versandknöpfe bleiben neben der Liste erreichbar (auch bei 1400 und 1000 px Fensterbreite) */
 @container (max-width: 680px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 248px; gap: 16px; } .fb-korb { padding-left: 16px; } .fb-korb .fb-aktionen > button, .fb-korb .fb-aktionen > a { font-size: 13px; } }
-/* Schmal (Tablet hochkant, Handy): Liste und Knöpfe untereinander; der große QR-Knopf haftet unten und bleibt ohne Rollen erreichbar */
+/* Schmal (Tablet hochkant, Handy): Liste und Knöpfe untereinander; die Versandknöpfe haften unten und bleiben ohne Rollen erreichbar */
 @container (max-width: 560px) { .fb-ws { grid-template-columns: minmax(0, 1fr) 216px; gap: 12px; } .fb-korb { padding-left: 12px; } }
 @container (max-width: 470px) {
-  .fb-ws, .fb-korb, .fb-korb .fb-wege-qr { display: contents; }
+  .fb-ws, .fb-korb { display: contents; }
   .fb-korb-teil { margin-top: 16px; }
-  .fb-korb .fb-aktionen > button.primary { position: sticky; bottom: 12px; z-index: 5; width: 100%; min-height: 48px; margin: 6px 0; box-shadow: 0 0 0 6px #ffffff; }
-  .fb-korb .fb-wege-qr > button.secondary { width: calc(50% - 4px); min-height: 42px; } .fb-korb .fb-wege-qr > button.secondary + button.secondary { margin-left: 8px; }
-  .fb-korb .fb-wege-sonst > button { min-height: 42px; }
+  /* Alle Versandwege haften als eine Leiste unten: QR groß, darunter je ein Klick für Drucken, Pad, SMS, E-Mail und Tablet */
+  .fb-wege { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 10px 0 0; padding: 10px 0; background: #ffffff; border-top: 1px solid var(--line); }
+  .fb-wege .fb-weg-titel, .fb-wege .fb-per { display: none; }
+  .fb-korb .fb-wege .fb-aktionen { display: contents; }
+  .fb-korb .fb-aktionen > button.primary { flex: 1 0 100%; min-height: 48px; }
+  .fb-korb .fb-aktionen > :is(button, a).secondary { flex: 1 1 58px; flex-direction: column; gap: 2px; min-height: 50px; padding: 6px 1px; font-size: 13px; overflow-wrap: anywhere; white-space: normal; text-align: center; line-height: 1.2; }
+  /* Mehrere Tablets: eigene Reihe mit vollem Namen */
+  .fb-korb .fb-wege-sonst.viele > [value^="tablet:"] { flex: 1 1 40%; flex-direction: row; gap: 6px; min-width: 0; min-height: 42px; overflow-wrap: break-word; }
+  .fb-korb .fb-wege-sonst.viele > [value^="tablet:"] > svg { display: none; }
 }
-@media (max-width: 760px) { .fb-korb .fb-aktionen > button.primary { bottom: calc(74px + env(safe-area-inset-bottom)) !important; } }
+@media (max-width: 760px) { .fb-wege { bottom: calc(62px + env(safe-area-inset-bottom)) !important; } }
 /* Patient nur oben: Kontaktfelder hängen unten an der Patientenkarte (Wahl des Nutzers 19.12.2026) */
 .fb-pk { min-width: 0; }
+.fb-pk .patient-karte { margin-bottom: 0; }
 .fb-pk-kontakt { display: none; margin: -1px 0 0; padding: 4px 16px 2px 128px; min-width: 0; background: #ffffff; border: 1px solid #dce5e2; border-top: 1px solid #e3ebe8; border-radius: 0 0 14px 14px; }
 .fb-pk-kontakt.kurz, .fb-pk-kontakt.lehr { display: block; }
 .fb-pk:has(.fb-pk-kontakt.kurz) .patient-karte, .fb-pk:has(.fb-pk-kontakt.lehr) .patient-karte { border-radius: 14px 14px 0 0; margin-bottom: 0; }
 .fb-pk-kontakt .fb-raster { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: flex-end; }
 .fb-pk-kontakt .fb-raster label { display: flex; flex-direction: column; margin: 0; flex: 0 1 170px; min-width: 130px; }
 .fb-pk-kontakt .fb-raster label { font-size: 13px; }
-.fb-pk-kontakt .fb-raster label input, .fb-pk-kontakt .fb-raster label select { margin: 2px 0 6px; padding: 4px 8px; height: 36px; min-height: 0; font-size: 14px; box-sizing: border-box; }
+.fb-pk-kontakt .fb-raster label input, .fb-pk-kontakt .fb-raster label select { margin: 2px 0 6px; padding: 4px 8px; height: 40px; min-height: 0 !important; font-size: 14px; box-sizing: border-box; }
 .fb-pk-kontakt.kurz-geb label:has([data-fb-feld="geburtsdatum"]), .fb-pk-kontakt.kurz-geschlecht label:has([data-fb-feld="geschlecht"]) { display: none; }
 .fb-pk-kontakt.lehr:not(.kurz) label:not(:has([data-fb-feld="email"])) { display: none; }
 .fb-pk-kontakt .ph-ablage { margin: 0 0 4px; }
 .fb-pk-kontakt .ph-ablage[hidden] { display: none; }
-@media (max-width: 760px) { .fb-pk-kontakt { padding-left: 16px; } }
+@media (max-width: 1150px) { .fb-pk-kontakt { padding-left: 16px; } }
 
 .card p > .tag { white-space: nowrap; }
 .fb-gl > .fb-aktionen { flex-wrap: nowrap; } .fb-gl > .fb-aktionen select { flex: 1; min-width: 0; margin: 0; }

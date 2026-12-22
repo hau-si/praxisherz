@@ -137,8 +137,9 @@ final class Ansicht {
         if (trim((string)($s['nachname'] ?? '')) !== '') return [(string)$s['nachname'], (string)($s['vorname'] ?? '')];
         $name = trim(preg_replace('/\s+/u', ' ', (string)($s['name'] ?? '')) ?? '');
         if (str_contains($name, ',')) return array_map('trim', explode(',', $name, 2));
-        $p = mb_strrpos($name, ' ');
-        return $p === false ? [$name, ''] : [mb_substr($name, $p + 1), mb_substr($name, 0, $p)];
+        // Namenszusätze gehören zum Nachnamen („Erika von der Beispiel“ → „von der Beispiel, Erika“).
+        if (preg_match('/^(\S.*?) ((?:(?:von|vom|zu|zum|zur|van|der|den|de|di|da|del|la|le|ten|ter|el|al) )*\S+)$/iu', $name, $m) !== 1) return [$name, ''];
+        return [$m[2], $m[1]];
     }
 
     // ---- Patientenkarte -------------------------------------------------------------------------------------------------------

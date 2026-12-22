@@ -153,7 +153,7 @@ details.how li { margin: 6px 0; }
   .so-raster, .so-vgl-bilder { grid-template-columns: 1fr 1fr; }
   .so-dialog.zwei .so-dinhalt { grid-template-columns: 1fr; }
   .so-knoepfe { margin-left: 0; }
-  .so-vg-filter select { flex: 1 1 140px; min-width: 0; } .so-vg-zeit .zeitwahl a { padding: 10px 12px; }
+  .so-vg-filter select { flex: 1 1 100%; min-width: 0; } .so-vg-zeit .zeitwahl a { padding: 10px 12px; }
 }
 @media print { .so-gitter #so-spalte, .so-bar { display: none; } }
 /* Diagnosen und Procedere im Befund */

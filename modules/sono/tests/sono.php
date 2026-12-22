@@ -730,5 +730,7 @@ check(Studien::eins($buch)['quelle'] === 'telefonbuch' && str_contains($kb, 'pk-
 $kh = Ansicht::patientKarte(Studien::eins(Studien::anlegen(["name" => "Probe, Jonas", "geburtsdatum" => "03.09.1991"], "echo", 0, "hand", "anna")));
 check(str_contains($kh, 'Von Hand') && !str_contains($kh, 'Akte öffnen') && !str_contains($kh, ' buch'), 'Karte von Hand ohne Nummer: ' . $kh);
 check(\PraxisherzSono\Ansicht::namensteile(['name' => 'Max Mustermann']) === ['Mustermann', 'Max'] && \PraxisherzSono\Ansicht::namensteile(['name' => 'Mustermann, Max']) === ['Mustermann', 'Max']
-    && \PraxisherzSono\Ansicht::namensteile(['name' => 'Beispiel']) === ['Beispiel', ''], 'Nachname und Vorname für die Patientenkarte');
+    && \PraxisherzSono\Ansicht::namensteile(['name' => 'Beispiel']) === ['Beispiel', '']
+    && \PraxisherzSono\Ansicht::namensteile(['name' => 'Erika von der Beispiel']) === ['von der Beispiel', 'Erika']
+    && \PraxisherzSono\Ansicht::namensteile(['name' => 'Max Peter Mustermann']) === ['Mustermann', 'Max Peter'], 'Nachname und Vorname für die Patientenkarte');
 echo "Sono: Fachlogik in Ordnung\n";

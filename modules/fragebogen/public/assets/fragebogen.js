@@ -774,7 +774,7 @@
       if (folgeFeld) folgeFeld.value = folge.join(',');
       info.hidden = folge.length < 2;
       info.textContent = folge.length < 2 ? '' : 'Ein Link für alle ' + folge.length + ' Bögen, jeder wird einzeln abgelegt.';
-      ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : 'Links einen Fragebogen anhaken';
+      ablage.textContent = folge.length >= max ? 'Höchstens ' + max + ' Fragebögen auf einmal' : 'Bitte einen Fragebogen anhaken';
       ablage.hidden = folge.length > 0 && folge.length < max;
       merken.hidden = folge.length < 2;
       lehrPruefen();
