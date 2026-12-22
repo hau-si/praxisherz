@@ -2,8 +2,10 @@
 gewohnten Reihenfolge. Anbieter und Rechner sind nachgestellt, es geht nichts ins Netz."""
 import json
 import os
+import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -79,8 +81,18 @@ class Schlange(unittest.TestCase):
             for _ in range(200):
                 if not v.schritt():
                     break
-                v.warten(5)
+                v.warten(20)
         return v
+
+    def stunden(self, von, bis, http=None):
+        """Der Dienst läuft von Stunde von bis Stunde bis (simuliert) und sieht jede Minute nach."""
+        v = ki.Verteiler(http=http or self.http)
+        for minute in range(int(von * 60), int(bis * 60)):
+            self.lauf(minute * 60, v=v)
+
+    def monat(self):
+        p = self.t / 'state/monat.json'
+        return json.loads(p.read_text())['anzahl'] if p.exists() else 0
 
     def schritt(self, cfg, now, v=None):
         st = ki_rechner.Steuerung(self.t / 'state', self.t / 'spool' / '_rechner', lauf=self.ssh, pruefen=lambda h, p: self.an)
@@ -140,13 +152,144 @@ class Schlange(unittest.TestCase):
         self.assertTrue(all(self.ergebnis(x)['stand'] == 'fertig' for x in gut))
         self.assertTrue(self.liegt(gift))
         ki.SCHLANGE = ki.Schlange()                                    # Neustart des Dienstes: die Anläufe sind gemerkt
-        vor = ki.SPERRE + 1
-        for _ in range(ki.ANLAEUFE):
-            vor += 3700
+        vor, n = ki.SPERRE + 1, 10
+        while self.liegt(gift) and n < 40:                             # der Anbieter erledigt andere, nur dieser scheitert
+            vor, n = vor + 3700, n + 1
+            self.auftrag(n, f'gut {n}', alter=2000)
             self.lauf(vor)
-        self.assertEqual(self.gefragt.count('Gift'), ki.ANLAEUFE)
+        self.assertEqual(self.gefragt.count('Gift'), ki.ANLAEUFE + 1)  # der erste hatte noch keinen Vergleich
         self.assertEqual(self.ergebnis(gift)['stand'], 'fehler')
         self.assertEqual(json.loads((self.t / 'state/anlaeufe.json').read_text()), {})
+        self.assertEqual(self.gefragt.count('gut 12'), 1)
+
+    def test_dauerfehler_ganz_allein(self):
+        """Kein anderer Auftrag zum Vergleich: Zeitabläufe sind trotzdem begrenzt, aber erst nach knapp einem Tag."""
+        self.antwort = lambda text: (ki.Weg('timed out', 'fehler', True), '')
+        gift = self.auftrag(1, 'Gift')
+        self.stunden(0, 15)
+        self.assertTrue(self.liegt(gift))
+        self.stunden(15, 26)
+        self.assertEqual((self.ergebnis(gift)['stand'], len(self.gefragt)), ('fehler', ki.ANLAEUFE_ALLEIN))
+
+    def test_ausgelastet_nur_fuer_einen(self):
+        """429 immer nur für einen Auftrag (zu groß für die Grenze je Minute): die anderen kommen dran, und er endet irgendwann."""
+        self.antwort = lambda text: (429, '') if text == 'zu groß' else (200, 'ok')
+        gross = self.auftrag(1, 'zu groß', alter=1000, anbieter=B)
+        gut = [self.auftrag(n, f'gut {n}', alter=100, anbieter=B) for n in range(2, 12)]
+        with mock.patch.object(ki, '_schlafen', lambda s: None):
+            self.stunden(0, 0.2)
+            self.assertTrue(all(self.ergebnis(x)['stand'] == 'fertig' for x in gut))
+            self.assertTrue(self.liegt(gross))
+            self.assertEqual(self.monat(), 10)                         # was der Dienst nicht annahm, kostet nichts
+            for n in range(20, 32):
+                self.auftrag(n, f'gut {n}', anbieter=B)
+                self.stunden(n - 19, n - 18)
+        self.assertEqual(self.ergebnis(gross)['stand'], 'fehler')
+
+    def test_langer_ausfall_kostet_nichts(self):
+        """Externer Dienst ein Wochenende weg (keine Verbindung bzw. 503): nichts geht verloren, die Zähler bleiben stehen, es wird seltener gefragt."""
+        self.konfig(grenze=20)
+        for antwort in ((ki.Weg('KI-Dienst nicht erreichbar: zu'), ''), (503, '')):
+            with self.subTest(antwort=str(antwort)):
+                self.gefragt.clear()
+                ki.SCHLANGE = ki.Schlange()
+                self.antwort = lambda text, a=antwort: a
+                namen = [self.auftrag(n, f'Brief {n}', alter=10 - n, anbieter=B) for n in range(3)]
+                vorher = self.monat()
+                self.stunden(0, 40)
+                self.assertTrue(all(self.liegt(x) for x in namen))
+                self.assertEqual(self.monat(), vorher)
+                self.assertLess(len(self.gefragt), 40 * 7)
+                self.assertEqual({x['n'] for x in ki.SCHLANGE.anlaeufe.values()}, {0})
+                self.antwort = lambda text: (200, 'ok')
+                self.stunden(40, 41.1)
+                self.assertTrue(all(self.ergebnis(x)['stand'] == 'fertig' for x in namen))
+                self.assertEqual(self.monat(), vorher + 3)
+
+    def server(self, antwort: bytes):
+        """Echter Server, der beim Hochladen großer Anfragen abbricht (antwort = was er vorher noch sagt); kleine beantwortet er."""
+        srv = socket.create_server(('127.0.0.1', 0))
+        self.addCleanup(srv.close)
+        self.hochgeladen = 0
+
+        def bedienen():
+            while True:
+                try:
+                    c, _ = srv.accept()
+                except OSError:
+                    return
+                with c:
+                    kopf = b''
+                    while b'\r\n\r\n' not in kopf:
+                        kopf += c.recv(4096)
+                    laenge = int(kopf.lower().split(b'content-length:')[1].split(b'\r\n')[0])
+                    if laenge > 1_000_000:
+                        self.hochgeladen += 1
+                        c.sendall(antwort)
+                        if antwort:                                    # wie nginx: Antwort schicken, noch kurz mitlesen, dann zu
+                            c.shutdown(socket.SHUT_WR)
+                            time.sleep(0.2)
+                        continue
+                    rest = laenge - len(kopf.split(b'\r\n\r\n', 1)[1])
+                    while rest > 0:
+                        rest -= len(c.recv(65536))
+                    d = json.dumps({'choices': [{'message': {'content': 'ok'}}]}).encode()
+                    c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n' % len(d) + d)
+        threading.Thread(target=bedienen, daemon=True).start()
+        return {**A, 'url': f'http://127.0.0.1:{srv.getsockname()[1]}/v1', 'modell_ton': 'whisper'}
+
+    def test_hochladen_abgebrochen(self):
+        """Zu große Aufnahme: Der Server ist an und bricht ab. Das ist nicht „aus“ – die anderen Aufträge müssen drankommen."""
+        for antwort, soll in ((b'', None), (b'HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n', 'fehler')):
+            with self.subTest(antwort=antwort[:20]):
+                a = self.server(antwort)
+                self.konfig(anbieter=[a])
+                (self.t / 'state/anlaeufe.json').unlink(missing_ok=True)
+                ki.SCHLANGE = ki.Schlange()
+                ordner = self.t / 'spool/telefon'
+                ton = w(1)
+                (ordner / f'{ton}.ton').write_bytes(b'x' * 20_000_000)
+                (ordner / f'{ton}.json').write_text(json.dumps({'art': 'ton', 'anbieter': A['id'], 'sprache': 'de'}))
+                briefe = [self.auftrag(n, f'Brief {n}') for n in range(2, 6)]
+                self.stunden(0, 0.1, http=ki._http)
+                self.assertTrue(all(self.ergebnis(x)['stand'] == 'fertig' for x in briefe))
+                self.assertLessEqual(self.hochgeladen, 3)
+                if soll:                                               # sagt der Server „zu groß“, hilft Warten nicht
+                    self.assertEqual(self.ergebnis(ton, 'telefon')['stand'], soll)
+                    self.assertIn('413', self.ergebnis(ton, 'telefon')['meldung'])
+                elif self.liegt(ton, 'telefon'):
+                    self.assertGreaterEqual(ki.SCHLANGE.anlaeufe[f'telefon/{ton}']['v'], 1)
+                    self.assertNotEqual(ki.SCHLANGE.gestoert.get(A['id'], {}).get('grund'), 'aus')
+                for p in (*ordner.iterdir(), *(self.t / 'spool/dokumente').iterdir()):
+                    p.unlink()
+
+    def test_absturz_des_dienstes(self):
+        """Ein Auftrag, der den Dienst selbst umwirft, darf nicht nach jedem Neustart sofort wieder laufen."""
+        a = self.auftrag(1, 'Brief')
+        for n in range(ki.ANLAEUFE):
+            ki.SCHLANGE.beginnt('dokumente', a)
+            ki.SCHLANGE = ki.Schlange()                                # weg, ohne sich zu verabschieden
+            self.assertEqual(ki.SCHLANGE.anlaeufe[f'dokumente/{a}']['n'], n + 1)
+            self.lauf(60)
+            self.assertEqual(self.gefragt, [])
+        self.lauf(4000)
+        self.assertEqual((self.gefragt, self.ergebnis(a)['stand']), ([], 'fehler'))
+        # Ordentlich beendet: läuft gleich weiter und zählt nicht
+        b = self.auftrag(2, 'Brief 2')
+        ki.SCHLANGE.beginnt('dokumente', b)
+        ki.SCHLANGE.beenden()
+        ki.SCHLANGE = ki.Schlange()
+        self.lauf()
+        self.assertEqual(self.ergebnis(b)['stand'], 'fertig')
+
+    def test_dienst_endet_ordentlich(self):
+        beendet = []
+        ki.SCHLANGE.beenden = lambda: beendet.append(1)
+        melder = {}
+        with mock.patch.object(ki.signal, 'signal', lambda s, f: melder.update({s: f})), mock.patch.object(ki.Verteiler, 'schritt', lambda v: melder[ki.signal.SIGTERM]()), \
+                mock.patch.object(ki, '_im_hintergrund', lambda *_: None):
+            ki.dienst()
+        self.assertEqual(beendet, [1])
 
     def test_ausgeschaltet_mitten_in_der_anfrage(self):
         def weg(text):
@@ -166,11 +309,20 @@ class Schlange(unittest.TestCase):
         self.an = False
         self.lauf()
         self.an = True
-        v = ki.Verteiler(http=self.http)
+        halt = threading.Event()                                       # die Antwort kommt erst, wenn der Test nachgesehen hat
+        self.addCleanup(halt.set)
+
+        def http(*x):
+            halt.wait(20)
+            return self.http(*x)
+        v = ki.Verteiler(http=http)
         self.assertEqual(v.schritt(time.time() + 61), 1)               # erst einer als Versuch
-        v.warten(5)
+        self.assertEqual(v.schritt(time.time() + 61), 0)
+        halt.set()
+        v.warten(20)
         self.assertEqual(v.schritt(time.time() + 61), 4)               # dann wieder alle Plätze
-        v.warten(5)
+        v.warten(20)
+        self.assertEqual(v.laufend, {})
 
     def test_echte_fehler_beenden(self):
         self.antwort = lambda text: {'404': (404, ''), 'leer': (200, ''), '503': (503, ''), '429': (429, '')}[text]
@@ -274,7 +426,7 @@ class Schlange(unittest.TestCase):
         # Was heute ohnehin nicht mehr geht, hält ihn nicht an (sonst liefe er wegen eines Auftrags die ganze Nacht)
         self.pakete = []
         b = self.auftrag(2, 'Gift')
-        ki.SCHLANGE.anlaeufe[f'dokumente/{b}'] = {'n': 4, 'ab': 0}
+        ki.SCHLANGE.anlaeufe[f'dokumente/{b}'] = {'n': 0, 'v': 4, 'ab': 0}
         self.schritt(cfg, abend + 120)
         self.assertEqual(self.pakete, ['aus'])
 
@@ -316,9 +468,10 @@ class Schlange(unittest.TestCase):
             os.utime(ordner / n, (time.time() - 2 * 86400,) * 2)
         ki.SCHLANGE.beginnt('dokumente', a)                            # lief gerade, dann Stromausfall
         ki.SCHLANGE = ki.Schlange()
+        self.assertEqual(ki.SCHLANGE.anlaeufe[f'dokumente/{a}']['n'], 1)
         ki.aufraeumen(self.konfig())
         self.assertEqual(sorted(p.name for p in ordner.iterdir()), sorted([f'{a}.json', f'{a}.ton', f'{a}.vor']))
-        self.lauf()
+        self.lauf(ki.ANLAUF_PAUSE[0] + 1)                              # könnte am Auftrag gelegen haben: kurze Pause, dann noch einmal
         self.assertEqual(self.ergebnis(a)['text'], 'ok')
 
     def test_http_fehlerarten(self):
@@ -328,7 +481,8 @@ class Schlange(unittest.TestCase):
 
             def open(self, *a, **k):
                 raise self.fehler
-        for fehler, zaehlt in ((urllib.error.URLError(ConnectionRefusedError('zu')), False), (TimeoutError('timed out'), True),
+        for fehler, zaehlt in ((urllib.error.URLError(ki._KeineVerbindung('zu')), False), (urllib.error.URLError(TimeoutError('timed out')), True),
+                               (TimeoutError('timed out'), True),
                                (ki.http.client.IncompleteRead(b''), True)):
             with mock.patch.object(ki.urllib.request, 'build_opener', lambda *a, f=fehler: Oeffner(f)), self.assertRaises(ki.Weg) as c:
                 ki._http('http://192.0.2.20/v1', {}, b'', 1)

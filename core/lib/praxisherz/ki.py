@@ -27,6 +27,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import stat
 import threading
 import time
@@ -76,8 +77,11 @@ WARTE_TAGE = 3                    # Höchstwartezeit; Tage, an denen ein zeitgeb
 WARTE_HOECHSTENS = 30             # … aber nie länger als so viele Tage (Inhalte sollen nicht ewig im Ausgang liegen)
 WARTE_ZEIT = {'text': 240, 'ton': 300}
 WARTE_GRENZE = GRENZE - 100       # wartende Aufträge je Modul und Stunde: für Knöpfe im Browser bleibt etwas übrig
-SPERRE = 60                       # Sekunden Pause, nachdem ein Anbieter nicht erreichbar oder ausgelastet war
-ANLAEUFE = 8                      # so oft darf ein Auftrag bei erreichbarem Anbieter scheitern
+SPERRE = 60                       # Sekunden Pause, nachdem ein Anbieter nicht erreichbar oder ausgelastet war …
+SPERRE_FOLGE = (1, 2, 5, 10)      # … bei anhaltender Störung das Zwei-, Fünf- und Zehnfache davon
+SPERRE_NEU = 600                  # so lange nach dem Ende einer Pause beginnt die Folge wieder von vorn
+ANLAEUFE = 8                      # so oft darf ein Auftrag scheitern, während der Anbieter andere erledigt (oder der Dienst daran abstürzt)
+ANLAEUFE_ALLEIN = 24              # so oft ohne Antwort bleiben (Zeitablauf, Abbruch), wenn kein anderer zum Vergleich da ist: knapp ein Tag
 ANLAUF_PAUSE = (120, 300, 900, 3600)   # eigene Pause des Auftrags nach dem 1., 2., 3. und jedem weiteren Anlauf; andere kommen vorher dran
 WACH_ALTER = 600                  # so lange hält ein gestörter Anbieter den KI-Rechner nach Praxisende noch wach
 TAKT = 0.2                        # so oft sieht der Dienst nach
@@ -92,7 +96,8 @@ class Fehler(Exception):
 
 class Weg(Fehler):
     """Vorübergehend: Der Anbieter ist nicht erreichbar, ausgelastet oder gestört. Wartende Aufträge bleiben dann liegen.
-    zaehlt = der Anbieter hat die Anfrage angenommen und ist daran gescheitert (das kann auch am Auftrag liegen)."""
+    grund „aus“ = es kam keine Verbindung zustande; zaehlt = der Anbieter hat die Anfrage angenommen und ist daran gescheitert (das kann auch
+    am Auftrag liegen). Ohne zaehlt kostet der Versuch nichts und steht in keinem Zähler."""
 
     def __init__(self, text: str, grund: str = 'aus', zaehlt: bool = False, warten: float = 0.0):
         super().__init__(text)
@@ -322,11 +327,50 @@ def _warten_kopf(wert: object) -> float | None:
     return w if 0 <= w <= 3600 else None
 
 
+class _KeineVerbindung(OSError):
+    """Der Verbindungsaufbau scheiterte: Rechner aus, Dienst nicht gestartet, Name unbekannt, Netz weg."""
+
+
+class _Verbindung:
+    """Trennt „keine Verbindung“ von „Verbindung beim Senden abgebrochen“ (urllib meldet beides gleich). Bricht der Server das Hochladen ab, hat er
+    meist schon geantwortet, z. B. 413 „zu groß“ von einem Vorschaltserver: dann diese Antwort lesen."""
+
+    def connect(self):
+        try:
+            super().connect()
+        except OSError as e:
+            raise _KeineVerbindung(str(e)) from e
+
+    def request(self, *a, **k):
+        try:
+            super().request(*a, **k)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+class _HttpVerbindung(_Verbindung, http.client.HTTPConnection):
+    pass
+
+
+class _HttpsVerbindung(_Verbindung, http.client.HTTPSConnection):
+    pass
+
+
+class _Http(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_HttpVerbindung, req)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_HttpsVerbindung, req)
+
+
 def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple:
     """Liefert (HTTP-Status, Körper, Wartezeit aus „Retry-After“ oder None)."""
     req = urllib.request.Request(url, data=koerper, method='POST', headers={**kopf, 'User-Agent': AGENT, 'Accept': 'application/json'})
     try:
-        with urllib.request.build_opener(_OhneUmleitung).open(req, timeout=zeit) as r:
+        with urllib.request.build_opener(_OhneUmleitung, _Http, _Https).open(req, timeout=zeit) as r:
             return r.status, r.read(MAX_ANTWORT + 1)[:MAX_ANTWORT], None
     except urllib.error.HTTPError as e:
         try:
@@ -334,8 +378,10 @@ def _http(url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple:
         except (OSError, http.client.HTTPException):
             roh = b''
         return e.code, roh, _warten_kopf(e.headers.get('Retry-After') if e.headers else None)
-    except urllib.error.URLError as e:                       # keine Verbindung: Rechner aus, Dienst nicht gestartet, Netz weg
-        raise Weg(f'KI-Dienst nicht erreichbar: {str(e.reason)[:150]}') from None
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, _KeineVerbindung):
+            raise Weg(f'KI-Dienst nicht erreichbar: {str(e.reason)[:150]}') from None
+        raise Weg(f'KI-Dienst nicht erreichbar: Übertragung abgebrochen ({str(e.reason)[:120]})', 'fehler', True) from None
     except (ValueError, http.client.InvalidURL) as e:
         raise Fehler(f'KI-Dienst nicht erreichbar: {str(e)[:150]}') from None
     except (OSError, http.client.HTTPException) as e:        # angenommen, aber keine (vollständige) Antwort
@@ -396,7 +442,8 @@ def _rufen(http, url: str, kopf: dict, koerper: bytes, zeit: int) -> tuple[int, 
         raise Weg(f'Der KI-Dienst ist gerade ausgelastet und damit beschäftigt (HTTP {code}); bitte später erneut versuchen.', 'beschaeftigt',
                   warten=r[2] if len(r) > 2 and r[2] is not None else 0.0)
     if code >= 500 or code == 408:
-        raise Weg(f'Der KI-Dienst ist gestört (HTTP {code}){_fehlertext(_json(roh))}', 'fehler', True)
+        # 502, 503, 504: Der Dienst dahinter ist nicht da (z. B. Vorschaltserver an, KI aus). Alles andere kann auch am Auftrag liegen.
+        raise Weg(f'Der KI-Dienst ist gestört (HTTP {code}){_fehlertext(_json(roh))}', 'fehler', code not in (502, 503, 504))
     return code, roh
 
 
@@ -664,20 +711,38 @@ def monat_zaehlen(grenze: int, now: float | None = None) -> bool:
     return True
 
 
+def _zurueckbuchen(mid: str, monat: str) -> None:
+    """Eine Anfrage, die der Anbieter nie angenommen hat, aus Stunden- und Monatszähler nehmen (sonst verbrauchte eine lange Störung die Grenze)."""
+    with _SPERRE:
+        z = _zaehler()
+        if z['anzahl'].get(mid, 0) > 0:
+            z['anzahl'][mid] -= 1
+            _schreiben(STATE / 'zaehler.json', z, 0o600)
+        n = _im_monat(monat)
+        if n > 0:
+            _schreiben(STATE / 'monat.json', {'monat': monat, 'anzahl': n - 1}, 0o644)
+
+
 class Schlange:
     """Gedächtnis des Dienstes für wartende Aufträge.
 
-    Anbieter: War einer nicht erreichbar oder ausgelastet, ruhen seine wartenden Aufträge SPERRE Sekunden; danach geht genau einer als Versuch
-    hinaus. Klappt er, laufen alle weiter. Ob ein eigener Server an ist, prüft vorher ein kurzer Verbindungsversuch (ERREICHBAR).
-    Auftrag: Scheitert er, obwohl der Anbieter erreichbar ist (z. B. immer Zeitablauf), pausiert er selbst immer länger (ANLAUF_PAUSE), damit
-    andere drankommen, und endet nach ANLAEUFE Anläufen als Fehler. Ein ausgeschalteter Rechner zählt nie. Die Anläufe stehen in
-    STATE/anlaeufe.json (0600, nur Modul, Kennung, Zahl), damit auch ein Auftrag auffällt, der den Dienst selbst zum Absturz bringt."""
+    Anbieter: War einer nicht erreichbar oder ausgelastet, ruhen seine wartenden Aufträge SPERRE Sekunden, bei anhaltender Störung länger
+    (SPERRE_FOLGE); danach geht genau einer als Versuch hinaus. Klappt er, laufen alle weiter. Ob ein eigener Server an ist, prüft vorher ein
+    kurzer Verbindungsversuch (ERREICHBAR).
+    Auftrag: Scheitert er, obwohl der Anbieter da ist, pausiert er selbst immer länger (ANLAUF_PAUSE), damit andere drankommen – immer, auch bei
+    429 oder 503. Gegen ihn gezählt wird das nur, wenn der Anbieter seit seinem letzten Anlauf einen anderen Auftrag derselben Art erledigt hat;
+    nach ANLAEUFE endet er als Fehler. Ein Ausfall des Dienstes kostet also keine Aufträge. Bleibt er ohne Antwort (Zeitablauf) und ist kein
+    anderer zum Vergleich da, ist nach ANLAEUFE_ALLEIN Schluss. War der Anbieter gar nicht da, gibt es weder Pause noch Anlauf.
+    Die Anläufe stehen in STATE/anlaeufe.json (0600, ohne Inhalte): n = gezählt, z = ohne Antwort, v = alle, ab = Pause bis, t = letzter,
+    lief = in Arbeit. Steht „lief“ beim Start noch da, ist der Dienst dabei abgestürzt: auch das zählt. Ein ordentliches Beenden nimmt es zurück."""
 
     def __init__(self):
         self.schloss = threading.RLock()
         self.gestoert: dict = {}      # Anbieter → {'bis', 'seit', 'grund': aus|schlaeft|beschaeftigt|fehler}
         self.modul: dict = {}         # Modul → Zeit, bis zu der seine wartenden Aufträge ruhen (Stundengrenze)
         self.monat = 0.0              # bis dahin ruht alles (Monatsgrenze; danach wird neu nachgesehen)
+        self.erfolge: dict = {}       # (Anbieter, Art) → wann zuletzt ein Auftrag gelang
+        self.beendet = False
         self._anlaeufe: dict | None = None
 
     @property
@@ -689,7 +754,19 @@ class Schlange:
                 d = {}
             self._anlaeufe = {k: v for k, v in d.items() if isinstance(v, dict) and isinstance(v.get('n'), int) and isinstance(v.get('ab'), (int, float))} \
                 if isinstance(d, dict) else {}
+            abgebrochen = [x for x in self._anlaeufe.values() if x.pop('lief', False)]
+            for x in abgebrochen:
+                x['n'] += 1
+                self._pause(x, time.time())
+            if abgebrochen:
+                self._merken()
         return self._anlaeufe
+
+    @staticmethod
+    def _pause(x: dict, now: float) -> None:
+        x['v'] = x.get('v', 0) + 1
+        x['ab'] = now + ANLAUF_PAUSE[min(x['v'], len(ANLAUF_PAUSE)) - 1]
+        x['t'] = now
 
     def _merken(self) -> None:
         _schreiben(STATE / 'anlaeufe.json', self.anlaeufe, 0o600)
@@ -701,33 +778,61 @@ class Schlange:
 
     def stoerung(self, aid: str, grund: str, now: float, warten: float = 0.0) -> None:
         with self.schloss:
-            self.gestoert[aid] = {'bis': now + max(SPERRE, warten), 'seit': self.gestoert.get(aid, {}).get('seit', now), 'grund': grund}
+            x = self.gestoert.get(aid, {'bis': 0.0, 'seit': now, 'n': 0})
+            n = x['n']
+            if now >= x['bis']:              # mehrere Anfragen, die zugleich scheitern, sind eine Störung
+                n = n + 1 if now < x['bis'] + SPERRE_NEU else 1
+            pause = SPERRE * SPERRE_FOLGE[min(n, len(SPERRE_FOLGE)) - 1]
+            self.gestoert[aid] = {'bis': max(x['bis'], now + max(pause, warten)), 'seit': x['seit'], 'grund': grund, 'n': n}
 
     def da(self, aid: str) -> None:
         with self.schloss:
             self.gestoert.pop(aid, None)
 
+    def gelungen(self, aid: str, art: str, now: float) -> None:
+        with self.schloss:
+            self.da(aid)
+            self.erfolge[(aid, art)] = now
+
     def beginnt(self, mid: str, name: str) -> None:
         with self.schloss:
             x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 0, 'ab': 0.0})
-            x['n'] += 1
-            self._merken()
+            if not self.beendet:
+                x['lief'] = True
+                self._merken()
 
     def zurueck(self, mid: str, name: str) -> None:
         """Der Anlauf zählt nicht (Anbieter war gar nicht da)."""
         with self.schloss:
             x = self.anlaeufe.get(f'{mid}/{name}')
-            if x:
-                x['n'] = max(0, x['n'] - 1)
+            if x and x.pop('lief', False):
                 self._merken()
 
-    def gescheitert(self, mid: str, name: str, now: float) -> bool:
-        """Pause bis zum nächsten Anlauf setzen; True = zu oft gescheitert."""
+    def beenden(self) -> None:
+        """Der Dienst wird ordentlich beendet: Was gerade läuft, läuft beim nächsten Start einfach noch einmal."""
         with self.schloss:
-            x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 1, 'ab': 0.0})
-            x['ab'] = now + ANLAUF_PAUSE[min(max(x['n'], 1), len(ANLAUF_PAUSE)) - 1]
+            self.beendet = True
+            if [x for x in self.anlaeufe.values() if x.pop('lief', False)]:
+                self._merken()
+
+    def erschoepft(self, mid: str, name: str) -> bool:
+        with self.schloss:
+            x = self.anlaeufe.get(f'{mid}/{name}', {})
+            return x.get('n', 0) >= ANLAEUFE or x.get('z', 0) >= ANLAEUFE_ALLEIN
+
+    def gescheitert(self, mid: str, name: str, now: float, wer: tuple | None = None, ohne_antwort: bool = False) -> bool:
+        """Pause bis zum nächsten Anlauf setzen; True = zu oft gescheitert. wer = (Anbieter, Art): Nur wenn dort seit dem letzten Anlauf ein
+        anderer gelang, liegt es am Auftrag. Ohne wer (Fehler im Dienst selbst) zählt es immer."""
+        with self.schloss:
+            x = self.anlaeufe.setdefault(f'{mid}/{name}', {'n': 0, 'ab': 0.0})
+            x.pop('lief', None)
+            if wer is None or 0 < x.get('t', 0) <= self.erfolge.get(wer, 0):
+                x['n'] += 1
+            if ohne_antwort:
+                x['z'] = x.get('z', 0) + 1
+            self._pause(x, now)
             self._merken()
-            return x['n'] >= ANLAEUFE
+            return self.erschoepft(mid, name)
 
     def fertig(self, mid: str, name: str) -> None:
         with self.schloss:
@@ -774,6 +879,11 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
                 else f'Die KI war mehr als {WARTE_TAGE} Tage nicht verfügbar; der Auftrag wurde verworfen.')
         log(f'{mid}: {job["art"]} nach langem Warten verworfen.')
         return
+    if SCHLANGE.erschoepft(mid, name):         # z. B. ist der Dienst mehrfach daran abgestürzt: gar nicht erst wieder anfangen
+        SCHLANGE.fertig(mid, name)
+        _fertig(ordner, name, 'fehler', meldung='Der KI-Dienst ist an diesem Auftrag mehrfach gescheitert.')
+        log(f'{mid}: {job["art"]} nach mehreren Anläufen beendet.')
+        return
     if not _an(a):
         # Außerhalb der Praxiszeiten ist „aus“ richtig: keine Störung melden und nicht wecken. Ist der Rechner trotzdem an, läuft die Schlange.
         wach = ki_zeiten.wach(a, zeiten, now)
@@ -789,6 +899,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
     if not _zaehlen(mid, False, WARTE_GRENZE):
         SCHLANGE.modul[mid] = now + SPERRE
         return
+    monat = grenzen_mod.monat(None)
     monat_zaehlen(grenze)
     SCHLANGE.beginnt(mid, name)
     start = time.time()
@@ -798,16 +909,22 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
         fertig = True
     except Weg as e:
         ende = now + time.time() - start
-        zaehlt, grund = e.zaehlt, e.grund
-        if zaehlt and not _an(a):          # während der Anfrage ausgeschaltet
-            zaehlt, grund = False, 'aus'
+        grund, zaehlt = e.grund, e.zaehlt
+        eigener = a.get('art') == 'lokal'
+        if eigener and grund != 'beschaeftigt':
+            if not _an(a):                     # aus oder während der Anfrage ausgeschaltet
+                grund, zaehlt = 'aus', False
+            elif grund == 'aus':               # der Rechner ist an, nur dieser Versuch kam nicht an: andere vorlassen
+                grund = 'fehler'
         SCHLANGE.stoerung(aid, grund, ende, e.warten)
         with _SPERRE:
             stand_merken(aid, False, str(e))
         WECKER.melden(aid, False)
         if not zaehlt:
+            _zurueckbuchen(mid, monat)
+        if grund == 'aus':
             SCHLANGE.zurueck(mid, name)
-        if not zaehlt or not SCHLANGE.gescheitert(mid, name, ende):
+        if grund == 'aus' or not SCHLANGE.gescheitert(mid, name, ende, (aid, job['art']), zaehlt):
             log(f'{mid}: {job["art"]} über {aid} wartet weiter ({grund}).')
             return
         meldung = str(e)
@@ -819,7 +936,7 @@ def _wartender(a: dict, mid: str, ordner: Path, name: str, job: dict, ton: bytes
     dauer = time.time() - start
     SCHLANGE.fertig(mid, name)
     if fertig:
-        SCHLANGE.da(aid)
+        SCHLANGE.gelungen(aid, job['art'], now + dauer)
         with _SPERRE:
             stand_merken(aid, True)
         WECKER.melden(aid, True)
@@ -896,7 +1013,7 @@ def _bearbeiten(anbieter: dict, mid: str, ordner: Path, name: str, alter: float,
     with _SPERRE:
         stand_merken(a['id'], True)
     WECKER.melden(a['id'], True)
-    SCHLANGE.da(a['id'])
+    SCHLANGE.gelungen(a['id'], job['art'], time.time())
     _fertig(ordner, name, 'fertig', text=text, dauer=dauer)
     log(f'{mid}: {job["art"]} über {a["id"]} fertig ({dauer:.1f} s).')
 
@@ -1033,7 +1150,7 @@ def schlange_schritt(v: Verteiler, cfg: dict, now: float) -> tuple[dict, dict]:
         warte = WARTE.match(name) is not None
         # Was heute ohnehin nicht mehr geht (Anbieter länger gestört, Monatsgrenze, Auftrag scheitert immer wieder), hält den Rechner nicht an.
         s = SCHLANGE.gestoert.get(aid)
-        if not warte or not (voll or (s and now - s['seit'] > WACH_ALTER) or SCHLANGE.anlaeufe.get(f'{mid}/{name}', {}).get('n', 0) >= 3):
+        if not warte or not (voll or (s and now - s['seit'] > WACH_ALTER) or SCHLANGE.anlaeufe.get(f'{mid}/{name}', {}).get('v', 0) >= 3):
             wach[aid] = wach.get(aid, 0) + 1
         if warte and aid in anbieter:
             x = stand.setdefault(aid, {'n': 0, 'seit': int(now)})
@@ -1077,10 +1194,12 @@ def dienst() -> None:
     nebenher: threading.Thread | None = None      # Schlange melden, wecken, ausschalten: wartet auf ausgeschaltete Rechner, das darf ein Gespräch nicht aufhalten
     v = Verteiler()
     steuerung = ki_rechner.Steuerung(STATE, SPOOL / '_rechner')
-    while True:
+    ende = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: ende.set())       # Neustart des Dienstes oder Servers: die Schleife endet ordentlich
+    while not ende.is_set():
         try:
             v.schritt()
-            time.sleep(TAKT)
+            ende.wait(TAKT)
             if time.time() - geweckt > 30 and not (nebenher and nebenher.is_alive()):        # KI-Server, die nur zu Praxiszeiten laufen, rechtzeitig wecken
                 geweckt = time.time()
                 cfg = _konfig()
@@ -1098,5 +1217,6 @@ def dienst() -> None:
                     aufraeumen(cfg)
         except OSError as e:       # z. B. Ordner eines gerade entfernten Moduls
             log(f'Fehler im Lauf: {e.strerror or e}')
-            time.sleep(5)
+            ende.wait(5)
+    SCHLANGE.beenden()
 

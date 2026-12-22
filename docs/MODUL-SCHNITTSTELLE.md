@@ -692,7 +692,11 @@ if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (s
   (`$k->kiRuht($anbieter)`) gar nicht; `null` = „kommt nach“, und der nächste Lauf des Moduls muss das Ergebnis abholen.
 - Grenzen: 300 Aufträge und 300 MB je Modul, 1 GB freier Platz; darüber liefert `kiSchlange` `null`, ohne abzulegen (der nächste Lauf reicht nach).
   Nach drei Tagen (Tage, an denen ein Server mit Praxiszeiten planmäßig aus ist, zählen nicht; höchstens 30) endet ein Auftrag als Fehler. Scheitert er
-  achtmal an einem erreichbaren Anbieter (Zeitablauf, HTTP 5xx), ebenfalls; andere Aufträge kommen dazwischen dran.
+  bei erreichbarem Anbieter (Zeitablauf, HTTP 429 oder 5xx, abgebrochenes Hochladen), pausiert er immer länger, und andere kommen dazwischen dran.
+  Nach acht Fehlschlägen, zwischen denen der Anbieter andere Aufträge erledigt hat, endet er als Fehler, ohne solchen Vergleich nach 24 Zeitabläufen.
+  Ein Ausfall des Dienstes zählt nicht, und was er nicht angenommen hat, steht in keiner Stunden- oder Monatsgrenze.
+- Den Vergleichsstand für Eingetragenes festhalten, sobald feststeht, dass die KI kommt, nicht erst beim Einreihen. Wünsche per Knopf und das
+  Aufräumen mit `kiSchlangeNur` unter eine gemeinsame Sperre, sonst wirft ein laufender Dienst einen eben bestellten Auftrag weg.
 
 Format: `w-<40 Hex>.json` (dazu `.ton`; leere Datei `.vor` = jemand wartet am Bildschirm). Der Dienst schreibt alle 30 Sekunden `schlange.stand` in den
 Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0}}}`.
