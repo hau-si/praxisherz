@@ -203,7 +203,7 @@ class Dienstplan(unittest.TestCase):
         karte = pg.locator('#dp-tag.wahl')
         expect(karte).to_contain_text('Greta Vorlage')
         self.ruhig(pg)
-        self.assertEqual('fixed', karte.evaluate('e => getComputedStyle(e).position'))
+        self.assertEqual('sticky', karte.evaluate('e => getComputedStyle(e).position'))
         self.assertGreater(karte.bounding_box()['y'], self.feld(pg, 'Greta', 1).bounding_box()['y'])
         karte.locator('[data-dp-zu]').tap()
         self.ruhig(pg)
@@ -214,8 +214,30 @@ class Dienstplan(unittest.TestCase):
         self.assertTrue(f['x'] >= 90 and f['x'] + f['width'] <= 392 and f['y'] + f['height'] <= karte.bounding_box()['y'], str(f))
         self.assertEqual([], self.fehler)
 
-    def test_ausfall_bis_wann(self):
+    def test_karte_ohne_uhrzeit(self):
+        """In der Woche nur Schicht und Arbeitsplatz; Uhrzeit nur ohne feste Schicht, sonst im title. Am Ende des Plans keine leere Fläche."""
         pg = self.woche(self.seite())
+        karten = pg.locator('td[data-ma] a[data-dienst]').evaluate_all(
+            'l => l.map(e => ({b: e.querySelector("b").textContent, rest: [...e.children].slice(1).map(x => x.textContent).join(" "), title: e.title, bild: e.querySelectorAll("svg").length}))')
+        self.assertTrue(karten)
+        uhr = re.compile(r'\d{1,2}:\d\d–\d{1,2}:\d\d')
+        for k in karten:
+            self.assertRegex(k['title'], uhr)
+            self.assertNotRegex(k['rest'], uhr)
+            self.assertEqual(0, k['bild'])
+        self.assertTrue(any(not uhr.search(k['b']) for k in karten), 'Schichten mit Namen')
+        for breite, hoehe in ((390, 844), (1024, 768)):
+            pg = self.woche(self.seite(breite, hoehe=hoehe))
+            self.feld(pg, 'Carla', 3).locator('a[data-dienst]').click()
+            expect(pg.locator('#dp-tag.wahl')).to_contain_text('Carla Muster')
+            self.ruhig(pg)
+            pg.evaluate('window.scrollTo(0, 99999)')
+            luft = pg.evaluate('document.querySelector("#dp-tag").getBoundingClientRect().top - document.querySelector("table.pe-dp").getBoundingClientRect().bottom')
+            self.assertTrue(0 <= luft <= 40, f'{breite}: {luft}')
+        self.assertEqual([], self.fehler)
+
+    def test_ausfall_bis_wann(self):
+        pg = self.woche(self.seite(hoehe=850))   # niedrig: es bleibt Platz zum Rollen
         self.feld(pg, 'Carla', 3).locator('a[data-dienst]').click()
         karte = pg.locator('#dp-tag.wahl')
         karte.locator('summary', has_text='Krank').click()

@@ -916,15 +916,16 @@ pre.diagnose { max-height: 420px; overflow: auto; background: var(--grau-2); bor
 ul.neu-liste { margin: 8px 0 0; padding-left: 20px; }
 ul.neu-liste li { margin: 5px 0; }
 ul.neu-liste li span { color: var(--grau-9); }
-/* Morgenübersicht (StartSeite.php, core.js; Wahl des Nutzers 21.12.2026): am PC drei Spalten, am Handy eine Liste nach Wichtigkeit */
+/* Morgenübersicht (StartSeite.php, core.js; Wahl des Nutzers 21.12.2026): am PC drei Spalten, am Handy eine Liste nach Wichtigkeit.
+   Nur mit der id: „heute“ heißen auch Tage in Kalendern und Tabellen (:where hält das Gewicht der Regeln). */
 .seiten-unter { margin: -14px 0 18px; color: var(--muted); font-size: 16px; }
-.heute { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.heute:where(#heute) { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
 .heute-sp { background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-.heute-sp[hidden], .heute li[hidden] { display: none; }
+.heute-sp[hidden], .heute:where(#heute) li[hidden] { display: none; }
 .heute-sp h2 { margin: 0; padding: 14px 18px; font-size: 16px; border-bottom: 1px solid var(--grau-3); }
-.heute ul { list-style: none; margin: 0; padding: 0; }
-.heute li { border-bottom: 1px solid var(--grau-3); }
-.heute li:last-child { border-bottom: 0; }
+.heute:where(#heute) ul { list-style: none; margin: 0; padding: 0; }
+.heute:where(#heute) li { border-bottom: 1px solid var(--grau-3); }
+.heute:where(#heute) li:last-child { border-bottom: 0; }
 .hz > a, .hz > div { display: flex; align-items: center; gap: 14px; padding: 12px 18px; text-decoration: none; color: inherit; }
 .hz > a:hover { background: var(--soft); }
 .hz .u-ico { flex: none; display: inline-flex; width: 40px; height: 40px; border-radius: 10px; align-items: center; justify-content: center; background: var(--grau-3); color: var(--teal); }
@@ -935,20 +936,20 @@ ul.neu-liste li span { color: var(--grau-9); }
 .hz .u-text strong { display: block; font-weight: 650; }
 .hz .u-text small { display: block; font-size: 14px; color: var(--muted); }
 .hz-knopf { display: none; }
-.heute li.hz-zu { display: none; }
-.heute li.hz-mehr { padding: 10px 18px; }
+.heute:where(#heute) li.hz-zu { display: none; }
+.heute:where(#heute) li.hz-mehr { padding: 10px 18px; }
 .hz-leer { padding: 16px 18px; color: var(--muted); }
 .heute-laeuft { display: flex; align-items: center; margin: 14px 2px; color: var(--muted); font-size: 14px; }
 .heute-laeuft[hidden] { display: none; }
 .heute-stumm { margin: 0 2px 14px; font-size: 14px; }
 @media (max-width: 760px) {
-  .heute { display: flex; flex-direction: column; gap: 0; background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
-  .heute-sp:not([hidden]), .heute ul { display: contents; }
-  .heute-sp h2, .heute .hz-leer { display: none; }
-  .heute.nichts [data-leer=tun] { display: block; order: 9; }
-  .heute .hz { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); margin-top: -1px; }
-  .heute .hz.err { order: 1; } .heute .hz.fehlt { order: 2; } .heute .hz.warn { order: 3; } .heute .hz.platz { order: 4; }
-  .heute .hz-mehr { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); }
+  .heute:where(#heute) { display: flex; flex-direction: column; gap: 0; background: var(--weiss); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .heute-sp:not([hidden]), .heute:where(#heute) ul { display: contents; }
+  .heute-sp h2, .heute:where(#heute) .hz-leer { display: none; }
+  .heute:where(#heute).nichts [data-leer=tun] { display: block; order: 9; }
+  .heute:where(#heute) .hz { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); margin-top: -1px; }
+  .heute:where(#heute) .hz.err { order: 1; } .heute:where(#heute) .hz.fehlt { order: 2; } .heute:where(#heute) .hz.warn { order: 3; } .heute:where(#heute) .hz.platz { order: 4; }
+  .heute:where(#heute) .hz-mehr { order: 5; border-bottom: 0; border-top: 1px solid var(--grau-3); }
   #heute-team .hz-mehr { order: 2; }
   .hz > a, .hz > div { padding: 12px 14px; gap: 12px; }
   .hz-knopf { display: inline-block; flex: none; padding: 7px 12px; border: 1px solid var(--grau-6); border-radius: 10px; color: var(--gruen-10); font-weight: 650; font-size: 14px; }
