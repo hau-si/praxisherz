@@ -351,6 +351,15 @@ check(Vorgaenge::ort($rId) === 'papierkorb' && Vorgaenge::ort($mId) === 'offen' 
 $bleibt = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/austausch-dok/mail-stand/*.json") ?: []);
 check(count($bleibt) === 1 && $bleibt[0]['kennung'] === $mId && $bleibt[0]['stand'] === 'bleibt', 'schon bearbeitetes Anliegen: „bleibt“ an Dokumente');
 array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+// Hängt ein vergeblicher Anruf an der E-Mail, bleibt das Anliegen liegen (sonst verschwände der Anruf mit)
+Vorgaenge::verschieben($rId, 'offen');
+Vorgaenge::anrufDazu($rId, ['a1' => time()]);
+file_put_contents("$dir/austausch-dok/zurueck/$rId.json", json_encode(['kennung' => $rId]));
+Vorgaenge::einsammeln();
+check(Vorgaenge::ort($rId) === 'offen', 'Rücknahme mit angehängtem Anruf: bleibt offen');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+Vorgaenge::verschieben($rId, 'papierkorb');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
 Vorgaenge::personenMelden([['login' => 'carla', 'admin' => false, 'rechte' => ['vorgaenge']], ['login' => 'bernd', 'admin' => false, 'rechte' => ['anrufe']], ['login' => 'admin', 'admin' => true, 'rechte' => []]]);
 check(json_decode((string)file_get_contents("$dir/austausch-dok/anliegen-personen.json"), true) === ['personen' => ['admin', 'carla']], 'wer Anliegen lesen darf, steht für Dokumente bereit');
 check(Vorgaenge::zustellfehlerOffen() === 0 && Vorgaenge::zustellGrund('5.2.2') === 'Das Postfach des Empfängers ist voll.' && str_contains(Vorgaenge::zustellGrund(''), 'nicht angenommen'), 'Zustellfehler gesehen');
