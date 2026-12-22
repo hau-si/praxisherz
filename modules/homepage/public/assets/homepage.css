@@ -37,7 +37,9 @@ details.hp-neu[open] > summary { margin-bottom: 10px; }
 /* Zeilen mit Schalter */
 .hp-zeile > summary { flex-wrap: wrap; }
 .hp-zeilentitel { flex: 1 1 12rem; }
-.hp-zeitraum { white-space: nowrap; font-size: 14px; }
+.hp-zeitraum, .hp-art { white-space: nowrap; font-size: 13px; color: var(--muted); }
+/* Voraussetzung fehlt noch: kein Fehler, deshalb ohne Farbe */
+.hp-voraus { padding: 10px 12px; border-radius: 10px; background: #eef4f1; color: #315f53; }
 .hp-zeile .box { margin-top: 0; }
 .hp-zeile summary > button.schalter { flex: none; }
 
@@ -84,8 +86,8 @@ button.hp-klein-knopf { min-height: 32px; padding: 4px 12px; font-size: 13px; ma
 .hp-v-bearbeitet { outline: 2px dashed #d99a00; outline-offset: 2px; }
 .hp-datum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 6px; font-size: 13px; color: var(--muted); }
 .hp-datum label { margin: 0; font-weight: 500; }
-.hp-datum input { width: auto; min-height: 34px; padding: 4px 8px; }
-.hp-datum button { min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.hp-datum input { width: auto; max-width: 150px; min-height: 34px; padding: 4px 8px; }
+.hp-datum button { margin: 0; min-height: 34px; padding: 4px 10px; font-size: 13px; }
 .js .hp-ohne-js { display: none; }
 
 /* Vertretungspraxen */

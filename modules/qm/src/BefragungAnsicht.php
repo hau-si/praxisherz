@@ -34,12 +34,12 @@ final class BefragungAnsicht {
         $zeit = self::zeit($q['zeit'] ?? null);
         $d = Befragung::lesen();
         $ziele = Befragung::ziele();
-        $o = '<main class="modul qm">' . Ansicht::seitenkopf('befragung', 'QM', 'Patientenbefragung') . $meldung;
-        $o .= '<div class="qm-bf-leiste"><nav class="vg-reiter" aria-label="Zeitraum">';
+        $o = '<div class="qm">' . Ansicht::seitenkopf('befragung', 'QM', 'Patientenbefragung') . $meldung;
+        $o .= '<div class="qm-bf-leiste"><span class="zeitwahl" role="group" aria-label="Zeitraum">';
         foreach (Befragung::ZEITEN as $z => $text) {
-            $o .= '<a class="vg-tab" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="page"' : '') . '>' . qm_h($text) . '</a>';
+            $o .= '<a href="' . qm_h(Ansicht::u('/befragung', ['zeit' => (string)$z])) . '"' . ((string)$z === $zeit ? ' aria-current="true"' : '') . '>' . qm_h($text) . '</a>';
         }
-        $o .= '</nav><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
+        $o .= '</span><span class="qm-bf-rechts"><a href="' . qm_h(self::FRAGEBOGEN . '?ansicht=fragen') . '">Fragen ändern (Fragebogen)</a>'
             . '<a class="button secondary mit-icon" target="_blank" rel="noopener" href="' . qm_h(Ansicht::u('/befragung/druck', ['zeit' => $zeit])) . '">' . Ansicht::sym('drucken') . 'Als Nachweis drucken</a></span></div>';
 
         if (!$d || !$d['fragen']) {
@@ -78,7 +78,7 @@ final class BefragungAnsicht {
         }
 
         $o .= self::massnahmenKarte($q, $zeit, $d, $personen);
-        return $o . '</main>';
+        return $o . '</div>';
     }
 
     private static function quartale(array $d, array $ziele): string {
@@ -108,7 +108,7 @@ final class BefragungAnsicht {
         $neu = ($q['neu'] ?? '') === '1';
         $bearbeiten = isset($q['m']) && is_string($q['m']) && ctype_digit($q['m']) ? Befragung::massnahme((int)$q['m']) : null;
         $o = '<section class="card" id="massnahmen"><div class="qm-bf-kopf"><h2>Maßnahmen</h2>'
-            . ($neu || $bearbeiten ? '' : '<a class="button primary mit-icon" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit, 'neu' => '1'])) . '#massnahmen">' . Ansicht::sym('plus') . 'Maßnahme hinzufügen</a>') . '</div>';
+            . ($neu || $bearbeiten ? '' : '<a class="ib haupt" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit, 'neu' => '1'])) . '#massnahmen" title="Maßnahme hinzufügen" aria-label="Maßnahme hinzufügen">' . Ansicht::sym('plus') . '</a>') . '</div>';
         if ($neu || $bearbeiten) $o .= self::formular($bearbeiten, $zeit, $fragen, $personen);
         if (!$liste && !$neu) $o .= \PraxisherzModul::leer('liste', 'Noch keine Maßnahmen. Halten Sie hier fest, was Sie nach einer Befragung beschlossen haben, wer sich kümmert und wann Sie die Wirkung prüfen.');
         $heute = date('Y-m-d');
@@ -130,7 +130,7 @@ final class BefragungAnsicht {
                 . '<br><span class="muted">' . implode(' · ', $teile) . '</span>'
                 . ($m['frage'] !== '' && isset($fragen[$m['frage']]) ? '<br><span class="muted">Zur Frage: ' . qm_h($fragen[$m['frage']]) . '</span>' : '')
                 . ($m['ergebnis'] !== '' ? '<br><span>Ergebnis: ' . qm_h($m['ergebnis']) . '</span>' : '') . '</div><div class="qm-bf-aktionen">'
-                . ($erledigt ? $knopf('massnahme-status', ['erledigt' => '0'], 'ib', 'Wieder öffnen', 'rueckgaengig') : $knopf('massnahme-status', ['erledigt' => '1'], 'ib haupt', 'Als erledigt eintragen', 'haken'))
+                . ($erledigt ? $knopf('massnahme-status', ['erledigt' => '0'], 'ib', 'Wieder öffnen', 'rueckgaengig') : $knopf('massnahme-status', ['erledigt' => '1'], 'ib', 'Als erledigt eintragen', 'haken'))
                 . '<a class="ib" title="Bearbeiten" aria-label="Bearbeiten" href="' . qm_h(Ansicht::u('/befragung', ['zeit' => $zeit, 'm' => (int)$m['id']])) . '#massnahmen">' . Ansicht::sym('bearbeiten') . '</a>'
                 . $knopf('massnahme-loeschen', [], 'ib rot', 'Löschen', 'loeschen', ' data-loeschen="Maßnahme löschen?"') . '</div></li>';
         }

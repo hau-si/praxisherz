@@ -22,7 +22,6 @@ final class Ansicht {
     public static ?array $googleVerbindung = null;
     public static bool $googleWartet = false;
     public static int $googleWartetSeit = 0;
-    private const TAG = ['vertretung' => 'hp-vert', 'impfstoff' => 'hp-impf', 'oeffnungszeiten' => 'hp-zeit', 'frei' => ''];
 
     private static function h(string $s): string { return hp_h($s); }
 
@@ -176,7 +175,7 @@ final class Ansicht {
         }
         $o .= '<details class="fold hp-zeile" id="m' . $m['id'] . '" data-id="' . $m['id'] . '"' . ($offen === $m['id'] ? ' open' : '') . '><summary>' . $schalter
             . '<span class="hp-punkt hp-f-' . Mitteilungen::farbe($m) . '">' . Mitteilungen::svg(Mitteilungen::symbol($m)) . '</span>'
-            . '<b class="hp-zeilentitel">' . self::h(Mitteilungen::titel($m)) . '</b>' . $marke . '<span class="tag ' . self::TAG[$m['art']] . '">' . self::h(Mitteilungen::ARTEN[$m['art']]) . '</span>'
+            . '<b class="hp-zeilentitel">' . self::h(Mitteilungen::titel($m)) . '</b>' . $marke . '<span class="hp-art">' . self::h(Mitteilungen::ARTEN[$m['art']]) . '</span>'
             . self::gMarke('m' . $m['id']) . '<span class="muted hp-zeitraum">' . self::h(Mitteilungen::zeitraumKurz($m)) . '</span></summary><div class="box">';
         if (self::$r['mitteilungen']) $o .= self::formular($m);
         else {
@@ -272,12 +271,12 @@ final class Ansicht {
 
     /** Einrichtung → Google-Beiträge (Entwurf C): Regel, welche Mitteilungen automatisch als Beitrag ins Google-Profil gehen, und deren Stand. */
     private static function googleKarte(array $beitraege): string {
-        $o = '<section class="card" id="google" data-symbol="link"><h2>Google-Beiträge</h2>'
+        $o = '<section class="card" id="google" data-symbol="senden"><h2>Google-Beiträge</h2>'
             . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
             . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
         $v = self::$googleVerbindung;
-        if ($v === null) return $o . '<p class="error">Dafür braucht es eine neuere Basis (ab 0.22.0-beta.241). Bitte unter Einrichtung → Updates die Basis aktualisieren.</p></section>';
-        if (!($v['verbunden'] ?? false)) $o .= '<p class="error">Das Google-Unternehmensprofil ist noch nicht verbunden. Bitte zuerst unter <a href="/verwaltung/verbindungen?v=google">Einrichtung → Verbindungen → Google-Unternehmensprofil</a> verbinden '
+        if ($v === null) return $o . '<p class="hp-voraus">Dafür braucht es eine neuere Basis (ab 0.22.0-beta.241). Bitte unter Einrichtung → Updates die Basis aktualisieren.</p></section>';
+        if (!($v['verbunden'] ?? false)) $o .= '<p class="hp-voraus">Das Google-Unternehmensprofil ist noch nicht verbunden. Bitte zuerst unter <a href="/verwaltung/verbindungen?v=google">Einrichtung → Verbindungen → Google-Unternehmensprofil</a> verbinden '
             . '(gleiche Anmeldung wie für die Öffnungszeiten).</p>';
         else $o .= '<p class="muted hp-klein">Google-Standort: <b>' . self::h((string)($v['titel'] ?? '')) . '</b></p>';
         $e = Google::einstellung();
@@ -330,7 +329,7 @@ final class Ansicht {
                 . '<button name="aktion" value="trennen" class="secondary" formnovalidate data-loeschen="Verbindung zur Homepage trennen?" title="Die Mitteilungen bleiben hier gespeichert.">Verbindung trennen</button>';
         }
         $o .= '</div></form></section>';
-        $o .= '<section class="card" id="wordpress" data-symbol="einstellungen"><h2>WordPress einrichten</h2><ol class="steps">'
+        $o .= '<section class="card" id="wordpress" data-symbol="import"><h2>WordPress einrichten</h2><ol class="steps">'
             . '<li><a class="button secondary" href="' . self::h(self::u('/plugin.zip')) . '" download>Plugin herunterladen</a> <span class="muted">praxisherz-hinweise.zip, Version ' . self::h(Homepage::pluginVersion()) . '</span></li>'
             . '<li>In WordPress: <b>Plugins → Installieren → Plugin hochladen</b> → Datei wählen → <b>Jetzt installieren</b> → <b>Aktivieren</b>.</li>'
             . '<li>In WordPress: <b>Einstellungen → Praxisherz-Hinweise</b> → Schlüssel markieren und kopieren.</li>'
@@ -421,7 +420,7 @@ final class Ansicht {
         $o = '<section class="card" id="bewertung" data-symbol="stern"><h2>Praxis bewerten</h2>'
             . '<p>Ein Knopf auf der Homepage führt Patientinnen und Patienten zur anonymen Bewertung der Praxis (vier Gesichter, eine Minute). '
             . 'Fragen, Aushang und Auswertung stehen im Modul <b>Fragebogen</b> unter <b>Bewertung</b>; Antworten von der Homepage zählt die Auswertung dort eigens.</p>';
-        if ($link === '') $o .= '<p class="error">Noch nicht möglich: Im Modul Fragebogen muss der Briefkasten verbunden und die Bewertung eingeschaltet sein (Fragebogen → Bewertung → Fragen).</p>';
+        if ($link === '') $o .= '<p class="hp-voraus">Noch nicht möglich: Im Modul Fragebogen muss der Briefkasten verbunden und die Bewertung eingeschaltet sein (Fragebogen → Bewertung → Fragen).</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="bewertung">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Bewertung auf der Homepage anbieten</label>'
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf unten links auf jeder Seite</label>'
@@ -471,7 +470,7 @@ final class Ansicht {
                     ? 'Das Hilfsprogramm für das Hybridverfahren (lib/mlkem.py) lässt sich auf diesem Server nicht starten: Python 3 fehlt oder ist beschädigt (Modul neu installieren).'
                     : ($v['grund'] === 'plugin' ? 'Das Plugin in WordPress ist älter als ' . Anfragen::PLUGIN_HYBRID . '; es aktualisiert sich bei der nächsten Übertragung selbst (sonst von Hand ersetzen).'
                         : 'Umstellung mit der nächsten Übertragung.'))) . '</p>';
-        if (!$telefon) $o .= '<p class="error">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
+        if (!$telefon) $o .= '<p class="hp-voraus">Das Modul Telefon fehlt oder ist noch nicht verbunden. Ohne Telefon bleiben Anfragen verschlüsselt auf der Homepage liegen.</p>';
         $o .= '<form method="post" action="' . self::h(self::u('/einrichtung')) . '">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="anfrage">'
             . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($e['aktiv'] ? ' checked' : '') . '> Online-Anfrage auf der Homepage anbieten</label>'
             . '<label class="check"><input type="checkbox" name="knopf" value="1"' . ($e['knopf'] ? ' checked' : '') . '> Schwebender Knopf „Termin · Rezept · Überweisung · Anfrage“ unten rechts auf jeder Seite</label>'

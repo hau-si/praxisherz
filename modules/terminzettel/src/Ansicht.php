@@ -51,7 +51,7 @@ final class Ansicht {
         $logo = Seite::logoDaten();
         $logoZeile = '<div class="logo" data-ablage><div class="logo-bild">' . ($logo !== '' ? '<img src="' . $h($logo) . '" alt="Aktuelles Logo">' : '<span class="muted">Kein Logo</span>') . '</div><div>'
             . '<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/gif" aria-label="Logo-Datei">'
-            . '<div class="aktionen"><button type="button" class="zweit klein" id="logo-los" data-ziel="' . $h($base) . '/logo">Hochladen</button>'
+            . '<div class="aktionen"><button type="button" class="secondary klein" id="logo-los" data-ziel="' . $h($base) . '/logo">Hochladen</button>'
             . ($logo !== '' ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'
             . '<p class="muted klein-text" id="logo-status" role="status"></p><p class="muted klein-text">PNG, JPEG oder GIF bis 2 MB. Wird in Schwarz-Weiß umgerechnet; einfache, kontrastreiche Logos drucken am besten. Beim Hochladen wird die Seite neu geladen: ungespeicherte Änderungen vorher speichern.</p></div></div>';
         $form = '<details class="fold" id="kopf"><summary><h2>' . $iKopf . ' Kopf</h2></summary><div class="tz-body">'
@@ -70,11 +70,11 @@ final class Ansicht {
             . '<details class="fold" id="absage"><summary>' . $schalter('cancel_enabled', 'Absage-QR unten auf dem Bon drucken') . '<h2>' . $iQr . ' Absage per E-Mail' . \PraxisherzModul::hilfe('Unten auf dem Bon steht ein QR-Code. Wer ihn mit dem Handy scannt, bekommt eine vorbereitete E-Mail an die Praxis (Empfänger, Betreff und Text wie unten) und kann den Termin damit absagen. Keine Patientendaten eintragen.') . '</h2></summary><div class="tz-body">'
             . $text('cancel_to', 'Empfänger (E-Mail-Adresse der Praxis)') . $text('cancel_subject', 'Betreff', 100)
             . $area('cancel_body', 'Nachrichtentext (höchstens 400 Zeichen)', 5)
-            . '<div class="fmt" role="group" aria-label="Platzhalter einfügen"><span class="sm">Einfügen</span>'
-            . '<button type="button" class="zweit klein" data-platzhalter="{{patient}}" title="Name des Patienten">Patient</button>'
-            . '<button type="button" class="zweit klein" data-platzhalter="{{termine}}" title="Alle Termine der Liste mit Art">Alle Termine</button>'
-            . '<button type="button" class="zweit klein" data-platzhalter="{{termine_kurz}}" title="Alle Termine nur mit Tag und Uhrzeit">Termine kurz</button>'
-            . '<button type="button" class="zweit klein" data-platzhalter="{{erster_termin}}" title="Nur der erste Termin">Erster Termin</button></div>'
+            . '<div class="fmt vg-chips" role="group" aria-label="Platzhalter einfügen"><span class="sm">Einfügen</span>'
+            . '<button type="button" class="vg-chip" data-platzhalter="{{patient}}" title="Name des Patienten">Patient</button>'
+            . '<button type="button" class="vg-chip" data-platzhalter="{{termine}}" title="Alle Termine der Liste mit Art">Alle Termine</button>'
+            . '<button type="button" class="vg-chip" data-platzhalter="{{termine_kurz}}" title="Alle Termine nur mit Tag und Uhrzeit">Termine kurz</button>'
+            . '<button type="button" class="vg-chip" data-platzhalter="{{erster_termin}}" title="Nur der erste Termin">Erster Termin</button></div>'
             . '<p class="muted klein-text">Die Knöpfe fügen den Platzhalter in das zuletzt angeklickte Feld (Betreff oder Text) ein. Im Betreff ist nur der Patient sinnvoll. Passt die Terminliste nicht mehr in den QR-Code, wird sie automatisch gekürzt, zuletzt weggelassen.</p>' . $text('cancel_caption', 'Aufforderung im Balken über dem QR-Code')
             . '<div class="fmt"><span class="sm">Größe</span>' . $seg('cancel_size', ['small' => 'Klein', 'medium' => 'Mittel', 'large' => 'Groß'], 'Größe des Absage-QR-Codes') . '</div></div></details>'
             . '<details class="fold" id="urlaub"><summary>' . $schalter('urlaub_enabled', 'Nächste Urlaube mit Vertretung ganz unten drucken') . '<h2>' . $iEnde . ' Nächste Urlaube' . \PraxisherzModul::hilfe('Unten auf dem Bon stehen die nächsten Schließzeiten der Praxis (Urlaub, Fortbildung) mit den Vertretungspraxen. Gepflegt wird das unter Praxis → Öffnungszeiten; hier stellen Sie nur ein, ob und wie weit voraus gedruckt wird.') . '</h2></summary><div class="tz-body">'
@@ -88,7 +88,7 @@ final class Ansicht {
         $fertig = $queue !== '' && $angekommen;
         $schritt = static fn(int $nr, bool $ok, string $text, string $knopf = ''): string => '<li class="tz-schritt' . ($ok ? ' ok' : '') . '"><span class="tz-nr" aria-hidden="true">' . ($ok ? \PraxisherzModul::symbol('haken') : $nr) . '</span><span>' . $text . '</span>' . $knopf . '</li>';
         $probe = '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="zweit klein"' . ($queue === '' ? ' disabled' : '') . '>Probedruck</button></form>';
+            . '<button class="secondary klein"' . ($queue === '' ? ' disabled' : '') . '>Probedruck</button></form>';
         $einrichtung = '<details class="card tz-einr" id="einrichtung"' . ($fertig ? '' : ' open') . '><summary><h2>Einrichtung</h2>' . ($fertig ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag err">noch offen</span>') . '</summary><ol class="tz-schritte">'
             . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker: <strong>' . $h($queue) . '</strong>, Papierbreite ' . Seite::bonBreite() . ' mm' : 'Bondrucker zuordnen (Praxis → Drucker → „Wofür welcher Drucker?“)', '<a class="button secondary small" href="/verwaltung/drucker?bereich=zuordnung">Zu den Druckern</a>')
             . $schritt(2, $angekommen, $angekommen ? 'Terminliste aus T2med kommt an (Drucker „vTermine“)' : 'In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen und eine Terminliste drucken. Den Drucker richtet der Praxisherz-Agent am PC ein.', '<a class="button secondary small" href="/hilfe/arbeitsplatz">Arbeitsplätze</a>')
@@ -101,7 +101,7 @@ final class Ansicht {
             . '<form method="post" action="' . $h($base) . '/" id="logoform"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"></form></div>'
             . '<aside class="tz-rechts"><h2>Vorschau (Beispieldaten)</h2><div id="vorschau" class="vorschau"><img id="bild" alt="Vorschau des Bons" hidden><p id="hinweis" class="muted">Wird geladen …</p></div><p id="ungespeichert" class="error" role="alert" hidden>Ungespeicherte Änderungen: Die Vorschau zeigt den Stand des Formulars. Gedruckt wird erst nach „Speichern“.</p>'
             . '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
-            . '<button class="zweit"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form></aside></div>';
+            . '<button class="secondary"' . ($queue === '' ? ' disabled' : '') . '>Beispiel-Terminzettel drucken</button></form></aside></div>';
         $einrichtung .= (static function () use ($h, $iLog, $auftraege): string {
                 $p = $auftraege;
                 $inhalt = ($p['letzter'] ? '<h3>Letzter Auftrag</h3><pre>' . $h(implode("\n", $p['letzter'])) . '</pre>' : '')

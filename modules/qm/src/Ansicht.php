@@ -79,11 +79,11 @@ final class Ansicht {
         // Gemeinsamer Seitenkopf (docs/MODUL-GESTALTUNG.md): auf jeder Seite dieselben Knöpfe mit Symbol, die aktuelle Seite ist „primary“.
         $link = static fn(string $ziel, string $text, string $r, string $sym): string => '<a class="button ' . ($route === $r ? 'primary' : 'secondary') . ' mit-icon" href="' . qm_h(self::u($ziel)) . '"'
             . ($route === $r ? ' aria-current="page"' : '') . '>' . self::sym($sym) . qm_h($text) . '</a>';
-        $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1>' . $extra . '</div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
+        $o = '<header class="seitenkopf qm-kopf"><div><p class="eyebrow">' . $eyebrow . '</p><h1>' . qm_h($titel) . '</h1></div><nav class="start-tools qm-werkzeuge" aria-label="Qualitätsmanagement">'
             . $link('/', 'Meine Lesemappe', 'start', 'start') . $link('/handbuch', 'Handbuch', 'handbuch', 'ordner');
         if (!empty(self::$r['befragung'])) $o .= $link('/befragung', 'Patientenbefragung', 'befragung', 'statistik');
         if (self::$r['schreiben']) $o .= $link('/import', 'Import', 'import', 'import');
-        return $o . '</nav></header>';
+        return $o . '</nav></header>' . $extra;   // unter dem Kopf: Titel und Knopfleiste stehen auf jeder Seite an derselben Stelle
     }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -158,7 +158,7 @@ final class Ansicht {
         $o = '<div class="qm">' . self::seitenkopf('handbuch', 'QM', 'Handbuch') . $meldung . '<div class="qm-baumseite' . ($gewaehlt > 0 ? ' mit-dok' : '') . '">';
 
         // Suche und Filter
-        $o .= '<section class="card qm-baum">' . (self::$r['schreiben'] ? '<p class="qm-neu"><a class="ib haupt" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '" title="Neues Dokument" aria-label="Neues Dokument">' . self::sym('plus') . '</a></p>' : '')
+        $o .= '<section class="card qm-baum">' . '<div class="kartenkopf"><h2>Dokumente</h2>' . (self::$r['schreiben'] ? '<a class="ib haupt" href="' . qm_h(self::u('/neu', $ordnerId > 0 ? ['ordner' => $ordnerId] : [])) . '" title="Neues Dokument" aria-label="Neues Dokument">' . self::sym('plus') . '</a>' : '') . '</div>'
             . '<form class="qm-filter" method="get" action="' . qm_h(self::u('/handbuch')) . '" role="search">';
         foreach (['ordner', 'tag', 'zustand'] as $k) if ($filter[$k] !== '') $o .= '<input type="hidden" name="' . $k . '" value="' . qm_h((string)$filter[$k]) . '">';
         $o .= '<div class="qm-suchzeile"><label class="qm-unsichtbar" for="qm-suche">Suche</label><input id="qm-suche" name="q" type="search" value="' . qm_h($filter['q']) . '" placeholder="Dokument suchen" title="Wortteile genügen, z. B. „desinf“" autocomplete="off" data-live="#qm-liste">'

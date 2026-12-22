@@ -388,7 +388,7 @@ check(str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken', 'mitarbe
 check(!str_contains(aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken'), 'data-kgruppe'), 'ohne zugeordnete Gruppe keine Untergruppen');
 aufruf($dir, '/tasks/bestellung?ansicht=artikel', 'ben', 'abhaken,bestellen', 'mitarbeiter', $post(['aktion' => 'artikel-speichern', 'id' => '2', 'name' => 'Tupfer steril', 'lieferant' => '1', 'gruppe' => '2', 'ssb' => '1', 'einheit' => 'Packung', 'mengen' => '5']));
 $o = aufruf($dir, '/tasks/bestellung', 'anna', 'abhaken');
-check(str_contains($o, 'data-kgruppe><h3>Medizinbedarf <small class="muted">1</small></h3>') && str_contains($o, '<h3>Ohne Gruppe') && str_contains($o, 'class="tag tk-ssb"') && str_contains($o, 'href="/tasks/bestellung?gruppe=2">Medizinbedarf</a>')
+check(str_contains($o, 'data-kgruppe><h3>Medizinbedarf <small class="muted">1</small></h3>') && str_contains($o, '<h3>Ohne Gruppe') && str_contains($o, 'class="tk-eigen tk-ssb"') && str_contains($o, 'href="/tasks/bestellung?gruppe=2">Medizinbedarf</a>')
     && str_contains($o, 'href="/tasks/bestellung?ssb=1">SSB</a>') && str_contains($o, 'tupfer steril  medizinbedarf &lt;beispiel&gt; medizinbedarf ssb sprechstundenbedarf'), 'Kacheln nach Gruppen mit SSB');
 $o = aufruf($dir, '/tasks/bestellung?gruppe=2', 'anna', 'abhaken');
 check(str_contains($o, 'Tupfer steril') && !str_contains($o, 'Handschuhe Nitril M') && str_contains($o, 'name="gruppe" value="2"'), 'Filter nach Gruppe');
@@ -428,7 +428,7 @@ $o = aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitarbeiter', $post
 check(str_contains($o, 'ok=vorrat-liste') && (int)db($dir)->query('SELECT menge FROM bestellungen WHERE artikel = 2 AND bestellt = 0')->fetchColumn() === 5, 'Nachbestellen setzt auf die Bestellliste: ' . substr($o, -80));
 check(str_contains(aufruf($dir, '/tasks/vorrat?ort=1', 'anna', 'abhaken', 'mitarbeiter', $post(['aktion' => 'vorrat-nachbestellen', 'id' => '2'])), 'ok=vorrat-gemerkt'), 'ohne Bestellartikel gemerkt');
 $o = aufruf($dir, '/tasks/vorrat', 'ben', 'vorrat');
-check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt am ' . date('d.m.')) && !str_contains($o, 'value="vorrat-nachbestellen"') && str_contains($o, 'class="ib haupt" href="/tasks/vorrat?ort=1&amp;ersetzt=1#formular"')
+check(str_contains($o, 'auf der Bestellliste') && str_contains($o, 'nachbestellt am ' . date('d.m.')) && !str_contains($o, 'value="vorrat-nachbestellen"') && str_contains($o, 'class="ib" href="/tasks/vorrat?ort=1&amp;ersetzt=1#formular"')
     && str_contains($o, 'value="vorrat-zurueck"'), 'Stand nach dem Nachbestellen');
 // Lange Auswahlfelder: Suche nach Namensschnipseln (tasks.js); die Auswahl des Bestellartikels trägt denselben Suchtext wie die Kacheln
 $o = aufruf($dir, '/tasks/vorrat?ort=1&neu=1&ba=0', 'ben', 'vorrat');

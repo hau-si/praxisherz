@@ -7,20 +7,25 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .tz-gitter { display: grid; grid-template-columns: minmax(0, 860px) minmax(320px, 400px); gap: 14px; align-items: start; }
 .tz-links { min-width: 0; }
 .tz-rechts { position: sticky; top: 16px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-.tz-rechts h2 { font-size: 15px; margin: 0 0 8px; }
+.tz-rechts h2 { margin: 0 0 8px; }
 .vorschau { background: #eef4f1; border-radius: 10px; padding: 10px; margin-bottom: 10px; text-align: center; }
 .vorschau img { max-width: 100%; background: #ffffff; }
 .tz-rechts button { width: 100%; }
 @media (max-width: 900px) { .tz-gitter { grid-template-columns: 1fr; } .tz-rechts { position: static; } main.modul { padding: 20px 16px 40px; } }
 
 .stack { display: grid; gap: 0; }
-.tz details.fold { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; margin: 0 0 8px; padding: 0 14px; }
+/* Bausteine des Zettels als eine weiße Karte mit Zeilen */
+.tz details.fold { border: 0; border-radius: 0; background: #ffffff; margin: 0; padding: 0 14px; }
+.tz details.fold + details.fold { border-top: 1px solid #eef4f1; }
+#layout > details.fold:first-of-type { border-radius: 12px 12px 0 0; }
+#layout > details.fold:nth-last-of-type(1) { border-radius: 0 0 12px 12px; }
+#layout { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; }
 .tz details.fold > summary { padding: 11px 0; }
 .tz details.fold > summary h2 { font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
-.tz details.fold[open] > summary { border-bottom: 1px solid #eef4f1; margin-bottom: 4px; }
+.tz details.fold[open] > summary { margin-bottom: 4px; }
 .tz details.fold .ico { color: var(--teal); display: inline-flex; }
 .tz-intro { margin: 0 0 12px; max-width: 60em; }
-.tz-speichern { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 14px; margin-top: 8px; padding: 10px 14px; background: #ffffff; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 -4px 14px rgba(32, 60, 67, .08); }
+.tz-speichern { position: sticky; bottom: 0; z-index: 4; display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: #ffffff; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; }
 .tz-body { padding: 4px 0 12px; }
 .tz details.fold pre { overflow: auto; font-size: 12px; }
 
@@ -55,15 +60,16 @@ button.klein { min-height: 32px; padding: 4px 12px; font-size: 13px; }
 details.tz-einr { margin: 0 0 14px; }
 details.tz-einr > summary { display: flex; align-items: center; gap: 10px; cursor: pointer; list-style: none; }
 details.tz-einr > summary::-webkit-details-marker { display: none; }
-details.tz-einr > summary h2 { margin: 0; font-size: 16px; }
+details.tz-einr > summary h2 { margin: 0; }
 details.tz-einr[open] > summary { margin-bottom: 10px; }
-.tz-schritte { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.tz-schritte { list-style: none; margin: 0 0 10px; padding: 0; }
 .tz ol.tz-schritte li { margin: 0; }
-.tz-schritt { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfb; font-size: 14px; }
+.tz-einr details.fold { padding: 0; }
+.tz-schritt { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid #eef4f1; font-size: 15px; }
 .tz-schritt > span:nth-child(2) { flex: 1; min-width: 0; }
-.tz-schritt form { margin: 0; }
-.tz-nr { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #c0392b; color: #ffffff; font-size: 13px; font-weight: 700; }
-.tz-schritt.ok .tz-nr { background: #12695d; }
+.tz-schritt form, .tz-schritt form > button, .tz-speichern > button { margin: 0; }
+.tz-nr { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; background: #eef4f1; color: #315f53; font-size: 13px; font-weight: 700; }
+.tz-schritt.ok .tz-nr { background: #e5f3ed; color: #16503f; }
 .tz-nr svg { width: 14px; height: 14px; }
 .tz details.fold > summary { display: flex; align-items: center; gap: 10px; }
 .tz label.tz-schalter { margin: 0; flex: none; display: inline-flex; cursor: pointer; }

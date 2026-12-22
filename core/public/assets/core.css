@@ -97,7 +97,7 @@ button, a.button { display: inline-flex; align-items: center; justify-content: c
   background: var(--teal); color: var(--weiss); font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; text-decoration: none; }
 button:not(:disabled):hover, a.button:hover { filter: brightness(.95); }
 button:disabled { cursor: default; opacity: .46; }
-form > button, .box > button { margin-top: 20px; }
+form > button:where(:not(.ib, .schalter)), .box > button { margin-top: 20px; }   /* runde Knöpfe und Schalter stehen in einer Zeile mit Text */
 form > p.actions, form > .actions, form > .row-buttons { margin-top: 20px; }
 form.inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 8px 4px 0; vertical-align: middle; }
 form.inline > button, form.inline > select, form.inline > input { margin: 0; width: auto; }

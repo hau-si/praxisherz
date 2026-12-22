@@ -84,16 +84,16 @@ final class AblaufAnsicht {
         if (!Ansicht::$r['listen']) return $o . '</div>';
 
         // Praxisleitung: alle Abläufe pflegen
-        $o .= '<section class="card" id="alle"><div class="tk-kartenkopf"><h2>Alle Abläufe</h2><a class="button primary small mit-icon" href="' . tk_h(self::u(['neu' => 1])) . '">' . self::ico('plus') . 'Neuer Ablauf</a></div>';
+        $o .= '<section class="card" id="alle"><div class="tk-kartenkopf"><h2>Alle Abläufe</h2><a class="ib haupt" href="' . tk_h(self::u(['neu' => 1])) . '" title="Neuer Ablauf" aria-label="Neuer Ablauf">' . self::ico('plus') . '</a></div>';
         $liste = Ablaeufe::liste();
         if (!$liste) $o .= '<p class="muted leerstand">Noch keine Abläufe. Ein Ablauf besteht aus mehreren Schritten, die nacheinander erledigt werden, z. B. einmal im Jahr.</p>';
         else {
-            $o .= '<div class="tk-breit"><table><tr><th>Ablauf</th><th>Zuständig</th><th>Wiederholung</th><th>Schritte</th><th>Ein/Aus</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+            $o .= '<div class="tk-breit"><table class="tk-karten"><tr><th>Ablauf</th><th>Zuständig</th><th>Wiederholung</th><th>Schritte</th><th>Ein/Aus</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
             foreach ($liste as $a) {
                 $n = count(Ablaeufe::schritte((int)$a['id']));
                 $an = (int)$a['aktiv'] === 1;
                 $was = '„' . $a['titel'] . '“ ' . ($an ? 'ausschalten' : 'einschalten');
-                $o .= '<tr><td><a href="' . tk_h(self::u(['ablauf' => (int)$a['id']])) . '">' . tk_h((string)$a['titel']) . '</a>' . ((string)$a['muster'] !== '' ? ' ' . self::tag('mitgeliefert') : '') . '</td>'
+                $o .= '<tr><td><a href="' . tk_h(self::u(['ablauf' => (int)$a['id']])) . '">' . tk_h((string)$a['titel']) . '</a>' . ((string)$a['muster'] !== '' ? ' <small class="tk-eigen">mitgeliefert</small>' : '') . '</td>'
                     . '<td>' . tk_h(self::zustaendig($a)) . '</td><td>' . tk_h(self::wiederholung($a)) . '</td><td>' . $n . '</td>'
                     . '<td>' . self::form('ablauf-aktiv', ['id' => (int)$a['id'], 'an' => $an ? '0' : '1'], 'tk-schaltform') . '<button class="schalter' . ($an ? ' an' : '') . '" role="switch" aria-checked="' . ($an ? 'true' : 'false')
                     . '" title="' . tk_h($was) . '" aria-label="' . tk_h($was) . '"></button></form></td>'

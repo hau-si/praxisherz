@@ -99,6 +99,11 @@ final class Ansicht {
     }
 
     private static function tag(string $text, string $art = ''): string { return '<span class="tag' . ($art !== '' ? ' ' . $art : '') . '">' . tk_h($text) . '</span>'; }
+    /** Rundes grünes Plus rechts im Kopf der Liste; ein Klick öffnet das Formular direkt darunter (ohne Skript, docs/MODUL-GESTALTUNG.md). */
+    private static function plusFeld(string $titel, string $formular, bool $offen = false, string $id = '', string $klasse = 'ib haupt'): string {
+        return '<details class="tk-plus"' . ($id !== '' ? ' id="' . tk_h($id) . '"' : '') . ($offen ? ' open' : '') . '><summary class="' . $klasse . '" title="' . tk_h($titel) . '" aria-label="' . tk_h($titel) . '">' . self::ico('plus') . '</summary>'
+            . '<h3>' . tk_h($titel) . '</h3>' . $formular . '</details>';
+    }
     private static function d(string $t): string { return $t === '' ? '' : date('d.m.Y', (int)strtotime($t)); }
 
     public static function meldung(?string $ok, ?string $fehler): string {
@@ -164,7 +169,7 @@ final class Ansicht {
                 . '<button class="tk-box' . ($e ? ' an' : '') . '" aria-pressed="' . ($e ? 'true' : 'false') . '" title="' . ($e ? 'Haken zurücknehmen' : 'Abhaken') . '" aria-label="' . tk_h(($e ? 'Haken zurücknehmen: ' : 'Abhaken: ') . $a['titel']) . '">'
                 . ($e ? self::ico('haken') : '') . '</button></form>';
         }
-        $o .= '<span class="tk-text"><strong>' . tk_h((string)$a['titel']) . ((int)($a['pflicht'] ?? 1) === 0 ? ' <span class="tag opt" title="Optional: zählt nicht zu den offenen Aufgaben">optional</span>' : '') . '</strong><small>' . tk_h(implode(' · ', $klein))
+        $o .= '<span class="tk-text"><strong>' . tk_h((string)$a['titel']) . ((int)($a['pflicht'] ?? 1) === 0 ? ' <small class="tk-eigen" title="Optional: zählt nicht zu den offenen Aufgaben">optional</small>' : '') . '</strong><small>' . tk_h(implode(' · ', $klein))
             . ((int)$a['qm_dok'] > 0 ? ' · <a href="/qm/dokument/' . (int)$a['qm_dok'] . '">QM-Dokument</a>' : '') . '</small>'
             . ($e && (string)$e['notiz'] !== '' ? '<span class="tk-notiz">„' . tk_h((string)$e['notiz']) . '“</span>' : '') . '</span>';
         if ($e && $e['wert'] !== null) $o .= '<span class="tk-wert' . ((int)$e['abweichung'] === 1 ? ' rot' : '') . '">' . tk_h(Aufgaben::zahlText((float)$e['wert']) . ($einheit !== '' ? ' ' . $einheit : '')) . '</span>'
@@ -281,7 +286,7 @@ final class Ansicht {
             $teil = array_values(array_filter($mein, fn($a) => $a['fenster'] === $f['id']));
             if (!$teil) continue;
             $pl = $je[$f['id']]['platz'];
-            $o .= '<section class="card' . ($f['id'] === $jetzt ? ' tk-jetzt' : '') . '" id="f' . $f['id'] . '"><h2>' . tk_h($f['name']) . ' ' . self::tag(Einteilung::uhr($f['von']) . '–' . Einteilung::uhr($f['bis']), 'zf')
+            $o .= '<section class="card' . ($f['id'] === $jetzt ? ' tk-jetzt' : '') . '" id="f' . $f['id'] . '"><h2>' . tk_h($f['name']) . ' <small class="tk-eigen">' . Einteilung::uhr($f['von']) . '–' . Einteilung::uhr($f['bis']) . '</small>'
                 . ($f['id'] === $jetzt ? ' ' . self::tag('jetzt') : '') . ' ' . $offenText($teil) . ($pl > 0 ? ' <small class="muted">' . tk_h($plaetze[$pl] ?? '') . '</small>' : '') . '</h2><ul class="tk-liste">';
             foreach ($teil as $a) $o .= self::zeile($a, $a['art'] === 'platz' ? '' : self::zielText($a, $plaetze, $funktionen), $hier);
             $o .= '</ul></section>';
@@ -386,12 +391,12 @@ final class Ansicht {
         $o = '<h2 class="tk-abschnitt" id="pinnwand">Pinnwand ' . ($n > 0 ? self::tag((string)$n, 'warn') : '') . ' <small class="muted">Notizen für die Nächste am Arbeitsplatz – bleiben, bis jemand sie abhakt</small></h2><div class="tk-tafel tk-pinnwand">';
         foreach ($plaetze as $p) {
             $teil = $offen[(int)$p['id']] ?? [];
-            $o .= '<section class="card tk-spalte"><h2><span>' . tk_h($p['name']) . '</span>' . ($teil ? self::tag((string)count($teil), 'warn') : '') . '</h2>';
-            foreach ($teil as $x) $o .= self::pin($x, $zurueck . '#pinnwand');
-            if (!$teil) $o .= '<p class="muted leerstand tk-klein">Keine Notizen.</p>';
-            $o .= '<details class="tk-pinneu"><summary>+ Notiz</summary>' . self::form('notiz-neu', ['platz' => (int)$p['id']], '', $zurueck . '#pinnwand')
+            $o .= '<section class="card tk-spalte tk-pinspalte"><h2><span>' . tk_h($p['name']) . '</span>' . ($teil ? self::tag((string)count($teil), 'warn') : '') . '</h2>';
+            $o .= self::plusFeld('Notiz für ' . $p['name'] . ' anpinnen', self::form('notiz-neu', ['platz' => (int)$p['id']], '', $zurueck . '#pinnwand')
                 . '<label><span class="tk-unsichtbar">Notiz für ' . tk_h($p['name']) . '</span><textarea name="text" rows="2" maxlength="300" required placeholder="Was soll die nächste Person wissen?"></textarea></label>'
-                . '<p class="actions"><button class="small">Anpinnen</button> <small class="muted">Keine Patientennamen – Kürzel genügen.</small></p></form></details></section>';
+                . '<p class="actions"><button class="small">Anpinnen</button> <small class="muted">Keine Patientennamen – Kürzel genügen.</small></p></form>', false, '', 'ib');
+            foreach ($teil as $x) $o .= self::pin($x, $zurueck . '#pinnwand');
+            $o .= '</section>';
         }
         return $o . '</div>';
     }
@@ -486,8 +491,8 @@ final class Ansicht {
         // Geräteakte (Entwurf A, Wahl des Nutzers 29.11.2026): eigene Seite je Gerät mit Reitern; lesen dürfen alle, ändern nur mit dem Recht „geraete“.
         $g = (int)($get['geraet'] ?? 0) > 0 ? Geraete::geraet((int)$get['geraet']) : null;
         if ($g) return $o . self::geraeteakte($g, (string)($get['reiter'] ?? ''), $darf) . '</div>';
-        $o .= '<section class="card"><h2>Geräte</h2>';
-        if (!$liste) $o .= '<p class="muted leerstand">Noch keine Geräte eingetragen.' . ($darf ? ' Unten das erste Gerät hinzufügen.' : '') . '</p>';
+        $o .= '<section class="card tk-mitplus"><h2>Geräte</h2>' . ($darf ? self::plusFeld('Gerät hinzufügen', self::geraetFormular(null), !$liste) : '');
+        if (!$liste) $o .= '<p class="muted leerstand">Noch keine Geräte eingetragen.' . ($darf ? ' Oben das erste Gerät hinzufügen.' : '') . '</p>';
         else {
             if (count($liste) > 9) $o .= '<input type="search" class="tk-suchfeld" data-filtert=".tk-geraete tbody" placeholder="Gerät suchen" aria-label="Gerät suchen">';
             $o .= '<div class="tk-breit"><table class="tk-geraete tk-karten"><tr><th>Gerät</th><th>Intervall</th><th>Nächste Fälligkeit</th><th>Ansprechpartner</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
@@ -507,7 +512,6 @@ final class Ansicht {
             $o .= '</table></div>';
         }
         $o .= '</section>';
-        if ($darf) $o .= '<section class="card"><details class="fold"' . (!$liste ? ' open' : '') . '><summary><h2>Gerät hinzufügen</h2></summary>' . self::geraetFormular(null) . '</details></section>';
         return $o . '</div>';
     }
 
@@ -527,7 +531,7 @@ final class Ansicht {
         return rtrim(mb_strtolower($a['name'] . ' ' . $a['artnr'] . ' ' . $a['lieferant_name'] . ' ' . ($a['gruppe_name'] ?? '') . ((int)($a['ssb'] ?? 0) === 1 ? ' ssb sprechstundenbedarf' : '')));
     }
 
-    private static function ssb(): string { return '<span class="tag tk-ssb" title="Sprechstundenbedarf">SSB</span>'; }
+    private static function ssb(): string { return '<small class="tk-eigen tk-ssb" title="Sprechstundenbedarf">SSB</small>'; }
 
     private static function mengeKnopf(string $art, int $artikel, string $hier, string $titel, string $symbol, string $klasse = 'ib'): string {
         return self::form('melden', ['artikel' => $artikel, 'art' => $art], 'inline', $hier) . '<button class="' . $klasse . '" type="submit" title="' . tk_h($titel) . '" aria-label="' . tk_h($titel) . '">'
@@ -544,10 +548,10 @@ final class Ansicht {
                 : self::form('melden', ['artikel' => $id, 'art' => 'melden'], 'tk-kachel-form', $hier) . '<button class="tk-kachel-name" type="submit" title="' . tk_h($std . ' melden') . '">' . tk_h($a['name'])
                 . ($a['artnr'] !== '' ? '<small>Art.-Nr. ' . tk_h($a['artnr']) . '</small>' : '') . '</button></form>') . '<div class="tk-kachel-fuss">';
         if ($offen) {
-            $o .= '<span class="tag warn" title="' . tk_h('gemeldet von ' . $a['offen_name'] . ', ' . self::wann((int)$a['offen_zeit'])) . '">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</span>'
-                . '<span class="tk-fuell"></span>' . self::mengeKnopf('minus', $id, $hier, 'Weniger (' . $std . ')', 'minus') . self::mengeKnopf('plus', $id, $hier, 'Mehr (' . $std . ')', 'plus', 'ib haupt');
+            $o .= '<span class="tag" title="' . tk_h('gemeldet von ' . $a['offen_name'] . ', ' . self::wann((int)$a['offen_zeit'])) . '">' . tk_h(Bestellung::mengeText((int)$a['offen_menge'], $a)) . '</span>'
+                . '<span class="tk-fuell"></span>' . self::mengeKnopf('minus', $id, $hier, 'Weniger (' . $std . ')', 'minus') . self::mengeKnopf('plus', $id, $hier, 'Mehr (' . $std . ')', 'plus');
         } else {
-            $o .= '<span class="muted">' . tk_h($std) . '</span><span class="tk-fuell"></span>' . self::mengeKnopf('melden', $id, $hier, $std . ' melden', 'plus', 'ib haupt');
+            $o .= '<span class="muted">' . tk_h($std) . '</span><span class="tk-fuell"></span>' . self::mengeKnopf('melden', $id, $hier, $std . ' melden', 'plus');
         }
         $o .= '</div><details class="tk-menge"><summary>Andere Menge</summary>' . self::form('melden', ['artikel' => $id, 'art' => 'setzen'], 'tk-mengeform', $hier) . '<span class="tk-mengechips">';
         foreach ($a['mengen_liste'] as $m) $o .= '<button class="chip" type="submit" name="menge" value="' . $m . '">' . tk_h(Bestellung::mengeText($m, $a)) . '</button>';
@@ -657,7 +661,7 @@ final class Ansicht {
         $o .= '<p class="muted tk-nichts"' . ($artikel ? ' hidden' : '') . ' data-nichts>Kein Artikel passt zur Suche.</p>';
         $o .= '<div class="tk-bestellleiste"><span><strong>' . ($n === 1 ? '1 Artikel' : $n . ' Artikel') . ' gemeldet</strong>' . ($n > 0 ? ' <span class="muted">bei ' . ($lieferanten === 1 ? '1 Lieferant' : $lieferanten . ' Lieferanten') . '</span>' : '')
             . '</span><a class="button primary mit-icon" href="' . tk_h(self::u('/bestellung', ['ansicht' => 'liste'])) . '">' . self::ico('wagen') . 'Zur Bestellliste</a></div>'
-            . '<p class="muted tk-klein">Name oder Plus antippen = Standardmenge auf die Liste. Gelbe Artikel stehen schon drauf und kommen nicht doppelt dazu; mehr nur über „+“, eine eigene Menge über „Andere Menge“.</p>';
+            . '<p class="muted tk-klein">Name oder Plus antippen = Standardmenge auf die Liste. Grün hinterlegte Artikel stehen schon drauf und kommen nicht doppelt dazu; mehr nur über „+“, eine eigene Menge über „Andere Menge“.</p>';
         return $o;
     }
 
@@ -673,7 +677,7 @@ final class Ansicht {
             if (!$l) continue;
             $text = Bestellung::text($l, $zeilen, $praxis);
             $o .= '<section class="card tk-bestellkarte" id="l' . $lid . '"><div class="tk-kartenkopf"><h2>' . tk_h($l['name']) . ' ' . self::tag((string)count($zeilen)) . '</h2></div>'
-                . '<div class="tk-blatt"><h3>Bestellung</h3><p class="muted">' . tk_h(implode(' · ', array_filter([$praxis, $l['kundennr'] !== '' ? 'Kundennr. ' . $l['kundennr'] : '', date('d.m.Y')], fn($t) => $t !== ''))) . '</p>'
+                . '<div class="tk-blatt"><p class="muted">' . tk_h(implode(' · ', array_filter([$praxis, $l['kundennr'] !== '' ? 'Kundennr. ' . $l['kundennr'] : '', date('d.m.Y')], fn($t) => $t !== ''))) . '</p>'
                 . (($l['email'] . $l['telefon']) !== '' ? '<p class="muted">an: ' . tk_h(implode(' · ', array_filter([(string)$l['email'], $l['telefon'] !== '' ? 'Tel. ' . $l['telefon'] : ''], fn($t) => $t !== ''))) . '</p>' : '')
                 . '<table class="tk-bestelltabelle">';
             foreach ($zeilen as $a) {
@@ -685,11 +689,10 @@ final class Ansicht {
             $o .= '</table></div>';
             if ($darf) {
                 $mail = $l['email'] !== '' ? 'mailto:' . $l['email'] . '?subject=' . rawurlencode('Bestellung' . ($praxis !== '' ? ' ' . $praxis : '')) . '&body=' . rawurlencode($text) : '';
-                $o .= '<textarea class="tk-unsichtbar" id="text' . $lid . '" readonly tabindex="-1" aria-hidden="true">' . tk_h($text) . '</textarea><p class="actions tk-bestellknoepfe">'
-                    . '<a class="button primary mit-icon" href="' . tk_h(tk_basis() . '/bestellung/druck?lieferant=' . $lid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Drucken / PDF</a>'
+                $o .= '<textarea class="tk-unsichtbar" id="text' . $lid . '" readonly tabindex="-1" aria-hidden="true">' . tk_h($text) . '</textarea><div class="tk-bestellfuss">' . self::form('bestellt', ['lieferant' => $lid], 'tk-bestelltform', $hier) . '<button class="primary mit-icon" type="submit">' . self::ico('haken') . 'Als bestellt abhaken</button></form>'
+                    . '<a class="button secondary mit-icon" href="' . tk_h(tk_basis() . '/bestellung/druck?lieferant=' . $lid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Drucken / PDF</a>'
                     . '<button class="secondary mit-icon" type="button" data-kopieren="text' . $lid . '">' . self::ico('kopie') . 'Text kopieren</button>'
-                    . ($mail !== '' ? '<a class="button secondary mit-icon" href="' . tk_h($mail) . '">' . self::ico('mail') . 'Per E-Mail</a>' : '') . '</p>'
-                    . self::form('bestellt', ['lieferant' => $lid], 'tk-bestelltform', $hier) . '<button class="secondary mit-icon" type="submit">' . self::ico('haken') . 'Als bestellt abhaken</button></form>';
+                    . ($mail !== '' ? '<a class="button secondary mit-icon" href="' . tk_h($mail) . '">' . self::ico('mail') . 'Per E-Mail</a>' : '') . '</div>';
             }
             $o .= '</section>';
         }
@@ -699,7 +702,7 @@ final class Ansicht {
     private static function bestelltSeite(): string {
         $liste = Bestellung::bestelltListe();
         if (!$liste) return '<section class="card"><p class="muted leerstand">Noch nichts bestellt. Bestelltes steht hier ' . Bestellung::AUFBEWAHREN . ' Tage lang.</p></section>';
-        $o = '<section class="card"><div class="tk-breit"><table><tr><th>Bestellt</th><th>Lieferant</th><th>Menge</th><th>Artikel</th><th>Gemeldet von</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+        $o = '<section class="card"><div class="tk-breit"><table class="tk-karten"><tr><th>Bestellt</th><th>Lieferant</th><th>Menge</th><th>Artikel</th><th>Gemeldet von</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $b) {
             $o .= '<tr><td>' . date('d.m.Y', (int)$b['bestellt']) . '<br><small class="muted">' . tk_h($b['bestellt_name']) . '</small></td><td>' . tk_h($b['lieferant_name']) . '</td><td class="tk-menge-zahl">'
                 . tk_h(Bestellung::mengeText((int)$b['menge'], $b)) . '</td><td>' . tk_h($b['artikel_name']) . ((int)$b['ssb'] === 1 ? ' ' . self::ssb() : '') . ($b['artnr'] !== '' ? '<br><small class="muted">Art.-Nr. ' . tk_h($b['artnr']) . '</small>' : '') . '</td><td>' . tk_h($b['name']) . '</td><td class="tk-rechts">'
@@ -745,14 +748,14 @@ final class Ansicht {
         $lieferanten = Bestellung::lieferanten();
         $artikel = Bestellung::artikel();
         $hier = self::u('/bestellung', ['ansicht' => 'artikel']);
-        $o = '<section class="card" id="lieferanten"><h2>Lieferanten</h2>';
+        $o = '<section class="card tk-mitplus" id="lieferanten"><h2>Lieferanten</h2>' . self::plusFeld('Lieferant hinzufügen', self::lieferantFormular(null), !$lieferanten, 'lieferant-neu');
         if (!$lieferanten) $o .= '<p class="muted leerstand">Noch keine Lieferanten. Zuerst einen Lieferanten anlegen, dann die Artikel.</p>';
         foreach ($lieferanten as $l) {
             $zahl = count(array_filter($artikel, fn($a) => (int)$a['lieferant'] === (int)$l['id']));
             $o .= '<details class="tk-innen"><summary>' . tk_h($l['name']) . ' <small class="muted">' . ($zahl === 1 ? '1 Artikel' : $zahl . ' Artikel') . ($l['kundennr'] !== '' ? ' · Kundennr. ' . tk_h($l['kundennr']) : '') . '</small></summary>'
                 . self::lieferantFormular($l) . '<p class="actions">' . self::form('lieferant-loeschen', ['id' => (int)$l['id']], 'inline', $hier . '#lieferanten') . self::muell('Lieferant „' . $l['name'] . '“ löschen', 'Lieferant löschen?') . '</form></p></details>';
         }
-        $o .= '<details class="fold"' . (!$lieferanten ? ' open' : '') . '><summary><h3>Lieferant hinzufügen</h3></summary>' . self::lieferantFormular(null) . '</details></section>';
+        $o .= '</section>';
         $o .= '<section class="card" id="gruppen"><h2>Gruppen' . self::hilfe('Untergruppen der Artikel beim Melden, z. B. Medikamente, Medizinbedarf, Büro. Die Gruppe wählen Sie am Artikel.') . '</h2>';
         foreach (Bestellung::gruppen() as $g) {
             $zahl = count(array_filter($artikel, fn($a) => (int)$a['gruppe'] === (int)$g['id']));
@@ -762,9 +765,9 @@ final class Ansicht {
         }
         $o .= '<div class="tk-reihe">' . self::form('gruppe-speichern', ['id' => 0], 'inline', $hier . '#gruppen') . '<input type="text" name="name" maxlength="40" required placeholder="Neue Gruppe, z. B. Labor" aria-label="Neue Gruppe">'
             . '<button class="secondary small">Gruppe hinzufügen</button></form></div></section>';
-        $o .= '<section class="card" id="artikel"><div class="tk-kartenkopf"><h2>Artikel</h2>' . ($artikel ? self::etikettKnoepfe([], 'Alle QR-Etiketten') : '') . '</div>';
+        $o .= '<section class="card' . ($lieferanten ? ' tk-mitplus' : '') . '" id="artikel"><div class="tk-kartenkopf"><h2>Artikel</h2>' . ($artikel ? self::etikettKnoepfe([], 'Alle QR-Etiketten') : '') . '</div>';
         if ($lieferanten) {
-            $o .= '<details class="fold" id="artikel-neu"' . (!$artikel ? ' open' : '') . '><summary><h3>Artikel hinzufügen</h3></summary>' . self::artikelFormular(null, $lieferanten, (int)($get['lieferant'] ?? 0)) . '</details>';
+            $o .= self::plusFeld('Artikel hinzufügen', self::artikelFormular(null, $lieferanten, (int)($get['lieferant'] ?? 0)), !$artikel, 'artikel-neu');
             $gruppe = null;
             foreach ($artikel as $a) {
                 if ($gruppe !== (int)$a['lieferant']) { $gruppe = (int)$a['lieferant']; $o .= '<div class="tk-kartenkopf tk-lgruppe"><h3>' . tk_h($a['lieferant_name']) . '</h3>' . self::etikettKnoepfe(['lieferant' => $gruppe]) . '</div>'; }
@@ -892,7 +895,7 @@ final class Ansicht {
         if ($p['artikel_offen']) return self::tag('auf der Bestellliste');
         if ((int)$p['nachbestellt'] > 0) return '<span class="tag" title="' . tk_h('von ' . $p['nachbestellt_name']) . '">nachbestellt am ' . date('d.m.', (int)$p['nachbestellt']) . '</span>';
         $titel = (int)$p['artikel'] > 0 ? '„' . $p['artikel_name'] . '“ auf die Bestellliste setzen' : 'Als nachbestellt merken (kein Bestellartikel verknüpft)';
-        return self::form('vorrat-nachbestellen', ['id' => (int)$p['id']], 'inline', $hier) . '<button class="primary small mit-icon" type="submit" title="' . tk_h($titel) . '">' . self::ico('wagen') . 'Nachbestellen</button></form>';
+        return self::form('vorrat-nachbestellen', ['id' => (int)$p['id']], 'inline', $hier) . '<button class="secondary small mit-icon" type="submit" title="' . tk_h($titel) . '">' . self::ico('wagen') . 'Nachbestellen</button></form>';
     }
 
     private static function monateText(int $m): string { return $m === 1 ? '1 Monat' : $m . ' Monate'; }
@@ -1022,7 +1025,7 @@ final class Ansicht {
             $n = Vorrat::zaehlung((int)$x['id'])['offen'];
             $o .= '<a class="vg-tab' . ($an ? ' on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => (int)$x['id']])) . '"' . ($an ? ' aria-current="page"' : '') . '>' . tk_h($x['name']) . ($n > 0 ? ' <span class="n">' . $n . '</span>' : '') . '</a>';
         }
-        if ($darf) $o .= '<a class="' . ($einst ? 'on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ansicht' => 'einstellungen'])) . '"' . ($einst ? ' aria-current="page"' : '') . '>Einstellungen</a>';
+        if ($darf) $o .= '<a class="vg-tab' . ($einst ? ' on' : '') . '" href="' . tk_h(self::u('/vorrat', ['ansicht' => 'einstellungen'])) . '"' . ($einst ? ' aria-current="page"' : '') . '>Einstellungen</a>';
         $o .= '</nav>';
         if ($einst) return $o . self::vorratEinstellungen($orte) . '</div>';
         $ort = Vorrat::ort($oid);
@@ -1090,18 +1093,18 @@ final class Ansicht {
 
         $o .= '<section class="card"><div class="tk-kartenkopf"><h2>Inhalt: ' . tk_h($ort['name']) . '</h2><span class="tk-reihe">'
             . ($liste ? '<a class="button secondary mit-icon" href="' . tk_h(tk_basis() . '/vorrat/druck?ort=' . $oid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Prüfliste drucken</a>' : '')
-            . ($darf ? '<a class="button primary mit-icon" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'neu' => '1'])) . '#formular">' . self::ico('plus') . 'Artikel hinzufügen</a>' : '') . '</span></div>';
+            . ($darf ? '<a class="ib haupt" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'neu' => '1'])) . '#formular" title="Artikel hinzufügen" aria-label="Artikel hinzufügen">' . self::ico('plus') . '</a>' : '') . '</span></div>';
         if (!$liste) return $o . '<p class="muted leerstand">Hier ist noch nichts eingetragen.' . ($darf ? ' Oben den ersten Artikel mit Ablaufdatum hinzufügen.' : '') . '</p></section></div>';
         $o .= '<div class="tk-breit"><table class="tk-vorrat tk-karten"><tr><th>Artikel</th><th>Kennzeichen</th><th>Menge</th><th>Ablauf</th><th>Zustand</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
         foreach ($liste as $p) {
             $id = (int)$p['id'];
             $klein = array_filter([(string)$p['fach'], $p['charge'] !== '' ? 'Charge ' . $p['charge'] : '', (int)$p['vorlauf'] > 0 ? 'Vorlauf ' . self::monateText((int)$p['vorlauf']) : '', (string)$p['notiz']], fn($t) => $t !== '');
             $o .= '<tr id="v' . $id . '" class="' . ($p['stufe'] === 'ok' ? '' : 'tk-v' . $p['stufe']) . '"><td><strong>' . tk_h($p['name']) . '</strong>' . ($klein ? '<br><small>' . tk_h(implode(' · ', $klein)) . '</small>' : '') . '</td>'
-                . '<td>' . ($p['art'] !== '' ? self::tag(Vorrat::ARTEN[$p['art']] ?? '') . ' ' : '') . ((int)$p['ssb'] === 1 ? self::ssb() : '') . '</td><td>' . tk_h($p['menge']) . '</td>'
+                . '<td>' . ($p['art'] !== '' ? '<small class="tk-eigen">' . tk_h(Vorrat::ARTEN[$p['art']] ?? '') . '</small>' : '') . ((int)$p['ssb'] === 1 ? ($p['art'] !== '' ? ' · ' : '') . self::ssb() : '') . '</td><td>' . tk_h($p['menge']) . '</td>'
                 . '<td><strong>' . ($p['ablauf'] !== '' ? self::d((string)$p['ablauf']) : 'kein Ablauf') . '</strong></td><td>' . self::tag($p['stufe_text'], $p['stufe']) . '</td><td class="tk-rechts"><span class="tk-vaktionen">' . self::vorratKnopf($p, $hier . '#v' . $id);
             if ($darf) {
                 if ((int)$p['nachbestellt'] > 0 && !$p['artikel_offen'] && $p['stufe'] !== 'ok') $o .= self::form('vorrat-zurueck', ['id' => $id], 'inline', $hier . '#v' . $id) . '<button class="ib" type="submit" title="„Nachbestellt“ zurücknehmen" aria-label="„Nachbestellt“ zurücknehmen">' . self::ico('zurueck') . '</button></form>';
-                if ($p['stufe'] !== 'ok') $o .= '<a class="ib' . (Vorrat::nachbestellt($p) ? ' haupt' : '') . '" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'ersetzt' => $id])) . '#formular" title="Ersetzt – neues Ablaufdatum eintragen" aria-label="' . tk_h('„' . $p['name'] . '“ ersetzt – neues Ablaufdatum eintragen') . '">' . self::ico('haken') . '</a>';
+                if ($p['stufe'] !== 'ok') $o .= '<a class="ib" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'ersetzt' => $id])) . '#formular" title="Ersetzt – neues Ablaufdatum eintragen" aria-label="' . tk_h('„' . $p['name'] . '“ ersetzt – neues Ablaufdatum eintragen') . '">' . self::ico('haken') . '</a>';
                 $o .= '<a class="ib" href="' . tk_h(self::u('/vorrat', ['ort' => $oid, 'e' => $id])) . '#formular" title="Bearbeiten" aria-label="' . tk_h('„' . $p['name'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a>';
             }
             $o .= '</span></td></tr>';
@@ -1137,17 +1140,17 @@ final class Ansicht {
         $tage = in_array((int)($get['tage'] ?? 30), [7, 30, 90, 365], true) ? (int)($get['tage'] ?? 30) : 30;
         $plaetze = array_column(Aufgaben::plaetze(), 'name', 'id');
         $funktionen = array_column(Aufgaben::funktionen(), 'name', 'id');
-        $o = '<div class="tk">' . self::kopfzeile('/verlauf', self::zaehler($gruppen)) . '<nav class="vg-reiter" aria-label="Zeitraum">';
+        $o = '<div class="tk">' . self::kopfzeile('/verlauf', self::zaehler($gruppen)) . '<p class="tk-zeitraum"><span class="zeitwahl" role="group" aria-label="Zeitraum">';
         foreach ([7 => '7 Tage', 30 => '30 Tage', 90 => '90 Tage', 365 => '1 Jahr'] as $n => $text) {
-            $o .= '<a class="vg-tab" href="' . tk_h(self::u('/verlauf', ['tage' => $n])) . '"' . ($n === $tage ? ' aria-current="page"' : '') . '>' . $text . '</a>';
+            $o .= '<a href="' . tk_h(self::u('/verlauf', ['tage' => $n])) . '"' . ($n === $tage ? ' aria-current="true"' : '') . '>' . $text . '</a>';
         }
-        $o .= '</nav>';
+        $o .= '</span></p>';
         // Versäumtes zuerst (Rotes oben): abgelaufene Zeiträume ohne Haken; die Quote je Arbeitsplatz/Funktion sieht die Praxisleitung.
         $v = Aufgaben::versaeumt($tage);
         $o .= '<section class="card" id="versaeumt"><h2>Nicht erledigt ' . ($v['liste'] ? self::tag((string)count($v['liste']), 'err') : self::tag('✓ nichts versäumt', 'ok')) . '</h2>';
         if (!$v['liste']) $o .= '<p class="muted">In diesem Zeitraum wurde jede fällige Aufgabe abgehakt.</p>';
         else {
-            $o .= '<div class="tk-breit"><table><tr><th>Fällig bis</th><th>Aufgabe</th><th>Gilt für</th><th>Intervall</th></tr>';
+            $o .= '<div class="tk-breit"><table class="tk-karten"><tr><th>Fällig bis</th><th>Aufgabe</th><th>Gilt für</th><th>Intervall</th></tr>';
             foreach (array_slice($v['liste'], 0, 200) as $z) {
                 $o .= '<tr><td>' . self::d($z['zeitraum']['bis']) . '</td><td>' . tk_h($z['titel']) . '</td><td>' . tk_h(self::zielText($z, $plaetze, $funktionen)) . '</td><td>' . tk_h(Aufgaben::intervallText($z)) . '</td></tr>';
             }
@@ -1165,7 +1168,7 @@ final class Ansicht {
         }
         $reihen = Aufgaben::messreihen(7);
         if ($reihen) {
-            $o .= '<section class="card" id="messwerte"><h2>Messwerte</h2><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Soll</th><th>Letzte Werte (neueste rechts)</th></tr>';
+            $o .= '<section class="card" id="messwerte"><h2>Messwerte</h2><div class="tk-breit"><table class="tk-karten"><tr><th>Aufgabe</th><th>Soll</th><th>Letzte Werte (neueste rechts)</th></tr>';
             foreach ($reihen as $r) {
                 $e = (string)$r['aufgabe']['einheit'];
                 $werte = '';
@@ -1179,7 +1182,7 @@ final class Ansicht {
         $haken = Aufgaben::verlauf($tage);
         if (!$haken) $o .= '<p class="muted">In diesem Zeitraum wurde nichts abgehakt.</p>';
         else {
-            $o .= '<div class="tk-breit"><table><tr><th>Wann</th><th>Aufgabe</th><th>Gilt für</th><th>Wert</th><th>Notiz</th><th>Wer</th></tr>';
+            $o .= '<div class="tk-breit"><table class="tk-karten"><tr><th>Wann</th><th>Aufgabe</th><th>Gilt für</th><th>Wert</th><th>Notiz</th><th>Wer</th></tr>';
             foreach ($haken as $z) {
                 $o .= '<tr><td>' . date('d.m.Y H:i', (int)$z['zeit']) . '</td><td>' . tk_h($z['titel']) . ((int)$z['aktiv'] === 0 ? ' ' . self::tag('gelöscht') : '') . '</td><td>' . tk_h(self::zielText($z, $plaetze, $funktionen))
                     . '</td><td>' . ($z['wert'] !== null ? '<span class="tk-wert' . ((int)$z['abweichung'] === 1 ? ' rot' : '') . '">' . tk_h(Aufgaben::zahlText((float)$z['wert']) . ((string)$z['einheit'] !== '' ? ' ' . $z['einheit'] : '')) . '</span>'
@@ -1191,7 +1194,7 @@ final class Ansicht {
         $w = Geraete::verlauf(max($tage, 365));
         if (!$w) $o .= '<p class="muted leerstand">Noch keine Wartung eingetragen.</p>';
         else {
-            $o .= '<div class="tk-breit"><table><tr><th>Datum</th><th>Gerät</th><th>Notiz</th><th>Eingetragen von</th></tr>';
+            $o .= '<div class="tk-breit"><table class="tk-karten"><tr><th>Datum</th><th>Gerät</th><th>Notiz</th><th>Eingetragen von</th></tr>';
             foreach ($w as $z) $o .= '<tr><td>' . self::d($z['datum']) . '</td><td>' . tk_h($z['geraet']) . '</td><td>' . tk_h($z['notiz']) . '</td><td>' . tk_h($z['name']) . '</td></tr>';
             $o .= '</table></div>';
         }
@@ -1379,13 +1382,13 @@ final class Ansicht {
             $g = self::zielText($x, $plaetze, $funktionen);
             if ($g !== $gruppe) {
                 if ($gruppe !== null) $o .= '</table></div>';
-                $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
+                $o .= '<h3>' . tk_h($g) . ' <small class="muted">' . ($x['art'] === 'platz' ? 'Arbeitsplatz' : ($x['art'] === 'funktion' ? 'Funktion' : 'ganzes Team')) . '</small></h3><div class="tk-breit"><table class="tk-karten tk-aufgabentab"><tr><th>Aufgabe</th><th>Intervall</th><th><span class="tk-unsichtbar">Aktionen</span></th></tr>';
                 $gruppe = $g;
             }
             $o .= '<tr><td>' . tk_h($x['titel']) . ($x['hinweis'] !== '' ? '<br><small>' . tk_h($x['hinweis']) . '</small>' : '') . '</td><td>' . tk_h(Aufgaben::intervallText($x)) . (Aufgaben::faelligText($x) !== '' ? '<br><small>' . tk_h(Aufgaben::faelligText($x)) . '</small>' : '')
                 . ($x['intervall'] === 'einmal' ? '<br><small>' . (isset($einmal[(int)$x['id']]) ? 'erledigt am ' . date('d.m.Y', $einmal[(int)$x['id']]) . ', verschwindet nach ' . Aufgaben::EINMAL_TAGE . ' Tagen' : 'fällig am ' . self::d((string)$x['start'])) . '</small>' : '')
                 . ((int)$x['mess'] === 1 ? '<br><small>Messwert' . (Aufgaben::sollText($x) !== '' ? ', Soll ' . tk_h(Aufgaben::sollText($x)) : '') . '</small>' : '')
-                . ((int)$x['pflicht'] === 0 ? '<br><span class="tag opt">optional</span>' : '') . '</td><td class="tk-rechts">'
+                . ((int)$x['pflicht'] === 0 ? '<br><small class="tk-eigen">optional</small>' : '') . '</td><td class="tk-rechts">'
                 . '<a class="ib" href="' . tk_h(self::u('/aufgabe', ['id' => $x['id']])) . '" title="Aufgabe bearbeiten" aria-label="' . tk_h('Aufgabe „' . $x['titel'] . '“ bearbeiten') . '">' . self::ico('stift') . '</a> '
                 . self::form('aufgabe-loeschen', ['id' => $x['id']], 'inline', $hier) . self::muell('Aufgabe „' . $x['titel'] . '“ löschen (der Verlauf bleibt)', 'Aufgabe löschen?') . '</form></td></tr>';
         }
@@ -1577,7 +1580,7 @@ final class Ansicht {
         $zellen = [];
         foreach ($aufgaben as $a) foreach ($zeilen[(int)$a['id']] ?? [] as $t => $z) $zellen[$t . ':' . $z['fenster']][] = [$z['pos'], $a];
         foreach ($reihen as $r) {
-            $o .= '<div class="tk-rfenster"><strong>' . tk_h($r['name']) . '</strong>' . self::tag($r['text'], $r['id'] > 0 ? 'zf' : '') . '</div>';
+            $o .= '<div class="tk-rfenster"><strong>' . tk_h($r['name']) . '</strong><small class="tk-eigen">' . tk_h($r['text']) . '</small></div>';
             foreach ($tage as $t) {
                 if (!str_contains($r['tage'], (string)$t)) { $o .= '<div class="tk-rzelle aus">kein ' . tk_h($r['name']) . '</div>'; continue; }
                 $liste = $zellen[$t . ':' . $r['id']] ?? [];
