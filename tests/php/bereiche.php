@@ -73,7 +73,13 @@ function test_uebernahme(): void {
     foreach ([[[$pc => '77'], [$pc => '']], [[$pc => '0'], [$pc => '555']]] as [$bz, $tz]) {
         try { $be->zuordnen([$pc], $bz, $tz); check(false, 'unbekannt angenommen'); } catch (InvalidArgumentException) {}
     }
+    // Letzte Anrufer im Fenster des Agenten: Vorgabe an, je PC abschaltbar
+    $datei = fn(): array => json_decode((string)file_get_contents(Bereiche::ordner('telefon') . '/pc-telefon.json'), true);
+    check($be->ohneAnrufer() === [] && !isset($datei()['ohne_anrufer']), 'Vorgabe: Anrufer überall');
+    $be->anruferSetzen([$pc, 'b2'], ['b2']);
+    check($be->ohneAnrufer() === [$pc] && $datei()['ohne_anrufer'] === [$pc], 'ein PC ohne Anrufer');
     $be->pcEntfernt($pc);
+    check($be->ohneAnrufer() === [], 'mit dem PC verschwindet auch der Haken');
     check($be->zuordnung() === [], 'entfernter PC verliert seine Zuordnung');
 }
 
@@ -99,6 +105,11 @@ function test_seite_und_kopf(): void {
     $r = $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id'], 'fremd'], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201']]);
     check($r->status === 303, 'PC zugeordnet: ' . $r->status);
     $be = new Bereiche($env->db);
+    check($be->ohneAnrufer() === [] && str_contains($s, 'name="anrufer[]" value="' . $p['id'] . '" checked'), 'Haken „Letzte Anrufer“ an; Formular ohne das Feld ändert nichts');
+    $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201'], 'anrufer_da' => '1']);
+    check($be->ohneAnrufer() === [$p['id']] && !str_contains($b->get('/hilfe/arbeitsplatz')->body, 'value="' . $p['id'] . '" checked'), 'Haken weggenommen');
+    $b->post('/verwaltung/arbeitsplaetze', ['aktion' => 'pc-zuordnen', 'pc' => [$p['id']], 'bereich' => [$p['id'] => $id], 'telefon' => [$p['id'] => '201'], 'anrufer_da' => '1', 'anrufer' => [$p['id']]]);
+    check($be->ohneAnrufer() === [], 'Haken wieder gesetzt');
     check($be->zuordnung() === [$p['id'] => ['bereich' => (int)$id, 'telefon' => '201']], 'gespeichert, fremder PC übergangen');
     check(str_contains($b->get('/hilfe/arbeitsplatz?ansicht=bereiche')->body, 'EMPFANG-PC</span>'), 'PC erscheint beim Bereich');
     // Kopf für die Module

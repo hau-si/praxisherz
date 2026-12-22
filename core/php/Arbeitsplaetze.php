@@ -301,6 +301,32 @@ final class Arbeitsplaetze {
 
     /** Höchstens so viele Patienten zur Auswahl (gleich AnrufMax im Agent und ANRUF_MAX im Modul Telefon). */
     public const ANRUF_MAX = 3;
+    /** So lange gilt „Akte öffnen“ aus dem Fenster des Agenten (Sekunden) – danach säße vielleicht schon jemand anderes davor. */
+    public const AKTE_FRIST = 60;
+
+    /**
+     * „Akte öffnen“ aus dem Fenster „Praxisherz“ des Agenten: Das Modul Telefon legt akte-<16 Hex>.json {format 1, art akte, platz, nummer, zeit} ab
+     * (nur für einen Anrufer seiner Tagesliste); hier wird daraus der GDT-Aufruf für genau diesen PC. Jede Datei gilt einmal. @return list<array{id:string,typ:string,daten:array}>
+     */
+    public function akten(string $platz, string $modul, ?int $jetzt = null): array {
+        $jetzt ??= time();
+        $out = [];
+        foreach (@glob(self::anrufOrdner() . '/' . $modul . '/akte-*.json') ?: [] as $datei) {
+            if (!preg_match('/\/akte-[0-9a-f]{16}\.json$/D', $datei) || is_link($datei) || is_link(dirname($datei)) || !is_file($datei)) continue;
+            $d = (int)@filesize($datei) <= 1024 ? json_decode((string)@file_get_contents($datei), true) : null;
+            $zeit = is_array($d) ? ($d['zeit'] ?? null) : null;
+            $gut = is_array($d) && ($d['format'] ?? null) === 1 && ($d['art'] ?? '') === 'akte' && is_int($zeit) && $zeit <= $jetzt + 5 && $zeit > $jetzt - self::AKTE_FRIST
+                && preg_match('/^[1-9][0-9]{0,11}$/D', (string)($d['nummer'] ?? '')) === 1;
+            if ($gut && ($d['platz'] ?? '') !== $platz) continue;
+            if (!@unlink($datei) || !$gut || count($out) >= 3) continue;
+            $daten = ['datei' => 'AUFRUFi.gdt', 'inhalt' => self::gdt((string)$d['nummer'])];
+            $id = bin2hex(random_bytes(8));
+            $this->db->query('INSERT INTO arbeitsplatz_auftraege(id,platz,typ,daten,erstellt,abgeholt) VALUES(?,?,?,?,?,?)', [$id, $platz, 'gdt', json_encode($daten, JSON_UNESCAPED_SLASHES), $jetzt, $jetzt]);
+            $out[] = ['id' => $id, 'typ' => 'gdt', 'daten' => $daten];
+        }
+        return $out;
+    }
+
     /** Ordner der Verbindung „arbeitsplatz“: je Modul ein Unterordner, darin <Arbeitsplatz>.json (Tests setzen einen eigenen). */
     public static ?string $anrufOrdner = null;
 

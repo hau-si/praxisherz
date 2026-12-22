@@ -457,6 +457,10 @@ Austausch im Ordner der Verbindung `arbeitsplatz` (atomar ersetzen, kein Verweis
   den Reiter „PCs“, `plaetze` einmal übernommen.
 - `telefon/pc-telefon.json` (Basis → Telefon, 0644): `{"format": 1, "telefone": {"<PC>": "<Nebenstelle>"}}` – alle Zuordnungen; sobald es die Datei
   gibt, gilt nur sie (nicht mehr „@<PC>“ in `plaetze.json` des Moduls).
+  Freiwillig `"ohne_anrufer": ["<PC>", …]`: dort zeigt das Fenster des Agenten keine Anrufer (Haken „Letzte Anrufer“ im Reiter „PCs“, Vorgabe an).
+- `telefon/akte-<16 Hex>.json` (Telefon → Basis, 0660): `{"format": 1, "art": "akte", "platz": "<PC>", "nummer": "<Patientennummer>", "zeit": <Unix-Zeit>}` –
+  „Akte öffnen“ aus dem Fenster des Agenten. Die Basis macht beim nächsten Abruf dieses PCs einen GDT-Aufruf daraus und löscht die Datei; nach 60 Sekunden
+  verfällt sie. Nur das Modul Telefon, nur für Anrufer seiner Tagesliste. Der Agent selbst bekommt nie eine Patientennummer genannt, nur Namen und Kennungen.
 
 Die Anrufhinweise (`<Arbeitsplatz-ID>.json`, oben) liegen im selben Ordner; beim Start löscht `telefon-ereignisse` nur Dateien mit `"art": "anruf"`.
 

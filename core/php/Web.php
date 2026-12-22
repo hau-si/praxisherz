@@ -4557,6 +4557,11 @@ final class Web {
                 unset($e['modul']);
                 $auftraege[] = $e;
             }
+            // „Akte öffnen“ am Fenster „Praxisherz“ dieses PCs (letzte Anrufer des Moduls Telefon). Patientennummer wird nicht protokolliert.
+            foreach ($this->ap()->akten((string)$platz['id'], self::TEL_MODUL) as $a) {
+                $this->audit->write('agent', 'akte-oeffnen', self::TEL_MODUL . ' → ' . $platz['name']);
+                $auftraege[] = $a;
+            }
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
             $wer = $this->karten()->gesehen((string)$platz['id'], ($json['karte'] ?? false) === true);
             if ($wer !== null) $this->audit->write('agent', 'karte-abgenommen', $wer . ' an ' . $platz['name']);
@@ -4733,6 +4738,7 @@ final class Web {
         $mitTel = $be->mitTelefon();
         if (!$bereiche && !$mitTel) return '';
         $zu = $be->zuordnung();
+        $ohneAnrufer = $be->ohneAnrufer();
         $zeilen = '';
         foreach ($pcs as $p) {
             $id = $p['id'];
@@ -4741,13 +4747,15 @@ final class Web {
             $t = '<select name="telefon[' . V::h($id) . ']" aria-label="Telefon an ' . V::h($p['name']) . '"><option value="">– kein Telefon –</option>';
             foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
             $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td>' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
-                . ($mitTel ? '<td>' . $t . '</select></td>' : '') . '</tr>';
+                . ($mitTel ? '<td>' . $t . '</select></td><td><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
+                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '') . '</tr>';
         }
         return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>Bereich und Telefon je PC</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
-                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier.') . '</div>'
+                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier. '
+                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.') . '</div>'
             . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
-            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen')
-            . '<div class="tabelle-rollen"><table class="bereich-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '')
+            . '<div class="tabelle-rollen"><table class="bereich-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><button class="primary">Speichern</button></p></form></section>';
     }
 
@@ -4793,7 +4801,9 @@ final class Web {
                     return Response::redirect($zurueck);
                 }
                 $pcs = array_values(array_filter((array)($r->post['pc'] ?? []), 'is_string'));
-                $be->zuordnen(array_intersect($pcs, array_column($this->ap()->liste(), 'id')), array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
+                $pcs = array_values(array_intersect($pcs, array_column($this->ap()->liste(), 'id')));
+                if ($r->field('anrufer_da', 1) === '1') $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
+                $be->zuordnen($pcs, array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
                     array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
                 $this->flash('Bereich und Telefon je PC gespeichert.');
                 return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
