@@ -54,6 +54,17 @@ class Schriftstufen(unittest.TestCase):
                 with self.subTest(datei=str(datei.relative_to(WURZEL)), wert=wert):
                     self.assertIn(float(wert), {0, 2, 4, 6, 8, 10, 12, 14, 16, 999}, f'Radius {wert}px ist keine feste Stufe')
 
+    def test_klammern(self):
+        """Eine überzählige Klammer lässt den Browser die nächste Regel stillschweigend weg."""
+        for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
+            tiefe = 0
+            for zeichen in re.findall(r'[{}]', re.sub(r'/\*.*?\*/|"[^"\n]*"', '', datei.read_text(encoding='utf-8'), flags=re.S)):
+                tiefe += 1 if zeichen == '{' else -1
+                if tiefe < 0:
+                    break
+            with self.subTest(datei=str(datei.relative_to(WURZEL))):
+                self.assertEqual(0, tiefe, 'geschweifte Klammern gehen nicht auf')
+
     def test_kontrast_grauer_text(self):
         """Grauer Text (--muted) hat auf Weiß und auf dem hellen Grund mindestens 4,5:1."""
         css = (WURZEL / 'core/public/assets/core.css').read_text(encoding='utf-8')

@@ -291,7 +291,7 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     $setup = $b->get('/verwaltung/einrichtung')->body;
     // Oben Nötiges, dann Freiwilliges, Erledigtes zugeklappt; keine Legende, keine Marke „optional“ an jeder Zeile.
     check(strpos($setup, 'id="noetig"') < strpos($setup, 'Servername festgelegt') && strpos($setup, 'Servername festgelegt') < strpos($setup, 'id="freiwillig"') && strpos($setup, 'id="freiwillig"') < strpos($setup, 'Mindestens zwei Admins')
-        && strpos($setup, 'Mindestens zwei Admins') < strpos($setup, '<details class="card group klappkarte" id="erledigt">') && !str_contains($setup, 'class="legend"') && !str_contains($setup, '>optional</span>'), 'Einrichtung: Reihenfolge nötig, freiwillig, erledigt');
+        && strpos($setup, 'Mindestens zwei Admins') < strpos($setup, '<details class="card group klappkarte" id="erledigt" data-wandert>') && !str_contains($setup, 'class="legend"') && !str_contains($setup, '>optional</span>'), 'Einrichtung: Reihenfolge nötig, freiwillig, erledigt');
     // Update-Seite: Status als Symbol in einer einzigen Karte; roter Punkt am Logo; Einrichtungspunkte ignorieren.
     check(str_contains($home, 'logo-dot'), 'Roter Punkt am Logo fehlt bei offener Einrichtung');
     check(preg_match('/name="aktion" value="ignorieren"><input type="hidden" name="punkt" value="([0-9a-f]{12})"/', $setup, $mi) === 1, 'Ignorieren-Knopf fehlt');

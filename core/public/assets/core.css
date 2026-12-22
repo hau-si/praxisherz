@@ -895,7 +895,7 @@ ul.neu-liste li span { color: var(--grau-9); }
 .hz .u-ico .ico { width: 20px; height: 20px; }
 .hz.err .u-ico { background: var(--rot-3); color: var(--rot-9); }
 .hz.warn .u-ico, .hz.fehlt .u-ico { background: var(--gelb-2); color: var(--gelb-6); }
-.hz .u-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.hz .u-text { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .hz .u-text strong { display: block; font-weight: 650; }
 .hz .u-text small { display: block; font-size: 14px; color: var(--muted); }
 .hz-knopf { display: none; }
@@ -926,7 +926,7 @@ ul.neu-liste li span { color: var(--grau-9); }
 .t2-ohne:not(:has(input[type=checkbox]:checked)) .t2-freigabe { display: none; }
 .t2-ohne { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } .t2-ohne .t2-freigabe { display: inline-flex; align-items: center; gap: 8px; margin: 0; white-space: nowrap; font-weight: 400; color: var(--muted); }
 .t2-ohne .t2-freigabe input[type=date] { width: 150px; margin: 0; min-height: 36px; padding: 5px 10px; }
-.t2-datei { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.t2-datei { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; } td[data-t="Aktion"] .t2-datei { overflow-wrap: normal; }
 label.t2-stufe { white-space: nowrap; margin: 0; } .t2-stufe input { width: 18px; height: 18px; accent-color: var(--teal); vertical-align: -4px; } table.t2-zugang .tag { white-space: nowrap; } table.t2-zugang th { white-space: normal; } table.t2-zugang td:last-child { overflow-wrap: anywhere; min-width: 150px; } table.t2-zugang ul { margin: 2px 0 0; padding: 0; list-style: none; } table.t2-zugang td { vertical-align: top; } .t2-stufe .an { font-weight: 700; color: var(--teal); } .t2-stufe .aus { color: var(--muted); }
 .t2-stufe:has(input:checked) .aus, .t2-stufe:not(:has(input:checked)) .an { display: none; }
 /* Hinweis auf eine fehlende Einstellung: Link genau zum Feld (Ziele.php); nach dem Sprung leuchtet das Feld kurz auf */
@@ -1504,7 +1504,6 @@ a.vg-chip { text-decoration: none; }
   main .start-tools.start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) { flex-wrap: wrap !important; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button { padding: 0 11px; } .start-tools:has(> :is([href="/verwaltung/t2med"], [href="/verwaltung/uebersichten"])) > a.button svg { display: none; }
   ul.einr li { flex-wrap: wrap; align-items: flex-start; } ul.einr .text { flex: 1 1 calc(100% - 40px); } ul.einr .knoepfe { margin-left: 34px; }
   .as-fuss .as-fuell { display: none; } .as-fuss > * { flex: 1 1 auto; justify-content: center; } .as-fuss form { margin: 0; } .as-fuss form > button { width: 100%; justify-content: center; } .as-fuss > .primary, .as-fuss > :has(.primary) { order: -1; flex-basis: 100%; }
-}
 }
 
 /* Verbindungen: „Speichern“, Prüfen, Test und Entfernen stehen in einer Reihe unter dem Formular. Die Formulare bleiben getrennt, nur ihre Kästen fallen weg. */

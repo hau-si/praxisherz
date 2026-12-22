@@ -4954,6 +4954,7 @@ final class Web {
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe"><span>Freigabe am</span> <input title="Tag, an dem T2med den Device Flow für dieses Modul freigegeben hat" type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
             $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick)) . '</span>'];
+            if (!$klick) $teile[] = '<span class="small muted">Dieses Modul wird nicht aus T2med geöffnet.</span>';
             if ($klick && !$z['gdt'] && !$z['aufruf']) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
             if ($z['gdt']) {
                 $dateien = '';
@@ -4967,7 +4968,7 @@ final class Web {
                 $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted" title="Dieses Modul wird nicht aus T2med geöffnet.">–</span>')
+            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted" aria-hidden="true">–</span>')
                 . '</td><td data-t="Device Flow">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
@@ -5431,9 +5432,9 @@ final class Web {
         $body = '<p class="lead">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt</p>'
             . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
             . ($again ? '<div class="notice warn"><p><strong>Der Servername wurde geändert.</strong> ' . $again . ' Punkt' . ($again === 1 ? '' : 'e') . ' unten ' . ($again === 1 ? 'steht' : 'stehen') . ' deshalb wieder rot und ' . ($again === 1 ? 'muss' : 'müssen') . ' erneut erledigt werden.</p></div>' : '')
-            . '<section class="card group" id="noetig"><h2>Noch nötig' . ($zahl ? ' <span class="tag warn">' . $zahl . ' offen</span>' : ' <span class="tag ok">✓ fertig</span>') . '</h2>' . ($offen !== '' ? $offen : '<p class="leerstand">Alle nötigen Schritte sind erledigt.</p>') . '</section>'
-            . ($frei ? '<section class="card group" id="freiwillig"><h2>Freiwillig</h2>' . $this->overviewList($frei) . '</section>' : '')
-            . ($erledigt !== '' ? '<details class="card group klappkarte" id="erledigt"><summary><h2>Erledigt' . ($weg ? ' und ignoriert' : '') . '</h2></summary>' . $erledigt . '</details>' : '');
+            . '<section class="card group" id="noetig" data-wandert><h2>Noch nötig' . ($zahl ? ' <span class="tag warn">' . $zahl . ' offen</span>' : ' <span class="tag ok">✓ fertig</span>') . '</h2>' . ($offen !== '' ? $offen : '<p class="leerstand">Alle nötigen Schritte sind erledigt.</p>') . '</section>'
+            . ($frei ? '<section class="card group" id="freiwillig" data-wandert><h2>Freiwillig</h2>' . $this->overviewList($frei) . '</section>' : '')
+            . ($erledigt !== '' ? '<details class="card group klappkarte" id="erledigt" data-wandert><summary><h2>Erledigt' . ($weg ? ' und ignoriert' : '') . '</h2></summary>' . $erledigt . '</details>' : '');
         if ($modules) $body .= '<form method="post" action="/verwaltung/einrichtung">' . $this->hidden('neu') . '<button class="secondary">Module neu prüfen</button></form>';
         return Response::html(V::page('Einrichtung', $body, $this->nav(), $this->config->practice));
     }

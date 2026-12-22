@@ -162,9 +162,9 @@ final class DienstAnsicht {
 
     /** Ein Dienst in der Zeile seines Arbeitsplatzes: Person und Schicht, ohne feste Schicht die Uhrzeit; $link: Ziel zum Bearbeiten (nur Praxisleitung). */
     private static function kasten(array $d, string $link, string $name): string {
-        $schicht = self::schichtName($d);
+        $schicht = empty($d['teil']) ? self::schichtName($d) : '';   // ein Teil eines Dienstes ist keine Schicht, auch wenn die Zeiten zufällig passen
         $genau = $name . ', ' . self::zeitText($d);
-        $in = '<b>' . self::h($name) . '</b><span>' . self::h($schicht !== '' ? $schicht : Dienst::spanne($d)) . '</span>' . ((string)$d['notiz'] !== '' ? '<em>' . self::h((string)$d['notiz']) . '</em>' : '');
+        $in = '<b>' . self::h($name) . '</b><span' . ($schicht !== '' ? '' : ' class="z"') . '>' . self::h($schicht !== '' ? $schicht : Dienst::spanne($d)) . '</span>' . ((string)$d['notiz'] !== '' ? '<em>' . self::h((string)$d['notiz']) . '</em>' : '');
         $kl = 'pe-dienst pe-d ' . Dienst::farbKlasse((int)$d['platz']);
         return $link !== '' ? '<a class="' . $kl . '" href="' . self::h($link) . '" title="' . self::h('Dienst ändern: ' . $genau) . '">' . $in . '</a>' : '<span class="' . $kl . '" title="' . self::h($genau) . '">' . $in . '</span>';
     }
@@ -507,7 +507,7 @@ final class DienstAnsicht {
     private static function karte(array $d, string $link, string $name, string $tausch): string {
         $schicht = self::schichtName($d);
         $genau = self::zeitText($d) . (self::platzText($d) !== '' ? ', ' . self::platzText($d) : '');
-        $in = '<b>' . self::h($schicht !== '' ? $schicht : Dienst::spanne($d)) . '</b>'
+        $in = '<b' . ($schicht !== '' ? '' : ' class="z"') . '>' . self::h($schicht !== '' ? $schicht : Dienst::spanne($d)) . '</b>'
             . (self::platzText($d) !== '' ? '<span>' . self::h(self::platzText($d)) . '</span>' : '') . ((string)$d['notiz'] !== '' ? '<em>' . self::h((string)$d['notiz']) . '</em>' : '')
             . ($tausch !== '' ? '<em class="pe-tauschmarke">Tausch ' . ($tausch === 'offen' ? 'angeboten' : 'wartet') . '</em>' : '');
         $kl = 'pe-dienst pe-d ' . Dienst::farbKlasse((int)$d['platz']);
@@ -573,7 +573,7 @@ final class DienstAnsicht {
         $je = [];
         foreach ($team as $m) foreach ($dienste[(int)$m['id']] ?? [] as $d => $liste) foreach ($liste as $x) {
             // Mit eigenem Arbeitsplatz je Block steht jeder Block bei seinem Platz, sonst der ganze Dienst in einer Zeile.
-            $teile = (string)$x['plaetze'] === '' ? [$x] : array_map(fn($b) => ['von' => $b['von'], 'bis' => $b['bis'], 'pause' => 0, 'pausen' => '', 'plaetze' => '', 'platz' => $b['platz']] + $x, Dienst::bloecke($x));
+            $teile = (string)$x['plaetze'] === '' ? [$x] : array_map(fn($b) => ['von' => $b['von'], 'bis' => $b['bis'], 'pause' => 0, 'pausen' => '', 'plaetze' => '', 'platz' => $b['platz'], 'teil' => true] + $x, Dienst::bloecke($x));
             foreach ($teile as $t) $je[isset($zeilen[(int)$t['platz']]) ? (int)$t['platz'] : 0][$d][] = [$t, $m];
         }
         $o = '<div class="pe-breit"><table class="pe-dp tage-' . count($tage) . '"><thead><tr><th class="n" scope="col">Arbeitsplatz</th>';

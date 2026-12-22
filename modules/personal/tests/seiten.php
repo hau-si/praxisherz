@@ -846,7 +846,7 @@ check(ortR(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-sp
 check(ortR(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2027-10-11', 'von' => '8', 'bis' => '12', 'platz' => '3']))) === $db . '&ok=dienst', 'zweiter Dienst am Tag');
 check(str_contains(urldecode(ort(aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-speichern', 'ma' => '2', 'id' => '0', 'datum' => '2027-10-12', 'von' => '8', 'bis' => '12', 'p1von' => '7', 'p1bis' => '9'])))), 'innerhalb des Dienstes'), 'Pause außerhalb als Fehlermeldung');
 $o = aufruf($dir, $db, 'erika', '', 'admin');
-check(str_contains($o, 'title="Dienst ändern: 7:30–16:30 · Pause 12:00–13:00, Anmeldung → Labor &lt;b&gt;"') && str_contains($o, '<b>Ganztags</b><span>Anmeldung → Labor &lt;b&gt;</span></a>') && str_contains($o, '<b>8:00–12:00</b><span>') && str_contains($o, 'Wochentag antippen')
+check(str_contains($o, 'title="Dienst ändern: 7:30–16:30 · Pause 12:00–13:00, Anmeldung → Labor &lt;b&gt;"') && str_contains($o, '<b>Ganztags</b><span>Anmeldung → Labor &lt;b&gt;</span></a>') && str_contains($o, '<b class="z">8:00–12:00</b><span>') && str_contains($o, 'Wochentag antippen')
     && !str_contains($o, 'id="dp-zeit"') && !str_contains($o, 'luecke=') && str_contains($o, '>1 in der Woche ab 07.12.</a>') && !str_contains($o, 'style='), 'Karte nur mit Schicht und beiden Plätzen, genaue Zeiten im title; ohne feste Schicht mit Uhrzeit');
 $o = aufruf($dir, $db . '&ma=1&tag=2027-10-11', 'erika', '', 'admin');
 check(str_contains($o, 'name="p1von" value="12:00"') && str_contains($o, 'name="p1bis" value="13:00"') && str_contains($o, 'name="pause" value=""'), 'Karte zum Ändern zeigt die Pause mit Uhrzeit');
@@ -857,7 +857,9 @@ check(!str_contains(aufruf($dir, $db . '&zeit=2027-10-11', 'anna', 'eigenes'), '
 aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-veroeffentlichen', 'woche' => '2027-10-11']));
 $o = aufruf($dir, $db . '&zeit=2027-10-11', 'anna', 'eigenes');
 check(str_contains($o, 'id="dp-zeit"') && !str_contains($o, '#dp-tag') && str_contains($o, 'Mo 11.10. · 7:30–16:30 · Pause 12:00–13:00</strong> Anmeldung → Labor &lt;b&gt;'), 'Team sieht die Tagesansicht ohne Bearbeiten; eigene Dienste mit Pause und Plätzen');
-check(str_contains(aufruf($dir, '/personal/dienstplan?ansicht=plaetze&woche=2027-10-11', 'erika', '', 'admin'), '<b>Anna Muster &lt;b&gt;</b><span>13:00–16:30</span>'), 'Nach Arbeitsplätzen: der Block steht bei seinem Platz');
+db($dir)->exec("INSERT INTO schichten (name, von, bis, pause) VALUES ('Nachmittag', 780, 990, 0)");
+check(str_contains(aufruf($dir, '/personal/dienstplan?ansicht=plaetze&woche=2027-10-11', 'erika', '', 'admin'), '<b>Anna Muster &lt;b&gt;</b><span class="z">13:00–16:30</span>'), 'Nach Arbeitsplätzen: der Block steht bei seinem Platz, mit Uhrzeit statt des Namens einer zufällig gleich langen Schicht');
+db($dir)->exec("DELETE FROM schichten WHERE name = 'Nachmittag'");
 aufruf($dir, $db, 'erika', '', 'admin', $post(['aktion' => 'dienst-entwurf', 'woche' => '2027-10-11']));
 db($dir)->exec("DELETE FROM dienste WHERE datum >= '2027-10-11' AND datum <= '2027-10-17'");
 

@@ -8,6 +8,7 @@ import pathlib
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import tempfile
 import time
@@ -64,7 +65,6 @@ class Dienstplan(unittest.TestCase):
         if not db.is_file():
             db = next(pathlib.Path(self.tmp, 'personal').glob('*.db'))
         kopie = pathlib.Path(self.tmp, 'anfang.db')
-        import sqlite3
         von, nach = (db, kopie) if not kopie.exists() else (kopie, db)
         with sqlite3.connect(von) as a, sqlite3.connect(nach) as b:
             a.backup(b)
@@ -237,6 +237,15 @@ class Dienstplan(unittest.TestCase):
             self.assertTrue(0 <= luft <= 40, f'{breite}: {luft}')
         self.assertEqual([], self.fehler)
 
+    def test_langer_name_bleibt_in_der_spalte(self):
+        """Ein langer Name bricht in der Namensspalte um und liegt nicht über den Diensten."""
+        with sqlite3.connect(self.db) as d:
+            d.execute("UPDATE mitarbeiter SET vorname = 'Annemarie-Luise', nachname = 'Musterfrau-Beispielhausen' WHERE nachname = 'Probe'")
+        for breite in (1440, 1024, 390):
+            pg = self.woche(self.seite(breite))
+            zu_breit = pg.locator('table.pe-dp tbody th.n').evaluate_all('l => l.filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)')
+            self.assertEqual([], zu_breit, str(breite))
+
     def test_ausfall_bis_wann(self):
         pg = self.woche(self.seite(hoehe=850))   # niedrig: es bleibt Platz zum Rollen
         self.feld(pg, 'Carla', 3).locator('a[data-dienst]').click()
@@ -294,7 +303,6 @@ class Dienstplan(unittest.TestCase):
         self.assertEqual([], self.fehler)
 
     def test_praxisurlaub_hinweis(self):
-        import sqlite3
         pg = self.woche(self.seite())
         with sqlite3.connect(self.db) as d:
             d.execute("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('praxisurlaub_dienste', ?)", (f'{{"n":2,"tag":"{self.montag}"}}',))
