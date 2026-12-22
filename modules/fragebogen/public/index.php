@@ -318,7 +318,7 @@ try {
                     $json(['ok' => true] + $stand($p));
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
-                    $json(['ok' => true, 'abgelegt' => $n] + $stand($p));
+                    $json(['ok' => true, 'abgelegt' => $n, 'weg' => Mappe::$weg] + $stand($p));
                 case 'favorit':
                     Scores::favorit($k->benutzer(), (int)($d['score'] ?? 0), ($d['an'] ?? false) === true);
                     $json(['ok' => true, 'favoriten' => Scores::favoriten($k->benutzer())]);
@@ -472,26 +472,17 @@ try {
                     if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Das Geburtsdatum passt nicht. Bitte erst prüfen und freigeben.');
                     $kontext = (string)($_POST['kontext'] ?? '');
                     $p = Start::patient($kontext);
-                    if (Uebertragung::gdt($k)) {
-                        // Zugang „GDT“: an den Auftrag aus T2med oder nach Patientennummer
-                        try {
-                            Uebertragung::gdtAblegen($k, $e, $p ?? Uebertragung::kontextFuer($e), $praxis, $wer, ($_POST['akte'] ?? '') === '1');
-                        } catch (RuntimeException $x) {
-                            throw new InvalidArgumentException($x->getMessage());
-                        }
-                        fb_weiter($base . '/?reiter=ausgefuellt', 'abgelegt');
-                    }
-                    $token = $p ? Start::token($k, $kontext) : null;
-                    if (!$p || $token === null) throw new InvalidArgumentException('Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.');
-                    if (!Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
+                    if ($p !== null && !Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
+                    // Aufruf aus T2med, sonst Device Flow, sonst GDT (Kette der Basis)
                     try {
-                        $erg = Uebertragung::ablegen($k, fb_fhir(), $e, $p, $token, $praxis, $wer, ($_POST['akte'] ?? '') === '1');
+                        $erg = Uebertragung::ablegen($k, fb_fhir(), $e, $p ?? Uebertragung::kontextFuer($e), $praxis, $wer, ($_POST['akte'] ?? '') === '1');
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException($x->getMessage());
                     }
                     $extra = $erg['extra']; $nicht = $erg['nicht'];
                     if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
                     if ($erg['kontakt']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-frage');
+                    if ($erg['weg'] !== 'fhir') fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'abgelegt-weg');
                     fb_weiter($base . '/?reiter=ausgefuellt', $extra ? 'abgelegt-mehr' : 'abgelegt');
                 case 'kontakt-wahl':
                     // Neue Telefonnummer/E-Mail: „ja“ = in T2med ersetzen, „nein“ = nur als Akteneintrag; sofort, wenn ein T2med-Zugang da ist, sonst später automatisch.
@@ -499,10 +490,9 @@ try {
                     $e = Einladungen::eins($id);
                     if (!$e) throw new InvalidArgumentException('Fragebogen nicht gefunden.');
                     Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''));
-                    $p = Uebertragung::kontextFuer($e);
-                    $token = $p ? Start::token($k, (string)$p['kontext']) : null;
-                    if (!$p || $token === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
                     try {
+                        [$p, $token] = Uebertragung::zugang($k, fb_fhir(), $e, Uebertragung::kontextFuer($e));
+                        if ($p === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
                         Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token);
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');

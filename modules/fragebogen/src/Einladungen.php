@@ -111,8 +111,9 @@ final class Einladungen {
         $geschlecht = Boegen::geschlecht((string)($patient['geschlecht'] ?? ''));
         $pid = (string)($patient['pid'] ?? '');
         if ($pid !== '' && !preg_match('/^[A-Za-z0-9._-]{1,64}$/D', $pid)) $pid = '';
-        // Patientennummer nur ohne T2med-ID (Patient aus dem Telefonbuch oder von Hand); dient der Ablage ohne Aufruf aus der Akte.
-        $nummer = $pid === '' ? ltrim(trim((string)($patient['nummer'] ?? '')), '0') : '';
+        // Patientennummer aus dem Aufruf aus T2med, dem Telefonbuch oder von Hand; dient der Ablage ohne gültigen Aufruf (Device Flow, GDT).
+        $nummer = ltrim(trim((string)($patient['nummer'] ?? '')), '0');
+        if ($pid !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) $nummer = '';
         if ($nummer !== '' && !preg_match('/^[1-9][0-9]{0,11}$/D', $nummer)) throw new \InvalidArgumentException('Die Patientennummer besteht nur aus Ziffern.');
         $faktor = self::einstellungen()['faktor'];
         $sms = !$lehr && ($faktor === 'sms' || ($faktor === 'waehlen' && $sms));
@@ -602,7 +603,7 @@ final class Einladungen {
         $pdo->prepare('UPDATE einladungen SET geheim = \'\' WHERE status = \'abgelaufen\' AND geheim <> \'\' AND ablauf < ?')->execute([$jetzt - self::SPAET]);
         $pdo->prepare('DELETE FROM einladungen WHERE status = \'abgelegt\' AND abgelegt < ?')->execute([$jetzt - $e['behalten_tage'] * 86400]);
         $pdo->prepare('DELETE FROM einladungen WHERE status IN (\'abgelaufen\', \'zurueckgezogen\') AND weg_offen = 0 AND geaendert < ?')->execute([$jetzt - $e['abgelaufen_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        Start::aufraeumen($pdo, $jetzt);
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
     }
 

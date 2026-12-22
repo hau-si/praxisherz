@@ -115,10 +115,11 @@
     document.querySelectorAll('[data-fb-frei-ablegen]').forEach(function (k) { k.hidden = !passt(k, p); });
     document.querySelectorAll('[data-fb-ablegen]').forEach(function (k) {
       if (k.hasAttribute('data-gesperrt')) return;
-      var ok = passt(k, p);
+      var ohne = !p && k.getAttribute('data-ohne');
+      var ok = ohne || passt(k, p);
       k.disabled = !ok;
       var hinweis = document.querySelector('[data-fb-ablage-hinweis]');
-      if (hinweis) hinweis.textContent = ok ? 'Wird als PDF in die Akte von ' + p.name + ' gelegt.' : (p ? 'In T2med ist gerade „' + p.name + '“ geöffnet – das passt nicht zu diesem Fragebogen. Bitte den richtigen Patienten in T2med öffnen und dort „Fragebogen“ klicken.'
+      if (hinweis && !ohne) hinweis.textContent = ok ? 'Wird als PDF in die Akte von ' + p.name + ' gelegt.' : (p ? 'In T2med ist gerade „' + p.name + '“ geöffnet – das passt nicht zu diesem Fragebogen. Bitte den richtigen Patienten in T2med öffnen und dort „Fragebogen“ klicken.'
         : 'Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken – dann genügt ein Klick hier.');
     });
   }

@@ -182,7 +182,7 @@
     var lauf = 0, rechenLauf = 0;
 
     function t2med() {
-      try { var p = JSON.parse(sessionStorage.getItem('fb-patient') || 'null'); return p && p.bis * 1000 > Date.now() ? p : null; } catch (e) { return null; }
+      try { var p = JSON.parse(sessionStorage.getItem('fb-patient') || 'null'); return p && (p.bis + (D.nachlauf || 0)) * 1000 > Date.now() ? p : null; } catch (e) { return null; }
     }
     function hand() { try { return JSON.parse(sessionStorage.getItem('sc-patient') || 'null') || {}; } catch (e) { return {}; } }
     function handSetzen(p) { try { sessionStorage.setItem('sc-patient', JSON.stringify(p)); } catch (e) { /* egal */ } }
@@ -332,7 +332,7 @@
           ab.disabled = true;
           api('ablegen', {patient: patientRef(), ids: neu.map(function (z) { return z.id; })}).then(function (j) {
             uebernehmen(j);
-            meldung(j.abgelegt === 1 ? 'Als Akteneintrag in T2med abgelegt.' : j.abgelegt + ' Scores als ein Akteneintrag in T2med abgelegt.', true, document.getElementById('sc-mappe'));
+            meldung((j.abgelegt === 1 ? 'Als Akteneintrag in T2med abgelegt.' : j.abgelegt + ' Scores als ein Akteneintrag in T2med abgelegt.') + (j.weg ? ' ' + j.weg : ''), true, document.getElementById('sc-mappe'));
           }).catch(function (e) { ab.disabled = false; meldung(e.message, false, leiste); });
         });
         leiste.appendChild(ab);

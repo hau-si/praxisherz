@@ -1545,7 +1545,7 @@ final class PraxisherzRueckweg {
     /**
      * Teile in die Akte schreiben. $a:
      *  kontext, token, bis   Aufruf aus T2med (FHIR-Kontext mit Token und Ablauf; bis = null: Ablauf unbekannt) oder GDT-Kontext „gdt-…“ (ohne Token)
-     *  patient               pid (T2med-ID), nummer, nachname, vorname, geburtsdatum (JJJJ-MM-TT), geschlecht – aus dem Aufruf bzw. Verzeichnis
+     *  patient               pid (T2med-ID), nummer, nachname, vorname (oder name = voller Name), geburtsdatum (JJJJ-MM-TT), geschlecht – aus dem Aufruf bzw. Verzeichnis
      *  teile                 Liste: name („Dokument“), steht (schon in der Akte), fhir = fn($fhir, $kontext, $token) schreibt den Teil oder wirft,
      *                        gdt = ['text' => …, 'pdf' => …] oder null (geht nicht per GDT), nicht = was dabei per GDT wegfällt („kodierte Diagnosen“),
      *                        gesichert = fn($weg, $kontext) gleich nach dem Schreiben (Merker des Moduls),
@@ -1700,6 +1700,9 @@ final class PraxisherzRueckweg {
             $aktion = (string)($a['aktion'] ?? $k->id);
             $platz = ($a['platz'] ?? '') instanceof \Closure ? (string)$a['platz']() : (string)($a['platz'] ?? '');
         }
+        // Module suchen in T2med teils nur nach dem Nachnamen (vorname leer) und geben den vollen Namen als „name“ mit.
+        $name = trim((string)($patient['name'] ?? '')); $nach = (string)$patient['nachname'];
+        if ((string)$patient['vorname'] === '' && $nach !== '' && str_ends_with($name, ' ' . $nach)) $patient['vorname'] = trim(mb_substr($name, 0, -mb_strlen($nach)));
         $e['kennung'] = PraxisherzGdt::schreiben($k, $aktion, $patient, implode("\n", $texte), $pdf, (string)($a['titel'] ?? ''), $platz, $jetzt);
         $e['weg'] = 'gdt';
         $e['kontext'] = $kontext;

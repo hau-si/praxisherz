@@ -790,6 +790,38 @@ check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && Einladun
 $letzt = end($t2->ohneAkteVoll);
 check($letzt['pid'] === '' && $letzt['nummer'] === '777' && $letzt['nachname'] === 'Telefonbuch' && $letzt['geburtsdatum'] === '1980-02-03', 'Suche mit Nummer, Nachname und Geburtsdatum');
 check(Einladungen::eins($ohneT2)['status'] === 'ausgefuellt', 'Bogen ohne T2med-ID und ohne Nummer wartet weiter');
+// Kette der Basis: Aufruf über FHIR abgelaufen, kein Device Flow, GDT an ⇒ PDF und Text per GDT nach der Nummer aus dem Aufruf
+$gVorVerb = (string)file_get_contents("$dir/verbindungen/fragebogen.json");
+@mkdir("$dir/gdt-erg", 0770);
+file_put_contents("$dir/verbindungen/fragebogen.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]] + array_diff_key(json_decode($gVorVerb, true), ['t2med_geraet' => 1])));
+$gBogen = static function (string $pid, string $nummer) use ($k, $aufnahme): string {
+    $neu = Einladungen::anlegen($k, $aufnahme['id'], ['pid' => $pid, 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'nummer' => $nummer], false, 'anna');
+    Speicher::pdo()->prepare("UPDATE einladungen SET status = 'ausgefuellt', geb_ok = 1, ausgefuellt = ?, antworten = ? WHERE id = ?")->execute([time(),
+        $k->verschluesseln(json_encode(['antworten' => ['grund' => 'Kontrolle', 'med' => 'nein', 'all' => 'nein', 'handy' => '0171 5550000'], 'geburtsdatum' => '1980-02-03']), 'antworten'), $neu['id']]);
+    return $neu['id'];
+};
+$gb = $gBogen('p-950', '0950');
+check(Einladungen::eins($gb)['nummer'] === '950', 'Nummer aus dem Aufruf bleibt auch mit T2med-ID');
+$vorher = count($t2->aufrufe);
+check(Uebertragung::automatisch($k, $t2, 'Praxis')['abgelegt'] === 1 && count($t2->aufrufe) === $vorher, 'per GDT statt FHIR');
+$ge = Einladungen::eins($gb);
+$gj = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check($ge['status'] === 'abgelegt' && str_contains($ge['akte_weg'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && ($gj['patient']['nummer'] ?? '') === '950' && $gj['patient']['vorname'] === 'Gerda' && $gj['pdf'] !== '' && $gj['text'] !== '', 'Anzeige und Datei: ' . $ge['akte_weg']);
+check((Uebertragung::kontaktOffen($k, $ge)['telefon'] ?? '') === '0171 5550000', 'Kontaktdaten kann GDT nicht: bleiben zur Entscheidung');
+// Ausgang ungeklärt: kein anderer Weg und keine Wiederholung von selbst
+$gu = $gBogen('p-951', '951');
+Speicher::pdo()->prepare('INSERT INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')->execute(['ctx-951', json_encode(['pid' => 'p-951', 'nummer' => '951', 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03', 'telefon' => '', 'email' => '', 'geschlecht' => '']), $k->verschluesseln('tok-951', 't2med'), time() + 3600]);
+$tu = new class([]) extends PraxisherzFragebogen\Fhir {
+    public int $n = 0;
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->n++; throw new PraxisherzUnklar(PraxisherzUnklar::MELDUNG); }
+};
+$lauf = Uebertragung::automatisch($k, $tu, 'Praxis');
+check($lauf['fehler'] === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1 && Einladungen::eins($gu)['status'] === 'ausgefuellt', 'ungeklärt: nicht per GDT weiter');
+Uebertragung::automatisch($k, $tu, 'Praxis', time() + 86400);
+check($tu->n === 1 && count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'ungeklärt: nicht von selbst wiederholt');
+Speicher::pdo()->exec("DELETE FROM kontexte WHERE kontext = 'ctx-951'");
+foreach ([$gb, $gu] as $x) Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$x]);
+file_put_contents("$dir/verbindungen/fragebogen.json", $gVorVerb);
 Einladungen::einstellungenSpeichern(['faktor' => 'geburtsdatum', 'link_tage' => '14', 'behalten_tage' => '30', 'abgelaufen_tage' => '30', 'automatisch' => '1']);
 unlink("$dir/zugang/fragebogen.json");
 Speicher::pdo()->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$ohneT2]);
