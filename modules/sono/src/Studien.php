@@ -439,19 +439,19 @@ final class Studien {
             ->execute([(string)$patient['pid'], (string)$patient['nummer'], (string)$patient['name'], (string)$patient['vorname'], (string)$patient['nachname'], (string)$patient['geburtsdatum'], (string)$patient['geschlecht'], $kontext, $id]);
     }
 
-    /** Hinweise für „Mein Überblick“. */
+    /** Hinweise für die Morgenübersicht der Startseite. */
     public static function hinweise(\PraxisherzModul $k): array {
         $aus = [];
         if ($k->recht('befund')) {
             $n = self::zaehler()['befunden'];
-            if ($n > 0) $aus[] = ['titel' => 'Sono', 'text' => $n === 1 ? 'Eine Untersuchung wartet auf den Befund.' : $n . ' Untersuchungen warten auf den Befund.', 'marke' => 'Befund', 'stufe' => '', 'zahl' => $n, 'link' => '/sono/'];
+            if ($n > 0) $aus[] = ['titel' => $n === 1 ? '1 Sono-Befund offen' : $n . ' Sono-Befunde offen', 'text' => $n === 1 ? 'Eine Untersuchung wartet auf den Befund.' : $n . ' Untersuchungen warten auf den Befund.', 'marke' => '', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/sono/'];
             $f = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM studien WHERE fehler != '' AND status IN ('bilder', 'befund')")->fetchColumn();
-            if ($f > 0) $aus[] = ['titel' => 'Sono', 'text' => 'Eine Übertragung an T2med ist fehlgeschlagen.', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $f, 'link' => '/sono/'];
+            if ($f > 0) $aus[] = ['titel' => 'Sono: Übertragung fehlgeschlagen', 'text' => 'Eine Übertragung an T2med ist fehlgeschlagen.', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $f, 'link' => '/sono/'];
         }
         if ($k->istAdmin()) {
             $d = Geraete::dienst();
-            if (!empty($d['stau'])) $aus[] = ['titel' => 'Sono', 'text' => 'Empfangene Bilder warten, der Server kann gerade nicht speichern (Festplatte voll?).', 'marke' => 'Speicher', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
-            if (Geraete::liste(true) && empty($d['laeuft'])) $aus[] = ['titel' => 'Sono', 'text' => 'Der Empfang für die Sonogeräte läuft nicht.', 'marke' => 'Dienst', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
+            if (!empty($d['stau'])) $aus[] = ['titel' => 'Sono: Bilder warten', 'text' => 'Empfangene Bilder warten, der Server kann gerade nicht speichern (Festplatte voll?).', 'marke' => 'Speicher', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
+            if (Geraete::liste(true) && empty($d['laeuft'])) $aus[] = ['titel' => 'Sono: Empfang läuft nicht', 'text' => 'Der Empfang für die Sonogeräte läuft nicht.', 'marke' => 'Dienst', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
         }
         return $aus;
     }

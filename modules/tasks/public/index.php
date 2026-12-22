@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Vorrat};
+use PraxisherzTasks\{AblaufAnsicht, Ablaeufe, AndereModule, Ansicht, Aufgaben, Bestellung, Dienstplan, Einteilung, Geraete, Muster, Notizen, Speicher, Uebernahme, Vorrat};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -68,18 +68,24 @@ try {
     };
     $personen = $k->personen();
     $gruppen = [];
+    Uebernahme::$personen = $personen;
     foreach ($personen as $p) if ($p['login'] === $wer['login']) $gruppen = $p['gruppen'];
     // Schreibende Anfragen nur von dieser Seite (zusätzlich zur CSRF-Marke).
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für die Karte „Mein Überblick“ auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
+        // Für die Morgenübersicht auf der Startseite der Basis (docs/MODUL-SCHNITTSTELLE.md); nur lesend.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if ($methode !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
         Vorrat::automatik();   // nur wenn eingeschaltet: Ablaufendes mit Bestellartikel einmal auf die Bestellliste
         if ($r['listen'] && Aufgaben::meldeAdressen() && method_exists($k, 'nachrichtGemerkt')) Ansicht::$melden = $k->nachrichtGemerkt(Speicher::$data . '/melden-letzte.json');
         $antwort = ['hinweise' => Ansicht::hinweise($gruppen)];
+        // Morgenübersicht: eigener Arbeitsplatz (ohne Dienstplan des Moduls Personal kennt ihn nur dieses Modul) und offene Aufgaben Abwesender
+        $pv = Aufgaben::platzVon($wer['login']);
+        $platz = array_column(Aufgaben::plaetze(), 'name', 'id')[$pv['platz']] ?? '';
+        if ($platz !== '') $antwort['arbeitsplatz'] = ['platz' => $platz, 'text' => ['wahl' => 'heute selbst gewählt', 'dienst' => 'laut Dienstplan', 'plan' => 'laut Wochenplan', 'pc' => 'laut PC'][$pv['quelle']] ?? ''];
+        if ($r['abhaken'] && ($u = Uebernahme::melden($personen, $base . '/#uebernehmen'))) $antwort['uebernehmen'] = $u;
         // Karte „Team heute“ der Startseite: nur auf Nachfrage und nur für die Praxisleitung (Recht „listen“).
         if (($_GET['team'] ?? '') === '1' && $r['listen']) $antwort['team'] = Ansicht::teamKacheln($personen);
         echo json_encode($antwort, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -294,6 +300,9 @@ try {
                 case 'platz':
                     Aufgaben::platzWaehlen($wer['login'], (int)($_POST['platz'] ?? 0), null, max(0, (int)($_POST['fenster'] ?? 0)));
                     tk_weiter($base . '/', 'platz');
+                case 'uebernehmen':
+                    $n = Uebernahme::uebernehmen(is_array($_POST['aufgaben'] ?? null) ? $_POST['aufgaben'] : [], $wer, $personen);
+                    tk_weiter($base . '/', $n > 0 ? 'uebernommen' : 'uebernommen-nichts');
                 case 'pflicht':
                     $darf($r['listen']);
                     tk_weiter($hier, Aufgaben::pflichtUmschalten($id) ? 'pflicht' : 'optional');

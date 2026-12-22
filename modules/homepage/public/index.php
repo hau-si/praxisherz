@@ -53,7 +53,7 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
+        // Für Seitenleiste und Morgenübersicht der Basis: Stand der Übertragung an die Homepage (keine Inhalte).
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }

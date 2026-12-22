@@ -20,7 +20,7 @@ final class Ansicht {
         'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'pc-bereich' => 'Bereich des PCs gespeichert.', 'pc-bereich-weg' => 'Zuordnung des PCs entfernt.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'fenster' => 'Zeitfenster gespeichert.', 'fenster-weg' => 'Zeitfenster gelöscht. Aufgaben darin stehen jetzt ganztags.',
         'fenster-vorschlag' => 'Vormittag und Nachmittag angelegt. Uhrzeiten und Tage lassen sich unten anpassen.', 'raster-kopiert' => 'Auf die gewählten Tage übernommen.',
-        'raster-kopiert-teils' => 'Übernommen. Was in einem Zeitfenster stand, das es am Zieltag nicht gibt, blieb weg.', 'pflicht' => 'Jetzt Pflicht.', 'optional' => 'Jetzt optional.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
+        'raster-kopiert-teils' => 'Übernommen. Was in einem Zeitfenster stand, das es am Zieltag nicht gibt, blieb weg.', 'uebernommen' => 'Für heute übernommen. Die Aufgaben stehen jetzt bei Ihnen.', 'uebernommen-nichts' => 'Nichts übernommen: Die Aufgaben sind schon erledigt oder übernommen.', 'pflicht' => 'Jetzt Pflicht.', 'optional' => 'Jetzt optional.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
         'notiz' => 'Notiz gespeichert.', 'zurueckgenommen' => 'Haken zurückgenommen.', 'meldung' => 'Benachrichtigung gespeichert.',
@@ -206,7 +206,7 @@ final class Ansicht {
         $je = Einteilung::plaetzeVon(self::$login);
         $heute = Einteilung::fensterAm((int)date('N'));
         $jetzt = Einteilung::aktuell();
-        $filter = ['platz' => $pv['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], $je), 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen)];
+        $filter = ['platz' => $pv['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], $je), 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen), 'uebernommen' => Uebernahme::von(self::$login, date('Y-m-d'))];
         $fids = $filter['funktionen'];
         $mein = Aufgaben::anstehend($filter);
         $stand = Aufgaben::stand($mein);
@@ -249,6 +249,14 @@ final class Ansicht {
         if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Meine Funktionen:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
+
+        // Aufgaben von Personen, die heute fehlen (nur Name, nie der Grund); übernommen = steht darunter bei den eigenen Aufgaben
+        foreach (Uebernahme::offen(Uebernahme::$personen) as $login => $p) {
+            $o .= '<section class="card tk-uebernahme" id="uebernehmen"><h2>' . tk_h($p['name']) . ' fehlt heute ' . self::tag(count($p['aufgaben']) . ' offen', 'warn') . '</h2>' . self::form('uebernehmen', [])
+                . '<ul class="tk-uliste">';
+            foreach ($p['aufgaben'] as $a) $o .= '<li><label class="check"><input type="checkbox" name="aufgaben[]" value="' . (int)$a['id'] . '" checked> <span>' . tk_h($a['titel']) . ' <small class="muted">' . tk_h(self::zielText($a, $plaetze, $funktionen)) . '</small></span></label></li>';
+            $o .= '</ul><p class="actions"><button class="primary">Für heute übernehmen</button></p></form></section>';
+        }
 
         // Aus anderen Modulen (nur Zahlen mit Link; abgehakt wird dort): Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, QM-Lesepflichten
         $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))));
@@ -1689,7 +1697,7 @@ final class Ansicht {
             $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u('/')];
         }
         if ($stand['gesamt'] > 0) {
-            $out[] = ['titel' => 'Meine Aufgaben', 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
+            $out[] = ['titel' => $stand['offen'] === 0 ? 'Meine Aufgaben' : ($stand['offen'] === 1 ? '1 Aufgabe' : $stand['offen'] . ' Aufgaben'), 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
                 'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
         }
         $abl = array_values(array_filter(Ablaeufe::meine($pv['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));

@@ -213,10 +213,11 @@ final class Aufgaben {
 
     /**
      * Was eine Person an $tag sieht: Arbeitsplatz je Zeitfenster und Funktionen (Filter für anstehend()).
-     * @param list<string> $gruppen @return array{platz:int,plaetze:array<int,int>,funktionen:list<int>}
+     * @param list<string> $gruppen @return array{platz:int,plaetze:array<int,int>,funktionen:list<int>,uebernommen:list<int>}
      */
     public static function filterFuer(string $login, array $gruppen, ?string $tag = null): array {
-        return ['platz' => self::platzVon($login, $tag)['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], Einteilung::plaetzeVon($login, $tag)), 'funktionen' => self::funktionenVon($login, $gruppen)];
+        return ['platz' => self::platzVon($login, $tag)['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], Einteilung::plaetzeVon($login, $tag)), 'funktionen' => self::funktionenVon($login, $gruppen),
+            'uebernommen' => Uebernahme::von($login, $tag ?? date('Y-m-d'))];
     }
 
     /**
@@ -536,12 +537,14 @@ final class Aufgaben {
         $out = [];
         $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit, wert, abweichung, notiz FROM erledigt WHERE aufgabe = ? AND periode = ?');
         foreach (self::liste() as $a) {
-            if ($filter !== null && !($a['art'] === 'alle' || $a['art'] === 'platz' || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
+            // Für heute von einer abwesenden Person übernommen (Uebernahme): steht unabhängig von Arbeitsplatz und Funktion da.
+            $uebernommen = $filter !== null && in_array((int)$a['id'], $filter['uebernommen'] ?? [], true);
+            if ($filter !== null && !$uebernommen && !($a['art'] === 'alle' || $a['art'] === 'platz' || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
             // Wochenraster: eingeteilt nur an den Tagen der Zeilen; Zeitfenster, die es heute nicht gibt, gelten als ganztags.
             $reihe = $zeilen[(int)$a['id']] ?? null;
             $zeile = $reihe[$wt] ?? null;
             $fenster = $zeile ? (isset($heuteFenster[$zeile['fenster']]) ? $zeile['fenster'] : 0) : null;
-            if ($filter !== null && $a['art'] === 'platz') {
+            if ($filter !== null && !$uebernommen && $a['art'] === 'platz') {
                 $pl = (int)$a['ziel'];
                 $da = $fenster ? ($je[$fenster] ?? $je[0] ?? 0) === $pl : in_array($pl, $je, true);
                 if (!$da || $pl === 0) continue;
@@ -549,6 +552,7 @@ final class Aufgaben {
             $z = self::durchgang($a, $tag);
             if (!$z) continue;
             $st->execute([$a['id'], $z['schluessel']]);
+            $a['uebernommen'] = $uebernommen;
             $a['zeitraum'] = $z;
             $a['erledigt'] = $st->fetch() ?: null;
             if ($a['intervall'] === 'einmal' && $a['erledigt'] && date('Y-m-d', (int)$a['erledigt']['zeit']) < $tag) continue;

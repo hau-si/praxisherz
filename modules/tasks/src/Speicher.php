@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/tasks';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 12;
+    public const VERSION = 13;
 
     /** Gruppen der Bestellartikel und Lagerorte beim ersten Start (frei änderbar). */
     public const ARTIKELGRUPPEN = ['Medikamente', 'Medizinbedarf', 'Büro'];
@@ -222,6 +222,10 @@ final class Speicher {
         if ($v < 12) {
             // Bereich je PC (Wunsch des Nutzers 16.12.2026): PC = Arbeitsplatz der Basis mit Agent (Kennung 16 Hex), zugeordnet am PC selbst.
             $pdo->exec('CREATE TABLE IF NOT EXISTS pc_bereich (pc TEXT PRIMARY KEY, name TEXT NOT NULL, platz INTEGER NOT NULL REFERENCES plaetze(id) ON DELETE CASCADE, geaendert INTEGER NOT NULL)');
+        }
+        if ($v < 13) {
+            // Aufgaben einer abwesenden Person für einen Tag übernehmen (Wunsch des Nutzers 21.12.2026, Uebernahme.php)
+            $pdo->exec('CREATE TABLE IF NOT EXISTS uebernahme (datum TEXT NOT NULL, aufgabe INTEGER NOT NULL REFERENCES aufgaben(id) ON DELETE CASCADE, login TEXT NOT NULL, name TEXT NOT NULL, zeit INTEGER NOT NULL, PRIMARY KEY (datum, aufgabe))');
         }
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();

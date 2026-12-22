@@ -181,7 +181,7 @@ check(str_contains(aufruf($dir, '/qm/import/schritt', 'anna', 'lesen', 'mitarbei
 check(str_contains(aufruf($dir, '/qm/import/teil', 'ben', 'schreiben', 'mitarbeiter', null, 'x', ['HTTP_X_QM_UPLOAD' => str_repeat('d', 32)]), '#CODE=403'), 'Teil nur mit CSRF');
 check(str_contains(aufruf($dir, '/qm/import', 'ben', 'schreiben'), 'Woher bekomme ich Muster?'), 'Importseite');
 
-// Hinweise für die Startseite der Basis (Karte „Mein Überblick“): nur Zahlen, keine Titel
+// Hinweise für die Startseite der Basis (Morgenübersicht): nur Zahlen, keine Titel
 $hin = static fn(string $wer, string $rechte): array => json_decode(trim(explode("\n#CODE", aufruf($dir, '/qm/hinweise', $wer, $rechte))[0]), true)['hinweise'] ?? [['fehlt']];
 $offen = static fn(string $wer): int => (int)db($dir)->query("SELECT COUNT(*) FROM lesepflicht l JOIN dokumente d ON d.gueltig = l.version WHERE l.login = '$wer' AND l.gelesen = 0 AND d.archiviert = 0")->fetchColumn();
 db($dir)->exec("UPDATE lesepflicht SET gelesen = 0, frist = '2099-12-31' WHERE login = 'ben'");

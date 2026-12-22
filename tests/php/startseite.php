@@ -1,12 +1,12 @@
 <?php
 declare(strict_types=1);
-// Startseite: Server-Zustand (Speicher, CPU, Temperatur), Sicherung, Guthaben mit Aktualisieren-Knopf, Symbole. Nur erfundene Daten.
+// Startseite (Morgenübersicht) und Server-Zustand (Speicher, CPU, Temperatur), Sicherung, Guthaben mit Aktualisieren-Knopf, Symbole. Nur erfundene Daten.
 require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 require_once dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
 
-use Praxisherz\Core\{Backup, Connections, SystemStatus};
+use Praxisherz\Core\{Backup, Connections, Kalenderebenen, Printers, StartSeite, SystemStatus, Zeiten};
 
 /** Nachgebildetes /proc und /sys in einem Verzeichnis. */
 function sys_fixture(string $dir, array $o = []): SystemStatus {
@@ -33,7 +33,7 @@ function test_systemwerte(): void {
     check(SystemStatus::dauer(190000) === '2 Tage 4 Std.' && SystemStatus::dauer(90000) === '1 Tag 1 Std.' && SystemStatus::dauer(7300) === '2 Std.' && SystemStatus::dauer(30) === '1 Min.', 'Laufzeit-Text');
 }
 
-function test_startseite_kacheln_und_guthaben(): void {
+function test_serverseite_kacheln_und_guthaben(): void {
     [$env, $c] = con_env(['sms' => ['anbieter' => 'seven', 'absender' => 'Praxis', 'schluessel_gesetzt' => true],
         'letterxpress' => ['username' => 'praxis-test', 'modus' => 'test', 'schluessel_gesetzt' => true],
         'guthaben' => ['letterxpress' => ['wert' => 12.5, 'zeit' => time()], 'sms' => ['wert' => 3.2, 'zeit' => time()]]]);
@@ -42,24 +42,94 @@ function test_startseite_kacheln_und_guthaben(): void {
     $sys = sys_fixture($env->dir . '/fx', ['temp' => 90000, 'last' => '0.20']);
     [$b] = admin_browser($env);
     $b->web = function () use ($b, $c, $env, $sys) { $w = $b->defaultWeb(null, null, $c, new Backup($env->db, $env->modules)); $w->system = $sys; return $w; };
-    $p = $b->get('/')->body;
+    $p = $b->get('/verwaltung/server?bereich=zustand')->body;
     check(str_contains($p, 'Server-Zustand') && str_contains($p, 'Festplatte') && str_contains($p, 'Hochrechnung folgt') && str_contains($p, 'Arbeitsspeicher') && str_contains($p, '5 % ausgelastet') === false && str_contains($p, '10 % ausgelastet'), 'Kacheln für Speicher, RAM und CPU');
     check(str_contains($p, '<div class="tile bad"><span class="t-ico">') && str_contains($p, '90 °C'), 'Hohe Temperatur nicht als Warnung');
     check(str_contains($p, 'Letzte Sicherung') && str_contains($p, 'in Ordnung') && str_contains($p, 'href="/verwaltung/sicherung"'), 'Sicherungs-Kachel');
     check(str_contains($p, '12,50 €') && str_contains($p, 'Guthaben Letterxpress') && str_contains($p, 'Guthaben seven.io') && str_contains($p, '3,20 €') && str_contains($p, '<div class="tile warn">'), 'Guthaben (unter 5 € = gelb)');
-    check(substr_count($p, 'title="Guthaben jetzt abfragen"') === 2 && str_contains($p, 'name="zurueck" value="start"') && str_contains($p, 'name="id" value="sms"'), 'Aktualisieren-Knöpfe');
-    check(substr_count($p, "class=\"h-ico\"") === 3, "Symbole vor den Überschriften: " . substr_count($p, "class=\"h-ico\""));
-    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms', 'zurueck' => 'start']);
-    check($r->status === 303 && $r->header('Location') === '/' && req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms'], 'Abfrage des seven.io-Guthabens mit Rücksprung zur Startseite');
+    check(substr_count($p, 'title="Guthaben jetzt abfragen"') === 2 && str_contains($p, 'name="zurueck" value="server"') && str_contains($p, 'name="id" value="sms"'), 'Aktualisieren-Knöpfe');
+    $r = $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms', 'zurueck' => 'server']);
+    check($r->status === 303 && $r->header('Location') === '/verwaltung/server?bereich=zustand' && req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms'], 'Abfrage des seven.io-Guthabens mit Rücksprung zur Serverseite');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => '']);
     check(req_v($env) === ['action' => 'pruefen', 'art' => 'guthaben', 'id' => ''], 'Letterxpress-Abfrage');
     $b->post('/verwaltung/verbindungen', ['aktion' => 'pruefen', 'art' => 'guthaben', 'id' => 'sms']);
-    $w = $b->get('/');
-    check($w->header('Refresh') === '3; url=/' && str_contains($w->body, 'wird abgefragt'), 'Während der Abfrage lädt die Seite neu');
+    $w = $b->get('/verwaltung/server?bereich=zustand');
+    check($w->header('Refresh') === '3; url=/verwaltung/server?bereich=zustand' && str_contains($w->body, 'wird abgefragt'), 'Während der Abfrage lädt die Seite neu');
 }
 
-function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
-    // Module mit `[web] hinweise = true` stehen in der Karte „Mein Überblick“; die Seite fragt sie selbst ab (core.js).
+/** Kalender des Moduls Personal (erfunden) für die Startseite. */
+function kalender_fixture(array $team, array $dienste = []): void {
+    Kalenderebenen::$ordner = tmpdir();
+    file_put_contents(Kalenderebenen::$ordner . '/kalender.json', json_encode(['format' => 1, 'von' => '2026-10-01', 'bis' => '2027-12-01', 'personen' => [], 'team' => $team, 'dienste' => $dienste, 'mindest' => [], 'lehr' => []]));
+}
+
+function test_morgenuebersicht_kopf(): void {
+    $env = new Env();
+    $s = new StartSeite($env->db, 'carla', false);
+    StartSeite::$jetzt = '2026-12-21 07:30';
+    check(StartSeite::gruss('Carla Muster') === 'Guten Morgen, Carla' && StartSeite::gruss('Dr. Erika Beispiel') === 'Guten Morgen, Dr. Erika Beispiel', 'Gruß am Morgen');
+    check($s->tag() === 'Montag, 21. Dezember', 'ohne eingetragene Zeiten nur das Datum: ' . $s->tag());
+    $z = new Zeiten($env->db);
+    $z->wocheSpeichern(['mo' => '08:00-12:00, 15:00-18:00', 'di' => '08:00-12:00', 'mi' => '08:00-12:00', 'fr' => '08:00-12:00'], []);
+    check($s->tag() === 'Montag, 21. Dezember · Sprechzeit 8:00–12:00 und 15:00–18:00', 'Sprechzeit: ' . $s->tag());
+    $z->ereignisSpeichern(['art' => 'fortbildung', 'titel' => 'Teamfortbildung', 'von' => '2026-12-21', 'stunden' => '15:00-18:00']);
+    check(str_contains($s->tag(), 'Sprechzeit 8:00–12:00 (Teamfortbildung von 15:00 bis 18:00 Uhr)'), 'stundenweise geschlossen: ' . $s->tag());
+    $z->feiertageSpeichern('BY', [], [], true, true);
+    StartSeite::$jetzt = '2026-12-25 12:00';
+    check(StartSeite::gruss('Carla Muster') === 'Guten Tag, Carla' && str_starts_with($s->tag(), 'Freitag, 25. Dezember · geschlossen: ') && str_contains($s->tag(), 'Weihnacht'), 'Feiertag: ' . $s->tag());
+    StartSeite::$jetzt = '2026-12-24 19:00';
+    check(StartSeite::gruss('') === 'Guten Abend' && $s->tag() === 'Donnerstag, 24. Dezember · keine Sprechzeit', 'Abend, Tag ohne Sprechzeit: ' . $s->tag());
+    StartSeite::$jetzt = null;
+}
+
+function test_morgenuebersicht_team(): void {
+    $env = new Env();
+    StartSeite::$jetzt = '2026-12-21 08:00';
+    kalender_fixture([['name' => 'Anna Beispiel', 'login' => 'anna', 'art' => 'abwesend', 'halb' => '', 'von' => '2026-12-21', 'bis' => '2026-12-22'],
+        ['name' => 'Ben <b>', 'login' => 'ben', 'art' => 'urlaub', 'halb' => 'nm', 'von' => '2026-12-21', 'bis' => '2026-12-21'],
+        ['name' => 'Dora Muster', 'login' => 'dora', 'art' => 'urlaub', 'halb' => '', 'von' => '2026-12-22', 'bis' => '2026-12-23']],
+        [['name' => 'Carla Muster', 'login' => 'carla', 'art' => 'mfa', 'tag' => '2026-12-21', 'von' => 450, 'bis' => 600, 'platz' => 'Empfang'], ['name' => 'Carla Muster', 'login' => 'carla', 'art' => 'mfa', 'tag' => '2026-12-21', 'von' => 615, 'bis' => 720, 'platz' => 'Empfang'],
+            ['name' => 'Carla Muster', 'login' => 'carla', 'art' => 'mfa', 'tag' => '2026-12-21', 'von' => 780, 'bis' => 1020, 'platz' => 'Labor']]);
+    $s = new StartSeite($env->db, 'carla', false);
+    check(array_column($s->fehlt(), 'name') === ['Anna Beispiel', 'Ben <b>'] && StartSeite::ganztagsWeg() === ['anna'], 'wer heute fehlt');
+    check($s->arbeitsplatz() === ['platz' => 'Empfang', 'text' => 'bis 12:00, dann Labor ab 13:00'], 'eigener Arbeitsplatz: ' . json_encode($s->arbeitsplatz(), JSON_UNESCAPED_UNICODE));
+    $h = $s->html(true);
+    check(str_contains($h, '<li class="hz fehlt" data-fehlt="anna">') && str_contains($h, 'Anna Beispiel fehlt') && str_contains($h, 'Ben &lt;b&gt; fehlt') && str_contains($h, '<small>nachmittags</small>') && str_contains($h, 'Sie: Empfang'), 'Spalte Team');
+    check(!str_contains($h, 'rlaub') && !str_contains($h, 'krank') && !str_contains($h, 'abwesend') && !str_contains($h, 'Dora') && substr_count($h, 'data-fehlt=') === 1, 'nie der Grund, nur heute, Übernehmen nur bei ganzem Tag');
+    check(array_column((new StartSeite($env->db, 'anna', false))->fehlt(), 'login') === ['ben'], 'die eigene Person steht nicht als fehlend da');
+    // Module erfahren über die Personenliste, dass jemand heute fehlt (nie warum).
+    $p = new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"anna","n":"Anna","g":[],"a":false,"r":[],"x":true,"f":1},{"l":"ben","n":"Ben","g":[],"a":false,"r":[],"f":2}]')]);
+    check(array_column($p->personen(), 'fehlt') === [true, false], 'Feld „fehlt“ der Personenliste');
+    Kalenderebenen::$ordner = tmpdir();
+    $ohne = new StartSeite($env->db, 'carla', false);
+    check($ohne->fehlt() === null && str_contains($ohne->html(true), 'id="heute-team" hidden'), 'ohne Modul Personal keine Spalte Team');
+    StartSeite::$jetzt = null;
+}
+
+function test_morgenuebersicht_stoerungen(): void {
+    // Drucker sehen alle, Technik nur Admins; Server-Werte stehen nicht mehr auf der Startseite.
+    [$env, $c] = con_env([]);
+    Backup::$state = $env->dir . '/sicherung'; mkdir(Backup::$state);
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => 1, 'letzte_sicherung' => ['ok' => false, 'zeit' => time() - 3600, 'meldung' => 'x']]));
+    Printers::$state = $env->dir . '/drucker'; mkdir(Printers::$state);
+    file_put_contents(Printers::$state . '/status.json', json_encode(['warteschlangen' => [['name' => 'Bon1', 'art' => 'escpos', 'modul' => '', 'state' => 'gestoppt'], ['name' => 'Alt', 'art' => 'ipp', 'modul' => '', 'state' => 'gestoppt'], ['name' => 'A4', 'art' => 'ipp', 'modul' => '', 'state' => 'bereit'], ['name' => 'vKasse', 'art' => 'virtuell', 'modul' => 'kasse', 'state' => 'gestoppt']]]));
+    $pr = new Printers($env->db);
+    $sys = sys_fixture($env->dir . '/fx', ['temp' => 90000]);
+    $bk = new Backup($env->db, $env->modules);
+    $mfa = (new StartSeite($env->db, 'carla', false, ['bon' => 'Bon1'], $pr, $c, $bk, $sys))->stoerungen();
+    check(array_column($mfa, 'titel') === ['Bondrucker'] && $mfa[0]['link'] === '', 'Mitarbeiter: nur der eigene Druckerausfall: ' . json_encode($mfa));
+    $adm = new StartSeite($env->db, 'anna', true, ['bon' => 'Bon1'], $pr, $c, $bk, $sys);
+    $t = array_column($adm->stoerungen(), 'link', 'titel');
+    check(($t['Bondrucker'] ?? '') === '/verwaltung/drucker' && isset($t['Drucker Alt']) && ($t['Server ist zu heiß'] ?? '') === '/verwaltung/server?bereich=zustand' && ($t['Letzte Sicherung fehlgeschlagen'] ?? '') === '/verwaltung/sicherung', 'Admin: ' . json_encode($t, JSON_UNESCAPED_UNICODE));
+    check(str_contains($adm->html(false), 'data-laeuft=""') && str_contains($adm->html(false), 'Alles erledigt.'), 'Gestörtes läuft nicht; ohne Module gleich „Alles erledigt“');
+    file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => 1, 'letzte_sicherung' => ['ok' => true, 'zeit' => time() - 3600, 'meldung' => 'ok']]));
+    $gut = new StartSeite($env->db, 'anna', true, [], null, $c, $bk, sys_fixture($env->dir . '/fy', ['temp' => 40000]));
+    check($gut->stoerungen() === [] && str_contains($gut->html(false), 'Sicherung und Server laufen'), 'nichts gestört');
+    check(StartSeite::aufzaehlung(['A', 'B', 'C']) === 'A, B und C laufen' && StartSeite::aufzaehlung(['A']) === 'A läuft' && StartSeite::aufzaehlung([]) === '', 'Aufzählung');
+}
+
+function test_morgenuebersicht_fragt_nur_module_mit_hinweisen(): void {
+    // Module mit `[web] hinweise = true` füllen die Morgenübersicht; die Seite fragt sie selbst ab (core.js).
     $env = new Env();
     $mods = $env->modules->all();
     $mods['kasse']['web']['hinweise'] = true;
@@ -75,7 +145,7 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $html = $b->get('/')->body;
     $pfad = $env->modules->webPath('kasse');
-    check(str_contains($html, '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'), 'Karte verborgen, bis Antworten da sind');
+    check(str_contains($html, '<div class="heute" id="heute" data-laeuft="Server" aria-busy="true">') && str_contains($html, 'id="heute-wichtig"') && str_contains($html, 'id="heute-tun"') && str_contains($html, '<p class="seiten-unter">'), 'Morgenübersicht mit drei Spalten');
     check(str_contains($html, '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div>'), 'Karte „Team heute“ verborgen, bis ein Modul Kacheln liefert');
     // Die Quelle steht in der Seitenleiste: dort setzt core.js den Zähler, die Karte nutzt dieselbe Abfrage.
     check(str_contains($html, '<div class="menu-app" draggable="true" data-app="' . $pfad . '/" data-modul="kasse" data-hinweise="' . $pfad . '" data-name="' . $env->modules->name('kasse') . '">') && substr_count($html, ' data-hinweise="') === 1,
@@ -85,14 +155,15 @@ function test_mein_ueberblick_fragt_nur_module_mit_hinweisen(): void {
     $rahmen = $menue->rahmen('Kasse', '<p>x</p>');
     check(str_contains($rahmen, 'data-hinweise="' . $pfad . '"') && substr_count($rahmen, ' data-hinweise="') === 1, 'auch Modulseiten tragen die Marke in der Seitenleiste');
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => rawurlencode('{"apps":{"/kasse/":"Kasse"},"hinweise":["/fremd/","/kasse/",7]}')]))->menue()['hinweise'] === ['/kasse/'], 'nur eigene Anwendungen als Quelle');
-    check(strpos($html, 'id="ueberblick"') < strpos($html, 'Ihre Module'), 'Überblick steht über der Modulliste');
+    check(strpos($html, 'id="heute"') < strpos($html, 'id="erste-schritte"') && !str_contains($html, 'Ihre Module') && !str_contains($html, 'Mein Überblick'), 'Übersicht steht ganz oben, nichts doppelt');
     $c = new Browser($env);
     $c->post('/anmelden', ['login' => 'carla', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $ohne = $c->get('/')->body;
-    check(str_contains($ohne, 'Ihre Module') && !str_contains($ohne, 'id="ueberblick"'), 'ohne Zugang zu einem meldenden Modul keine Karte');
+    check(str_contains($ohne, 'id="heute"') && !str_contains($ohne, 'aria-busy') && str_contains($ohne, 'Alles erledigt.'), 'ohne meldendes Modul gleich „Alles erledigt“');
     $js = (string)file_get_contents(dirname(__DIR__, 2) . '/core/public/assets/core.js');
     $teil = substr($js, (int)strpos($js, 'Was ansteht: Module mit [web] hinweise'));
-    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title =') && str_contains($teil, "(team ? '?team=1' : '')") && str_contains($teil, 'function teamPruefen'),
+    check(str_contains($teil, "fetch(pfad + '/hinweise'") && str_contains($teil, "link.indexOf(pfad + '/') !== 0") && !str_contains($teil, 'innerHTML') && str_contains($teil, 'document.title =') && str_contains($teil, "(team ? '?team=1' : '')") && str_contains($teil, 'function teamPruefen')
+        && str_contains($teil, 'halt.abort()') && str_contains($teil, 'gerade nicht. Der Rest der Übersicht stimmt.'),
         'core.js: nur eigene Adressen des Moduls, Texte nie als HTML, Zahl im Titel');
 }
 
@@ -119,7 +190,7 @@ function test_was_ist_neu(): void {
     $b = new Browser($env);
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $html = $b->get('/')->body;
-    check(str_contains($html, '<section class="card" id="was-neu">') && str_contains($html, '<form method="post" action="/neu/gelesen">') && strpos($html, 'id="was-neu"') < strpos($html, 'Ihre Module'), 'Karte „Neu in Praxisherz“ oben auf der Startseite');
+    check(str_contains($html, '<section class="card" id="was-neu">') && str_contains($html, '<form method="post" action="/neu/gelesen">') && strpos($html, 'id="was-neu"') > strpos($html, 'id="heute"'), 'Karte „Neu in Praxisherz“ unter der Morgenübersicht');
     check(!str_contains($html, 'Adresse ohne „https://“ genügt'), 'Hinweise für die Verwaltung sieht nur die Verwaltung');
     $r = $b->post('/neu/gelesen', []);
     check($r->status === 303 || $r->status === 302, 'Gelesen leitet zurück: ' . $r->status);
@@ -220,13 +291,13 @@ function test_startseite_ohne_einrichtung(): void {
     file_put_contents(Backup::$state . '/status.json', json_encode(['eingerichtet' => 0]));
     [$b] = admin_browser($env);
     $b->web = function () use ($b, $c, $env) { $w = $b->defaultWeb(null, null, $c, new Backup($env->db, $env->modules)); $w->system = new SystemStatus('/gibt/es/nicht', '/gibt/es/nicht', '/gibt/es/nicht'); return $w; };
-    $p = $b->get('/')->body;
+    $p = $b->get('/verwaltung/server?bereich=zustand')->body;
     check(str_contains($p, 'nicht eingerichtet') && !str_contains($p, 'Guthaben seven.io') && !str_contains($p, 'Guthaben Letterxpress') && !str_contains($p, 'Temperatur') && $b->get('/')->status === 200, 'Ohne Verbindungen keine Guthaben-Kacheln, Sicherung als nicht eingerichtet');
     $env->user('bert');
     $m = new Browser($env);
     $m->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     $ps = $m->get('/')->body;
-    check(!str_contains($ps, 'Server-Zustand') && !str_contains($ps, 'Speicherplatz'), 'Mitarbeiter sehen keine Serverwerte');
+    check(!str_contains($ps, 'Arbeitsspeicher') && !str_contains($ps, 'Festplatte') && !str_contains($b->get('/')->body, 'Arbeitsspeicher'), 'keine Serverwerte auf der Startseite');
 }
 
 function test_seitenleiste_und_konto_einklappbar(): void {

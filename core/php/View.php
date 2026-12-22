@@ -29,7 +29,7 @@ final class View {
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
     private const SUCHE_BASIS = [
-        ['Startseite', '/', '', 'start übersicht server-zustand'],
+        ['Startseite', '/', '', 'start übersicht morgenübersicht heute mein überblick'],
         ['Einrichtung (offene Punkte)', '/verwaltung/einrichtung', 'Startseite', 'einrichtung offene punkte überblick checkliste'],
         ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Öffnungszeiten', 'urlaub schließung fortbildung liste'],
         ['Regelmäßige Zeiten', '/verwaltung/zeiten?ansicht=woche', 'Öffnungszeiten', 'sprechzeiten telefonzeiten wochentage'],
@@ -488,7 +488,8 @@ final class View {
         $eyebrow = ($eyebrow ?? $group) ?: ($nav !== null ? 'Praxisherz' : '');
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
         $werkzeuge = (string)($extra['werkzeuge'] ?? '');
-        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
+        // 'unter': eine Zeile unter dem Titel (Startseite: Datum und Sprechzeit).
+        $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>' . (($extra['unter'] ?? '') !== '' ? '<p class="seiten-unter">' . self::h((string)$extra['unter']) . '</p>' : '');
         $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die

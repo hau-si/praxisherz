@@ -101,7 +101,7 @@ try {
     $csrfKopf = static fn(): bool => !$fremd && $k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => Studien::hinweise($k)]);
     }

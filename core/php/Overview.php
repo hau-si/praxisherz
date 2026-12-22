@@ -203,7 +203,7 @@ final class Overview {
         $platte = self::$platte ?? (new SystemStatus(dir: $this->db->directory))->read()['disk'];
         if ($platte && SystemStatus::knapp($platte['frei'], $platte['gesamt'])) {
             $out[] = self::item('Festplatte des Servers fast voll', 'error', 'Nur noch ' . SystemStatus::bytes($platte['frei']) . ' von ' . SystemStatus::bytes($platte['gesamt'])
-                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/');
+                . ' frei. Platz schaffen oder die Festplatte vergrößern (bei einer VM im VM-Programm); sonst können die Module bald nichts mehr speichern', '/verwaltung/server?bereich=zustand');
         }
         if ($this->connections) {
             $c = $this->connections->status();

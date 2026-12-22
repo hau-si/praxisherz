@@ -316,7 +316,7 @@ Ein PHP-Modul kann eine Seite in den Rahmen von Praxisherz setzen (Seitenleiste,
 es entsteht also keine zusätzliche Anfrage. Die Sitzungs-Marke der Basis erhält das Modul nicht: Abmelden führt deshalb über „Mein Konto“.
 Schlanke Seiten (z. B. die in die Kasse-Startseite eingebettete Kassenansicht) bleiben ohne Rahmen.
 
-## Hinweise: „Mein Überblick“, Zähler in der Seitenleiste, Zahl im Tab-Titel
+## Hinweise: Morgenübersicht der Startseite, Zähler in der Seitenleiste, Zahl im Tab-Titel
 
 Mit `[web] hinweise = true` (core_api 2, Basis ab 0.22.0-beta.70) zeigt die Startseite der Basis, was in dem Modul für die angemeldete Person
 ansteht. Die Basis liest dafür keine Daten des Moduls: Die Startseite ruft im Browser `GET <path>/hinweise` auf (mit der Sitzung des
@@ -330,15 +330,37 @@ Benutzers, also über dieselbe Anmelde-Prüfung wie jede Modulseite) und zeichne
   `link` = Adresse **im eigenen Modul** (sonst führt die Zeile zur Startseite des Moduls). Höchstens 6 Zeilen je Modul.
 - `zahl` (ganze Zahl, ab Basis 0.22.0-beta.73): wie viele Dinge offen sind. Die Zahlen aller Hinweise mit `warn` oder `err` ergeben den Zähler neben dem
   Modul in der Seitenleiste (rot, sobald ein Hinweis `err` ist) und die Zahl im Titel des Browser-Tabs. Ohne `zahl` oder mit 0 erscheint der Hinweis
-  nur in der Karte.
+  nur auf der Startseite.
 - Die Abfrage läuft auf jeder Seite (Basis und Module im Rahmen), höchstens alle 45 Sekunden je Tab, im Modul selbst und auf der Startseite immer
   frisch, dazu jede Minute, solange der Tab sichtbar ist.
 - Die Abfrage trägt die Kopfzeile `X-Praxisherz-Hintergrund: 1`; die Basis verlängert die Sitzung dafür nicht (ab 0.22.0-beta.74). Eigene Abfragen eines
   Moduls, die ohne Zutun der Person laufen, sollten dieselbe Kopfzeile setzen, damit die Abmeldung bei Untätigkeit wirkt.
 - Nur melden, was die Person selbst betrifft und sehen darf; Rechte im Modul prüfen. **Keine Patientendaten**, möglichst nur Zahlen.
-- Leere Liste = nichts steht an. Antwortet kein Modul, bleibt die Karte verborgen. Texte werden nie als HTML eingesetzt.
+- **Einordnung auf der Startseite:** `err` steht unter „Jetzt wichtig“, `warn` und leer unter „Zu tun“; `ok` mit `zahl` 0 (alles erledigt) erscheint nicht.
+  Den Titel deshalb so schreiben, dass er allein verständlich ist („2 Rückrufe“, nicht „Telefon“) – der Modulname steht nicht dabei.
+  Die Startseite ist am Empfang einsehbar.
+- Leere Liste = nichts steht an. Antwortet ein Modul nicht (Zeitgrenze zehn Sekunden), bleibt der Rest sichtbar und die Seite nennt das Modul.
+  „Alles erledigt“ steht erst da, wenn alle geantwortet haben. Texte werden nie als HTML eingesetzt.
 - `ton` (freiwillig, `true`, Basis ab 0.22.0-beta.78): Der Hinweis zählt etwas, das neu **ankommt** (neues Fax, neues Anliegen, neue Rechnung). Steigt `zahl` solcher Hinweise, spielt die Basis einen kurzen Ton – je Konto abschaltbar unter Mein Konto → Hinweise. Nicht für Fälligkeiten oder Störungen setzen.
 - Nur `GET`, ohne Nebenwirkungen, schnell (die Startseite wartet nicht darauf). Umgesetzt in allen elf Modulen außer Beispiel: QM (`Dokumente::hinweise`), Aufgaben (`Ansicht::hinweise`), Kasse (`App::hinweise`), Fax (`Fax::hinweise`), Telefon (`Vorgaenge::hinweise`), Signatur (`Seite::hinweise`), Fragebogen (`Einladungen::hinweise`), Homepage (`Homepage::hinweise`, `Anfragen::hinweise`), Personal (`Ansicht::hinweise`), Sono (`Studien::hinweise`) und Terminzettel (`Seite::hinweise`).
+
+### Morgenübersicht: Felder `uebernehmen`, `arbeitsplatz`, `laeuft`
+
+Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Basis: wirkungslos; `core_api` unverändert):
+
+```json
+{"hinweise": [], "uebernehmen": [{"login": "anna", "text": "3 Aufgaben", "zahl": 3, "link": "/tasks/#uebernehmen"}],
+ "arbeitsplatz": {"platz": "Empfang", "text": "laut Wochenplan"}, "laeuft": "Telefon"}
+```
+
+- `uebernehmen`: offene Arbeit von Personen, die heute fehlen, soweit die angemeldete Person sie übernehmen **darf**; je Person und Modul ein Eintrag.
+  Wer heute den ganzen Tag fehlt, steht in der Personenliste der Basis (`$k->personen()`, Feld `fehlt`; braucht `[web] personen`), nie mit Grund.
+  `text` = Zahl und Sache („2 Anliegen“, bis 60 Zeichen), `link` = Seite im eigenen Modul, auf der sich die Arbeit übernehmen lässt. Der Link selbst
+  ändert nichts. Die Basis fasst alle Module je Person zusammen („Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“) und beachtet nur Personen, die nach
+  ihrem eigenen Stand fehlen. Bisher: Aufgaben (`Uebernahme::melden`). Keine Titel, keine Patientennamen.
+- `arbeitsplatz`: eigener Arbeitsplatz heute. Gilt nur, wenn der Dienstplan (Modul Personal, `kalender.json`) nichts sagt. Bisher: Aufgaben.
+- `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
+  (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
 
 ### Beim Abmelden melden: Feld `abmelden` (ab Basis 0.22.0-beta.267)
 

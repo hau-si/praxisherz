@@ -183,7 +183,7 @@ check(str_contains($o, '#ORT=/tasks/geraete?geraet=1&reiter=wartungen&ok=wartung
 $o = aufruf($dir, '/tasks/verlauf', 'anna', 'abhaken');
 check(str_contains($o, 'Kühlschrank-Temperatur') && str_contains($o, 'Anna Muster') && str_contains($o, 'ohne Befund') && str_contains($o, 'Sterilisator'), 'Verlauf');
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'anna', 'abhaken'));
-check(count($h) === 2 && $h[0] === ['titel' => 'Meine Aufgaben', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
+check(count($h) === 2 && $h[0] === ['titel' => '1 Aufgabe', 'text' => 'Labor · 1 von 2 erledigt', 'marke' => '1 offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/']
     && $h[1] === ['titel' => 'Grippeimpfstoff bestellen', 'text' => 'Schritt 1 von 6: Impfdosen ab 60 Jahren in diesem Jahr', 'marke' => 'fällig', 'stufe' => 'warn', 'zahl' => 1, 'link' => '/tasks/ablaeufe'], 'Hinweise Anna (mit mitgeliefertem Ablauf, Funktion Impfmanagement): ' . json_encode($h, JSON_UNESCAPED_UNICODE));
 db($dir)->exec("UPDATE geraete SET naechste = '$alt'");
 $h = hinweise(aufruf($dir, '/tasks/hinweise', 'ben', 'abhaken,geraete'));
@@ -636,4 +636,25 @@ $weniger = array_values(array_filter($liste, fn($b) => $b['name'] !== 'Telefon')
 $kopf2 = ['PRAXISHERZ_ARBEITSPLATZ' => rawurlencode(json_encode(['bereiche' => $weniger, 'bereiche_uebernommen' => true]))];
 aufruf($dir, '/tasks/', 'anna', 'abhaken', 'mitarbeiter', null, $kopf2);
 check((int)db($dir)->query('SELECT aktiv FROM plaetze WHERE id = ' . (int)$ids['Telefon'])->fetchColumn() === 0, 'in der Basis gelöschter Bereich ist hier nicht mehr aktiv');
+
+// Morgenübersicht: Aufgaben einer Person, die heute fehlt, melden und für heute übernehmen
+$pdo = db($dir);
+$pdo->exec("INSERT INTO funktionen (name) VALUES ('Sterilisation')");
+$fid = (int)$pdo->lastInsertId();
+$pdo->prepare('INSERT INTO funktion_personen (funktion, login) VALUES (?, ?)')->execute([$fid, 'anna']);
+$pdo->prepare("INSERT INTO aufgaben (titel, art, ziel, intervall, erstellt) VALUES ('Charge freigeben', 'funktion', ?, 'tag', ?)")->execute([$fid, time()]);
+$aid = (int)$pdo->lastInsertId();
+$kopf3 = static fn(bool $weg): array => ['PRAXISHERZ_PERSONEN' => rawurlencode(json_encode(array_map(fn($p) => $p['l'] === 'anna' && $weg ? $p + ['x' => true] : $p, PERSONEN)))];
+$frage = static fn(string $wer, bool $weg): array => $voll(aufruf($dir, '/tasks/hinweise', $wer, 'abhaken', 'mitarbeiter', null, $kopf3($weg)));
+check(!isset($frage('ben', false)['uebernehmen']), 'niemand fehlt: nichts zu übernehmen');
+$u = $frage('ben', true)['uebernehmen'] ?? [];
+check(count($u) === 1 && $u[0]['login'] === 'anna' && $u[0]['zahl'] >= 1 && $u[0]['link'] === '/tasks/#uebernehmen' && !str_contains(json_encode($u), 'Charge'), 'offene Aufgaben von Anna nur als Zahl: ' . json_encode($u, JSON_UNESCAPED_UNICODE));
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $kopf3(true));
+check(str_contains($o, 'id="uebernehmen"') && str_contains($o, 'Anna Muster fehlt heute') && str_contains($o, 'Charge freigeben'), 'Karte zum Übernehmen');
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid, '99999']]), $kopf3(true));
+check(str_contains($o, 'ok=uebernommen') && $pdo->query('SELECT login FROM uebernahme')->fetchAll(PDO::FETCH_COLUMN) === ['ben'], 'nur wirklich Offenes übernommen');
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', null, $kopf3(true));
+check(str_contains($o, 'Charge freigeben') && !str_contains(explode('</form>', explode('id="uebernehmen"', $o)[1] ?? '')[0], 'Charge freigeben'), 'steht jetzt bei den eigenen Aufgaben');
+$o = aufruf($dir, '/tasks/', 'ben', 'abhaken', 'mitarbeiter', $post(['aktion' => 'uebernehmen', 'aufgaben' => [(string)$aid]]), $kopf3(true));
+check(str_contains($o, 'ok=uebernommen-nichts'), 'zweimal geht nicht');
 echo "tasks seiten: in Ordnung\n";

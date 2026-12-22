@@ -1239,6 +1239,7 @@ final class Web {
         }
         $out = [];
         $alle = $this->modules->wantsAllPersons($module);
+        $fehlt = StartSeite::ganztagsWeg();   // nur, dass jemand heute fehlt – nie warum
         $kontakt = $this->modules->wantsContacts($module);   // nur dann E-Mail und Handynummer
         foreach ($this->db->query('SELECT id,login,display FROM users WHERE active=1 ORDER BY login')->fetchAll() as $u) {
             $a = $this->users->access((int)$u['id'])[$module] ?? null;
@@ -1247,6 +1248,7 @@ final class Web {
             $p = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
                 'a' => $a['admin'], 'r' => $a['rights']];
             $p['f'] = $this->users->farbe((int)$u['id']);
+            if (in_array($u['login'], $fehlt, true)) $p['x'] = true;
             if ($kontakt) $p += ['e' => $this->users->email((int)$u['id']), 'm' => $this->users->handy((int)$u['id'])];
             $out[] = $p;
             if (count($out) >= 200) break;
@@ -1883,52 +1885,46 @@ final class Web {
         $this->verzeichnisUmstellen();
         $uid = (int)$this->session['user_id'];
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
-        $items = '';
-        foreach ($this->users->access($uid) as $module => $a) {
-            $path = $this->modules->webPath($module);
-            if ($path !== null) $items .= '<li><a href="' . V::h($path) . '/">' . V::icon('modul:' . $module) . '<span>' . V::h($this->modules->name($module)) . '</span></a>' . ($a['admin'] ? ' <span class="tag">Admin</span>' : '') . '</li>';
+        $admin = (int)$this->session['user_admin'] === 1;
+        $module = $meldet = false;
+        foreach ($this->users->access($uid) as $id => $_) {
+            if ($this->modules->webPath($id) === null) continue;
+            $module = true;
+            $meldet = $meldet || $this->modules->wantsHints($id);
         }
-        $body = '<h2>Ihre Module</h2><p>Angemeldet als <strong>' . V::h($this->session['display'] ?: $this->session['login']) . '</strong>.</p>'
-            . ($items !== '' ? '<ul class="modules">' . $items . '</ul>' : '<p>Für dieses Konto sind noch keine Module freigegeben.'
-                . ((int)$this->session['user_admin'] === 1 ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p>');
-        $pending = false;
-        $body = '<section class="card">' . $body . '</section>';
-        // „Mein Überblick“ (Entwurf A, 28.11.2026): Module mit `[web] hinweise = true` melden, was für diese Person ansteht. Die Seite fragt sie
-        // selbst ab (core.js: GET <pfad>/hinweise mit der Sitzung des Browsers); die Basis liest dafür keine Daten der Module.
-        $meldet = false;
-        foreach ($this->users->access($uid) as $module => $a) $meldet = $meldet || ($this->modules->webPath($module) !== null && $this->modules->wantsHints($module));
-        // Die Quellen stehen in der Seitenleiste (`.menu-app[data-hinweise]`); dieselbe Abfrage füllt dort die Zähler und hier die Karte.
-        // „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es
-        // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
-        if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
-            . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
-        $ihrStart = $this->ersteSchritte();   // steht ganz oben, auch über Einrichtung und Server-Zustand der Admins
-        $body = $this->neuKarte() . $this->kalenderKarte($uid) . $body . $this->tourDaten();
-        if ((int)$this->session['user_admin'] === 1) {
-            $server = '';
-            try {
-                [$tiles, $pending] = $this->statusTiles();
-                if ($tiles !== '') $server = '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . $tiles . '</section>';
-            } catch (\Throwable) { /* ohne Werte keine Karte */ }
-            $setup = '';
-            try {
-                $sum = $this->ov()->summary();
-                $pct = $sum['total'] ? (int)round(100 * $sum['done'] / $sum['total']) : 100;
-                $setup = '<a class="card setup-card" href="/verwaltung/einrichtung"><h2>' . V::heading('Einrichtung') . ' ' . ($sum['done'] >= $sum['total'] ? '<span class="tag ok">✓ fertig</span>' : '<span class="tag warn">' . ($sum['total'] - $sum['done']) . ' offen</span>') . '</h2>'
-                    . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
-                    . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.'
-                    . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
-            } catch (\Throwable) { /* ohne Überblick keine Karte */ }
-            // Der frühere Kasten „Neu hier? Einrichtung in fünf Schritten“ ist in der Liste „Ihr Start“ aufgegangen (ersteSchritte).
-            $assistent = '';
-            // Entwurf A (28.11.2026): Einrichtung und Server-Zustand oben nebeneinander, Module darunter.
-            $body = $assistent . ($setup !== '' || $server !== '' ? '<div class="start-oben">' . $setup . $server . '</div>' : '') . $body;
+        // Morgenübersicht (Wahl des Nutzers 21.12.2026, StartSeite.php): Die Basis zeigt Störungen und wer fehlt, core.js ergänzt die Hinweise der Module
+        // aus denselben Abfragen wie für die Zähler der Seitenleiste. Sie ersetzt „Mein Überblick“ und die Liste „Ihre Module“ (steht im Menü).
+        $rollen = [];
+        try { $rollen = array_filter($this->printerRoles()); } catch (\Throwable) { /* ohne Zuordnung */ }
+        $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
+        $body = $seite->html($meldet);
+        if ($admin) try {
+            $platte = ($this->system ?? new SystemStatus())->read()['disk'];
+            if ($platte) $this->plattenVerlauf($platte['gesamt'] - $platte['frei']);
+        } catch (\Throwable) { /* ohne Messwert kein Verlauf */ }
+        if (!$module) $body .= '<section class="card"><p>Für dieses Konto sind noch keine Module freigegeben.'
+            . ($admin ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p></section>';
+        // Darunter ruhig der Rest: Einrichtung, Praxiskalender, „Team heute“ (für die Praxisleitung) und Neuigkeiten.
+        $start = $this->ersteSchritte();
+        $body .= $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
+            // „Team heute“: füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es nur der Praxisleitung. Ohne Kacheln verborgen.
+            . ($meldet ? '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' : '')
+            . $this->neuKarte() . $this->tourDaten();
+        return Response::html(V::page(StartSeite::gruss((string)($this->session['display'] ?: $this->session['login'])), $body, $this->nav(), $this->config->practice, null, ['breit' => true, 'unter' => $seite->tag()]));
+    }
+
+    /** Karte „Einrichtung“ für Admins, solange nötige Schritte offen sind (fertig = keine Karte; die Liste „Ihr Start“ ersetzt sie). */
+    private function einrichtungKarte(): string {
+        try {
+            $sum = $this->ov()->summary();
+            if ($sum['done'] >= $sum['total']) return '';
+            $pct = (int)round(100 * $sum['done'] / $sum['total']);
+            return '<a class="card setup-card" href="/verwaltung/einrichtung"><h2>' . V::heading('Einrichtung') . ' <span class="tag warn">' . ($sum['total'] - $sum['done']) . ' offen</span></h2>'
+                . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
+                . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.' . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
+        } catch (\Throwable) {
+            return '';   // ohne Überblick keine Karte
         }
-        $body = $ihrStart . $body;
-        $vorname = preg_split('/\s+/u', trim((string)($this->session['display'] ?: $this->session['login'])))[0] ?? '';
-        $response = Response::html(V::page($vorname !== '' ? 'Guten Tag, ' . $vorname : 'Start', $body, $this->nav(), $this->config->practice, '', ['breit' => true]));
-        // Wird gerade ein Guthaben abgefragt, nach kurzer Zeit neu laden, damit der neue Wert erscheint.
-        return $pending ? $response->with('Refresh', '3; url=/') : $response;
     }
 
     /**
@@ -2034,6 +2030,7 @@ final class Web {
     private function tourSchritte(bool $admin): array {
         $t = [
             ['ziel' => '', 'titel' => 'Willkommen bei Praxisherz', 'text' => 'Diese kurze Tour zeigt in einer Minute, wo was liegt. Sie können sie jederzeit beenden und später über die Suche („Tour“) wieder starten.'],
+            ['ziel' => '#heute', 'titel' => 'Ihr Tag auf einen Blick', 'text' => 'Was jetzt wichtig ist, wer heute fehlt und was für Sie zu tun ist. Ein Klick auf eine Zeile führt direkt dorthin; ist nichts offen, steht „Alles erledigt“ da.'],
             ['ziel' => 'details[data-menu="anwendungen"]', 'titel' => 'Anwendungen: die tägliche Arbeit', 'text' => 'Hier stehen die Module, zum Beispiel Kasse, Telefon oder Dokumente. Eine Zahl daneben heißt: Dort wartet etwas auf Sie. Die Reihenfolge ändern Sie durch Ziehen.'],
             ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Öffnungszeiten und Urlaube, Konten für das Team und die Drucker.'
                 . ($admin ? ' Nötig zum Start: ein eigenes Konto für jede Person.' : '')],
@@ -2112,18 +2109,20 @@ final class Web {
             . ($percent !== null ? '<progress class="progress" value="' . $percent . '" max="100" aria-label="' . V::h($label) . '">' . $percent . ' %</progress>' : '') . '</div>' . $extra . '</div>';
     }
 
+    /** Belegung einmal je Tag merken (Grundlage der Hochrechnung); auch beim Öffnen der Startseite, damit der Verlauf ohne Besuch der Serverseite wächst. */
+    private function plattenVerlauf(float $belegt): array {
+        $alt = json_decode((string)$this->db->setting('system.verlauf'), true);
+        $punkte = SystemStatus::verlaufErgaenzen(is_array($alt) ? $alt : [], $belegt, time());
+        if ($punkte !== $alt) $this->db->store('system.verlauf', json_encode($punkte, JSON_THROW_ON_ERROR));
+        return $punkte;
+    }
+
     /** Festplatte als breite Kachel: Balken für heute und – schraffiert – für die Hochrechnung in einem Jahr (Verlauf wird einmal je Tag gemerkt). */
     private function diskTile(float $frei, float $gesamt): string {
         $belegt = $gesamt - $frei;
         $used = (int)round(100 * $belegt / $gesamt);
         $prog = null;
-        try {
-            $alt = json_decode((string)$this->db->setting('system.verlauf'), true);
-            $punkte = SystemStatus::verlaufErgaenzen(is_array($alt) ? $alt : [], $belegt, time());
-            if ($punkte !== $alt) $this->db->store('system.verlauf', json_encode($punkte, JSON_THROW_ON_ERROR));
-            $prog = SystemStatus::prognose($punkte, $frei, time());
-        } catch (\Throwable) {
-        }
+        try { $prog = SystemStatus::prognose($this->plattenVerlauf($belegt), $frei, time()); } catch (\Throwable) { /* ohne Hochrechnung */ }
         $zukunft = $prog !== null && $prog['pro_jahr'] > 0 ? min(100 - $used, (int)round(100 * $prog['pro_jahr'] / $gesamt)) : 0;
         $level = $used >= 95 || SystemStatus::knapp($frei, $gesamt) ? 'bad' : ($used >= 85 ? 'warn' : 'ok');
         if ($prog === null) $text = 'Hochrechnung folgt: Der Zuwachs wird täglich gemessen und nach einigen Tagen berechnet.';
@@ -2176,7 +2175,7 @@ final class Web {
                 if (empty($st[$key])) continue;
                 $g = $st['guthaben'][$key] ?? null;
                 $wert = is_array($g) && isset($g['wert']) && is_numeric($g['wert']) ? (float)$g['wert'] : null;
-                $knopf = '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben', 'id' => $key === 'sms' ? 'sms' : '', 'zurueck' => 'start'])
+                $knopf = '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben', 'id' => $key === 'sms' ? 'sms' : '', 'zurueck' => 'server'])
                     . '<button class="icon-btn" title="Guthaben jetzt abfragen" aria-label="' . V::h($label) . ' aktualisieren"' . ($pending ? ' disabled' : '') . '>' . V::icon('st:aktualisieren') . '</button></form>';
                 $grp['Dienste'] .= $this->tile($icon, $label, $wert !== null ? number_format($wert, 2, ',', '.') . ' €' : ($g ? 'unbekannt' : 'noch nicht abgefragt'),
                     $pending ? 'wird abgefragt …' : (isset($niedrig[$key]) ? 'unter ' . $niedrig[$key]['schwelle'] . ' € – bitte aufladen' : ($g ? $sub . ', abgefragt ' . V::date((int)($g['zeit'] ?? 0)) : $sub . ': mit dem Pfeil abfragen')),
@@ -4085,9 +4084,9 @@ final class Web {
                 default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
-        if ($f('zurueck', 10) !== 'start') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
+        if ($f('zurueck', 10) !== 'server') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'server' => '/verwaltung/server?bereich=zustand', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
     }
 
     // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------

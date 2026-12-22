@@ -42,7 +42,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Neue Einträge entstehen aus den Bestellartikeln: unter „Artikel hinzufügen“ die Kachel anklicken oder das QR-Etikett scannen, dann die Packung scannen – Ablaufdatum und Charge stehen sofort im Formular.
 - **Scannen:** Mit einem Handscanner (2D, an USB; verhält sich wie eine Tastatur; getestet und empfohlen: Inateck BCST-73) den Code der Packung einlesen: Ablaufdatum, Charge und PZN kommen von selbst, Name und Menge merkt sich Praxisherz
   nach dem ersten Mal. Bei „Leer melden“ setzt der Scan des eigenen Etiketts oder des Packungs-Strichcodes den Artikel auf die Bestellliste; mehrere Scans hintereinander landen in einer Warteliste, und bei schon gemeldeten Artikeln fragt Praxisherz je Scan, ob mehr bestellt werden soll. Scanner auf Tastatur „Deutsch“ und „Enter“ am Ende stellen.
-- Auf der Startseite von Praxisherz fasst „Mein Überblick“ zusammen, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
+- Auf der Startseite von Praxisherz zeigt die Morgenübersicht, was ansteht; Erinnerungen über den Nachrichten-Ausgang der Basis.
 
 ## Was man braucht
 
