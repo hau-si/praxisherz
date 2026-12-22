@@ -13,7 +13,7 @@ class Ansicht {
     public static string $csrf = '';
     public static string $login = '';
 
-    public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'vidiert-aufgabe' => 'Vidiert, die Aufgabe steht an der Anmeldung.', 'vidiert-abgelegt-aufgabe' => 'Vidiert und in die T2med-Akte gelegt. Die Aufgabe steht an der Anmeldung.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
+    public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'vidiert-aufgabe' => 'Vidiert, die Aufgabe steht an der Anmeldung.', 'vidiert-abgelegt-aufgabe' => 'Vidiert und in die T2med-Akte gelegt. Die Aufgabe steht an der Anmeldung.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'uebernahme-zurueck' => 'Rückgängig gemacht.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
         'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-teil' => 'Vermerkt. Der Rest fehlt noch in der Akte: bitte den Knopf oben drücken.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
@@ -205,6 +205,7 @@ class Ansicht {
             . '<input type="hidden" name="aktion" value="stapel"><strong data-dk-stapelzahl>0 gewählt</strong><button type="button" class="dk-link" data-dk-alle>Alle</button><input type="hidden" name="was" value=""><button class="button secondary" data-dk-was="erledigen" data-frage="Gewählte erledigen?">Erledigt</button>'
             . '<button class="button secondary" data-dk-was="papierkorb" data-loeschen="Gewählte in den Papierkorb?">Papierkorb</button><button type="button" class="dk-link" data-dk-wahlaus>Abbrechen</button></form>';
         if ($modus === 'eingang' && self::$r['eingang'] && $bereich === 'offen') $o .= self::scanFehler();
+        if ($modus === 'vidieren' || in_array($bereich, ['offen', 'arzt'], true)) $o .= self::fehltHeute($personen, $param([]) ? self::u($route, $param([])) : self::u($route));
         // Filterblasen nur, wo es etwas zu filtern gibt
         $gibt = array_count_values(array_map(fn($x) => (string)$x['quelle'], $liste));
         $blasen = array_filter($liste, fn($x) => (int)$x['dringend'] === 1) ? ['dringend' => 'Dringend'] : [];
@@ -268,6 +269,30 @@ class Ansicht {
         foreach ([['uebersicht', 'liste', 'Übersicht', $uebersicht], ['', 'dokument', 'Einzeln lesen', !$uebersicht]] as [$a, $sym, $text, $an])
             $o .= '<a href="' . dk_h(self::u('/vidieren', ['ansicht' => $a])) . '"' . ($an ? ' aria-current="page"' : '') . '>' . self::ico($sym) . $text . '</a>';
         return $o . '</nav>';
+    }
+
+    /**
+     * Eine Kollegin fehlt heute (wie im Telefon): ihre offenen Aufgaben zu Dokumenten mit einem Klick übernehmen, nie mit Grund. Vorlagen übernimmt die
+     * ärztliche Vertretung; die Anmeldung sieht nur, wo sie liegen. Nach der Übernahme eine Viertelstunde lang „Rückgängig“.
+     */
+    private static function fehltHeute(array $personen, string $zurueck): string {
+        $merk = self::$zurueck;
+        self::$zurueck = $zurueck;                    // zurück in die Liste, nicht zum gerade offenen Dokument
+        $o = '';
+        foreach (Uebernahme::letzte(self::$login) as $u) $o .= '<div class="dk-fehlt da" role="status">' . self::ico('haken') . '<span>Von <strong>' . dk_h($u['name']) . '</strong> übernommen: '
+            . dk_h($u['text']) . (str_contains($u['text'], 'Aufgabe') ? ' · <a href="' . dk_h(self::u('/aufgaben')) . '">ansehen</a>' : '') . '</span>' . self::form('uebernehmen-zurueck', $u['id'], '<button class="small secondary">Rückgängig</button>', 'inline') . '</div>';
+        $weg = Vertretung::abwesend();
+        foreach (Uebernahme::offen(self::$login, self::$r, $personen) as $login => $p) {
+            $meins = Uebernahme::zahl(count($p['aufgaben']), count($p['vorlagen']));
+            $v = Vertretung::plan()[$login] ?? '';
+            $v = $v !== '' && !isset($weg[$v]) ? (string)(array_column($personen, 'name', 'login')[$v] ?? '') : '';
+            $satz = $p['vertretung'] ? Uebernahme::zahl(0, $p['vertretung']) . ' bei ' . ($v !== '' ? $v . ' (Vertretung)' : 'den anderen Ärzten') : '';
+            $o .= '<div class="dk-fehlt" id="' . dk_h(Uebernahme::anker((string)$login)) . '"><span><strong>' . dk_h($p['name']) . '</strong> fehlt heute: ' . dk_h($meins !== '' ? $meins : $satz)
+                . ($meins !== '' && $satz !== '' ? '<small>' . dk_h($satz) . '</small>' : '') . '</span>'
+                . ($meins !== '' ? self::form('uebernehmen', 0, '<input type="hidden" name="von" value="' . dk_h((string)$login) . '"><button class="small secondary">Ich übernehme</button>', 'inline') : '') . '</div>';
+        }
+        self::$zurueck = $merk;
+        return $o;
     }
 
     /** Dateien aus dem Scaneingang, die sich nicht übernehmen ließen: ansehen, noch einmal einlesen oder löschen. */
@@ -663,7 +688,7 @@ class Ansicht {
             if ($andere !== '') $merken[] = $unter('plus', 'Anderes Dokument anhängen', self::form('anhaengen', $id, '<label class="dk-feld"><span>Dieses Dokument kommt hinten dran</span><select name="anderes" required><option value="">Bitte wählen</option>' . $andere . '</select></label>'
                 . '<p class="dk-klein">Für Sendungen, die in mehreren Teilen ankamen. Das angehängte Dokument wandert in den Papierkorb.</p><button class="button secondary" data-frage="Zusammenfügen?">Zusammenfügen</button>'));
         }
-        // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Telefonbuch beim Absender steht;
+        // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Verzeichnis beim Absender steht;
         // fehlt sie, führt der Knopf zum Eintrag (oder zu einem neuen, mit Name und Faxnummer vorbelegt).
         $telefon = isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb';
         $ptel = $telefon ? self::patientTelefon($d) : '';
@@ -675,12 +700,9 @@ class Ansicht {
             if ($tel !== '' && $telefon) {
                 $weiter[] = self::anrufKnopf(Faxen::anzeige($tel), (string)$kontakt['name'], 'Absender anrufen', $id);
             } elseif ($tel === '' && $k->recht('fax')) {
-                $zentral = Faxen::zentralWege() !== null;
-                $ziel = $kontakt ? ['bereich' => 'buch', 'k' => (int)$kontakt['id']] : ['bereich' => 'buch', 'neu' => 1, 'nummer' => $faxnr, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80)];
-                $adresse = dk_basis() . '/ausgang?' . http_build_query($ziel);
-                // Mit zentralem Verzeichnis wird die Telefonnummer dort eingetragen (beim Eintrag bzw. Bereich, sonst ein neuer Eintrag mit Name und Faxnummer).
-                if ($zentral && $kontakt && !empty($kontakt['zentral'])) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'id' => (int)$kontakt['rid']] + ((int)$kontakt['pos'] > 0 ? ['b' => (int)$kontakt['bid']] : []));
-                elseif ($zentral && !$kontakt) $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query(['art' => 'fest', 'neu' => 1, 'name' => $ziel['name'], 'fax' => Faxen::anzeige(Faxen::nummer($faxnr))]);
+                // Die Telefonnummer steht im Verzeichnis der Praxis: beim Eintrag bzw. Bereich, sonst ein neuer Eintrag mit Name und Faxnummer
+                $adresse = FaxAnsicht::ZENTRAL . '?' . http_build_query($kontakt ? ['art' => 'fest', 'id' => $kontakt['rid']] + ($kontakt['pos'] > 0 ? ['b' => $kontakt['bid']] : [])
+                    : ['art' => 'fest', 'neu' => 1, 'name' => mb_substr(trim((string)($d['absender'] ?? '')), 0, 80), 'fax' => Faxen::anzeige(Faxen::nummer($faxnr))]);
                 $weiter[] = '<a href="' . dk_h($adresse) . '" title="Zum Anrufen fehlt eine Telefonnummer: Die Faxnummer des Absenders (' . dk_h($faxnr) . ') wird nicht gewählt. Hier im Verzeichnis eine Telefonnummer eintragen.">'
                     . self::ico('anruf') . 'Telefonnummer des Absenders hinterlegen</a>';
             }

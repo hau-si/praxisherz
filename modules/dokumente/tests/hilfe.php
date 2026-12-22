@@ -84,3 +84,20 @@ function dk_postfaecher(string $datei, array $faecher): void {
         'sicher' => 'tls', 'abdruck' => '', 'nutzer' => $f['adresse'] ?? '', 'ordner' => 'INBOX', 'passwort' => ''], $faecher)];
     file_put_contents($datei, json_encode($d));
 }
+
+/**
+ * Feste Nummern im Verzeichnis der Praxis anlegen, wie die Basis es tut (Tests und Vorschau); danach liest das Modul sie nur. $eintraege: Felder von
+ * Verzeichnis::speichern (name, fax, telefon, symbol, notiz …), ein vorhandener Name wird geändert.
+ */
+function dk_verzeichnis(string $ordner, array $eintraege): void {
+    require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+    $v = Praxisherz\Core\Verzeichnis::class;
+    if (!is_dir($ordner)) mkdir($ordner, 0755, true);
+    $v::$ordner = $ordner;
+    $v::$nurLesen = false;
+    $v::zuruecksetzen();
+    $da = array_column($v::festWege(), 'rid', 'name');
+    foreach ($eintraege as $e) $v::speichern((int)($da[$e['name']] ?? 0), $e + ['telefon' => '', 'fax' => '', 'email' => '', 'kim' => ''], 'fest', 'Test');
+    $v::zuruecksetzen();
+    putenv("PRAXISHERZ_PATIENTEN_ORDNER=$ordner");
+}

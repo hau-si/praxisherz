@@ -851,6 +851,9 @@ try { $hand($tu); check(false, 'abgelegt'); } catch (PraxisherzUnklar) {}
 check($tu->n === 2 && (int)Einladungen::eins($gu)['unklar'] > 0 && str_contains(Einladungen::eins($gu)['auto_fehler'], 'in der Akte nachsehen'), 'von Hand ungeklärt: am Bogen gemerkt');
 foreach ([time(), time() + 3000] as $x) check(Uebertragung::automatisch($k, $t2, 'Praxis', $x)['abgelegt'] === 0, 'Dienst fasst den Bogen nicht an');
 check(count($t2->aufrufe) === $vorher && count(glob("$dir/gdt-erg/gdt-*.json")) === 1 && Einladungen::eins($gu)['status'] === 'ausgefuellt', 'kein zweites PDF');
+// Nach dem Ablegen gleich der nächste: ohne Patienten aus T2med irgendeiner, sonst nur einer desselben Patienten
+check(Einladungen::naechster(null) === (string)Einladungen::liste('ausgefuellt')[0]['id'] && Einladungen::naechster(['pid' => 'p-951', 'name' => 'Gerda Datei', 'geburtsdatum' => '1980-02-03']) === (string)$gu
+    && Einladungen::naechster(['pid' => 'p-fremd', 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01']) === '', 'nächster ausgefüllter Bogen wechselt nie den Patienten aus T2med');
 // danach von Hand abgelegt: Meldung und Sperre weg, die gewählte Übernahme der Telefonnummer läuft
 $hand($t2);
 $gx = Einladungen::eins($gu);

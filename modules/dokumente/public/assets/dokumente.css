@@ -48,7 +48,8 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-feld input, .dk-feld select, .dk-feld textarea { width: 100%; margin: 0; box-sizing: border-box; font-size: 14px; }
 .dk-zwei { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
 .dk-haken { display: flex; align-items: center; gap: 8px; font-size: 14px; flex-wrap: wrap; }
-.dk-haken input { width: auto; margin: 0; }
+.dk-haken input { width: auto; margin: 0; flex: none; }
+.dk-haken:has(> input:only-child) { flex-wrap: nowrap; }   /* nur Haken und Text: Text bricht neben dem Haken um, nicht darunter */
 .dk-klein { margin: 0; font-size: 13px; color: #5c6e69; }
 .dk-buchzeile { display: flex; gap: 12px; margin: 0 0 6px; font-size: 14px; }
 .dk-buchzeile span { flex: 0 0 96px; color: #5c6e69; }
@@ -332,17 +333,10 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-hinweis-warn form { margin-top: 8px; }
 .dk-warnhaken { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fff8e6; border: 1px solid #ecd28a; }
 .dk-tabpatient { display: block; width: 100%; margin: 0 0 10px; text-align: left; white-space: normal; }
-/* Fax-Telefonbuch: kleines Symbol je Empfänger (Arztpraxis, Krankenhaus …) und Auswahl im Eintrag */
+/* Empfänger im Ausgang: kleines Symbol (Arztpraxis, Krankenhaus …) */
 .dk-ksym { display: inline-flex; vertical-align: -3px; margin-right: 5px; color: #12695d; }
 .dk-ksym svg { width: 16px; height: 16px; }
 .dk-fxchips .vg-chip { display: inline-flex; align-items: center; }
-.dk-symwahl-reihe { display: flex; flex-wrap: wrap; gap: 6px; }
-.dk-symwahl-reihe label { display: inline-flex; margin: 0; cursor: pointer; }
-.dk-symwahl-reihe input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.dk-symwahl-reihe span { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border: 1px solid #cad8d2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 13px; font-weight: 600; }
-.dk-symwahl-reihe span svg { width: 16px; height: 16px; }
-.dk-symwahl-reihe input:checked + span { background: #1f6f5c; border-color: #1f6f5c; color: #ffffff; }
-.dk-symwahl-reihe input:focus-visible + span { outline: 3px solid #1f6f5c; outline-offset: 2px; }
 
 /* E-Mail und KIM: Stand von Virenprüfung und Spamfilter */
 .dk-post-schutz { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 10px 12px; margin: 12px 0; }
@@ -501,6 +495,15 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-wahlmodus .dk-zeile:is([data-id], [data-dk-mail])::after { content: ""; position: absolute; left: 12px; top: 16px; width: 16px; height: 16px; box-sizing: border-box; border: 2px solid #5c6e69; border-radius: 4px; background: #ffffff; }
 .dk-wahlmodus .dk-zeile:is(.gewaehlt, .dk-gewaehlt)::after { content: "✓"; background: #12695d; border-color: #12695d; color: #ffffff; font-size: 12px; font-weight: 700; line-height: 12px; text-align: center; }
 /* Nicht lesbare Scans */
+/* Eine Kollegin fehlt heute: ihre Aufgaben übernehmen (wie im Telefon), danach „Rückgängig“ */
+.dk-fehlt { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: #fff8e6; font-size: 14px; line-height: 1.4; }
+.dk-fehlt.da { background: #e5f3ed; }
+.dk-fehlt:target { outline: 2px solid #d99a00; }
+.dk-fehlt > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dk-fehlt small { display: block; color: #5c6e69; font-size: 13px; }
+.dk-fehlt > svg { width: 18px; height: 18px; flex: none; }
+.dk-fehlt form { margin: 0; flex: none; }
+.dk .dk-fehlt button { margin: 0; white-space: nowrap; }
 .dk-scanfehler { margin: 8px 0 0; padding: 8px 10px; border: 1px solid #ecd28a; background: #fff8e6; border-radius: 10px; font-size: 14px; }
 .dk-scanfehler > summary { display: flex; align-items: center; gap: 6px; font-weight: 600; color: #6b4d00; cursor: pointer; list-style: none; }
 .dk-scanfehler > summary svg { width: 18px; height: 18px; }

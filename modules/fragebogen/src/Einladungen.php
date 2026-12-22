@@ -276,6 +276,15 @@ final class Einladungen {
         return $s->fetchAll();
     }
 
+    /**
+     * Kennung des nächsten ausgefüllten Bogens nach dem Ablegen, sonst ''. Ist ein Patient aus T2med geöffnet, nur ein weiterer Bogen dieses Patienten:
+     * Ein geöffneter Bogen macht seinen Patienten zum Patienten des Tabs (data-ph-oeffnet), und der darf nicht unbemerkt wechseln.
+     */
+    public static function naechster(?array $patient): string {
+        foreach (self::liste('ausgefuellt') as $e) if ($patient === null || Start::passt($e, $patient)) return (string)$e['id'];
+        return '';
+    }
+
     /** @return array<string,int> Anzahl je Reiter */
     public static function zaehler(): array {
         $o = array_fill_keys(array_keys(self::REITER), 0);

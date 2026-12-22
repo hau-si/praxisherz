@@ -15,7 +15,7 @@ $css = (string)file_get_contents(dirname(__DIR__) . '/core/public/assets/core.cs
 $env = new Env();
 // Alle echten Module aus modules/ (ohne Beispielmodul), damit Menü, Rechte und Einrichtung wie auf einem Server mit allen Modulen aussehen.
 $alle = json_decode((string)shell_exec(escapeshellarg(dirname(__DIR__) . '/core/bin/praxisherz-modul-pruefen') . ' --alle --json ' . escapeshellarg(dirname(__DIR__) . '/modules')), true);
-$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'homepage'];
+$reihe = ['kasse', 'terminzettel', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'sono', 'homepage'];
 $echte = array_values(array_filter($alle['modules'] ?? [], fn($m) => in_array($m['module']['id'], $reihe, true)));
 usort($echte, fn($a, $b) => array_search($a['module']['id'], $reihe, true) <=> array_search($b['module']['id'], $reihe, true));
 if (count($echte) === count($reihe)) {
@@ -28,7 +28,7 @@ foreach (array_keys($env->modules->all()) as $id) $env->users->setAccess($annaId
 [$bert] = $env->user('bert'); $env->users->setRoles($bert, ['Arzt']);
 [$clara] = $env->user('clara'); $env->users->setRoles($clara, ['MFA']);
 // Erfundene Zugänge: Arzt alle Module, MFA die Module am Empfang
-foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
+foreach (['kasse', 'signatur', 'qm', 'tasks', 'personal', 'fragebogen', 'telefon', 'dokumente', 'sono', 'terminzettel', 'homepage'] as $id) if ($env->modules->has($id)) $env->users->setAccess($bert, $id, false, $env->modules->rightIds($id));
 foreach (['kasse', 'signatur', 'tasks', 'fragebogen', 'telefon', 'dokumente'] as $id) if ($env->modules->has($id)) $env->users->setAccess($clara, $id, false, $env->modules->rightIds($id));
 $env->user('dora');
 
@@ -48,8 +48,12 @@ foreach ($cases as $name => $url) {
 }
 // Verbindungen und Updates brauchen eigene Dienste (hier mit erfundenem Status statt der root-Dienste).
 [$cenv, $con] = con_env(['mail' => ['art' => 'smtp', 'absender' => 'suite@example.org', 'host' => 'smtp.example.org', 'port' => 587, 'benutzer' => 'suite@example.org', 'passwort_gesetzt' => true],
-    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.example.org', 'freigabe' => '', 'ordner' => 'praxisherz', 'passwort_gesetzt' => false]], 'letzte' => null]);
-[$cb] = admin_browser($cenv, 'anna'); $cb->web = fn() => $cb->defaultWeb(null, null, $con);
+    'ablage' => [['id' => 'steuerbuero', 'name' => 'Steuerbüro', 'art' => 'sftp', 'host' => 'nas.example.org', 'freigabe' => '', 'ordner' => 'praxisherz', 'passwort_gesetzt' => false]], 'letzte' => null,
+    'uebersetzung_lokal' => ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => ['en' => 'Englisch', 'uk' => 'Ukrainisch', 'tr' => 'Türkisch']]]);
+if (count($echte) === count($reihe)) { $cenv->modules = Modules::fromArray($echte); $cenv->users = new Praxisherz\Core\Users($cenv->db, $cenv->secrets, $cenv->modules); $cenv->auth = new Praxisherz\Core\Auth($cenv->db, $cenv->users, $cenv->audit, '192.0.2.10'); }
+[$cb, $cbId] = admin_browser($cenv, 'anna');
+foreach (array_keys($cenv->modules->all()) as $id) $cenv->users->setAccess($cbId, $id, true, []);
+ $cb->web = fn() => $cb->defaultWeb(null, null, $con);
 $r = $cb->get('/verwaltung/verbindungen'); echo str_pad('verbindungen', 14) . $r->status . "\n"; if ($r->status === 200) seite('verbindungen', $r->body, $out, $css);
 Updates::$state = $env->dir . '/update'; mkdir(Updates::$state); Updates::$unit = $env->dir . '/praxisherz-update.path'; touch(Updates::$unit);
 file_put_contents(Updates::$state . '/status.json', json_encode(['state' => 'done', 'channel' => 'beta', 'checked_at' => time(), 'local' => ['0.21.4-beta.1', $env->config->version()],

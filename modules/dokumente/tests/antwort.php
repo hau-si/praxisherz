@@ -334,7 +334,7 @@ Faxen::abgleichen(); Faxen::abgleichen();
 check(Faxen::eins($fx)['akte_stand'] === 'offen' && Dokumente::eins($cx)['fax_stand'] === 'gesendet' && substr_count($verlauf($cx), 'angekommen') === 1 && is_file("$dir/daten/akte.an"), 'nachgeholt, genau einmal');
 Akte::antwortenLauf($k);
 // Name und Nummer passen nicht zusammen
-Faxen::kontaktSpeichern(0, ['name' => 'Pflegedienst Sonnenschein', 'nummer' => '030 1234599']);
+dk_verzeichnis("$dir/patienten", [['name' => 'Pflegedienst Sonnenschein', 'fax' => '030 1234599']]);
 $cy = $fax(dk_text_pdf([$heim, ['empf']]));
 check(str_contains(wirft(fn() => Antwort::senden($k, $cy, $ein(['akte' => '', 'name' => 'Pflegedienst Sonnenschein']), $anna, false), 'falscher Name'), 'andere Faxnummer') && Faxen::zumDokument($cy) === [], 'nur der Name geändert: abgelehnt');
 // Dringend und nicht gesehen: „danach erledigt“ greift nicht, der Grund steht im Verlauf

@@ -368,7 +368,8 @@ Neben `hinweise` darf jedes Modul diese freiwilligen Felder liefern (ältere Bas
   Wer heute den ganzen Tag fehlt, steht in der Personenliste der Basis (`$k->personen()`, Feld `fehlt`; braucht `[web] personen`), nie mit Grund.
   `text` = Zahl und Sache („2 Anliegen“, bis 60 Zeichen), `link` = Seite im eigenen Modul, auf der sich die Arbeit übernehmen lässt (bei mehreren Abwesenden je Person ein eigenes Sprungziel). Der Link selbst
   ändert nichts. Die Basis fasst alle Module je Person zusammen („Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“) und beachtet nur Personen, die nach
-  ihrem eigenen Stand fehlen. Bisher: Aufgaben (`Uebernahme::melden`) und Telefon (`Vorgaenge::uebernehmenMelden`, angefangene Anliegen, nur bei `?team=1`). Keine Titel, keine Patientennamen.
+  ihrem eigenen Stand fehlen. Bisher: Aufgaben (`Uebernahme::melden`), Telefon (`Vorgaenge::uebernehmenMelden`, angefangene Anliegen, nur bei `?team=1`)
+  und Dokumente (`Uebernahme::melden`, nur bei `?team=1`: Aufgaben zu Dokumenten; ärztliche Vorlagen nur für die Vertretung). Keine Titel, keine Patientennamen.
 - `arbeitsplatz`: eigener Arbeitsplatz heute. Gilt nur, wenn der Dienstplan (Modul Personal, `kalender.json`) nichts sagt. Bisher: Aufgaben.
 - `laeuft`: ein Wort für die Zeile „Telefon, Sicherung und Server laufen“, nur solange der Dienst des Moduls wirklich läuft. Nur bei `?team=1` prüfen
   (das fragt die Startseite), nicht auf jeder Seite. Bisher: Telefon.
@@ -705,7 +706,7 @@ beliebig viele **Bereiche** (Wohnbereich, Station, Stockwerk) mit eigenem Namen,
 - **Melden (nur zum Anlegen):** `PraxisherzPatienten::melden(['fest' => ['name' => …, 'kurz' => …, 'symbol' => …, 'gruppe' => …,
   'notiz' => …, 'telefon' => …, 'fax' => …, 'email' => …, 'kim' => …]])`. Die Basis legt den Eintrag an, wenn sie die Faxnummer (sonst
   die Telefonnummer) noch nicht kennt; kennt sie sie, ergänzt sie höchstens eine fehlende Telefonnummer. Geändert und gelöscht wird nur
-  auf der Seite der Basis. Gedacht für den einmaligen Umzug eigener Telefonbücher (Dokumente: Fax-Telefonbuch).
+  auf der Seite der Basis. Gedacht für „Empfänger merken“ (Dokumente, beim Faxen an eine neue Nummer).
 
 ## KI-Anbieter der Basis (Verbindung `ki`, ab `core_api = "7"`)
 

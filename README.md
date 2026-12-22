@@ -79,7 +79,7 @@ Alle Bilder zeigen erfundene Beispieldaten (Praxis Beispiel, example.org); neu e
 
 ![Starter](docs/screenshots/starter.png)
 
-**Öffnungszeiten:** Unter Praxis → Öffnungszeiten pflegt die Praxis (auch die MFA mit dem Recht „Öffnungszeiten pflegen“) Sprech- und Telefonzeiten, Urlaub, Fortbildung und Sonderöffnungen mit Vertretung je Zeitraum sowie die Feiertage des Bundeslands, einzeln an- und abwählbar. Homepage und Telefon übernehmen alles von selbst: Mitteilung auf der Homepage, Ansage mit Vertretung am Telefon.
+**Öffnungszeiten:** Unter Praxis → Öffnungszeiten pflegt die Praxis (auch die MFA mit dem Recht „Öffnungszeiten pflegen“) Sprech- und Telefonzeiten, Urlaub, Fortbildung und Sonderöffnungen mit Vertretung je Zeitraum sowie die Feiertage des Bundeslands, einzeln an- und abwählbar. Homepage und Telefon übernehmen alles von selbst: Mitteilung auf der Homepage, Ansage mit Vertretung am Telefon. Der Kalender zeigt das ganze Jahr, dazu, wen die Praxis vertritt und wer im Team fehlt; eingetragen wird durch Überstreichen der Tage.
 
 ![Öffnungszeiten](docs/screenshots/zeiten.png)
 
@@ -101,11 +101,11 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Mitarbeiterkarte](docs/screenshots/karten.png)
 
-**Verbindungen:** Zugänge, die mehrere Module brauchen (T2med, E-Mail, SMS, Letterxpress, Ablage per SFTP oder SMB), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet.
+**Verbindungen:** Zugänge, die mehrere Module brauchen (E-Mail, KIM, SMS, Letterxpress, Übersetzung, KI-Anbieter, Ablage per SFTP oder SMB; T2med hat eine eigene Seite), werden einmal eingetragen; ein Modul bekommt nur die, die es anmeldet.
 
 ![Verbindungen](docs/screenshots/verbindungen.png)
 
-**Kasse – Startseite:** Links die Rechnungen aus T2med mit Filter (offen, zurückgestellt, überwiesen), Namenssuche und Marken; die neueste ist vorgewählt, Karte ist vorbelegt, ein Klick kassiert. „Zurückstellen“ blendet eine Rechnung aus der Liste aus, ohne sie zu drucken. Rechts die Kasse für freie Eingabe, IGeL und GOÄ (Suche nach Ziffer oder Namen, auch ohne T2med-Rechnung) in zwei Spalten ohne Scrollen. Aus T2med öffnet sich dieselbe Startseite mit dem Patienten in der Patientenkarte.
+**Kasse – Startseite:** Links die Rechnungen (offen, versandt, zurückgestellt; bezahlte unter „Ablage“) mit Suche nach Name oder Nummer; die neueste ist vorgewählt, Karte ist vorbelegt, ein Klick kassiert. „Zurückstellen“ blendet eine Rechnung aus der Liste aus, ohne sie zu drucken. Rechts oben der Patient, darunter Zahlung und Rechnung; das „+“ öffnet die freie Eingabe für IGeL und GOÄ (Suche nach Ziffer oder Namen, auch ohne T2med-Rechnung). Aus T2med öffnet sich dieselbe Startseite mit dem Patienten in der Patientenkarte.
 
 ![Kasse](docs/screenshots/kasse-start.png)
 
@@ -159,7 +159,7 @@ Der **ärztliche Bereitschaftsdienst** (jede Woche gleich, an Feiertagen oder ei
 
 ![Signatur-Software](docs/screenshots/signatur-software.png)
 
-**Qualitätsmanagement:** QM-Handbuch mit Ordnern, Tags und Suche nach Namensschnipseln. Dokumente entstehen im einfachen Editor (Überschriften, Listen, Checklisten, Tabellen, Bilder) oder aus Word-Dateien (z. B. den QEP-Mustern der KBV), werden vidiert, den MFA zur Kenntnis vorgelegt und von ihnen als gelesen bestätigt; Wiedervorlage nach Prüffrist.
+**Qualitätsmanagement:** QM-Handbuch mit Ordnern, Tags und Suche nach Namensschnipseln. Dokumente entstehen im einfachen Editor (Überschriften, Listen, Checklisten, Tabellen, Bilder) oder aus Word-Dateien (z. B. den QEP-Mustern der KBV), werden vidiert, den MFA zur Kenntnis vorgelegt und von ihnen als gelesen bestätigt; nach „Gelesen“ und „Vidieren“ öffnet sich gleich das nächste Dokument. Wiedervorlage nach Prüffrist.
 
 ![QM-Lesemappe](docs/screenshots/qm-lesemappe.png)
 
@@ -195,7 +195,7 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Aufgaben-Wochenraster](docs/screenshots/tasks-raster.png)
 
-**Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Mein Bereich“ nur ihre eigenen Daten. Dazu Zeiterfassung mit Stempeluhr (Korrekturen der laufenden Woche gelten sofort, ältere gibt die Praxisleitung frei), Urlaub mit Stundenkonto und der Dienstplan, der bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen warnt – auch vor dem Bestätigen eines Tauschs.
+**Personal:** Je Person eine Akte mit Vertragsständen, Gehalt nach Tarif, Fortbildungen, Gesprächen und Dokumenten. Die Fristenliste zeigt, was ansteht; jede Person sieht unter „Meine Zeit“ nur ihre eigenen Daten. Dazu Zeiterfassung mit Stempeluhr (Korrekturen der laufenden Woche gelten sofort, ältere gibt die Praxisleitung frei), Urlaub mit Stundenkonto und der Dienstplan, der bei zu kurzer Ruhezeit und zu langen Tagen oder Wochen warnt – auch vor dem Bestätigen eines Tauschs.
 
 ![Personal-Team](docs/screenshots/personal-team.png)
 
@@ -239,7 +239,7 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Sono-Bausteine](docs/screenshots/sono-bausteine.png)
 
-**Telefon – Startseite „Anliegen“:** Links die Anliegen, in der Mitte das gewählte Anliegen mit Patient, KI-Zusammenfassung und den nächsten Schritten als Reiter (In die Akte, Rücksprache, Kommentare), rechts Wählen, Warteschlange und Telefone in Echtzeit. Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Bearbeitung, Erledigt und Papierkorb; „Übernehmen“, „Dringend“, Kommentare, Zurückrufen am eigenen Telefon und SMS an den Anrufer. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
+**Telefon – Startseite „Anliegen“:** Links die Anliegen, rechts das gewählte mit Patient, Aufnahme zum Anhören, Text und KI-Zusammenfassung; die Hauptschritte (Zurückrufen, SMS schreiben, Erledigt) stehen als Knöpfe darüber, Akteneintrag und Bearbeitung daneben. Fehlt heute jemand, übernimmt man seine Anliegen mit einem Klick. Anrufer sprechen im Sprachmenü ihr Anliegen auf; die Spracherkennung (Whisper, auf dem Server) macht daraus eine Karte mit Name, Geburtsdatum, Rückrufnummer und Anliegen. Reiter Neu, In Arbeit, Beim Arzt und Später, darunter die Ablage mit Erledigt, Papierkorb und Spam. Die Vorgänge liegen verschlüsselt auf dem Server, die Tonaufnahme lässt sich 14 Tage anhören.
 
 ![Telefon-Vorgänge](docs/screenshots/telefon-vorgaenge.png)
 
@@ -247,17 +247,17 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Telefon-Statistik](docs/screenshots/telefon-statistik.png)
 
-**Telefon – Anlage:** Zustand der Anlage, Leitungen der Anbieter und Telefone der Praxis (mit automatischer Einrichtung für Snom-Telefone), Warteschlange, Rufgruppen, Sprachmenü mit Ansagen (Sprachausgabe auf dem Server) und Wartemusik. Mit T2med lassen sich Patienten suchen und ihre Akte am Arbeitsplatz öffnen (die Namensanzeige beim Anruf wird gerade an die Vorgaben von T2med angepasst).
+**Telefon – Anlage:** Zustand der Anlage, Leitungen der Anbieter und Telefone der Praxis (mit automatischer Einrichtung für Snom-Telefone), Warteschlange, Rufgruppen, Sprachmenü mit Ansagen (Sprachausgabe auf dem Server) und Wartemusik. Ruft eine Nummer aus dem Verzeichnis an, steht der Name am Telefon, und die Akte öffnet sich mit einem Klick am Arbeitsplatz.
 
 ![Telefonanlage](docs/screenshots/telefon-anlage.png)
 
-**Telefon – Einstellungen:** Links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen.
+**Telefon – Einstellungen:** Links die Bereiche (Telefonieren, Anliegen, Technik) mit gelbem Punkt, wo noch etwas offen ist, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen.
 
 ![Telefon-Einstellungen](docs/screenshots/telefon-einstellungen.png)
 
 ![Telefon-Sprachablauf](docs/screenshots/telefon-sprachablauf.png)
 
-**Telefon – Anrufe:** Wer wartet, wer telefoniert, welches Telefon klingelt – mit Namen aus dem Telefonverzeichnis und „Akte“; eine Nummer wählt man per Klick über das eigene Telefon.
+**Telefon – Anrufe:** Wer wartet, wer telefoniert, welches Telefon klingelt – mit Namen aus dem Verzeichnis und „Akte“, darunter die letzten Anrufer; eine Nummer wählt man per Klick über das eigene Telefon.
 
 ![Telefon-Anrufe](docs/screenshots/telefon-anrufe.png)
 
@@ -269,9 +269,13 @@ Patientenbefragung im QM: Ergebnis nach Quartalen, Ziele mit Ampel, Maßnahmen:
 
 ![Telefon-Tasten](docs/screenshots/telefon-tasten.png)
 
-**Fax senden (Modul Dokumente):** Am PC auf einen Faxdrucker (vFax1 …, auch mit fester Nummer, z. B. „Labor“) drucken, Dateien in die Seite ziehen oder ein Dokument aus dem Posteingang nehmen. Links stehen alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts Empfänger (Telefonbuch, Favoriten) und jeder Versuch mit Ergebnis. Empfangene Faxe kommen in den Posteingang.
+**Fax senden (Modul Dokumente):** Am PC auf einen Faxdrucker (vFax1 …, auch mit fester Nummer, z. B. „Labor“) drucken, Dateien in die Seite ziehen oder ein Dokument aus dem Posteingang nehmen. Links stehen alle Faxe vom Entwurf bis zum gesendeten, in der Mitte das Dokument, rechts die Empfänger aus dem Verzeichnis der Praxis (Favoriten als Knopf) und jeder Versuch mit Ergebnis. Empfangene Faxe kommen in den Posteingang.
 
 ![Fax senden](docs/screenshots/dokumente-ausgang.png)
+
+**Dokumente – Posteingang:** Faxe, Scans und Anhänge mit Zusammenfassung der KI, Markierungen im Dokument und dem, was zu tun ist. Fehlt heute jemand, steht oben „fehlt heute“ mit der Zahl der Aufgaben – „Ich übernehme“ holt sie mit einem Klick, ärztliche Vorlagen nur an die Vertretung.
+
+![Dokumente-Posteingang](docs/screenshots/dokumente-start.png)
 
 **Dokumente – Lesemodus:** Das Dokument über das ganze Fenster, zwei Seiten nebeneinander; oben Patient, „Dringend“ und die Zusammenfassung. Pfeiltasten blättern zum nächsten Dokument, Enter bestätigt „Gesehen und weiter“.
 

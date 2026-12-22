@@ -118,6 +118,8 @@ final class Ansicht {
 
     public static function meldung(?string $ok, ?string $fehler): string {
         if ($fehler !== null && $fehler !== '') return '<p class="error" role="alert">' . fb_h($fehler) . '</p>';
+        // „…-weiter“: der nächste Bogen ist schon offen; die Bestätigung bleibt darüber stehen (kein p.notice, das core.js in die Karte rückt)
+        if ($ok !== null && str_ends_with($ok, '-weiter') && isset(self::MELDUNGEN[$vor = substr($ok, 0, -7)])) return '<div class="notice fb-weiter" role="status">' . fb_h(self::MELDUNGEN[$vor]) . ' Hier ist der nächste ausgefüllte Fragebogen.</div>';
         return $ok !== null && isset(self::MELDUNGEN[$ok]) ? '<p class="notice" role="status">' . fb_h(self::MELDUNGEN[$ok]) . '</p>' : '';
     }
 
