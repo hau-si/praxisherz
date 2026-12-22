@@ -198,7 +198,7 @@ final class Uebertragung {
         $s = Studien::eins($id);
         if (!$s || !in_array($s['status'], ['bilder', 'befund', 'warteliste'], true)) throw new \InvalidArgumentException('Diese Untersuchung lässt sich nicht (mehr) abschließen.');
         $befund = Studien::befund($k, $s);
-        Studien::befundSpeichern($k, $id, $befund, $s['befund_von'] !== '' ? $s['befund_von'] : $wer, $jetzt);
+        Studien::befundSpeichern($k, $id, $befund, $s['befund_von'] !== '' ? $s['befund_von'] : $wer, $jetzt, ['fenster' => $befund['fenster'] ?? '']);
         $s = Studien::eins($id);
         $s['uebertragen_von'] = $wer;
         $pdf = self::pdf($k, $s, $befund);

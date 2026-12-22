@@ -274,7 +274,7 @@ check($bs['schall'] === 'gut' && str_contains(Ansicht::befundKarte(Studien::eins
 $kh = Ansicht::befundKarte(Studien::eins($sd), Bausteine::vorlage('schilddruese'), ['indikation' => 'Knoten <b>'] + $bs, [], '');
 check(str_contains($kh, 'data-ind="Hypothyreose"') && str_contains($kh, 'value="Knoten &lt;b&gt;"') && !isset($bn['indikation']) || ($bn['indikation'] ?? '') === '', 'Indikation in der Befundkarte, nicht aus dem Vorbefund');
 $km = Ansicht::befundKarte(['geschlecht' => 'm'] + Studien::eins($neu), Bausteine::vorlage('abdomen', 'm'), $bn, [], '');
-check(str_contains($km, '<strong>Prostata</strong>') && !str_contains($km, '<strong>Uterus</strong>'), 'Befundkarte eines Mannes mit Prostata, ohne Uterus');
+check(str_contains($km, '<b>Prostata</b>') && !str_contains($km, '<b>Uterus</b>'), 'Befundkarte eines Mannes mit Prostata, ohne Uterus');
 $tv = Bausteine::vorlage('thorax');
 $tn = Bausteine::normalbefund('thorax');
 check(Bausteine::ARTEN['thorax'] === 'Thoraxsonographie' && $tv['titel'] === 'Thoraxsonographie' && count($tv['organe']) === 9 && $tv['werte'] === ['erguss_re', 'erguss_li', 'erguss_re_vol', 'erguss_li_vol'], 'Vorlage Thoraxsonographie: ' . json_encode($tv['werte']));
@@ -585,7 +585,7 @@ check(!array_filter(Studien::vorher(Studien::eins($fremd)), static fn($v) => $v[
 Speicher::pdo()->exec('DELETE FROM studien WHERE id IN (' . (int)$null . ', ' . (int)$fremd . ')');
 $nurImp = array_values(array_filter(Studien::vorher(Studien::eins($neu)), static fn($v) => $v['quelle'] === 'import'));
 $vh = Ansicht::vorher(Studien::eins($neu), $nurImp, 0, 'offen');
-check(str_contains($vh, 'id="so-vorher" open>') && str_contains($vh, 'keinen Befundtext'), 'Voruntersuchungen bei offener Untersuchung aufgeklappt, Hinweis bei übernommenen');
+check(str_contains($vh, 'id="so-vorher"') && str_contains($vh, 'vgl=') && str_contains($vh, '(übernommen)') && str_contains($vh, 'keinen Befundtext'), 'Voruntersuchungen mit einem Klick, Hinweis bei übernommenen');
 
 // --- Löschen und Aufräumen ---
 Studien::abbrechen($neu);
