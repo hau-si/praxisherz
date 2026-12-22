@@ -11,7 +11,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/sono';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/sono.db';
@@ -160,6 +160,8 @@ final class Speicher {
             $pdo->exec("INSERT OR IGNORE INTO einstellungen (name, wert) SELECT 'akte_bilder', 'tiff' FROM einstellungen WHERE name = 'akte_tiff' AND wert = '1'");
             $pdo->exec("DELETE FROM einstellungen WHERE name = 'akte_tiff'");
         }
+        // Wie der Befund in die Akte kam, wenn nicht einfach über den Aufruf („per GDT, weil …“)
+        if ($v < 8 && !in_array('akte_weg', array_column($pdo->query('PRAGMA table_info(studien)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE studien ADD COLUMN akte_weg TEXT NOT NULL DEFAULT ''");
         $pdo->exec('PRAGMA user_version = ' . self::VERSION);
         $pdo->commit();
     }

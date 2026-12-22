@@ -671,16 +671,16 @@ final class Dokumente {
         $mappe = self::lesemappe($login);
         if ($mappe) {
             $spaet = count(array_filter($mappe, fn($m) => $m['frist'] !== '' && $m['frist'] < $heute));
-            $out[] = ['titel' => count($mappe) === 1 ? '1 Dokument zu lesen' : count($mappe) . ' Dokumente zu lesen', 'text' => 'Zur Kenntnisnahme vorgelegt',
+            $out[] = ['titel' => count($mappe) === 1 ? '1 QM-Dokument zu lesen' : count($mappe) . ' QM-Dokumente zu lesen', 'text' => 'Zur Kenntnisnahme vorgelegt',
                 'marke' => $spaet > 0 ? $spaet . ' überfällig' : 'lesen', 'stufe' => $spaet > 0 ? 'err' : 'warn', 'zahl' => count($mappe), 'link' => $base . '/#mappe'];
         }
         if (!empty($r['vidieren'])) {
             $n = count(self::zuVidieren());
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zu vidieren' : $n . ' Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/#vidieren'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 QM-Dokument zu vidieren' : $n . ' QM-Dokumente zu vidieren', 'text' => 'Zur Prüfung eingereicht', 'marke' => 'vidieren', 'stufe' => 'warn', 'zahl' => $n, 'link' => $base . '/#vidieren'];
         }
         if (!empty($r['vidieren']) || !empty($r['schreiben'])) {
             $n = count(self::faellig($heute));
-            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 Dokument zur Wiedervorlage' : $n . ' Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/handbuch?zustand=faellig'];
+            if ($n > 0) $out[] = ['titel' => $n === 1 ? '1 QM-Dokument zur Wiedervorlage' : $n . ' QM-Dokumente zur Wiedervorlage', 'text' => 'Regelmäßige Prüfung fällig', 'marke' => 'fällig', 'stufe' => 'err', 'zahl' => $n, 'link' => $base . '/handbuch?zustand=faellig'];
         }
         return $out;
     }

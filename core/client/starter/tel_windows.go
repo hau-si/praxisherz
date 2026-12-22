@@ -147,7 +147,7 @@ func telMenue(t *trayZustand) bool {
 		pAppendMenuW.Call(menue, flags, id, uintptr(unsafe.Pointer(w16(strings.ReplaceAll(text, "&", "&&")))))
 	}
 	trenner := func() { pAppendMenuW.Call(menue, 0x800, 0, 0) }
-	zeile(3, "Namen oder Nummer suchen …", false)
+	zeile(3, "Name oder Nummer wählen …", false)
 	trenner()
 	ablage, ok := nummerAusText(zwischenablage())
 	if ok {
@@ -165,21 +165,15 @@ func telMenue(t *trayZustand) bool {
 	if taste {
 		zeile(0, "Markierte Nummer wählen: Strg+Alt+W", true)
 	}
-	zeile(1, "Statusfenster öffnen", false)
+	zeile(1, "Fenster öffnen", false)
 	var pt struct{ X, Y int32 }
 	pGetCursorPosTel.Call(uintptr(unsafe.Pointer(&pt)))
 	pSetForegroundWindow.Call(t.hwnd)                                                                           // sonst schließt sich das Menü nicht beim Klick daneben
 	wahl, _, _ := pTrackPopupMenu.Call(menue, 0x0002|0x0100|0x0080, uintptr(pt.X), uintptr(pt.Y), 0, t.hwnd, 0) // TPM_RIGHTBUTTON, RETURNCMD, NONOTIFY
 	pPostMessageW.Call(t.hwnd, 0, 0, 0)
 	switch {
-	case wahl == 1:
-		t.meldung = ""
-		t.aktualisieren()
-		t.groesse()
-		pShowWindow.Call(t.hwnd, swShow)
-		pSetForegroundWindow.Call(t.hwnd)
-	case wahl == 3:
-		sucheOeffnen(t)
+	case wahl == 1, wahl == 3: // das Feld „Name oder Nummer“ hat dort gleich den Fokus
+		t.oeffnen()
 	case wahl == 2:
 		go telWaehlenAmPC(t.hwnd, t.ordner, ablage)
 	case wahl >= 100 && int(wahl-100) < len(favoriten):
@@ -198,19 +192,24 @@ func telMelden(hwnd uintptr, text string, warnung bool) {
 
 // telWaehlenAmPC (Hintergrund): Nummer an das Telefon-Modul schicken; ohne Telefon an diesem PC öffnet sich die Seite des Telefons.
 func telWaehlenAmPC(hwnd uintptr, ordner, nummer string) {
+	telTun(hwnd, ordner, "Ihr Telefon wählt.", func(cfg *Config) (string, error) { return telSenden(cfg, nummer, nil) })
+}
+
+// telTun (Hintergrund): Auftrag an das Telefon-Modul; Fehler und Erfolg als Sprechblase, ein Link öffnet den Browser.
+func telTun(hwnd uintptr, ordner, gut string, tun func(*Config) (string, error)) {
 	cfg, err := loadConfig(filepath.Join(ordner, "client.json"))
 	if err != nil {
 		telMelden(hwnd, "Praxisherz ist auf diesem PC nicht eingerichtet.", true)
 		return
 	}
-	link, err := telSenden(cfg, nummer, nil)
+	link, err := tun(cfg)
 	switch {
 	case err != nil:
-		telMelden(hwnd, kuerzen(strings.TrimPrefix(err.Error(), "Telefon-Link: "), 200), true)
+		telMelden(hwnd, kuerzen(strings.TrimPrefix(strings.TrimPrefix(err.Error(), "Telefon-Link: "), "Telefon: "), 200), true)
 	case link != "":
 		_ = browserOeffnen(cfg, link)
-	default:
-		telMelden(hwnd, "Ihr Telefon wählt.", false)
+	case gut != "":
+		telMelden(hwnd, gut, false)
 	}
 }
 

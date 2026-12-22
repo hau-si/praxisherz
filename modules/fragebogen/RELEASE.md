@@ -1,5 +1,18 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.85
+
+- Bögen und Scores nutzen denselben Rückweg (Aufruf, Device Flow, GDT). „In T2med ablegen“ geht damit auch ohne geöffnete Akte, wenn die
+  Patientennummer bekannt ist. Am Bogen steht der Weg. Nach einer ungeklärten Antwort von T2med wird das Ablegen nicht mehr automatisch wiederholt,
+  auch nicht nach einem Versuch von Hand. Von selbst geht ein Bogen per GDT nur an den PC, an dem er verschickt wurde; ist der nicht bekannt, wartet
+  er auf einen Klick. Kontaktdaten, die bei GDT nicht mit T2med verglichen werden konnten, sind so gekennzeichnet; beim nächsten Öffnen aus T2med
+  wird verglichen, und stimmt alles, verschwindet die Frage.
+
+## 0.1.0-beta.84
+
+- Datenschutz und Impressum für den Briefkasten aus den Praxisdaten, eigene Adresse möglich und markiert; Auskunft mit den Fristen der Scores.
+  Briefkasten unverändert.
+
 ## 0.1.0-beta.83
 
 - **QR-Code ist der Hauptweg beim Schicken** (Wahl des Nutzers 22.12.2026): oben „QR-Code zum Scannen“ mit Drucken, Pad und Bildschirm, darunter

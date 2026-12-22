@@ -141,7 +141,9 @@
       const gilt = meldung && !meldung.closest('.working') ? meldung : null;
       const kasten = gilt ? null : document.querySelector('main div.notice[role=status]');
       // Der Server zeigt auf eine andere Stelle (#anker) oder andere Auswahl: nicht dazwischengehen
-      const eigenesZiel = location.hash !== '' && location.hash !== alt.hash;
+      // data-stelle-neu = die Seite zeigt jetzt etwas anderes (z. B. den nächsten Vorgang): dort anfangen statt an der alten Stelle
+      const neueStelle = document.querySelector('main [data-stelle-neu]');
+      const eigenesZiel = !!neueStelle || (location.hash !== '' && location.hash !== alt.hash);
       const anker = alt.anker ? document.getElementById(alt.anker) : null;
       const platz = form || anker;
       document.querySelectorAll('main details').forEach((d) => { if (!d.open && alt.offen.indexOf(titel(d)) !== -1 && (!platz || d.contains(platz))) d.open = true; });
@@ -167,6 +169,7 @@
         if (gilt && platz) gilt.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       };
       halten();
+      if (neueStelle && !bewegt) neueStelle.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       // Kein Platz am Knopf (Eintrag gelöscht, Meldung in eigenem Kasten): Die Seite bleibt stehen, die Meldung schwebt kurz unten im Bild.
       const lose = gilt && !platz ? gilt : kasten;
       if (lose && !bewegt && !eigenesZiel && window.scrollY > 0 && lose.getBoundingClientRect().bottom < 0) {
@@ -544,14 +547,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
 });
 /*
  * Was ansteht: Module mit [web] hinweise = true melden es über GET <pfad>/hinweise (docs/MODUL-SCHNITTSTELLE.md). Daraus entstehen
- * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Karte „Mein Überblick“.
+ * die Zähler in der Seitenleiste, die Zahl im Titel des Browser-Tabs und auf der Startseite die Morgenübersicht (StartSeite.php).
  */
 (function () {
   var eintraege = Array.prototype.slice.call(document.querySelectorAll('.menu-app[data-hinweise]'));
   if (!eintraege.length || !window.fetch) return;
-  var karte = document.getElementById('ueberblick');
+  var heute = document.getElementById('heute');
   var team = document.getElementById('team-heute');
-  var liste = karte ? karte.querySelector('ul.ueberblick') : null;
   var konto = document.querySelector('.side-person[data-login]');
   var wer = konto ? konto.getAttribute('data-login') : '';
   var titel = document.title.replace(/^\(\d+\+?\) /, '');
@@ -573,7 +575,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   function pruefen(pfad, d) {
     var zeilen = [];
     if (!d || !Array.isArray(d.hinweise)) return null;
-    d.hinweise.slice(0, 6).forEach(function (h) {
+    d.hinweise.slice(0, 12).forEach(function (h) {
       if (!h || typeof h !== 'object' || !text(h.titel, 80)) return;
       var link = text(h.link, 200);
       if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
@@ -583,7 +585,6 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     return zeilen;
   }
-  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   /*
    * Zeiterfassung: Ein Modul kann in seiner Antwort „stempel“ mitschicken (Stand der eigenen Arbeitszeit, docs/MODUL-SCHNITTSTELLE.md).
    * Dann fragt die Basis nach der Anmeldung einmal am Tag „Arbeitsbeginn stempeln?“ und beim Abmelden „Arbeitsende stempeln?“.
@@ -693,6 +694,19 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       abmeldenMelden().then(function () { location.href = wechselKnopf.href; });
     });
   }
+  /** Freiwillige Angaben für die Morgenübersicht: was läuft, eigener Arbeitsplatz, offene Arbeit von Personen, die heute fehlen. */
+  function heutePruefen(pfad, d) {
+    var a = d && d.arbeitsplatz, out = { laeuft: text(d && d.laeuft, 30), platz: null, uebernehmen: [] };
+    if (a && typeof a === 'object' && text(a.platz, 60)) out.platz = { platz: text(a.platz, 60), text: text(a.text, 80) };
+    (d && Array.isArray(d.uebernehmen) ? d.uebernehmen : []).slice(0, 30).forEach(function (u) {
+      if (!u || typeof u !== 'object' || !text(u.login, 60) || !text(u.text, 60)) return;
+      var link = text(u.link, 200);
+      if (link.indexOf(pfad + '/') !== 0 || /[\s"'<>\\]/.test(link)) link = pfad + '/';
+      out.uebernehmen.push({ login: text(u.login, 60), text: text(u.text, 60), link: link });
+    });
+    return out;
+  }
+  /** Kacheln für „Team heute“ prüfen (nur Texte, Zahlen und Links in das meldende Modul). */
   function teamPruefen(pfad, d) {
     var out = [];
     if (!d || !Array.isArray(d.team)) return out;
@@ -836,43 +850,122 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     });
     teamZeichnen();
     document.title = (summe > 0 ? '(' + (summe > 99 ? '99+' : summe) + ') ' : '') + titel;
-    if (!liste || !geantwortet) return;                       // kein Modul erreichbar: Karte bleibt verborgen
+    heuteZeichnen(alle);
+  }
+  function reihe(teile) { return teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile.join(''); }
+  /** Eine Zeile der Morgenübersicht (Aufbau wie StartSeite::zeile). teile = [{text, link}] ergibt statt einer klickbaren Zeile einzelne Links im Text. */
+  function heuteZeile(klasse, pfad, titelText, kleinText, link, teile, knopfText) {
+    var li = el('li', 'hz neu ' + klasse);
+    var a = el(link && !teile ? 'a' : 'div');
+    if (link && !teile) a.href = link;
+    var ico = el('span', 'u-ico');
+    var symbol = pfad ? document.querySelector('.menu-app[data-hinweise="' + pfad + '"] svg.ico') : null;
+    if (symbol) ico.appendChild(symbol.cloneNode(true)); else if (window.Praxisherz && window.Praxisherz.symbol) ico.appendChild(window.Praxisherz.symbol('person'));
+    var mitte = el('span', 'u-text');
+    mitte.appendChild(el('strong', '', titelText));
+    if (kleinText) mitte.appendChild(el('small', '', kleinText));
+    if (teile) {
+      var klein = el('small');
+      teile.forEach(function (t, i) {
+        if (i) klein.appendChild(document.createTextNode(i === teile.length - 1 ? ' und ' : ', '));
+        var l = el('a', '', t.text); l.href = t.link; klein.appendChild(l);
+      });
+      klein.appendChild(document.createTextNode(' übernehmen'));
+      mitte.appendChild(klein);
+    }
+    a.appendChild(ico); a.appendChild(mitte);
+    if (link && !teile) { var k = el('span', 'hz-knopf', knopfText || 'Öffnen'); k.setAttribute('aria-hidden', 'true'); a.appendChild(k); }
+    li.appendChild(a);
+    return li;
+  }
+  /**
+   * Morgenübersicht: Störungen und Fehlende stehen schon da (Basis); hier kommen die Hinweise der Module dazu, sobald jedes antwortet. Ein Modul,
+   * das nicht antwortet, hält den Rest nicht auf und steht als leise Zeile darunter; „Alles erledigt“ erst, wenn alle geantwortet haben.
+   */
+  function heuteZeichnen(alle) {
+    if (!heute) return;
+    var ul = function (n) { return document.querySelector('#heute-' + n + ' ul'); };
+    var wichtig = ul('wichtig'), leute = ul('team'), tun = ul('tun');
+    var wartet = 0, stumm = [], gesperrt = [], abgemeldet = false, laeuft = (heute.getAttribute('data-laeuft') || '').split('|').filter(Boolean), platz = null, arbeit = {};
+    eintraege.forEach(function (e) {
+      var s = stand[e.getAttribute('data-hinweise')];
+      if (!s) { wartet++; return; }
+      if (s.gesperrt) { if (s.gesperrt === 'lizenz') gesperrt.push(e.getAttribute('data-name') || ''); return; }
+      if (s.abgemeldet) { abgemeldet = true; return; }
+      if (!s.ok || s.alt) stumm.push(e.getAttribute('data-name') || '');
+      if (!s.ok || !s.heute) return;
+      if (s.heute.laeuft && laeuft.indexOf(s.heute.laeuft) < 0) laeuft.unshift(s.heute.laeuft);
+      platz = platz || (s.heute.platz ? { pfad: e.getAttribute('data-hinweise'), p: s.heute.platz } : null);
+      s.heute.uebernehmen.forEach(function (u) { (arbeit[u.login] = arbeit[u.login] || []).push(u); });
+    });
+    var fokus = document.activeElement && heute.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+    heute.querySelectorAll('li.neu').forEach(function (li) { li.remove(); });
     alle.sort(function (x, y) { return rang[x.z.stufe] - rang[y.z.stufe]; });
-    liste.textContent = '';
     alle.forEach(function (e) {
       var z = e.z;
-      var li = document.createElement('li');
-      var a = document.createElement('a');
-      a.href = z.link;
-      var ico = document.createElement('span');
-      ico.className = 'u-ico' + (z.stufe ? ' ' + z.stufe : '');
-      var symbol = document.querySelector('.menu-app[data-hinweise="' + e.pfad + '"] svg.ico');
-      if (symbol) ico.appendChild(symbol.cloneNode(true));
-      var mitte = document.createElement('span');
-      mitte.className = 'u-text';
-      var stark = document.createElement('strong');
-      stark.textContent = z.titel;
-      var klein = document.createElement('small');
-      klein.textContent = e.name + (z.text ? ' · ' + z.text : '');
-      mitte.appendChild(stark); mitte.appendChild(klein);
-      a.appendChild(ico); a.appendChild(mitte);
-      if (z.marke) {
-        var marke = document.createElement('span');
-        marke.className = 'tag' + (z.stufe ? ' ' + z.stufe : '');
-        marke.textContent = z.marke;
-        a.appendChild(marke);
-      }
-      li.appendChild(a);
-      liste.appendChild(li);
+      // Der Zähler steht im Titel, wenn das Modul ihn dort nicht nennt („Meine Aufgaben: 5 offen“).
+      if (z.stufe === 'ok' && !z.zahl) return;   // Erledigtes gehört nicht in die Übersicht
+      var klein = [z.marke && z.text.indexOf(z.marke) < 0 && !/^\d/.test(z.titel) ? z.marke : '', z.text].filter(Boolean).join(' · ');
+      (z.stufe === 'err' ? wichtig : tun).insertBefore(heuteZeile(z.stufe || 'ok', e.pfad, z.titel, klein, z.link), (z.stufe === 'err' ? wichtig : tun).querySelector('.hz-leer'));
     });
-    if (!alle.length) {
-      var leer = document.createElement('li');
-      leer.className = 'muted';
-      leer.textContent = 'Im Moment steht nichts an. ✓';
-      liste.appendChild(leer);
-    }
-    karte.hidden = false;
+    // „Anna fehlt – 3 Aufgaben und 2 Anliegen übernehmen“: Die Zeile der Basis wird ersetzt, solange Module Arbeit dieser Person melden.
+    leute.querySelectorAll('li[data-fehlt]').forEach(function (li) {
+      var a = arbeit[li.getAttribute('data-fehlt')];
+      li.hidden = !!a;
+      if (!a) return;
+      var name = li.querySelector('strong').textContent;
+      leute.insertBefore(a.length === 1 ? heuteZeile('fehlt', '', name, a[0].text + ' übernehmen', a[0].link, null, 'Übernehmen') : heuteZeile('fehlt', '', name, '', '', a), li);
+    });
+    if (platz && !leute.querySelector('[data-platz]')) leute.appendChild(heuteZeile('platz', '', 'Sie: ' + platz.p.platz, platz.p.text, platz.pfad + '/'));
+    document.getElementById('heute-team').hidden = !leute.children.length;
+    var leerW = wichtig.querySelector('.hz-leer'), leerT = tun.querySelector('.hz-leer');
+    leerW.hidden = wichtig.querySelectorAll('li.hz').length > 0;
+    leerT.hidden = tun.querySelectorAll('li.hz').length > 0;
+    leerW.textContent = wartet ? 'Wird geladen …' : 'Nichts Dringendes.';
+    leerT.textContent = wartet ? 'Wird geladen …' : (stumm.length || abgemeldet ? 'Sonst ist nichts offen.' : 'Alles erledigt.');
+    heute.classList.toggle('nichts', !leerW.hidden && !leerT.hidden);
+    if (!wartet) heute.removeAttribute('aria-busy');
+    var gut = document.getElementById('heute-laeuft'), aus = document.getElementById('heute-stumm');
+    gut.hidden = !laeuft.length;
+    gut.lastElementChild.textContent = reihe(laeuft) + (laeuft.length > 1 ? ' laufen' : ' läuft');
+    var fehlt = [];
+    if (abgemeldet) fehlt.push('Sie sind abgemeldet. Bitte die Seite neu laden und anmelden.');
+    if (stumm.length) fehlt.push(reihe(stumm) + (stumm.length > 1 ? ' antworten' : ' antwortet') + ' gerade nicht. Der Rest der Übersicht stimmt.');
+    if (gesperrt.length) fehlt.push(reihe(gesperrt) + (gesperrt.length > 1 ? ' sind' : ' ist') + ' wegen der Lizenz gesperrt.');
+    aus.hidden = !fehlt.length;
+    aus.textContent = fehlt.join(' ');
+    heuteKuerzen(tun, 6); heuteKuerzen(leute, 6);
+    if (fokus) { var f = Array.prototype.filter.call(heute.querySelectorAll('a[href]'), function (x) { return x.getAttribute('href') === fokus; })[0]; if (f) f.focus(); }
   }
+  /** Lange Spalten auf die ersten Zeilen kürzen, der Rest hinter „n weitere anzeigen“. Nie gekürzt: „Jetzt wichtig“, Arbeit zum Übernehmen, eigener Arbeitsplatz. */
+  function heuteKuerzen(ul, max) {
+    var alt = ul.querySelector('.hz-mehr'), mitFokus = !!alt && alt.contains(document.activeElement);
+    if (alt) alt.remove();
+    var zeilen = Array.prototype.filter.call(ul.querySelectorAll('li.hz'), function (li) { li.classList.remove('hz-zu'); return !li.hidden && !li.matches('.platz, .neu.fehlt'); });
+    // Eine einzelne Zeile mehr lohnt den Knopf nicht.
+    if (zeilen.length <= max + 1) return;
+    var auf = ul.getAttribute('data-auf') === '1', rest = zeilen.slice(max);
+    if (!auf) rest.forEach(function (li) { li.classList.add('hz-zu'); });
+    var li = el('li', 'hz-mehr'), b = el('button', 'secondary small', auf ? 'Weniger anzeigen' : rest.length + ' weitere anzeigen');
+    b.type = 'button'; b.setAttribute('aria-expanded', auf ? 'true' : 'false');
+    b.addEventListener('click', function () { ul.setAttribute('data-auf', auf ? '0' : '1'); heuteKuerzen(ul, max); var n = ul.querySelector('.hz-mehr button'); if (n) n.focus(); });
+    li.appendChild(b);
+    ul.insertBefore(li, zeilen[zeilen.length - 1].nextSibling);
+    if (mitFokus) b.focus();
+  }
+  /**
+   * Kein Ausfall, sondern kein Zugang: gesperrt (403 bzw. Weiterleitung nach /gesperrt bei abgelaufener Lizenz) oder abgemeldet (401 bzw. Anmeldeseite).
+   * Liefert true, wenn das zutrifft; die alten Hinweise dieses Moduls gelten dann nicht mehr.
+   */
+  function ohneZugang(pfad, r) {
+    var ziel = r.redirected ? new URL(r.url, location.href).pathname : '';
+    if (r.status === 401 || ziel === '/anmelden') stand[pfad] = { ok: false, zeilen: [], abgemeldet: true };
+    else if (ziel === '/gesperrt') stand[pfad] = { ok: false, zeilen: [], gesperrt: 'lizenz' };
+    else if (r.status === 403) stand[pfad] = { ok: false, zeilen: [], gesperrt: 'recht' };
+    else return false;
+    return true;
+  }
+  function stummMerken(pfad) { if (stand[pfad] && stand[pfad].ok) stand[pfad].alt = true; else stand[pfad] = { ok: false, zeilen: [] }; }
   function laden(frisch) {
     var hier = location.pathname;
     var offen = eintraege.length;
@@ -880,19 +973,24 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
       var pfad = e.getAttribute('data-hinweise');
       if (!/^\/[a-z0-9-]{1,31}$/.test(pfad)) { offen--; return; }
       // Im Modul selbst und auf der Startseite immer frisch, sonst reicht die letzte Antwort dieses Tabs.
-      var alt = frisch || karte || abmelden || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
+      var alt = frisch || heute || abmelden || hier.indexOf(pfad + '/') === 0 ? null : lesen(pfad);
       if (alt) { stand[pfad] = { ok: true, zeilen: alt }; offen--; return; }
-      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
+      // Hängt ein Modul, gilt es nach zehn Sekunden als stumm; seine letzte Antwort bleibt stehen.
+      var halt = window.AbortController ? new AbortController() : null;
+      var uhr = halt ? setTimeout(function () { halt.abort(); }, 10000) : 0;
+      fetch(pfad + '/hinweise' + (team ? '?team=1' : ''), { signal: halt ? halt.signal : undefined, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Praxisherz-Hintergrund': '1' } })
+        .then(function (r) { return ohneZugang(pfad, r) ? 'ohne' : (r.ok ? r.json() : null); })
         .then(function (d) {
+          if (d === 'ohne') return;
           var zeilen = pruefen(pfad, d);
           stempelPruefen(pfad, d);
           abmeldenPruefen(pfad, d);
-          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d) }; merken(pfad, zeilen); }
-          else if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] };
+          if (zeilen) { stand[pfad] = { ok: true, zeilen: zeilen, team: teamPruefen(pfad, d), heute: heutePruefen(pfad, d) }; merken(pfad, zeilen); }
+          else stummMerken(pfad);
         })
-        .catch(function () { if (!stand[pfad]) stand[pfad] = { ok: false, zeilen: [] }; })
-        .then(function () { offen--; if (offen <= 0) zeichnen(); });
+        .catch(function () { stummMerken(pfad); })
+        // Auf der Startseite nach jeder Antwort zeichnen: Ein langsames Modul hält die anderen nicht auf.
+        .then(function () { clearTimeout(uhr); offen--; if (offen <= 0 || heute) zeichnen(); });
     });
     if (offen <= 0) zeichnen();
   }
@@ -2115,6 +2213,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['glocke', ['erinner', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],
+    ['sono-schilddruese', ['tirads']],
     ['tabelle', ['buchhaltung', 'messwert', 'rechner']],
     ['team', ['benutzer', 'personen', 'funktionen', 'bewerbung', 'rufgruppen']],
     ['verlauf', ['protokoll', 'zustand']],
@@ -3061,21 +3160,10 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   var haupt = document.querySelector('main');
   if (haupt && document.querySelector('aside.side')) window.Praxisherz.wege(haupt);
 })();
-/* T2med → Zugang je Modul: GDT und FHIR mit Aufruf schließen sich aus (je Modul ein Weg hin); der Server prüft dasselbe. */
-(function () {
-  'use strict';
-  document.querySelectorAll('[data-t2-stufen]').forEach(function (zeile) {
-    var gdt = zeile.querySelector('input[name^="gdt_"]'), fhir = zeile.querySelector('input[name^="fhir_"]');
-    if (!gdt || !fhir) return;
-    gdt.addEventListener('change', function () { if (gdt.checked) fhir.checked = false; });
-    fhir.addEventListener('change', function () { if (fhir.checked) gdt.checked = false; });
-  });
-})();
-
 /* Handy: gewischte Leisten beginnen beim aktiven Knopf, damit man sieht, wo man ist. */
 (function () {
   'use strict';
-  document.querySelectorAll('main .start-tools, .hp-werkzeuge, .qm-werkzeuge, .einst-nav, main .vg-reiter, main .unter-reiter').forEach(function (l) {
+  document.querySelectorAll('main .start-tools, .hp-werkzeuge, .qm-werkzeuge, .einst-nav').forEach(function (l) {
     var a = l.querySelector('[aria-current], [aria-selected="true"], .primary, .on');
     if (a && l.scrollWidth > l.clientWidth) l.scrollLeft = Math.max(0, a.offsetLeft - l.offsetLeft - (l.clientWidth - a.offsetWidth) / 2);
   });
@@ -3085,21 +3173,24 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
     k.setAttribute('data-nur-symbol', '');
     if (!k.title) k.title = 'Einstellungen';
   });
-  // Unterzeile, die nicht ganz ins Fenster passt: „›“ am Rand führt weiter und zeigt mit einem roten Punkt, dass dahinter etwas wartet.
-  document.querySelectorAll('main nav.unter-reiter').forEach(function (l) {
-    var k = document.createElement('button');
-    k.type = 'button'; k.className = 'ur-weiter'; k.textContent = '›'; k.hidden = true;
-    k.title = 'Weitere Ansichten'; k.setAttribute('aria-label', 'Weitere Ansichten zeigen');
-    var pruefen = function () {
-      if (!k.isConnected) l.appendChild(k);
-      var rand = l.getBoundingClientRect().right;
-      var dahinter = Array.prototype.filter.call(l.children, function (x) { return x !== k && x.getBoundingClientRect().right > rand + 4; });
-      k.hidden = !dahinter.length;
-      k.classList.toggle('ur-neu', dahinter.some(function (x) { return x.querySelector('.zaehler:not(.leise):not(.grau)'); }));
-    };
-    k.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); l.scrollBy({ left: l.clientWidth * 0.7, behavior: 'smooth' }); });
-    l.addEventListener('scroll', pruefen, { passive: true });
-    window.addEventListener('resize', pruefen);
-    pruefen();
-  });
+})();
+
+/* Fester Eintrag aus dem Verzeichnis (Vertretungspraxis, Lieferant): select[data-fest-wahl="name telefon …"] füllt die Felder des Formulars und sperrt sie. */
+(() => {
+  const anwenden = (wahl, laden) => {
+    const form = wahl.form;
+    let f = null;
+    try { f = JSON.parse(wahl.selectedOptions[0]?.dataset.fest || 'null'); } catch { f = null; }
+    for (const name of wahl.dataset.festWahl.split(' ')) {
+      const feld = form.elements[name];
+      if (!feld) continue;
+      if (f) feld.value = f[name] || '';
+      else if (!laden && feld.readOnly) feld.value = '';
+      feld.readOnly = !!f;
+      feld.classList.toggle('aus-verzeichnis', !!f);
+    }
+    const hinweis = form.querySelector('[data-fest-hinweis]');
+    if (hinweis) hinweis.hidden = !f;
+  };
+  document.querySelectorAll('select[data-fest-wahl]').forEach((w) => { anwenden(w, true); w.addEventListener('change', () => anwenden(w, false)); });
 })();

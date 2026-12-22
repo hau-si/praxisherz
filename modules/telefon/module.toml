@@ -5,13 +5,13 @@
 [module]
 id = "telefon"
 name = "Telefon"
-version = "0.1.0-beta.183"
-core_api = "16"
+version = "0.1.0-beta.186"
+core_api = "17"
 description = "Telefonanlage: Leitungen der Anbieter, Telefone, Warteschlange, Sprachmenü und Kanalgrenze. Stellt auch die Faxleitung bereit: Gefaxt wird im Modul Dokumente (Posteingang und Ausgang)."
 
 [system]
 packages = ["asterisk", "asterisk-modules", "asterisk-prompt-de", "php-fpm", "php-cli", "php-mbstring", "php-curl", "php-sqlite3", "python3", "python3-cryptography", "ghostscript", "qpdf", "libtiff-tools", "acl", "ffmpeg", "python3-venv", "espeak-ng", "libsndfile1", "libgomp1", "git"]
-services = ["praxisherz-telefon-asterisk.service", "praxisherz-telefon-fax.service", "praxisherz-telefon-pflege.service", "praxisherz-telefon-pflege.timer", "praxisherz-telefon-ansagen.service", "praxisherz-telefon-ansagen.path", "praxisherz-telefon-whisper.service", "praxisherz-telefon-whisper.path", "praxisherz-telefon-steuerung.service", "praxisherz-telefon-steuerung.path", "praxisherz-telefon-prov.service", "praxisherz-telefon-ereignisse.service", "praxisherz-telefon-zeiten.service", "praxisherz-telefon-zeiten.path", "praxisherz-telefon-zeiten.timer", "praxisherz-telefon-ki.service", "praxisherz-telefon-ki.timer"]
+services = ["praxisherz-telefon-asterisk.service", "praxisherz-telefon-fax.service", "praxisherz-telefon-pflege.service", "praxisherz-telefon-pflege.timer", "praxisherz-telefon-anrufliste.service", "praxisherz-telefon-anrufliste.timer", "praxisherz-telefon-ansagen.service", "praxisherz-telefon-ansagen.path", "praxisherz-telefon-whisper.service", "praxisherz-telefon-whisper.path", "praxisherz-telefon-steuerung.service", "praxisherz-telefon-steuerung.path", "praxisherz-telefon-prov.service", "praxisherz-telefon-ereignisse.service", "praxisherz-telefon-zeiten.service", "praxisherz-telefon-zeiten.path", "praxisherz-telefon-zeiten.timer", "praxisherz-telefon-ki.service", "praxisherz-telefon-ki.timer"]
 disables = ["asterisk.service"]
 user = "ph-telefon"
 data = "/var/lib/praxisherz/telefon"
@@ -176,6 +176,11 @@ purpose = "Online-Anfragen von der Homepage (Rezept, Überweisung, Sonstiges) ve
 [[exchange]]
 module = "tasks"
 purpose = "Wiedervorlagen auch an einen Arbeitsplatz geben und in „Mein Tag“ des Moduls Aufgaben zählen"
+
+# Personal: wer heute abwesend ist (nur Anmeldenamen, nie der Grund) – für Vertretung bei Rückfragen und liegen gebliebene Anliegen.
+[[exchange]]
+module = "personal"
+purpose = "Rückfragen an die Vertretung geben und Anliegen fehlender Personen übernehmen (nur Anmeldenamen je Tag, nie der Grund)"
 
 [backup]
 # Seit beta.159 der ganze Datenordner (vorher nur die Einstellungen): Anliegen mit Schlüssel, Antworttexte, Ansagetexte, Wartemusik, Statistik.

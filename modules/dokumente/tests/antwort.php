@@ -33,8 +33,9 @@ final class TestFhir extends Fhir {
     public array $dokumente = [], $eintraege = [];
     public string $fehler = '';
     public ?Throwable $danach = null;            // wirft nach dem Schreiben (Zeit überschritten)
-    public function kontextOhneAkte(array $zugang, array $patient): array { return ['kontext' => 'ctx-' . $patient['nummer'], 'patient' => $patient]; }
-    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $pdf, $titel]; }
+    public ?Throwable $dokDanach = null, $ohne = null;
+    public function kontextOhneAkte(array $zugang, array $patient): array { if ($this->ohne) throw $this->ohne; return ['kontext' => 'ctx-' . $patient['nummer'], 'patient' => $patient]; }
+    public function dokumentAblegen(string $kontext, string $token, string $pdf, string $titel, int $zeit): void { $this->dokumente[] = [$kontext, $pdf, $titel]; if ($this->dokDanach) throw $this->dokDanach; }
     public function eintragAblegen(string $kontext, string $token, string $kuerzel, string $text, int $zeit): void { if ($this->fehler !== '') throw new RuntimeException($this->fehler); $this->eintraege[] = [$kontext, $kuerzel, $text]; if ($this->danach) throw $this->danach; }
 }
 $fhir = new TestFhir(['base_url' => 'https://t2med.example.org/aps/fhir/api/r4']);
@@ -231,7 +232,7 @@ Faxen::akteSetzen($f2, ['akte_stand' => 'fertig']);
 $cu = $fax(dk_text_pdf([$heim, ['curl']]), '0305550177', $patient);
 $fu = Antwort::senden($k, $cu, $ein(), $anna, false);
 dienst("$dir/austausch", $fu, true);
-$fhir->danach = new RuntimeException('T2med ist nicht erreichbar oder das Zertifikat passt nicht (cURL 28).');
+$fhir->danach = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG, 504);
 $vor = count($fhir->eintraege);
 check(Akte::antwortenLauf($k) === [0, 1] && count($fhir->eintraege) === $vor + 1 && Faxen::eins($fu)['akte_fehler'] === Akte::UNKLAR, 'unklarer Ausgang: Rückfrage statt Wiederholen');
 check(str_contains(wirft(fn() => Faxen::loeschen($fu), 'löschen'), 'noch nicht in der Akte') && str_contains(wirft(fn() => Faxen::erneut($fu, $anna), 'erneut'), 'Akte') && Dokumente::eins($cu)['status'] === 'offen', 'solange nicht entschieden: nicht löschen, nicht erneut senden');
@@ -240,7 +241,19 @@ Akte::antwortOhne($fu, 'Anna Muster');
 check(Faxen::eins($fu)['akte_stand'] === 'ohne' && Dokumente::eins($cu)['status'] === 'erledigt' && count($fhir->eintraege) === $vor + 1 && !str_contains(Akte::vorschlag(Dokumente::eins($cu)), 'Antwort per Fax'), 'steht schon dort: nichts Doppeltes, danach erledigt');
 wirft(fn() => Akte::antwortOhne($fu, 'Anna Muster'), 'schon entschieden');
 $ab = static function (int $s): string { try { Fhir::antwortPruefen($s, null); } catch (Throwable $e) { return get_class($e); } return ''; };
-check($ab(422) === 'PraxisherzDokumente\\Abgelehnt' && $ab(500) === 'RuntimeException' && $ab(201) === '', 'nur HTTP 4xx ist eine klare Ablehnung');
+check($ab(422) === 'RuntimeException' && $ab(500) === 'PraxisherzUnklar' && $ab(201) === '', 'nur HTTP 4xx ist eine klare Ablehnung');
+// „Fax und Text“: Fax ungeklärt, der Text ging deshalb gar nicht erst hinaus – „steht schon dort“ gilt nur für das Fax
+$cb = $fax(dk_text_pdf([$heim, ['beides']]), '0305550177', $patient);
+$fb = Antwort::senden($k, $cb, $ein(['akte' => 'beides']), $anna, false);
+dienst("$dir/austausch", $fb, true);
+$fhir->dokDanach = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG, 504);
+[$vorD, $vorE] = [count($fhir->dokumente), count($fhir->eintraege)];
+check(Akte::antwortenLauf($k) === [0, 1] && Akte::antwortenLauf($k) === [0, 0] && count($fhir->dokumente) === $vorD + 1 && count($fhir->eintraege) === $vorE, 'ungeklärt: nie von selbst noch einmal');
+check(Faxen::eins($fb)['akte_fehler'] === Akte::UNKLAR . Akte::REST['akte_ein'], 'sagt, was sicher noch fehlt');
+$fhir->dokDanach = null;
+check(Akte::antwortOhne($fb, 'Anna Muster') === false && Faxen::eins($fb)['akte_stand'] === 'hand' && (int)Faxen::eins($fb)['akte_dok'] === 1 && !Akte::antwortUnklar(Faxen::eins($fb)) && Dokumente::eins($cb)['status'] === 'offen', 'Fax steht dort, der Text bleibt offen');
+Akte::antwortAblegen($k, $fb, 'Anna Muster', null);
+check(count($fhir->dokumente) === $vorD + 1 && count($fhir->eintraege) === $vorE + 1 && Dokumente::eins($cb)['status'] === 'erledigt', 'danach nur noch der Text');
 // „Der Patient stimmt“ gilt nur für den Patienten, der dabei angezeigt war
 $fremd = ['p_stand' => 'gefunden', 'p_pid' => 'p-99', 'p_nummer' => '99', 'p_nachname' => 'Anders', 'p_vorname' => 'Otto', 'p_geb' => '1950-01-01'];
 foreach ([false, true] as $wechsel) {
@@ -363,6 +376,34 @@ check(Akte::antwortenLauf($modul()) === [1, 0], 'GDT im Hintergrund');
 $erg = glob("$dir/gdt/gdt-*.json");
 $j = json_decode((string)file_get_contents($erg[0] ?? ''), true);
 check(count($erg) === 1 && $j['platz'] === $platz['id'] && $j['pdf'] !== '' && $j['patient']['nummer'] === '812' && Dokumente::eins($c4)['status'] === 'erledigt', 'an den gemerkten PC, danach erledigt');
+// Device Flow und GDT zugleich: zuerst Device Flow; GDT als Ersatz nur, wenn sicher nichts geschrieben ist, nur an den gemerkten PC und nie bei anderem Patienten
+$verbinden(['t2med_zugang' => ['weg' => 'gdt', 'gdt' => true, 'aufruf' => false, 'ohne' => true, 'ordner' => "$dir/gdt"]] + $verb);
+$beide = static function (string $wort, array $mehr = []) use ($fax, $heim, $patient, $kg, $ein, $anna, $dir): array {
+    foreach (glob("$dir/gdt/gdt-*.json") as $x) unlink($x);
+    $c = $fax(dk_text_pdf([$heim, [$wort]]), '0305550177', $patient);
+    $f = Antwort::senden($kg, $c, $ein(['akte' => 'beides'] + $mehr), $anna, false);
+    dienst("$dir/austausch", $f, true);
+    return [$c, $f];
+};
+[$cd, $fd] = $beide('kette1');
+[$vorD, $vorE] = [count($fhir->dokumente), count($fhir->eintraege)];
+check(Akte::antwortenLauf($modul()) === [1, 0] && count($fhir->dokumente) === $vorD + 1 && count($fhir->eintraege) === $vorE + 1 && !glob("$dir/gdt/gdt-*.json"), 'Kette: Device Flow zuerst, keine GDT-Datei');
+[$cd, $fd] = $beide('kette2');
+$fhir->ohne = new RuntimeException('T2med ist nicht erreichbar.', PraxisherzFhir::KEINE_VERBINDUNG);
+check(Akte::antwortenLauf($modul()) === [1, 0] && count($erg = glob("$dir/gdt/gdt-*.json")) === 1, 'keine Verbindung: per GDT');
+$j = json_decode((string)file_get_contents($erg[0]), true);
+check($j['platz'] === $platz['id'] && $j['pdf'] !== '' && str_contains($j['text'], 'Antwort per Fax') && str_contains($verlauf($cd), 'an den PC „Empfang“, weil'), 'an den gemerkten PC, mit Grund im Verlauf');
+[$cd, $fd] = $beide('kette3');
+Faxen::akteSetzen($fd, ['akte_platz' => '']);
+check(Akte::antwortenLauf($modul()) === [0, 1] && !glob("$dir/gdt/gdt-*.json") && !Akte::antwortUnklar(Faxen::eins($fd)), 'PC nicht gemerkt: nichts');
+[$cd, $fd] = $beide('kette4');
+$fhir->ohne = new PraxisherzPatientUnpassend('Geburtsdatum oder Patientennummer passen nicht zum Patienten in T2med.');
+check(Akte::antwortenLauf($modul()) === [0, 1] && !glob("$dir/gdt/gdt-*.json") && str_contains(Faxen::eins($fd)['akte_fehler'], 'passen nicht'), 'anderer Patient: Abbruch, auch nicht per GDT');
+$fhir->ohne = null;
+[$cd, $fd] = $beide('kette5');
+$fhir->danach = new PraxisherzUnklar(PraxisherzUnklar::MELDUNG, 504);
+check(Akte::antwortenLauf($modul()) === [0, 1] && !glob("$dir/gdt/gdt-*.json") && (int)Faxen::eins($fd)['akte_dok'] === 1 && Faxen::eins($fd)['akte_fehler'] === Akte::UNKLAR, 'Text ungeklärt: nicht per GDT hinterher');
+$fhir->danach = null;
 $verbinden($verb);
 
 // --- „Senden“ am Dokument: beliebiges Dokument, Fehler sichtbar, kein Eintrag ohne Anlage ---

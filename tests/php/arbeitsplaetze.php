@@ -116,6 +116,22 @@ function test_agent(): void {
         && $falsch(['bis' => $jetzt + 7200]) && $falsch(['art' => 'anderes']), 'ungültige, abgelaufene oder zu viele Patienten: nichts anzeigen');
     unlink($ordner . '/telefon/' . $a['id'] . '.json');
     check(!isset(json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['anruf']), 'ohne Datei kein Anruf');
+    // „Akte öffnen“ aus dem Fenster des Agenten: einmal, nur an diesem PC, nur frisch und nur vom Modul Telefon
+    if (!is_dir("$ordner/telefon")) mkdir("$ordner/telefon", 0700, true);
+    if (!is_dir("$ordner/kasse")) mkdir("$ordner/kasse", 0700, true);
+    $akte = function (array $d, string $modul = 'telefon') use ($ordner): string {
+        file_put_contents($f = "$ordner/$modul/akte-" . bin2hex(random_bytes(8)) . '.json', json_encode($d + ['format' => 1, 'art' => 'akte', 'nummer' => '4711', 'zeit' => time()]));
+        return $f;
+    };
+    $holen = fn(): array => json_decode(ap_req($b, 'POST', '/agent/abholen', ['version' => '1.0.0'], $auth)->body, true)['auftraege'];
+    $f = $akte(['platz' => $a['id']]);
+    $l = $holen();
+    check(count($l) === 1 && $l[0]['typ'] === 'gdt' && $l[0]['daten'] === ['datei' => 'AUFRUFi.gdt', 'inhalt' => Arbeitsplaetze::gdt('4711')] && !is_file($f), 'Akte öffnen: GDT-Aufruf');
+    check($holen() === [], 'nur einmal');
+    $f1 = $akte(['platz' => 'fremd']); $f2 = $akte(['platz' => $a['id'], 'zeit' => time() - 61]); $f3 = $akte(['platz' => $a['id'], 'nummer' => '47x']); $f4 = $akte(['platz' => $a['id']], 'kasse');
+    check($holen() === [] && is_file($f1) && !is_file($f2) && !is_file($f3) && is_file($f4), 'fremder PC, veraltet, unzulässig, anderes Modul');
+    unlink($f1); unlink($f4);
+    check(!str_contains((string)file_get_contents($env->dir . '/audit.log'), '4711'), 'Patientennummer nie im Protokoll');
 
     // „Akte öffnen“ aus einer Modulseite: Browser mit derselben Adresse wie der Agent
     $csrfModul = Web::moduleCsrf($b->csrf, 'kasse');

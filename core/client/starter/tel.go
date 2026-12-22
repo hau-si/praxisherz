@@ -82,7 +82,7 @@ type Favorit struct {
 }
 
 // telAnfrage: POST an das Telefon-Modul mit dem Starter-Schlüssel (Kopf X-Praxisherz-Weg: tel).
-func telAnfrage(cfg *Config, daten map[string]string, client *http.Client) (int, []byte, error) {
+func telAnfrage(cfg *Config, daten map[string]any, client *http.Client) (int, []byte, error) {
 	if cfg.Tel == "" {
 		return 0, nil, errors.New("Telefon: auf dem Praxisherz-Server ist kein Telefon-Modul bekannt")
 	}
@@ -108,7 +108,7 @@ func telAnfrage(cfg *Config, daten map[string]string, client *http.Client) (int,
 // telFavoriten holt die Favoriten und die Einstellung „markierte Nummer mit Tastenkürzel wählen“ vom Telefon-Modul. Ungültige Zeilen
 // fallen weg; höchstens 20 Favoriten. Ein älteres Telefon-Modul kennt die Abfrage nicht: dann keine Favoriten, Tastenkürzel an.
 func telFavoriten(cfg *Config, client *http.Client) ([]Favorit, bool, error) {
-	code, roh, err := telAnfrage(cfg, map[string]string{"action": "favoriten"}, client)
+	code, roh, err := telAnfrage(cfg, map[string]any{"action": "favoriten"}, client)
 	if err != nil {
 		return nil, true, err
 	}
@@ -154,7 +154,12 @@ func telSenden(cfg *Config, nummer string, client *http.Client) (string, error) 
 	if !telNummerRe.MatchString(nummer) {
 		return "", errors.New("keine gültige Telefonnummer")
 	}
-	code, roh, err := telAnfrage(cfg, map[string]string{"action": "waehlen", "nummer": nummer}, client)
+	return telErgebnis(cfg, map[string]any{"action": "waehlen", "nummer": nummer}, client)
+}
+
+// telErgebnis schickt einen Auftrag (wählen, Akte) und liest die Antwort: ” = erledigt, sonst ein Link auf den eigenen Server.
+func telErgebnis(cfg *Config, daten map[string]any, client *http.Client) (string, error) {
+	code, roh, err := telAnfrage(cfg, daten, client)
 	if err != nil {
 		return "", errors.New(strings.Replace(err.Error(), "Telefon:", "Telefon-Link:", 1))
 	}
@@ -169,7 +174,7 @@ func telSenden(cfg *Config, nummer string, client *http.Client) (string, error) 
 		if grund == "" {
 			grund = fmt.Sprintf("Antwort %d", code)
 		}
-		return "", fmt.Errorf("Telefon-Link: der Server wählt nicht: %s", grund)
+		return "", fmt.Errorf("Telefon-Link: der Server lehnt ab: %s", grund)
 	}
 	if e.Link == "" {
 		return "", nil
@@ -214,7 +219,7 @@ func telSuche(cfg *Config, q string, client *http.Client) ([]Treffer, error) {
 	if !telSuchtextOk(q) {
 		return nil, nil
 	}
-	code, roh, err := telAnfrage(cfg, map[string]string{"action": "suche", "q": q}, client)
+	code, roh, err := telAnfrage(cfg, map[string]any{"action": "suche", "q": q}, client)
 	if err != nil {
 		return nil, err
 	}

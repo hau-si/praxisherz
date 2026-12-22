@@ -172,13 +172,13 @@ $obs = $post[3]['entry'][0]['resource'];
 check($post[0] === $basis && $post[2] === 'POST' && $post[1] === 'token-1' && $obs['identifier'][0]['value'] === 'ctx-1' && $obs['extension'][0]['valueString'] === 'WEB'
     && $obs['valueString'] === "Online-Anfrage: Rezept\nRamipril", 'Observation mit Kontext und Kürzel: ' . json_encode($post));
 $st = Vorgaenge::stand($id);
-check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Akteneintrag in T2med geschrieben'), 'am Anliegen vermerkt');
+check(($st['akte']['name'] ?? '') === 'Anna Muster' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'hat in die Akte geschrieben'), 'am Anliegen vermerkt');
 // Anzeige am Anliegen
 $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
-check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, 'Homepage · Rezept'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">'), 'SMS-Karte mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, '<h2 class="tf-name">Rezept</h2>') && str_contains($html, 'Homepage 30.11.'), 'Akteneintrag am Anliegen');
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS: Rezept ist fertig'), 'SMS-Karte erst auf Klick, mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && str_contains($html, 'Zum Schreiben muss die Akte in T2med offen sein') && !str_contains($html, 'value="vorgang-akte"'), 'ohne Aufruf: Anleitung');
 check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
@@ -220,7 +220,7 @@ $roh = (string)file_get_contents(glob("$dir/daten/kienzlefon/vorgaenge/$id.stand
 check($roh !== '' && !str_contains($roh, '815') && !str_contains($roh, 'Moritz') && str_contains($roh, 'Anna Muster'), 'im Stand nur verschlüsselt: ' . $roh);
 $v = Vorgaenge::liste($k, 'offen')[0];
 $gw = Vorgaenge::gewaehlt($k, $v);
-check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Patient gewählt: Mustermann, Moritz'), 'gewählter Patient lesbar, Kommentar');
+check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'hat den Patienten gewählt: Mustermann, Moritz'), 'gewählter Patient lesbar, Kommentar');
 check(Akte::ohneAkteTreffer($v, [$tb], $gw) === $gw && Akte::ohneAkteTreffer($v, [], ['geburt' => ''] + $gw) === null, 'gewählter Patient gilt ohne Aufruf (mit Geburtsdatum)');
 check(Akte::passtZu($v, ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06'], $gw) && !Akte::passtZu($v, $p, $gw) && Akte::passtZu($v, $p, null), 'Akte: gewählter Patient über die Nummer');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb], 'gewaehlt' => $gw], null, null);
@@ -317,11 +317,31 @@ $to->aufrufe = [];
 wirft(fn() => Akte::schreibenOhneAkte($kg(null), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT ohne erkannten PC', 'Diesen PC erkennen');
 wirft(fn() => Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => false]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT mit Agent ohne Verbindung', 'meldet sich nicht');
 check(glob("$dir/gdt-erg/gdt-*.json") === [], 'GDT: bis hier nichts geschickt');
-Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL');
+// Ist nur GDT an, bekommt das Modul keine FHIR-Verbindung (keine Adresse) – der Eintrag geht trotzdem
+Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]), new T2med([]), $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL');
 $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],
     'GDT ohne Aufruf an den PC des Browsers, kein FHIR: ' . json_encode($j));
+check(str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'Akteneintrag: In die Akte per GDT.'), 'Weg im Verlauf');
+// Aufruf über FHIR läuft gleich ab, GDT ist zusätzlich an: Eintrag per GDT nach der Nummer aus dem Aufruf, mit Grund im Verlauf
+file_put_contents("$dir/verbindungen/telefon.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]]));
+foreach ($g as $f) unlink($f);
+$kp = $kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]);
+$r9 = Akte::starten($ein, $t, $kp, 'praxisherz.example.org');
+parse_str((string)parse_url($r9['url'], PHP_URL_FRAGMENT), $t9);
+Akte::einloesen((string)$t9['launch'], $t, $kp);
+$nr9 = ltrim((string)Akte::aktuell($kp)['patient']['nummer'], '0');
+$vorher = count($t->aufrufe);
+Akte::schreiben($kp, $t, $id, $v, 'Kurz vor Ablauf', 'TEL', (int)Akte::aktuell($kp)['bis'] - 60);
+$j = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check(count($t->aufrufe) === $vorher && $nr9 !== '' && ($j['patient']['nummer'] ?? '') === $nr9 && str_contains(json_encode(Vorgaenge::kommentare($k, $id), JSON_UNESCAPED_UNICODE), 'per GDT, weil der Zugang aus T2med gleich abläuft'), 'Aufruf läuft ab: per GDT');
+// Serverfehler von T2med: ungeklärt, nicht per GDT weiter
+$t->status = 500;
+wirft(fn() => Akte::schreiben($kp, $t, $id, $v, 'Serverfehler', 'TEL'), 'ungeklärter Ausgang', 'zuerst in der Akte nachsehen');
+check(count(glob("$dir/gdt-erg/gdt-*.json")) === 1, 'ungeklärt: keine zweite Übergabe per GDT');
+$t->status = 200;
+Akte::vergessen($kp);
 // Ohne Whisper: Name aus dem zugeordneten Patienten statt „(Aufnahme anhören)“ (Hinweis des Nutzers 20.12.2026)
 $ohne = ['typ' => 'rezeptbestellung', 'daten' => ['vorname' => Vorgaenge::OHNE_TEXT, 'nachname' => Vorgaenge::OHNE_TEXT]];
 check(Antworttexte::einsetzen('{{anrede}}, Ihr Rezept liegt bereit.', $ohne, ['name' => 'Praxis']) === 'Guten Tag, Ihr Rezept liegt bereit.', 'ohne Name keine Platzhalter im Text');
@@ -334,16 +354,16 @@ check(Ansicht::erkannteArten($ki('Überweisung zur Kardiologie. Nicht dringend.'
 check(Ansicht::erkannteArten($ki('**Rezept** für Ramipril und Überweisung zum Orthopäden.')) === ['rezeptbestellung', 'ueb_req'], 'KI: Rezept und Überweisung');
 check(Ansicht::erkannteArten(['typ' => 'termin', 'daten' => ['medikamente' => 'Ramipril 5 mg'], 'kommentare' => []]) === ['termin', 'rezeptbestellung'], 'Art und Feld');
 check(Ansicht::erkannteArten(['typ' => 'sonstiges', 'daten' => [], 'kommentare' => []]) === [], 'unbekannt');
-// Genau ein kräftiger Weg: Rückruf oder Termin ⇒ „Zurückrufen“ (auch neben einem Rezept), ohne Recht zum Wählen die SMS
+// Genau ein grüner Hauptschritt je Art: Rückruf oder Termin ⇒ „Zurückrufen“ (auch neben einem Rezept), sonst „Erledigt“
 $wege = static function (array $daten, bool $waehlen) use ($v, $praxis): array {
     $x = ['typ' => 'mehrere_anliegen', 'daten' => $daten + ['telefon' => '01701234567'] + $v['daten'], 'kommentare' => []] + $v;
     $h = Ansicht::start([$x], 'neu', ['neu' => 1, 'bearbeitung' => 0], $x, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => $waehlen, 'akte' => [], 'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
-    $h = (string)strstr($h, '<aside class="tf-zw-wege"');
-    return [preg_match('/<button class="primary mit-icon" type="submit">(?:(?!<\/button>).)*Zurückrufen/s', $h), preg_match('/<button class="primary mit-icon" type="submit" data-handy/', $h),
-        str_contains($h, 'tf-weg-knopf') && strpos($h, 'tf-weg-knopf') < strpos($h, 'tf-weg tf-sms')];
+    preg_match('/<div class="tf-aktionen">(.*?)<span class="tf-akt-ende">/s', $h, $zeile);
+    preg_match_all('/<button[^>]*class="(primary|secondary)[^>]*>(?:<svg.*?<\/svg>)?([^<]*)/s', $zeile[1] ?? '', $m);
+    return array_map(static fn(string $a, string $t): string => ($a === 'primary' ? '*' : '') . $t, $m[1], $m[2]);
 };
 $gemischt = ['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung'], ['typ' => 'termin']]];
-check($wege($gemischt, true) === [1, 0, true], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true)));
-check($wege($gemischt, false) === [0, 1, false], 'ohne Recht zum Wählen: SMS kräftig');
-check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === [0, 1, false], 'nur Rezept: SMS kräftig und vorn');
+check($wege($gemischt, true) === ['*Zurückrufen', 'SMS schreiben', 'Erledigt'], 'Rezept und Termin: Zurückrufen kräftig und vorn: ' . json_encode($wege($gemischt, true), JSON_UNESCAPED_UNICODE));
+check($wege($gemischt, false) === ['*Erledigt', 'SMS schreiben'], 'ohne Recht zum Wählen: Erledigt kräftig: ' . json_encode($wege($gemischt, false), JSON_UNESCAPED_UNICODE));
+check($wege(['medikamente' => 'Ramipril 5 mg', 'anliegen_liste' => [['typ' => 'rezeptbestellung']]], true) === ['*Erledigt', 'SMS: Rezept ist fertig', 'Zurückrufen'], 'nur Rezept: Erledigt kräftig, SMS „Rezept ist fertig“, Zurückrufen direkt sichtbar');
 echo "antworten.php: alles in Ordnung\n";

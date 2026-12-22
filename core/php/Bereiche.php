@@ -134,8 +134,22 @@ final class Bereiche {
         $this->zuordnungSichern($pc);
     }
 
+    /** PCs, an denen das Fenster des Agenten keine Anrufer zeigt (Vorgabe: überall an). @return list<string> */
+    public function ohneAnrufer(): array {
+        $d = json_decode((string)($this->db->setting('bereiche.ohne_anrufer') ?? '[]'), true);
+        return array_values(array_filter(is_array($d) ? $d : [], fn($x) => is_string($x) && preg_match(self::PC, $x) === 1));
+    }
+
+    /** Haken „Letzte Anrufer“ des Reiters „PCs“. @param list<string> $pcs bekannte PCs @param list<string> $an davon eingeschaltet */
+    public function anruferSetzen(array $pcs, array $an): void {
+        $aus = array_values(array_unique([...array_diff($this->ohneAnrufer(), $pcs), ...array_filter(array_diff($pcs, $an), fn($x) => preg_match(self::PC, $x) === 1)]));
+        $this->db->store('bereiche.ohne_anrufer', (string)json_encode($aus));
+        if ($this->db->setting('bereiche.telefon_importiert') === '1') $this->telefonMelden();
+    }
+
     /** Ein PC wurde entfernt: seine Zuordnung geht mit. */
     public function pcEntfernt(string $id): void {
+        if (in_array($id, $this->ohneAnrufer(), true)) $this->anruferSetzen([$id], [$id]);
         $pc = $this->zuordnung();
         if (!isset($pc[$id])) return;
         unset($pc[$id]);
@@ -161,7 +175,8 @@ final class Bereiche {
         if (!@is_dir($ordner) || is_link($ordner)) return;
         $t = [];
         foreach ($this->zuordnung() as $pc => $z) if ($z['telefon'] !== '') $t[$pc] = $z['telefon'];
-        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t]);
+        $ohne = $this->ohneAnrufer();
+        $neu = (string)json_encode(['format' => 1, 'telefone' => (object)$t] + ($ohne ? ['ohne_anrufer' => $ohne] : []));
         $datei = $ordner . '/pc-telefon.json';
         if ((string)@file_get_contents($datei) === $neu) return;
         if (@file_put_contents($datei . '.neu', $neu) === false) return;

@@ -20,7 +20,7 @@ SZENEN = [
     ('architektur', 'Basis und Module', 'Die Basis kümmert sich um Anmeldung, Rechte, Sicherung, Updates und Verbindungen; jedes Modul bringt eine Aufgabe der Praxis mit.', 7),
     ('anmelden', 'Eine Anmeldung für alle Module', 'Passwort oder Passkey; Admins zusätzlich mit Code aus der Authenticator-App.', 6),
     ('konto', 'Mein Konto', 'Eigene Farbe am Avatar, Passkeys, Handynummer und E-Mail – jede Person pflegt ihre Angaben selbst.', 6),
-    ('start', 'Start: Einrichtung und Server-Zustand', 'Was noch zu tun ist, dazu Prozessor, Speicher, Festplatte und Laufzeit des Servers.', 7),
+    ('start', 'Start: Morgenübersicht', 'Was heute wichtig ist, wer fehlt und was zu tun ist.', 7),
     ('einrichtung', 'Einrichtungs-Überblick', 'Jeder Schritt zeigt, wo er erledigt wird: im Webfenster, am Arbeitsplatz oder im Router.', 8),
     ('starter', 'Arbeitsplätze: ein Paket je PC', 'Der Praxisherz-Agent öffnet die Module aus T2med mit dem aktuellen Patienten und richtet Zertifikat und Drucker selbst ein.', 8),
     ('verbindungen', 'Verbindungen einmal eintragen', 'T2med, E-Mail, SMS, Letterxpress und der Netzwerkspeicher; Module bekommen nur, was sie anmelden.', 7),

@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/dokumente';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 17;
+    public const VERSION = 18;
 
     /** Vorgaben der Einstellungen (Tabelle werte). */
     public const VORGABE = ['leer' => '1', 'drehen' => '1', 'ocr' => '1', 'verkleinern' => '1', 'aufbewahren' => '30', 'eintrag' => '1', 'kuerzel' => 'n',
@@ -227,7 +227,9 @@ final class Speicher {
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN fax_stand TEXT NOT NULL DEFAULT ''");
             $pdo->exec("ALTER TABLE dokumente ADD COLUMN antworten TEXT NOT NULL DEFAULT ''");
         }
-        if ($v < 17) {
+        // Ablage des ganzen Dokuments mit unklarem Ausgang (Akte::unklar): „Teil|Zeit|mit Eintrag“, '' = nichts offen
+        if ($v < 17) $pdo->exec("ALTER TABLE dokumente ADD COLUMN akte_unklar TEXT NOT NULL DEFAULT ''");
+        if ($v < 18) {
             // Zusammenfassung direkt änderbar: zus_ki = Text der KI vor der Änderung ('' = unverändert), zus_von = wer sie zuletzt geändert hat
             foreach (['zus_ki', 'zus_von'] as $s) $pdo->exec("ALTER TABLE dokumente ADD COLUMN $s TEXT NOT NULL DEFAULT ''");
         }

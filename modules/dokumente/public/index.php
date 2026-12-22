@@ -399,8 +399,10 @@ try {
                     // Text des Akteneintrags steht rechts am Dokument und lässt sich dort ändern; „Text speichern“ legt noch nicht ab.
                     if (isset($_POST['akte_text'])) Dokumente::akteTextSpeichern($id, $text('akte_text'), $wer['name']);
                     if ($text('nur') === 'speichern') dk_weiter($zurueck . '#dk-akte', 'akte-text');
-                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']));
+                    Akte::ablegen($k, $id, !empty($_POST['eintrag']), $wer['name'], null, !empty($_POST['trotzdem']), (int)$text('nachgesehen'));
                     dk_weiter($bleib($base . '/'), 'abgelegt');
+                case 'akte-steht':
+                    dk_weiter(...(Akte::steht($id, $wer['name']) ? [$bleib($base . '/'), 'abgelegt'] : [$zurueck, 'akte-teil']));
                 case 'akte-vorschlag':
                     Dokumente::akteTextSpeichern($id, '', $wer['name']);
                     dk_weiter($zurueck . '#dk-akte', 'akte-text');
@@ -478,7 +480,7 @@ try {
                     if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true) || !Ki::an()) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht neu lesen.');
                     Dokumente::setzen($id, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
                     Ki::vorherWeg($id);
-                    Ki::vorherMerken($d);          // „neu lesen“ darf Vorhandenes überschreiben, aber nicht, was ab jetzt eingetragen wird
+                    Ki::vorherMerken($d);          // „neu lesen“ darf Vorhandenes überschreiben, aber nicht, was ab jetzt eingetragen wird (und nie eine selbst geschriebene Zusammenfassung)
                     Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
                     if ($k->kiRuht(Ki::laden()['anbieter'])) { Ki::erfassen($k, $id, true); dk_weiter($zurueck, 'neu-lesen-spaeter'); }
                     dk_weiter($zurueck, 'neu-lesen');
@@ -505,11 +507,10 @@ try {
                     Faxen::loeschen($meinFax(), true);
                     dk_weiter($zurueck, 'dok-fax-weg');
                 case 'antwort-akte':
-                    Akte::antwortAblegen($k, $meinFax(), $wer['name'], Akte::gdt($k) ? Akte::gdtPlatz($k) : null, null, !empty($_POST['trotzdem']));
+                    Akte::antwortAblegen($k, $meinFax(), $wer['name'], null, null, !empty($_POST['trotzdem']));
                     dk_weiter($zurueck, 'antwort-akte');
                 case 'antwort-ohne':
-                    Akte::antwortOhne($meinFax(), $wer['name']);
-                    dk_weiter($zurueck, 'antwort-ohne');
+                    dk_weiter($zurueck, Akte::antwortOhne($meinFax(), $wer['name']) ? 'antwort-ohne' : 'antwort-teil');
                 case 'antwort-bausteine':
                     Textbausteine::speichern(is_array($_POST['b'] ?? null) ? $_POST['b'] : [], !empty($_POST['vorgabe']));
                     dk_weiter($base . '/einstellungen#antworten', 'bausteine');

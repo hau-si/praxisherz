@@ -1,5 +1,10 @@
 # Release-Notizen Aufgaben (Modul `tasks`)
 
+## 0.1.0-beta.47
+
+- Aufgaben Abwesender für heute übernehmen, auch erneut, wenn die übernehmende Person selbst ausfällt. Lieferanten aus dem Verzeichnis wählen (Name,
+  Telefon und E-Mail werden dort gepflegt). Verständlichere Hinweise auf der Startseite; Auskunft für die Übersichten. Datenbank 14.
+
 ## 0.1.0-beta.46
 
 - Hinweis auf fehlenden E-Mail-Versand nennt den genauen Weg.

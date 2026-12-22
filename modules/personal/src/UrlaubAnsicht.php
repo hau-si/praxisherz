@@ -695,7 +695,7 @@ final class UrlaubAnsicht {
     public static function hinweise(?array $ich): array {
         $out = [];
         if (self::darf() && ($n = count(Urlaub::offene())) > 0) {
-            $out[] = ['titel' => $n === 1 ? '1 Urlaubsantrag offen' : $n . ' Anträge offen', 'text' => 'Bitte genehmigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'antraege'])];
+            $out[] = ['titel' => $n === 1 ? '1 Urlaubsantrag offen' : $n . ' Urlaubsanträge offen', 'text' => 'Bitte genehmigen oder ablehnen.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => $n, 'link' => self::u(['ansicht' => 'antraege'])];
         }
         if (self::darf() && ($n = count(Urlaub::kenntnisOffen(Personal::liste(true, Urlaub::heute())))) > 0) {
             $out[] = ['titel' => 'Resturlaub: ' . ($n === 1 ? '1 Hinweis' : $n . ' Hinweise') . ' nicht bestätigt', 'text' => 'Urlaub aus dem Vorjahr verfällt bald.', 'marke' => 'Urlaub', 'stufe' => 'ok', 'zahl' => $n, 'link' => self::u(['ansicht' => 'team']) . '#rest-offen'];

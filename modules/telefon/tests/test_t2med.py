@@ -263,5 +263,102 @@ class AnrufAmArbeitsplatz(unittest.TestCase):
             self.assertIsNone(ereignisse.anruf_ordner())
 
 
+class Tagesliste(unittest.TestCase):
+    """Anruferliste des Tages: Felder der Ereignisse wie von Asterisk 20 (nachgestellt über eine Leitung an sich selbst). Erfundene Nummern."""
+
+    def setUp(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import rsa
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.t = Path(tmp.name)
+        self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        (self.t / 'kienzlefon').mkdir()
+        (self.t / 'kienzlefon' / 'telepraxis-public.pem').write_bytes(
+            self.key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo))
+        p = mock.patch.object(ereignisse, 'DATA', self.t)
+        p.start()
+        self.addCleanup(p.stop)
+        self.l = ereignisse.Anruferliste()
+
+    def dateien(self):
+        import base64
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        aus = []
+        for f in sorted((self.t / 'anrufliste').glob('*')) if (self.t / 'anrufliste').is_dir() else []:
+            self.assertNotIn('1701234567', f.read_text())
+            self.assertEqual(f.stat().st_mode & 0o777, 0o600)
+            w = {k: base64.b64decode(v) for k, v in json.loads(f.read_text()).items() if k in ('ek', 'iv', 'ct', 'tag')}
+            k = self.key.decrypt(w['ek'], padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA1(), label=None))
+            aus.append(json.loads(AESGCM(k).decrypt(w['iv'], w['ct'] + w['tag'], b'praxisherz-vorgang-v2')))
+            f.unlink()
+        return aus
+
+    def neu(self, uid='1700000000.1', nummer='01701234567', jetzt=1_700_000_000, lid=None, kanal='PJSIP/kfx-leitung-ab-00000001', kontext='kfx-leitung-ab-in'):
+        self.l.ereignis({'event': 'Newchannel', 'channel': kanal, 'uniqueid': uid, 'linkedid': lid or uid, 'context': kontext, 'calleridnum': nummer}, jetzt)
+
+    def ende(self, uid='1700000000.1', jetzt=1_700_000_030, kontext='kienzlefon-entry', cause='16', lid=None):
+        self.l.ereignis({'event': 'Hangup', 'uniqueid': uid, 'linkedid': lid or uid, 'context': kontext, 'cause': cause}, jetzt)
+
+    def test_aufgelegt_besetzt_unterdrueckt(self):
+        self.neu()
+        self.assertEqual(self.dateien(), [], 'läuft noch')
+        self.ende()
+        d = self.dateien()
+        self.assertEqual({k: d[0][k] for k in ('art', 'zeit', 'ende', 'nummer', 'telefon')},
+                         {'art': 'aufgelegt', 'zeit': 1_700_000_000, 'ende': 1_700_000_030, 'nummer': '01701234567', 'telefon': ''})
+        self.neu(nummer='anonymous')
+        self.ende(cause='17')
+        d = self.dateien()
+        self.assertEqual((d[0]['art'], d[0]['nummer']), ('besetzt', ''))
+
+    def test_angenommen(self):
+        self.neu()
+        self.l.ereignis({'event': 'AgentConnect', 'linkedid': '1700000000.1', 'interface': 'Local/201@kienzlefon-queue-member/n'}, 1_700_000_010)
+        d = self.dateien()
+        self.assertEqual((d[0]['art'], d[0]['telefon']), ('angenommen', '201'), 'gleich beim Abheben in der Liste')
+        self.l.ereignis({'event': 'DialEnd', 'linkedid': '1700000000.1', 'destuniqueid': '1700000005.4', 'destchannel': 'PJSIP/202-00000004',
+            'dialstatus': 'ANSWER'}, 1_700_000_012)
+        self.ende()
+        self.assertEqual(self.dateien(), [], 'nur ein Eintrag je Anruf')
+        # Direktdurchwahl: ohne Warteschlange
+        self.neu('1700000100.1')
+        self.l.ereignis({'event': 'DialEnd', 'linkedid': '1700000100.1', 'destuniqueid': 'x', 'destchannel': 'PJSIP/202-00000004', 'dialstatus': 'ANSWER'}, 1_700_000_112)
+        self.assertEqual(self.dateien()[0]['telefon'], '202')
+
+    def test_fax_intern_und_nach_draussen(self):
+        self.neu()
+        self.ende(kontext='fax-in')
+        self.neu('1700000001.1')
+        self.l.ereignis({'event': 'UserEvent', 'userevent': 'PraxisherzFax', 'linkedid': '1700000001.1'}, 1)
+        self.ende('1700000001.1')
+        self.neu('1700000002.1', '202', kanal='PJSIP/201-00000001', kontext='kfx-phone-local')
+        self.ende('1700000002.1')
+        self.assertEqual(self.dateien(), [], 'Faxe und interne Anrufe gehören nicht in die Liste')
+        # Rückruf der Praxis: Leitungskanal gehört zur Verbindung des Telefons
+        def raus(sekunden, kontext='kfx-phone-local'):
+            self.neu('1700000003.2', '01701234567', lid='1700000003.1')
+            self.l.ereignis({'event': 'DialBegin', 'linkedid': '1700000003.1', 'context': kontext, 'destchannel': 'PJSIP/kfx-leitung-ab-00000002', 'destuniqueid': '1700000003.2',
+                             'dialstring': '01701234567@kfx-leitung-ab'}, 1_700_000_003)
+            if sekunden:
+                self.l.ereignis({'event': 'DialEnd', 'linkedid': '1700000003.1', 'destuniqueid': '1700000003.2', 'destchannel': 'PJSIP/kfx-leitung-ab-00000002',
+                    'dialstatus': 'ANSWER'}, 1_700_000_010)
+            self.ende('1700000003.2', 1_700_000_010 + sekunden, lid='1700000003.1')
+            return self.dateien()
+        self.assertEqual((raus(60)[0]['art']), 'erreicht')
+        self.assertEqual(raus(0), [], 'nicht abgehoben')
+        self.assertEqual(raus(5), [], 'zu kurz')
+        self.assertEqual(raus(60, 'fax-out'), [], 'Faxversand')
+        self.assertEqual((self.l.rein, self.l.raus), ({}, {}))
+
+    def test_ohne_schluessel(self):
+        (self.t / 'kienzlefon' / 'telepraxis-public.pem').unlink()
+        self.neu()
+        self.ende()
+        self.assertFalse((self.t / 'anrufliste').exists(), 'nie im Klartext')
+
+
 if __name__ == '__main__':
     unittest.main()

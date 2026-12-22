@@ -1,0 +1,36 @@
+<?php
+declare(strict_types=1);
+// Modul Dokumente: Aktualisierung der Datenbank auf Fassung 18 von den beiden ausgelieferten Ständen 16 und 17 (mit akte_unklar). Nur erfundene Daten.
+require_once dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require_once dirname(__DIR__) . '/src/bootstrap.php';
+use PraxisherzDokumente\{Dokumente, Speicher};
+
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+$dir = sys_get_temp_dir() . '/dokumente-mig-' . bin2hex(random_bytes(4));
+mkdir($dir, 0700);
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+$spalten = static fn(PDO $p): array => array_column($p->query('PRAGMA table_info(dokumente)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+
+Speicher::$data = "$dir/neu";
+$soll = $spalten(Speicher::pdo());
+check(count($soll) === count(array_unique($soll)) && !array_diff(['akte_unklar', 'zus_ki', 'zus_von'], $soll) && Speicher::VERSION >= 18, 'neue Datenbank mit allen Spalten');
+foreach ([16 => ['zus_ki', 'zus_von', 'akte_unklar'], 17 => ['zus_ki', 'zus_von']] as $alt => $fehlen) {
+    mkdir("$dir/v$alt", 0700);
+    Speicher::pdo()->exec('VACUUM INTO ' . Speicher::pdo()->quote("$dir/v$alt/dokumente.db"));
+    $p = new PDO("sqlite:$dir/v$alt/dokumente.db", null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    foreach ($fehlen as $s) $p->exec("ALTER TABLE dokumente DROP COLUMN $s");
+    $p->exec("INSERT INTO dokumente (quelle, datei, eingang, status, zusammenfassung, ki_stand) VALUES ('scan', 'a.pdf', 1, 'offen', 'Echo normal.', 'ok')");
+    if ($alt === 17) $p->exec("UPDATE dokumente SET akte_unklar = 'dok_ok|100|1'");
+    $p->exec("PRAGMA user_version = $alt");
+    unset($p);
+    Speicher::$data = "$dir/v$alt";
+    $p = Speicher::pdo();
+    $d = Dokumente::eins(1);
+    check((int)$p->query('PRAGMA user_version')->fetchColumn() === Speicher::VERSION && !array_diff($soll, $spalten($p)), "Fassung $alt: aktualisiert");
+    check($d['zusammenfassung'] === 'Echo normal.' && $d['zus_ki'] === '' && $d['zus_von'] === '' && $d['akte_unklar'] === ($alt === 17 ? 'dok_ok|100|1' : ''), "Fassung $alt: Inhalt bleibt");
+    Dokumente::zusammenfassungSpeichern(1, 'Selbst geschrieben.', 'Anna Muster');
+    $d = Dokumente::eins(1);
+    check([$d['zusammenfassung'], $d['zus_ki'], $d['zus_von']] === ['Selbst geschrieben.', 'Echo normal.', 'Anna Muster'], "Fassung $alt: neue Spalten werden benutzt");
+    Speicher::$data = "$dir/neu";
+}
+echo "dokumente: Datenbank-Aktualisierung ok\n";

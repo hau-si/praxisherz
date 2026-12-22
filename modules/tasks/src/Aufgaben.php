@@ -9,6 +9,17 @@ use InvalidArgumentException;
  * Aufgaben enthalten keine Patientendaten; gespeichert wird nur, wer wann abgehakt hat.
  */
 final class Aufgaben {
+    /** Löschfristen (Haken install/update): Haken samt Messwerten nach so vielen Jahren zu 366 Tagen, Arbeitsplatzwahl je Tag nach so vielen Tagen. */
+    public const ERLEDIGT_JAHRE = 3;
+    public const WAHL_TAGE = 400;
+
+    /** Alte Haken, Messwerte und Tageswahlen entfernen (Datensparsamkeit; Gerätebuch und Wartungen bleiben). */
+    public static function aufraeumen(?int $jetzt = null): void {
+        $jetzt ??= time();
+        self::pdo()->prepare('DELETE FROM erledigt WHERE zeit < ?')->execute([$jetzt - self::ERLEDIGT_JAHRE * 366 * 86400]);
+        self::pdo()->prepare('DELETE FROM wahl WHERE datum < ?')->execute([date('Y-m-d', $jetzt - self::WAHL_TAGE * 86400)]);
+    }
+
     public const INTERVALLE = ['tag' => 'täglich', 'woche' => 'wöchentlich', 'monat' => 'monatlich', 'quartal' => 'quartalsweise', 'halbjahr' => 'halbjährlich', 'jahr' => 'jährlich', 'tage' => 'alle … Tage', 'einmal' => 'einmalig'];
     /** Erledigte einmalige Aufgaben verschwinden nach so vielen Tagen aus den Listen (der Verlauf bleibt). */
     public const EINMAL_TAGE = 7;
@@ -213,10 +224,11 @@ final class Aufgaben {
 
     /**
      * Was eine Person an $tag sieht: Arbeitsplatz je Zeitfenster und Funktionen (Filter für anstehend()).
-     * @param list<string> $gruppen @return array{platz:int,plaetze:array<int,int>,funktionen:list<int>}
+     * @param list<string> $gruppen @return array{platz:int,plaetze:array<int,int>,funktionen:list<int>,uebernommen:list<int>}
      */
     public static function filterFuer(string $login, array $gruppen, ?string $tag = null): array {
-        return ['platz' => self::platzVon($login, $tag)['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], Einteilung::plaetzeVon($login, $tag)), 'funktionen' => self::funktionenVon($login, $gruppen)];
+        return ['platz' => self::platzVon($login, $tag)['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], Einteilung::plaetzeVon($login, $tag)), 'funktionen' => self::funktionenVon($login, $gruppen),
+            'uebernommen' => Uebernahme::von($login, $tag ?? date('Y-m-d'))];
     }
 
     /**
@@ -536,12 +548,14 @@ final class Aufgaben {
         $out = [];
         $st = self::pdo()->prepare('SELECT login, name, kuerzel, zeit, wert, abweichung, notiz FROM erledigt WHERE aufgabe = ? AND periode = ?');
         foreach (self::liste() as $a) {
-            if ($filter !== null && !($a['art'] === 'alle' || $a['art'] === 'platz' || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
+            // Für heute von einer abwesenden Person übernommen (Uebernahme): steht unabhängig von Arbeitsplatz und Funktion da.
+            $uebernommen = $filter !== null && in_array((int)$a['id'], $filter['uebernommen'] ?? [], true);
+            if ($filter !== null && !$uebernommen && !($a['art'] === 'alle' || $a['art'] === 'platz' || ($a['art'] === 'funktion' && in_array((int)$a['ziel'], $filter['funktionen'], true)))) continue;
             // Wochenraster: eingeteilt nur an den Tagen der Zeilen; Zeitfenster, die es heute nicht gibt, gelten als ganztags.
             $reihe = $zeilen[(int)$a['id']] ?? null;
             $zeile = $reihe[$wt] ?? null;
             $fenster = $zeile ? (isset($heuteFenster[$zeile['fenster']]) ? $zeile['fenster'] : 0) : null;
-            if ($filter !== null && $a['art'] === 'platz') {
+            if ($filter !== null && !$uebernommen && $a['art'] === 'platz') {
                 $pl = (int)$a['ziel'];
                 $da = $fenster ? ($je[$fenster] ?? $je[0] ?? 0) === $pl : in_array($pl, $je, true);
                 if (!$da || $pl === 0) continue;
@@ -549,6 +563,7 @@ final class Aufgaben {
             $z = self::durchgang($a, $tag);
             if (!$z) continue;
             $st->execute([$a['id'], $z['schluessel']]);
+            $a['uebernommen'] = $uebernommen;
             $a['zeitraum'] = $z;
             $a['erledigt'] = $st->fetch() ?: null;
             if ($a['intervall'] === 'einmal' && $a['erledigt'] && date('Y-m-d', (int)$a['erledigt']['zeit']) < $tag) continue;

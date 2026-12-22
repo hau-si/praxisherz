@@ -20,7 +20,7 @@ ks_json_antworten(static function (): array {
     $app = ks_app();
     // Merkmal der Basis (nginx auth_request) nach geprüftem Starter-Schlüssel; ohne es geschieht nichts.
     if (($_SERVER['PRAXISHERZ_STARTER_GEPRUEFT'] ?? '') !== '1') throw new Problem('Starter nicht autorisiert.', 401);
-    // Zugang „GDT“: die Datei von T2med liegt im Aufruf; kein Abruf bei T2med nötig, deshalb in einem Schritt.
+    // Aufruf über GDT: die Datei von T2med liegt im Aufruf; kein Abruf bei T2med nötig, deshalb in einem Schritt.
     try {
         $gdt = \PraxisherzGdt::istAufruf(Suite::modul(), $eingabe);
     } catch (\InvalidArgumentException $f) {

@@ -217,7 +217,7 @@ final class Settings {
             };
             if ($values[$key] === null) unset($values[$key]);
         }
-        // Auf dem GDT-Weg (Einrichtung → T2med → Zugang je Modul) gibt es keine FHIR-Verbindung und keinen Schlüssel: live geht trotzdem.
+        // Mit GDT (Einrichtung → T2med → Zugang je Modul) dürfen FHIR-Verbindung und Schlüssel fehlen: live geht trotzdem.
         if ($section === 'fhir' && ($values['mode'] ?? '') === 'live' && !Suite::gdt() && !Suite::connected('t2med')) {
             throw new Problem('Für den Live-Betrieb zuerst unter Einrichtung → T2med → FHIR-Adresse die T2med-Verbindung einrichten.', 422);
         }

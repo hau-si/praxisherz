@@ -1,5 +1,10 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.50
+
+- Name, Anschrift und Logo aus den Praxisdaten; die Kopffelder sind dann gesperrt, für einen eigenen Text den Haken entfernen. Eigenes Logo weiter
+  möglich; neue Verbindung „briefkopf“; Auskunft. Nicht mit Bondrucker geprüft.
+
 ## 1.3.0-beta.49
 
 - „Zu den Druckern“ führt direkt zur Auswahl des Bondruckers.

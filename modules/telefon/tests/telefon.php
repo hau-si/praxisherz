@@ -143,8 +143,8 @@ check(count($l) === 2 && $l[1]['id'] === '20261126_101500_000002' && $l[0]['date
 $alle = static fn(array $l, string $bereich, string $csrf, array $sms = []) => implode('', array_map(fn($v) => Ansicht::start($l, $bereich, ['neu' => 0, 'bearbeitung' => 0], $v,
     ['csrf' => $csrf, 'sms' => $sms, 'ich' => 'admin', 'waehlen' => false], null, null), $l ?: [null]));
 $html = $alle($l, 'neu', $k->csrf());
-check(str_contains($html, 'Max Mustermann') && str_contains($html, 'Ibuprofen 400<br />') && str_contains($html, 'Rezept') && str_contains($html, '26.11.2026, 09:14 Uhr')
-    && str_contains($html, 'Anruf von +4930123456') && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
+check(str_contains($html, 'Max Mustermann') && str_contains($html, '<strong>Ibuprofen') && str_contains($html, 'data-kopieren="Pantoprazol 20"') && str_contains($html, 'Rezept') && str_contains($html, 'Anruf 26.11. 09:14 · +4930123456')
+    && str_contains($html, '1. Termin') && str_contains($html, 'Kontrolle') && str_contains($html, 'Name nicht verstanden'), 'Vorgänge-Seite');
 Vorgaenge::verschieben('20261126_091400_000001');
 check(Vorgaenge::anzahlOffen() === 1 && count(Vorgaenge::liste($k, 'erledigt')) === 1, 'Erledigt');
 Vorgaenge::verschieben('20261126_091400_000001', true);
@@ -351,6 +351,15 @@ check(Vorgaenge::ort($rId) === 'papierkorb' && Vorgaenge::ort($mId) === 'offen' 
 $bleibt = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/austausch-dok/mail-stand/*.json") ?: []);
 check(count($bleibt) === 1 && $bleibt[0]['kennung'] === $mId && $bleibt[0]['stand'] === 'bleibt', 'schon bearbeitetes Anliegen: „bleibt“ an Dokumente');
 array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+// Hängt ein vergeblicher Anruf an der E-Mail, bleibt das Anliegen liegen (sonst verschwände der Anruf mit)
+Vorgaenge::verschieben($rId, 'offen');
+Vorgaenge::anrufDazu($rId, ['a1' => time()]);
+file_put_contents("$dir/austausch-dok/zurueck/$rId.json", json_encode(['kennung' => $rId]));
+Vorgaenge::einsammeln();
+check(Vorgaenge::ort($rId) === 'offen', 'Rücknahme mit angehängtem Anruf: bleibt offen');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
+Vorgaenge::verschieben($rId, 'papierkorb');
+array_map('unlink', glob("$dir/austausch-dok/mail-stand/*.json"));
 Vorgaenge::personenMelden([['login' => 'carla', 'admin' => false, 'rechte' => ['vorgaenge']], ['login' => 'bernd', 'admin' => false, 'rechte' => ['anrufe']], ['login' => 'admin', 'admin' => true, 'rechte' => []]]);
 check(json_decode((string)file_get_contents("$dir/austausch-dok/anliegen-personen.json"), true) === ['personen' => ['admin', 'carla']], 'wer Anliegen lesen darf, steht für Dokumente bereit');
 check(Vorgaenge::zustellfehlerOffen() === 0 && Vorgaenge::zustellGrund('5.2.2') === 'Das Postfach des Empfängers ist voll.' && str_contains(Vorgaenge::zustellGrund(''), 'nicht angenommen'), 'Zustellfehler gesehen');
@@ -435,7 +444,7 @@ check(str_contains(Ansicht::anrufeStand(['laeuft' => false, 'fehler' => 'Die Tel
 $gesendet = [];
 Anrufe::$ami = function (string $name, array $felder) use (&$gesendet) { $gesendet[] = [$name, $felder]; return [['response' => 'Success']]; };
 $cfgA = ['nebenstellen' => $neb];
-wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Telefon', 'Mein Telefon');
+wirft(fn() => Anrufe::waehlen($k, $cfgA, '0301234567'), 'Wählen ohne eigenes Telefon', 'Ihr Telefon auswählen');
 wirft(fn() => Anrufe::meinTelefonSetzen($k, $cfgA, '999'), 'Unbekanntes Telefon');
 Anrufe::meinTelefonSetzen($k, $cfgA, '203');
 check(Anrufe::meinTelefon($k, $cfgA) === '203', 'Mein Telefon gespeichert');

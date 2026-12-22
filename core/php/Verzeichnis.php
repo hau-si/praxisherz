@@ -497,7 +497,7 @@ final class Verzeichnis {
         $db = self::db();
         if (!$db) return [];
         try {
-            $zeilen = $db->query("SELECT p.rid, p.nachname AS name, p.kurz, p.symbol, p.gruppe, b.bid, b.pos, b.name AS bereich, b.kurz AS bereich_kurz, b.symbol AS bereich_symbol, b.telefon, b.fax, b.email, b.kim, b.notiz "
+            $zeilen = $db->query("SELECT p.rid, p.id AS eid, p.nachname AS name, p.kurz, p.symbol, p.gruppe, b.bid, b.pos, b.name AS bereich, b.kurz AS bereich_kurz, b.symbol AS bereich_symbol, b.telefon, b.fax, b.email, b.kim, b.notiz "
                 . "FROM patienten p JOIN bereiche b ON b.rid = p.rid WHERE p.art = 'fest' ORDER BY p.nachname COLLATE NOCASE, p.rid, b.pos, b.bid LIMIT 20000")->fetchAll();
         } catch (\PDOException) {
             return [];

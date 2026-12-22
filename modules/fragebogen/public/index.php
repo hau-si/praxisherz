@@ -36,7 +36,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag aus T2med als GDT-Datei (eigener Haken unter Einrichtung → T2med → Zugang je Modul), sonst Aufruf über praxisherz:// mit FHIR-Kontext.
         if (PraxisherzGdt::istAufruf(fb_modul(), $eingabe)) $json(Start::ausGdt(fb_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(fb_modul(), $eingabe, fb_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
@@ -77,6 +77,7 @@ try {
     Ansicht::$tablets = Postfach::eingerichtet() ? Tablets::liste() : [];
     $praxis = (string)($k->praxis()['name'] ?? '');
     if ($praxis !== '' && Speicher::wert('praxis') !== $praxis) Speicher::setzen('praxis', $praxis);   // für den Abgleich im Hintergrund
+    if (method_exists($k, 'internet')) Postfach::praxisMerken($k->internet());
     /** Weg aus dem Formular: druck, pad, sms, email, qr oder „tablet:<Kennung>“. @return array{0:string,1:string} Weg und Tablet */
     $wegLesen = static function (array $erlaubt, string $vorgabe): array {
         $w = (string)($_POST['weg'] ?? '');
@@ -116,7 +117,7 @@ try {
     $fremd = !in_array((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin'), ['same-origin', 'none'], true);
 
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
         $json(['hinweise' => $r['lesen'] ? Einladungen::hinweise($base) : []]);
     }
@@ -286,7 +287,7 @@ try {
             $tage = Scores::einstellungen()['angaben_tage'];
             $angaben = [];
             foreach (Mappe::angaben($k, $p['schluessel']) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
-            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p) && $p['schluessel'] !== ''],
+            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p, $k) && $p['schluessel'] !== ''],
                 'angaben' => $angaben, 'verlauf' => Mappe::verlauf($k, $p['schluessel']), 'heute' => date('Y-m-d', $jetzt)];
         };
         try {
@@ -318,7 +319,7 @@ try {
                     $json(['ok' => true] + $stand($p));
                 case 'ablegen':
                     $n = Mappe::ablegen($k, fb_fhir(), $p, is_array($d['ids'] ?? null) ? $d['ids'] : []);
-                    $json(['ok' => true, 'abgelegt' => $n] + $stand($p));
+                    $json(['ok' => true, 'abgelegt' => $n, 'weg' => Mappe::$weg] + $stand($p));
                 case 'favorit':
                     Scores::favorit($k->benutzer(), (int)($d['score'] ?? 0), ($d['an'] ?? false) === true);
                     $json(['ok' => true, 'favoriten' => Scores::favoriten($k->benutzer())]);
@@ -472,38 +473,34 @@ try {
                     if ((int)$e['geb_ok'] === 0) throw new InvalidArgumentException('Das Geburtsdatum passt nicht. Bitte erst prüfen und freigeben.');
                     $kontext = (string)($_POST['kontext'] ?? '');
                     $p = Start::patient($kontext);
-                    if (Uebertragung::gdt($k)) {
-                        // Zugang „GDT“: an den Auftrag aus T2med oder nach Patientennummer
-                        try {
-                            Uebertragung::gdtAblegen($k, $e, $p ?? Uebertragung::kontextFuer($e), $praxis, $wer, ($_POST['akte'] ?? '') === '1');
-                        } catch (RuntimeException $x) {
-                            throw new InvalidArgumentException($x->getMessage());
-                        }
-                        fb_weiter($base . '/?reiter=ausgefuellt', 'abgelegt');
-                    }
-                    $token = $p ? Start::token($k, $kontext) : null;
-                    if (!$p || $token === null) throw new InvalidArgumentException('Bitte den Patienten in T2med öffnen und dort „Fragebogen“ klicken; danach hier erneut „In T2med ablegen“.');
-                    if (!Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
+                    if ($p !== null && !Start::passt($e, $p)) throw new InvalidArgumentException('Der in T2med geöffnete Patient (' . $p['name'] . ') passt nicht zu diesem Fragebogen.');
+                    // Aufruf aus T2med, sonst Device Flow, sonst GDT (Kette der Basis)
                     try {
-                        $erg = Uebertragung::ablegen($k, fb_fhir(), $e, $p, $token, $praxis, $wer, ($_POST['akte'] ?? '') === '1');
+                        $erg = Uebertragung::ablegen($k, fb_fhir(), $e, $p ?? Uebertragung::kontextFuer($e), $praxis, $wer, ($_POST['akte'] ?? '') === '1');
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException($x->getMessage());
                     }
                     $extra = $erg['extra']; $nicht = $erg['nicht'];
                     if ($nicht) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, '', 'Das PDF liegt in der Akte. ' . implode(' ', $extra) . ' Nicht geklappt – ' . implode(' ', $nicht));
                     if ($erg['kontakt']) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-frage');
+                    if ($erg['weg'] !== 'fhir') fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'abgelegt-weg');
                     fb_weiter($base . '/?reiter=ausgefuellt', $extra ? 'abgelegt-mehr' : 'abgelegt');
                 case 'kontakt-wahl':
                     // Neue Telefonnummer/E-Mail: „ja“ = in T2med ersetzen, „nein“ = nur als Akteneintrag; sofort, wenn ein T2med-Zugang da ist, sonst später automatisch.
                     $darf($r['lesen']);
                     $e = Einladungen::eins($id);
                     if (!$e) throw new InvalidArgumentException('Fragebogen nicht gefunden.');
+                    if (($_POST['wahl'] ?? '') === 'da') {
+                        Uebertragung::kontaktErledigt($k, $e);
+                        fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-nein');
+                    }
                     Uebertragung::waehlen($k, $e, (string)($_POST['wahl'] ?? ''));
-                    $p = Uebertragung::kontextFuer($e);
-                    $token = $p ? Start::token($k, (string)$p['kontext']) : null;
-                    if (!$p || $token === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
                     try {
+                        [$p, $token] = Uebertragung::zugang($k, fb_fhir(), $e, Uebertragung::kontextFuer($e));
+                        if ($p === null) fb_weiter($base . '/?reiter=abgelegt&id=' . $id, 'kontakt-spaeter');
                         Uebertragung::kontaktAusfuehren($k, fb_fhir(), Einladungen::eins($id) ?? $e, $p, $token);
+                    } catch (PraxisherzUnklar $x) {
+                        throw new InvalidArgumentException($x->getMessage());
                     } catch (RuntimeException $x) {
                         throw new InvalidArgumentException('In T2med nicht geklappt: ' . $x->getMessage() . ' Die Wahl bleibt gemerkt und wird später erneut versucht.');
                     }

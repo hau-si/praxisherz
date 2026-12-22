@@ -6,11 +6,13 @@ from pathlib import Path
 WURZEL = Path(__file__).resolve().parents[2]
 # Module, deren Bereiche ihr Symbol noch über die Überschrift bekommen (Angabe data-symbol folgt mit der Etappe „Arbeitsmodule“).
 OHNE_ANGABE = {'kasse', 'telefon', 'signatur', 'fragebogen', 'sono'}
+# Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
     'dokumente': ['eingaenge', 'post', 'emails', 'aufbereitung', 'antworten', 'ki', 'benennung', 'regeln', 't2med', 'ablauf', 'fax', 'auswertung'],
     'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
+    'sono': ['tirads'],
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
@@ -61,7 +63,7 @@ class EinstSymbole(unittest.TestCase):
     def test_module(self):
         for ordner in sorted((WURZEL / 'modules').iterdir()):
             quellen = [p.read_text(encoding='utf-8') for p in sorted(ordner.glob('src/*.php'))]
-            if not any('data-einst' in q for q in quellen) or ordner.name in OHNE_ANGABE:
+            if not any('data-einst' in q for q in quellen) or ordner.name in OHNE_ANGABE - set(BEREICHE):
                 continue
             text = '\n'.join(quellen)
             self.assertIn(ordner.name, BEREICHE, 'Modul mit Einstellungen fehlt in BEREICHE')

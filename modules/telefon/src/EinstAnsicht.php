@@ -695,6 +695,11 @@ final class EinstAnsicht extends Ansicht {
         }
 
         if ($admin) {
+            $rl = Anrufer::einstellungen();
+            $teile['rueckruf'] = self::karte('rueckruf', 'Rückrufliste', self::tag($rl['an'] ? 'ok' : 'opt', $rl['an'] ? 'an' : 'aus'),
+                '<p class="muted">Wer anruft und niemanden erreicht, erscheint unter „Anliegen“ als „Hat aufgelegt“ – ein Eintrag je Person mit der Zahl der Anrufe. Kommt ein Gespräch zustande, erledigt er sich von selbst. '
+                . self::hilfe('Auch bei leerer Aufnahme. Gibt es von derselben Person schon ein offenes Anliegen, steht der Anruf dort. Wer in den ersten 5 Sekunden auflegt, hat sich meist verwählt: Das zählt erst, wenn dieselbe Nummer noch einmal anruft. Anrufe mit unterdrückter Nummer stehen nur unter „Anrufe“.') . '</p>'
+                . self::formular($csrf, 'rueckrufliste', self::haken('an', '„Hat aufgelegt“ unter „Anliegen“ zeigen', $rl['an']) . self::haken('zu', 'Auch außerhalb der Telefonzeiten', $rl['zu'], 'Sonst zählt nachts, am Wochenende und im Urlaub nur, wer auf Band sprechen wollte (leere Aufnahme). Die Tagesliste unter „Anrufe“ zeigt immer alle.'), 'Speichern'));
             // Wählen am PC: Favoriten für das Menü am Symbol des Agenten, Tastenkürzel für die markierte Nummer
             $pc = Anrufe::pcFavoriten();
             $zeilen = '';
@@ -704,8 +709,8 @@ final class EinstAnsicht extends Ansicht {
                     . '<input name="fav_nummer[]" inputmode="tel" maxlength="30" value="' . tf_h($f['nummer']) . '" placeholder="Rufnummer" aria-label="Rufnummer ' . ($i + 1) . '"></div>';
             }
             $teile['pc'] = self::karte('pc', 'Wählen am PC', $pc['favoriten'] ? self::tag('ok', count($pc['favoriten']) . (count($pc['favoriten']) === 1 ? ' Favorit' : ' Favoriten')) : '',
-                '<p class="muted">Am Windows-PC mit dem Praxisherz-Agenten wählt das Telefon des Arbeitsplatzes direkt: Rechtsklick auf das Herz-Symbol unten rechts neben der Uhr zeigt die Nummer aus der Zwischenablage und diese Favoriten. '
-                . self::hilfe('Voraussetzung: Zum PC gehört ein Telefon. Ohne Telefon öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Die Favoriten bekommt jeder PC der Praxis – bitte nur Einrichtungen eintragen (Klinik, Apotheke, Labor), keine Patienten. Unter Linux und am Mac gibt es das Menü noch nicht.') . ' <a href="/hilfe/arbeitsplatz#zuordnung">Telefone den PCs zuordnen</a></p>'
+                '<p class="muted">Ein Klick auf das Herz-Symbol des Praxisherz-Agenten zeigt die letzten Anrufer und ein Feld zum Wählen. Unter Windows zeigt der Rechtsklick dazu die Nummer aus der Zwischenablage und diese Favoriten. '
+                . self::hilfe('Voraussetzung: Zum PC gehört ein Telefon. Ohne Telefon öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Die Favoriten bekommt jeder PC der Praxis – bitte nur Einrichtungen eintragen (Klinik, Apotheke, Labor), keine Patienten. Ob ein PC die letzten Anrufer zeigt, legen Sie unter „Einrichtung → Arbeitsplätze → PCs“ fest.') . ' <a href="/hilfe/arbeitsplatz#zuordnung">Telefone den PCs zuordnen</a></p>'
                 . self::formular($csrf, 'pc-favoriten', '<label class="check"><input type="checkbox" name="kurztaste" value="1"' . ($pc['kurztaste'] ? ' checked' : '') . '> Markierte Nummer mit Strg + Alt + W wählen</label>'
                     . '<small class="muted">Nummer in einem beliebigen Programm markieren, dann Strg + Alt + W drücken. Die Markierung liegt danach in der Zwischenablage.</small>'
                     . '<h3>Favoriten</h3><div class="tf-fav">' . $zeilen . '</div>', 'Speichern'));

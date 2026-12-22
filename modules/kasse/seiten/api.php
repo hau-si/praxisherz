@@ -112,7 +112,7 @@ ks_json_antworten(static function (): array {
         // Startcode gegen den Besuch tauschen; das Cookie „ks_browser“ bindet den Besuch an diesen Browser.
         'exchange' => static function () use ($app, $text): array {
             $antwort = $app->exchange($text('ticket', 64), $_COOKIE['ks_browser'] ?? null);
-            $dauer = (int)$app->config->get('app', 'session_hours') * 3600;
+            $dauer = (int)$app->config->get('app', 'session_hours') * 3600 + PraxisherzKasse\App::NACHLAUF;   // Nachlauf nur für den Akteneintrag bezahlter Rechnungen (App::visit)
             setcookie('ks_browser', $antwort['cookie'], ['expires' => time() + $dauer, 'path' => Suite::base() . '/',
                 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
             unset($antwort['cookie']);

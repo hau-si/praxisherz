@@ -282,6 +282,10 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check($b->post('/verwaltung/einrichtung', ['aktion' => 'bestaetigen', 'punkt' => 'name', 'erledigt' => '0', 'zurueck' => 'https://example.org/'])->header('Location') === '/verwaltung/einrichtung', 'Fremdes Rücksprungziel abgelehnt');
     check(!str_contains($b->get('/verwaltung/einrichtung')->body, 'offen-kasten'), 'Kein Kasten auf der Einrichtungsseite selbst');
     check(str_contains($b->get('/verwaltung/drucker')->body, '<summary><h2>Drucker suchen</h2></summary>') || !str_contains($b->get('/verwaltung/drucker')->body, 'Drucker suchen'), 'Drucker suchen nicht eingeklappt');
+    // Solange „Ihr Start“ dasteht, gibt es keine zweite Karte zur Einrichtung.
+    check(str_contains($home, 'id="erste-schritte"') && !str_contains($home, 'setup-card'), 'Einrichtung steht nicht doppelt auf der Startseite');
+    $b->post('/erste-schritte/ausblenden', []);
+    $home = $b->get('/')->body;
     check(str_contains($home, 'setup-card') && str_contains($home, 'nötigen Schritten erledigt') && !str_contains($home, 'href="/verwaltung/einrichtung"><span>'), 'Einrichtungskarte auf der Startseite fehlt oder Menüpunkt noch da');
     check(str_contains($home, '<svg class="ico"'), 'Menüsymbole fehlen');
     $setup = $b->get('/verwaltung/einrichtung')->body;
@@ -688,13 +692,13 @@ function test_personenliste_nur_fuer_module_die_sie_anfordern(): void {
     $e = array_values(array_filter($p, fn($x) => $x['login'] === 'emil'));
     $bp = array_values(array_filter($p, fn($x) => $x['login'] === 'bert'));
     check(count($e) === 1 && $e[0]['email'] === 'emil@example.org' && $e[0]['handy'] === '0151 23456789' && $bp[0]['email'] === '' && $bp[0]['handy'] === '', 'personen = "kontakt" liefert E-Mail und Handynummer: ' . json_encode($e));
-    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
+    check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","e":"keine adresse","m":"<b>"}]')]))->personen()[0] + [] === ['login' => 'eva', 'name' => 'Eva', 'gruppen' => [], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'fehlt' => false, 'email' => '', 'handy' => ''], 'Kontaktdaten werden geprüft');
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"eva","n":"Eva","f":3},{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 3
         && (new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"udo","n":"Udo","f":21}]')]))->personen()[0]['farbe'] === 0 && $e[0]['farbe'] === $env->users->farbe($emil), 'Farbe der Person in der Personenliste, Unsinn verworfen');
     $menue = (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue')]))->menue();
     check($menue['farbe'] >= 1 && $menue['farbe'] <= 10 && $menue['login'] !== '', 'Menü der Module nennt die Farbe der Person');
     check((new PraxisherzModul('kasse', ['PRAXISHERZ_PERSONEN' => rawurlencode('[{"l":"../x","n":"X"},{"l":"eva","n":"","g":[1,"MFA"]}]')]))->personen()
-        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0]], 'Personenliste wird nicht geprüft');
+        === [['login' => 'eva', 'name' => 'eva', 'gruppen' => ['MFA'], 'admin' => false, 'rechte' => [], 'farbe' => 0, 'fehlt' => false]], 'Personenliste wird nicht geprüft');
 }
 
 function test_benutzer_wechseln_und_personen_dieses_pcs(): void {

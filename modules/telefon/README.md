@@ -47,28 +47,46 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Google-Stimme:** Unter Einstellungen → Sprachmenü → Stimme alle 30 deutschen Chirp3-HD-Stimmen zur Auswahl, Knopf „Anhören“ für eine kurze Probe (nur ein fester Beispielsatz geht an Google). Nach einem Wechsel werden die Ansagen neu erzeugt.
 - **KI-Zusammenfassung (freiwillig, nur Admin):** Knopf „Mit KI zusammenfassen“ am Anliegen; dorthin geht nur das Anliegen (Aufnahme oder Text), nie Name, Geburtsdatum oder Nummern. Die Anbieter (eigener KI-Server im Praxisnetz, IONOS AI Model Hub, OpenAI) richten Sie in der Basis ein (Einrichtung → Verbindungen → KI-Anbieter); im Telefon wählen Sie je Aufgabe (Zusammenfassen, Aufnahme in Text umwandeln) einen davon. Anweisung (Prompt) einstellbar. Externe Dienste erst nach Zustimmung zu den Datenschutz-Hinweisen (Vertrag zur Auftragsverarbeitung, Rechtsgrundlage, Schweigepflicht).
 - **Gespräch mit der KI am Telefon (freiwillig, nur Admin):** Unter Einstellungen → Sprachmenü → Gespräch mit der KI. Die KI fragt Anrufer nach dem Anliegen, fragt nach und fasst zusammen; Name, Geburtsdatum und Rückrufnummer fragen feste Ansagen ab und gehen nie an die KI. Ist kein Platz frei oder die KI nicht bereit, läuft der Ablauf wie bisher; jede Taste führt ins Tastenmenü. Braucht den einfachen Telefonablauf, einen KI-Anbieter mit Modell für Aufnahmen und eine Sprachausgabe. Plätze = „Gleichzeitige Anfragen“ der KI-Anbieter in der Basis.
-- **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den dafür gewählten KI-Anbieter in Text umgewandelt und steht als Kommentar „KI-Text“ da.
-- **Ansicht der Anliegen:** Aufnahmen mit Text als Kacheln, ein Klick spielt ab, ein Klick in die Kurve springt an die Stelle; KI-Zusammenfassung daneben (rot bei dringend). Akteneintrag mit Auswahl: Zusammenfassung, Transkription, „Erledigt von wem und wann“. Der einfache Ablauf fragt Vor- und Nachnamen in einer Aufnahme.
-- **Automatisch an die KI:** Unter Einstellungen → KI-Hilfe wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute bei den Kommentaren. Ist der KI-Rechner aus, warten die Aufträge und werden nachgeholt, sobald er wieder an ist; das Anliegen lässt sich schon bearbeiten.
+- **Mit KI in Text umwandeln:** Knopf am Anliegen; die Aufnahme des Anliegens (nie die von Name oder Geburtsdatum) wird über den dafür gewählten KI-Anbieter in Text umgewandelt und steht unter der Aufnahme.
+- **Ansicht der Anliegen:** Überschrift, eine Zeile mit Herkunft, Zeit und Nummer, eine Knopfzeile mit dem Hauptschritt in Grün (Rückruf und Termin: „Zurückrufen“, Rezept und Überweisung: „Erledigt“ mit „SMS: Rezept ist fertig“, E-Mail: „Antworten“); „Zurückrufen“ steht immer direkt in der Zeile, und in Grün, sobald jemand noch einmal vergeblich angerufen hat. Seltenes und die technischen Schritte stehen unter „Mehr“, das Feld für SMS oder E-Mail öffnet sich erst auf Klick. Nach „Erledigt“ öffnet sich das nächste Anliegen der Liste, die Bestätigung steht darüber. Hat inzwischen jemand anderes das offene Anliegen erledigt, bleibt es stehen, und die Seite sagt, wer es wann war.
+- **Aufnahmen anhören:** Abspielen und Pause, 5 Sekunden zurück und vor, normales oder 1,5-faches Tempo (merkt sich der Browser), Spulen in der Lautstärkekurve mit Klick, Ziehen, Finger oder Pfeiltasten.
+- **Texte der KI ändern:** „Kurz gesagt“ und „KI-Text“ anklicken und tippen; gespeichert wird beim Verlassen, Esc verwirft, „KI-Text wiederherstellen“ holt den ursprünglichen zurück. Der geänderte Text geht in den Akteneintrag. Haben zwei Personen gleichzeitig geändert, fragt die Seite nach. Ein Ergebnis der KI, das erst später eintrifft, überschreibt einen geänderten Text nie.
+- **Bearbeitung:** steht offen am Anliegen, neueste zuerst: wer übernommen, angerufen, kommentiert, gefragt, geantwortet, geschrieben oder erledigt hat. Technisches und die KI stehen dort nicht. Darunter gleich das Feld für einen Kommentar.
+- **Anfragen der Homepage:** Medikamente mit Stärke und Packung und Überweisungen als Tabelle, je Zeile ein Knopf „Kopieren“.
+- **Selbst aufschreiben:** Das „+“ über der Liste legt ein Anliegen von Hand an (Art, Notiz, Patient, Rückrufnummer). Während eines Gesprächs am eigenen Telefon stehen Nummer und passende Patienten schon da.
+- **Automatisch an die KI:** Unter Einstellungen → KI-Hilfe wählbar (zusammenfassen, in Text umwandeln oder beides); neue Anliegen gehen dann ohne Knopfdruck an die KI, das Ergebnis steht nach etwa einer Minute unter „Kurz gesagt“. Ist der KI-Rechner aus, warten die Aufträge und werden nachgeholt, sobald er wieder an ist; so lange steht am Anliegen eine kurze Zeile „KI folgt …“, und es lässt sich schon bearbeiten. Von selbst zusammengefasst wird nur, wo es sich lohnt: längere Anrufe, längere E-Mails und „Sonstiges“ der Homepage mit viel Text – nicht Homepage-Rezepte, -Überweisungen und kurze Texte (diese werden nur auf Dringlichkeit geprüft). Von Hand geht es immer über „Mehr“.
 - **Ohne Whisper:** Unter Einstellungen → Sprachmenü → Aufnahme wählbar; Anliegen kommen ohne Sprachmodell als Tonaufnahme an („(Aufnahme anhören)“), Text bei Bedarf über die KI. Namen bleiben dann nur als Aufnahme.
 - **Anliegen (Startseite):** Anrufer sprechen ihr Anliegen auf; die Spracherkennung auf dem Server macht daraus ein Anliegen (Name, Geburtsdatum,
   Rückrufnummer, Anliegen). Links die Liste (Reiter Neu, In Arbeit, Beim Arzt, Später, darunter die Ablage mit Erledigt, Papierkorb und Spam; Suche, Arten), rechts das gewählte Anliegen:
-  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Tonaufnahme 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
+  Zurückrufen, Erledigt, Übernehmen, Dringend, Kommentare, SMS an den Anrufer, Aufnahmen 14 Tage anhören. Oben eine Leiste mit dem Zustand der Anlage,
   Gesprächen, Warteschlange und „Nummer wählen“. Anliegen liegen verschlüsselt auf dem Server. Mit dem Modul Homepage kommen auch
   Online-Anfragen (Rezept, Überweisung, Sonstiges) von der Homepage hierher („Homepage · Rezept“).
 - **Wiedervorlage:** „Morgen wieder vorlegen“ legt ein Anliegen mit einem Klick auf den nächsten Praxistag (geschlossene Tage und Wochenenden ohne
   Sprechzeiten werden übersprungen); über den Pfeil Tag, Ziel (alle, Arbeitsplatz aus Aufgaben, Person) und Notiz. Bis dahin Reiter „Später“; im Modul
-  Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher.
+  Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
-  die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat.
+  die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat. Kurzantworten senden mit einem Tipp und lassen sich kurz zurücknehmen; die Texte stehen unter
+  Einstellungen → Antworttexte → Rückfragen an Ärztinnen und Ärzte. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
+  Fehlt die Person, die gefragt hat, oder öffnet sie die Antwort zwei Stunden Sprechzeit lang nicht, steht die Antwort für alle unter „Neu“.
+- **Jemand fehlt:** „Carla fehlt heute: 2 Anliegen“ über der Liste übernimmt angefangene Anliegen mit einem Klick (braucht das Modul Personal mit Urlaub; ein Grund steht nie dabei).
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
   richtigen mit „Diesen wählen“ oder sucht im Telefonbuch (dasselbe Suchfeld wie in Dokumente); der gewählte Patient gilt dann für den Akteneintrag.
 - **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
+- **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Der Verlauf des Anliegens nennt den Weg.
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
 - **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „SMS an Patienten“ öffnen – das wählt ihn auch für den Akteneintrag; Name und Geburtsdatum müssen passen).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
+- **Letzte Anrufer (Seite „Anrufe“):** Wer hat heute angerufen – angenommen, auf Band, leere Aufnahme, hat aufgelegt oder kam nicht durch. Mit Namen, wenn
+  die Nummer zu genau einem Patienten oder festen Eintrag gehört; Akte und Rückruf je ein Klick. Interne Anrufe, Faxe und eigene Anrufe stehen dort nicht.
+  Die Liste ist verschlüsselt und wird am Abend des nächsten Praxistags gelöscht.
+- **Rückrufliste „Hat aufgelegt“:** Wer niemanden erreicht und nichts aufspricht, wird ein Anliegen – eines je Person mit der Zahl der Anrufe, mehrfache Anrufe
+  weiter oben. Hat der Patient (oder dieselbe Nummer) schon ein offenes Anliegen, steht der Anruf dort („hat zusätzlich 2-mal angerufen“). Ist das nicht
+  eindeutig (Familie, Pflegeheim), gibt es nur einen Hinweis mit „Zusammenlegen“. Kommt ein Gespräch zustande, erledigt sich der Eintrag von selbst –
+  außer er liegt beim Arzt, auf Wiedervorlage oder wartet mit einer ungelesenen Antwort. Wer nach
+  wenigen Sekunden auflegt, hat sich meist verwählt und steht nur in der Tagesliste, bis er noch einmal anruft; außerhalb der Telefonzeiten ebenso. Ein- und
+  ausschalten: Einstellungen → Rückrufliste (nur Admin).
 - **Statistik:** Anrufe je Tag, Anliegen, angenommene Anrufe, Wartezeit, Zeiten mit den meisten Anrufen – ohne Nummern und Namen.
 - **T2med:** Patienten suchen und die Akte am Arbeitsplatz öffnen.
 - **Einstellungen:** links die Bereiche (Anschluss, Geräte, Ansage, Anliegen) mit farbigem Punkt für den Zustand, rechts immer nur ein Bereich. Der Sprachablauf zeigt den Weg eines Anrufs als Kette von Bausteinen. Admins können hängende Gespräche unter „Zustand der Anlage“ beenden.
@@ -109,6 +127,13 @@ Mit dem Praxisherz-Agent nimmt der PC Telefon-Links (`tel:`) an, zum Beispiel �
 ist (Einrichtung → Arbeitsplätze, Reiter „PCs“), wählt sofort. Unter Windows wählen Sie beim ersten Klick einmal „Praxisherz“ und „Immer“.
 Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
 (Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone ab.
+
+**Fenster am Herz-Symbol neben der Uhr (Windows, Linux, macOS):** Ein Klick (Linux und macOS: „Letzte Anrufer und Wählen …“ im Menü) zeigt oben, ob
+alles in Ordnung ist – sonst nur das, was nicht stimmt; „Details“ klappt den Rest auf. Darunter wählen Sie mit „Name oder Nummer“ und Enter über das
+Telefon des PCs und sehen die letzten Anrufer mit Rückruf (Hörer) und Akte in T2med (Ordner). Haben mehrere Patienten dieselbe Nummer, wählen Sie zuerst
+den Namen. Das Feld findet nur Anrufer des Tages und feste Einträge; für andere Patienten öffnet „In Praxisherz suchen“ die Seite mit Anmeldung. Namen und
+Nummern liegen nur im Speicher, solange das Fenster offen ist; bei Bildschirmsperre und Sichtschutz schließt es. Es braucht keine Anmeldung: An PCs, die
+Fremde sehen können, schalten Sie die Anrufer unter Einrichtung → Arbeitsplätze → „PCs“ (Spalte „Letzte Anrufer“) aus.
 
 **Am Windows-PC ohne Link wählen:** Rechtsklick auf das Herz-Symbol neben der Uhr zeigt die Nummer aus der Zwischenablage und die
 Favoriten (Einstellungen → Telefone → Am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und

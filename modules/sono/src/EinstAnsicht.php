@@ -149,7 +149,7 @@ final class EinstAnsicht {
         $o .= '</select></label>' . $leistung . '<label>Bilder in der Akte ' . Ansicht::hilfe('Die für das PDF gewählten Bilder stehen immer im Befund-PDF. Auf Wunsch kommen sie zusätzlich als eigene Datei in die Akte, eine Seite je Bild und so groß wie möglich. „Eigenes PDF“ nutzt den von T2med dokumentierten Weg. „TIFF-Datei“ ist bei T2med nicht dokumentiert: erst nutzen, wenn T2med es bestätigt hat, und zuerst an einem Testpatienten ausprobieren.') . '<select name="akte_bilder">';
         foreach (Uebertragung::BILDER as $id => $t) $o .= '<option value="' . $id . '"' . (Uebertragung::bilderArt() === $id ? ' selected' : '') . '>' . self::h($t . ($id === 'tiff' ? ' – nicht von T2med dokumentiert' : '')) . '</option>';
         $o .= '</select></label>'
-            . '</div>' . sono_modul()->ohneAufrufZeile('Ist der Patient nicht (mehr) aus T2med geöffnet, z. B. bei einem neuen Befund zu übernommenen Bildern oder nach mehr als 4 Stunden, überträgt Sono den Befund trotzdem.')
+            . '</div>' . sono_modul()->ohneAufrufZeile('Ist der Patient nicht (mehr) aus T2med geöffnet, z. B. bei einem neuen Befund zu übernommenen Bildern oder nach mehr als 4 Stunden, überträgt Sono den Befund trotzdem. Ohne Device Flow geht er per GDT, wenn GDT für Sono eingeschaltet ist.')
             . '<h3>Schnellstart aus T2med ' . Ansicht::hilfe('Neben „Sono“ gibt es in T2med (Einrichtung → T2med → Drittanbieter-Anbindung) drei Schnellstart-Knöpfe und „Archiv“. Ein Schnellstart setzt den geöffneten Patienten mit einem Klick auf die Warteliste des Geräts an diesem Arbeitsplatz. „Archiv“ zeigt die bisherigen Untersuchungen des Patienten.') . '</h3><div class="so-felder">';
         foreach ([1, 2, 3] as $n) {
             $o .= '<label>Schnellstart ' . $n . '<select name="schnell_' . $n . '">';
@@ -204,7 +204,31 @@ final class EinstAnsicht {
     }
 
     public static function einstellungen(\PraxisherzModul $k, array $q, string $server): string {
-        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::akte() . self::import() . self::zustand() . '</div>';
+        return '<div data-einst>' . self::geraete($k, $q, $server) . self::messwerte($q) . self::bilder($k) . self::pdf($k) . self::tirads() . self::akte() . self::import() . self::zustand() . '</div>';
+    }
+
+    // ---- EU-TIRADS -------------------------------------------------------------------------------------------------------
+    private static function tirads(): string {
+        $e = Tirads::einstellung();
+        $zahl = static fn(string $name, int $wert, string $was): string => '<input name="' . $name . '" value="' . $wert . '" inputmode="numeric" maxlength="2" required aria-label="' . self::h($was) . '">';
+        $o = '<section class="card" id="tirads" data-symbol="sono-schilddruese"><div class="so-kartenkopf"><h2>TIRADS-Rechner</h2><span class="tag' . ($e['an'] ? ' ok' : '') . '">' . ($e['an'] ? 'Eingeschaltet' : 'Aus') . '</span></div>'
+            . '<p class="hinweis">Errechnet bei Schilddrüsenknoten aus Ihren Angaben die EU-TIRADS-Stufe und schlägt Kontrolle oder Überweisung vor. Beides kommt erst mit Ihrem Klick auf „Übernehmen“ in den Befund. Ausgeschaltet bleiben Maße, Volumen und Vergleich; die Stufe wählen Sie dann von Hand.</p>'
+            . '<form method="post" action="' . self::h(Ansicht::u('/einstellungen')) . '" class="stack">' . Ansicht::csrfFeld() . '<input type="hidden" name="aktion" value="tirads">'
+            . '<label class="check"><input type="checkbox" name="an" value="1"' . ($e['an'] ? ' checked' : '') . '> TIRADS-Rechner einschalten</label>'
+            . '<h3>Größen und Abstände ' . ($e['eigen'] ? '<span class="tag warn">Werte der Praxis</span>' : '<span class="tag">Vorgabe</span>') . '</h3><div class="so-tirads-werte">';
+        foreach (Tirads::VORGABE as $n => $vorgabe) {
+            $w = $e['werte'][$n];
+            $titel = Tirads::NAMEN[$n];
+            $o .= '<div><span>' . self::h($titel) . '</span><span>';
+            if (is_int($vorgabe)) $o .= $zahl($n, $w, $titel . ' (mm)') . ' mm';
+            else $o .= $zahl($n . '[0]', $w[0], $titel . ', von') . ' bis ' . $zahl($n . '[1]', $w[1], $titel . ', bis') . ' <select name="' . $n . '[2]" aria-label="' . self::h($titel) . ', Einheit"><option value="J"' . ($w[2] === 'J' ? ' selected' : '') . '>Jahre</option><option value="M"' . ($w[2] === 'M' ? ' selected' : '') . '>Monate</option></select>';
+            $o .= '</span><small>Vorgabe ' . (is_int($vorgabe) ? $vorgabe . ' mm' : self::h(Tirads::abstand($vorgabe))) . '</small></div>';
+        }
+        return $o . '</div><p class="hinweis">Quelle der Vorgabe: EU-TIRADS 2017 und Leitlinie der European Thyroid Association 2023 (ETA). Die Werte sind vor dem Einschalten fachlich zu prüfen; die Entscheidung über Kontrolle, Überweisung oder Punktion liegt immer bei der Ärztin oder dem Arzt. '
+            . 'Mit eigenen Werten steht am Ergebnis „Werte der Praxis“ statt der Leitlinie.</p>'
+            . '<label class="check"><input type="checkbox" name="geprueft" value="1"> Regeln und Werte sind fachlich geprüft (nötig beim Einschalten und nach jeder Änderung der Werte)</label>'
+            . ($e['frei'] ? '<p class="hinweis">Zuletzt fachlich geprüft: ' . self::h($e['frei']['wer']) . ' am ' . date('d.m.Y', $e['frei']['zeit']) . '.</p>' : '')
+            . '<p class="so-ed-fuss"><button class="primary" type="submit">Speichern</button>' . ($e['eigen'] ? ' <button class="secondary" type="submit" name="zuruecksetzen" value="1" formnovalidate>Auf Vorgabe zurücksetzen</button>' : '') . '</p></form></section>';
     }
 
     // ---- Bausteine -------------------------------------------------------------------------------------------------------

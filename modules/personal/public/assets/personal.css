@@ -115,7 +115,7 @@ table.pe-tarif th, table.pe-tarif td { padding: 4px 6px; white-space: nowrap; }
   .pe-wann { width: auto; }
   .pe-was { flex-basis: 100%; order: 2; }
   .pe-werte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pe-reiter, .pe-unter { flex-wrap: nowrap; overflow-x: auto; }
+  .pe-reiter { flex-wrap: wrap; }
 }
 
 /* Teamliste: Zeile ist ein Link (Kürzel links, Name und Tätigkeit daneben, Marke rechts) */

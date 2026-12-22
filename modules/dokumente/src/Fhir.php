@@ -10,14 +10,6 @@ namespace PraxisherzDokumente;
 class Fhir extends \PraxisherzFhir {
     protected const AGENT = 'praxisherz-dokumente';
 
-    /** Eine klare Ablehnung (HTTP 4xx) heißt: nichts geschrieben. Alles andere (Zeit überschritten, Abbruch, 5xx) bleibt offen. */
-    public static function antwortPruefen(int $status, mixed $body): void {
-        try { parent::antwortPruefen($status, $body); } catch (\RuntimeException $e) {
-            if ($status >= 400 && $status < 500 && $status !== 408) throw new Abgelehnt($e->getMessage());
-            throw $e;
-        }
-    }
-
     /**
      * Patienten mit diesem Nachnamen, Vornamen und Geburtsdatum suchen (eine Anfrage). Liefert nur Treffer mit genau diesem Geburtsdatum.
      * @return list<array> wie patientLesen
@@ -63,6 +55,3 @@ class Fhir extends \PraxisherzFhir {
         $this->transaktionSenden($token, self::eintragRessource($kontext, $kuerzel, $text, $zeit));
     }
 }
-
-/** T2med hat eindeutig abgelehnt (HTTP 4xx): Es steht nichts in der Akte, ein neuer Versuch ist gefahrlos. */
-final class Abgelehnt extends \RuntimeException {}

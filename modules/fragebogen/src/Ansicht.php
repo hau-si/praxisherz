@@ -6,7 +6,7 @@ namespace PraxisherzFragebogen;
 final class Ansicht {
     public const MELDUNGEN = [
         'eingeladen' => 'Einladung angelegt.', 'gesendet' => 'Link verschickt.', 'zurueck' => 'Einladung zurückgezogen; der Link gilt nicht mehr.', 'weg' => 'Fragebogen gelöscht.',
-        'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
+        'versand-gemeldet' => 'Dem Rechnungsversand der Kasse erneut gemeldet.', 'frei' => 'Freigegeben. Der Fragebogen kann jetzt abgelegt werden.', 'abgelegt' => 'Als PDF in der T2med-Akte abgelegt.', 'abgelegt-weg' => 'An T2med übergeben. Auf welchem Weg, steht am Bogen.', 'abgleich' => 'Mit dem Briefkasten abgeglichen.',
         'bogen' => 'Fragebogen gespeichert.', 'bogen-weg' => 'Fragebogen gelöscht.', 'einst' => 'Einstellungen gespeichert.', 'bk' => 'Briefkasten verbunden.', 'bk-weg' => 'Verbindung zum Briefkasten getrennt.', 'bk-echt' => 'Der Briefkasten stimmt mit der erwarteten Version überein.',
         'import' => 'Fragebogen übernommen.', 'ki' => 'Entwurf der KI gespeichert – noch ausgeschaltet. Bitte prüfen und dann einschalten.', 'abgelegt-mehr' => 'Als PDF in der T2med-Akte abgelegt; Akteneintrag bzw. Kontaktdaten übernommen.',
         'uebersetzt' => 'Freitexte übersetzt (maschinell, auf diesem Server).', 'nichts-zu-uebersetzen' => 'Es gibt keine Freitexte zum Übersetzen.',
@@ -282,9 +282,12 @@ final class Ansicht {
                 . implode('', array_map(static fn($x) => '<p class="muted klein">Eigener Eintrag, Kürzel ' . fb_h($x['kuerzel']) . ':</p><p class="fb-akte-text">' . fb_h($x['text']) . '</p>', Boegen::akteEintraegeTyp($e['bogen'], $inhalt)))
                 . '</details>';
             $o .= '<div class="fb-aktionen">';
+            // Weg ohne geöffnete Akte (Device Flow oder GDT nach Patientennummer): Der Knopf geht dann auch ohne Patienten im Tab.
+            $wege = $e['status'] === 'ausgefuellt' ? array_values(array_diff(Uebertragung::wege($k, $e, null), ['fhir'])) : [];
+            $ohne = $wege ? 'Geht auch ohne geöffnete Akte (' . ($wege[0] === 'gdt' ? 'per GDT' : 'über den Device Flow') . ', nach Patientennummer und Geburtsdatum).' : '';
             if ($e['status'] === 'ausgefuellt') {
                 $o .= self::form('ablegen', ['id' => $e['id']], 'fb-ablegen') . '<input type="hidden" name="kontext" value="" data-fb-kontext>'
-                    . '<button class="primary mit-icon" data-fb-ablegen data-pid="' . fb_h($e['pid']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '" data-name="' . fb_h($e['name']) . '"'
+                    . '<button class="primary mit-icon" data-fb-ablegen' . ($ohne !== '' ? ' data-ohne="' . fb_h($ohne) . '"' : '') . ' data-pid="' . fb_h($e['pid']) . '" data-geb="' . fb_h($e['geburtsdatum']) . '" data-name="' . fb_h($e['name']) . '"'
                     . ((int)$e['geb_ok'] === 0 ? ' disabled data-gesperrt' : '') . '>' . self::ico('hoch') . 'In T2med ablegen</button>'
                     . '<span class="fb-ablage-wahl">' . (($e['bogen']['akte'] ?? true) ? '<label class="fb-check"><input type="checkbox" name="akte" value="1" checked> mit Akteneintrag</label>' : '')
                     . '</span></form>';
@@ -292,10 +295,13 @@ final class Ansicht {
             $o .= '<a class="button secondary mit-icon" href="' . fb_h(self::u('/pdf/' . $e['id'])) . '" target="_blank" rel="noopener">' . self::ico('auge') . 'PDF ansehen</a>'
                 . '<span class="rechts">' . ((int)($e['archiviert'] ?? 0) === 0 ? self::form('archivieren', $hier, 'inline') . self::ib('archiv', 'Archivieren') . '</form>' : '')
                 . (self::$r['loeschen'] ? self::form('loeschen', $hier, 'inline') . self::ib('muell', 'Fragebogen löschen', 'rot', ' data-loeschen="Fragebogen mit allen Antworten löschen?"') . '</form>' : '') . '</span></div>';
-            if ($e['status'] === 'ausgefuellt') $o .= '<p class="muted klein" data-fb-ablage-hinweis>' . (Einladungen::einstellungen()['automatisch'] && (int)$e['geb_ok'] === 1
-                ? 'Wird automatisch in T2med abgelegt, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist (oder in den letzten 4 Stunden war).'
-                : 'Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken – dann genügt ein Klick hier.') . '</p>';
-            if (($e['auto_fehler'] ?? '') !== '') $o .= '<p class="error">Automatische Übertragung: ' . fb_h((string)$e['auto_fehler']) . '</p>';
+            // Von selbst nur mit bekanntem PC (GDT) und nie nach einem ungeklärten Ausgang
+            $selbst = (int)$e['unklar'] === 0 && !($wege === ['gdt'] && !Uebertragung::platzBekannt($e));
+            if ($e['status'] === 'ausgefuellt') $o .= '<p class="muted klein" data-fb-ablage-hinweis>' . (Einladungen::einstellungen()['automatisch'] && (int)$e['geb_ok'] === 1 && $selbst
+                ? ($ohne !== '' ? 'Wird in den nächsten Minuten von selbst in T2med abgelegt. ' . $ohne : 'Wird automatisch in T2med abgelegt, sobald der Patient in T2med mit „Fragebogen“ geöffnet ist (oder in den letzten 4 Stunden war).')
+                : ($ohne !== '' ? $ohne : 'Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken – dann genügt ein Klick hier.')) . '</p>';
+            if (($e['akte_weg'] ?? '') !== '') $o .= '<p class="muted klein" data-fb-akte-weg>' . fb_h((string)$e['akte_weg']) . '</p>';
+            if (($e['auto_fehler'] ?? '') !== '') $o .= '<p class="error">' . ((int)$e['unklar'] > 0 ? 'Übertragung nach T2med: ' : 'Automatische Übertragung: ') . fb_h((string)$e['auto_fehler']) . '</p>';
             $o .= self::kontaktFrage($k, $e);
             return $o . '</section>';
         }
@@ -353,10 +359,14 @@ final class Ansicht {
     private static function kontaktFrage(\PraxisherzModul $k, array $e): string {
         $d = Uebertragung::kontaktOffen($k, $e);
         if (!$d) return '';
+        $unbekannt = !empty($d['unbekannt']);      // Ablage per GDT: T2med wurde nicht gefragt
+        $keine = $unbekannt ? 'nicht bekannt' : 'keine';
         $zeilen = '';
-        if (($d['telefon'] ?? '') !== '') $zeilen .= '<li>Telefonnummer: <b>' . fb_h((string)$d['telefon']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_telefon'] !== '' ? (string)$d['t2_telefon'] : 'keine') . ')</small></li>';
-        if (($d['email'] ?? '') !== '') $zeilen .= '<li>E-Mail-Adresse: <b>' . fb_h((string)$d['email']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_email'] !== '' ? (string)$d['t2_email'] : 'keine') . ')</small></li>';
-        $o = '<div class="fb-kontaktfrage"><p><b>Der Patient hat andere Kontaktdaten angegeben.</b></p><ul>' . $zeilen . '</ul>';
+        if (($d['telefon'] ?? '') !== '') $zeilen .= '<li>Telefonnummer: <b>' . fb_h((string)$d['telefon']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_telefon'] !== '' ? (string)$d['t2_telefon'] : $keine) . ')</small></li>';
+        if (($d['email'] ?? '') !== '') $zeilen .= '<li>E-Mail-Adresse: <b>' . fb_h((string)$d['email']) . '</b> <small class="muted">(in T2med: ' . fb_h($d['t2_email'] !== '' ? (string)$d['t2_email'] : $keine) . ')</small></li>';
+        $o = '<div class="fb-kontaktfrage"><p><b>' . ($unbekannt ? 'Kontaktdaten aus dem Bogen, noch nicht mit T2med verglichen.' : 'Der Patient hat andere Kontaktdaten angegeben.') . '</b></p><ul>' . $zeilen . '</ul>'
+            . ($unbekannt ? '<p class="muted klein">Der Bogen ging per GDT in die Akte; dabei sagt T2med nicht, was dort steht. Beim nächsten Öffnen mit „Fragebogen“ aus T2med vergleicht Praxisherz von selbst; stimmt alles, verschwindet diese Frage.</p>' : '')
+            . (!empty($d['unklar']) ? '<p class="error">Ob der Akteneintrag mit den Kontaktdaten gespeichert ist, ist unklar. Bitte in der Akte nachsehen und nur wenn er fehlt noch einmal wählen.</p>' : '');
         if (($d['wahl'] ?? '') !== '') {
             return $o . '<p class="muted klein">Gewählt: ' . (['ja' => 'in T2med ersetzen', 'zusatz' => 'in T2med zusätzlich eintragen'][$d['wahl']] ?? 'nur als Akteneintrag')
                 . '. Wird ausgeführt, sobald der Patient in T2med mit „Fragebogen“ geöffnet wird.</p></div>';
@@ -365,7 +375,8 @@ final class Ansicht {
         $f = ['id' => $e['id']];
         return $o . '<p>In T2med übernehmen?</p><div class="fb-aktionen">' . self::form('kontakt-wahl', $f + ['wahl' => 'ja'], 'inline') . '<button class="primary mit-icon">' . self::ico('haken') . 'Ja, in T2med ersetzen</button></form>'
             . self::form('kontakt-wahl', $f + ['wahl' => 'zusatz'], 'inline') . '<button class="secondary mit-icon">' . self::ico('plus') . 'Zusätzlich eintragen</button></form>'
-            . self::form('kontakt-wahl', $f + ['wahl' => 'nein'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dok') . 'Nein, nur als Akteneintrag</button></form></div></div>';
+            . self::form('kontakt-wahl', $f + ['wahl' => 'nein'], 'inline') . '<button class="secondary mit-icon">' . self::ico('dok') . 'Nein, nur als Akteneintrag</button></form>'
+            . (!empty($d['unklar']) ? self::form('kontakt-wahl', $f + ['wahl' => 'da'], 'inline') . '<button class="secondary mit-icon">' . self::ico('haken') . 'Steht schon in der Akte</button></form>' : '') . '</div></div>';
     }
 
     /** Knopf je Tablet („Ans Tablet Wartezimmer“); $hier = Felder eines eigenen Formulars (bestehende Einladung) oder null (im Formular „einladen“). */
@@ -501,7 +512,7 @@ final class Ansicht {
         $e = is_string($q['id'] ?? null) ? Einladungen::eins($q['id']) : null;
         // Patientenkarte der Basis (rot mit Herz „T2med“); fragebogen.js zeichnet sie, sobald ein Patient aus T2med im Tab gespeichert ist.
         // Ohne Patienten aus T2med: Auswahl aus dem Telefonbuch oder von Hand (Praxisherz.patientWahl), nur mit Recht zum Einladen.
-        $ablage = $k->ohneAufrufBereit() ? 'Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '';
+        $ablage = $k->ohneAufrufBereit() || \PraxisherzGdt::an($k) ? 'Ausgefüllte Bögen werden mit Patientennummer und Geburtsdatum auch ohne Aufruf aus der Akte abgelegt.' : '';
         $rechts = '<div class="fb-pk"><div id="fb-patient"' . (self::$r['einladen'] ? ' data-wahl' : '') . '></div>' . (self::$r['einladen'] ? self::kontaktFelder($ablage) : '') . '</div>';
         $eReiter = $e ? Einladungen::reiter($e['status'], (int)$e['archiviert']) : '';
         if ($e) $rechts .= self::detail($k, $e, $eReiter);
@@ -741,13 +752,17 @@ final class Ansicht {
             . '<label>Verbindungsschlüssel<input name="schluessel" autocomplete="off" placeholder="' . (Postfach::eingerichtet() ? 'leer lassen = unverändert' : '64 Zeichen') . '"></label>'
             . '<div><button class="primary">Speichern und prüfen</button></div></form></details>';
         $r = Postfach::rechtliches();
+        $eigen = Postfach::rechtlichesEigen();
+        $marke = static fn(string $f): string => $eigen[$f] !== '' ? ' ' . self::tag('eigene Adresse', 'warn') : '';
+        $vor = static fn(string $f, string $b): string => fb_h($eigen[$f] === '' && $r[$f] !== '' ? $r[$f] : $b);
         $o .= '<details class="how" id="rechtliches"' . ($r['datenschutz'] === '' || $r['impressum'] === '' ? ' open' : '') . '><summary>Datenschutz und Impressum '
             . ($r['datenschutz'] !== '' && $r['impressum'] !== '' ? self::tag('verlinkt', 'ok') : self::tag('fehlt', 'warn')) . '</summary>'
             . '<p class="muted klein">Unten auf jeder Seite des Briefkastens (Fragebogen am Handy, Bewertung, Startseite) stehen Links zur Datenschutzerklärung und zum Impressum der Praxis. '
             . 'Am Tablet im Wartezimmer stehen dort keine Links, sondern „Hinweise zum Datenschutz erhalten Sie an der Anmeldung.“ Die Adressen gehen mit dem nächsten Abgleich an den Briefkasten.</p>'
+            . '<p class="klein">Die Adressen kommen aus <a href="/verwaltung/praxis?bereich=internet">Einrichtung → Praxisdaten → Internet</a>. Hier nur eintragen, wenn für den Briefkasten etwas anderes gelten soll.</p>'
             . self::form('briefkasten-rechtliches', [], 'fb-raster')
-            . '<label>Datenschutzerklärung<input name="datenschutz" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/datenschutz/" value="' . fb_h($r['datenschutz']) . '"></label>'
-            . '<label>Impressum<input name="impressum" type="url" maxlength="300" placeholder="https://praxis-beispiel.example.org/impressum/" value="' . fb_h($r['impressum']) . '"></label>'
+            . '<label>Datenschutzerklärung' . $marke('datenschutz') . '<input name="datenschutz" type="url" maxlength="300" placeholder="' . $vor('datenschutz', 'https://praxis-beispiel.example.org/datenschutz/') . '" value="' . fb_h($eigen['datenschutz']) . '"></label>'
+            . '<label>Impressum' . $marke('impressum') . '<input name="impressum" type="url" maxlength="300" placeholder="' . $vor('impressum', 'https://praxis-beispiel.example.org/impressum/') . '" value="' . fb_h($eigen['impressum']) . '"></label>'
             . '<div><button class="primary">Speichern</button></div></form></details>' . self::verschluesselung() . '</section>';
         $o .= self::tabletsKarte($k, $q);
         $o .= '<section class="card" id="schutz">' . self::form('einstellungen') . '<h2>Schutz und Zeiten</h2><fieldset><legend>Zweiter Schutz neben dem Link</legend>';

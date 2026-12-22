@@ -103,13 +103,15 @@ class Ablaeufe(unittest.TestCase):
 
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')
-        self.assertIn('Neu5', [t.replace(' ', '') for t in self.reiter(pg)])
+        def neu():
+            return next(int(t.replace(' ', '')[3:] or 0) for t in self.reiter(pg) if t.startswith('Neu'))  # Zahl der Beispieldaten nicht fest
+        vorher = neu()
+        self.assertGreater(vorher, 1)
         name = pg.locator('.vg-zeile.aktiv').first.inner_text().splitlines()[0]
         pg.locator('.tf-detail form:has(input[name=aktion][value=vorgang-erledigt]) button').click()
         pg.wait_for_load_state('networkidle')
         self.assertIn('Als erledigt markiert', ' '.join(pg.locator('.notice').all_inner_texts()))
-        stand = [t.replace(' ', '') for t in self.reiter(pg)]
-        self.assertIn('Neu4', stand)
+        self.assertEqual(neu(), vorher - 1)
         self.assertNotIn(name, pg.locator('.vg-liste').inner_text().splitlines()[:1])
         pg.locator('.tf-ablage a', has_text='Erledigt').click()   # Erledigtes steht in der Ablage unter der Liste
         pg.wait_for_load_state('networkidle')
@@ -177,7 +179,7 @@ class Ablaeufe(unittest.TestCase):
         self.assertEqual(self.fehler, [])
 
     def test_schmale_leisten(self):
-        # Schmales Fenster: Knopfleiste in einer Reihe, „Einstellungen“ als Zahnrad; am Handy führt „›“ zu den verdeckten Unterseiten
+        # Schmales Fenster: Knopfleiste in einer Reihe, „Einstellungen“ als Zahnrad; am Handy sind alle Unterseiten sofort zu sehen, gleich hoch
         pg = self.seite('module', '/personal/team', 1024)
         leiste = pg.locator('main .seitenkopf .start-tools')
         self.assertLess(leiste.bounding_box()['height'], 45)
@@ -185,17 +187,13 @@ class Ablaeufe(unittest.TestCase):
         self.assertEqual(rad.get_attribute('title'), 'Einstellungen')
         self.assertLess(rad.bounding_box()['width'], 40)
         pg.set_viewport_size({'width': 390, 'height': 844})
-        weiter = pg.locator('nav.unter-reiter .ur-weiter')
-        weiter.wait_for()
-        self.assertIn('ur-neu', weiter.get_attribute('class'))
-        letzte = pg.locator('nav.unter-reiter a').last
-        for _ in range(6):
-            if not weiter.is_visible():
-                break
-            weiter.click()
-            pg.wait_for_timeout(500)
-        self.assertFalse(weiter.is_visible())
-        self.assertLessEqual(letzte.bounding_box()['x'] + letzte.bounding_box()['width'], 391)
+        boxen = [a.bounding_box() for a in pg.locator('nav.unter-reiter > *').all()]
+        self.assertGreater(len(boxen), 4)
+        for b in boxen:
+            self.assertGreaterEqual(b['x'], 0)
+            self.assertLessEqual(b['x'] + b['width'], 391)
+        self.assertGreater(len({round(b['y']) for b in boxen}), 1)       # umbrochen statt verdeckt
+        self.assertEqual({round(b['height']) for b in boxen}, {40})
         self.assertEqual(self.fehler, [])
 
     def test_dokumente_ki_text_rueckgaengig(self):

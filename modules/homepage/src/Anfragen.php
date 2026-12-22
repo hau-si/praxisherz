@@ -29,12 +29,30 @@ final class Anfragen {
 
     // ---- Einstellungen ---------------------------------------------------------------------------------------------------
 
-    /** @return array{aktiv:bool, knopf:bool, arten:list<string>, termin:string} */
+    /**
+     * Terminbuchung aus Einrichtung → Praxisdaten → Internet merken (der Hintergrunddienst kennt sie sonst nicht). Ein eigener, gleicher Wert entfällt;
+     * nach einer Änderung überträgt der Dienst „anfragen“ neu (nicht hier: Seitenaufrufe warten nicht auf WordPress).
+     */
+    public static function praxisMerken(array $internet): void {
+        $neu = self::terminGueltig((string)($internet['termin'] ?? '')) ? (string)$internet['termin'] : '';
+        $vorher = self::einstellungen();
+        if ($neu !== '' && $vorher['eigen'] === $neu) {
+            $d = json_decode(Speicher::wert('anfrage'), true);
+            Speicher::setzen('anfrage', (string)json_encode(['termin' => ''] + (array)$d));
+        }
+        if (Speicher::wert('praxis_termin') === $neu) return;
+        Speicher::setzen('praxis_termin', $neu);
+        if ($vorher['aktiv'] && self::einstellungen()['termin'] !== $vorher['termin']) Speicher::setzen('praxis_web_neu', '1');
+    }
+
+    /** @return array{aktiv:bool, knopf:bool, arten:list<string>, termin:string, eigen:string, kachel:bool} termin = was gilt, eigen = abweichender eigener Link */
     public static function einstellungen(): array {
         $d = json_decode(Speicher::wert('anfrage'), true);
         $arten = is_array($d['arten'] ?? null) ? array_values(array_intersect(array_keys(self::ARTEN), $d['arten'])) : array_keys(self::ARTEN);
-        $termin = is_string($d['termin'] ?? null) && self::terminGueltig($d['termin']) ? $d['termin'] : '';
-        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten, 'termin' => $termin];
+        $eigen = is_string($d['termin'] ?? null) && self::terminGueltig($d['termin']) ? $d['termin'] : '';
+        $kachel = ($d['kachel'] ?? true) !== false;
+        $termin = $kachel ? ($eigen !== '' ? $eigen : Speicher::wert('praxis_termin')) : '';
+        return ['aktiv' => ($d['aktiv'] ?? false) === true, 'knopf' => ($d['knopf'] ?? true) === true, 'arten' => $arten, 'termin' => $termin, 'eigen' => $eigen, 'kachel' => $kachel];
     }
 
     /** Link zur Terminbuchung: https, ohne Leerzeichen und Anführungszeichen (gleiche Regel wie praxisherz_anfrage_termin im Plugin). */
@@ -42,13 +60,14 @@ final class Anfragen {
         return strlen($url) <= self::TERMIN_MAX && preg_match('~^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?([/?#][^\s"\'<>\\\\]*)?$~D', $url) === 1;
     }
 
-    public static function speichern(\PraxisherzModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = ''): void {
+    public static function speichern(\PraxisherzModul $k, bool $aktiv, bool $knopf, array $arten, string $termin = '', bool $kachel = true): void {
         $arten = array_values(array_intersect(array_keys(self::ARTEN), array_map('strval', $arten)));
         $termin = trim($termin);
         if ($termin !== '' && !self::terminGueltig($termin)) throw new \InvalidArgumentException('Der Link zur Terminbuchung muss mit https:// beginnen (ohne Leerzeichen).');
-        if ($aktiv && !$arten && $termin === '') throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges) oder den Link zur Terminbuchung eintragen.');
+        if ($termin === Speicher::wert('praxis_termin')) $termin = '';   // gleich wie in den Praxisdaten: nicht doppelt führen
+        if ($aktiv && !$arten && (!$kachel || ($termin === '' && Speicher::wert('praxis_termin') === ''))) throw new \InvalidArgumentException('Bitte mindestens eine Art wählen (Rezept, Überweisung oder Sonstiges) oder den Link zur Terminbuchung eintragen.');
         if ($aktiv) self::schluessel($k);
-        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten, 'termin' => $termin]));
+        Speicher::setzen('anfrage', (string)json_encode(['aktiv' => $aktiv, 'knopf' => $knopf, 'arten' => $arten, 'termin' => $termin, 'kachel' => $kachel]));
     }
 
     /** Für die Übertragung an WordPress: öffentlicher Schlüssel und Einstellungen, oder null (Formular aus). */

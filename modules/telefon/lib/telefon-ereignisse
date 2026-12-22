@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Anrufstatistik des Moduls telefon: hört auf die Ereignisse der eigenen Telefonanlage (AMI, nur 127.0.0.1) und schreibt
-<daten>/statistik/statistik.sqlite. Gespeichert werden nur Zeitpunkte, gewählte Anliegen im Sprachmenü und Wartezeiten der
+<daten>/statistik/statistik.sqlite. In der Statistik stehen nur Zeitpunkte, gewählte Anliegen im Sprachmenü und Wartezeiten der
 Warteschlange – keine Rufnummern, Namen oder Kanäle.
+Getrennt davon die Anruferliste des Tages (Klasse Anruferliste): je Anruf von außen eine mit dem öffentlichen Schlüssel der Anliegen
+verschlüsselte Datei in <daten>/anrufliste/ (Zeit, Nummer, Ergebnis, Telefon). Lesen kann sie nur die Web-Seite (src/Anrufer.php).
 
 Quellen:
   UserEvent KienzlefonCallEntered/KienzlefonCallRoute (Statistik-Haken von Kienzlefon, wenn das Sprachmenü an ist)
@@ -14,6 +16,7 @@ Zugang: <daten>/ami-ereignisse.json (lesen: user, agent, call; schreiben nur age
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -327,6 +330,105 @@ class Anrufhinweise:
                 pass
 
 
+# ---- Anruferliste des Tages (Wunsch des Nutzers 21.12.2026) ---------------------------------------------------------------
+# Verfolgt Anrufe von außen über die Verbindungskennung (linkedid) und legt je Anruf eine verschlüsselte Datei ab: gleich beim Annehmen
+# („angenommen“) oder nach dem Auflegen („aufgelegt“, „besetzt“). Ob jemand auf Band gesprochen hat, erkennt src/Anrufer.php an den Vorgängen
+# von Kienzlefon. Ein Gespräch, das die Praxis selbst nach draußen geführt hat, meldet der Dienst als „erreicht“ – es kommt nicht in die
+# Liste, erledigt aber einen offenen Rückruf. Interne Anrufe und Faxe zählen nie.
+LEITUNG = re.compile(r'PJSIP/kfx-leitung-[A-Za-z0-9_-]+-[0-9a-f]+$')
+FAX_KONTEXT = re.compile(r'(fax|ph-fax|kfx-fax)')
+ERREICHT_AB = 15            # Sekunden: kürzere Verbindungen nach draußen sind meist Mailbox-Anfang oder falsch gewählt
+NUMMER_AUSSEN = re.compile(r'\+?[0-9]{3,20}')
+HOECHSTENS = 2000           # liegen gebliebene Dateien (niemand liest sie aus): neue verwerfen
+
+
+def anrufliste_ordner() -> Path:
+    return DATA / 'anrufliste'
+
+
+def verschluesselt(daten: dict, schluessel: bytes) -> str:
+    """Format 2 der Anliegen (AES-256-GCM, Schlüssel mit RSA-OAEP eingepackt), eigener Zusatz: Nur src/Vorgaenge.php kann es öffnen."""
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    pub = serialization.load_pem_public_key(schluessel)
+    key, iv = AESGCM.generate_key(bit_length=256), secrets.token_bytes(12)
+    ct = AESGCM(key).encrypt(iv, json.dumps(daten).encode(), b'praxisherz-vorgang-v2')
+    ek = pub.encrypt(key, padding.OAEP(mgf=padding.MGF1(hashes.SHA1()), algorithm=hashes.SHA1(), label=None))
+    return json.dumps({'v': 2, 'cipher': 'AES-256-GCM', **{k: base64.b64encode(v).decode() for k, v in (('ek', ek), ('iv', iv), ('ct', ct[:-16]), ('tag', ct[-16:]))}})
+
+
+class Anruferliste:
+    """Je Anruf von außen höchstens eine Datei je Ergebnis; Nummern stehen nur verschlüsselt auf der Platte."""
+
+    def __init__(self) -> None:
+        self.rein: dict[str, dict] = {}       # linkedid → laufender Anruf von außen
+        self.raus: dict[str, dict] = {}       # Kennung des gerufenen Leitungskanals → Anruf der Praxis nach draußen
+
+    def ereignis(self, e: dict, jetzt: int | None = None) -> None:
+        jetzt = jetzt or int(time.time())
+        art = e.get('event', '').lower()
+        uid, lid = e.get('uniqueid', ''), e.get('linkedid', '')
+        if art == 'newchannel':
+            # Anruf von außen: der erste Kanal der Verbindung kommt auf einer Leitung an (Kanäle nach draußen gehören zur Verbindung des Telefons)
+            if uid and uid == lid and LEITUNG.match(e.get('channel', '')) and e.get('context', '').endswith('-in'):
+                nr = e.get('calleridnum', '')
+                self.rein[lid] = {'id': secrets.token_hex(8), 'zeit': jetzt, 'nummer': nr if NUMMER_AUSSEN.fullmatch(nr) else '', 'telefon': '', 'fax': False}
+                if len(self.rein) > 500:       # nie wachsen lassen (verlorene Ereignisse)
+                    self.rein.pop(next(iter(self.rein)))
+            return
+        anruf_ = self.rein.get(lid)
+        if art == 'userevent' and e.get('userevent') == 'PraxisherzFax' and anruf_:
+            anruf_['fax'] = True
+        elif art == 'agentconnect' and anruf_:
+            m = re.match(r'(?:PJSIP|Local)/(\d{2,8})(?:@|-|$)', e.get('interface') or e.get('membername') or e.get('destchannel') or '')
+            self.angenommen(anruf_, m.group(1) if m else '', jetzt)
+        elif art == 'dialbegin' and not anruf_:
+            if LEITUNG.match(e.get('destchannel', '')) and e.get('destuniqueid') and not FAX_KONTEXT.match(e.get('context', '')):
+                nr = re.sub(r'^PJSIP/', '', e.get('dialstring', '')).split('@', 1)[0].split('/', 1)[0]
+                if NUMMER_AUSSEN.fullmatch(nr):
+                    self.raus[e['destuniqueid']] = {'nummer': nr, 'seit': 0}
+        elif art == 'dialend' and e.get('dialstatus', '').upper() == 'ANSWER':
+            ziel = e.get('destuniqueid', '')
+            if ziel in self.raus:
+                self.raus[ziel]['seit'] = jetzt
+            elif anruf_ and (m := ANRUF_ZIEL.match(e.get('destchannel', ''))):
+                self.angenommen(anruf_, m.group(1), jetzt)
+        elif art == 'hangup':
+            if r := self.raus.pop(uid, None):
+                if r['seit'] and jetzt - r['seit'] >= ERREICHT_AB:
+                    self.ablegen({'id': secrets.token_hex(8), 'art': 'erreicht', 'zeit': r['seit'], 'ende': jetzt, 'nummer': r['nummer'], 'telefon': ''})
+            elif anruf_ := self.rein.pop(uid, None):
+                if not (anruf_['fax'] or anruf_['telefon'] or FAX_KONTEXT.match(e.get('context', ''))):
+                    besetzt = e.get('cause') == '17'       # Hangup(17): alle Leitungen bzw. die Warteschlange voll, oder Direktdurchwahl besetzt
+                    self.ablegen({k: anruf_[k] for k in ('id', 'zeit', 'nummer')} | {'art': 'besetzt' if besetzt else 'aufgelegt', 'ende': jetzt, 'telefon': ''})
+
+    def angenommen(self, a: dict, telefon: str, jetzt: int) -> None:
+        if a['telefon']:
+            return
+        a['telefon'] = telefon or '?'
+        self.ablegen({'id': a['id'], 'art': 'angenommen', 'zeit': a['zeit'], 'ende': jetzt, 'nummer': a['nummer'], 'telefon': telefon})
+
+    @staticmethod
+    def ablegen(d: dict) -> None:
+        """Ohne Schlüssel (nie eingerichtet) oder ohne python3-cryptography wird nichts abgelegt – nie im Klartext."""
+        try:
+            schluessel = (DATA / 'kienzlefon' / 'telepraxis-public.pem').read_bytes()
+            inhalt = verschluesselt({'format': 1} | d, schluessel)
+        except (OSError, ValueError, ImportError):
+            return
+        ordner = anrufliste_ordner()
+        ordner.mkdir(mode=0o700, exist_ok=True)
+        if len(os.listdir(ordner)) >= HOECHSTENS:
+            return
+        ziel = ordner / f"{d['id']}.json.enc"
+        tmp = ordner / f".{d['id']}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            f.write(inhalt)
+        os.replace(tmp, ziel)
+
+
 def lesen(sock: socket.socket):
     """AMI-Nachrichten als Wörterbücher (Schlüssel klein)."""
     puffer = b''
@@ -355,6 +457,7 @@ def lauf() -> None:
     sock.sendall((f"Action: Login\r\nUsername: {zugang['user']}\r\nSecret: {zugang['secret']}\r\nEvents: user,agent,call\r\n\r\n").encode())
     con = db()
     hinweise = Anrufhinweise(anruf_ordner())
+    liste = Anruferliste()
     zuletzt = geprueft = 0
     ab = ab_lesen()
     angemeldet = False
@@ -368,6 +471,10 @@ def lauf() -> None:
                 hinweise.ereignis(msg)
             except (OSError, sqlite3.Error, ValueError) as e:      # nie die Statistik oder die Warteschlange stören
                 print(f'telefon-ereignisse: Anruf am Arbeitsplatz: {type(e).__name__}', file=sys.stderr, flush=True)
+            try:
+                liste.ereignis(msg)
+            except (OSError, ValueError, KeyError) as e:           # ebenso die Anruferliste
+                print(f'telefon-ereignisse: Anruferliste: {type(e).__name__}', file=sys.stderr, flush=True)
             verarbeiten(con, msg)
             con.commit()
             geaendert, wieder = schlange(msg, ab)

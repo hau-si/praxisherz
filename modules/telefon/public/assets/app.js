@@ -54,6 +54,16 @@
     fetch(live.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null).then(t => { if (t !== null) live.innerHTML = t; }).catch(() => {});
   }, 3000);
 })();
+// Letzte Anrufer: alle 15 Sekunden neu, aber nie unter der Hand (Auswahl offen, „Alle zeigen“ aufgeklappt oder ein Knopf darin hat den Fokus).
+(() => {
+  const liste = document.getElementById('tf-anrufer');
+  if (!liste || !window.fetch) return;
+  setInterval(() => {
+    if (document.hidden || liste.querySelector('details[open]') || liste.contains(document.activeElement)) return;
+    fetch(liste.dataset.quelle, {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1'}}).then(r => r.ok ? r.text() : null)
+      .then(t => { if (t !== null && !liste.querySelector('details[open]') && !liste.contains(document.activeElement)) liste.innerHTML = t; }).catch(() => {});
+  }, 15000);
+})();
 // Zeitschemata: Zeiten der Praxis (Öffnungszeiten) mit einem Klick in ein anderes Schema kopieren; gespeichert wird erst mit „Speichern“.
 document.addEventListener('click', (e) => {
   const knopf = e.target.closest('button[data-zeiten-von]');
@@ -393,47 +403,81 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   });
 })();
 
-// Anliegen (Entwurf B): Aufnahmen direkt abspielen; Klick oder Ziehen in der Lautstärkekurve springt an die Stelle. Es spielt immer nur eine Aufnahme.
+// Aufnahmen am Anliegen: Abspielen/Pause, 5 s zurück und vor, 1×/1,5× (im Browser gemerkt); Spulen in der Lautstärkekurve mit Klick, Ziehen, Finger
+// oder Pfeiltasten. Es spielt immer nur eine Aufnahme.
 (function () {
   const kacheln = document.querySelectorAll('[data-ton]');
   if (!kacheln.length) return;
   const zeit = (s) => { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  let tempo = 1;
+  try { tempo = localStorage.getItem('tf-tempo') === '1.5' ? 1.5 : 1; } catch (e) { /* ohne Speicher: normales Tempo */ }
+  const tempoSetzen = () => {
+    document.querySelectorAll('[data-ton-audio]').forEach((a) => { a.defaultPlaybackRate = tempo; a.playbackRate = tempo; });
+    document.querySelectorAll('[data-ton-tempo]').forEach((x) => x.setAttribute('aria-pressed', Number(x.dataset.tonTempo) === tempo ? 'true' : 'false'));
+  };
   kacheln.forEach((k) => {
     const ton = k.querySelector('[data-ton-audio]');
     const knopf = k.querySelector('[data-ton-knopf]');
     const feld = k.querySelector('[data-ton-welle]');
     const anzeige = k.querySelector('[data-ton-zeit]');
+    const jetzt = k.querySelector('[data-ton-jetzt]');
     const stand = k.querySelector('.tf-welle-stand');
     const svg = k.querySelector('.tf-welle');
     const breite = svg ? svg.viewBox.baseVal.width : 0;
     const dauer = () => (isFinite(ton.duration) && ton.duration > 0 ? ton.duration : parseFloat(k.dataset.dauer || '0'));
+    let ziel = null;   // gewünschte Stelle, solange die Aufnahme noch lädt
+    const stelle = () => (ziel !== null ? ziel : ton.currentTime);
     const zeichnen = () => {
-      const d = dauer();
-      if (stand && d > 0) stand.setAttribute('width', String(breite * Math.min(1, ton.currentTime / d)));
-      if (anzeige && d > 0) anzeige.textContent = (ton.currentTime > 0 ? zeit(ton.currentTime) + ' / ' : '') + zeit(d);
+      const d = dauer(); const s = stelle();
+      if (stand && d > 0) stand.setAttribute('width', String(breite * Math.min(1, s / d)));
+      if (anzeige && d > 0) anzeige.textContent = (s > 0 ? zeit(s) + ' / ' : '') + zeit(d);
+      if (jetzt) jetzt.textContent = zeit(s);
+      if (feld && d > 0) { feld.setAttribute('aria-valuenow', String(Math.round(s))); feld.setAttribute('aria-valuetext', zeit(s) + ' von ' + zeit(d)); }
+    };
+    const anwenden = () => { if (ziel === null || ton.readyState < 1) return; const z = ziel; ziel = null; ton.currentTime = z; zeichnen(); };
+    const springen = (s) => {
+      ziel = Math.min(Math.max(0, dauer() - 0.05), Math.max(0, s));
+      zeichnen();
+      if (ton.readyState >= 1) anwenden(); else if (ton.preload !== 'auto') { ton.preload = 'auto'; ton.load(); }
     };
     const spielen = () => {
       document.querySelectorAll('[data-ton-audio]').forEach((a) => { if (a !== ton) a.pause(); });
+      ton.playbackRate = tempo;
       ton.play().catch(() => {});
     };
-    knopf.addEventListener('click', () => { if (ton.paused) spielen(); else ton.pause(); });
-    ton.addEventListener('play', () => k.classList.add('spielt'));
-    ton.addEventListener('pause', () => k.classList.remove('spielt'));
-    ton.addEventListener('ended', () => { k.classList.remove('spielt'); ton.currentTime = 0; zeichnen(); });
+    const wechseln = () => { if (ton.paused) spielen(); else ton.pause(); };
+    knopf.addEventListener('click', wechseln);
+    k.querySelectorAll('[data-ton-sprung]').forEach((x) => x.addEventListener('click', () => springen(stelle() + Number(x.dataset.tonSprung))));
+    k.querySelectorAll('[data-ton-tempo]').forEach((x) => x.addEventListener('click', () => {
+      tempo = Number(x.dataset.tonTempo) === 1.5 ? 1.5 : 1;
+      try { localStorage.setItem('tf-tempo', String(tempo)); } catch (e) { /* gilt dann nur für diese Seite */ }
+      tempoSetzen();
+    }));
+    const beschriften = (an) => { k.classList.toggle('spielt', an); const t = knopf.title.replace(/(abspielen|anhalten)$/, an ? 'anhalten' : 'abspielen'); knopf.title = t; knopf.setAttribute('aria-label', t); };
+    ton.addEventListener('play', () => beschriften(true));
+    ton.addEventListener('pause', () => beschriften(false));
+    ton.addEventListener('ended', () => { beschriften(false); ton.currentTime = 0; zeichnen(); });
     ton.addEventListener('timeupdate', zeichnen);
-    ton.addEventListener('loadedmetadata', zeichnen);
+    ton.addEventListener('loadedmetadata', () => { anwenden(); zeichnen(); });
     if (!feld) return;
-    const springen = (ev) => {
-      const r = feld.getBoundingClientRect();
-      const anteil = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width));
-      const setzen = () => { ton.currentTime = anteil * dauer(); zeichnen(); };
-      if (ton.readyState >= 1) setzen(); else { ton.preload = 'auto'; ton.addEventListener('loadedmetadata', setzen, { once: true }); ton.load(); }
-    };
+    const beiZeiger = (ev) => { const r = feld.getBoundingClientRect(); springen(dauer() * Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width))); };
     let zieht = false;
-    feld.addEventListener('pointerdown', (ev) => { zieht = true; feld.setPointerCapture(ev.pointerId); springen(ev); });
-    feld.addEventListener('pointermove', (ev) => { if (zieht) springen(ev); });
-    feld.addEventListener('pointerup', (ev) => { if (!zieht) return; zieht = false; springen(ev); spielen(); });
+    feld.addEventListener('pointerdown', (ev) => { if (ev.button > 0) return; zieht = true; feld.setPointerCapture(ev.pointerId); beiZeiger(ev); });
+    feld.addEventListener('pointermove', (ev) => { if (zieht) beiZeiger(ev); });
+    feld.addEventListener('pointerup', (ev) => { if (!zieht) return; zieht = false; beiZeiger(ev); spielen(); });
+    feld.addEventListener('pointercancel', () => { zieht = false; });
+    feld.addEventListener('keydown', (ev) => {
+      if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      const sprung = {ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5, PageDown: -15, PageUp: 15}[ev.key];
+      if (sprung) springen(stelle() + sprung);
+      else if (ev.key === 'Home') springen(0);
+      else if (ev.key === 'End') springen(dauer());
+      else if (ev.key === ' ' || ev.key === 'Enter') wechseln();
+      else return;
+      ev.preventDefault(); ev.stopPropagation();
+    });
   });
+  tempoSetzen();
 })();
 
 // Akteneintrag: Bausteine an- und abwählen setzt den Text neu zusammen (Kopf immer, dann Zusammenfassung, Transkription, Erledigt).
@@ -448,6 +492,189 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
       feld.value = zeilen.join('\n');
     }));
   });
+})();
+
+// Felder am Anliegen, die sich erst auf Klick öffnen (SMS, E-Mail)
+(() => {
+  document.querySelectorAll('[data-tf-auf]').forEach((k) => k.addEventListener('click', () => {
+    const feld = document.getElementById(k.dataset.tfAuf);
+    if (!feld) return;
+    feld.hidden = !feld.hidden;
+    k.setAttribute('aria-expanded', feld.hidden ? 'false' : 'true');
+    if (feld.hidden) return;
+    feld.scrollIntoView({block: 'nearest'});
+    const t = feld.querySelector('textarea');
+    if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) t.focus({preventScroll: true});
+  }));
+})();
+
+// „Kopieren“ an Medikamenten und Überweisungen (für T2med)
+(() => {
+  document.querySelectorAll('[data-kopieren]').forEach((k) => k.addEventListener('click', () => {
+    const text = k.dataset.kopieren;
+    const alt = () => { const t = document.createElement('textarea'); t.value = text; t.className = 'sr-only'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } t.remove(); return ok; };
+    const zeigen = (ok) => { const s = k.querySelector('span'); if (!s) return; s.textContent = ok ? 'Kopiert' : 'Nicht möglich'; setTimeout(() => { s.textContent = 'Kopieren'; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => zeigen(true), () => zeigen(alt())); else zeigen(alt());
+  }));
+})();
+
+// Text der KI direkt ändern: anklicken, tippen, beim Verlassen gespeichert, Esc verwirft. Hat inzwischen jemand anders geändert, wird gefragt statt überschrieben.
+(() => {
+  const felder = document.querySelectorAll('[data-ki-text]');
+  if (!felder.length) return;
+  const csrf = (document.querySelector('input[name="praxisherz-csrf"]') || {}).value || '';
+  let laeuft = null;   // Speichern unterwegs: Knopfdruck und Verweis warten darauf, damit z. B. der Akteneintrag den neuen Text hat und nichts verloren geht
+  // Solange die Maustaste gedrückt ist, klappt nichts zusammen: Sonst rutscht der Knopf weg, bevor man loslässt, und der Klick geht ins Leere.
+  let gedrueckt = null; let loslassen = null;
+  const losgelassen = () => gedrueckt || Promise.resolve();
+  const los = () => { if (loslassen) { const f = loslassen; gedrueckt = null; loslassen = null; setTimeout(f, 0); } };
+  document.addEventListener('mousedown', () => { if (!gedrueckt) gedrueckt = new Promise((r) => { loslassen = r; }); }, true);
+  ['click', 'dragend', 'contextmenu'].forEach((n) => document.addEventListener(n, los, true));
+  window.addEventListener('mouseup', () => setTimeout(los, 60), true);   // ohne Klick (daneben losgelassen)
+  window.addEventListener('blur', los);
+  const offen = [];   // je Feld: beim Verlassen der Seite noch zu speichern?
+  const akteNeu = (teile) => document.querySelectorAll('[data-ae]').forEach((box) => {
+    const text = box.querySelector('[data-akte-text]');
+    ['ki', 'text'].forEach((n) => {
+      const w = box.querySelector('[data-akte-teil="' + n + '"]');
+      if (!w || typeof teile[n] !== 'string') return;
+      const vorher = w.dataset.text || '';
+      w.dataset.text = teile[n];
+      if (w.checked && text && vorher && text.value.includes(vorher)) text.value = text.value.replace(vorher, () => teile[n]);
+    });
+  });
+  felder.forEach((box) => {
+    const zeigen = box.querySelector('[data-ki-zeigen]');
+    const hinweis = box.querySelector('[data-ki-geaendert]');
+    const wer = box.querySelector('[data-ki-wer]');
+    let feld = null; let meldung = null; let gesendet = null;
+    const melden = (text, knoepfe) => {
+      if (meldung) meldung.remove();
+      meldung = null;
+      if (!text) return;
+      meldung = document.createElement('div');
+      meldung.className = 'tf-ki-meldung'; meldung.setAttribute('role', 'alert');
+      const p = document.createElement('p'); p.textContent = text; meldung.appendChild(p);
+      (knoepfe || []).forEach(([t, f]) => { const k = document.createElement('button'); k.type = 'button'; k.className = 'small secondary'; k.textContent = t; k.addEventListener('mousedown', (e) => e.preventDefault()); k.addEventListener('click', f); meldung.appendChild(k); });
+      box.appendChild(meldung);
+    };
+    const schliessen = () => { if (feld) { const f = feld; feld = null; f.remove(); } zeigen.hidden = false; };
+    const uebernehmen = (d) => {
+      box.dataset.stand = d.stand; box.dataset.roh = d.text; zeigen.innerHTML = d.html;   // vom Server fertig maskiert (Ki::alsHtml)
+      if (hinweis) hinweis.hidden = !d.geaendert;
+      if (wer) wer.textContent = d.geaendert ? 'geändert von ' + d.von : '';
+      akteNeu(d.akte || {});
+    };
+    const senden = (daten) => {
+      const auftrag = fetch(box.dataset.ziel, {method: 'POST', credentials: 'same-origin', keepalive: true, headers: {'Content-Type': 'application/json', 'X-Praxisherz-CSRF': csrf},
+        body: JSON.stringify(Object.assign({id: box.dataset.id, was: box.dataset.kiText, stand: box.dataset.stand}, daten))})
+        .then((r) => r.json().then((d) => ({status: r.status, d})))
+        .then((x) => losgelassen().then(() => x))
+        .then(({status, d}) => {
+          if (status === 200) { melden(''); uebernehmen(d); schliessen(); return true; }
+          if (status === 409 && d.konflikt) {
+            const mein = daten.original ? null : daten.text;
+            melden((d.von ? d.von + ' hat' : 'Jemand hat') + ' diesen Text inzwischen geändert: „' + d.text + '“', [
+              [mein === null ? 'KI-Text trotzdem wiederherstellen' : 'Meinen Text speichern', () => { box.dataset.stand = d.stand; senden(daten); }],
+              ['Den anderen behalten', () => { melden(''); uebernehmen(Object.assign({geaendert: true}, d)); schliessen(); }]]);
+            return false;
+          }
+          melden(d.fehler || 'Nicht gespeichert.', [['Noch einmal versuchen', () => senden(daten)]]);
+          return false;
+        })
+        .catch(() => { melden('Nicht gespeichert: keine Verbindung zum Server.', [['Noch einmal versuchen', () => senden(daten)]]); return false; })
+        .then((ok) => { if (laeuft === auftrag) laeuft = null; return ok; });
+      laeuft = auftrag;
+      return auftrag;
+    };
+    const speichern = () => {
+      if (!feld || meldung) return;   // solange eine Frage offen ist, entscheidet der Knopf
+      const text = feld.value.trim();
+      if (text === '' || text === box.dataset.roh.trim()) { const f = feld; losgelassen().then(() => { if (feld === f && document.activeElement !== f) schliessen(); }); return; }
+      if (laeuft && gesendet === text) return;
+      gesendet = text;
+      senden({text}).then(() => { gesendet = null; });
+    };
+    offen.push(() => { if (!feld) return false; const t = feld.value.trim(); if (t === '' || t === box.dataset.roh.trim()) return false; if (meldung) return true; speichern(); return false; });
+    const oeffnen = () => {
+      if (feld) return;
+      feld = document.createElement('textarea');
+      feld.value = box.dataset.roh; feld.maxLength = 1900; feld.setAttribute('aria-label', 'Text ändern'); feld.className = 'tf-ki-eingabe';
+      feld.rows = Math.min(14, Math.max(3, Math.ceil(zeigen.offsetHeight / 22) + 1));
+      zeigen.hidden = true; zeigen.after(feld);
+      feld.addEventListener('blur', speichern);
+      feld.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); melden(''); schliessen(); zeigen.focus(); }
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); feld.blur(); }
+      });
+      feld.focus();
+    };
+    if (!zeigen) return;
+    zeigen.addEventListener('click', () => { if (String(window.getSelection()) === '') oeffnen(); });   // Markieren zum Kopieren bleibt möglich
+    zeigen.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); oeffnen(); } });
+    const original = box.querySelector('[data-ki-original]');
+    if (original) original.addEventListener('click', () => { schliessen(); senden({original: true}); });
+    const stift = box.parentElement.querySelector('[data-ki-stift]');
+    if (stift) { stift.addEventListener('mousedown', (e) => e.preventDefault()); stift.addEventListener('click', () => { if (feld) feld.blur(); else oeffnen(); }); }
+  });
+  document.addEventListener('submit', (e) => {
+    if (!laeuft) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const f = e.target; const k = e.submitter;
+    laeuft.then((ok) => { if (ok) f.requestSubmit(k || undefined); });
+  }, true);
+  // Verweise (nächstes Anliegen in der Liste, Reiter …) warten ebenfalls; scheitert das Speichern, bleibt man auf der Seite und sieht warum
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest && e.target.closest('a[href]');
+    if (!laeuft || !a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (a.target && a.target !== '_self')) return;
+    e.preventDefault(); e.stopPropagation();
+    laeuft.then((ok) => { if (ok) location.href = a.href; });
+  }, true);
+  // Neu laden oder Tab schließen mit offenem Feld: noch speichern; ist eine Frage offen (jemand anders hat geändert, keine Verbindung), nachfragen
+  window.addEventListener('beforeunload', (e) => { if (offen.map((f) => f()).includes(true)) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pagehide', () => offen.forEach((f) => f()));
+})();
+
+// Nach „Erledigt“ öffnet sich das nächste Anliegen: das nächste, das in der Liste gerade zu sehen ist (Filterblasen, Suche)
+(() => {
+  const liste = document.getElementById('tf-liste');
+  if (!liste) return;
+  document.addEventListener('submit', (e) => {
+    const feld = e.target.querySelector && e.target.querySelector('input[name="naechstes"]');
+    const aktiv = liste.querySelector('.vg-zeile.aktiv');
+    if (!feld || !aktiv) return;
+    const zeilen = [...liste.querySelectorAll('.vg-zeile')];
+    const i = zeilen.indexOf(aktiv);
+    const naechste = zeilen.slice(i + 1).find((z) => !z.hidden) || zeilen.slice(0, i).reverse().find((z) => !z.hidden);
+    if (naechste) feld.value = new URL(naechste.href, location.href).searchParams.get('id') || feld.value;
+  }, true);
+  // „Antwort zurücknehmen“ gilt nur kurz
+  const rueck = document.querySelector('[data-tf-rueck]');   // nur der Knopf verschwindet, die Bestätigung bleibt
+  if (rueck) setTimeout(() => rueck.remove(), Number(rueck.dataset.tfRueck || 120) * 1000);
+})();
+
+// Anliegen aufschreiben: Patient aus dem Verzeichnis oder aus dem laufenden Gespräch; wer den Namen danach ändert, löst die Zuordnung wieder.
+(() => {
+  const form = document.querySelector('[data-tf-hand]');
+  if (!form) return;
+  const name = form.querySelector('input[name="name"]');
+  const nummer = form.querySelector('[data-tf-hand-nummer]');
+  const zeile = form.querySelector('[data-tf-hand-gewaehlt]');
+  const setzen = (nr, n, geburt) => {
+    nummer.value = nr; if (nr) name.value = n;
+    if (zeile) { zeile.hidden = !nr; zeile.textContent = nr ? 'Aus dem Patientenverzeichnis: Nr. ' + nr + (geburt ? ', geb. ' + geburt : '') : ''; }
+    form.querySelectorAll('[data-tf-hand-patient]').forEach((x) => x.classList.toggle('on', nr !== '' && x.dataset.tfHandPatient === nr));
+  };
+  form.querySelectorAll('[data-tf-hand-patient]').forEach((x) => x.addEventListener('click', () => setzen(x.dataset.tfHandPatient, x.dataset.name, '')));
+  name.addEventListener('input', () => { if (nummer.value) setzen('', '', ''); });
+  if (nummer.value) setzen(nummer.value, name.value, '');
+  // Am PC gleich losschreiben: Pfeiltasten wählen die Art, Tab führt zur Notiz
+  const art = form.querySelector('input[name="art"]:checked') || form.querySelector('input[name="art"]');
+  if (art && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) art.focus({preventScroll: true, focusVisible: true});
+  if (name.hasAttribute('data-tf-hand-suche') && window.Praxisherz && window.Praxisherz.telefonbuchSuche) {
+    window.Praxisherz.telefonbuchSuche(name, {nach: name, nichts: 'Nicht im Verzeichnis. Der Name wird so übernommen, wie er hier steht.',
+      waehlen: (p) => setzen(String(p.nummer || ''), [p.vorname, p.nachname].filter(Boolean).join(' '), (p.geburt || '').split('-').reverse().join('.'))});
+  }
 })();
 
 // „Mein Telefon“: die Wahl gilt sofort beim Auswählen (der Knopf „Speichern“ bleibt nur ohne Skript).
@@ -597,4 +824,17 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     f.addEventListener('change', pruefen);
     f.addEventListener('input', pruefen);
   });
+})();
+
+// „Telefon auswählen“ an der Meldung: öffnet die Auswahl oben in der Leiste
+(() => {
+  document.querySelectorAll('[data-tf-telefonwahl]').forEach((k) => k.addEventListener('click', (e) => {
+    e.stopPropagation();   // sonst schließt „Klick daneben“ das Feld gleich wieder
+    const d = document.querySelector('.tf-mein-wahl');
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView({block: 'center'});
+    const w = d.querySelector('select, a[href]');
+    if (w) w.focus({preventScroll: true});
+  }));
 })();

@@ -265,4 +265,98 @@ $o = aufruf($dir, '/sono/vorgaenge?q=03.02.1961&art=frei', ALLE);
 check(str_contains($o, 'Hanna Probe') && !str_contains($o, 'Übermann'), 'Suche nach Geburtsdatum, Art übernommen');
 check(str_contains(aufruf($dir, '/sono/vorgaenge?q=niemand', ALLE), 'Keine Untersuchung für diese Auswahl'), 'leere Suche');
 check(code(aufruf($dir, '/sono/vorgaenge', 'bausteine')) === 403, 'Vorgänge nur mit Recht auf Untersuchungen');
+
+// --- Befundseite nach Entwurf C, Herde und TIRADS-Rechner ---
+$einst = static fn(array $d) => aufruf($dir, '/sono/einstellungen', ALLE, 'admin', $post($d + ['aktion' => 'tirads', 'g2' => '10', 'g3a' => '10', 'g3b' => '20', 'g4' => '15', 'g5' => '10', 'i2' => ['3', '5', 'J'], 'i3' => ['3', '5', 'J'], 'i4' => ['1', '1', 'J'], 'i5' => ['6', '12', 'M'], 'ifnp' => ['3', '5', 'J']]));
+$tir = static fn(): array => json_decode((string)db($dir)->query("SELECT wert FROM einstellungen WHERE name = 'tirads'")->fetchColumn(), true) ?? [];
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check(str_contains($o, 'id="tirads"') && str_contains($o, 'EU-TIRADS 2017') && str_contains($o, 'fachlich zu prüfen') && str_contains($o, 'fachlich geprüft'), 'Abschnitt TIRADS-Rechner');
+check(code(aufruf($dir, '/sono/einstellungen', ALLE, 'mitarbeiter', $post(['aktion' => 'tirads', 'an' => '1', 'geprueft' => '1']))) === 403, 'Rechner nur für Admins');
+check(str_contains(ort($einst(['an' => '1'])), 'fehler=') && empty($tir()['an']), 'nicht ohne „fachlich geprüft“');
+$einst(['an' => '1', 'geprueft' => '1']);
+check($tir()['an'] === true && $tir()['frei']['wer'] === 'Dr. med. Erika Beispiel', 'eingeschaltet mit Name');
+$einst(['an' => '1', 'geprueft' => '1', 'g4' => '12']);
+$o = aufruf($dir, '/sono/einstellungen', ALLE, 'admin');
+check($tir()['werte']['g4'] === 12 && str_contains($o, 'Werte der Praxis') && str_contains($o, 'Auf Vorgabe zurücksetzen'), 'eigene Werte');
+$einst(['an' => '1', 'zuruecksetzen' => '1']);
+check($tir()['werte']['g4'] === 15 && $tir()['an'] === false, 'zurückgesetzt, ohne neue Prüfung aus');
+$einst(['an' => '1', 'geprueft' => '1']);
+
+db($dir)->exec("INSERT INTO studien (uid, nr, name, vorname, nachname, geburtsdatum, geschlecht, nummer, art, geraet, status, quelle, erstellt, bilder_zeit) SELECT 'test.sd', 'T-1', 'Petra Platzhalter', 'Petra', 'Platzhalter', '1975-11-03', 'w', '2203', 'schilddruese', 0, 'bilder', 'hand', " . time() . ', ' . time());
+$sd = (int)db($dir)->query("SELECT id FROM studien WHERE uid = 'test.sd'")->fetchColumn();
+$felder = static function (string $html): array {   // Felder des Formulars wie im Browser (nur Angekreuztes)
+    $d = new DOMDocument(); @$d->loadHTML('<?xml encoding="utf-8"?>' . $html);
+    $x = new DOMXPath($d); $q = [];
+    foreach ($x->query('//*[(ancestor::form[@id="so-befund"] and not(@form)) or @form="so-befund"][self::input or self::textarea or self::select]') as $e) {
+        $n = $e->getAttribute('name'); if ($n === '' || in_array($e->getAttribute('type'), ['checkbox', 'radio'], true) && !$e->hasAttribute('checked')) continue;
+        $q[] = urlencode($n) . '=' . urlencode($e->nodeName === 'textarea' ? $e->textContent : $e->getAttribute('value'));
+    }
+    parse_str(implode('&', $q), $aus);
+    return $aus;
+};
+$seite = static fn(): string => aufruf($dir, '/sono/?id=' . $sd, ALLE);
+$o = $seite();
+check(!str_contains($o, 'style="') && str_contains($o, 'id="so-bar"') && str_contains($o, 'value="abschliessen-weiter"') && substr_count($o, 'aria-expanded="false"') >= 6 && str_contains($o, 'so-bilder keine'), 'Leiste oben, Übersicht je Organ zugeklappt, ohne Bilder kein Streifen');
+check(preg_match('/id="so-procedere"[^>]*value=""/', $o) === 1, 'Procedere leer');
+$f = $felder($o);
+check(isset($f['c']['o1']) && $f['fuer_art'] === 'schilddruese' && !isset($f['h']), 'Formular vollständig: ' . json_encode(array_keys($f)));
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['neu' => 'o2:knoten'] + $f));
+check(str_contains(ort($o), 'auf=o2') && !str_contains(ort($o), 'fehler='), 'Knoten ohne Skript: ' . ort($o));
+check(str_contains(ort(aufruf($dir, '/sono/', 'auftrag', 'mitarbeiter', $post(['neu' => 'o2:knoten'] + $f))), 'fehler='), 'Befund nur mit Recht');
+check(str_contains(ort(aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['fuer_art' => 'abdomen'] + $f))), 'fehler='), 'nicht in eine andere Untersuchungsart schreiben');
+$f = $felder($seite());
+check(isset($f['h']['h1']) && empty($f['h']['h1']['aufbau']) && $f['h']['h1']['a'] === '', 'Herd leer: ' . json_encode($f['h'] ?? null));
+$f['h']['h1'] = ['a' => '18', 'b' => '12', 'c' => '14', 'aufbau' => 'solide', 'echo' => 'leicht', 'form' => 'oval', 'rand' => 'glatt', 'kalk' => 'nein'] + $f['h']['h1'];
+$f['lkh']['h1'] = 'unauff';
+$sende = static fn(array $f, array $mehr = [], string $recht = ALLE): string => aufruf($dir, '/sono/befund', $recht, 'mitarbeiter', null, $kopf, json_encode(['id' => $sd, 'form' => http_build_query($f)] + $mehr));
+check(code($sende($f, [], 'auftrag')) === 403, 'JSON nur mit Recht');
+$a = js($sende($f));
+check(!empty($a['ok']) && str_contains($a['herde']['h1'], 'EU-TIRADS 4') && str_contains($a['herde']['h1'], 'über 15 mm') && $a['procedere'] === '' && !str_contains($a['beurteilung'], 'TIRADS') && preg_match('/value="(h1:[0-9a-f]{16})"/', $a['herde']['h1'], $m) === 1, 'Ergebniskasten, nichts übernommen');
+$a = js($sende(['tirads' => $m[1]] + $f));
+check($a['procedere'] === 'Überweisung zur Feinnadelpunktion' && str_contains($a['beurteilung'], 'EU-TIRADS 4') && $a['frage'] === '', 'mit einem Klick übernommen');
+$f = $felder($seite());
+$f['h']['h1']['kalk'] = 'ja';
+$a = js($sende($f));
+check($a['procedere'] === '' && str_contains($a['herde']['h1'], 'neu übernehmen') && $a['frage'] !== '' && $a['gesehen'] !== '', 'geändert, bitte neu übernehmen');
+$f = $felder($seite());
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen-weiter', 'gesehen' => ''] + $f));
+check(str_contains(rawurldecode(ort($o)), 'bitte+ansehen') && str_contains(ort($o), 'id=' . $sd) && db($dir)->query('SELECT status FROM studien WHERE id = ' . $sd)->fetchColumn() === 'befund', 'ohne gezeigte Rückfrage nicht weiter: ' . ort($o));
+// Maße: Zentimeter werden umgerechnet, nicht Lesbares bleibt sichtbar; eine Bestätigung ist keine Fehlermeldung
+$f = $felder($seite());
+$x = $f;
+$x['h']['h1']['a'] = '1,9 cm';
+$a = js($sende($x));
+check($a['masse']['h[h1][a]'] === '19' && $a['stand'] !== $f['stand'], 'cm umgerechnet, neuer Stand');
+$x['stand'] = $a['stand'];
+$x['h']['h1']['b'] = '<18';
+$a = js($sende($x));
+check($a['masse']['h[h1][b]'] === '<18' && str_contains($a['frage'], 'nicht lesbar') && str_contains($seite(), 'value="&lt;18"'), 'nicht lesbares Maß');
+// Zwei Fenster: der ältere Stand überschreibt nichts, auch nicht beim Abschicken
+$o = $sende(['fenster' => 'aaaaaaaaaaaa', 'indikation' => 'alt'] + $f);
+check(code($o) === 409 && str_contains(js($o)['error'], 'anderen Fenster'), 'älterer Stand abgelehnt');
+foreach (['befund', 'senden-weiter', 'abschliessen-weiter'] as $akt) {
+    $o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => $akt, 'gesehen' => $a['gesehen'], 'fenster' => 'aaaaaaaaaaaa', 'indikation' => 'alt'] + $f));
+    check(str_contains(rawurldecode(ort($o)), 'anderen+Fenster') && !str_contains($seite(), 'value="alt"'), "älterer Stand bei „{$akt}“: " . ort($o));
+}
+$x = $felder($seite());
+$x['h']['h1'] = ['a' => '18', 'b' => '12'] + $x['h']['h1'];
+$a = js($sende($x));
+check(!empty($a['ok']) && !str_contains($a['frage'], 'lesbar'), 'aktueller Stand gilt');
+$f = $felder($seite());
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen-weiter', 'gesehen' => ''] + $f));
+$f = $felder($seite());
+// Akte und nächste ohne T2med-Start: bleibt da
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'senden-weiter', 'gesehen' => $a['gesehen'], 'teile' => ['pdf', 'eintrag']] + $f));
+check(str_contains(ort($o), 'fehler=') && str_contains(ort($o), 'id=' . $sd), 'bei Fehler bleibt man da');
+$o = aufruf($dir, '/sono/bilder-stand?id=' . $sd, ALLE);
+check(js($o)['zahl'] === 0 && code(aufruf($dir, '/sono/bilder-stand?id=' . $sd, 'auftrag')) === 403 && code(aufruf($dir, '/sono/bilder-stand?id=9999', ALLE)) === 404, 'Stand der Bilder');
+$o = aufruf($dir, '/sono/', ALLE, 'mitarbeiter', $post(['aktion' => 'abschliessen-weiter', 'gesehen' => $a['gesehen']] + $f));
+check(!str_contains(ort($o), 'fehler=') && !str_contains(ort($o), 'id=' . $sd . '&') && db($dir)->query('SELECT status FROM studien WHERE id = ' . $sd)->fetchColumn() === 'uebertragen', 'abgeschlossen, weiter zur nächsten: ' . ort($o));
+// Streifen bis 6 Bilder, ab 7 Spalte
+$ab = (int)db($dir)->query("SELECT id FROM studien WHERE uid = 'test.sd'")->fetchColumn();
+db($dir)->exec("UPDATE studien SET status = 'bilder', befund = '' WHERE id = $ab");
+foreach ([6 => 'wenige', 7 => 'viele'] as $n => $klasse) {
+    while ((int)db($dir)->query("SELECT COUNT(*) FROM bilder WHERE studie = $ab")->fetchColumn() < $n) db($dir)->exec("INSERT INTO bilder (studie, nr, art, datei, sop, zeit) SELECT $ab, COUNT(*) + 1, 'bild', '1.jpg', 't:' || COUNT(*), 1 FROM bilder WHERE studie = $ab");
+    check(str_contains(aufruf($dir, '/sono/?id=' . $ab, ALLE), 'so-bilder ' . $klasse), "$n Bilder: $klasse");
+}
 echo "Sono: Seiten in Ordnung\n";

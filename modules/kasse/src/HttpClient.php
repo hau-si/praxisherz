@@ -17,12 +17,6 @@ class HttpClient {
     /** Ein cURL-Griff für alle Anfragen dieses Aufrufs: Folgeanfragen an denselben Server sparen TCP- und TLS-Aufbau. */
     private ?\CurlHandle $griff = null;
 
-    /** cURL-Fehler, bei denen sicher nichts beim Gegenüber angekommen ist. */
-    private const VOR_DEM_SENDEN = [
-        CURLE_UNSUPPORTED_PROTOCOL, CURLE_URL_MALFORMAT, CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_CONNECT,
-        CURLE_SSL_CONNECT_ERROR, CURLE_SSL_CACERT, CURLE_SSL_CACERT_BADFILE, CURLE_SSL_PINNEDPUBKEYNOTMATCH,
-    ];
-
     public function request(string $method, string $url, array $headers, ?array $body = null, string $caFile = '', bool $pinCertificate = false): array {
         $antwort = $this->senden($method, $url, $headers, $body, $caFile, $pinCertificate);
         return ['status' => $antwort['status'], 'body' => self::alsJson($antwort['body'])];
@@ -87,8 +81,9 @@ class HttpClient {
         $this->zeiten = self::zeitenVon($handle);
 
         if ($nummer !== 0) {
-            $unklar = !in_array($nummer, self::VOR_DEM_SENDEN, true);
-            throw new TransportError(self::fehlerText($nummer) . " (cURL $nummer)", $unklar, $status);
+            $unklar = !\PraxisherzFhir::vorDemSenden($handle, $nummer);
+            $text = !$unklar && $nummer === CURLE_OPERATION_TIMEDOUT ? 'Unter Adresse und Port der Schnittstelle antwortet niemand.' : self::fehlerText($nummer);
+            throw new TransportError($text . " (cURL $nummer)", $unklar, $status);
         }
         return ['status' => $status, 'body' => $puffer];
     }

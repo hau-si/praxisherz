@@ -875,7 +875,9 @@ final class ZeitenSeite {
 
     public function praxenSeite(array $q, ?string $fehler, ?array $eingabe): string {
         $bearb = ($q['p'] ?? '') !== '' ? $this->z->praxis((string)$q['p']) : null;
-        $p = $eingabe ?? $bearb ?? ['id' => '', 'name' => '', 'strasse' => '', 'ort' => '', 'telefon' => '', 'zusatz' => '', 'email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => ''];
+        $p = $eingabe ?? $bearb ?? ['id' => '', 'name' => '', 'strasse' => '', 'ort' => '', 'telefon' => '', 'zusatz' => '', 'email' => '', 'fax' => '', 'hzv' => false, 'stil' => 'kollegial', 'anrede' => '', 'vz' => ''];
+        $feste = FesteEintraege::alle();
+        $vz = isset($feste[$p['vz'] ?? '']) ? (string)$p['vz'] : '';
         $neu = ($p['id'] ?? '') === '';
         $o = $this->kopf('praxen') . V::error($fehler) . '<div class="zt-grid zt-vorlage"><div><section class="card"><div class="kartenkopf"><h2>Vertretungspraxen</h2>' . '<a class="ib haupt" href="' . self::PFAD . '?ansicht=praxen" title="Praxis hinzufügen" aria-label="Praxis hinzufügen">' . V::icon('plus') . '</a></div>';
         $alle = $this->z->praxen();
@@ -887,6 +889,7 @@ final class ZeitenSeite {
         }
         $o .= '</section></div><div><section class="card"><h2>' . ($neu ? 'Praxis anlegen' : V::h($p['name'])) . '</h2>'
             . $this->form('praxis', ($neu ? '' : '<input type="hidden" name="id" value="' . V::h($p['id']) . '">')
+                . self::festWahl($feste, $vz)
                 . V::input('name', 'Name', 'text', $p['name'], 'maxlength="100" required placeholder="Praxis Dr. med. Erika Beispiel"')
                 . V::input('strasse', 'Straße und Hausnummer', 'text', $p['strasse'], 'maxlength="80"') . V::input('ort', 'PLZ und Ort', 'text', $p['ort'], 'maxlength="80"')
                 . V::input('telefon', 'Telefon (wird angesagt)', 'tel', $p['telefon'], 'maxlength="40"')
@@ -900,5 +903,14 @@ final class ZeitenSeite {
                 . '<p><button>Speichern</button></p>');
         if (!$neu) $o .= $this->form('praxis-loeschen', '<input type="hidden" name="id" value="' . V::h($p['id']) . '"><button class="danger" data-loeschen="Praxis löschen?">Praxis löschen</button>', 'inline');
         return $o . '</section></div></div>';
+    }
+
+    /** Auswahl eines festen Eintrags aus dem Verzeichnis (core.js füllt und sperrt damit Name, Telefon, Fax und E-Mail; der Server übernimmt sie ohnehin von dort). */
+    private static function festWahl(array $feste, string $vz): string {
+        if (!$feste) return '<p class="muted small">Tipp: Praxen aus dem <a href="/verwaltung/patienten?art=fest">Verzeichnis</a> lassen sich hier auswählen, statt sie doppelt zu pflegen.</p>';
+        $o = '<label>Aus dem Verzeichnis<select name="vz" data-fest-wahl="name telefon fax email"><option value="">von Hand eintragen</option>';
+        foreach ($feste as $k => $f) $o .= '<option value="' . V::h((string)$k) . '"' . ($k === $vz ? ' selected' : '') . ' data-fest="' . V::h((string)json_encode($f, JSON_UNESCAPED_UNICODE)) . '">'
+            . V::h($f['name'] . ($f['gruppe'] !== '' ? ' (' . $f['gruppe'] . ')' : '')) . '</option>';
+        return $o . '</select></label><p class="muted small" data-fest-hinweis' . ($vz === '' ? ' hidden' : '') . '>Name, Telefon, Fax und E-Mail kommen aus dem Verzeichnis und werden dort geändert (<a href="/verwaltung/patienten?art=fest">Praxis → Verzeichnis</a>).</p>';
     }
 }

@@ -245,36 +245,55 @@ final class Studien {
             } catch (\Throwable) {
                 continue;
             }
-            if (is_array($b) && ($b['art'] ?? '') === $s['art']) return ['id' => (int)$v['id'], 'zeit' => (int)($v['bilder_zeit'] ?: $v['erstellt']), 'befund' => $b];
+            if (is_array($b) && ($b['art'] ?? '') === $s['art']) return ['id' => (int)$v['id'], 'zeit' => (int)($v['bilder_zeit'] ?: $v['erstellt']), 'befund' => Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht'], true)];
         }
         return null;
+    }
+
+    /** Gespeicherter Befund zur heutigen Untersuchungsart (nach einem Wechsel der Art liegt der frühere unter „andere“) oder null. */
+    private static function gespeichert(\PraxisherzModul $k, array $s): ?array {
+        if ($s['befund'] === '') return null;
+        try {
+            $b = json_decode($k->entschluesseln($s['befund'], 'befund'), true);
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!is_array($b)) return null;
+        if (($b['art'] ?? '') === $s['art']) return $b;
+        $a = $b['andere'][$s['art']] ?? null;
+        return is_array($a) && ($a['art'] ?? '') === $s['art'] ? $a : null;
+    }
+
+    /** Eigene Angaben des Programms, die nie aus dem Browser kommen: gesetztes Procedere, noch zu prüfender alter Vorschlag, zuletzt entfernte Herde,
+     *  von Hand eingetragener Text, der einem Vorschlag gleicht (proc_eigen), zuletzt gezeigter Vorschlag der Beurteilung (beu_teil), Seite des letzten Speicherns (fenster). */
+    private static function intern(array $roh): array {
+        $text = static fn(string $n): string => is_string($roh[$n] ?? null) ? $roh[$n] : '';
+        return ['proc_eigen' => $text('proc_eigen'), 'beu_teil' => $text('beu_teil'), 'fenster' => $text('fenster'), 'proc_auto' => is_string($roh['proc_auto'] ?? null) ? $roh['proc_auto'] : '', 'proc_pruefen' => is_string($roh['proc_pruefen'] ?? null) ? $roh['proc_pruefen'] : '',
+            'weg' => is_array($roh['weg']['herde'] ?? null) ? ['herde' => $roh['weg']['herde'], 'proc_auto' => (string)($roh['weg']['proc_auto'] ?? '')] : null];
     }
 
     /**
      * Befund einer Untersuchung: gespeicherter Stand; sonst bei offenen Untersuchungen der Vorbefund des Patienten zur selben Untersuchungsart
      * (Schlüssel `vor` = ['id', 'zeit'], ohne dessen Messwerte), sonst der Normalbefund. Messwerte vom Gerät werden ergänzt, solange dort nichts von Hand steht.
+     * Aus dem Vorbefund kommen nie von selbst: Procedere, eine von Hand geschriebene Beurteilung, Maße und Merkmale von Herden – die zeigt die Seite als „zuletzt“.
      */
     public static function befund(\PraxisherzModul $k, array $s): array {
-        $b = null;
-        if ($s['befund'] !== '') {
-            try {
-                $b = json_decode($k->entschluesseln($s['befund'], 'befund'), true);
-            } catch (\Throwable) {
-                $b = null;
-            }
-        }
+        $offen = in_array($s['status'], self::OFFEN, true);
+        $b = self::gespeichert($k, $s);
+        $intern = self::intern($b ?? []);
         $vor = null;
         $altLeistung = null;
-        if (!is_array($b) || ($b['art'] ?? '') !== $s['art']) {
+        if ($b === null) {
             $b = Bausteine::normalbefund($s['art'], (string)$s['geschlecht']);
-            $alt = in_array($s['status'], self::OFFEN, true) ? self::vorbefund($k, $s) : null;
+            $alt = $offen ? self::vorbefund($k, $s) : null;
             if ($alt) {
-                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'beurteilung' => $alt['befund']['beurteilung'] ?? '', 'hand' => !empty($alt['befund']['hand']), 'schall' => 'gut'];
+                $b = ['organe' => $alt['befund']['organe'] ?? [], 'werte' => [], 'schall' => 'gut', 'herde' => Herde::fuerHeute($alt['befund']['herde'], $alt['zeit'])];
                 $vor = ['id' => $alt['id'], 'zeit' => $alt['zeit']];
                 $altLeistung = is_array($alt['befund']['leistung'] ?? null) ? $alt['befund']['leistung'] : null;
             }
         }
-        $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht']);
+        $b = Bausteine::pruefen($s['art'], $b, (string)$s['geschlecht'], true) + $intern;
+        if ($offen) $b = self::abgleich($s, $b);
         if ($vor) $b['vor'] = $vor;
         // Kasse/Privat und Seite wie beim letzten Mal vorbelegen (sichtbar markiert); Ziffern aus der heutigen Vorbelegung der Untersuchungsart.
         $la = (string)($altLeistung['art'] ?? '');
@@ -292,25 +311,281 @@ final class Studien {
         return $b;
     }
 
-    public static function befundSpeichern(\PraxisherzModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null): array {
+    /** Kennung des gespeicherten Befunds (ändert sich mit jedem Speichern): steht im Formular, damit zwei Fenster sich nicht still überschreiben. */
+    public static function standKennung(array $s): string { return $s['befund'] === '' ? 'leer' : substr(hash('sha256', (string)$s['befund']), 0, 16); }
+
+    /** Passt das abgeschickte Formular noch zum gespeicherten Befund? Ja, wenn der Stand stimmt oder dieselbe Seite zuletzt gespeichert hat. */
+    public static function standPasst(\PraxisherzModul $k, array $s, array $f): bool {
+        if (!is_string($f['stand'] ?? null) || hash_equals(self::standKennung($s), $f['stand'])) return true;
+        $von = self::intern(self::gespeichert($k, $s) ?? [])['fenster'];
+        return $von !== '' && is_string($f['fenster'] ?? null) && hash_equals($von, $f['fenster']);
+    }
+    public const ANDERES_FENSTER = 'Der Befund wurde in einem anderen Fenster geändert. Bitte die Seite neu laden; hier Geändertes ist noch nicht gespeichert.';
+
+    /** Teile des Procedere: von Hand Geschriebenes und Übernommenes stehen durch „; “ getrennt. */
+    public static function teile(string $t): array { return array_values(array_filter(array_map('trim', explode(';', $t)), static fn($x) => $x !== '')); }
+    private static function ohneTeil(string $t, string $weg): string {
+        if ($weg === '' || !in_array($weg, self::teile($t), true)) return $t;
+        return implode('; ', array_diff(self::teile($t), [$weg]));
+    }
+
+    /** Text des dringlichsten gültig übernommenen Vorschlags ('' = keiner). */
+    private static function dringlichster(array $herde): string {
+        $t = '';
+        $r = -1;
+        foreach ($herde as $h) if (!empty($h['tirads']['gueltig']) && (int)$h['tirads']['rang'] > $r) { $r = (int)$h['tirads']['rang']; $t = (string)$h['tirads']['text']; }
+        return $t;
+    }
+
+    /**
+     * Übernahmen prüfen: Liefern die heutigen Angaben (oder geänderte Grenzwerte) eine andere Stufe oder einen anderen Vorschlag, gilt die
+     * Übernahme nicht mehr – auch nicht, wenn die Angabe zurückgestellt wird – und das damals gesetzte Procedere verschwindet.
+     * Von Hand Geschriebenes bleibt; steht der alte Vorschlag noch darin, fragt die Seite vor dem Übertragen nach.
+     */
+    private static function abgleich(array $s, array $b): array {
+        $einst = null;
+        $vorlage = Bausteine::vorlage($s['art'], (string)$s['geschlecht']);
+        foreach ($b['herde'] as &$h) {
+            if (empty($h['tirads']['gueltig'])) continue;
+            $einst ??= Tirads::einstellung();
+            $e = $einst['an'] ? Tirads::imBefund($vorlage, $b, $h, $einst) : null;
+            if (!$e || !$e['vorschlag'] || $e['stufe'] !== (int)$h['tirads']['stufe'] || $e['vorschlag']['text'] !== $h['tirads']['text']) $h['tirads']['gueltig'] = false;
+        }
+        unset($h);
+        $auto = self::dringlichster($b['herde']);
+        $alt = $b['proc_auto'];
+        if ($b['proc_eigen'] !== '' && !in_array($b['proc_eigen'], self::teile($b['procedere']), true)) $b['proc_eigen'] = '';
+        if ($alt !== $auto) {
+            // Stand derselbe Text schon von Hand da, bleibt er stehen (und wird vor dem Übertragen nachgefragt)
+            $ohne = $alt === $b['proc_eigen'] ? $b['procedere'] : self::ohneTeil($b['procedere'], $alt);
+            if ($ohne !== $b['procedere']) $b['procedere'] = $auto === '' || in_array($auto, self::teile($ohne), true) ? $ohne : ($ohne === '' ? $auto : $ohne . '; ' . $auto);
+            if ($alt !== '') $b['proc_pruefen'] = $alt;
+            $b['proc_auto'] = $auto;
+        }
+        if (!str_contains($b['procedere'], $b['proc_pruefen'])) $b['proc_pruefen'] = '';   // steht nicht mehr da: nichts mehr zu prüfen
+        return self::beurteilungNachfuehren($vorlage, $b);
+    }
+
+    /**
+     * Vorschlag der Beurteilung neu bilden. Hat die Ärztin/der Arzt etwas ergänzt und steht der bisherige Vorschlag noch unverändert im Text,
+     * wird genau dieser Teil gegen den neuen getauscht; der eigene Text bleibt. Wurde im Vorschlag selbst geändert, bleibt alles stehen (siehe veraltet()).
+     */
+    private static function beurteilungNachfuehren(array $vorlage, array $b): array {
+        $neu = Bausteine::beurteilung($vorlage, $b);
+        if (!$b['hand']) $b['beurteilung'] = $neu;
+        elseif ($b['beu_teil'] !== '' && $neu !== '' && $neu !== $b['beu_teil'] && ($wo = mb_strpos($b['beurteilung'], $b['beu_teil'])) !== false) {
+            $t = mb_substr($b['beurteilung'], 0, $wo) . $neu . mb_substr($b['beurteilung'], $wo + mb_strlen($b['beu_teil']));
+            if (mb_strlen($t) <= 2000) $b['beurteilung'] = $t;
+        }
+        $b['beu_teil'] = $neu;
+        return $b;
+    }
+
+    /**
+     * Stufen und Maße in einer von Hand geschriebenen Beurteilung, die zu keinem heutigen Herd passen (z. B. noch die alte Stufe).
+     * „zuletzt 12 × 9 × 10 mm“ ist erlaubt. @return list<string>
+     */
+    public static function veraltet(array $b): array {
+        if (!$b['hand'] || (!$b['herde'] && empty($b['weg']))) return [];
+        $aus = [];
+        $masse = array_map(static fn($h) => array_map([Herde::class, 'zahl'], array_values(array_filter([$h['a'], $h['b'], $h['c']], static fn($x) => $x !== ''))), $b['herde']);
+        $stufen = array_filter(array_map([Tirads::class, 'stufe'], $b['herde']));
+        $frueher = '/(zuletzt|früher|zuvor|vorher|damals|vormals|bisher|voruntersuchung|vorbefund|im vergleich zu|\bvom \d)[^.;]{0,30}$/iu';
+        foreach (preg_split('/(?<=[.!?;])\s+|\R/u', $b['beurteilung']) ?: [] as $satz) {
+            preg_match_all('/TIRADS\D{0,8}([1-5])\b|(?<![\d,.])\d+(?:[.,]\d+)?(?:\s*(?:mm)?\s*[×xX*]\s*\d+(?:[.,]\d+)?){1,2}\s*mm/u', $satz, $treffer, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+            foreach ($treffer as $m) {
+                if (preg_match($frueher, substr($satz, 0, $m[0][1]))) continue;
+                if (isset($m[1]) && $m[1][1] >= 0) {
+                    if (!in_array((int)$m[1][0], $stufen, true)) $aus[] = 'EU-TIRADS ' . $m[1][0];
+                } elseif (preg_match('/knoten|zyste|herd|raumforderung|hämangiom|polyp|myom|TIRADS/iu', $satz)) {   // Maße eines Organs gehen hier nichts an
+                    preg_match_all('/\d+(?:[.,]\d+)?/', $m[0][0], $z);
+                    $z = array_map(static fn($x) => (float)str_replace(',', '.', $x), $z[0]);
+                    foreach ($masse as $da) {
+                        foreach ($z as $x) { $i = array_search($x, $da, false); if ($i === false) continue 2; unset($da[$i]); }
+                        continue 2;   // passt zu diesem Herd
+                    }
+                    $aus[] = $m[0][0];
+                }
+            }
+        }
+        return array_values(array_unique($aus));
+    }
+    /** Hinweis an der Beurteilung oder ''. */
+    public static function veraltetText(array $b): string {
+        $v = self::veraltet($b);
+        return $v ? 'In Ihrer Beurteilung steht noch „' . implode('“, „', $v) . '“. Das passt zu keinem Herd von heute.' : '';
+    }
+
+    /** Was vor dem Übertragen noch einmal gezeigt wird ('' = nichts): verfallene Übernahmen, ungewöhnliche oder nicht lesbare Maße, alter Vorschlag im Procedere, alte Angaben in der Beurteilung. */
+    public static function frage(array $s, array $b): string {
+        $t = [];
+        foreach ($b['herde'] as $h) {
+            $name = Herde::titel($h, $b['herde']);
+            if (($u = Herde::ungewoehnlich($s['art'], $h)) !== '') $t[] = $name . ': ' . $u;
+            if (($u = Herde::unlesbar($h)) !== '') $t[] = $name . ': ' . $u;
+            // Mit einer von Hand gewählten Stufe ist die Frage nach der Stufe beantwortet
+            if ($h['hand'] === '' && is_array($h['tirads']) && empty($h['tirads']['gueltig'])) $t[] = $name . ': geändert, Stufe und Vorschlag nicht neu übernommen.';
+        }
+        if ($b['proc_pruefen'] !== '' && str_contains($b['procedere'], $b['proc_pruefen'])) $t[] = 'Im Procedere steht noch der frühere Vorschlag.';
+        if (($v = self::veraltetText($b)) !== '') $t[] = $v;
+        return implode(' ', $t);
+    }
+    public static function frageKennung(string $frage): string { return $frage === '' ? '' : substr(hash('sha256', $frage), 0, 16); }
+
+    /** Hinweis des letzten Speicherns für die Seite (z. B. „Übernehmen“ passte nicht mehr zu den Angaben). */
+    public static string $hinweis = '';
+    /** Bestätigung, bei der alles richtig gelaufen ist (nicht als Fehler zeigen). */
+    public static string $info = '';
+
+    /**
+     * Befund speichern. $eingabe kommt aus dem Browser; der Stand der letzten Untersuchung und Übernahmen kommen immer vom Server.
+     * $tun (je ein Klick): 'normal' => true, 'neu' => 'o1:knoten', 'weg' => 'h1', 'best' => 'h1', 'tirads' => 'h1:<Kennung>', 'vor_beu' => true, 'vor_proc' => true.
+     * Nur vom Programm selbst: 'staende' => [Kennung => Stand für den Vergleich], 'herde' => Herde einer anderen Voruntersuchung (uebernehmen), 'fenster'.
+     */
+    public static function befundSpeichern(\PraxisherzModul $k, int $id, array $eingabe, string $wer, ?int $jetzt = null, array $tun = []): array {
+        $jetzt ??= time();
+        self::$hinweis = self::$info = '';
         $s = self::eins($id);
         if (!$s) throw new \InvalidArgumentException('Untersuchung nicht gefunden.');
         if ($s['status'] === 'uebertragen') throw new \InvalidArgumentException('Die Untersuchung ist schon übertragen und lässt sich nicht mehr ändern.');
         if ($s['status'] === 'abgebrochen') throw new \InvalidArgumentException('Die Untersuchung ist abgebrochen.');
-        $b = Bausteine::pruefen($s['art'], $eingabe, (string)$s['geschlecht']);
+        $sex = (string)$s['geschlecht'];
+        $vorlage = Bausteine::vorlage($s['art'], $sex);
+        $roh = self::gespeichert($k, $s);
+        $alt = Bausteine::pruefen($s['art'], $roh ?? [], $sex, true) + self::intern($roh ?? []);
+        $zuletzt = null;
+        $vorige = static function () use (&$zuletzt, $k, $s): ?array { return $zuletzt ??= self::vorbefund($k, $s); };
+        if (!empty($tun['normal'])) {
+            $n = Bausteine::normalbefund($s['art'], $sex);
+            $eingabe = ['organe' => $n['organe'], 'herde' => [], 'lk' => '', 'dx_aus' => []] + $eingabe;
+        }
+        // Schon vorhandene Herde bleiben, auch wenn ihr Abschnitt inzwischen anders heißt: aus dem Befund, eben entfernte (Rückgängig), aus der Voruntersuchung
+        $da = array_column($alt['herde'], null, 'id') + array_column($alt['weg']['herde'] ?? [], null, 'id') + ($tun['herde'] ?? []);
+        if (array_diff(array_filter(array_column(is_array($eingabe['herde'] ?? null) ? $eingabe['herde'] : [], 'id'), 'is_string'), array_keys($da)) && ($v = $vorige())) $da += array_column($v['befund']['herde'], null, 'id');
+        $b = Bausteine::pruefen($s['art'], $eingabe, $sex, false, $da);
+        $b['beu_teil'] = is_string($eingabe['beu_teil'] ?? null) ? $eingabe['beu_teil'] : $alt['beu_teil'];
+        $b['proc_eigen'] = $alt['proc_eigen'];
+        $b['fenster'] = is_string($tun['fenster'] ?? null) && preg_match('/^[0-9a-f]{12}$/D', $tun['fenster']) ? $tun['fenster'] : '';
+        // Stand der letzten Untersuchung, Übernahme und „von Hand gewählt“ vom Server dazusetzen
+        $bekannt = array_column($alt['weg']['herde'] ?? [], null, 'id');
+        $wieder = false;
+        foreach ($b['herde'] as $h) if (isset($bekannt[$h['id']]) && !in_array($h['id'], array_column($alt['herde'], 'id'), true)) $wieder = true;
+        $bekannt = array_column($alt['herde'], null, 'id') + $bekannt;
+        foreach ($b['herde'] as &$h) {
+            $a = $bekannt[$h['id']] ?? null;
+            if ($a && ($a['organ'] !== $h['organ'] || $a['art'] !== $h['art'])) $a = null;
+            $link = $h['link'] ?? null;
+            unset($h['link']);
+            if ($link !== null) {
+                if (($a['vor']['id'] ?? '') === $link) $h['vor'] = $a['vor'];
+                elseif ($v = $vorige()) foreach ($v['befund']['herde'] as $x) if ($x['id'] === $link && Herde::vergleichbar($x, $h)) $h['vor'] = Herde::stand($x, $v['zeit']);
+            }
+            if (isset($tun['staende'][$h['id']])) $h['vor'] = $tun['staende'][$h['id']];
+            $h['tirads'] = $a['tirads'] ?? null;
+            if ($h['hand'] !== '') $h['hand_von'] = $a && $a['hand'] === $h['hand'] && $a['hand_von'] ? $a['hand_von'] : ['wer' => mb_substr($wer, 0, 80), 'zeit' => $jetzt];
+        }
+        unset($h);
+        $b['proc_auto'] = $wieder && $alt['proc_auto'] === '' ? ($alt['weg']['proc_auto'] ?? '') : $alt['proc_auto'];
+        $b['proc_pruefen'] = $alt['proc_pruefen'];
+        $b['weg'] = $alt['weg'];
+        if (is_string($tun['weg'] ?? null)) $b['herde'] = array_values(array_filter($b['herde'], static fn($h) => $h['id'] !== $tun['weg']));
+        if (array_diff(array_column($alt['herde'], 'id'), array_column($b['herde'], 'id'))) $b['weg'] = ['herde' => $alt['herde'], 'proc_auto' => $alt['proc_auto']];
+        if (is_string($tun['neu'] ?? null)) {
+            [$organ, $was] = array_pad(explode(':', $tun['neu'], 2), 2, '');
+            foreach ($vorlage['organe'] as $o) {
+                if ($o['id'] !== $organ || !in_array($was, Herde::arten($s['art'], $o['name']), true)) continue;
+                if (count($b['herde']) >= Herde::MAX) throw new \InvalidArgumentException('Mehr als ' . Herde::MAX . ' Herde sind nicht vorgesehen.');
+                $neu = Herde::neu($b['herde'], $organ, $was, array_merge(self::kennungen($k, $s), array_column($b['weg']['herde'] ?? [], 'id')));
+                $neu['sd'] = Herde::schilddruese($s['art'], $neu, $o['name']);
+                $b['herde'][] = $neu;
+                $b['organe'][$organ]['c'] = Herde::normalWeg($o, $b['organe'][$organ]['c'], $was);
+            }
+        }
+        foreach ($b['herde'] as &$h) if (($tun['best'] ?? '') === $h['id']) $h['best'] = Herde::masseKennung($h);
+        unset($h);
+        if (!empty($tun['vor_beu']) && ($v = $vorige())) { $b['beurteilung'] = $v['befund']['beurteilung']; $b['hand'] = true; $b['beu_teil'] = ''; }
+        if (!empty($tun['vor_proc']) && ($v = $vorige())) $b['procedere'] = self::procDazu($b['procedere'], (string)$v['befund']['procedere']);
+        $b = self::abgleich($s, $b);
+        if (is_string($tun['tirads'] ?? null)) $b = self::tiradsUebernehmen($vorlage, $b, $tun['tirads'], $wer, $jetzt);
+        $b = self::beurteilungNachfuehren($vorlage, $b);
+        if (!empty($tun['normal']) && $b['hand'] && !str_contains($b['beurteilung'], $b['beu_teil'])) self::$info = 'Alles auf normal gesetzt. Ihre eigene Beurteilung steht noch da; „Wieder vorschlagen lassen“ setzt den Normaltext ein.';
+        // Befund einer anderen Untersuchungsart (nach einem Wechsel) aufheben: zurückgewechselt steht er wieder da
+        $andere = [];
+        if ($s['befund'] !== '') {
+            try {
+                $x = json_decode($k->entschluesseln($s['befund'], 'befund'), true);
+                if (is_array($x)) {
+                    $andere = is_array($x['andere'] ?? null) ? $x['andere'] : [];
+                    if (($x['art'] ?? '') !== $s['art'] && isset(Bausteine::ARTEN[$x['art'] ?? ''])) { $y = $x; unset($y['andere']); $andere[$x['art']] = $y; }
+                    unset($andere[$s['art']]);
+                }
+            } catch (\Throwable) { /* nicht lesbar: nichts aufzuheben */ }
+        }
         $status = $s['status'] === 'bilder' || $s['status'] === 'warteliste' ? 'befund' : $s['status'];
         Speicher::pdo()->prepare('UPDATE studien SET befund = ?, befund_von = ?, befund_zeit = ?, status = ? WHERE id = ?')
-            ->execute([$k->verschluesseln((string)json_encode($b + ['art' => $s['art']], JSON_UNESCAPED_UNICODE), 'befund'), mb_substr($wer, 0, 80), $jetzt ?? time(), $status, $id]);
+            ->execute([$k->verschluesseln((string)json_encode($b + ['art' => $s['art']] + ($andere ? ['andere' => $andere] : []), JSON_UNESCAPED_UNICODE), 'befund'), mb_substr($wer, 0, 80), $jetzt, $status, $id]);
         return $b;
     }
 
-    /** Art der Untersuchung ändern (der Befund beginnt dann wieder mit dem Normalbefund der neuen Art). */
+    /** Kennungen aller Herde früherer Untersuchungen: Eine Kennung meint über alle Untersuchungen hinweg denselben Herd und wird nie neu vergeben. */
+    private static function kennungen(\PraxisherzModul $k, array $s): array {
+        $aus = [];
+        foreach (self::vorher($s, 100) as $v) if ($v['art'] === $s['art']) array_push($aus, ...array_column(self::gespeichert($k, $v)['herde'] ?? [], 'id'));
+        return $aus;
+    }
+
+    private static function procDazu(string $alt, string $neu): string {
+        if ($neu === '' || in_array($neu, self::teile($alt), true)) return $alt;
+        $t = $alt === '' ? $neu : rtrim($alt, " ;") . '; ' . $neu;
+        if (mb_strlen($t) > Bausteine::PROCEDERE_MAX) { self::$hinweis = 'Das Procedere ist voll (höchstens ' . Bausteine::PROCEDERE_MAX . ' Zeichen). Bitte erst kürzen.'; return $alt; }
+        return $t;
+    }
+
+    /** „Übernehmen“ im Ergebniskasten: gilt nur für genau das gezeigte Ergebnis. Das Procedere bekommt den dringlichsten übernommenen Vorschlag. */
+    private static function tiradsUebernehmen(array $vorlage, array $b, string $was, string $wer, int $jetzt): array {
+        [$id, $kennung] = array_pad(explode(':', $was, 2), 2, '');
+        $einst = Tirads::einstellung();
+        if (!$einst['an']) { self::$hinweis = 'Der TIRADS-Rechner ist ausgeschaltet.'; return $b; }
+        foreach ($b['herde'] as $i => $h) {
+            if ($h['id'] !== $id) continue;
+            $e = Tirads::imBefund($vorlage, $b, $h, $einst);
+            if (!$e['vorschlag'] || !hash_equals($e['kennung'], $kennung)) { self::$hinweis = 'Die Angaben haben sich gerade geändert. Bitte das neue Ergebnis ansehen und dann übernehmen.'; return $b; }
+            $neu = $b;
+            $neu['herde'][$i]['tirads'] = Tirads::uebernahme($h, $b['lk'], $e, $wer, $jetzt, $einst);
+            $auto = self::dringlichster($neu['herde']);
+            // Steht derselbe Text schon da, ohne dass ihn eine Übernahme gesetzt hat, gehört er der Ärztin/dem Arzt und bleibt später stehen
+            if (!in_array($auto, [$b['proc_auto'], $b['proc_pruefen']], true) && in_array($auto, self::teile($b['procedere']), true)) $neu['proc_eigen'] = $auto;
+            $p = $b['procedere'];
+            foreach ([$b['proc_auto'], $b['proc_pruefen']] as $weg) if ($weg !== $neu['proc_eigen']) $p = self::ohneTeil($p, $weg);
+            $neu['procedere'] = self::procDazu($p, $auto);
+            if (!in_array($auto, self::teile($neu['procedere']), true)) return $b;   // passt nicht mehr hinein (Hinweis steht)
+            $neu['proc_auto'] = $auto;
+            if ($b['proc_pruefen'] === $auto || !in_array($b['proc_pruefen'], self::teile($neu['procedere']), true)) $neu['proc_pruefen'] = '';
+            return $neu;
+        }
+        return $b;
+    }
+
+    /** Nächste offene Untersuchung für „Akte und nächste“: in der Reihenfolge der Liste links, zuerst die unter dieser, dann von vorn; nur mit Bildern oder begonnenem Befund. 0 = keine. */
+    public static function naechste(int $id): int {
+        $vor = $nach = 0;
+        $da = false;
+        foreach (self::liste('offen') as $z) {
+            if ((int)$z['id'] === $id) { $da = true; continue; }
+            if ($z['status'] === 'warteliste') continue;
+            if ($da) { $nach = (int)$z['id']; break; }
+            $vor = $vor ?: (int)$z['id'];
+        }
+        return $nach ?: $vor;
+    }
+
+    /** Art der Untersuchung ändern (der Befund beginnt dann mit dem Normalbefund der neuen Art; beim Zurückwechseln steht der bisherige wieder da). */
     public static function artSetzen(int $id, string $art): void {
         $s = self::eins($id);
         if (!$s || !isset(Bausteine::ARTEN[$art])) throw new \InvalidArgumentException('Untersuchung nicht gefunden.');
         if (!in_array($s['status'], self::OFFEN, true)) throw new \InvalidArgumentException('Die Untersuchung lässt sich nicht mehr ändern.');
         if ($s['art'] === $art) return;
-        Speicher::pdo()->prepare("UPDATE studien SET art = ?, befund = '', status = CASE WHEN status = 'befund' THEN 'bilder' ELSE status END WHERE id = ?")->execute([$art, $id]);
+        Speicher::pdo()->prepare("UPDATE studien SET art = ?, status = CASE WHEN status = 'befund' THEN 'bilder' ELSE status END WHERE id = ?")->execute([$art, $id]);
     }
 
     public static function geraetSetzen(int $id, int $geraet): void {
@@ -387,7 +662,25 @@ final class Studien {
         if ($s['art'] !== $v['art']) throw new \InvalidArgumentException('Die Voruntersuchung war eine andere Untersuchungsart.');
         $alt = self::befund($k, $v);
         $neu = self::befund($k, $s);
-        return self::befundSpeichern($k, $id, ['organe' => $alt['organe'], 'werte' => $neu['werte'], 'beurteilung' => $alt['beurteilung'], 'hand' => $alt['hand']], $wer);
+        // Übernommen werden nur die Abschnitte und (als „zuletzt“) die Herde; was heute schon dasteht – Messwerte, Indikation, eigene
+        // Beurteilung, Procedere, Leistung, gemessene Herde –, bleibt. Eigener Text von damals steht auf der Seite als „zuletzt“.
+        // Der Stand für den Vergleich kommt fest aus der gewählten Untersuchung, nicht aus der letzten.
+        $gleich = static fn(array $x, array $h): bool => ($h['id'] === $x['id'] || ($h['vor']['id'] ?? '') === $x['id']) && Herde::vergleichbar($x, $h);
+        $belegt = array_merge(array_column($neu['herde'], 'id'), array_filter(array_map(static fn($h) => $h['vor']['id'] ?? '', $neu['herde'])));
+        $staende = $herde = [];
+        foreach (Herde::fuerHeute($alt['herde'], (int)($v['bilder_zeit'] ?: $v['erstellt'])) as $h) {
+            foreach ($neu['herde'] as $n) if ($gleich($h, $n)) { if (!$n['vor']) $staende[$n['id']] = $h['vor']; continue 2; }
+            if (in_array($h['id'], $belegt, true)) $h['id'] = Herde::neu($neu['herde'], $h['organ'], $h['art'], array_merge($belegt, self::kennungen($k, $s)))['id'];   // dieselbe Kennung meint heute einen anderen Herd
+            if ($h['vor']) $staende[$h['id']] = ['id' => $h['id']] + $h['vor'];
+            $belegt[] = $h['id'];
+            $neu['herde'][] = $herde[$h['id']] = $h;
+        }
+        $vorlage = array_column(Bausteine::vorlage($s['art'], (string)$s['geschlecht'])['organe'], null, 'id');
+        foreach ($neu['herde'] as $h) if (isset($vorlage[$h['organ']], $alt['organe'][$h['organ']])) $alt['organe'][$h['organ']]['c'] = Herde::normalWeg($vorlage[$h['organ']], $alt['organe'][$h['organ']]['c'], $h['art']);
+        $voll = count($neu['herde']) > Herde::MAX;
+        $b = self::befundSpeichern($k, $id, ['organe' => $alt['organe']] + $neu, $wer, null, ['staende' => $staende, 'herde' => $herde + array_column($neu['herde'], null, 'id')]);
+        if ($voll) self::$hinweis = 'Mehr als ' . Herde::MAX . ' Herde sind nicht vorgesehen; bitte prüfen, welche fehlen.';
+        return $b;
     }
 
     /**
@@ -439,19 +732,19 @@ final class Studien {
             ->execute([(string)$patient['pid'], (string)$patient['nummer'], (string)$patient['name'], (string)$patient['vorname'], (string)$patient['nachname'], (string)$patient['geburtsdatum'], (string)$patient['geschlecht'], $kontext, $id]);
     }
 
-    /** Hinweise für „Mein Überblick“. */
+    /** Hinweise für die Morgenübersicht der Startseite. */
     public static function hinweise(\PraxisherzModul $k): array {
         $aus = [];
         if ($k->recht('befund')) {
             $n = self::zaehler()['befunden'];
-            if ($n > 0) $aus[] = ['titel' => 'Sono', 'text' => $n === 1 ? 'Eine Untersuchung wartet auf den Befund.' : $n . ' Untersuchungen warten auf den Befund.', 'marke' => 'Befund', 'stufe' => '', 'zahl' => $n, 'link' => '/sono/'];
+            if ($n > 0) $aus[] = ['titel' => $n === 1 ? '1 Sono-Befund offen' : $n . ' Sono-Befunde offen', 'text' => $n === 1 ? 'Eine Untersuchung wartet auf den Befund.' : $n . ' Untersuchungen warten auf den Befund.', 'marke' => '', 'stufe' => 'warn', 'zahl' => $n, 'link' => '/sono/'];
             $f = (int)Speicher::pdo()->query("SELECT COUNT(*) FROM studien WHERE fehler != '' AND status IN ('bilder', 'befund')")->fetchColumn();
-            if ($f > 0) $aus[] = ['titel' => 'Sono', 'text' => 'Eine Übertragung an T2med ist fehlgeschlagen.', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $f, 'link' => '/sono/'];
+            if ($f > 0) $aus[] = ['titel' => 'Sono: Übertragung fehlgeschlagen', 'text' => 'Eine Übertragung an T2med ist fehlgeschlagen.', 'marke' => 'Fehler', 'stufe' => 'err', 'zahl' => $f, 'link' => '/sono/'];
         }
         if ($k->istAdmin()) {
             $d = Geraete::dienst();
-            if (!empty($d['stau'])) $aus[] = ['titel' => 'Sono', 'text' => 'Empfangene Bilder warten, der Server kann gerade nicht speichern (Festplatte voll?).', 'marke' => 'Speicher', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
-            if (Geraete::liste(true) && empty($d['laeuft'])) $aus[] = ['titel' => 'Sono', 'text' => 'Der Empfang für die Sonogeräte läuft nicht.', 'marke' => 'Dienst', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
+            if (!empty($d['stau'])) $aus[] = ['titel' => 'Sono: Bilder warten', 'text' => 'Empfangene Bilder warten, der Server kann gerade nicht speichern (Festplatte voll?).', 'marke' => 'Speicher', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
+            if (Geraete::liste(true) && empty($d['laeuft'])) $aus[] = ['titel' => 'Sono: Empfang läuft nicht', 'text' => 'Der Empfang für die Sonogeräte läuft nicht.', 'marke' => 'Dienst', 'stufe' => 'err', 'zahl' => 1, 'link' => '/sono/einstellungen#zustand'];
         }
         return $aus;
     }

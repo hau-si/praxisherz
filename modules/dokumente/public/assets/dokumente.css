@@ -433,6 +433,7 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk .dk-hin svg { width: 18px; height: 18px; flex: none; }
 .dk .dk-hin form { margin: 0; flex: none; }
 .dk-hin.dk-doppelt { background: #f1f5f4; }
+.dk-hin.dk-unklar { background: #fbeeea; color: #7f1d1d; }
 .dk-hin.dk-vertretung { background: #f1f5f4; color: #5c6e69; }
 .dk .dk-hin button.dk-link { min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dk .dk-hin button.dk-link.rot { color: #993d2b; }
@@ -556,7 +557,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
   .dk-nur > .dk-arbeit, .dk-mit > .vg-spalte, .dk-mit > .dk-ordner { display: none; }
   .dk .vg-spalte { position: static; max-height: none; }
   .dk .vg-liste { max-height: none; overflow: visible; }
-  .dk .vg-reiter { flex-wrap: nowrap; overflow-x: auto; }
   .dk .vg-reiter .vg-tab { flex: none; white-space: nowrap; }
   a.dk-zurliste { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
   .dk-zurliste svg { width: 18px; height: 18px; }

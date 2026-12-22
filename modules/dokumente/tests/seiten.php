@@ -622,4 +622,10 @@ $ml = $anlegen('mail', '', 'drei', ', dringend = 1, vidiert_zeit = 0, mail_ordne
 $weg = static fn(array $mehr = []): string => aufruf($dir, '/dokumente/emails/verschieben', 'anna', null, ['HTTP_X_PRAXISHERZ_CSRF' => CSRF], (string)json_encode(['ids' => [$ml], 'ziel' => 'papierkorb'] + $mehr));
 check(code($s = $weg()) === 409 && str_contains((string)($jsonAus($s)['frage'] ?? ''), 'nicht ärztlich gesehen') && $db->query("SELECT status FROM dokumente WHERE id = $ml")->fetchColumn() === 'offen', 'dringende E-Mail: erst fragen');
 check(code($weg(['trotzdem' => true])) === 200 && $db->query("SELECT status FROM dokumente WHERE id = $ml")->fetchColumn() === 'papierkorb', 'bestätigt: im Papierkorb');
+// Unklare Ablage: eine Zeile in der Dokumentkarte, „Steht schon in der Akte“ ein Klick; ohne Recht am Posteingang nur der Hinweis
+$uk = $anlegen('scan', '', 'vier', ", fehler = 'Ob es ankam, ist unklar.', akte_unklar = 'dok_ok|" . (time() - 5000) . "|1'");
+$s = aufruf($dir, "/dokumente/?id=$uk", 'anna');
+check(str_contains($s, 'class="dk-hin dk-unklar" role="alert"') && str_contains($s, 'Unklar, ob das Dokument in der Akte steht') && str_contains($s, 'Ob es ankam, ist unklar.') && str_contains($s, 'value="akte-steht"') && str_contains($s, 'data-frage="In T2med nachgesehen?"'), 'unklare Ablage');
+check(substr_count($s, 'Ob es ankam, ist unklar.') === 1, 'Grund steht nur einmal');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'akte-steht', 'id' => (string)$uk])), 'ok=') && !str_contains(aufruf($dir, "/dokumente/?id=$uk", 'anna'), 'dk-unklar'), 'nachgesehen: Hinweis weg');
 echo "dokumente: Seiten ok\n";

@@ -97,143 +97,317 @@
   document.querySelectorAll('select[data-so-sofort]').forEach(function (s) { s.addEventListener('change', function () { s.form.submit(); }); });
 
   // ---- Befund ----------------------------------------------------------------------------------------------------
+  // Das Formular enthält alles, was gespeichert wird; das Skript schickt genau diese Felder (POST /befund) und zeichnet die Antwort ein.
+  // Ohne Skript gehen dieselben Felder und Knöpfe als gewöhnliches Absenden an die Seite.
   var form = document.getElementById('so-befund');
+  var arbeit = form ? form.closest('.so-arbeit') : null;
   var stand = document.getElementById('so-stand');
-  var offen = false, laeuft = null, wartet = null;
-  function sammeln() {
-    var b = {organe: {}, werte: {}, beurteilung: '', hand: false, dx_aus: [], procedere: ''};
-    form.querySelectorAll('.organ[data-organ]').forEach(function (o) {
-      var c = [];
-      o.querySelectorAll('input[type="checkbox"]:checked').forEach(function (i) { c.push(i.value); });
-      var t = o.querySelector('textarea');
-      b.organe[o.getAttribute('data-organ')] = {c: c, t: t ? t.value : ''};
-    });
-    form.querySelectorAll('input[name^="w["]').forEach(function (i) {
-      var k = i.name.slice(2, -1);
-      if (i.value.trim() !== '') b.werte[k] = {w: i.value, g: i.getAttribute('data-g') === '1'};
-    });
-    b.beurteilung = document.getElementById('so-beurteilung').value;
-    b.hand = document.getElementById('so-hand').value === '1';
-    form.querySelectorAll('input[data-dx]').forEach(function (i) { if (!i.checked) b.dx_aus.push(i.getAttribute('data-dx')); });
-    var proc = document.getElementById('so-procedere');
-    if (proc) b.procedere = proc.value;
-    var ind = document.getElementById('so-indikation-text');
-    if (ind) b.indikation = ind.value;
-    var schall = form.querySelector('input[name="schall"]:checked');
-    b.schall = schall ? schall.value : 'gut';
-    var la = form.querySelector('input[name="leistung_art"]:checked'), ls = form.querySelector('input[name="leistung_seite"]:checked'), lt = document.getElementById('so-leistung-text');
-    b.leistung = {art: la ? la.value : '', seite: ls ? ls.value : 're', text: lt ? lt.value : ''};
-    return b;
+  var offen = false, laeuft = null, wartet = null, getippt = 0;
+  var felder = function () { return new URLSearchParams(new FormData(form)).toString(); };
+  var bar = document.getElementById('so-bar');
+  var imFeld = function () {
+    var a = document.activeElement;
+    return !!(a && arbeit && arbeit.contains(a) && (a.tagName === 'TEXTAREA' || a.tagName === 'SELECT' || (a.tagName === 'INPUT' && !/^(checkbox|radio)$/.test(a.type))));
+  };
+  var tippt = function () { return Date.now() - getippt < 4000; };   // der Cursor darf im Feld stehen bleiben, nur gerade getippt oder geklickt wird nicht
+  /** Meldung in der haftenden Leiste (überall auf der Seite zu sehen, ohne dass etwas rollt); Bestätigungen verschwinden von selbst. */
+  function leisteMelden(text, ok) {
+    bar.querySelectorAll('[data-so-meldung]').forEach(function (m) { m.remove(); });
+    if (!text) return;
+    var m = el('p', ok ? 'notice' : 'error', text);
+    m.setAttribute('role', ok ? 'status' : 'alert');
+    m.setAttribute('data-so-meldung', '');
+    bar.appendChild(m);
+    if (ok) setTimeout(function () { m.remove(); }, 8000);
   }
+  // Alle Eingaben der Seite mit ihrem Wert; so lässt sich nach der Antwort des Servers erkennen, was inzwischen geändert wurde.
+  var schluessel = function (e) { return e.name + (/^(checkbox|radio)$/.test(e.type) ? '\n' + e.value : ''); };
+  var eingaben = function () {
+    var m = new Map();
+    [].forEach.call(form.elements, function (e) {
+      if (!e.name || /^(submit|button)$/.test(e.type) || (e.type === 'hidden' && e.id !== 'so-lk') || e.id === 'so-beu-auto') return;
+      m.set(schluessel(e), /^(checkbox|radio)$/.test(e.type) ? e.checked : e.value);
+    });
+    return m;
+  };
+  /** Seit dem Absenden (Stand „damals“) geänderte Felder. */
+  var seither = function (damals) {
+    var neu = new Map();
+    eingaben().forEach(function (w, s) { if (damals.has(s) && damals.get(s) !== w) neu.set(s, w); });
+    return neu;
+  };
+  /** Diese Änderungen nach dem Neuzeichnen wieder eintragen: Was die Person zuletzt gesagt hat, gilt; gespeichert wird es mit dem nächsten Mal. */
+  var nachtragen = function (neu) {
+    if (!neu.size) return;
+    [].forEach.call(form.elements, function (e) {
+      if (!e.name || !neu.has(schluessel(e))) return;
+      var w = neu.get(schluessel(e));
+      if (typeof w === 'boolean') e.checked = w; else if (e.value !== w) { e.value = w; if (e.tagName === 'TEXTAREA') hoch(e); }
+    });
+  };
+  // Alles hier Eingesetzte (innerHTML) kommt vom eigenen Server und ist dort maskiert.
+  function setze(ziel, html) { if (ziel && typeof html === 'string' && ziel.innerHTML !== html) ziel.innerHTML = html; }
   function zeigen(j) {
-    var v = document.getElementById('so-vorschau');
-    if (v && typeof j.vorschau === 'string') v.innerHTML = j.vorschau;   // vom Server erzeugt und dort maskiert
-    var dx = document.getElementById('so-dx');
-    if (dx && typeof j.dx === 'string') dx.innerHTML = j.dx;   // ebenso vom Server
+    setze(document.getElementById('so-vorschau'), j.vorschau);
     var z = document.getElementById('so-zahl');
     if (z && typeof j.zahl === 'number') z.textContent = j.zahl + ' von ' + j.bilder + ' im PDF';
   }
-  function speichern() {
+  /** Fokus und Schreibmarke merken und nach dem Neuzeichnen zurückgeben. */
+  function mitFokus(tun, neu) {
+    var a = document.activeElement, name = a && a.name ? a.name : '', wert = a && a.value, von = null;
+    try { von = a && a.selectionStart; } catch (e) { /* Feld ohne Schreibmarke */ }
+    tun();
+    nachtragen(neu);
+    if (!name || (a && a.isConnected)) return;
+    var ziel = [].filter.call(form.elements, function (e) { return e.name === name && (!/^(checkbox|radio|submit)$/.test(e.type) || e.value === wert); })[0];
+    if (!ziel) return;
+    ziel.focus({preventScroll: true});
+    try { if (von != null) ziel.setSelectionRange(von, von); } catch (e) { /* Feld ohne Schreibmarke */ }
+  }
+  var organ = function (id) { return form.querySelector('.so-org[data-organ="' + id + '"]'); };
+  /** Text setzen, ohne dem Cursor die Stelle wegzunehmen (gezählt vom Ende, wenn er im Zusatz hinter dem Vorschlag steht). */
+  function textSetzen(feld, text) {
+    if (feld.value === text) return;
+    var da = document.activeElement === feld, ende = da ? feld.value.length - feld.selectionStart : 0;
+    feld.value = text;
+    if (da) feld.setSelectionRange(Math.max(0, text.length - ende), Math.max(0, text.length - ende));
+  }
+  var gleich = function (a, b) { return a.replace(/\r\n/g, '\n').trim() === b.replace(/\r\n/g, '\n').trim(); };
+  function eintragen(j, gesendet, damals) {
+    var neu = seither(damals), beuAlt = document.getElementById('so-beu-auto').value;
+    zeigen(j);
+    if (typeof j.dx === 'string' && document.getElementById('so-dx').innerHTML !== j.dx) mitFokus(function () { setze(document.getElementById('so-dx'), j.dx); }, neu);
+    if (j.stand) document.getElementById('so-befundstand').value = j.stand;
+    if (typeof j.inhalt === 'string') {
+      var auf = form.querySelector('.so-org.auf');
+      mitFokus(function () { form.innerHTML = j.inhalt; if (typeof j.kopf === 'string') document.getElementById('so-kopf').innerHTML = j.kopf; }, neu);
+      if (auf) klappen(organ(auf.getAttribute('data-organ')), true);
+    }
+    Object.keys(j.felder || {}).forEach(function (id) { var o = organ(id); if (o) mitFokus(function () { o.querySelector('.so-feld').innerHTML = j.felder[id]; }, neu); });
+    Object.keys(j.kurz || {}).forEach(function (id) { var o = organ(id); if (o) setze(o.querySelector('[data-kurz]'), j.kurz[id]); });
+    Object.keys(j.herde || {}).forEach(function (id) { setze(form.querySelector('[data-ergebnis="' + id + '"]'), j.herde[id]); });
+    // „1,8 cm“ steht danach als 18 im Feld (nicht, solange der Cursor darin steht)
+    Object.keys(j.masse || {}).forEach(function (n) { var i = form.elements[n]; if (i && !neu.has(n) && i !== document.activeElement) i.value = j.masse[n]; });
+    setze(document.getElementById('so-beu-hinweis'), j.beuhinweis);
+    var beu = document.getElementById('so-beurteilung'), auto = document.getElementById('so-beu-auto');
+    // Eigener Text wird nie überschrieben: Der Server tauscht höchstens den unveränderten Vorschlag darin. Wurde seit dem Absenden weitergeschrieben,
+    // bleiben Text und zugehöriger Vorschlag, wie sie sind; das nächste Speichern führt ihn nach.
+    if (neu.has('beurteilung')) auto.value = beuAlt;
+    else if (typeof j.vorschlag === 'string') { if (!gleich(beu.value, j.beurteilung)) { textSetzen(beu, j.beurteilung); hoch(beu); } auto.value = j.vorschlag; if (!j.hand) auto.value = beu.value; }
+    handZeigen(beu.value !== auto.value);
+    // Das Procedere ändert der Server nur bei „Übernehmen“ und wenn eine Übernahme verfällt
+    var proc = document.getElementById('so-procedere');
+    if (typeof j.procedere === 'string' && !neu.has('procedere') && !gleich(proc.value, j.procedere)) { textSetzen(proc, j.procedere); proc.classList.add('so-neu'); setTimeout(function () { proc.classList.remove('so-neu'); }, 2500); }
+    if (typeof j.frage === 'string') {
+      document.getElementById('so-gesehen').value = j.gesehen;
+      document.querySelectorAll('[data-so-senden]').forEach(function (k) {
+        var grund = k.getAttribute('data-grund'), t = (j.frage + (j.frage && !grund ? ' Trotzdem in die Akte?' : '') + ' ' + grund).trim();
+        if (t) k.setAttribute('data-frage', t); else k.removeAttribute('data-frage');
+      });
+    }
+    leisteMelden(j.hinweis || j.info || '', !j.hinweis);
+  }
+  function handZeigen(hand) {
+    document.getElementById('so-auto').hidden = !hand;
+    document.getElementById('so-autotext').textContent = hand ? 'Ihr eigener Text bleibt stehen.' : 'Vorschlag aus dem Befund, frei änderbar.';
+  }
+  var hoch = function (t) { t.rows = Math.max(t.id === 'so-beurteilung' ? 4 : +(t.getAttribute('data-zeilen') || 1), Math.min(14, t.value.split('\n').length + (t.id === 'so-beurteilung' ? 1 : 0))); };
+  /** Speichert den Stand der Seite (Ergebnis null = nicht gelungen); klick = Name und Wert eines Knopfs (neu, weg, tirads …), ganz = Formular danach neu zeichnen, statt = früherer Stand (Rückgängig). */
+  function speichern(klick, ganz, statt) {
     if (!form) return Promise.resolve();
-    if (laeuft) return laeuft.then(speichern);
+    if (laeuft) return laeuft.then(function () { return speichern(klick, ganz, statt); });
     clearTimeout(wartet);
     wartet = null;
-    if (!offen) return Promise.resolve();
+    if (!offen && !klick && !ganz) return Promise.resolve();
     offen = false;
     if (stand) stand.textContent = 'speichert …';
-    laeuft = senden(form.getAttribute('data-ziel'), JSON.stringify({id: +form.getAttribute('data-id'), befund: sammeln()})).then(function (j) {
+    var f = statt || felder(), damals = eingaben();
+    Object.keys(klick || {}).forEach(function (n) { f += '&' + encodeURIComponent(n) + '=' + encodeURIComponent(klick[n]); });
+    laeuft = senden(form.getAttribute('data-ziel'), JSON.stringify({id: +form.getAttribute('data-id'), form: f, ganz: !!ganz})).then(function (j) {
       laeuft = null;
-      if (j.error) { if (stand) stand.textContent = ''; melden(j.error, false, form); return; }
-      if (stand) stand.textContent = 'gespeichert';
-      zeigen(j);
-      var feld = document.getElementById('so-beurteilung');
-      if (!j.hand && document.activeElement !== feld) feld.value = j.beurteilung;
-    }, function () { laeuft = null; offen = true; if (stand) stand.textContent = 'nicht gespeichert – keine Verbindung'; });
+      if (j.error) { if (stand) stand.textContent = 'nicht gespeichert'; offen = true; leisteMelden(j.error); return null; }
+      if (stand) stand.textContent = offen ? '' : 'gespeichert';
+      eintragen(j, klick, damals);
+      return j;
+    }, function () { laeuft = null; offen = true; if (stand) stand.textContent = 'nicht gespeichert – keine Verbindung'; return null; });
     return laeuft;
   }
+  /** Alles speichern, auch was währenddessen noch dazukam. → true, wenn es gelungen ist. */
+  function sichern() { return speichern().then(function (j) { return j === null ? false : (offen ? sichern() : true); }); }
   function geaendert(sofort) {
     offen = true;
+    getippt = Date.now();
     if (stand) stand.textContent = '';
     clearTimeout(wartet);
-    wartet = setTimeout(speichern, sofort ? 150 : 900);
+    wartet = setTimeout(function () { speichern(); }, sofort ? 150 : 900);
+  }
+  function klappen(o, auf) {
+    if (!o) return;
+    if (auf) form.querySelectorAll('.so-org.auf').forEach(function (x) { if (x !== o) klappen(x, false); });
+    o.classList.toggle('auf', auf);
+    o.querySelector('.so-okopf').setAttribute('aria-expanded', auf ? 'true' : 'false');
   }
   if (form) {
-    form.addEventListener('submit', function (e) { e.preventDefault(); });
-    form.addEventListener('click', function (e) {
-      var ik = e.target.closest ? e.target.closest('button[data-ind]') : null;
+    arbeit.classList.add('so-js');
+    // Die Leiste kann ein- oder zweizeilig sein und Meldungen enthalten: Bilderspalte, Sprünge und Tabulator richten sich nach ihrer Höhe
+    if (window.ResizeObserver) new ResizeObserver(function () { document.documentElement.style.setProperty('--so-bar', Math.ceil(bar.getBoundingClientRect().height) + 'px'); }).observe(bar);
+    arbeit.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target : null;
+      if (!t) return;
+      var kopf = t.closest('.so-okopf');
+      if (kopf) {
+        var o = kopf.closest('.so-org'), oben = kopf.getBoundingClientRect().top;
+        klappen(o, !o.classList.contains('auf'));
+        window.scrollBy(0, kopf.getBoundingClientRect().top - oben);   // die angeklickte Zeile bleibt unter dem Zeiger, auch wenn darüber etwas zuklappt
+        return;
+      }
+      var ik = t.closest('button[data-ind]');
       if (ik) {   // Indikation: Vorschlag anhängen (mehrere möglich), nicht doppelt
         var feld = document.getElementById('so-indikation-text'), w = ik.getAttribute('data-ind'), alt = feld.value.trim();
         if (alt.split(/\s*,\s*/).indexOf(w) < 0) feld.value = alt ? alt.replace(/[.,]\s*$/, '') + ', ' + w : w;
         geaendert(true);
         return;
       }
-      var k = e.target.closest ? e.target.closest('button[data-proc]') : null;
-      if (!k) return;
-      document.getElementById('so-procedere').value = k.getAttribute('data-proc');
-      geaendert(true);
+      var k = t.closest('button[data-proc]');
+      if (k) { vorschlagKlick(k.getAttribute('data-proc')); return; }
+      // Merkmale lassen sich wieder abwählen: Klick auf das gewählte
+      var frei = t.closest('label') && t.closest('label').querySelector('input[data-frei]');
+      if (frei && t === frei) {
+        if (frei.getAttribute('data-war') === '1') { frei.checked = false; frei.removeAttribute('data-war'); frei.dispatchEvent(new Event('change', {bubbles: true})); }
+        else { form.querySelectorAll('input[name="' + frei.name + '"]').forEach(function (r) { r.removeAttribute('data-war'); }); frei.setAttribute('data-war', '1'); }
+      }
     });
-    // Leistung: Kasse/Privat (und die Seite) belegen die Ziffern der Untersuchung vor
-    form.addEventListener('change', function (e) {
+    /** Vorschlag fürs Procedere: hängt an, was da steht, bleibt. Nochmal geklickt = wieder weg; ein anderer Abstand derselben Kontrolle tauscht nur diesen Vorschlag. */
+    function vorschlagKlick(text) {
+      var feld = document.getElementById('so-procedere'), teile = feld.value.split(';').map(function (t) { return t.trim(); }).filter(Boolean);
+      var stamm = function (t) { return t.replace(/\s+in\s+\d.*$/, ''); };
+      var alle = [].map.call(form.querySelectorAll('button[data-proc]'), function (b) { return b.getAttribute('data-proc'); });
+      var wo = teile.indexOf(text);
+      if (wo >= 0) teile.splice(wo, 1);
+      else {
+        var tausch = stamm(text) === text ? -1 : teile.findIndex(function (t) { return alle.indexOf(t) >= 0 && stamm(t) === stamm(text); });
+        if (tausch >= 0) teile[tausch] = text; else teile.push(text);
+      }
+      var neu = teile.join('; ');
+      if (neu.length > feld.maxLength) { leisteMelden('Das Procedere ist voll (höchstens ' + feld.maxLength + ' Zeichen). Bitte erst kürzen.'); return; }
+      feld.value = neu;
+      geaendert(true);
+    }
+    form.querySelectorAll('input[data-frei]:checked').forEach(function (r) { r.setAttribute('data-war', '1'); });
+    form.addEventListener('pointerdown', function (e) {   // auch nach dem Neuzeichnen: was gewählt ist, gilt als gewählt
+      var l = e.target.closest ? e.target.closest('label') : null, r = l && l.querySelector('input[data-frei]');
+      if (r) { if (r.checked) r.setAttribute('data-war', '1'); else r.removeAttribute('data-war'); }
+    });
+    function widerspricht(normal, auff) {
+      var n = normal.toLowerCase(), a = auff.toLowerCase(), kein = /^keine? (?:\S+en )?([a-zäöüß]{4,})/.exec(n);
+      if (/^(normal groß|normal weit|nicht erweitert|nicht vergrößert)/.test(n) && /vergrößert|verkleinert|dilatiert|erweitert|aneurysma/.test(a)) return true;
+      if (/^homogen/.test(n) && (/^inhomogen/.test(a) || (/echonormal/.test(n) && /^echo(arm|reich)/.test(a)))) return true;
+      return !!kein && a.indexOf(kein[1]) !== -1;
+    }
+    arbeit.addEventListener('change', function (e) {
       var i = e.target;
-      if (!i || (i.name !== 'leistung_art' && i.name !== 'leistung_seite')) return;
-      var kasten = document.getElementById('so-leistung'), feld = document.getElementById('so-leistung-text'), seiten = document.getElementById('so-leistung-seite');
-      var art = (form.querySelector('input[name="leistung_art"]:checked') || {value: ''}).value;
-      var seite = (form.querySelector('input[name="leistung_seite"]:checked') || {value: 're'}).value;
-      var muster = art ? kasten.getAttribute('data-' + art) || '' : '';
-      seiten.hidden = muster.indexOf('{seite}') < 0;
-      feld.hidden = !art;
-      feld.value = muster.split('{seite}').join(seite);
-    }, true);
-    form.addEventListener('change', function (e) {
-      var i = e.target;
+      if (!i || i.form !== form) return;
+      if (i.name === 'leistung_art' || i.name === 'leistung_seite') {
+        // Leistung: Kasse/Privat (und die Seite) belegen die Ziffern der Untersuchung vor
+        var kasten = document.getElementById('so-leistung'), feld = document.getElementById('so-leistung-text');
+        var art = (form.querySelector('input[name="leistung_art"]:checked') || {value: ''}).value;
+        var seite = (form.querySelector('input[name="leistung_seite"]:checked') || {value: 're'}).value;
+        var muster = art ? kasten.getAttribute('data-' + art) || '' : '';
+        document.getElementById('so-leistung-seite').hidden = muster.indexOf('{seite}') < 0;
+        feld.hidden = !art;
+        feld.value = muster.split('{seite}').join(seite);
+      }
       if (i.type === 'checkbox' && i.checked && i.hasAttribute('data-a')) {
         // Auffälliges gewählt: hat das Organ genau einen Normalbaustein („unauffällig“), wird er abgewählt
-        var normal = i.closest('.organ').querySelectorAll('input[data-n]');
+        var normal = i.closest('.so-org').querySelectorAll('input[data-n]');
         if (normal.length === 1) normal[0].checked = false;
+        // Bei mehreren fällt nur weg, was dem Auffälligen widerspricht („normal groß“ bei „vergrößert“, „kein Konkrement“ bei „Konkrement“)
+        else Array.prototype.forEach.call(normal, function (n) { if (widerspricht(n.value, i.value)) n.checked = false; });
       }
-      if (i.name && i.name.indexOf('w[') === 0) {
-        i.removeAttribute('data-g');
-        var marke = i.closest('.so-wert');
-        if (marke) { marke.classList.remove('geraet'); var g = marke.querySelector('.so-g'); if (g) g.remove(); }
+      if (i.name.indexOf('lkh[') === 0) {   // Lymphknoten gelten für alle Knoten
+        var w = i.checked ? i.value : '';
+        document.getElementById('so-lk').value = w;
+        form.querySelectorAll('input[name^="lkh["]').forEach(function (r) { r.checked = r.value === w; });
       }
-      geaendert(true);
+      if (i.name.indexOf('w[') === 0) {   // nicht mehr der Wert des Geräts
+        var feldW = i.closest('.so-wert'), wg = feldW.querySelector('input[name^="wg["]'), gleich = wg && wg.value === i.value, g = feldW.querySelector('.so-g');
+        feldW.classList.toggle('geraet', !!gleich);
+        if (g) g.hidden = !gleich;
+      }
+      if (i.name.indexOf('teile') !== 0) geaendert(true);
     });
-    form.addEventListener('input', function (e) {
-      if (e.target.id === 'so-beurteilung') {
-        document.getElementById('so-hand').value = '1';
-        document.getElementById('so-auto').hidden = false;
-        document.getElementById('so-autotext').textContent = 'Von Hand geändert.';
-      }
-      if (e.target.tagName === 'TEXTAREA') { e.target.rows = Math.max(e.target.id === 'so-beurteilung' ? 3 : 1, Math.min(8, e.target.value.split('\n').length)); }
+    arbeit.addEventListener('input', function (e) {
+      var i = e.target;
+      if (i.form !== form || /^(checkbox|radio)$/.test(i.type)) return;
+      if (i.id === 'so-beurteilung') handZeigen(i.value !== document.getElementById('so-beu-auto').value);
+      if (i.tagName === 'TEXTAREA') hoch(i);
       geaendert(false);
     });
-    document.getElementById('so-auto').addEventListener('click', function () {
-      document.getElementById('so-hand').value = '';
-      this.hidden = true;
-      document.getElementById('so-autotext').textContent = 'Wird aus dem Befund vorgeschlagen.';
-      geaendert(true);
+    arbeit.addEventListener('keydown', function (e) {
+      var i = e.target;
+      // Enter in einem Feld speichert nur; es drückt nie einen der Knöpfe oben
+      if (e.key === 'Enter' && i.tagName === 'INPUT' && i.form === form && !/^(checkbox|radio)$/.test(i.type)) { e.preventDefault(); geaendert(true); }
+      if (e.key === 'Escape') { var o = i.closest && i.closest('.so-org.auf'); if (o) { klappen(o, false); o.querySelector('.so-okopf').focus(); } }
     });
-    document.getElementById('so-normal').addEventListener('click', function () {
-      clearTimeout(wartet);
-      offen = false;
-      senden(form.getAttribute('data-ziel'), JSON.stringify({id: +form.getAttribute('data-id'), normal: true})).then(function (j) {
-        if (j.error) { melden(j.error, false, form); return; }
-        location.reload();
-      });
-    });
-    var abschluss = document.getElementById('so-abschluss');
+    var fehler = document.querySelector('main > .notice[role="alert"]');
+    if (fehler) document.getElementById('so-bar').appendChild(fehler);
     var fertig = false;
-    if (abschluss) {
-      abschluss.addEventListener('submit', function (e) {
-        if (fertig || (!offen && !laeuft)) return;
+    form.addEventListener('submit', function (e) {
+      var k = e.submitter;
+      if (k && k.hasAttribute('data-so-senden')) {
+        if (fertig || !laeuft) { fertig = true; clearTimeout(wartet); return; }   // die Felder gehen mit; ein laufendes Speichern erst abwarten
         e.preventDefault();
-        var knopf = e.submitter;
-        speichern().then(function () { fertig = true; if (knopf) { abschluss.requestSubmit(knopf); } else { abschluss.submit(); } });
-      });
-    }
+        laeuft.then(function () { fertig = true; clearTimeout(wartet); form.requestSubmit(k); });
+        return;
+      }
+      e.preventDefault();
+      if (!k || !k.name || k.name === 'aktion') { speichern(); return; }
+      var klick = {}, vorher = felder();
+      klick[k.name] = k.value;
+      if (k.name === 'normal') {
+        speichern(klick, true).then(function (j) { if (j && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('Alles auf normal gesetzt.', function () { speichern(null, true, vorher); }); });
+      } else if (k.name === 'weg') {
+        speichern(klick).then(function (j) { if (j && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('Entfernt.', function () { speichern(null, true, vorher); }); });
+      } else if (k.name === 'neu') {
+        speichern(klick).then(function (j) {   // gleich das erste Maß des neuen Herds eintragen
+          var a = document.activeElement;
+          if (!j || (a && a !== document.body && !(a.name === k.name && a.value === k.value))) return;   // inzwischen anderswo weitergearbeitet: den Cursor nicht wegholen
+          var alle = organ(k.value.split(':')[0]).querySelectorAll('.so-herd');
+          if (alle.length) alle[alle.length - 1].querySelector('.so-masse input').focus();
+        });
+      } else {
+        var damals = k.closest('[data-damals]');
+        speichern(klick).then(function (j) { if (j && damals) damals.hidden = true; });
+      }
+    });
+    /** Folge eines gescheiterten Speicherns nennen; steht schon ein Grund in der Leiste, kommt sie dahinter. */
+    var nichtGesichert = function (folge) {
+      var m = bar.querySelector('[data-so-meldung].error'), grund = m ? m.textContent.replace(' ' + folge, '') : 'Nicht gespeichert: keine Verbindung zum Server.';
+      leisteMelden(grund + ' ' + folge);
+    };
     var pdf = document.getElementById('so-pdf');
-    if (pdf) pdf.addEventListener('click', function (e) { if (offen || laeuft) { e.preventDefault(); speichern().then(function () { window.open(pdf.href, '_blank', 'noopener'); }); } });
+    if (pdf) pdf.addEventListener('click', function (e) { if (offen || laeuft) { e.preventDefault(); sichern().then(function (ok) { if (ok) window.open(pdf.href, '_blank', 'noopener'); else nichtGesichert('Das PDF wäre veraltet und wird deshalb nicht geöffnet.'); }); } });
     window.addEventListener('beforeunload', function (e) { if (offen && !fertig) { speichern(); e.preventDefault(); e.returnValue = ''; } });
+    // Nach „Akte und nächste“: Ein versehentlicher Doppelklick darf nicht gleich die nächste Untersuchung abschicken
+    if (/[?&]neu_da=1/.test(location.search)) {
+      var ab = Date.now();
+      document.addEventListener('click', function (e) { if (Date.now() - ab < 1200 && e.target.closest && e.target.closest('[data-so-senden]')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+      history.replaceState(null, '', location.pathname + location.search.replace(/&neu_da=1/, ''));
+    }
+    // Auswahl der Untersuchungsart: Klick daneben oder Esc schließt sie; vor dem Wechsel erst speichern
+    var artwahl = document.querySelector('.so-artwahl'), wechselt = false;
+    document.addEventListener('click', function (e) { if (artwahl.open && !artwahl.contains(e.target)) artwahl.open = false; });
+    artwahl.addEventListener('keydown', function (e) { if (e.key === 'Escape') { artwahl.open = false; artwahl.querySelector('summary').focus(); } });
+    artwahl.querySelector('form').addEventListener('submit', function (e) {
+      if (wechselt || (!offen && !laeuft)) return;
+      e.preventDefault();
+      var f = this, k = e.submitter;
+      sichern().then(function (ok) {
+        if (!ok) { artwahl.open = false; nichtGesichert('Die Untersuchungsart bleibt deshalb, wie sie ist.'); return; }
+        wechselt = true;
+        f.requestSubmit(k);
+      });
+    });
   }
 
   // ---- Bilder fürs PDF ----------------------------------------------------------------------------------------------------
@@ -298,17 +472,50 @@
     dialog.addEventListener('close', function () { dialog.querySelectorAll('.so-dbild').forEach(function (d) { d.textContent = ''; }); });
   }
 
-  // ---- Warten auf Bilder: Seite neu laden, sobald welche da sind (ohne die Sitzung zu verlängern) ----------------------------------------------------------------------------------------------------
-  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl); die Seite kennt die Zahl, mit der sie gebaut wurde (data-so-zahl).
-  var raster = document.getElementById('so-bilder-a');
-  if (raster && raster.getAttribute('data-so-quelle') && !document.getElementById('so-fertig')) {
+  // ---- Warten auf Bilder: ohne die Sitzung zu verlängern ----------------------------------------------------------------------------------------------------
+  // Gefragt wird nur nach der Zahl der Bilder (bilder-zahl). Am offenen Befund wird dann nur der Bilderteil getauscht – nie, während jemand
+  // tippt oder klickt (steht der Cursor nur im Feld, bleibt er dort): Beim siebten Bild wechselt der Streifen über dem Befund zur Spalte daneben, das Formular bleibt unberührt.
+  var bilderZahl = function () { var r = document.getElementById('so-bilder-a'); return r && r.getAttribute('data-so-quelle') ? r : null; };
+  var tauschen = function (d) {
+    // Fester Punkt: das Feld mit dem Cursor, sonst der offene Abschnitt, sonst das Oberste, was gerade zu sehen ist
+    var unten = bar.getBoundingClientRect().bottom;
+    var zuSehen = function (e) { var k = e && e.getBoundingClientRect(); return !!k && k.height > 0 && k.bottom > unten && k.top < window.innerHeight; };
+    var auf = form.querySelector('.so-org.auf'), a = document.activeElement;
+    var fest = [form.contains(a) ? a : null, auf && auf.querySelector('.so-ozeile'), auf && auf.querySelector('.so-feld')].filter(zuSehen)[0]
+      || [].filter.call(form.querySelectorAll('.so-ozeile, .so-ende .so-kartenkopf, .organ, .so-abschluss'), zuSehen)[0];
+    var r = bilderZahl(), oben = fest ? fest.getBoundingClientRect().top : 0;
+    if (!r || typeof d.bilder !== 'string') return;
+    var neu = document.createElement('div');
+    neu.innerHTML = d.bilder;   // vom eigenen Server, dort maskiert
+    r.replaceWith(neu.firstElementChild);
+    if (fest) window.scrollBy(0, fest.getBoundingClientRect().top - oben);
+    zeigen({vorschau: d.vorschau});
+    // Messwerte, die das Gerät mitschickt: nur in leere Felder oder über den bisherigen Wert des Geräts
+    var fehlt = false;
+    Object.keys(d.werte || {}).forEach(function (k) {
+      var i = form.querySelector('input[name="w[' + k + ']"]');
+      if (!i) { fehlt = true; return; }
+      var wg = i.closest('.so-wert').querySelector('input[name^="wg["]');
+      if (i.value !== '' && !(wg && wg.value === i.value)) return;
+      i.value = d.werte[k];
+      if (!wg) { wg = el('input'); wg.type = 'hidden'; wg.name = 'wg[' + k + ']'; i.closest('.so-wert').appendChild(wg); }
+      wg.value = d.werte[k];
+      i.closest('.so-wert').classList.add('geraet');
+    });
+    if (fehlt) neuLaden = true;   // Messwert ohne Feld auf dieser Seite
+  };
+  var neuLaden = false;
+  if (bilderZahl() && !document.getElementById('so-fertig')) {
     setInterval(function () {
-      if (document.hidden || offen || laeuft || (dialog && dialog.open)) return;
-      fetch(raster.getAttribute('data-so-quelle'), {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1', Accept: 'application/json'}})
-        .then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-          var tippt = document.activeElement && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName);
-          if (d && typeof d.zahl === 'number' && d.zahl !== Number(raster.getAttribute('data-so-zahl')) && !offen && !tippt) location.reload();
-        }).catch(function () {});
+      var r = bilderZahl();
+      if (!r || document.hidden || offen || laeuft || (dialog && dialog.open) || (form && tippt())) return;
+      if (neuLaden) { if (!imFeld()) location.reload(); return; }
+      var leise = {credentials: 'same-origin', cache: 'no-store', headers: {'X-Praxisherz-Hintergrund': '1', Accept: 'application/json'}};
+      fetch(r.getAttribute('data-so-quelle'), leise).then(function (a) { return a.ok ? a.json() : null; }).then(function (d) {
+        if (!d || typeof d.zahl !== 'number' || d.zahl === Number(r.getAttribute('data-so-zahl')) || offen || laeuft || (form && tippt())) return;
+        if (!form) { location.reload(); return; }
+        return fetch(r.getAttribute('data-so-quelle').replace('/bilder-zahl', '/bilder-stand'), leise).then(function (a) { return a.ok ? a.json() : null; }).then(function (n) { if (n && !tippt() && !offen && !laeuft) tauschen(n); });
+      }).catch(function () {});
     }, 8000);
   }
 

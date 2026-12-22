@@ -1,5 +1,9 @@
 # Release-Notizen QM
 
+## 0.1.0-beta.28
+
+- Hinweise sprechen von „QM-Dokumenten“; Auskunft.
+
 ## 0.1.0-beta.27
 
 - Listen laden Dokumenttexte nur noch bei der Volltextsuche (schneller bei vielen Dokumenten).

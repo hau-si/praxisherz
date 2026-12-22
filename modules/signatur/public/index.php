@@ -29,7 +29,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $roh = (string)file_get_contents('php://input', false, null, 0, 32769);
         $eingabe = strlen($roh) <= 32768 ? json_decode($roh, true) : null;
         if (!is_array($eingabe)) $antwort(['error' => 'Ungültige Anfrage.'], 400);
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag als GDT-Datei oder Aufruf mit FHIR-Kontext: beide gehen nebeneinander (Einrichtung → T2med → Zugang je Modul).
         if (PraxisherzGdt::istAufruf(new PraxisherzModul('signatur'), $eingabe)) $antwort(PraxisherzSignatur\Start::ausGdt(new PraxisherzModul('signatur'), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $antwort(PraxisherzSignatur\Start::anlegen($eingabe, sg_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
@@ -55,7 +55,7 @@ try {
     $darfVorlage = $k->recht('vorlagen');
     if (!$darfVorgang && !$darfVorlage) $k->verweigern();
     if ($rel === '/hinweise') {
-        // Für Seitenleiste und „Mein Überblick“ der Basis: nur Zahlen, keine Patientennamen.
+        // Für Seitenleiste und Morgenübersicht der Basis: nur Zahlen, keine Patientennamen.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') { http_response_code(405); echo '{"error":"Nur GET."}'; exit; }
@@ -345,7 +345,7 @@ try {
                 Seite::wiederaufnehmen((int)($_POST['id'] ?? 0));
                 $meldung = 'Vorgang wieder aufgenommen.';
             } elseif ($aktion === 'ablage-erneut' && $darfVorgang) {
-                Ablage::erneut((int)($_POST['id'] ?? 0));
+                Ablage::erneut((int)($_POST['id'] ?? 0), (string)($k->arbeitsplatz()['id'] ?? ''));
                 $meldung = 'Das PDF wird in wenigen Sekunden in T2med abgelegt.';
             } elseif ($aktion === 'kontakt-uebernehmen' && $darfVorgang) {
                 $meldung = Seite::kontaktUebernehmen((int)($_POST['id'] ?? 0), sg_fhir());

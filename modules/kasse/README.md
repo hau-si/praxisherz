@@ -47,6 +47,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 - **Buchhaltung:** am Monatsersten automatisch eine DATEV-Datei (Buchungsstapel für die Steuerkanzlei, auf Wunsch im Netzwerkspeicher), Lexware Office bekommt jede Zahlung sofort als Beleg (mit PDF, wenn gewünscht). Monatskacheln zeigen den Stand; Patientennamen werden nur mitgeschickt, wenn es eingeschaltet ist.
 
 - **Zahlung ohne Aufruf aus der Akte:** Nach Freigabe durch T2med trägt die Kasse auch Zahlungen zu nur gedruckten Rechnungen in die Akte ein (Einstellung, nutzt die Anmeldung der Basis; Name und Geburtsdatum müssen in T2med eindeutig passen).
+- **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Eine bezahlte, noch nicht eingetragene Rechnung bleibt dafür 8 Stunden länger erreichbar.
 - **Versandwunsch aus Praxis → Verzeichnis:** Rechnungen gehen nach dem Wunsch des Patienten im Verzeichnis der Basis. Per E-Mail ohne schriftliche Einwilligung (Fragebogen, Unterschrift am Pad) nur nach einer Warnung; das wird als mündliche Zustimmung mit Ihrem Namen vermerkt.
 
 ## Was man braucht

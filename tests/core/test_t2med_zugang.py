@@ -23,12 +23,12 @@ class Pruefen(unittest.TestCase):
 
     def test_vorgabe_fhir_mit_aufruf_ohne_nicht(self):
         z = v.zugang_von({}, 'kasse')
-        self.assertEqual(z, {'weg': 'fhir', 'aufruf': True, 'ohne': False, 'freigabe': ''})
+        self.assertEqual(z, {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False, 'freigabe': ''})
 
     def test_speichern(self):
         c = {}
         v.set_zugang(c, {'kasse': {'weg': 'gdt'}, 'sono': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'}})
-        self.assertEqual(c['t2med_zugang']['kasse'], {'weg': 'gdt', 'aufruf': False, 'ohne': False, 'freigabe': ''})
+        self.assertEqual(c['t2med_zugang']['kasse'], {'weg': 'gdt', 'gdt': True, 'aufruf': False, 'ohne': False, 'freigabe': ''})
         self.assertTrue(v.zugang_von(c, 'sono')['ohne'])
         self.assertTrue(v.zugang_von(c, 'sono')['aufruf'])
         self.assertFalse(v.zugang_von(c, 'kasse')['aufruf'])          # GDT: kein Aufruf über FHIR
@@ -36,6 +36,7 @@ class Pruefen(unittest.TestCase):
     def test_ablehnungen(self):
         for d in ({'sono': {'weg': 'fhir', 'ohne': True}},              # ohne Freigabe
                   {'sono': {'weg': 'hl7'}},                              # unbekannter Weg
+                  {'sono': {'gdt': 'ja'}},                               # Haken ist kein Text
                   {'sono': {'freigabe': '15.01.2027'}},                  # Datum falsch
                   {'sono': {'weg': 'fhir', 'mehr': 1}},                  # unbekannter Schlüssel
                   {'andere': {'weg': 'fhir'}},                           # Modul ohne T2med
@@ -50,6 +51,30 @@ class Pruefen(unittest.TestCase):
         self.assertFalse(v.zugang_von(c, 'sono')['aufruf'])
         c['t2med_zugang']['sono']['freigabe'] = ''
         self.assertFalse(v.zugang_von(c, 'sono')['ohne'], 'nur mit Freigabe')
+
+    def test_acht_kombinationen(self):
+        # Drei unabhängige Haken: jeder gilt für sich; „weg“ nur abgeleitet (gdt = ausschließlich GDT) für ältere Module
+        for gdt in (False, True):
+            for aufruf in (False, True):
+                for ohne in (False, True):
+                    with self.subTest(gdt=gdt, aufruf=aufruf, ohne=ohne):
+                        c = {}
+                        v.set_zugang(c, {'sono': {'gdt': gdt, 'aufruf': aufruf, 'ohne': ohne, 'freigabe': '2027-01-15'}})
+                        z = v.zugang_von(c, 'sono')
+                        self.assertEqual((z['gdt'], z['aufruf'], z['ohne']), (gdt, aufruf, ohne))
+                        self.assertEqual(z['weg'], 'gdt' if gdt and not aufruf else 'fhir')
+
+    def test_alte_einstellung_nur_gdt(self):
+        # Vor den unabhängigen Haken gespeichert (Feld „gdt“ fehlt): weg = gdt heißt NUR GDT, auch mit übrig gebliebenem aufruf = true
+        c = {'t2med_zugang': {'sono': {'weg': 'gdt', 'aufruf': True, 'ohne': False, 'freigabe': ''},
+                               'kasse': {'weg': 'fhir', 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'},
+                              'signatur': {'weg': 'fhir', 'aufruf': False, 'ohne': False, 'freigabe': ''}}}
+        z = v.zugang_von(c, 'sono')
+        self.assertEqual((z['weg'], z['gdt'], z['aufruf'], z['ohne']), ('gdt', True, False, False))
+        z = v.zugang_von(c, 'kasse')
+        self.assertEqual((z['gdt'], z['aufruf'], z['ohne']), (False, True, True))
+        z = v.zugang_von(c, 'signatur')
+        self.assertEqual((z['gdt'], z['aufruf'], z['ohne']), (False, False, False))
 
 
 class Verteilen(unittest.TestCase):
@@ -71,13 +96,13 @@ class Verteilen(unittest.TestCase):
         # GDT: keine FHIR-Zugangsdaten, nur die Wahl
         self.assertNotIn('t2med', out['kasse.json'])
         self.assertNotIn('t2med_geraet', out['kasse.json'])
-        self.assertEqual({k: x for k, x in out['kasse.json']['t2med_zugang'].items() if k != 'ordner'}, {'weg': 'gdt', 'aufruf': False, 'ohne': False})
+        self.assertEqual({k: x for k, x in out['kasse.json']['t2med_zugang'].items() if k != 'ordner'}, {'weg': 'gdt', 'gdt': True, 'aufruf': False, 'ohne': False})
         self.assertEqual(Path(out['kasse.json']['t2med_zugang']['ordner']).name, 'kasse')   # Ergebnisordner des GDT-Wegs
         self.assertNotIn('ordner', out['sono.json']['t2med_zugang'])
         # FHIR ohne Aufruf mit Freigabe: Verbindung und Zugangstoken
         self.assertIn('t2med', out['sono.json'])
         self.assertIn('t2med_geraet', out['sono.json'])
-        self.assertEqual(out['sono.json']['t2med_zugang'], {'weg': 'fhir', 'aufruf': False, 'ohne': True})
+        self.assertEqual(out['sono.json']['t2med_zugang'], {'weg': 'fhir', 'gdt': False, 'aufruf': False, 'ohne': True})
         # Vorgabe: FHIR mit Aufruf, ohne Aufruf nicht freigegeben ⇒ kein Zugangstoken
         self.assertIn('t2med', out['signatur.json'])
         self.assertNotIn('t2med_geraet', out['signatur.json'])
@@ -89,6 +114,14 @@ class Verteilen(unittest.TestCase):
         self.assertIn('t2med_geraet', out2['kasse.json'])
         self.assertTrue(out2['kasse.json']['t2med_zugang']['ohne'] and out2['kasse.json']['t2med_zugang']['weg'] == 'gdt' and 'ordner' in out2['kasse.json']['t2med_zugang'])
         self.assertEqual(self.geraet_module, ['kasse'])
+        # Alle drei Haken: FHIR-Verbindung, Zugangstoken und Ergebnisordner zugleich; ältere Module lesen weiter weg = fhir
+        out3 = self.verteilen({'kasse': {'weg': 'fhir', 'gdt': True, 'aufruf': True, 'ohne': True, 'freigabe': '2027-01-15'}})['kasse.json']
+        self.assertTrue('t2med' in out3 and 't2med_geraet' in out3)
+        self.assertEqual({k: x for k, x in out3['t2med_zugang'].items() if k != 'ordner'}, {'weg': 'fhir', 'gdt': True, 'aufruf': True, 'ohne': True})
+        self.assertIn('ordner', out3['t2med_zugang'])
+        # Alte Einstellung des Nutzers: nur GDT, keine FHIR-Zugangsdaten
+        out4 = self.verteilen({'kasse': {'weg': 'gdt', 'aufruf': True, 'ohne': False, 'freigabe': ''}})['kasse.json']
+        self.assertTrue('t2med' not in out4 and out4['t2med_zugang']['gdt'] and not out4['t2med_zugang']['aufruf'])
 
 
 if __name__ == '__main__':

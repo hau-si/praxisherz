@@ -1,10 +1,11 @@
 <?php
 declare(strict_types=1);
-// Haken des Moduls telefon (laufen als ph-telefon, nie als root): install, update, remove, busy, health, ki.
+// Haken des Moduls telefon (laufen als ph-telefon, nie als root): install, update, remove, busy, health, ki, anrufliste.
 require_once dirname(__DIR__) . '/src/bootstrap.php';
 use PraxisherzTelefon\Anlage;
 
 $haken = (string)($argv[1] ?? '');
+date_default_timezone_set('Europe/Berlin');   // wie im Webdienst: Uhrzeiten, Praxistage und Kennungen gelten in der Zeit der Praxis
 try {
     if ($haken === 'install' || $haken === 'update') {
         Anlage::python('status', null);   // prüft, dass python3 und der Generator laufen
@@ -36,6 +37,11 @@ try {
             sleep(4);
         }
         if ($ok || $fehler) echo "KI automatisch: $ok erledigt, $fehler fehlgeschlagen.\n";
+        exit(0);
+    }
+    if ($haken === 'anrufliste') {
+        // Dienst praxisherz-telefon-anrufliste (jede Minute): Anrufe übernehmen, Rückrufliste führen, Abgelaufenes löschen – auch wenn niemand eine Seite öffnet.
+        PraxisherzTelefon\Anrufer::lauf(tf_modul());
         exit(0);
     }
     if ($haken === 'remove') exit(0);   // Einstellungen bleiben im Datenordner

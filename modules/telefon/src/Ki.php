@@ -66,7 +66,7 @@ final class Ki {
     public const ZEIT = 45;   // so lange wartet die Seite nach einem Knopf auf die Antwort; danach kommt das Ergebnis von selbst nach
     public const BEREICH = 'tf';   // Name der Warteschlange (Modulhilfe, kiSchlange); Vorgang = <Art>:<Kennung>
     /** Art des KI-Kommentars => Aufgabe (Einstellung mit dem Anbieter). */
-    public const ART_AUFGABE = ['kitext' => 'umwandeln', 'ki' => 'zusammen', 'kisms' => 'antwort'];
+    public const ART_AUFGABE = ['kitext' => 'umwandeln', 'ki' => 'zusammen', 'kidring' => 'zusammen', 'kisms' => 'antwort'];
     /** Was beim letzten Lauf von automatisch() noch auf die KI wartete. */
     public static int $wartend = 0;
     private const MAX_TON = 24 * 1024 * 1024;
@@ -95,7 +95,7 @@ final class Ki {
     public static function zustand(?\PraxisherzModul $k = null): array {
         $e = self::laden();
         $k ??= tf_modul();
-        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
+        $out = ['zusammen' => false, 'umwandeln' => false, 'antwort' => false, 'grund' => '', 'gruende' => ['zusammen' => '', 'umwandeln' => '', 'antwort' => ''], 'anbieter' => ['zusammen' => null, 'umwandeln' => null, 'antwort' => null]];
         $ok = is_array($e['zugestimmt']) ? array_values(array_filter((array)($e['zugestimmt']['anbieter'] ?? []), 'is_string')) : [];
         foreach (self::AUFGABEN as $aufgabe => $titel) {
             if ($e[$aufgabe] === '') continue;
@@ -105,6 +105,7 @@ final class Ki {
                 : (!$a['bereit'] ? 'Für „' . $a['name'] . '“ sind die Datenschutz-Hinweise in der Basis noch nicht bestätigt.'
                 : ($a['extern'] && !in_array($a['id'], $ok, true) ? '„' . $a['name'] . '“ ist ein externer Dienst: Bitte unten die Hinweise lesen und zustimmen.'
                 : ($aufgabe === 'umwandeln' && $e['modell_ton'] === '' && $a['modell_ton'] === '' ? 'Für „' . $a['name'] . '“ ist kein Modell für Aufnahmen eingetragen (in der Basis oder hier).' : '')));
+            $out['gruende'][$aufgabe] = $grund;
             if ($grund === '') $out[$aufgabe] = true;
             elseif ($out['grund'] === '') $out['grund'] = $grund;
         }
@@ -277,6 +278,12 @@ final class Ki {
         self::fertig($k, $art, (string)$v['id']);
     }
 
+    /** Hat jemand den Text der KI von Hand geändert (Vorgaenge::kiTextSetzen), bleibt er: kein neuer Auftrag, kein Ergebnis darüber. null = nicht geändert. */
+    private static function vonHand(array $v, string $art): ?string {
+        $c = Akte::kiKommentar($v, $art);
+        return $c !== null && !empty($c['geaendert']) ? (string)$c['text'] : null;
+    }
+
     private static function fertig(\PraxisherzModul $k, string $art, string $id): void {
         $k->kiSchlangeWeg(self::BEREICH, "$art:$id");
         if (is_file(self::wunschDatei($art, $id))) @unlink(self::wunschDatei($art, $id));
@@ -300,6 +307,7 @@ final class Ki {
         self::bereit($k, 'umwandeln');
         $e = self::laden();
         $v = self::vorgang($k, $id);
+        if (($hand = self::vonHand($v, 'kitext')) !== null) return $hand;
         $teile = self::aufnahmen($v, $e['namen']);
         if (!$teile) throw new \InvalidArgumentException('Zu diesem Anliegen gibt es keine Aufnahme, die umgewandelt werden kann.');
         $zeilen = [];
@@ -318,11 +326,16 @@ final class Ki {
         return $text;
     }
 
-    /** Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung oder null = kommt nach. */
-    public static function zusammenfassen(\PraxisherzModul $k, string $id, int $sekunden = self::ZEIT): ?string {
+    /**
+     * Anliegen zusammenfassen und als Kommentar ablegen. Liefert die Zusammenfassung oder null = kommt nach.
+     * $art „kidring“ (nur der Dienst): kurze Anliegen nur auf Dringlichkeit prüfen; eigener Vorgang in der Warteschlange, damit am Anliegen
+     * nicht steht, es komme noch eine Zusammenfassung.
+     */
+    public static function zusammenfassen(\PraxisherzModul $k, string $id, int $sekunden = self::ZEIT, string $art = 'ki'): ?string {
         self::bereit($k, 'zusammen');
         $e = self::laden();
         $v = self::vorgang($k, $id);
+        if (($hand = self::vonHand($v, $art)) !== null) return $hand;
         $typ = Vorgaenge::typText($v);
         $ton = $e['ton'] === 'anbieter' && self::umwandelnAn($k) ? 'anbieter' : 'lokal';
         $teile = self::teile($v, $ton);
@@ -341,16 +354,16 @@ final class Ki {
         $texte = $schon;
         $start = time();
         if ($auftraege) {
-            $neu = self::fragen($k, 'ki', $id, $auftraege, $sekunden);
+            $neu = self::fragen($k, $art, $id, $auftraege, $sekunden);
             if ($neu === null) return null;
             $texte += $neu;
         }
         foreach ($teile as $t) $zeilen[] = $t['label'] . ': ' . ($t['art'] === 'ton' ? trim((string)$texte[basename($t['datei'])]) : $t['text']);
-        $a = self::fragen($k, 'ki', $id, ['' => ['art' => 'text', 'anbieter' => $e['zusammen'], 'anweisung' => $anweisung, 'text' => implode("\n", $zeilen),
+        $a = self::fragen($k, $art, $id, ['' => ['art' => 'text', 'anbieter' => $e['zusammen'], 'anweisung' => $anweisung, 'text' => implode("\n", $zeilen),
             'modell' => self::modell($k, $e['zusammen'], $e['modell_text'], 'kurz')]], $sekunden > 0 ? max(1, $sekunden - (time() - $start)) : 0);
         if ($a === null) return null;
         $antwort = trim($a['']);
-        self::ablegen($k, $v, 'ki', mb_substr($antwort, 0, 1900));
+        self::ablegen($k, $v, $art, $art === 'kidring' && !self::dringend($antwort) ? 'Auf Dringlichkeit geprüft: nicht dringend.' : mb_substr($antwort, 0, 1900));
         // Von der KI als dringend erkannt: Anliegen als dringend markieren (nur an, nie aus – das bleibt dem Team)
         if (self::dringend($antwort)) {
             try { Vorgaenge::dringend($id, true); } catch (\Throwable) { /* Anliegen inzwischen erledigt oder gelöscht */ }
@@ -366,6 +379,11 @@ final class Ki {
     public static function modell(\PraxisherzModul $k, string $anbieter, string $eigenes, string $aufgabe): string {
         if (trim($eigenes) !== '' || !method_exists(\PraxisherzModul::class, 'kiModell')) return trim($eigenes);
         return \PraxisherzModul::kiModell('', $k->kiAnbieterMit($anbieter), $aufgabe);
+    }
+
+    /** Modell, das ein Auftrag am Ende wirklich benutzt (für die Übersicht): eigenes, sonst Empfehlung, sonst das des Anbieters. */
+    public static function modellWirksam(\PraxisherzModul $k, string $anbieter, string $eigenes, string $aufgabe): string {
+        return self::modell($k, $anbieter, $eigenes, $aufgabe) ?: (string)(($k->kiAnbieterMit($anbieter) ?? [])[$aufgabe === 'ton' ? 'modell_ton' : 'modell'] ?? '');
     }
 
     /** Marke für den Dienst anlegen bzw. entfernen (nach dem Speichern und bei jedem Lauf). */
@@ -388,7 +406,7 @@ final class Ki {
 
     /** Antwortvorschläge gibt es für Anliegen „Sonstiges“ (nicht Rezept/Überweisung des einfachen Ablaufs, nicht Fehlermeldungen der Anlage). */
     public static function fuerAntwort(array $v): bool {
-        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
+        return in_array($v['typ'] ?? '', ['sonstiges', 'email'], true) && Vorgaenge::herkunft((string)($v['id'] ?? '')) !== 'hand' && !isset($v['fehler']) && (($v['daten']['_kienzlefon']['ivr_kategorie'] ?? '') !== 'rezept_ueberweisung');
     }
 
     /** Antwort des Modells in höchstens drei einzeilige Texte wandeln (JSON {"antworten": […]}, notfalls Zeilen). */
@@ -471,10 +489,12 @@ final class Ki {
             // Jede Minute: was schon fertig ist oder gerade pausiert, gar nicht erst entschlüsseln (Kommentare lesen genügt)
             $da = array_column(array_filter(Vorgaenge::kommentare($k, $kennung, 'offen'), 'is_array'), 'art');
             foreach (array_diff($dran, $da) as $art) $behalten[] = "$art:$kennung";
+            // Kurzes wird statt der Zusammenfassung nur auf Dringlichkeit geprüft („kidring“, eigener Vorgang der Warteschlange)
+            if (in_array('ki', $arten, true) && !array_intersect(['ki', 'kidring'], $da)) $behalten[] = "kidring:$kennung";
             foreach (array_intersect($gewuenscht, $da) as $art) { self::fertig($k, $art, $kennung); unset($bekannt["$art.$kennung"]); }
-            $offen = array_filter($dran, function ($art) use ($da, $stand, $kennung, $jetzt) {
-                $s = $stand[$art . ':' . $kennung] ?? ['n' => 0, 't' => 0];
-                return !in_array($art, $da, true) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
+            $offen = array_filter($dran, function ($art) use ($da, $stand, $kennung, $jetzt, $gewuenscht) {
+                $s = $stand[$art . ':' . $kennung] ?? ($art === 'ki' && !in_array('ki', $gewuenscht, true) ? $stand["kidring:$kennung"] ?? null : null) ?? ['n' => 0, 't' => 0];
+                return !in_array($art, $da, true) && !($art === 'ki' && in_array('kidring', $da, true) && !in_array('ki', $gewuenscht, true)) && $s['n'] < self::AUTO_VERSUCHE && !($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE);
             });
             if (!$offen) continue;
             $v = Vorgaenge::eins($k, $kennung);
@@ -483,6 +503,11 @@ final class Ki {
             $alt = $zeit < (int)$e['auto_seit'];
             $vorhanden = array_column(array_filter($v['kommentare'], 'is_array'), 'art');
             foreach ($dran as $art) {
+                // von selbst nur, wo es hilft (Vorgaenge::lohntZusammenfassung); Kurzes wird einmal auf Dringlichkeit geprüft. Per Knopf bestellt: immer.
+                if ($art === 'ki' && !in_array('ki', $gewuenscht, true) && !Vorgaenge::lohntZusammenfassung($v)) {
+                    if (in_array('ki', $vorhanden, true) || !Vorgaenge::dringlichkeitPruefen($v)) continue;
+                    $art = 'kidring';
+                }
                 $schl = $art . ':' . $v['id'];
                 if (in_array($art, $gewuenscht, true)) {
                     if ($art === 'kisms' && (!self::fuerAntwort($v) || !self::teile($v, 'lokal'))) continue;
@@ -491,7 +516,7 @@ final class Ki {
                 $s = $stand[$schl] ?? ['n' => 0, 't' => 0];
                 if ($s['n'] >= self::AUTO_VERSUCHE || ($s['n'] > 0 && $jetzt - (int)$s['t'] < self::AUTO_PAUSE)) continue;
                 if ($art === 'kitext' && !self::aufnahmen($v, $e['namen'])) continue;   // ohne Aufnahme nichts umzuwandeln
-                if ($art === 'ki' && !self::teile($v, $ton)) continue;   // Whisper arbeitet noch
+                if (in_array($art, ['ki', 'kidring'], true) && !self::teile($v, $ton)) continue;   // Whisper arbeitet noch
                 $todo[] = [$art, $v['id'], $schl, $s];
             }
         }
@@ -509,8 +534,8 @@ final class Ki {
         foreach (array_slice($todo, 0, self::AUTO_JE_LAUF) as [$art, $id, $schl, $s]) {
             try {
                 // Bekommt die Zusammenfassung den Text der Aufnahme von der KI, wartet sie auf ihn (sonst ginge die Aufnahme zweimal hinaus).
-                if ($art === 'ki' && $ton === 'anbieter' && isset($textFolgt[$id])) { self::$wartend++; continue; }
-                $r = match ($art) { 'kitext' => self::inText($k, $id, 0), 'kisms' => self::vorschlagen($k, $id, 0), default => self::zusammenfassen($k, $id, 0) };
+                if (in_array($art, ['ki', 'kidring'], true) && $ton === 'anbieter' && isset($textFolgt[$id])) { self::$wartend++; continue; }
+                $r = match ($art) { 'kitext' => self::inText($k, $id, 0), 'kisms' => self::vorschlagen($k, $id, 0), default => self::zusammenfassen($k, $id, 0, $art) };
                 if ($r === null) { self::$wartend++; if ($art === 'kitext') $textFolgt[$id] = true; continue; }
                 unset($stand[$schl]);
                 $ok++;

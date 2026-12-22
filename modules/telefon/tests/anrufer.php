@@ -1,0 +1,288 @@
+<?php
+declare(strict_types=1);
+// Modul telefon: Tagesliste der Anrufer, Rückrufliste „Hat aufgelegt“ (ein Eintrag je Person, erledigt sich selbst), Zusammenführen mit offenen Anliegen,
+// Fenster des Agenten (nur Tagesanrufer und feste Einträge, nie Patientennummern). Nur erfundene Daten.
+require dirname(__DIR__, 3) . '/core/php/modul/Praxisherz.php';
+require dirname(__DIR__) . '/src/bootstrap.php';
+require __DIR__ . '/zentral.php';
+use PraxisherzTelefon\{Anlage, Anrufe, Anrufer, Ansicht, Verzeichnis, Vorgaenge, Wiedervorlage};
+
+date_default_timezone_set('Europe/Berlin');
+set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { if (!(error_reporting() & $no)) return false; throw new ErrorException($msg, 0, $no, $file, $line); });
+function check(bool $ok, string $msg): void { if (!$ok) { fwrite(STDERR, "FEHLER: $msg\n"); exit(1); } }
+function wirft(callable $f, string $msg): void { try { $f(); } catch (InvalidArgumentException | RuntimeException) { return; } check(false, $msg); }
+
+$dir = sys_get_temp_dir() . '/tf-anr-' . bin2hex(random_bytes(4));
+foreach (['daten/anrufliste', 'schluessel', 'platz', 'tasks', 'homepage/anfragen', 'patienten'] as $o) mkdir("$dir/$o", 0700, true);
+file_put_contents("$dir/schluessel/telefon.key", bin2hex(random_bytes(32)));
+register_shutdown_function(static function () use ($dir) { exec('rm -r ' . escapeshellarg($dir)); });
+Anlage::$data = "$dir/daten";
+Wiedervorlage::$austausch = "$dir/tasks";
+Vorgaenge::$austauschHomepage = "$dir/homepage";
+Vorgaenge::$austauschDokumente = "$dir/keine";
+Anrufe::$basisOrdner = "$dir/platz";
+$k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_NAME' => 'Anna', 'PRAXISHERZ_CSRF' => str_repeat('c', 32)], "$dir/verbindungen", "$dir/schluessel");
+$GLOBALS['tf_test_modul'] = $k;
+zentral("$dir/patienten", static function ($z) {
+    $z::einstellungenSpeichern(['ortsvorwahl' => '030']);
+    $z::speichern(0, ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.01.1970', 'nummer' => '4711', 'tel' => ['0170 1234567', '030 1234567']], 'patient');
+    $z::speichern(0, ['vorname' => 'Maria', 'nachname' => 'Muster', 'geburt' => '02.02.1980', 'nummer' => '4712', 'tel' => ['030 7654321']], 'patient');
+    $z::speichern(0, ['vorname' => 'Lena', 'nachname' => 'Muster', 'geburt' => '03.03.2015', 'nummer' => '4713', 'tel' => ['030 7654321']], 'patient');
+    $z::speichern(0, ['name' => 'Pflegeheim Beispiel', 'gruppe' => 'Pflegeheim', 'tel' => ['030 5550100']], 'fest');
+});
+
+$verschluesseln = static function (array $daten) use ($dir, $k): string {
+    Vorgaenge::schluesselSicherstellen($k);
+    $key = random_bytes(32); $iv = random_bytes(12);
+    $ct = openssl_encrypt((string)json_encode($daten), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+    openssl_public_encrypt($key, $ek, (string)file_get_contents("$dir/daten/kienzlefon/telepraxis-public.pem"), OPENSSL_PKCS1_OAEP_PADDING);
+    return (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM'] + array_map('base64_encode', ['ek' => $ek, 'iv' => $iv, 'ct' => $ct, 'tag' => $tag]));
+};
+/** Anruf wie von lib/telefon-ereignisse */
+$anruf = static function (string $art, string $nummer, int $zeit, int $dauer = 40, string $telefon = '') use ($dir, $verschluesseln): string {
+    $id = bin2hex(random_bytes(8));
+    file_put_contents("$dir/daten/anrufliste/$id.json.enc", $verschluesseln(['format' => 1, 'id' => $id, 'art' => $art, 'zeit' => $zeit, 'ende' => $zeit + $dauer, 'nummer' => $nummer, 'telefon' => $telefon]));
+    return $id;
+};
+$homepage = static function (string $typ, array $payload, int $zeit) use ($dir, $verschluesseln): string {
+    $id = date('Ymd_His', $zeit) . '_web-' . bin2hex(random_bytes(6));
+    file_put_contents("$dir/homepage/anfragen/$id.json.enc", $verschluesseln(['typ' => $typ, 'received_at' => date('c', $zeit), 'payload' => $payload + ['quelle' => 'homepage', '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]]]));
+    return $id;
+};
+$offen = static fn(): array => Vorgaenge::liste($k, 'neu');
+$auf = static fn(): array => array_values(array_filter($offen(), fn($v) => $v['typ'] === 'aufgelegt'));
+$zahl = static fn(array $v): int => count($v['stand']['anrufe']['k'] ?? []);
+// Dienstag, 22.12.2026, 9 Uhr; Mittwoch ist Praxistag, danach Heiligabend bis Sonntag zu
+$t = (int)strtotime('2026-12-22 09:00:00');
+$fenster = ['08:00-12:00', '14:00-18:00'];
+$woche = ['mo' => $fenster, 'di' => $fenster, 'mi' => $fenster, 'do' => $fenster, 'fr' => ['08:00-12:00'], 'sa' => [], 'so' => []];
+Wiedervorlage::$paket = ['format' => 1, 'woche' => ['sprech' => $woche, 'telefon' => $woche], 'ereignisse' => [['art' => 'urlaub', 'von' => '2026-12-24', 'bis' => '2026-12-27', 'stunden' => []]]];
+
+// ---- Zeiten und Löschen
+check(Anrufer::telefonzeit($t, Wiedervorlage::$paket) && !Anrufer::telefonzeit($t + 4 * 3600, Wiedervorlage::$paket) && !Anrufer::telefonzeit((int)strtotime('2026-12-24 09:00'), Wiedervorlage::$paket) && Anrufer::telefonzeit($t, null), 'Telefonzeiten');
+$sonder = ['woche' => Wiedervorlage::$paket['woche'], 'ereignisse' => [['art' => 'sonder', 'von' => '2026-12-26', 'bis' => '2026-12-26', 'zeiten' => ['09:00-11:00']]]];
+check(Anrufer::telefonzeit((int)strtotime('2026-12-26 10:00'), $sonder) && !Anrufer::telefonzeit((int)strtotime('2026-12-26 12:00'), $sonder), 'Sonderöffnung');
+$mi = (int)strtotime('2026-12-23 11:00');
+check(!Anrufer::abgelaufen($t, (int)strtotime('2026-12-23 19:59'), Wiedervorlage::$paket) && Anrufer::abgelaufen($t, (int)strtotime('2026-12-23 20:00'), Wiedervorlage::$paket)
+    && !Anrufer::abgelaufen($mi, (int)strtotime('2026-12-27 21:00'), Wiedervorlage::$paket) && Anrufer::abgelaufen($mi, (int)strtotime('2026-12-28 20:00'), Wiedervorlage::$paket), 'weg am Abend des nächsten Praxistags, Urlaub zählt nicht');
+
+// ---- Aufgelegt: ein Eintrag je Person, mehrfach weiter oben
+$anruf('aufgelegt', '01701234567', $t);
+$anruf('aufgelegt', '', $t + 5);
+$anruf('aufgelegt', '0309999999', $t + 10);
+Anrufer::lauf($k, $t + 45);
+check($auf() === [] && count(Anrufer::liste($k)) === 3, 'erst abwarten, ob noch eine Aufnahme kommt: in der Liste, aber noch kein Anliegen');
+Anrufer::lauf($k, $t + 70);
+check(count($auf()) === 2 && glob("$dir/daten/anrufliste/*") === [], 'zwei Einträge, unterdrückte Nummer nur in der Tagesliste: ' . count($auf()));
+check(!str_contains((string)file_get_contents("$dir/daten/anrufliste.enc"), '1234567') && (fileperms("$dir/daten/anrufliste.enc") & 0777) === 0600, 'Tagesliste verschlüsselt');
+check($auf()[0]['daten']['telefon'] === '01701234567' && $zahl($auf()[0]) === 1 && Vorgaenge::bearbeitung($auf()[0]) === [], 'ältester zuerst, nichts unter „Bearbeitung“');
+$doppelt = $anruf('aufgelegt', '0309999999', $t + 300);
+Anrufer::lauf($k, $t + 400);
+Anrufer::lauf($k, $t + 401);
+check(count($auf()) === 2 && $auf()[0]['daten']['telefon'] === '0309999999' && $zahl($auf()[0]) === 2, 'zweimal angerufen: ein Eintrag, weiter oben');
+// gleiche Datei noch einmal (zwei Dienste zugleich): zählt nicht doppelt
+file_put_contents("$dir/daten/anrufliste/$doppelt.json.enc", $verschluesseln(['format' => 1, 'id' => $doppelt, 'art' => 'aufgelegt', 'zeit' => $t + 300, 'ende' => $t + 340, 'nummer' => '0309999999', 'telefon' => '']));
+Anrufer::lauf($k, $t + 420);
+check($zahl($auf()[0]) === 2, 'nichts doppelt');
+// Derselbe Patient ruft mit seiner anderen Nummer an
+$anruf('besetzt', '+49301234567', $t + 500, 1);
+Anrufer::lauf($k, $t + 600);
+check(count($auf()) === 2 && array_sum(array_map($zahl, $auf())) === 4, 'zweite Nummer desselben Patienten: selber Eintrag, besetzt zählt auch nach einer Sekunde');
+
+// ---- Gespräch kommt zustande: erledigt sich selbst, ohne Tat
+$anruf('angenommen', '01701234567', $t + 700, 10, '201');
+Anrufer::lauf($k, $t + 712);
+check(count($auf()) === 1, 'durchgekommen: erledigt');
+$e = Vorgaenge::liste($k, 'erledigt')[0];
+check($e['stand']['selbst']['art'] === 'angenommen' && $e['stand']['erledigt'] === null && Vorgaenge::bearbeitung($e) === [] && ($e['kommentare'] ?? []) === [], 'im Stand vermerkt, nie als Tat einer Person');
+$html = Ansicht::start([$e], 'erledigt', ['erledigt' => 1], $e, ['csrf' => 'tok', 'ich' => 'anna'], null, null);
+check(str_contains($html, 'Hat sich erledigt:') && str_contains($html, 'kam beim nächsten Anruf durch'), 'Anzeige');
+$anruf('erreicht', '0309999999', $t + 800);
+Anrufer::lauf($k, $t + 860);
+check($auf() === [] && !in_array('erreicht', array_column(Anrufer::liste($k), 'art'), true), 'Rückruf der Praxis erledigt den Eintrag und steht nicht in der Liste');
+// danach wieder aufgelegt: neuer Eintrag
+$anruf('aufgelegt', '0309999999', $t + 900);
+Anrufer::lauf($k, $t + 1000);
+check(count($auf()) === 1 && $zahl($auf()[0]) === 1, 'neuer Eintrag nach einem Gespräch');
+Vorgaenge::erledigen($k, $auf()[0]['id']);
+
+// ---- Sehr kurz aufgelegt: erst beim zweiten Mal
+$anruf('aufgelegt', '0308888888', $t + 1100, 3);
+Anrufer::lauf($k, $t + 1200);
+check($auf() === [] && count(Anrufer::liste($k)) === 8, 'einmal kurz: nur Tagesliste ' . count(Anrufer::liste($k)));
+$anruf('aufgelegt', '0308888888', $t + 1300, 2);
+Anrufer::lauf($k, $t + 1400);
+check(count($auf()) === 1 && $zahl($auf()[0]) === 2, 'zweimal kurz: beide zählen');
+Vorgaenge::erledigen($k, $auf()[0]['id']);
+
+// ---- Außerhalb der Telefonzeiten und Haken
+$spaet = (int)strtotime('2026-12-22 19:00');
+$anruf('aufgelegt', '0307777777', $spaet);
+Anrufer::lauf($k, $spaet + 100);
+check($auf() === [], 'abends: nur Tagesliste');
+Anrufer::einstellungenSpeichern(true, true);
+$anruf('aufgelegt', '0307777777', $spaet + 200);
+Anrufer::lauf($k, $spaet + 300);
+check(count($auf()) === 1, 'mit Haken auch abends');
+Vorgaenge::erledigen($k, $auf()[0]['id']);
+Anrufer::einstellungenSpeichern(false, false);
+$anruf('aufgelegt', '0306666666', $t + 1500);
+Anrufer::lauf($k, $t + 1600);
+check($auf() === [], 'Haken aus: keine Anliegen');
+Anrufer::einstellungenSpeichern(true, false);
+
+// ---- Band: Aufnahme mit Inhalt, leere Aufnahme
+$spool = static function (string $stand, int $zeit, string $nummer, string $status) use ($dir): string {
+    $id = date('Ymd_His', $zeit) . '_123456';
+    mkdir("$dir/daten/kienzlefon/spool/$stand/$id/audio", 0700, true);
+    file_put_contents("$dir/daten/kienzlefon/spool/$stand/$id/call.json", json_encode(['typ' => 'sonstiges', 'id' => $nummer, 'telefon' => $nummer, '_kienzlefon' => ['audio' => [['datei' => 'a.wav', 'status' => $status]]]]));
+    return $id;
+};
+$bid = $spool('queue', $t + 2010, '0305555555', 'recorded');
+$anruf('aufgelegt', '0305555555', $t + 2000);
+Anrufer::lauf($k, $t + 2100);
+$liste = Anrufer::liste($k);
+check($liste[1]['nummer'] === '0305555555' || in_array('band', array_column($liste, 'art'), true), 'wartet auf Umwandlung: auf Band');
+mkdir("$dir/daten/kienzlefon/spool/ready");
+rename("$dir/daten/kienzlefon/spool/queue/$bid", "$dir/daten/kienzlefon/spool/ready/$bid");
+file_put_contents("$dir/daten/kienzlefon/vorgaenge/$bid.json.enc", $verschluesseln(['typ' => 'sonstiges', 'received_at' => date('c', $t + 2010), 'payload' => ['telefon' => '0305555555', 'anliegen' => 'Bitte um Rückruf', '_kienzlefon' => ['erstellt_am' => date('c', $t + 2010)]]]));
+Anrufer::lauf($k, $t + 2160);
+$b = array_values(array_filter(Anrufer::liste($k), fn($x) => $x['nummer'] === '0305555555'))[0];
+check($b['art'] === 'band' && $b['vorgang'] === $bid && $auf() === [], 'auf Band gesprochen: das Anliegen vom Band genügt');
+// ruft danach noch zweimal an und legt auf: Vermerk am Anliegen, kein zweiter Eintrag
+$anruf('aufgelegt', '0305555555', $t + 2300);
+$anruf('aufgelegt', '0305555555', $t + 2400);
+Anrufer::lauf($k, $t + 2500);
+$v = Vorgaenge::eins($k, $bid);
+check($auf() === [] && $zahl($v) === 2 && Vorgaenge::vergeblich($v) === 2 && $offen()[0]['id'] === $bid && str_starts_with(Anrufer::zaehlText($v['stand'], false), 'hat zusätzlich 2-mal angerufen, zuletzt '), 'Vermerk am offenen Anliegen');
+$anruf('angenommen', '0305555555', $t + 2600, 10, '201');
+Anrufer::lauf($k, $t + 2620);
+$v = Vorgaenge::eins($k, $bid);
+check($v['ort'] === 'offen' && $v['stand']['anrufe']['gespraech'] === $t + 2600 && Vorgaenge::vergeblich($v) === 0, 'nach dem Gespräch bleibt das Anliegen offen, steht aber nicht mehr oben');
+Vorgaenge::erledigen($k, $bid);
+$lid = $spool('ready', $t + 2710, '0304444444', 'empty');
+$anruf('aufgelegt', '0304444444', $t + 2700);
+Anrufer::lauf($k, $t + 2800);
+check(count($auf()) === 1 && $auf()[0]['stand']['anrufe']['leer'], 'leere Aufnahme: „Hat aufgelegt“');
+Vorgaenge::erledigen($k, $auf()[0]['id']);
+
+// ---- Zusammenführen: Homepage-Anfrage zuerst, dann Anruf – und umgekehrt
+$h1 = $homepage('rezeptbestellung', ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-01-01', 'telefon' => '0151 0000000', 'medikamente' => 'Beispielmittel'], $t + 3000);
+$anruf('aufgelegt', '01701234567', $t + 3100);
+Anrufer::lauf($k, $t + 3200);
+check($auf() === [] && $zahl(Vorgaenge::eins($k, $h1)) === 1, 'eindeutiger Patient, andere Nummer: Vermerk an der Homepage-Anfrage');
+Vorgaenge::erledigen($k, $h1);
+$anruf('aufgelegt', '01701234567', $t + 3300);
+Anrufer::lauf($k, $t + 3400);
+$a = $auf()[0]['id'];
+Vorgaenge::kommentieren($k, $a, 'Rufe gleich zurück');
+$h2 = $homepage('ueb_req', ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-01-01', 'telefon' => '01701234567', 'fachrichtung' => 'Kardiologie'], $t + 3500);
+Anrufer::lauf($k, $t + 3600);
+$v = Vorgaenge::eins($k, $h2);
+check($auf() === [] && $zahl($v) === 1 && Vorgaenge::ort($a) === 'papierkorb' && Vorgaenge::stand($a)['selbst']['ziel'] === $h2, 'Anfrage kommt später: Anruf wandert dorthin');
+check(array_column(Vorgaenge::bearbeitung($v), 'text') === ['Rufe gleich zurück'], 'Kommentar geht mit, das Zusammenlegen selbst ist keine Tat');
+Vorgaenge::erledigen($k, $h2);
+
+// ---- Nicht eindeutig: Familie, Pflegeheim, Mutter für das Kind – nur Hinweis
+$h3 = $homepage('rezeptbestellung', ['vorname' => 'Lena', 'nachname' => 'Muster', 'geburtsdatum' => '2015-03-03', 'telefon' => '0307654321', 'medikamente' => 'Beispielsaft'], $t + 4000);
+$anruf('aufgelegt', '0307654321', $t + 4100);
+$anruf('aufgelegt', '0305550100', $t + 4110);
+Anrufer::lauf($k, $t + 4200);
+check(count($auf()) === 2 && $zahl(Vorgaenge::eins($k, $h3)) === 0, 'gemeinsame Nummer und Pflegeheim: eigene Einträge');
+$fam = array_values(array_filter($auf(), fn($v) => $v['daten']['telefon'] === '0307654321'))[0];
+$heim = array_values(array_filter($auf(), fn($v) => $v['daten']['telefon'] === '0305550100'))[0];
+check(array_column(Anrufer::vielleicht($k, $fam), 'id') === [$h3] && array_column(Anrufer::vielleicht($k, Vorgaenge::eins($k, $h3)), 'id') === [$fam['id']] && Anrufer::vielleicht($k, $heim) === [], 'Hinweis in beide Richtungen');
+$html = Ansicht::start([$fam], 'neu', ['neu' => 1], $fam, ['csrf' => 'tok', 'ich' => 'anna', 'waehlen' => true, 'vielleicht' => Anrufer::vielleicht($k, $fam)], null, null);
+check(str_contains($html, 'Vielleicht gleiches Anliegen') && str_contains($html, 'vorgang-zusammen') && str_contains($html, 'Zurückrufen') && str_contains($html, 'Hat aufgelegt'), 'Hinweis mit Knopf');
+wirft(fn() => Vorgaenge::zusammenlegen($h3, $fam['id'], $k), 'nur „Hat aufgelegt“ in ein anderes');
+wirft(fn() => Vorgaenge::zusammenlegen($heim['id'], $fam['id'], $k), 'nicht zwei „Hat aufgelegt“');
+Vorgaenge::zusammenlegen($fam['id'], $h3, $k);
+$v = Vorgaenge::eins($k, $h3);
+check($zahl($v) === 1 && array_column(Vorgaenge::bearbeitung($v), 'text') === ['hat den Anruf („Hat aufgelegt“) hier dazugelegt'], 'von Hand zusammengelegt: das ist eine Tat');
+// zurückgeholt: bleibt getrennt
+Vorgaenge::verschieben($fam['id'], 'offen');
+Vorgaenge::patientWaehlen($k, $fam['id'], '4713');
+Anrufer::lauf($k, $t + 4300);
+check(Vorgaenge::ort($fam['id']) === 'offen', 'aus dem Papierkorb geholt: nicht noch einmal von selbst zusammengelegt');
+check(Vorgaenge::hinweise('/telefon', 'anna')[0]['titel'] === '2 Anrufer haben aufgelegt' && empty(Vorgaenge::hinweise('/telefon', 'anna')[0]['ton']), 'Hinweis der Basis: eigene Zeile, ohne Ton');
+
+// ---- Wiedervorlage und Rückfragen: nichts verschwindet von selbst
+$h4 = $homepage('rezeptbestellung', ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-01-01', 'telefon' => '01701234567', 'medikamente' => 'Beispielmittel'], $t + 5000);
+Vorgaenge::einsammeln();
+$wv = ['tag' => '2099-01-15', 'fuer' => '', 'fuer_name' => '', 'von' => 'anna', 'von_name' => 'Anna', 'seit' => $t + 5050];
+Vorgaenge::wiedervorlageSetzen($h4, $wv);
+$bei = static fn(string $id, string $bereich): bool => in_array($id, array_column(Vorgaenge::liste($k, $bereich), 'id'), true);
+check($bei($h4, 'spaeter') && !$bei($h4, 'neu'), 'liegt auf Wiedervorlage');
+$anruf('aufgelegt', '01701234567', $t + 5100);
+Anrufer::lauf($k, $t + 5200);
+check($bei($h4, 'neu') && !$bei($h4, 'spaeter') && $zahl(Vorgaenge::eins($k, $h4)) === 1 && in_array('neu', array_column(Vorgaenge::hinweise('/telefon', 'anna'), 'marke'), true), 'vergeblicher Anruf holt es aus „Später“ zurück');
+Vorgaenge::wiedervorlageSetzen($h4, ['seit' => $t + 5300] + $wv);
+check($bei($h4, 'spaeter'), 'neue Wiedervorlage legt es wieder zurück');
+Vorgaenge::wiedervorlageSetzen($h4, $wv);
+$anruf('angenommen', '01701234567', $t + 5400, 60, '201');
+Anrufer::lauf($k, $t + 5470);
+check($bei($h4, 'spaeter') && Vorgaenge::stand($h4)['wv'] !== null, 'nach einem Gespräch wieder unter „Später“');
+Vorgaenge::erledigen($k, $h4);
+$arzt = [['login' => 'arzt', 'name' => 'Dr. med. Erika Beispiel', 'rechte' => ['ruecksprache']]];
+$anruf('aufgelegt', '01701234567', $t + 5500);
+Anrufer::lauf($k, $t + 5600);
+$a = array_values(array_filter($auf(), fn($v) => $v['daten']['telefon'] === '01701234567'))[0]['id'];
+Vorgaenge::ruecksprache($k, $a, 'arzt', $arzt, 'Soll ich einen Termin geben?');
+$h5 = $homepage('rezeptbestellung', ['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-01-01', 'telefon' => '01701234567', 'medikamente' => 'Beispielmittel'], $t + 5700);
+Anrufer::lauf($k, $t + 5800);
+check(Vorgaenge::ort($a) === 'offen' && Vorgaenge::meine('arzt')['ruecksprache'] === 1 && array_column(Anrufer::vielleicht($k, Vorgaenge::eins($k, $a)), 'id') === [$h5], 'Frage beim Arzt: nicht von selbst zusammengelegt, nur der Hinweis');
+$anruf('angenommen', '01701234567', $t + 5900, 60, '201');
+Anrufer::lauf($k, $t + 5970);
+check(Vorgaenge::ort($a) === 'offen' && Vorgaenge::meine('arzt')['ruecksprache'] === 1 && Vorgaenge::stand($a)['anrufe']['gespraech'] === $t + 5900, 'Gespräch: die Frage bleibt beim Arzt, „Danach gesprochen“ steht dabei');
+Vorgaenge::zusammenlegen($a, $h5, $k);
+check(Vorgaenge::meine('arzt')['ruecksprache'] === 1 && Vorgaenge::stand($h5)['status'] === 'ruecksprache' && Vorgaenge::stand($h5)['rs']['von'] === $k->benutzer(), 'von Hand zusammengelegt: die Frage geht mit');
+Vorgaenge::erledigen($k, $h5);
+
+// ---- Rückruf der Praxis, während die Aufnahme noch umgewandelt wird und sich als leer herausstellt
+$lid = $spool('queue', $t + 6010, '0303333333', 'empty');
+$anruf('aufgelegt', '0303333333', $t + 6000);
+Anrufer::lauf($k, $t + 6100);
+$anruf('erreicht', '0303333333', $t + 6200, 60);
+Anrufer::lauf($k, $t + 6300);
+check(!in_array('erreicht', array_column(Anrufer::liste($k), 'art'), true), 'Rückrufe stehen nie in der Liste');
+rename("$dir/daten/kienzlefon/spool/queue/$lid", "$dir/daten/kienzlefon/spool/ready/$lid");
+Anrufer::lauf($k, $t + 6400);
+check(array_filter($auf(), fn($v) => $v['daten']['telefon'] === '0303333333') === [], 'schon gesprochen: kein „Hat aufgelegt“ mehr');
+
+// ---- Anzeige „Hat aufgelegt“: Nummer einmal, Zeile erst ab zwei Anrufen
+$zeig = static fn(array $st, array $c = []): string => Ansicht::start([$x = ['stand' => $st + $heim['stand']] + $heim], 'neu', ['neu' => 1], $x, $c + ['csrf' => 'tok', 'ich' => 'anna', 'waehlen' => true], null, null);
+$html = $zeig(['anrufe' => ['k' => ['a' => time() - 60], 'leer' => false, 'gespraech' => 0]]);
+$kopf = substr($html, (int)strpos($html, 'tf-anl-kopf'), 900);
+check(substr_count(substr($kopf, 0, (int)strpos($kopf, '</header>')), '0305550100') === 1 && !str_contains($html, 'tf-anruf-zeile'), 'ein Anruf: Nummer und Uhrzeit nur im Kopf');
+$html = $zeig(['anrufe' => ['k' => ['a' => time() - 90, 'b' => time() - 60], 'leer' => false, 'gespraech' => 0]], ['namen' => [$heim['id'] => 'Pflegeheim Beispiel'], 'akte' => []]);
+check(str_contains($html, '2-mal angerufen, zuletzt ') && str_contains($html, 'Davor: ') && !str_contains($html, 'In die Akte schreiben'), 'zwei Anrufe; fester Eintrag ohne Akteneintrag');
+
+// ---- Fenster des Agenten
+file_put_contents("$dir/platz/pc-telefon.json", json_encode(['format' => 1, 'telefone' => ['pc1' => '201', 'pc3' => '202'], 'ohne_anrufer' => ['pc3']]));
+$cfg = ['nebenstellen' => [['nummer' => '201', 'name' => 'Empfang 1'], ['nummer' => '202', 'name' => 'Arzt']]];
+$f = Anrufer::fuerPc($k, $cfg, 'pc1', $t + 4400);
+$roh = (string)json_encode($f, JSON_UNESCAPED_UNICODE);
+check($f['an'] && $f['telefon']['name'] === 'Empfang 1' && count($f['anrufer']) === count(Anrufer::liste($k)) && !preg_match('/"47\d\d"/', $roh), 'Anrufer ohne Patientennummern');
+$familie = array_values(array_filter($f['anrufer'], fn($x) => count($x['akten']) === 2))[0];
+check($familie['name'] === '0307654321' && $familie['akten'] === ['Muster, Lena, 03.03.2015', 'Muster, Maria, 02.02.1980'], 'zwei Patienten: erst wählen ' . json_encode($familie['akten']));
+$einer = array_values(array_filter($f['anrufer'], fn($x) => count($x['akten']) === 1))[0];
+check($einer['akten'] === ['Mustermann, Max'], 'nur ein Patient: kein Geburtsdatum an den PC ' . json_encode($einer['akten']));
+check(!Anrufer::fuerPc($k, $cfg, 'pc3')['an'] && Anrufer::fuerPc($k, $cfg, 'pc3')['anrufer'] === [] && Anrufer::fuerPc($k, $cfg, 'fremd')['anrufer'] === [], 'abgeschaltet oder ohne Telefon: keine Namen');
+Anrufer::akte($k, 'pc1', $familie['id'], 1);
+$d = json_decode((string)file_get_contents(glob("$dir/platz/akte-*.json")[0]), true);
+check(['format' => 1, 'art' => 'akte', 'platz' => 'pc1', 'nummer' => '4712'] === array_diff_key($d, ['zeit' => 1]), 'Auftrag an die Basis');
+wirft(fn() => Anrufer::akte($k, 'pc3', $familie['id'], 0), 'abgeschalteter PC');
+wirft(fn() => Anrufer::akte($k, 'pc1', str_repeat('0', 16), 0), 'unbekannter Eintrag');
+wirft(fn() => Anrufer::akte($k, 'pc1', $familie['id'], 5), 'unbekannter Patient');
+$s = fn(string $q, string $pc = 'pc1') => array_column(Anrufe::pcSuche(['q' => $q, 'arbeitsplatz' => $pc], null, $k)['treffer'], 'name');
+check($s('muster max') === ['Mustermann, Max', 'Mustermann, Max'] && $s('pflege') === ['Pflegeheim Beispiel'] && $s('muster maria') === [] && $s('muster', 'pc3') === [], 'Suche am PC: Anrufer des Tages und feste Einträge, sonst niemand: ' . json_encode([$s('muster max'), $s('pflege'), $s('muster maria')]));
+
+// ---- Seite „Anrufe“ und Löschen
+Ansicht::$patienten = true;
+$html = Ansicht::anruferListe(Anrufer::liste($k), 'tok', true);
+check(str_contains($html, 'Mustermann, Max') && str_contains($html, 'data-akte="4711"') && str_contains($html, 'Nummer unterdrückt') && str_contains($html, 'hat aufgelegt') && str_contains($html, 'Pflegeheim Beispiel'), 'Tagesliste');
+Ansicht::$patienten = false;
+check(!str_contains(Ansicht::anruferListe(Anrufer::liste($k), 'tok', false), 'Mustermann'), 'ohne Recht keine Namen');
+Anrufer::lauf($k, (int)strtotime('2026-12-23 20:01'));
+check(Anrufer::liste($k) === [], 'am Abend des nächsten Praxistags leer');
+echo "OK anrufer\n";

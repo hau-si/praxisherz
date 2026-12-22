@@ -61,7 +61,7 @@ final class Start {
         $hash = hash('sha256', $code);
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        self::aufraeumen($pdo, $jetzt);
         $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 1)')->execute([$hash, $kontext, $jetzt + self::GUELTIG + self::LADEN_SEKUNDEN, ($eingabe['aktion'] ?? '') === self::AKTION_SCORES ? 'scores' : '']);
         self::nachDerAntwort(static function () use ($k, $fhir, $kontext, $token, $hash, $jetzt): void {
             try {
@@ -81,7 +81,7 @@ final class Start {
     }
 
     /**
-     * Aufruf aus T2med als GDT-Datei (Zugang „GDT“): Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
+     * Aufruf aus T2med als GDT-Datei: Patient aus der Datei, Kontext „gdt-…“ ohne Token, 24 Stunden gültig
      * (so lange nimmt die Basis das Ergebnis für diesen Auftrag an). Keine Kontaktdaten (GDT liefert sie nicht mit).
      */
     public static function ausGdt(\PraxisherzModul $k, array $eingabe, string $host, ?int $jetzt = null, ?array $g = null): array {
@@ -94,7 +94,7 @@ final class Start {
         $code = bin2hex(random_bytes(32));
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM starts WHERE bis < ?')->execute([$jetzt]);
-        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt]);
+        self::aufraeumen($pdo, $jetzt);
         $pdo->prepare('INSERT OR REPLACE INTO kontexte (kontext, patient, token, bis) VALUES (?, ?, ?, ?)')
             ->execute([$g['kontext'], (string)json_encode($patient, JSON_UNESCAPED_UNICODE), '', $jetzt + \PraxisherzGdt::GUELTIG]);
         $pdo->prepare('INSERT INTO starts (hash, kontext, bis, ziel, laedt) VALUES (?, ?, ?, ?, 0)')
@@ -133,11 +133,19 @@ final class Start {
         return $p ? $p + ['ziel' => (string)$z['ziel']] : null;
     }
 
-    /** Patient eines gültigen Kontexts (mit „kontext“ und „bis“), sonst null. */
-    public static function patient(string $kontext, ?int $jetzt = null): ?array {
+    /** So lange bleibt der Patient eines abgelaufenen Aufrufs bekannt (ohne Token), damit Scores noch per Device Flow oder GDT abgelegt werden können. */
+    public const NACHLAUF = 8 * 3600;
+
+    public static function aufraeumen(\PDO $pdo, int $jetzt): void {
+        $pdo->prepare("UPDATE kontexte SET token = '' WHERE bis < ? AND token <> ''")->execute([$jetzt]);
+        $pdo->prepare('DELETE FROM kontexte WHERE bis < ?')->execute([$jetzt - self::NACHLAUF]);
+    }
+
+    /** Patient eines gültigen Kontexts (mit „kontext“ und „bis“), sonst null. $nachlauf = Sekunden, die der Aufruf schon abgelaufen sein darf. */
+    public static function patient(string $kontext, ?int $jetzt = null, int $nachlauf = 0): ?array {
         if (!preg_match('/^[A-Za-z0-9._-]{1,128}$/D', $kontext)) return null;
         $s = Speicher::pdo()->prepare('SELECT patient, bis FROM kontexte WHERE kontext = ? AND bis >= ?');
-        $s->execute([$kontext, $jetzt ?? time()]);
+        $s->execute([$kontext, ($jetzt ?? time()) - $nachlauf]);
         $z = $s->fetch();
         $p = $z ? json_decode($z['patient'], true) : null;
         return is_array($p) ? $p + ['kontext' => $kontext, 'bis' => (int)$z['bis']] : null;
@@ -180,8 +188,8 @@ final class Start {
         $jetzt ??= time();
         if (!class_exists('PraxisherzUebergabe')) throw new \RuntimeException('Dafür muss Praxisherz (Basis) aktualisiert werden.');
         $d = \PraxisherzUebergabe::lesen($von, 'fragebogen', $code, $jetzt);
-        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen (nur mit Weg GDT).
-        if (($d['art'] ?? '') === 'gdt' || (isset($d['patient']) && \PraxisherzGdt::weg($k) === 'gdt')) {
+        // Patient kam über GDT in ein anderes Modul: hier als Kontext „gdt-…“ ohne Messauftrag übernehmen.
+        if (($d['art'] ?? '') === 'gdt' || \PraxisherzGdt::alsGdt($k, $d)) {
             $a = self::ausGdt($k, [], $host, $jetzt, \PraxisherzGdt::uebernehmen($k, Speicher::$data, $d, $jetzt));
             if (!preg_match('/#launch=([0-9a-f]{64})/', (string)$a['url'], $m)) throw new \RuntimeException('Übernahme nicht möglich.');
             return $m[1];

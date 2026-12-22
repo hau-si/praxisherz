@@ -990,7 +990,7 @@
     else if (b === 'unknown') zeile('err', belegName + ': Druck nicht bestätigt', 'Drucker prüfen, bevor erneut gedruckt wird.');
     else if (b) zeile('warte', belegName + ' wird gedruckt …');
     if ((!st.manual && !st.ohne_akte) || st.akte_ohne_aufruf) {
-      if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert');
+      if (z.doc_status === 'written') zeile('ok', st.fhir_mock ? 'Testdokumentation gespeichert (nichts in T2med geschrieben)' : 'In der T2med-Akte dokumentiert', z.akte_weg || '');
       else zeile('warte', 'Noch nicht in der T2med-Akte', st.auto_dokument ? 'wird eingetragen …' : 'mit „' + feld('document').textContent + '“');
     }
     feld('fertig-liste').replaceChildren(...zeilen);

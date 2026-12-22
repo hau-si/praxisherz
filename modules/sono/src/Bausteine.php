@@ -9,7 +9,8 @@ namespace PraxisherzSono;
  * (erscheint in der Beurteilung), sonst neutral. Die mitgelieferten Vorlagen sind Vorschläge; die Praxis ändert sie unter „Bausteine“.
  * Befund (verschlüsselt an der Untersuchung): ['organe' => [id => ['c' => [Texte], 't' => freier Text]], 'werte' => [Schlüssel => ['w' => Text, 'g' => vom Gerät]],
  * 'beurteilung' => Text, 'hand' => Beurteilung von Hand geändert, 'dx_aus' => [abgewählte ICD-Codes], 'procedere' => Text,
- * 'schall' => gut|eingeschraenkt, 'leistung' => ['art' => ''|kasse|privat, 'seite' => re|li, 'text' => Leistungsziffern]].
+ * 'schall' => gut|eingeschraenkt, 'leistung' => ['art' => ''|kasse|privat, 'seite' => re|li, 'text' => Leistungsziffern],
+ * 'herde' => Knoten, Zysten usw. mit Maßen (Herde.php), 'lk' => Lymphknoten zu Schilddrüsenknoten (''|unauff|auff)].
  *
  * Diagnose an einem Baustein: „!Konkremente | K80.20 | Cholezystolithiasis | dauer“ (ICD-Code, Klartext, „dauer“ oder „akut“). Ist der Baustein
  * gewählt, steht die Diagnose im Befund (abwählbar) und geht als gesicherte Diagnose an T2med.
@@ -150,6 +151,33 @@ final class Bausteine {
         'frei' => ['titel' => 'Sonographie', 'normal' => '', 'werte' => [], 'organe' => [['Befund', []]]],
     ];
 
+    /** Welcher Messwert zu welchem Abschnitt gehört (nach dem Namen des Abschnitts); was nirgends passt, steht am Ende der Übersicht. */
+    private const WERT_ORGAN = [
+        'leber_mcl' => '/^leber/iu', 'pfortader' => '/^leber|pfortader/iu', 'dhc' => '/gallenwege|dhc/iu', 'gb_wand' => '/gallenblase/iu', 'milz_l' => '/milz/iu', 'milz_d' => '/milz/iu', 'aorta_d' => '/^aorta/iu',
+        'niere_re_l' => '/niere.*recht|rechte niere/iu', 'parenchym_re' => '/niere.*recht|rechte niere/iu', 'niere_li_l' => '/niere.*link|linke niere/iu', 'parenchym_li' => '/niere.*link|linke niere/iu',
+        'blase_vol' => '/harnblase/iu', 'restharn' => '/restharn/iu', 'prostata_vol' => '/prostata/iu',
+        'imt_re' => '/communis.*recht/iu', 'acc_re_vmax' => '/communis.*recht/iu', 'aci_re_vmax' => '/interna.*recht/iu', 'aci_re_edv' => '/interna.*recht/iu', 'stenose_re' => '/interna.*recht/iu',
+        'imt_li' => '/communis.*link/iu', 'acc_li_vmax' => '/communis.*link/iu', 'aci_li_vmax' => '/interna.*link/iu', 'aci_li_edv' => '/interna.*link/iu', 'stenose_li' => '/interna.*link/iu',
+        'lvedd' => '/linker ventrikel/iu', 'lvesd' => '/linker ventrikel/iu', 'ivsd' => '/linker ventrikel/iu', 'lvpwd' => '/linker ventrikel/iu', 'ef' => '/linker ventrikel/iu', 'fs' => '/linker ventrikel/iu',
+        'la' => '/linker vorhof/iu', 'lavi' => '/linker vorhof/iu', 'ao_wurzel' => '/^aorta/iu', 'ao_asc' => '/^aorta/iu', 'rvedd' => '/rechter ventrikel/iu', 'tapse' => '/rechter ventrikel/iu', 'spap' => '/rechter ventrikel/iu',
+        'e_a' => '/diastol/iu', 'e_e' => '/diastol/iu', 'av_vmax' => '/aortenklappe/iu', 'av_pmean' => '/aortenklappe/iu', 'av_koef' => '/aortenklappe/iu', 'vci' => '/cava/iu',
+        'vsm_re' => '/oberfl.*recht/iu', 'vsm_li' => '/oberfl.*link/iu', 'sd_re_vol' => '/rechter lappen/iu', 'sd_li_vol' => '/linker lappen/iu', 'sd_isthmus' => '/isthmus/iu',
+        'erguss_re' => '/pleuraraum.*recht/iu', 'erguss_re_vol' => '/pleuraraum.*recht/iu', 'erguss_li' => '/pleuraraum.*link/iu', 'erguss_li_vol' => '/pleuraraum.*link/iu',
+    ];
+
+    /** Messwerte der Untersuchung auf die Abschnitte verteilt: Kennung des Abschnitts → Schlüssel; '' = ohne passenden Abschnitt. */
+    public static function werteJeOrgan(array $vorlage, array $befund): array {
+        $alle = $vorlage['werte'];
+        foreach (array_keys($befund['werte'] ?? []) as $k) if (!in_array($k, $alle, true)) $alle[] = (string)$k;
+        $aus = [];
+        foreach ($alle as $k) {
+            $ort = '';
+            foreach ($vorlage['organe'] as $o) if (isset(self::WERT_ORGAN[$k]) && preg_match(self::WERT_ORGAN[$k], $o['name'])) { $ort = $o['id']; break; }
+            $aus[$ort][] = $k;
+        }
+        return $aus;
+    }
+
     private static function sauber(mixed $w, int $laenge): string { return mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_scalar($w) ? (string)$w : '')), 0, $laenge); }
 
     /** Baustein aus der Schreibweise „+Text“/„!Text“/„Text“. */
@@ -168,6 +196,7 @@ final class Bausteine {
         'frei' => ['Kontrolle'],
     ];
     public const INDIKATION_MAX = 200;
+    public const PROCEDERE_MAX = 300;
     public const RELEVANZ = ['akut' => 'akut', 'dauerhaft' => 'Dauerdiagnose'];
     /** Seitenangabe einer Diagnose (Seitenlokalisation der ICD-Kodierung). */
     public const DX_SEITEN = ['R' => 'rechts', 'L' => 'links', 'B' => 'beidseits'];
@@ -295,13 +324,16 @@ final class Bausteine {
         $organe = [];
         // Abschnitt nur für ein Geschlecht bei unbekanntem Geschlecht: ohne Vorwahl
         foreach ($v['organe'] as $o) $organe[$o['id']] = ['c' => $o['nur'] !== '' && !$bekannt ? [] : array_values(array_map(static fn($b) => $b['t'], array_filter($o['bausteine'], static fn($b) => $b['n']))), 't' => ''];
-        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'indikation' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => '']];
+        return ['organe' => $organe, 'werte' => [], 'beurteilung' => $v['normal'], 'hand' => false, 'dx_aus' => [], 'procedere' => '', 'indikation' => '', 'schall' => 'gut', 'leistung' => ['art' => '', 'seite' => 're', 'text' => ''], 'herde' => [], 'lk' => ''];
     }
 
-    /** Befund aus dem Browser prüfen (Texte begrenzen, nur Organe der Vorlage für dieses Geschlecht, nur bekannte Standardwerte). */
-    public static function pruefen(string $art, array $e, string $geschlecht = ''): array {
+    /**
+     * Befund prüfen (Texte begrenzen, nur Organe der Vorlage für dieses Geschlecht, nur bekannte Standardwerte).
+     * $bekannt = schon vorhandene Herde (Herde::pruefen). $gespeichert = eigene Daten aus der Datenbank (nur dann gelten Übernahmen und der Stand der letzten Untersuchung an den Herden).
+     */
+    public static function pruefen(string $art, array $e, string $geschlecht = '', bool $gespeichert = false, array $bekannt = []): array {
         $v = self::vorlage($art, $geschlecht);
-        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', 300),
+        $aus = ['organe' => [], 'werte' => [], 'beurteilung' => '', 'hand' => !empty($e['hand']), 'dx_aus' => [], 'procedere' => self::sauber($e['procedere'] ?? '', self::PROCEDERE_MAX),
             'indikation' => self::sauber($e['indikation'] ?? '', self::INDIKATION_MAX),
             // ohne Angabe (Befund aus der Zeit davor) bleibt es leer: ein alter Befund bekommt nachträglich keine Schallbedingungen
             'schall' => is_string($e['schall'] ?? null) && isset(self::SCHALL[$e['schall']]) ? $e['schall'] : (array_key_exists('schall', $e) ? 'gut' : '')];
@@ -321,6 +353,13 @@ final class Bausteine {
             }
             $aus['organe'][$o['id']] = ['c' => $c, 't' => mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($roh['t'] ?? null) ? $roh['t'] : '')), 0, 1500)];
         }
+        $aus['herde'] = Herde::pruefen($art, $v, $e['herde'] ?? null, $gespeichert, $bekannt);
+        $aus['lk'] = $aus['herde'] && is_string($e['lk'] ?? null) && isset(Herde::LYMPH[$e['lk']]) ? $e['lk'] : '';
+        // Auffällige Lymphknoten beim Knoten angegeben: Der Normalbaustein „keine vergrößerten Lymphknoten“ gilt nicht mehr
+        if ($aus['lk'] === 'auff' && ($lo = self::lymphOrgan($v))) {
+            $normal = array_column(array_filter($lo['bausteine'], static fn($b) => $b['n']), 't');
+            $aus['organe'][$lo['id']]['c'] = array_values(array_diff($aus['organe'][$lo['id']]['c'], $normal));
+        }
         foreach (is_array($e['werte'] ?? null) ? $e['werte'] : [] as $k => $w) {
             if (!isset(Messwerte::STANDARD[$k]) || !is_array($w)) continue;
             $zahl = Messwerte::eingabe((string)($w['w'] ?? ''));
@@ -329,6 +368,50 @@ final class Bausteine {
         $b = mb_substr(trim((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]+/u', ' ', is_string($e['beurteilung'] ?? null) ? $e['beurteilung'] : '')), 0, 2000);
         $aus['beurteilung'] = $aus['hand'] ? $b : self::beurteilung($v, $aus);
         return $aus;
+    }
+
+    /** Abschnitt „Halslymphknoten“ einer Vorlage (nach dem Namen, damit es auch mit eigenen Abschnitten passt). */
+    public static function lymphOrgan(array $vorlage): ?array {
+        foreach ($vorlage['organe'] as $o) if (preg_match('/lymphknoten/iu', $o['name'])) return $o;
+        return null;
+    }
+    /** Ist am Abschnitt „Halslymphknoten“ Auffälliges gewählt? */
+    public static function lymphAuffaellig(array $vorlage, array $befund): bool {
+        $o = self::lymphOrgan($vorlage);
+        return $o !== null && self::auffaellig($o, $befund['organe'][$o['id']]['c'] ?? []) !== [];
+    }
+
+    /** Ist am Abschnitt der Baustein „Mikrokalk“ gewählt, aber bei keinem Herd dort Mikrokalk angegeben? */
+    public static function mikrokalkOffen(array $befund, string $organ): bool {
+        foreach (Herde::amOrgan($befund, $organ) as $h) if (($h['kalk'] ?? '') === 'ja') return false;
+        return preg_grep('/^(?!kein).*mikro(verkalk|kalk)/iu', $befund['organe'][$organ]['c'] ?? []) !== [];
+    }
+
+    /**
+     * Zustand der Seite aus den Formularfeldern (gleicher Weg für das Skript und für das Absenden ohne Skript) → Befund für pruefen().
+     */
+    public static function ausFormular(array $f, array $vorlage): array {
+        $text = static fn(string $n): string => is_string($f[$n] ?? null) ? $f[$n] : '';
+        $feld = static fn(string $n): array => is_array($f[$n] ?? null) ? $f[$n] : [];
+        $b = ['organe' => [], 'werte' => [], 'herde' => [], 'dx_aus' => [], 'procedere' => $text('procedere'), 'indikation' => $text('indikation'), 'schall' => $text('schall') ?: 'gut'];
+        foreach ($vorlage['organe'] as $o) $b['organe'][$o['id']] = ['c' => is_array($feld('c')[$o['id']] ?? null) ? $feld('c')[$o['id']] : [], 't' => is_string($feld('t')[$o['id']] ?? null) ? $feld('t')[$o['id']] : ''];
+        // „vom Gerät“ gilt nur, solange der Wert noch der des Geräts ist (wg = Wert des Geräts)
+        foreach ($feld('w') as $k => $w) if (is_string($w) && trim($w) !== '') $b['werte'][$k] = ['w' => $w, 'g' => is_string($feld('wg')[$k] ?? null) && trim($feld('wg')[$k]) === trim($w)];
+        // Beurteilung gilt als eigener Text, sobald sie vom gezeigten Vorschlag abweicht
+        $zeilen = static fn(string $t): string => trim(str_replace("\r\n", "\n", $t));
+        $b['beurteilung'] = $zeilen($text('beurteilung'));
+        $b['beu_teil'] = $zeilen($text('beu_auto'));   // Vorschlag, auf dem der Text beruht: Steht er unverändert darin, wird nur dieser Teil nachgeführt
+        $b['hand'] = $b['beurteilung'] !== $b['beu_teil'] && !isset($f['beu_neu']);
+        $b['dx_aus'] = array_values(array_diff(array_filter($feld('dx_da'), 'is_string'), array_filter($feld('dx'), 'is_string')));
+        $art = $text('leistung_art');
+        $seite = $text('leistung_seite') ?: 're';
+        $b['leistung'] = ['art' => $art, 'seite' => $seite, 'text' => $text('leistung')];
+        if ($art !== '' && trim($text('leistung')) === '' && $text('leistung_alt') !== $art) $b['leistung']['text'] = self::leistungText($vorlage, $art, $seite);
+        foreach ($feld('h') as $id => $h) if (is_array($h)) $b['herde'][] = ['id' => (string)$id] + $h;
+        // Lymphknoten stehen an jedem Knoten, gelten aber für alle: es zählt die geänderte Angabe
+        $b['lk'] = $text('lk');
+        foreach ($feld('lkh') as $l) if (is_string($l) && $l !== $text('lk')) { $b['lk'] = $l; break; }
+        return $b;
     }
 
     /**
@@ -343,12 +426,16 @@ final class Bausteine {
                 if (!isset($b['d']) || !in_array($b['t'], $c, true) || isset($aus[$b['d']['icd']])) continue;
                 $aus[$b['d']['icd']] = $b['d'] + ['an' => !in_array($b['d']['icd'], $befund['dx_aus'] ?? [], true)];
             }
+            foreach (Herde::amOrgan($befund, $o['id']) as $h) {   // Diagnose zum vermessenen Herd, auch wenn der Baustein nicht gewählt ist
+                $d = Herde::diagnose($o, $h);
+                if ($d && !isset($aus[$d['icd']])) $aus[$d['icd']] = $d + ['an' => !in_array($d['icd'], $befund['dx_aus'] ?? [], true)];
+            }
         }
         return array_values($aus);
     }
 
     /** Auffällige Bausteine eines Organs (laut Vorlage mit „!“ gekennzeichnet). */
-    private static function auffaellig(array $organ, array $gewaehlt): array {
+    public static function auffaellig(array $organ, array $gewaehlt): array {
         $a = array_map(static fn($b) => $b['t'], array_filter($organ['bausteine'], static fn($b) => $b['a']));
         return array_values(array_filter($gewaehlt, static fn($t) => in_array($t, $a, true)));
     }
@@ -359,7 +446,10 @@ final class Bausteine {
         $frei = false;
         foreach ($vorlage['organe'] as $o) {
             $b = $befund['organe'][$o['id']] ?? ['c' => [], 't' => ''];
-            $a = self::auffaellig($o, $b['c']);
+            $herde = Herde::amOrgan($befund, $o['id']);
+            $a = Herde::ohneDoppelte(self::auffaellig($o, $b['c']), $herde);
+            foreach ($herde as $h) $a[] = Herde::kurz($h, $befund['herde']);
+            if (($befund['lk'] ?? '') === 'auff' && !$a && ($lo = self::lymphOrgan($vorlage)) && $lo['id'] === $o['id']) $a[] = 'auffällig';
             if ($a) $teile[] = $o['name'] . ': ' . implode(', ', $a) . '.';
             if (trim($b['t']) !== '') $frei = true;
         }
@@ -385,7 +475,10 @@ final class Bausteine {
         if (isset(self::SCHALL[$schall])) $zeilen[] = ['Schallbedingungen', self::SCHALL[$schall] . '.'];
         foreach ($v['organe'] as $o) {
             $b = $befund['organe'][$o['id']] ?? ['c' => [], 't' => ''];
-            $t = implode(', ', $b['c']);
+            $herde = Herde::amOrgan($befund, $o['id']);
+            $t = implode(', ', Herde::ohneDoppelte($b['c'], $herde));
+            if (($befund['lk'] ?? '') === 'auff' && !self::auffaellig($o, $b['c']) && ($lo = self::lymphOrgan($v)) && $lo['id'] === $o['id']) $t = $t === '' ? 'auffällig' : $t . ', auffällig';
+            foreach ($herde as $h) $t .= ($t !== '' ? '. ' : '') . Herde::text($h, $befund['herde']);
             $frei = trim((string)$b['t']);
             if ($frei !== '') $t = ($t !== '' ? rtrim($t, '.') . '. ' : '') . $frei;
             if ($t === '') continue;

@@ -6,7 +6,7 @@ namespace PraxisherzSignatur;
  * Unterschriebenes PDF in die T2med-Akte (läuft im Hintergrund, angestoßen vom Pad-Dienst, als ph-signatur):
  *  - Vorgang aus der Kasse (quelle „kasse“): PDF über den gemeinsamen Austauschordner an die Kasse; die Kasse hält den T2med-Zugang
  *    dieses Patienten und schreibt es in die Akte (Entscheidung des Nutzers). Ihre Antwort steht in von-kasse/<vorgang>.json.
- *  - Vorgang mit Start aus T2med (Kontext und Zugriffstoken, höchstens 4 Stunden): Signatur schreibt selbst.
+ *  - sonst schreibt die Signatur selbst, über die gemeinsame Kette der Basis: Aufruf aus T2med (höchstens 4 Stunden), Device Flow, GDT.
  *  - sonst: kein Weg in die Akte („manuell“), das PDF bleibt in der Signatur abrufbar.
  * Spalte vorgaenge.ablage: '' = offen, an_kasse, erledigt, fehler, manuell.
  */
@@ -21,7 +21,7 @@ class Ablage {
     /**
      * Ein Durchlauf: Antworten der Kasse übernehmen, dann offene unterschriebene Vorgänge ablegen.
      * @param callable():Fhir $fhir liefert den T2med-Zugang (erst bei Bedarf)
-     * @param (callable():?array)|null $zugang Anmeldung ohne Aufruf aus der Akte (PraxisherzModul::t2medZugang); nur, wenn die Basis den Device Flow für die Signatur eingeschaltet hat
+     * @param (callable():?array)|null $zugang nur Tests: Ersatz für PraxisherzModul::t2medZugang (Device Flow)
      * @return list<string> Protokollzeilen (ohne Patientendaten)
      */
     public static function lauf(callable $fhir, ?int $jetzt = null, ?callable $zugang = null, ?\PraxisherzModul $k = null): array {
@@ -55,43 +55,8 @@ class Ablage {
                     if (!self::anKasse($v, (string)file_get_contents($pdf), $jetzt)) { self::setzen($vid, 'unterschrieben', 'manuell', 'Die Kasse ist nicht erreichbar (Austauschordner fehlt). Das PDF liegt in der Signatur.'); continue; }
                     self::setzen($vid, 'unterschrieben', 'an_kasse', '');
                     $log[] = "Vorgang $vid: an die Kasse übergeben";
-                } elseif ($k !== null && class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k) && (\PraxisherzGdt::istKontext((string)$v['kontext']) || (string)($v['nummer'] ?? '') !== '')) {
-                    // Zugang „GDT“: PDF und Akteneintrag als Ergebnis des Geräts an T2med (an den Auftrag bzw. nach Patientennummer).
-                    [, $akte] = self::eintrag($v);
-                    \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$v['kontext'], self::patientFuerT2med($v) + ['nummer' => (string)$v['nummer']], 'signatur',
-                        $akte, (string)file_get_contents($pdf), (string)$v['titel']);
-                    self::setzen($vid, 'uebertragen', 'erledigt', '');
-                    $log[] = "Vorgang $vid: per GDT an T2med übergeben";
                 } elseif ($v['kontext'] !== '' || (string)($v['nummer'] ?? '') !== '') {
-                    $token = $v['kontext'] !== '' ? Speicher::tokenHolen((string)$v['kontext'], $jetzt) : null;
-                    if ($token === null && ($z = self::ohneAkte($v, $zugang)) !== null) {
-                        // Aufruf älter als 4 Stunden oder Patient aus dem Telefonbuch: neuer Kontext über die Anmeldung der Basis
-                        // (T2med-ID bzw. Patientennummer, Name und Geburtsdatum müssen zu genau einem Patienten passen)
-                        $r = $fhir()->kontextOhneAkte($z, self::patientFuerT2med($v));
-                        Speicher::pdo()->prepare('UPDATE vorgaenge SET kontext = ? WHERE id = ?')->execute([$r['kontext'], $vid]);
-                        $v['kontext'] = $r['kontext'];
-                        $token = (string)$z['token'];
-                        $log[] = "Vorgang $vid: Kontext ohne Aufruf aus der Akte angelegt";
-                    }
-                    if ($token === null && $v['kontext'] === '') { self::setzen($vid, 'unterschrieben', 'manuell', ''); continue; }
-                    if ($token === null) { self::setzen($vid, 'unterschrieben', 'fehler', 'T2med-Zugang abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen und „Erneut ablegen“ wählen.'); continue; }
-                    $zeit = (int)$v['unterschrieben'] ?: $jetzt;
-                    $fhir()->dokumentAblegen((string)$v['kontext'], $token, (string)file_get_contents($pdf), (string)$v['titel'], $zeit);
-                    // Akteneintrag erst nach dem PDF; scheitert er, bleibt das PDF abgelegt (kein doppeltes PDF beim erneuten Versuch).
-                    $hinweis = '';
-                    [$kuerzel, $akte] = self::eintrag($v);
-                    if ($akte !== '') {
-                        try { $fhir()->eintragAblegen((string)$v['kontext'], $token, $kuerzel, $akte, $zeit); }
-                        catch (\Throwable $e) { $hinweis = 'PDF abgelegt, Akteneintrag nicht: ' . mb_substr($e->getMessage(), 0, 250); }
-                    }
-                    self::setzen($vid, 'uebertragen', 'erledigt', $hinweis);
-                    $log[] = "Vorgang $vid: in T2med abgelegt";
-                    // Kontaktdaten gleich mit übernehmen, wenn beim Anlegen angehakt (Wunsch des Nutzers 11.12.2026: ohne Extra-Knopf).
-                    // Nur einmal von selbst; scheitert es, bleibt der Knopf in der Vorgangsliste mit der Meldung.
-                    if (($v['kontakt_status'] ?? '') === 'offen') {
-                        try { Seite::kontaktUebernehmen($vid, $fhir(), $jetzt); $log[] = "Vorgang $vid: Kontaktdaten in T2med übernommen"; }
-                        catch (\Throwable) { $log[] = "Vorgang $vid: Kontaktdaten nicht übernommen (Knopf in der Vorgangsliste)"; }
-                    }
+                    $log[] = "Vorgang $vid: " . self::inDieAkte($v, (string)file_get_contents($pdf), $fhir, $zugang, $k ?? sg_modul(), $jetzt);
                 } else {
                     self::setzen($vid, 'unterschrieben', 'manuell', '');
                 }
@@ -104,14 +69,44 @@ class Ablage {
     }
 
     /**
-     * Ablegen ohne Aufruf aus der Akte (Device Flow, geschaltet in der Basis: Einrichtung → T2med → Zugang je Modul): Zugang, wenn
-     * die Basis einen gibt und der Patient bekannt ist (T2med-ID aus einem Aufruf oder Patientennummer aus dem Telefonbuch, dazu das Geburtsdatum); sonst null.
+     * PDF, Akteneintrag und vorgemerkte Kontaktdaten in die Akte – über die gemeinsame Kette der Basis (PraxisherzRueckweg): Aufruf aus T2med
+     * (4 Stunden), sonst Device Flow, sonst GDT mit der Patientennummer aus dem Aufruf bzw. Verzeichnis. Liefert die Protokollzeile (ohne Patientendaten).
      */
-    public static function ohneAkte(array $v, ?callable $zugang): ?array {
-        if ($zugang === null || !method_exists(Fhir::class, 'kontextOhneAkte')) return null;
-        if (((string)($v['patient_id'] ?? '') === '' && (string)($v['nummer'] ?? '') === '') || (string)($v['geburtsdatum'] ?? '') === '') return null;
-        $z = $zugang();
-        return is_array($z) ? $z : null;
+    private static function inDieAkte(array $v, string $pdf, callable $fhir, ?callable $zugang, \PraxisherzModul $k, int $jetzt): string {
+        $vid = (int)$v['id'];
+        $kontext = (string)$v['kontext'];
+        $gdt = \PraxisherzGdt::istKontext($kontext);
+        $token = $kontext !== '' && !$gdt ? Speicher::tokenHolen($kontext, $jetzt) : null;
+        $zeit = (int)$v['unterschrieben'] ?: $jetzt;
+        $titel = (string)$v['titel'];
+        [$kuerzel, $akte] = self::eintrag($v);
+        $pdfDa = false;
+        $teile = [['name' => 'Dokument', 'haupt' => true, 'gdt' => ['pdf' => $pdf], 'gesichert' => static function () use (&$pdfDa): void { $pdfDa = true; },
+            'fhir' => static fn(Fhir $f, string $x, string $t) => $f->dokumentAblegen($x, $t, $pdf, $titel, $zeit)]];
+        if ($akte !== '') $teile[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $akte], 'fhir' => static fn(Fhir $f, string $x, string $t) => $f->eintragAblegen($x, $t, $kuerzel, $akte, $zeit)];
+        // Kontaktdaten gleich mit übernehmen, wenn beim Anlegen angehakt (Wunsch des Nutzers 11.12.2026: ohne Extra-Knopf). Nur einmal von selbst;
+        // scheitert es, bleibt der Knopf in der Vorgangsliste mit der Meldung.
+        if (($v['kontakt_status'] ?? '') === 'offen') $teile[] = ['name' => 'Telefon und E-Mail', 'gdt' => null, 'zusatz' => true,
+            'fhir' => static function (Fhir $f, string $x, string $t) use ($vid, $jetzt): void {
+                try { Seite::kontaktUebernehmen($vid, $f, $jetzt, $t); } catch (\InvalidArgumentException) { /* Grund steht in kontakt_meldung */ }
+            }];
+        $a = ['kontext' => $kontext, 'token' => (string)$token, 'bis' => $token !== null ? Speicher::tokenBis($kontext) : null, 'daten' => Speicher::$data,
+            'patient' => self::patientFuerT2med($v), 'aktion' => 'signatur', 'titel' => $titel, 'platz' => static fn(): string => (string)($v['platz'] ?? '') ?: throw new \RuntimeException('Per GDT geht es nicht: Der PC dieses Vorgangs ist nicht bekannt. Bitte an dem PC, an dem Sie arbeiten, in der Signatur erneut ablegen.'), 'fhir' => \Closure::fromCallable($fhir),
+            'teile' => $teile, 'jetzt' => $jetzt, 'abgelaufen' => 'T2med-Zugang abgelaufen (höchstens 4 Stunden nach dem Aufruf). Bitte die Akte frisch aus T2med öffnen und „Erneut ablegen“ wählen.'];
+        if ($zugang !== null) $a['zugang'] = \Closure::fromCallable($zugang);
+        if ($kontext === '' && \PraxisherzRueckweg::moeglich($k, $a) === []) { self::setzen($vid, 'unterschrieben', 'manuell', ''); return 'kein Weg in die Akte'; }
+        try { $r = \PraxisherzRueckweg::ablegen($k, $a); }
+        catch (\Throwable $e) {
+            // Steht das PDF schon in der Akte, bleibt es dabei (kein doppeltes PDF beim erneuten Versuch).
+            if (!$pdfDa) throw $e;
+            self::setzen($vid, 'uebertragen', 'erledigt', 'PDF abgelegt, Akteneintrag nicht: ' . mb_substr($e->getMessage(), 0, 250));
+            return 'in T2med abgelegt, Akteneintrag nicht';
+        }
+        if ($r['weg'] === 'geraet') Speicher::pdo()->prepare('UPDATE vorgaenge SET kontext = ? WHERE id = ?')->execute([$r['kontext'], $vid]);
+        if (in_array('Telefon und E-Mail', $r['nicht'], true))
+            Speicher::pdo()->prepare("UPDATE vorgaenge SET kontakt_status = 'fehler', kontakt_meldung = 'per GDT nicht möglich, bitte in T2med von Hand ändern.' WHERE id = ?")->execute([$vid]);
+        self::setzen($vid, 'uebertragen', 'erledigt', $r['text']);
+        return 'in T2med abgelegt (' . $r['satz'] . ')';
     }
 
     /** Angaben für PraxisherzFhir::kontextOhneAkte: T2med-ID (falls bekannt), Patientennummer, Namensteile, Geburtsdatum als JJJJ-MM-TT. */
@@ -130,10 +125,11 @@ class Ablage {
         return [$kuerzel !== '' ? $kuerzel : 'SIGN', mb_substr((string)$v['titel'] . ":\n" . $akte, 0, 4000)];
     }
 
-    /** Nach einem Fehler erneut versuchen (Knopf in der Liste). */
-    public static function erneut(int $id): void {
+    /** Nach einem Fehler erneut versuchen (Knopf in der Liste). $platz = PC dieses Browsers: dorthin geht das Ergebnis, falls es per GDT zurück muss. */
+    public static function erneut(int $id, string $platz = ''): void {
         $v = Seite::vorgang($id);
         if (!$v || $v['status'] !== 'unterschrieben' || !in_array($v['ablage'], ['fehler', 'manuell'], true)) throw new \InvalidArgumentException('Dieser Vorgang kann nicht erneut abgelegt werden.');
+        if (preg_match('/^[0-9a-f]{16}$/D', $platz)) Speicher::pdo()->prepare('UPDATE vorgaenge SET platz = ? WHERE id = ?')->execute([$platz, $id]);
         self::setzen($id, 'unterschrieben', '', '');
     }
 

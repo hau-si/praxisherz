@@ -1,5 +1,32 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.48
+
+- Neue Befundseite: kurze Übersicht, Knöpfe oben. Oben eine Leiste, die beim Scrollen stehen bleibt: Untersuchungsart, „Alles normal“, PDF, „In die
+  Akte“, „Akte und nächste“ (überträgt und öffnet die nächste offene Untersuchung; bei einem Fehler bleibt die Seite stehen).
+- Je Organ eine Zeile mit Kurztext und Messwert, ein Klick zeigt Bausteine, freien Text und Herde.
+- Bilder: bis sechs als Streifen über dem Befund, ab sieben als Spalte daneben, wenn genug Platz ist (etwa ab 1400 Pixel Fensterbreite), sonst als
+  Streifen.
+- Herde (Knoten, Zysten, Raumforderungen usw.) mit Lage, drei Maßen, Volumen und Vergleich zur Voruntersuchung. Zentimeter werden umgerechnet,
+  ungewöhnliche und nicht lesbare Maße nachgefragt.
+- TIRADS-Rechner für Schilddrüsenknoten (Vorgabe aus, Einstellungen → TIRADS-Rechner): schlägt Stufe und Vorgehen vor, beides kommt erst mit
+  „Übernehmen“ in den Befund und muss nach Änderungen neu übernommen werden.
+- Das Procedere ist nie vorbelegt; Vorschläge werden angehängt, eigener Text bleibt.
+- Eigene Zusätze in der Beurteilung bleiben; nennt der Text noch frühere Maße oder eine frühere Stufe, wird vor dem Übertragen nachgefragt.
+- Eingaben während des Speicherns gehen nicht verloren; ist derselbe Befund in zwei Fenstern offen, überschreibt das ältere nichts.
+- Nicht mit echtem T2med, Sonogerät oder auf der VM geprüft. TIRADS-Regeln nicht am Wortlaut der Leitlinien geprüft.
+
+## 0.1.0-beta.47
+
+- Befunde gehen nach Ablauf des Aufrufs ersatzweise über den Device Flow oder per GDT in die Akte, per GDT nur an den PC, an dem Sie arbeiten. Die
+  Untersuchung zeigt den Weg und was dabei fehlt (kodierte Diagnosen, Bilder als eigenes Dokument). Dauerdiagnosen, die per GDT nur als Text
+  ankamen, schreibt die nächste Übertragung über FHIR kodiert nach, wenn sie dort wieder im Befund stehen. Lehnt T2med die zusätzlichen Bilder ab,
+  wird der Befund trotzdem übertragen.
+
+## 0.1.0-beta.46
+
+- sprechendere Hinweise; offene Befunde gelten jetzt als „zu tun“; Auskunft mit allen Löschfristen.
+
 ## 0.1.0-beta.45
 
 - Schalter „ohne Akte“ entfällt; eine geöffnete Untersuchung wählt ihren Patienten für den Tab; am Tablet eine Spalte mit lesbarer Patientenkarte

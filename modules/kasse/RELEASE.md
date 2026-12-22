@@ -1,5 +1,16 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.150
+
+- Ist der Zugang aus T2med nach 4 Stunden abgelaufen oder abgelehnt, geht der Zahlungseintrag über den Device Flow oder per GDT in die Akte, ebenso
+  unterschriebene Dokumente aus Signatur. Die Zahlungsansicht zeigt, auf welchem Weg und warum. Bezahlte, noch nicht eingetragene Rechnungen bleiben
+  dafür 8 Stunden länger erreichbar. Serverfehler von T2med beim Ablegen gelten als ungeklärt; kommt gar keine Verbindung zustande (auch bei
+  Zeitablauf), gilt der Eintrag als nicht geschrieben und der Ersatzweg übernimmt.
+
+## 2.3.4-beta.149
+
+- Auskunft; mit eingeschalteter Buchhaltung steht dort auch die längere Frist der bezahlten Rechnungen.
+
 ## 2.3.4-beta.148
 
 - Schalter „ohne Akte“ entfällt (Basis entscheidet); die Einstellungen zeigen den Stand mit Link zum Zugang je Modul, an der Zahlung ohne

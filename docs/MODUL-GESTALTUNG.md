@@ -121,6 +121,9 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Meldungen:** `<p class="notice" role="status">` (erledigt) und `<p class="error" role="alert">` (Fehler) – in Basis und allen Modulen dieselben
   Klassen (die älteren `p.ok`/`p.fehler` gibt es seit Basis 0.22.0-beta.270 nicht mehr); aus Skripten `Praxisherz.meldung(text, ok, bei)`,
   ein eigener Kasten im Modul trägt dieselben Klassen `notice`/`error`. Fehler bleiben stehen, Erfolgsmeldungen dürfen verschwinden.
+  `core.js` rückt `p.notice`/`p.error` ans Ende des Kastens, in dem geklickt wurde (nächster `section.card` oder `[data-meldung-hier]`), und hält die Seite an
+  ihrer Stelle. Zeigt die Seite nach dem Knopfdruck schon etwas anderes (nächster Vorgang), die Meldung als `div.notice` mit `data-stelle-neu` darüber setzen:
+  Dann beginnt die Seite dort.
 - **Suchfelder:** `<input type="search">` mit Platzhalter nach dem Muster „Name oder Nummer suchen“ (was gesucht wird + „suchen“), ohne
   Doppelpunkt-Form („Suchen: …“); bei Sofortsuche im Browser kein Knopf „Suchen“ daneben. Parameter neuer Suchfelder: `suche`
   (Kasse, Signatur, Fax, Telefon-Anliegen, Aufgaben; Sono, QM und Telefonbuch haben historisch `q`).
@@ -169,6 +172,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Benachrichtigung und Erinnerung | `glocke` | `erinner`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
+| TIRADS-Rechner | `sono-schilddruese` | `tirads` |
 | Buchhaltung, Messwerte, Rechner | `tabelle` | `buchhaltung`, `messwert`, `rechner` |
 | Benutzer, Funktionen, Bewerbungen | `team` | `benutzer`, `personen`, `funktionen`, `bewerbung`, `rufgruppen` |
 | Protokoll und Zustand | `verlauf` | `protokoll`, `zustand` |
@@ -191,11 +195,11 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 ### Knöpfe, Reiter, Abstände (Basis, seit 22.12.2026)
 
 - **Ein grüner Knopf je Karte** = der nächste Schritt; alle anderen `secondary` (weiß mit Rand). Rundes grünes „+“ (`.ib.haupt`) = Neu.
-- **Unterseiten** = `nav.unter-reiter`, gewählt hellgrün mit `aria-current="page"`, am Handy eine Zeile zum Wischen.
+- **Unterseiten** = `nav.unter-reiter`, gewählt hellgrün mit `aria-current="page"`, am Handy umbrochen und gleich hoch: alle sind sofort sichtbar (Wunsch des Nutzers 22.12.2026: nie mehr Klicks als vorher).
 - **Zeitraum** = `<p class="zeitwahl" role="group" aria-label="Zeitraum">` mit Links in der Reihenfolge Woche, Monat, Jahr; gewählt `aria-current="true"`.
 - **Kopf einer Zeitansicht** (Basis `.zeitkopf`, Personal `.pe-plan-kopf`): Titel links, rechts Umschalter, runder Pfeil zurück, „Heute“ (nur wenn heute nicht zu sehen ist), runder Pfeil weiter. Der heutige Tag liegt auf hellgrünem Grund, ohne Bogen oder Strich.
 - **Schmale Fenster (761–1200 px):** Titel oben, Knopfleiste einzeilig darunter; „Einstellungen“ ist dort nur das Zahnrad (`core.js`, `data-nur-symbol`). `header.seitenkopf` steht auf jeder Seite, damit der Inhalt überall an derselben Stelle beginnt.
-- **Unterseiten, die nicht ganz ins Fenster passen:** `core.js` hängt am Rand „›“ an (roter Punkt = dahinter wartet etwas mit rotem Zähler); nichts dafür im Modul bauen. Blasen (`.vg-chips`) sind am Handy eine Reihe zum Wischen.
+- **Zum Wischen in einer Zeile** sind am Handy nur die Knopfleiste im Seitenkopf und die Filterblasen (`.vg-chips`). Unterseiten (`nav.unter-reiter`) und Reiter (`.vg-reiter`) brechen um; keine eigenen Regeln mit `nowrap` dafür im Modul.
 - **Aufklappzeilen:** fetter Titel, Pfeil rechts; keine Dreiecke des Browsers. **Kontrast** von Text mindestens 4,5 : 1 (grauer Text `#5c6e69`), keine Schrift über `opacity` abschwächen.
 - **Höchstens ein Rahmen:** `.box` und `fieldset` in einer Karte haben keinen eigenen Rahmen, zwei `.box` hintereinander trennt eine feine Linie.
 - **Aufklappzeilen** (`details.fold`, `details.how`): Titel links, Zustand und Pfeil rechts. Direkt in `main` bilden sie zusammen eine weiße Karte.

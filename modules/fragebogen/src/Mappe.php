@@ -22,11 +22,16 @@ final class Mappe {
         $kontext = is_string($roh['kontext'] ?? null) ? $roh['kontext'] : '';
         if ($kontext !== '') {
             $t2 = Start::patient($kontext, $jetzt);
+            if (!$t2 && ($alt = Start::patient($kontext, $jetzt, Start::NACHLAUF)) !== null) {
+                // Aufruf abgelaufen: Der Patient bleibt derselbe, solange Device Flow oder GDT die Ablage übernehmen können.
+                $weg = \PraxisherzRueckweg::moeglich(new \PraxisherzModul('fragebogen'), ['patient' => ['pid' => (string)$alt['pid'], 'nummer' => (string)($alt['nummer'] ?? ''), 'geburtsdatum' => (string)$alt['geburtsdatum']]]);
+                if ($weg !== []) $t2 = $alt;
+            }
             if (!$t2) throw new \InvalidArgumentException('Der Patient aus T2med ist nicht mehr geöffnet (höchstens 4 Stunden). Bitte in T2med erneut „Fragebogen“ klicken.');
             $g = (string)($t2['geschlecht'] ?? '');
             // Kennt T2med kein Geschlecht (oder „divers“), gilt für Formeln die Wahl in der Mappe.
             return ['schluessel' => 'p:' . hash('sha256', (string)$t2['pid']), 'pid' => (string)$t2['pid'], 'name' => (string)$t2['name'], 'geburtsdatum' => (string)$t2['geburtsdatum'],
-                'geschlecht' => $g === 'w' || $g === 'm' ? $g : $wahl, 'alter' => Boegen::alter((string)$t2['geburtsdatum'], $jetzt), 'kontext' => $kontext, 'nummer' => ''];
+                'geschlecht' => $g === 'w' || $g === 'm' ? $g : $wahl, 'alter' => Boegen::alter((string)$t2['geburtsdatum'], $jetzt), 'kontext' => $kontext, 'nummer' => ltrim((string)($t2['nummer'] ?? ''), '0'), 'bis' => (int)$t2['bis']];
         }
         $name = trim((string)preg_replace('/\s+/u', ' ', (string)preg_replace('/\p{C}+/u', ' ', is_string($roh['name'] ?? null) ? $roh['name'] : '')));
         $geb = is_string($roh['geburtsdatum'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $roh['geburtsdatum']) && $roh['geburtsdatum'] <= date('Y-m-d', $jetzt) ? $roh['geburtsdatum'] : '';
@@ -188,73 +193,53 @@ final class Mappe {
         Speicher::pdo()->prepare('DELETE FROM score_ergebnisse WHERE id = ?')->execute([$id]);
     }
 
-    /** Ablegen möglich: aus T2med aufgerufen oder Patient aus dem Telefonbuch mit Nummer und Geburtsdatum wenn die Basis den Device Flow für das Modul eingeschaltet hat. */
-    /** Zugang „GDT“: gewählte Scores als Befundtext an den Auftrag aus T2med bzw. nach Patientennummer. */
-    private static function gdtAblegen(\PraxisherzModul $k, array $p, array $ids, int $jetzt): int {
-        if (!\PraxisherzGdt::istKontext((string)$p['kontext']) && (string)($p['nummer'] ?? '') === '') {
-            throw new \InvalidArgumentException('Zum Ablegen in T2med beim Patienten das Gerät „Praxisherz Scores“ aufrufen.');
-        }
-        $ids = array_flip(array_map('intval', $ids));
-        $zeilen = array_reverse(array_values(array_filter(self::verlauf($k, $p['schluessel']), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['text'] !== '')));
-        if (!$zeilen) throw new \InvalidArgumentException('Es gibt nichts abzulegen.');
-        $teile = preg_split('/\s+/u', trim((string)$p['name'])) ?: [];
-        $nach = (string)array_pop($teile);
-        $patient = ['nummer' => (string)($p['nummer'] ?? ''), 'nachname' => $nach, 'vorname' => implode(' ', $teile), 'geburtsdatum' => (string)$p['geburtsdatum']];
-        try {
-            \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$p['kontext'], $patient, 'fragebogen-scores', implode("\n", array_map(static fn($z) => $z['text'], $zeilen)), '', 'Scores', '', $jetzt);
-        } catch (\RuntimeException $x) {
-            throw new \InvalidArgumentException('Nicht an T2med übergeben: ' . $x->getMessage());
-        }
-        $s = Speicher::pdo()->prepare('UPDATE score_ergebnisse SET abgelegt = ? WHERE id = ? AND patient = ?');
-        foreach ($zeilen as $z) $s->execute([$jetzt, $z['id'], $p['schluessel']]);
-        return count($zeilen);
+    /** Angaben für die Kette der Basis (\PraxisherzRueckweg): Aufruf aus T2med, sonst Patientennummer aus dem Telefonbuch bzw. aus dem Aufruf. */
+    private static function kette(\PraxisherzModul $k, array $p, int $jetzt): array {
+        $bitte = 'Zum Ablegen den Patienten in T2med öffnen und dort „Scores“ oder „Fragebogen“ klicken.';
+        $kontext = (string)$p['kontext'];
+        return ['kontext' => $kontext, 'token' => $kontext !== '' ? (string)Start::token($k, $kontext, $jetzt) : '', 'bis' => (int)($p['bis'] ?? 0),
+            'patient' => ['name' => (string)$p['name']] + Uebertragung::patientFuerT2med(['pid' => $p['pid'], 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum']]),
+            'daten' => Speicher::$data, 'platz' => static fn(): string => \PraxisherzGdt::platzHier($k), 'aktion' => 'fragebogen-scores', 'titel' => 'Scores', 'jetzt' => $jetzt, 'kein_weg' => $bitte,
+            'abgelaufen' => 'Der Zugang aus T2med ist abgelaufen. ' . $bitte];
     }
 
-    public static function ablegbar(array $p, ?\PraxisherzModul $k = null): bool {
-        if ($p['kontext'] !== '') return true;
-        $k ??= new \PraxisherzModul('fragebogen');
-        if (Uebertragung::gdt($k)) return ($p['nummer'] ?? '') !== '';
-        return ($p['nummer'] ?? '') !== '' && $p['geburtsdatum'] !== '' && $k->ohneAufruf() && method_exists(Fhir::class, 'kontextOhneAkte');
+    /** Ablegen möglich: aus T2med aufgerufen (gilt auch, wenn der Aufruf abgelaufen ist und ein Ersatzweg geht) oder Patientennummer mit Device Flow bzw. GDT. */
+    public static function ablegbar(array $p, ?\PraxisherzModul $k = null, ?int $jetzt = null): bool {
+        return $p['kontext'] !== '' || \PraxisherzRueckweg::moeglich($k ?? new \PraxisherzModul('fragebogen'), self::kette($k ?? new \PraxisherzModul('fragebogen'), $p, $jetzt ?? time())) !== [];
     }
+
+    /** Wie die letzte Ablage in die Akte ging, falls nicht einfach über den Aufruf („In die Akte per GDT, weil …“), sonst ''. */
+    public static string $weg = '';
 
     /**
-     * Schreibt die gewählten, noch nicht abgelegten Scores als einen Akteneintrag in die T2med-Akte.
+     * Schreibt die gewählten, noch nicht abgelegten Scores als einen Akteneintrag in die T2med-Akte (Kette der Basis: Aufruf, Device Flow, GDT).
      * @return int Anzahl der abgelegten Scores
      */
     public static function ablegen(\PraxisherzModul $k, Fhir $fhir, array $p, array $ids, ?int $jetzt = null): int {
         $jetzt ??= time();
-        $kontext = $p['kontext'];
-        if (Uebertragung::gdt($k)) return self::gdtAblegen($k, $p, $ids, $jetzt);
-        if ($kontext !== '') {
-            $token = Start::token($k, $kontext, $jetzt);
-            if ($token === null) throw new \InvalidArgumentException('Der Zugang zu T2med ist abgelaufen. Bitte den Patienten in T2med erneut mit „Fragebogen“ öffnen.');
-        } else {
-            // Patient aus dem Telefonbuch: Kontext über den automatischen Abgleich (Patientennummer und Geburtsdatum, Device Flow der Basis)
-            $zugang = self::ablegbar($p, $k) ? $k->t2medZugang(60) : null;
-            if ($zugang === null && self::ablegbar($p, $k)) throw new \InvalidArgumentException('Nicht abgelegt: Die Anmeldung bei T2med fehlt oder ist abgelaufen (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte). Oder den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
-            if ($zugang === null) throw new \InvalidArgumentException('Zum Ablegen den Patienten in T2med öffnen und dort „Fragebogen“ klicken.');
-            try {
-                $r = $fhir->kontextOhneAkte($zugang, Uebertragung::patientFuerT2med(['pid' => '', 'nummer' => $p['nummer'], 'name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum']]));
-            } catch (\RuntimeException $x) {
-                throw new \InvalidArgumentException('In T2med nicht abgelegt: ' . $x->getMessage());
-            }
-            $kontext = (string)$r['kontext'];
-            $token = (string)$zugang['token'];
-        }
+        self::$weg = '';
+        $a = self::kette($k, $p, $jetzt);
+        if (!self::ablegbar($p, $k, $jetzt)) throw new \InvalidArgumentException($a['kein_weg']);
         $ids = array_flip(array_map('intval', $ids));
         $zeilen = array_reverse(array_values(array_filter(self::verlauf($k, $p['schluessel']), static fn($z) => isset($ids[$z['id']]) && $z['abgelegt'] === 0 && $z['text'] !== '')));
         if (!$zeilen) throw new \InvalidArgumentException('Es gibt nichts abzulegen.');
         $text = implode("\n", array_map(static fn($z) => $z['text'], $zeilen));
         if (mb_strlen($text) > 4000) throw new \InvalidArgumentException('Der Akteneintrag wäre zu lang (über 4000 Zeichen). Bitte weniger Scores auf einmal ablegen.');
+        $kuerzel = Scores::einstellungen()['kuerzel'];
         try {
-            $fhir->eintragAblegen($kontext, $token, Scores::einstellungen()['kuerzel'], $text, $jetzt);
+            $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $fhir, 'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text],
+                'fhir' => static fn($f, string $kontext, string $token) => $f->eintragAblegen($kontext, $token, $kuerzel, $text, $jetzt)]]]);
         } catch (\RuntimeException $x) {
             throw new \InvalidArgumentException('In T2med nicht abgelegt: ' . $x->getMessage());
         }
+        self::$weg = $r['text'];
         $s = Speicher::pdo()->prepare('UPDATE score_ergebnisse SET abgelegt = ? WHERE id = ? AND patient = ?');
         foreach ($zeilen as $z) $s->execute([$jetzt, $z['id'], $p['schluessel']]);
         return count($zeilen);
     }
+
+    /** Gemerkte Angaben bleiben mindestens so lange wie der Verlauf. */
+    public static function angabenTage(): int { $e = Scores::einstellungen(); return max($e['verlauf_tage'], $e['angaben_tage']); }
 
     /** Löschfristen: Verlauf und gemerkte Angaben nach der eingestellten Zeit. */
     public static function aufraeumen(?int $jetzt = null): void {
@@ -262,6 +247,6 @@ final class Mappe {
         $e = Scores::einstellungen();
         $pdo = Speicher::pdo();
         $pdo->prepare('DELETE FROM score_ergebnisse WHERE zeit < ?')->execute([$jetzt - $e['verlauf_tage'] * 86400]);
-        $pdo->prepare('DELETE FROM score_angaben WHERE geaendert < ?')->execute([$jetzt - max($e['verlauf_tage'], $e['angaben_tage']) * 86400]);
+        $pdo->prepare('DELETE FROM score_angaben WHERE geaendert < ?')->execute([$jetzt - self::angabenTage() * 86400]);
     }
 }

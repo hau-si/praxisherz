@@ -450,3 +450,7 @@ input.tk-suchfeld { max-width: 360px; margin: 0 0 10px; }
   table.tk-vorrat :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
 }
 table.tk-vorrat .tag { white-space: nowrap; }
+/* Aufgaben einer Person, die heute fehlt (Uebernahme.php) */
+.tk-uliste { list-style: none; margin: 0 0 12px; padding: 0; }
+.tk-uliste li { padding: 6px 0; border-bottom: 1px solid #eef4f1; }
+.tk-uliste li:last-child { border-bottom: 0; }

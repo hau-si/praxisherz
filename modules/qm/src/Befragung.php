@@ -14,7 +14,7 @@ final class Befragung {
     public const MINDEST = 5;
     /** Bis zu so vielen Zehnteln unter dem Ziel gilt „knapp“. */
     public const KNAPP = 2;
-    /** Zeitraum, auf den sich der Hinweis in „Mein Überblick“ bezieht. */
+    /** Zeitraum, auf den sich der Hinweis in der Morgenübersicht bezieht. */
     public const HINWEIS_ZEIT = '90';
     public const AMPEL = ['erreicht' => 'Ziel erreicht', 'knapp' => 'knapp darunter', 'unter' => 'unter Ziel'];
     private const MAX_DATEI = 200000;
@@ -184,7 +184,7 @@ final class Befragung {
         return (int)$s->fetchColumn();
     }
 
-    // ---- Hinweise („Mein Überblick“) ----------------------------------------------------------------------------------------
+    // ---- Hinweise (die Morgenübersicht) ----------------------------------------------------------------------------------------
 
     /** Nur für das Recht „befragung“; nur Zahlen. @return list<array> */
     public static function hinweise(string $base, ?string $heute = null): array {

@@ -1,0 +1,11 @@
+# Praxisherz, Modul telefon: Anruferliste und Rückrufliste jede Minute.
+[Unit]
+Description=Praxisherz Modul telefon (Anruferliste, jede Minute)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=60s
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

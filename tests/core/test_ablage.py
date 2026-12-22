@@ -587,7 +587,7 @@ class Verbindungen(Umgebung):
         self.request({'action': 'ziel', 'daten': self.SMB})
         beispiel = json.loads((self.t / 'etc/module/beispiel.json').read_text())
         self.assertEqual(sorted(beispiel), ['mail', 't2med', 't2med_zugang'])   # beispiel meldet t2med und mail an
-        self.assertEqual(beispiel['t2med_zugang'], {'weg': 'fhir', 'aufruf': True, 'ohne': False})
+        self.assertEqual(beispiel['t2med_zugang'], {'weg': 'fhir', 'gdt': False, 'aufruf': True, 'ohne': False})
         self.assertEqual(beispiel['t2med']['api_key'], 'geheim-1')
         zeit = json.loads((self.t / 'etc/module/zeit.json').read_text())
         self.assertEqual(sorted(zeit), ['ablage'])                      # zeit bekommt weder T2med noch E-Mail

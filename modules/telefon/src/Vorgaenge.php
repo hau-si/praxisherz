@@ -13,7 +13,7 @@ namespace PraxisherzTelefon;
  */
 final class Vorgaenge {
     public const TYPEN = ['rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'rueckruf_details' => 'Rückruf',
-        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'kienzlefon_error' => 'Technischer Fehler'];
+        'rueckruf_tel_grund' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail', 'mehrere_anliegen' => 'Mehrere Anliegen', 'aufgelegt' => 'Hat aufgelegt', 'kienzlefon_error' => 'Technischer Fehler'];
     public const FELDER = ['vorname' => 'Vorname', 'nachname' => 'Nachname', 'geburtsdatum' => 'Geburtsdatum', 'telefon' => 'Rückrufnummer',
         'medikamente' => 'Medikamente', 'fachrichtung' => 'Fachrichtung', 'grund' => 'Grund', 'anliegen' => 'Anliegen', 'abgabe' => 'Abgabe'];
     private const ID = '/^[A-Za-z0-9_-]{1,80}$/D';
@@ -26,11 +26,11 @@ final class Vorgaenge {
     /** Austauschordner mit dem Modul Dokumente: E-Mails von Patienten als Anliegen (anfragen/), Wunsch „Anhang in den Posteingang“ (uebernehmen/). */
     public static string $austauschDokumente = '/var/spool/praxisherz/austausch/dokumente_telefon';
 
-    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | anruf. */
+    /** Herkunft eines Anliegens aus seiner Kennung (ohne zu entschlüsseln): email | homepage | hand | aufgelegt | anruf. */
     public static function herkunft(string $id): string {
-        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : 'anruf');
+        return preg_match('/_mails?-[0-9a-f]{12}$/D', $id) ? 'email' : (preg_match('/_web-[0-9a-f]{6,}$/D', $id) ? 'homepage' : (preg_match('/_hand-[0-9a-f]{12}$/D', $id) ? 'hand' : (preg_match('/_auf-[0-9a-f]{12}$/D', $id) ? 'aufgelegt' : 'anruf')));
     }
-    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen'];
+    public const HERKUNFT = ['anruf' => 'Anrufe', 'email' => 'E-Mails', 'homepage' => 'Online-Anfragen', 'hand' => 'Selbst aufgeschrieben', 'aufgelegt' => 'Hat aufgelegt'];
 
     /**
      * Spam (nur E-Mails): Dokumente kennzeichnet Verdächtiges in der Kennung („_mails-“). Im Stand steht die Entscheidung der Praxis
@@ -73,7 +73,7 @@ final class Vorgaenge {
 
     /**
      * Dokumente hat eine E-Mail in einen Ordner gelegt (zurueck/<kennung>.json): das Anliegen verschwindet hier, solange es noch niemand
-     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage). Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
+     * angefasst hat (Stand „neu“, kein Kommentar, keine Antwort, keine Wiedervorlage) und kein vergeblicher Anruf daran hängt. Es liegt dann 7 Tage im Papierkorb. Sonst meldet das Telefon
      * „bleibt“, damit die E-Mail dort nicht ein zweites Mal beantwortet wird (Meldung vor dem Löschen des Wunschs). Liefert die Zahl.
      */
     private static function zurueckgenommen(string $ax): int {
@@ -83,7 +83,7 @@ final class Vorgaenge {
             $id = is_array($w) && preg_match('/^[0-9]{8}_[0-9]{6}_mail-[0-9a-f]{12}$/D', (string)($w['kennung'] ?? '')) ? (string)$w['kennung'] : '';
             if ($id === '' || self::ort($id) !== 'offen') { @unlink($f); continue; }
             $s = self::stand($id, 'offen');
-            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && !is_file(self::pfad($id, 'offen', '.kommentare'));
+            $weg = $s['status'] === 'neu' && $s['wv'] === null && $s['patient'] === null && !is_array($s['mail']) && self::vergeblich(['stand' => $s]) === 0 && !is_file(self::pfad($id, 'offen', '.kommentare'));
             if ($weg) {
                 self::$mailStill = true;
                 try { self::verschieben($id, 'papierkorb'); $n++; } catch (\Throwable) { $weg = false; } finally { self::$mailStill = false; }
@@ -225,8 +225,14 @@ final class Vorgaenge {
             'patient' => is_array($d['patient'] ?? null) && is_string($d['patient']['n'] ?? null) ? $d['patient'] : null,
             'wv' => is_array($d['wv'] ?? null) && is_string($d['wv']['tag'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d['wv']['tag']) ? $d['wv'] : null,
             // E-Mail: Entscheidung über Spam, verschickte Antworten (Zeit, Name – nie der Text) und in den Posteingang gegebene Anhänge
-            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null];
+            'spam' => is_bool($d['spam'] ?? null) ? $d['spam'] : null, 'mail' => is_array($d['mail'] ?? null) ? $d['mail'] : null,
+            // Anrufe ohne Gespräch (Anrufer): k = Kennung → Zeit, gespraech = Zeit des nächsten Gesprächs; selbst = von selbst erledigt oder zusammengelegt
+            'anrufe' => is_array($d['anrufe']['k'] ?? null) ? ['k' => array_filter($d['anrufe']['k'], 'is_int'), 'leer' => ($d['anrufe']['leer'] ?? false) === true, 'gespraech' => (int)($d['anrufe']['gespraech'] ?? 0)] : null,
+            'selbst' => is_array($d['selbst'] ?? null) && is_string($d['selbst']['art'] ?? null) ? $d['selbst'] : null];
     }
+
+    /** Reiter eines offenen Anliegens: der Bearbeitungsstand; eine liegen gebliebene Antwort des Arztes steht für alle unter „Neu“ (Rueckfragen). */
+    public static function reiter(array $stand): string { return Rueckfragen::fuerAlle($stand) ? 'neu' : $stand['status']; }
 
     /** Wiedervorlage im Stand setzen oder (null) entfernen; liefert die vorige. Nur offene Anliegen. */
     public static function wiedervorlageSetzen(string $id, ?array $wv): ?array {
@@ -273,7 +279,7 @@ final class Vorgaenge {
             self::standSchreiben($id, $ort, $st);
         });
         $wer = $p !== null ? Verzeichnis::name($p) . ' (Nr. ' . $nummer . ')' : '';
-        self::kommentieren($k, $id, $p !== null ? 'Patient gewählt: ' . $wer . '.' : 'Wahl des Patienten aufgehoben.');
+        self::tat($k, $id, $p !== null ? 'hat den Patienten gewählt: ' . $wer : 'hat die Wahl des Patienten aufgehoben');
         return $wer;
     }
 
@@ -296,6 +302,7 @@ final class Vorgaenge {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['erledigt' => ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, $ort));
         });
+        self::tat($k, $id, 'hat das Anliegen erledigt');
     }
 
     /**
@@ -409,7 +416,7 @@ final class Vorgaenge {
             // Spam: nur im eigenen Bereich, sonst nirgends unter den offenen
             if ($ort === 'offen' && self::istSpam($id, $stand) !== ($bereich === 'spam')) continue;
             if ($bereich === 'spam') { $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f); continue; }
-            if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || $stand['status'] !== $bereich))) continue;
+            if ($bereich === 'spaeter' ? !$spaeter : ($ort === 'offen' && in_array($bereich, self::STATUS, true) && ($spaeter || self::reiter($stand) !== $bereich))) continue;
             $out[] = self::lesen($k, $id, $ort, $stand, $geheim, $f);
         }
         // Offene Anliegen: älteste zuerst (wer am längsten wartet, steht oben); Erledigte und Papierkorb: neueste zuerst. Dringende immer oben.
@@ -417,8 +424,12 @@ final class Vorgaenge {
         $aufsteigend = $ort === 'offen';
         $wv = fn($v) => $bereich === 'spaeter' ? (string)($v['stand']['wv']['tag'] ?? '') : '';
         $dran = fn($v) => $ort === 'offen' && $bereich !== 'spaeter' && Wiedervorlage::faellig($v['stand']);
-        usort($out, fn($a, $b) => [$b['stand']['dringend'], $dran($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
-            <=> [$a['stand']['dringend'], $dran($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
+        // „Beim Arzt“: Fragen an mich (oder die ich vertrete) stehen oben
+        $mir = fn($v) => $bereich === 'ruecksprache' && Rueckfragen::sieht($k->benutzer(), (string)($v['stand']['rs']['an'] ?? ''));
+        // Mehrfach angerufen, ohne jemanden zu erreichen: weiter oben (wer öfter anrief, zuerst)
+        $oft = fn($v) => $ort === 'offen' ? Vorgaenge::vergeblich($v) : 0;
+        usort($out, fn($a, $b) => [$mir($b), $b['stand']['dringend'], $dran($b), $oft($b), $wv($a), $aufsteigend ? $alter($a) : $alter($b), $aufsteigend ? $a['id'] : $b['id']]
+            <=> [$mir($a), $a['stand']['dringend'], $dran($a), $oft($a), $wv($b), $aufsteigend ? $alter($b) : $alter($a), $aufsteigend ? $b['id'] : $a['id']]);
         return $out;
     }
 
@@ -506,19 +517,25 @@ final class Vorgaenge {
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
             $id = substr(basename($f), 0, -strlen('.json.enc'));
             $st = self::stand($id, 'offen');
-            $n[self::istSpam($id, $st) ? 'spam' : (Wiedervorlage::spaeter($st) ? 'spaeter' : $st['status'])]++;
+            $n[self::istSpam($id, $st) ? 'spam' : (Wiedervorlage::spaeter($st) ? 'spaeter' : self::reiter($st))]++;
         }
         return $n;
     }
 
     /** Für einen Benutzer: Anliegen, die zur Rücksprache bei ihm liegen, und unbesehene Antworten auf eigene Rückfragen. */
     public static function meine(string $login): array {
-        $n = ['ruecksprache' => 0, 'antworten' => 0];
+        $n = ['ruecksprache' => 0, 'antworten' => 0, 'dringend' => 0, 'aelteste' => 0, 'antwort_id' => ''];
         if ($login === '') return $n;
         foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
-            $s = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
-            if ($s['status'] === 'ruecksprache' && ($s['rs']['an'] ?? '') === $login) $n['ruecksprache']++;
-            if ($s['status'] === 'bearbeitung' && $s['bearbeiter'] === $login && $s['antwort'] !== null && !($s['antwort']['gesehen'] ?? false)) $n['antworten']++;
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            $s = self::stand($id, 'offen');
+            if ($s['status'] === 'ruecksprache' && Rueckfragen::sieht($login, (string)($s['rs']['an'] ?? ''))) {
+                $n['ruecksprache']++;
+                if ($s['dringend']) $n['dringend']++;
+                $seit = (int)($s['rs']['seit'] ?? 0);
+                if ($seit > 0 && ($n['aelteste'] === 0 || $seit < $n['aelteste'])) $n['aelteste'] = $seit;
+            }
+            if ($s['status'] === 'bearbeitung' && $s['bearbeiter'] === $login && $s['antwort'] !== null && !($s['antwort']['gesehen'] ?? false)) { $n['antworten']++; $n['antwort_id'] = $id; }
         }
         return $n;
     }
@@ -532,15 +549,29 @@ final class Vorgaenge {
         $m = self::meine($login);
         $out = [];
         if ($ruecksprache && $m['ruecksprache'] > 0) $out[] = ['titel' => $m['ruecksprache'] === 1 ? '1 Rückfrage an Sie' : $m['ruecksprache'] . ' Rückfragen an Sie',
-            'text' => 'Bitte ansehen und zur Bearbeitung zurückschicken', 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
+            'text' => ($m['dringend'] > 0 ? $m['dringend'] . ' dringend · ' : '') . ($m['ruecksprache'] > 1 ? 'älteste ' : '') . self::seitText($m['aelteste']), 'marke' => 'rücksprache', 'stufe' => 'warn', 'zahl' => $m['ruecksprache'], 'ton' => true, 'link' => $base . '/?bereich=ruecksprache'];
         if (!$vorgaenge) return $out;
         if (($zf = self::zustellfehlerOffen()) > 0) $out[] = ['titel' => $zf === 1 ? '1 E-Mail kam nicht an' : $zf . ' E-Mails kamen nicht an',
             'text' => 'Antwort unzustellbar – bitte anders erreichen', 'marke' => 'unzustellbar', 'stufe' => 'err', 'zahl' => $zf, 'link' => $base . '/'];
         if ($m['antworten'] > 0) $out[] = ['titel' => $m['antworten'] === 1 ? '1 Antwort vom Arzt' : $m['antworten'] . ' Antworten vom Arzt',
-            'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . '/?bereich=bearbeitung'];
+            'text' => 'Zurück zur Bearbeitung', 'marke' => 'antwort', 'stufe' => 'warn', 'zahl' => $m['antworten'], 'ton' => true, 'link' => $base . ($m['antworten'] === 1 ? '/?id=' . $m['antwort_id'] : '/?bereich=bearbeitung')];
+        // „Hat aufgelegt“ zählt eigens und ohne Ton (die Person hat nichts hinterlassen)
+        $auf = count(array_filter(glob(self::ordner() . '/*_auf-*.json.enc') ?: [], function ($f) {
+            $s = self::stand(substr(basename($f), 0, -strlen('.json.enc')), 'offen');
+            return $s['status'] === 'neu' && !Wiedervorlage::spaeter($s);
+        }));
+        $n['neu'] -= $auf;
+        if ($auf > 0) $out[] = ['titel' => $auf === 1 ? '1 Anrufer hat aufgelegt' : $auf . ' Anrufer haben aufgelegt', 'text' => 'Zurückrufen', 'marke' => 'aufgelegt', 'stufe' => 'warn', 'zahl' => $auf, 'link' => $base . '/'];
         if ($n['neu'] > 0) $out[] = ['titel' => $n['neu'] === 1 ? '1 neues Anliegen' : $n['neu'] . ' neue Anliegen', 'text' => 'Vom Anrufbeantworter oder von der Homepage' . ($n['bearbeitung'] > 0 ? ' · ' . $n['bearbeitung'] . ' in Bearbeitung' : ''),
             'marke' => 'neu', 'stufe' => 'warn', 'zahl' => $n['neu'], 'ton' => true, 'link' => $base . '/'];
         return $out;
+    }
+
+    /** „seit heute 9:12“, „seit gestern“, „seit 18.12.“ */
+    private static function seitText(int $zeit): string {
+        if ($zeit <= 0) return 'offen';
+        $tag = date('Y-m-d', $zeit);
+        return 'seit ' . ($tag === date('Y-m-d') ? 'heute ' . date('G:i', $zeit) : ($tag === date('Y-m-d', time() - 86400) ? 'gestern' : date('d.m.', $zeit)));
     }
 
     public static function anzahlOffen(): int { self::einsammeln(); return count(glob(self::ordner() . '/*.json.enc') ?: []); }
@@ -632,7 +663,51 @@ final class Vorgaenge {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Vorgänge lassen sich übernehmen.');
             $s = self::stand($id, 'offen');
             self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time(), 'rs' => null, 'antwort' => null] + $s);
+            self::tat($k, $id, 'hat übernommen');
         });
+    }
+
+    /** Anliegen in Arbeit bei Personen, die heute fehlen (Modul Personal): Anmeldename → [Name, Zahl]. Nie mit Grund. @return array<string, array{name:string,n:int}> */
+    public static function verwaist(string $ich = ''): array {
+        $weg = Rueckfragen::abwesend();
+        if (!$weg) return [];
+        $out = [];
+        foreach (glob(self::ordner() . '/*.stand.json') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            if (!is_file(self::pfad($id, 'offen'))) continue;
+            $s = self::stand($id, 'offen');
+            if ($s['status'] !== 'bearbeitung' || !isset($weg[$s['bearbeiter']]) || $s['bearbeiter'] === $ich) continue;
+            $out[$s['bearbeiter']] = ['name' => $s['name'] !== '' ? $s['name'] : $s['bearbeiter'], 'n' => ($out[$s['bearbeiter']]['n'] ?? 0) + 1];
+        }
+        return $out;
+    }
+
+    /** Sprungziel der Zeile „… fehlt heute“ in der Liste. */
+    public static function anker(string $login): string { return 'uebernehmen-' . $login; }
+
+    /** Feld „uebernehmen“ der Hinweis-Antwort für die Morgenübersicht (docs/MODUL-SCHNITTSTELLE.md): nur Zahl und Anmeldename, keine Patienten, nie der Grund. @return list<array> */
+    public static function uebernehmenMelden(string $ich, string $seite): array {
+        $out = [];
+        foreach (self::verwaist($ich) as $login => $w) $out[] = ['login' => (string)$login, 'text' => $w['n'] . ' Anliegen', 'zahl' => $w['n'], 'link' => $seite . '#' . rawurlencode(self::anker((string)$login))];
+        return $out;
+    }
+
+    /** Alle Anliegen in Arbeit einer heute fehlenden Person übernehmen; ungesehene Antworten vom Arzt bleiben als „Antwort“ gekennzeichnet. */
+    public static function alleUebernehmen(\PraxisherzModul $k, string $von): int {
+        if (!isset(self::verwaist($k->benutzer())[$von])) throw new \InvalidArgumentException('Hier gibt es nichts mehr zu übernehmen.');
+        $n = 0;
+        foreach (glob(self::ordner() . '/*.stand.json') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.stand.json'));
+            $n += self::gesperrt(static function () use ($k, $id, $von): int {
+                if (self::ort($id) !== 'offen') return 0;
+                $s = self::stand($id, 'offen');
+                if ($s['status'] !== 'bearbeitung' || $s['bearbeiter'] !== $von) return 0;
+                self::standSchreiben($id, 'offen', ['bearbeiter' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'seit' => time()] + $s);
+                self::tat($k, $id, 'hat von ' . ($s['name'] ?: $von) . ' übernommen');
+                return 1;
+            });
+        }
+        return $n;
     }
 
     public static function freigeben(string $id): void {
@@ -663,17 +738,33 @@ final class Vorgaenge {
         return $ziel['name'];
     }
 
-    /** Vom Arzt zurück zur Bearbeitung: wieder „In Bearbeitung“ bei der Person, die gefragt hat; die Antwort (freiwillig) als Kommentar. */
+    /** Vom Arzt zurück zur Bearbeitung: wieder „In Bearbeitung“ bei der Person, die gefragt hat; die Antwort steht als Kommentar dabei (Pflicht). */
     public static function zurueckschicken(\PraxisherzModul $k, string $id, string $antwort): string {
+        if (trim($antwort) === '') throw new \InvalidArgumentException('Bitte eine Antwort schreiben oder eine Kurzantwort antippen.');
         return self::gesperrt(static function () use ($k, $id, $antwort): string {
             if (self::ortOderFehler($id) !== 'offen') throw new \InvalidArgumentException('Nur offene Anliegen.');
             $s = self::stand($id, 'offen');
             if ($s['status'] !== 'ruecksprache') throw new \InvalidArgumentException('Dieses Anliegen liegt nicht beim Arzt.');
-            if (trim($antwort) !== '') self::kommentieren($k, $id, $antwort, 'antwort');
+            self::kommentieren($k, $id, $antwort, 'antwort');
             $rs = $s['rs'];
+            // rs bleibt an der Antwort, damit sie sich kurz zurücknehmen lässt (antwortZurueck)
             self::standSchreiben($id, 'offen', ['status' => 'bearbeitung', 'bearbeiter' => (string)$rs['von'], 'name' => (string)$rs['von_name'], 'seit' => time(), 'rs' => null,
-                'antwort' => ['von_name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'gesehen' => false]] + $s);
+                'antwort' => ['von' => $k->benutzer(), 'von_name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'gesehen' => false, 'rs' => $rs]] + $s);
             return (string)$rs['von_name'];
+        });
+    }
+
+    /** Eigene Antwort kurz nach dem Tipp zurücknehmen: die Frage liegt wieder beim Arzt. Nur solange sie niemand geöffnet hat. */
+    public static function antwortZurueck(\PraxisherzModul $k, string $id): void {
+        self::gesperrt(static function () use ($k, $id): void {
+            $s = self::ortOderFehler($id) === 'offen' ? self::stand($id, 'offen') : null;
+            $a = $s['antwort'] ?? null;
+            if ($s === null || $s['status'] !== 'bearbeitung' || !is_array($a) || !is_array($a['rs'] ?? null) || ($a['von'] ?? '') !== $k->benutzer() || !empty($a['gesehen'])
+                || time() - (int)($a['zeit'] ?? 0) > Rueckfragen::RUECK_FRIST) throw new \InvalidArgumentException('Die Antwort lässt sich nicht mehr zurücknehmen. Bitte einen Kommentar dazuschreiben.');
+            $liste = self::kommentare($k, $id, 'offen');
+            for ($i = count($liste) - 1; $i >= 0; $i--) if (($liste[$i]['art'] ?? '') === 'antwort' && ($liste[$i]['von'] ?? '') === $k->benutzer()) { array_splice($liste, $i, 1); break; }
+            self::kommentareSchreiben($k, $id, 'offen', $liste);
+            self::standSchreiben($id, 'offen', ['status' => 'ruecksprache', 'bearbeiter' => '', 'name' => '', 'seit' => 0, 'rs' => $a['rs'], 'antwort' => null] + $s);
         });
     }
 
@@ -705,11 +796,15 @@ final class Vorgaenge {
     }
 
     /** Akteneintrag in T2med geschrieben: im Stand (Zeit, wer) und als Kommentar festhalten. */
-    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit): void {
-        self::gesperrt(static function () use ($k, $id, $zeit): void {
+    public static function akteVermerken(\PraxisherzModul $k, string $id, int $zeit, string $weg = ''): void {
+        self::gesperrt(static function () use ($k, $id, $zeit, $weg): void {
             $ort = self::ortOderFehler($id);
             self::standSchreiben($id, $ort, ['akte' => ['zeit' => $zeit, 'name' => $k->name() ?: $k->benutzer()]] + self::stand($id, $ort));
-            self::kommentieren($k, $id, 'Akteneintrag in T2med geschrieben.');
+            self::tat($k, $id, 'hat in die Akte geschrieben');
+            // Der Weg („per GDT, weil …“) ist Technik: nie unter „Bearbeitung“, sondern am Akteneintrag und unter „Alle Schritte“. Der Eintrag ist
+            // schon geschrieben – lässt sich der Weg nicht vermerken, darf das nicht wie ein Fehlschlag aussehen.
+            try { self::kommentieren($k, $id, $weg === '' ? 'Akteneintrag in T2med geschrieben.' : mb_substr('Akteneintrag: ' . $weg, 0, 2000), 'akteweg'); }
+            catch (\Throwable $e) { error_log('telefon: Weg des Akteneintrags ließ sich nicht vermerken (' . get_class($e) . ').'); }
         });
     }
 
@@ -732,7 +827,15 @@ final class Vorgaenge {
         });
     }
 
-    /** $schon = so viele Kommentare dieser Art kannte der Aufrufer; sind es inzwischen mehr, war ein anderer schneller, und es kommt keiner dazu. */
+    private static function kommentareSchreiben(\PraxisherzModul $k, string $id, string $ort, array $liste): void {
+        self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode(array_values($liste), JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
+    }
+
+    /** Arten im Verlauf, die von der KI oder der Technik stammen; sie stehen nie unter „Bearbeitung“, nur unter „Mehr“ → „Alle Schritte“. */
+    public const TECHNISCH = ['ki', 'kitext', 'kisms', 'kidring', 'akteweg'];
+
+    /** $schon = so viele Kommentare dieser Art kannte der Aufrufer; sind es inzwischen mehr, war ein anderer schneller, und es kommt keiner dazu.
+     * Ebenso, wenn ihn inzwischen jemand von Hand geändert hat. */
     public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = [], ?int $schon = null): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
@@ -740,12 +843,311 @@ final class Vorgaenge {
         self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien, $schon): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
-            if ($schon !== null && count(array_filter($liste, static fn($c): bool => is_array($c) && ($c['art'] ?? '') === $art)) > $schon) return;
-            if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
-            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext', 'kisms', 'mail'], true) ? ['art' => $art] : [])
+            if ($schon !== null) {
+                $gleiche = array_filter($liste, static fn($c): bool => is_array($c) && ($c['art'] ?? '') === $art);
+                if (count($gleiche) > $schon || array_filter($gleiche, static fn($c): bool => !empty($c['geaendert']))) return;
+            }
+            if (count(array_filter($liste, fn($x) => ($x['art'] ?? '') !== 'tat')) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
+            $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'mail', ...self::TECHNISCH], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);
-            self::schreiben(self::pfad($id, $ort, '.kommentare'), $k->verschluesseln((string)json_encode($liste, JSON_UNESCAPED_UNICODE), 'vorgaenge-kommentare'), 0600);
+            self::kommentareSchreiben($k, $id, $ort, $liste);
         });
+    }
+
+    public const TATEN_MAX = 60;
+
+    /**
+     * Handlung einer Person für den Abschnitt „Bearbeitung“ („hat übernommen“, „hat eine SMS geschickt: …“): verschlüsselt neben den
+     * Kommentaren, Art „tat“. Wirft nie – die Handlung selbst ist schon geschehen. Dieselbe Tat derselben Person binnen 10 Minuten zählt einmal.
+     */
+    public static function tat(\PraxisherzModul $k, string $id, string $text): void {
+        if ($k->benutzer() === '') return;   // Dienste im Hintergrund sind keine Person
+        try {
+            self::gesperrt(static function () use ($k, $id, $text): void {
+                $ort = self::ortOderFehler($id);
+                $liste = self::kommentare($k, $id, $ort);
+                $letzte = $liste ? $liste[count($liste) - 1] : null;
+                if (($letzte['art'] ?? '') === 'tat' && $letzte['von'] === $k->benutzer() && $letzte['text'] === $text && time() - (int)$letzte['zeit'] < 600) array_pop($liste);
+                $taten = array_keys(array_filter($liste, fn($x) => ($x['art'] ?? '') === 'tat'));
+                if (count($taten) >= self::TATEN_MAX) unset($liste[$taten[0]]);
+                $liste[] = ['von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time(), 'text' => mb_substr(trim($text), 0, 1000), 'art' => 'tat'];
+                self::kommentareSchreiben($k, $id, $ort, $liste);
+            });
+        } catch (\Throwable $e) {
+            error_log('telefon: Schritt ließ sich nicht vermerken (' . get_class($e) . ').');
+        }
+    }
+
+    /** Bearbeitung durch Menschen, neueste zuerst (ohne KI und Technik). @return list<array> */
+    public static function bearbeitung(array $v): array {
+        return array_reverse(array_values(array_filter((array)($v['kommentare'] ?? []), fn($x) => is_array($x) && !in_array($x['art'] ?? '', self::TECHNISCH, true) && trim((string)($x['name'] ?? '')) !== '' && ($x['name'] ?? '') !== 'KI')));
+    }
+
+    // ---- KI-Text von Hand ändern (Wunsch des Nutzers 21.12.2026) -----------------------------------------------------------------------
+    /** Kurzer Prüfwert eines Texts: Wer mit einem älteren Stand speichert, überschreibt nichts still. */
+    public static function textStand(string $text): string { return substr(hash('sha256', $text), 0, 16); }
+
+    /**
+     * KI-Text ändern: $was = 'ki' (Zusammenfassung) oder 'kitext:<datei>' (Text einer Aufnahme). $stand = textStand des Texts, der beim Öffnen
+     * im Feld stand; passt er nicht mehr, liefert die Funktion konflikt mit dem jetzigen Text und Namen, ohne zu speichern. $text = null stellt den Text der KI wieder
+     * her. Der ursprüngliche Text bleibt immer gespeichert.
+     * @return array{text:string, stand:string, geaendert:bool, von:string, konflikt:bool}
+     */
+    public static function kiTextSetzen(\PraxisherzModul $k, string $id, string $was, ?string $text, string $stand): array {
+        $datei = str_starts_with($was, 'kitext:') ? substr($was, 7) : '';
+        if ($was !== 'ki' && !preg_match('/^[A-Za-z0-9_-]{1,80}\.wav$/D', $datei)) throw new \InvalidArgumentException('Unbekannter Text.');
+        if ($text !== null) {
+            $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
+            if ($text === '') throw new \InvalidArgumentException('Der Text ist leer. Mit „KI-Text wiederherstellen“ kommt der ursprüngliche zurück.');
+            if (mb_strlen($text) > 1900) throw new \InvalidArgumentException('Höchstens 1900 Zeichen.');
+        }
+        $aus = self::gesperrt(static function () use ($k, $id, $datei, $text, $stand): array {
+            $ort = self::ortOderFehler($id);
+            $liste = self::kommentare($k, $id, $ort);
+            $art = $datei === '' ? 'ki' : 'kitext';
+            $i = null;
+            foreach ($liste as $n => $x) if (is_array($x) && ($x['art'] ?? '') === $art && ($datei === '' || is_string($x['dateien'][$datei] ?? null))) $i = $n;
+            if ($i === null) throw new \InvalidArgumentException('Diesen Text gibt es nicht mehr. Bitte die Seite neu laden.');
+            $schl = $datei === '' ? 'text' : $datei;
+            $jetzt = $datei === '' ? (string)$liste[$i]['text'] : (string)$liste[$i]['dateien'][$datei];
+            $original = $liste[$i]['original'][$schl] ?? null;
+            $wer = (string)($liste[$i]['geaendert'][$schl] ?? '');
+            $stat = static fn(string $t, bool $g, string $von, bool $konflikt, bool $neu): array => ['text' => $t, 'stand' => self::textStand($t), 'geaendert' => $g, 'von' => $von, 'konflikt' => $konflikt, 'neu' => $neu];
+            if (!hash_equals(self::textStand($jetzt), $stand)) return $stat($jetzt, is_string($original), $wer, true, false);
+            $ziel = $text ?? (is_string($original) ? $original : $jetzt);
+            if ($ziel === $jetzt) return $stat($jetzt, is_string($original), $wer, false, false);
+            if (!is_string($original)) $liste[$i]['original'][$schl] = $jetzt;
+            elseif ($ziel === $original) unset($liste[$i]['original'][$schl]);
+            $anders = isset($liste[$i]['original'][$schl]);
+            if ($anders) $liste[$i]['geaendert'][$schl] = $k->name() ?: $k->benutzer(); else unset($liste[$i]['geaendert'][$schl]);
+            if ($datei === '') $liste[$i]['text'] = $ziel; else $liste[$i]['dateien'][$datei] = $ziel;
+            self::kommentareSchreiben($k, $id, $ort, $liste);
+            return $stat($ziel, $anders, $anders ? ($k->name() ?: $k->benutzer()) : '', false, true);
+        });
+        if ($aus['neu']) self::tat($k, $id, $aus['geaendert'] ? 'hat den Text geändert' : 'hat den KI-Text wiederhergestellt');
+        unset($aus['neu']);
+        return $aus;
+    }
+
+    // ---- Wann lohnt eine Zusammenfassung? (Bestätigung des Nutzers 21.12.2026) ----------------------------------------------------------
+    /** Ab so vielen Zeichen gilt ein Text als länger; darunter nur mit mehr als zwei Sätzen und mindestens der Hälfte. */
+    public const LANG_AB = 240;
+    /** Ohne lesbaren Text zählt die Dauer der Aufnahmen (Sekunden). */
+    public const LANG_SEKUNDEN = 25;
+
+    /** Hat der Patient frei gesprochen oder geschrieben (sonst fertige Angaben aus dem Formular der Homepage oder selbst aufgeschrieben)? */
+    private static function freierText(array $v): string {
+        $d = (array)($v['daten'] ?? []);
+        $kitext = (array)(Akte::kiKommentar($v, 'kitext')['dateien'] ?? []);
+        $online = ($d['quelle'] ?? '') === 'homepage';
+        $aus = [];
+        $gut = static fn($t): string => is_scalar($t) && !in_array(trim((string)$t), ['', 'unbekannt', self::OHNE_TEXT], true) ? trim((string)$t) : '';
+        foreach ((array)($d['_kienzlefon']['audio'] ?? []) as $a) {
+            $feld = is_array($a) ? (string)($a['feld'] ?? '') : '';
+            if (isset($kitext[(string)($a['datei'] ?? '')]) && in_array($feld, Ki::FELDER, true)) { $aus[] = $gut($kitext[$a['datei']]); if (!isset($a['index'])) unset($d[$feld]); }
+        }
+        foreach ([$d, ...array_filter((array)($d['anliegen_liste'] ?? []), 'is_array')] as $q) foreach ($online ? ['anliegen'] : Ki::FELDER as $f) $aus[] = $gut($q[$f] ?? '');
+        return trim(implode(' ', array_filter($aus)));
+    }
+
+    /**
+     * Automatisch zusammenfassen nur, wo es hilft: längere Anrufe und E-Mails und „Sonstiges“ der Homepage mit viel Text. Nie bei Rezept oder
+     * Überweisung von der Homepage, kurzen Texten (ein, zwei Sätze), Terminwünschen mit fertigen Angaben und selbst Aufgeschriebenem.
+     */
+    public static function lohntZusammenfassung(array $v): bool {
+        if (in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true)) return false;
+        $t = self::freierText($v);
+        if ($t === '') {
+            $s = 0.0;
+            foreach (self::aufnahmen($v) as $a) if (in_array($a['feld'], Ki::FELDER, true)) $s += (float)(Welle::lesen((string)self::tonDatei((string)$v['id'], $a['datei']))['dauer'] ?? 0);
+            return $s > self::LANG_SEKUNDEN;
+        }
+        $lang = mb_strlen($t);
+        if (($v['typ'] ?? '') === 'termin') return $lang >= 2 * self::LANG_AB;
+        return $lang >= self::LANG_AB || ($lang >= self::LANG_AB / 2 && count(preg_split('/(?<=[.!?])\s+/u', $t) ?: []) > 2);
+    }
+
+    /** Kurze Texte bekommen keine Zusammenfassung; auf Dringlichkeit prüft die KI sie trotzdem (nicht bei fertigen Angaben ohne freien Text). */
+    public static function dringlichkeitPruefen(array $v): bool { return !in_array(self::herkunft((string)($v['id'] ?? '')), ['hand', 'aufgelegt'], true) && (self::freierText($v) !== '' || self::aufnahmen($v) !== []); }
+
+    /** Eigenes Anliegen verschlüsselt ablegen (Format 2 wie die Online-Anfragen); $stand kommt zuerst, damit niemand es ohne ihn sieht. */
+    private static function ablegen(\PraxisherzModul $k, string $id, array $daten, array $stand = []): void {
+        self::schluesselSicherstellen($k);
+        $pub = openssl_pkey_get_public((string)@file_get_contents(self::oeffentlich()));
+        $schluessel = random_bytes(32);
+        $iv = random_bytes(12);
+        $ct = openssl_encrypt((string)json_encode($daten, JSON_UNESCAPED_UNICODE), 'aes-256-gcm', $schluessel, OPENSSL_RAW_DATA, $iv, $tag, 'praxisherz-vorgang-v2');
+        if ($pub === false || $ct === false || !openssl_public_encrypt($schluessel, $ek, $pub, OPENSSL_PKCS1_OAEP_PADDING)) throw new \RuntimeException('Das Anliegen ließ sich nicht verschlüsseln.');
+        if (!is_dir(self::ordner())) mkdir(self::ordner(), 0700, true);
+        if ($stand) self::standSchreiben($id, 'offen', $stand);
+        self::schreiben(self::pfad($id, 'offen'), (string)json_encode(['v' => 2, 'cipher' => 'AES-256-GCM', 'ek' => base64_encode($ek), 'iv' => base64_encode($iv), 'ct' => base64_encode($ct), 'tag' => base64_encode((string)$tag)]), 0600);
+    }
+
+    // ---- Anrufe ohne Gespräch: „Hat aufgelegt“ (Anrufer, Entscheidungen des Nutzers 21.12.2026) ------------------------------------------
+    // Alles hier geschieht von selbst: Es steht im Stand, nie als Tat unter „Bearbeitung“ (dort nur, was Personen getan haben).
+    /** Datei der Anruferliste öffnen (lib/telefon-ereignisse verschlüsselt sie wie ein Anliegen). */
+    public static function oeffnen(\PraxisherzModul $k, string $json): array { return self::entschluesseln($json, self::geheimerSchluessel($k)); }
+
+    /** Ändert sich, sobald ein offenes Anliegen dazukommt, verschwindet oder einen anderen Patienten bekommt (ohne zu entschlüsseln). */
+    public static function offenMarke(): string {
+        self::einsammeln();
+        $t = '';
+        foreach (glob(self::ordner() . '/*.json.enc') ?: [] as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            $s = self::stand($id, 'offen');
+            $t .= $id . '|' . (int)($s['patient']['zeit'] ?? 0) . '|' . (int)self::istSpam($id, $s) . (self::herkunft($id) === 'aufgelegt' && self::inHand($s) ? '|h' : '') . "\n";
+        }
+        return substr(hash('sha256', $t), 0, 16);
+    }
+
+    /** Hängt an dem Anliegen noch etwas, das nicht von selbst verschwinden darf: Frage beim Arzt, ungelesene Antwort oder Wiedervorlage? */
+    public static function inHand(array $stand): bool {
+        return $stand['status'] === 'ruecksprache' || $stand['wv'] !== null || (is_array($stand['antwort']) && empty($stand['antwort']['gesehen']));
+    }
+
+    public static function aufgelegtDa(): bool { return (glob(self::ordner() . '/*_auf-*.json.enc') ?: []) !== []; }
+
+    /** Alle lesbaren offenen Anliegen ohne Spam und technische Fehler, älteste zuerst (ohne die Reihenfolge der Liste). @return list<array> */
+    public static function offene(\PraxisherzModul $k): array {
+        $dateien = glob(self::ordner() . '/*.json.enc') ?: [];
+        $geheim = $dateien ? self::geheimerSchluessel($k) : null;
+        $out = [];
+        foreach ($dateien as $f) {
+            $id = substr(basename($f), 0, -strlen('.json.enc'));
+            if ($geheim === null || !preg_match(self::ID, $id) || is_link($f)) continue;
+            $s = self::stand($id, 'offen');
+            if (self::istSpam($id, $s)) continue;
+            $v = self::lesen($k, $id, 'offen', $s, $geheim, $f);
+            if (!isset($v['fehler']) && $v['typ'] !== 'kienzlefon_error') $out[] = $v;
+        }
+        return $out;
+    }
+
+    /** Vergebliche weitere Anrufe eines Anliegens (Reihenfolge der Liste): der erste „Hat aufgelegt“ zählt nicht, nach einem Gespräch keiner mehr. */
+    public static function vergeblich(array $v): int {
+        $a = $v['stand']['anrufe'] ?? null;
+        if (!is_array($a) || !$a['k'] || $a['gespraech'] >= max($a['k'])) return 0;
+        return max(0, count($a['k']) - (($v['typ'] ?? '') === 'aufgelegt' ? 1 : 0));
+    }
+
+    public static function aufgelegtAnlegen(\PraxisherzModul $k, string $nummer, int $zeit, bool $leer): string {
+        $id = date('Ymd_His', $zeit) . '_auf-' . bin2hex(random_bytes(6));
+        self::ablegen($k, $id, ['typ' => 'aufgelegt', 'received_at' => date('c', $zeit), 'payload' => ['quelle' => 'aufgelegt', 'telefon' => $nummer, '_kienzlefon' => ['erstellt_am' => date('c', $zeit)]]],
+            ['anrufe' => ['k' => [], 'leer' => $leer, 'gespraech' => 0]]);
+        return $id;
+    }
+
+    /** Anrufe (Kennung → Zeit) an einem offenen Anliegen vermerken; jede Kennung zählt nur einmal. */
+    public static function anrufDazu(string $id, array $anrufe): void {
+        self::gesperrt(static function () use ($id, $anrufe): void {
+            if (self::ort($id) !== 'offen') return;
+            $s = self::stand($id, 'offen');
+            $a = $s['anrufe'] ?? ['k' => [], 'leer' => false, 'gespraech' => 0];
+            $a['k'] = array_slice($a['k'] + array_filter($anrufe, 'is_int'), -99, null, true);
+            self::standSchreiben($id, 'offen', ['anrufe' => $a] + $s);
+        });
+    }
+
+    /**
+     * „Hat aufgelegt“ in ein anderes offenes Anliegen legen: Anrufe, Kommentare, „dringend“ und Wiedervorlage wandern mit, der Eintrag liegt danach
+     * im Papierkorb. Ohne Person ($k null) bleibt ein Eintrag mit offener Rückfrage, ungelesener Antwort oder Wiedervorlage stehen (inHand). $k = eine Person hat „Zusammenlegen“ gedrückt (steht dann unter „Bearbeitung“).
+     */
+    public static function zusammenlegen(string $id, string $ziel, ?\PraxisherzModul $k = null): void {
+        self::gesperrt(static function () use ($id, $ziel, $k): void {
+            if ($id === $ziel || self::ort($id) !== 'offen' || self::ort($ziel) !== 'offen') throw new \InvalidArgumentException('Eines der beiden Anliegen ist nicht mehr offen.');
+            if (self::herkunft($id) !== 'aufgelegt' || self::herkunft($ziel) === 'aufgelegt') throw new \InvalidArgumentException('Zusammenlegen geht nur mit einem Eintrag „Hat aufgelegt“.');
+            $s = self::stand($id, 'offen');
+            if ($k === null && self::inHand($s)) return;   // von selbst nur, was niemand in der Hand hat
+            if ($s['status'] === 'ruecksprache' && self::stand($ziel, 'offen')['status'] === 'ruecksprache') throw new \InvalidArgumentException('Zu beiden Anliegen läuft eine Rückfrage. Bitte erst eine Antwort abwarten.');
+            $modul = $k ?? tf_modul();
+            $eigene = self::kommentare($modul, $id, 'offen');
+            if ($eigene) {
+                $alle = array_merge(self::kommentare($modul, $ziel, 'offen'), $eigene);
+                usort($alle, fn($a, $b) => (int)($a['zeit'] ?? 0) <=> (int)($b['zeit'] ?? 0));
+                self::kommentareSchreiben($modul, $ziel, 'offen', $alle);
+            }
+            self::anrufDazu($ziel, $s['anrufe']['k'] ?? []);
+            $z = self::stand($ziel, 'offen');
+            if ($s['dringend']) $z['dringend'] = true;
+            if ($z['wv'] === null) $z['wv'] = $s['wv'];
+            // Wer daran arbeitet und eine offene Rückfrage gehen mit; eine laufende Bearbeitung des Ziels bleibt, außer die Frage liegt noch beim Arzt
+            if ($s['status'] !== 'neu' && ($z['status'] === 'neu' || $s['status'] === 'ruecksprache')) foreach (['status', 'bearbeiter', 'name', 'seit', 'rs', 'antwort'] as $f) $z[$f] = $s[$f];
+            elseif ($z['status'] === 'bearbeitung' && $z['antwort'] === null) $z['antwort'] = $s['antwort'];
+            self::standSchreiben($ziel, 'offen', $z);
+            self::standSchreiben($id, 'offen', ['selbst' => ['art' => 'zusammen', 'zeit' => time(), 'ziel' => $ziel]] + $s);
+            self::verschieben($id, 'papierkorb');
+        });
+        if ($k !== null) self::tat($k, $ziel, 'hat den Anruf („Hat aufgelegt“) hier dazugelegt');
+    }
+
+    /** Ein Gespräch ist zustande gekommen ($art angenommen|erreicht): „Hat aufgelegt“ erledigt sich (außer es hängt noch etwas daran, inHand), sonst steht es beim Vermerk. */
+    public static function gesprochen(string $id, int $zeit, string $art, string $telefon = ''): void {
+        self::gesperrt(static function () use ($id, $zeit, $art, $telefon): void {
+            if (self::ort($id) !== 'offen') return;
+            $s = self::stand($id, 'offen');
+            if ($s['anrufe'] === null || !$s['anrufe']['k'] || max($s['anrufe']['k']) > $zeit) return;
+            $s['anrufe']['gespraech'] = $zeit;
+            $fertig = self::herkunft($id) === 'aufgelegt' && !self::inHand($s);
+            if ($fertig) $s['selbst'] = ['art' => $art, 'zeit' => $zeit, 'telefon' => $telefon];
+            self::standSchreiben($id, 'offen', $s);
+            if ($fertig) self::verschieben($id, 'erledigt');
+        });
+    }
+
+    // ---- Selbst aufschreiben (Wunsch des Nutzers 21.12.2026) ----------------------------------------------------------------------------
+    /** Arten zum Antippen: Schlüssel im Formular → [Typ, Titel]. */
+    public const HAND = ['rezept' => ['rezeptbestellung', 'Rezept'], 'ueberweisung' => ['ueb_req', 'Überweisung'], 'rueckruf' => ['rueckruf_details', 'Rückruf'], 'termin' => ['termin', 'Termin'], 'sonstiges' => ['sonstiges', 'Sonstiges']];
+
+    /**
+     * Anliegen von Hand (am Tresen, am Telefon): verschlüsselt im selben Format wie die Online-Anfragen (Format 2), Kennung „_hand-“, Bereich
+     * „Neu“. $in: art, text, telefon, name, nummer (Patientennummer aus dem Verzeichnis), dringend. Liefert die Kennung.
+     */
+    public static function anlegen(\PraxisherzModul $k, array $in): string {
+        $art = self::HAND[(string)($in['art'] ?? '')] ?? throw new \InvalidArgumentException('Bitte die Art antippen, z. B. Rezept oder Rückruf.');
+        $zeile = static fn(string $f, int $max): string => mb_substr(trim((string)preg_replace('/[\x00-\x1f\x7f]+/u', ' ', is_string($in[$f] ?? null) ? $in[$f] : '')), 0, $max);
+        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', is_string($in['text'] ?? null) ? $in['text'] : '')));
+        if (mb_strlen($text) > 2000) throw new \InvalidArgumentException('Höchstens 2000 Zeichen.');
+        $telefon = $zeile('telefon', 30);
+        if ($telefon !== '' && !preg_match('/^\+?[0-9 ()\/.-]{3,30}$/D', $telefon)) throw new \InvalidArgumentException('Die Telefonnummer enthält unerlaubte Zeichen.');
+        $nummer = ltrim($zeile('nummer', 12), '0');
+        $p = $nummer !== '' ? (Verzeichnis::nachPatientennummer($nummer) ?? throw new \InvalidArgumentException('Diese Patientennummer steht nicht (eindeutig) im Verzeichnis.')) : null;
+        $name = $zeile('name', 120);
+        if ($text === '' && $telefon === '' && $name === '' && $p === null) throw new \InvalidArgumentException('Bitte kurz aufschreiben, worum es geht.');
+        $woerter = $name !== '' ? (preg_split('/\s+/u', $name) ?: []) : [];
+        $nach = $p !== null ? (string)$p['nachname'] : (string)array_pop($woerter);
+        $vor = $p !== null ? (string)$p['vorname'] : implode(' ', $woerter);
+        $geb = $p !== null && preg_match('/^\d{4}-\d{2}-\d{2}$/D', (string)$p['geburt']) ? date('d.m.Y', (int)strtotime((string)$p['geburt'])) : '';
+        $daten = ['typ' => $art[0], 'received_at' => date('c'), 'payload' => ['quelle' => 'hand', 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb, 'telefon' => $telefon, 'anliegen' => $text,
+            '_kienzlefon' => ['erstellt_am' => date('c')]]];
+        $id = date('Ymd_His') . '_hand-' . bin2hex(random_bytes(6));
+        self::ablegen($k, $id, $daten, !empty($in['dringend']) ? ['dringend' => true] : []);
+        self::tat($k, $id, 'hat das Anliegen aufgeschrieben');
+        if ($p !== null) {
+            self::gesperrt(static function () use ($k, $id, $nummer): void {
+                self::standSchreiben($id, 'offen', ['patient' => ['n' => $k->verschluesseln($nummer, 'vorgaenge-patient'), 'von' => $k->benutzer(), 'name' => $k->name() ?: $k->benutzer(), 'zeit' => time()]] + self::stand($id, 'offen'));
+            });
+        }
+        return $id;
+    }
+
+    /**
+     * Strukturierte Medikamente (Anfrage der Homepage: „Name – Stärke Packung“ je Zeile) als Tabelle: name, staerke, packung. Die Packung
+     * wird nur abgetrennt, wenn sie sicher erkennbar ist (N1–N3, „100 Stück“ …); sonst bleibt alles bei der Stärke.
+     * @return list<array{name:string,staerke:string,packung:string}>
+     */
+    public static function medikamente(string $text): array {
+        $out = [];
+        foreach (preg_split('/\n+/', $text) ?: [] as $z) {
+            $z = trim($z);
+            if ($z === '') continue;
+            $i = mb_strrpos($z, ' – ');
+            $name = $i === false ? $z : trim(mb_substr($z, 0, $i));
+            $rest = $i === false ? '' : trim(mb_substr($z, $i + 3));
+            $packung = '';
+            if (preg_match('/^(.*?)\s*\b(N\s?[123]|\d{1,4}\s*(?:St(?:ü|ue)ck|Stk\.?|St\.?|Tabletten|Tbl\.?|Kapseln|Packung(?:en)?|Pck\.?)(?:\s*\(?N\s?[123]\)?)?)$/iuD', $rest, $m)) { $rest = trim($m[1], " ,;"); $packung = $m[2]; }
+            $out[] = ['name' => $name, 'staerke' => $rest, 'packung' => $packung];
+        }
+        return $out;
     }
 
     private static function geheimerSchluessel(\PraxisherzModul $k): \OpenSSLAsymmetricKey {
@@ -823,6 +1225,7 @@ final class Vorgaenge {
             $liste = array_filter($liste, fn($x, $vid) => self::ort((string)$vid) !== null, ARRAY_FILTER_USE_BOTH);
             self::schreiben(self::ordner() . '/sms.json', (string)json_encode($liste), 0600);
         });
+        self::tat($k, $id, 'hat eine SMS geschickt: ' . trim($text));
     }
 
     // ---- E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Antwort per E-Mail, Anhänge in den Posteingang von Dokumente --------------

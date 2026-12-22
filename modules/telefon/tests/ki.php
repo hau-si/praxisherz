@@ -192,6 +192,11 @@ $gesendet = [];
 check(Ki::automatisch($k) === [2, 0] && $arten() === ['ton', 'text'], 'Text und Zusammenfassung: ' . json_encode($arten()));
 $gesendet = [];
 check(Ki::automatisch($k) === [0, 0] && $gesendet === [], 'Erledigtes nicht noch einmal');
+// Ein kurzer Satz bekommt von selbst nur die Prüfung auf Dringlichkeit; die Zusammenfassung gibt es von Hand über „Mehr“ (Wunsch des Nutzers 21.12.2026)
+$v4 = Vorgaenge::eins($k, '20261210_091700_000004');
+check(Akte::kiKommentar($v4, 'ki') === null && Akte::kiKommentar($v4, 'kidring') !== null, 'kurzer Text: keine Zusammenfassung von selbst');
+Ki::zusammenfassen($k, '20261210_091700_000004');
+$gesendet = [];
 // Neues Anliegen: erst ist die KI der Basis beschäftigt (kein Fehlversuch), dann Fehler mit Pause
 $py3 = str_replace('20261210_091400_000001', '20261210_091600_000003', $py);
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py3, dirname(__DIR__) . '/kienzlefon', $pub, "$dir/daten/kienzlefon/vorgaenge"])) . ' 2>&1', $aus, $rc);
@@ -288,8 +293,8 @@ check(($v4['stand']['erledigt']['name'] ?? '') === 'Erika Beispiel' && str_start
 Vorgaenge::dringend('20261210_091700_000004', true);
 $v4 = array_values(array_filter(Vorgaenge::liste($k, 'erledigt'), fn($x) => $x['id'] === '20261210_091700_000004'))[0];
 $html = (new ReflectionMethod(Ansicht::class, 'anliegen'))->invoke(null, $v4, 'erledigt', ['csrf' => 'c' . str_repeat('0', 31), 'ich' => 'admin', 'akte' => []]);
-check(str_contains($html, 'tf-ki-dringend') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
-    && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht B: roter Kasten, Kachel, Akte');
+check(str_contains($html, '<p class="tf-dringend-zeile">') && str_contains($html, 'data-ki-text="ki"') && str_contains($html, 'data-ki-text="kitext:') && str_contains($html, 'data-ton-sprung="-5"') && str_contains($html, 'data-ton-tempo="1.5"') && str_contains($html, 'Auto-Zusammenfassung.') && str_contains($html, 'data-ton-knopf') && str_contains($html, 'data-akte-teil="erledigt"')
+    && !str_contains($html, 'KI-Zusammenfassung: '), 'Ansicht: Zeile „Dringend“, Aufnahme mit Sprung und Tempo, KI-Texte änderbar, Akte');
 
 // Markdown der KI: in der Anzeige fett, im Akteneintrag ohne Sterne (Meldung des Nutzers 16.12.2026)
 $md = "**Art:** Rezept\n**Medikament:** Bisoprolol <b>\n## Hinweis\n__Dringend:__ nein";
@@ -386,6 +391,8 @@ $v = Vorgaenge::eins($k, $w1);
 check(Ki::folgt($k, 'kitext', $w1) === 'KI folgt, sobald der KI-Dienst wieder erreichbar ist.' && Ki::folgt($k, 'kisms', $w1) === 'KI folgt, sobald der KI-Rechner an ist.', 'Vermerk je Anbieter');
 $inhalt = (new ReflectionMethod(Ansicht::class, 'inhaltB'))->invoke(null, $v, false, fn(string $a, string $b, string $c): string => "[$a]");
 check(str_contains($inhalt, 'Text der Aufnahme: KI folgt, sobald der KI-Dienst wieder erreichbar ist.') && !str_contains($inhalt, '[vorgang-ki-text]'), 'ruhiger Vermerk statt Knopf');
+$kurz = (new ReflectionMethod(Ansicht::class, 'kurzGesagt'));
+check($kurz->invoke(null, $v, false) === '' && Ki::folgt($k, 'ki', $w1) === '', 'kurzes Anliegen (nur Prüfung auf Dringlichkeit): keine Zusammenfassung angekündigt');
 // Von Hand erledigt: der Auftrag wird zurückgezogen
 Vorgaenge::verschieben($w3);
 Ki::automatisch($k);
@@ -410,6 +417,9 @@ $k = $neuesModul();
 $start = microtime(true);
 check(Ki::zusammenfassen($k, $w4) === null && microtime(true) - $start < 3 && is_file(Ki::autoMarke()) && $liegt() === ['text'] && str_starts_with(Ki::folgt($k, 'ki', $w4), 'KI folgt'), 'Knopf: kommt nach, Dienst weiß Bescheid');
 check(Ki::automatisch($k) === [0, 0] && Ki::$wartend === 1, 'Wunsch wartet');
+$v = Vorgaenge::eins($k, $w4);
+$h = $kurz->invoke(null, $v, false);
+check(str_contains($h, 'Zusammenfassung: KI folgt') && !str_contains($h, 'tf-ki-box') && Vorgaenge::bearbeitung($v) === [], 'ruhige Zeile statt „Kurz gesagt“, nichts davon unter „Bearbeitung“');
 $kiDienst('', '**DRINGEND:** Bitte heute zurückrufen.');
 check(Ki::automatisch($k) === [1, 0] && Vorgaenge::eins($k, $w4)['stand']['dringend'] === true && (glob("$dir/daten/ki-wunsch/*") ?: []) === [], 'Wunsch erfüllt, dringend erkannt');
 Ki::automatisch($k);
@@ -443,6 +453,27 @@ if (function_exists('pcntl_fork')) {
 $n = count(Vorgaenge::eins($k, $w4)['kommentare']);
 Vorgaenge::kommentieren($k, $w4, 'zu spät', 'ki', 'KI', [], 0);
 check(count(Vorgaenge::eins($k, $w4)['kommentare']) === $n, 'kein zweiter gleicher Kommentar');
+// Von Hand geändert: Was die KI erst später liefert, überschreibt den Text nie – weder über den Dienst noch über einen Knopf in einem alten Fenster
+$ki4 = Akte::kiKommentar(Vorgaenge::eins($k, $w4), 'ki');
+Vorgaenge::kiTextSetzen($k, $w4, 'ki', 'Von Anna berichtigt.', Vorgaenge::textStand((string)$ki4['text']));
+Vorgaenge::kommentieren($k, $w4, 'zu spät', 'ki', 'KI', [], 99);
+check(Ki::zusammenfassen($k, $w4) === 'Von Anna berichtigt.' && $liegt() === [] && Akte::kiKommentar(Vorgaenge::eins($k, $w4), 'ki')['text'] === 'Von Anna berichtigt.', 'geänderter Text bleibt, kein neuer Auftrag');
+// Dringlichkeit kurzer Anliegen geht über die Warteschlange; danach geht die Zusammenfassung per Knopf trotzdem, auch wenn sie nachkommt
+Ki::speichern($k, ['zusammen' => 'a1b2c3d4', 'automatisch' => 'zusammenfassen']);
+$roh = json_decode((string)file_get_contents("$dir/daten/ki.json"), true);
+$roh['auto_seit'] = strtotime('2026-12-10T09:00:00+01:00');
+file_put_contents("$dir/daten/ki.json", json_encode($roh));
+$w7 = $anliegen('20261210_101800_000018');
+$kiStand('aus');
+$k = $neuesModul();
+check(Ki::automatisch($k) === [0, 0] && Ki::$wartend === 1 && $liegt() === ['text'] && Ki::folgt($k, 'ki', $w7) === '' && str_starts_with(Ki::folgt($k, 'kidring', $w7), 'KI folgt'), 'Prüfung auf Dringlichkeit wartet in der Schlange: ' . json_encode($liegt()));
+check(Ki::automatisch($k) === [0, 0] && $liegt() === ['text'], 'bleibt liegen, nichts doppelt');
+$kiDienst('', 'Rezept Ramipril.');
+check(Ki::automatisch($k) === [1, 0] && $liegt() === [] && Akte::kiKommentar(Vorgaenge::eins($k, $w7), 'kidring')['text'] === 'Auf Dringlichkeit geprüft: nicht dringend.' && Akte::kiKommentar(Vorgaenge::eins($k, $w7), 'ki') === null, 'nur geprüft');
+check(Ki::automatisch($k) === [0, 0] && $liegt() === [], 'einmal genügt');
+check(Ki::zusammenfassen($k, $w7) === null && Ki::automatisch($k) === [0, 0] && $liegt() === ['text'], 'Knopf nach der Prüfung: Wunsch bleibt liegen');
+$kiDienst('', 'Möchte Ramipril.');
+check(Ki::automatisch($k) === [1, 0] && Akte::kiKommentar(Vorgaenge::eins($k, $w7), 'ki')['text'] === 'Möchte Ramipril.', 'Wunsch erfüllt');
 // Ausschalten leert die Schlange
 $w5 = $anliegen('20261210_101400_000015');
 Ki::zusammenfassen($k, $w5);

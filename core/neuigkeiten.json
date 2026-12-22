@@ -1,5 +1,101 @@
 [
   {
+    "version": "0.22.0-beta.438",
+    "punkte": [
+      {
+        "titel": "Sono-Befund schneller schreiben",
+        "text": "Unauffällige Organe stehen in einer Zeile, nur das Auffällige klappen Sie auf. „Akte und nächste“ öffnet gleich den nächsten Patienten.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "Knoten und Zysten mit Verlauf",
+        "text": "Drei Maße eintragen: Volumen und Vergleich mit der letzten Untersuchung erscheinen von selbst.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "TIRADS-Rechner für Schilddrüsenknoten",
+        "text": "Auf Wunsch einschaltbar, nachdem Sie die Regeln fachlich geprüft haben. Er schlägt nur vor, Sie übernehmen.",
+        "link": "/sono/einstellungen#tirads",
+        "modul": "sono",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.437",
+    "punkte": [
+      {
+        "titel": "Anliegen im Telefon: ruhiger",
+        "text": "Zurückrufen und Erledigt stehen direkt da, Seltenes unter „Mehr“. Aufnahmen lassen sich spulen, eigene Notizen legen Sie mit „+“ an.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Wer hat angerufen?",
+        "text": "Eine Liste zeigt die Anrufer des Tages. Wer aufgelegt hat, steht als Anliegen da, bis jemand zurückruft.",
+        "link": "/telefon/anrufe",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Anrufen vom Herz-Symbol am PC",
+        "text": "Das Fenster am Symbol hat jetzt ein Wählfeld und zeigt die letzten Anrufer, mit Akte und Rückruf.",
+        "link": ""
+      },
+      {
+        "titel": "Einträge gehen nicht verloren",
+        "text": "Ist der Zugang aus T2med abgelaufen, nimmt Praxisherz von selbst einen anderen eingerichteten Weg in die Akte und zeigt ihn an.",
+        "link": ""
+      },
+      {
+        "titel": "T2med-Zugang frei kombinieren",
+        "text": "GDT, FHIR mit Aufruf und Device Flow schalten Sie je Modul unabhängig ein.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "admin": true
+      }
+    ]
+  },
+  {
+    "version": "0.22.0-beta.436",
+    "punkte": [
+      {
+        "titel": "Neue Startseite",
+        "text": "Auf einen Blick: was jetzt wichtig ist, wer da ist und was zu tun ist. Am Handy eine einzige Liste.",
+        "link": "/"
+      },
+      {
+        "titel": "Direkt auf dem Fax antworten",
+        "text": "„Antworten“ öffnet ein Textfeld auf dem Fax, „Zurückfaxen“ schickt es an den Absender. Ihre KI schlägt Antworten vor.",
+        "link": "/dokumente/",
+        "modul": "dokumente"
+      },
+      {
+        "titel": "Dienstplan mit Ziehen und Vorschlägen",
+        "text": "Dienste mit der Maus oder dem Finger verschieben. Fällt jemand aus, sehen Sie gleich, wer einspringen kann.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "KI-Aufträge gehen nicht verloren",
+        "text": "Ist der KI-Rechner aus, warten Zusammenfassungen und Vorschläge und kommen nach, sobald er wieder an ist.",
+        "link": ""
+      },
+      {
+        "titel": "Fragebogen per QR-Code",
+        "text": "Der QR-Code ist jetzt der große Knopf beim Schicken: aufs Tablet, ans Pad oder auf den Bon.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Homepage-Texte hier ändern",
+        "text": "Überschriften, Hinweise und Einwilligungen der Internetseite stehen jetzt in Praxisherz statt in WordPress.",
+        "link": "/homepage/einrichtung",
+        "modul": "homepage"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.435",
     "punkte": [
       {

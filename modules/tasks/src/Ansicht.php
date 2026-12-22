@@ -20,7 +20,7 @@ final class Ansicht {
         'platz-neu' => 'Arbeitsplatz gespeichert.', 'platz-weg' => 'Arbeitsplatz gelöscht.', 'pc-bereich' => 'Bereich des PCs gespeichert.', 'pc-bereich-weg' => 'Zuordnung des PCs entfernt.', 'funktion' => 'Funktion gespeichert.', 'funktion-weg' => 'Funktion gelöscht.',
         'plan' => 'Wochenplan gespeichert.', 'fenster' => 'Zeitfenster gespeichert.', 'fenster-weg' => 'Zeitfenster gelöscht. Aufgaben darin stehen jetzt ganztags.',
         'fenster-vorschlag' => 'Vormittag und Nachmittag angelegt. Uhrzeiten und Tage lassen sich unten anpassen.', 'raster-kopiert' => 'Auf die gewählten Tage übernommen.',
-        'raster-kopiert-teils' => 'Übernommen. Was in einem Zeitfenster stand, das es am Zieltag nicht gibt, blieb weg.', 'pflicht' => 'Jetzt Pflicht.', 'optional' => 'Jetzt optional.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
+        'raster-kopiert-teils' => 'Übernommen. Was in einem Zeitfenster stand, das es am Zieltag nicht gibt, blieb weg.', 'uebernommen' => 'Für heute übernommen. Die Aufgaben stehen jetzt bei Ihnen.', 'uebernommen-nichts' => 'Nichts übernommen: Die Aufgaben sind schon erledigt oder übernommen.', 'pflicht' => 'Jetzt Pflicht.', 'optional' => 'Jetzt optional.', 'geraet' => 'Gerät gespeichert.', 'geraet-weg' => 'Gerät aus dem Gerätebuch genommen.', 'wartung' => 'Wartung eingetragen, die nächste Fälligkeit ist berechnet.',
         'abweichung' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung sieht das im Überblick.',
         'abweichung-mail' => 'Eingetragen. Der Wert liegt außerhalb des Sollbereichs; die Praxisleitung wurde per E-Mail benachrichtigt.',
         'notiz' => 'Notiz gespeichert.', 'zurueckgenommen' => 'Haken zurückgenommen.', 'meldung' => 'Benachrichtigung gespeichert.',
@@ -211,7 +211,7 @@ final class Ansicht {
         $je = Einteilung::plaetzeVon(self::$login);
         $heute = Einteilung::fensterAm((int)date('N'));
         $jetzt = Einteilung::aktuell();
-        $filter = ['platz' => $pv['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], $je), 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen)];
+        $filter = ['platz' => $pv['platz'], 'plaetze' => array_map(fn($x) => $x['platz'], $je), 'funktionen' => Aufgaben::funktionenVon(self::$login, $gruppen), 'uebernommen' => Uebernahme::von(self::$login, date('Y-m-d'))];
         $fids = $filter['funktionen'];
         $mein = Aufgaben::anstehend($filter);
         $stand = Aufgaben::stand($mein);
@@ -254,6 +254,14 @@ final class Ansicht {
         if ($fids) $o .= '<p class="tk-funktionen"><span class="muted">Meine Funktionen:</span> ' . implode(' ', array_map(fn($f) => self::tag($funktionen[$f] ?? ''), $fids)) . '</p>';
         if ($stand['gesamt'] > 0) $o .= self::balken($stand['gesamt'] - $stand['offen'], $stand['gesamt']) . '<p class="muted tk-klein">' . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' Pflichtaufgaben für heute und diese Woche erledigt.</p>';
         $o .= '</section>';
+
+        // Aufgaben von Personen, die heute fehlen (nur Name, nie der Grund); übernommen = steht darunter bei den eigenen Aufgaben
+        foreach (Uebernahme::offen(Uebernahme::$personen) as $login => $p) {
+            $o .= '<section class="card tk-uebernahme" id="' . tk_h(Uebernahme::anker((string)$login)) . '"><h2>' . tk_h($p['name']) . ' fehlt heute ' . self::tag(count($p['aufgaben']) . ' offen', 'warn') . '</h2>' . self::form('uebernehmen', [])
+                . '<ul class="tk-uliste">';
+            foreach ($p['aufgaben'] as $a) $o .= '<li><label class="check"><input type="checkbox" name="aufgaben[]" value="' . (int)$a['id'] . '" checked> <span>' . tk_h($a['titel']) . ' <small class="muted">' . tk_h(self::zielText($a, $plaetze, $funktionen)) . '</small></span></label></li>';
+            $o .= '</ul><p class="actions"><button class="primary">Für heute übernehmen</button></p></form></section>';
+        }
 
         // Aus anderen Modulen (nur Zahlen mit Link; abgehakt wird dort): Wiedervorlagen im Telefon, Aufgaben zu Dokumenten, QM-Lesepflichten
         $andere = AndereModule::zeilen(self::$login, array_values(array_unique(array_filter(array_merge([(int)$pv['platz']], array_map('intval', $filter['plaetze']))))));
@@ -716,7 +724,18 @@ final class Ansicht {
     private static function lieferantFormular(?array $l): string {
         $w = static fn(string $k): string => (string)($l[$k] ?? '');
         $id = (int)($l['id'] ?? 0);
-        return self::form('lieferant-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#lieferanten') . '<div class="tk-felder">'
+        $feste = Bestellung::feste();
+        $vz = isset($feste[$w('vz')]) ? $w('vz') : '';
+        $wahl = '';
+        if ($feste) {
+            $wahl = '<label>Aus dem Verzeichnis<select name="vz" data-fest-wahl="name telefon email"' . (count($feste) >= 8 ? ' data-suchwahl' : '') . '><option value="">von Hand eintragen</option>';
+            foreach ($feste as $k => $f) $wahl .= '<option value="' . tk_h((string)$k) . '"' . ($k === $vz ? ' selected' : '') . ' data-suche="' . tk_h(mb_strtolower($f['name'] . ' ' . $f['gruppe'])) . '" data-fest="' . tk_h((string)json_encode($f, JSON_UNESCAPED_UNICODE)) . '">'
+                . tk_h($f['name'] . ($f['gruppe'] !== '' ? ' (' . $f['gruppe'] . ')' : '')) . '</option>';
+            $wahl .= '</select></label>';
+        }
+        return self::form('lieferant-speichern', ['id' => $id], 'tk-form', self::u('/bestellung', ['ansicht' => 'artikel']) . '#lieferanten')
+            . ($wahl !== '' ? '<p class="muted small" data-fest-hinweis' . ($vz === '' ? ' hidden' : '') . '>Name, Telefon und E-Mail kommen aus dem Verzeichnis der Praxis (Praxis → Verzeichnis) und werden dort geändert.</p>' : '')
+            . '<div class="tk-felder">' . $wahl
             . self::feld('Name', 'name', $w('name'), 'text', ' maxlength="100" required') . self::feld('Kundennummer', 'kundennr', $w('kundennr'), 'text', ' maxlength="60"')
             . self::feld('E-Mail für Bestellungen', 'email', $w('email'), 'email', ' maxlength="120"') . self::feld('Telefon', 'telefon', $w('telefon'), 'tel', ' maxlength="40"')
             . self::feld('Notiz (z. B. Bestellschluss, Mindestmenge)', 'notiz', $w('notiz'), 'text', ' maxlength="300"') . '</div><p class="actions"><button class="primary">' . ($l ? 'Speichern' : 'Lieferant hinzufügen') . '</button></p></form>';
@@ -1696,13 +1715,13 @@ final class Ansicht {
             $out[] = ['titel' => 'Arbeitsplatz für heute wählen', 'text' => 'Dann erscheinen die Aufgaben des Arbeitsplatzes.', 'marke' => 'offen', 'stufe' => 'warn', 'zahl' => 1, 'link' => self::u('/')];
         }
         if ($stand['gesamt'] > 0) {
-            $out[] = ['titel' => 'Meine Aufgaben', 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
+            $out[] = ['titel' => $stand['offen'] === 0 ? 'Meine Aufgaben' : ($stand['offen'] === 1 ? '1 Aufgabe zu erledigen' : $stand['offen'] . ' Aufgaben zu erledigen'), 'text' => ($pv['platz'] > 0 ? ($plaetze[$pv['platz']] ?? '') . ' · ' : '') . ($stand['gesamt'] - $stand['offen']) . ' von ' . $stand['gesamt'] . ' erledigt',
                 'marke' => $stand['offen'] > 0 ? $stand['offen'] . ' offen' : 'erledigt', 'stufe' => $stand['offen'] > 0 ? 'warn' : 'ok', 'zahl' => $stand['offen'], 'link' => self::u('/')];
         }
         $abl = array_values(array_filter(Ablaeufe::meine($pv['platz'], Aufgaben::funktionenVon(self::$login, $gruppen)), fn($x) => $x['stand']['bereit']));
         if ($abl) {
             [$text] = AblaufAnsicht::standText($abl[0]['stand']);
-            $out[] = ['titel' => count($abl) === 1 ? (string)$abl[0]['ablauf']['titel'] : 'Abläufe', 'text' => count($abl) === 1 ? $text : count($abl) . ' Abläufe warten auf den nächsten Schritt', 'marke' => 'fällig', 'stufe' => 'warn',
+            $out[] = ['titel' => count($abl) === 1 ? 'Ablauf „' . $abl[0]['ablauf']['titel'] . '“' : count($abl) . ' Abläufe fällig', 'text' => count($abl) === 1 ? $text : 'Warten auf den nächsten Schritt', 'marke' => 'fällig', 'stufe' => 'warn',
                 'zahl' => count($abl), 'link' => self::u('/ablaeufe')];
         }
         if (self::$r['listen']) {
@@ -1721,20 +1740,20 @@ final class Ansicht {
         }
         if (self::$r['bestellen'] && ($n = Bestellung::anzahlOffen()) > 0) {
             $l = count(Bestellung::offen());
-            $out[] = ['titel' => 'Bestellliste', 'text' => ($n === 1 ? '1 Artikel' : $n . ' Artikel') . ' bei ' . ($l === 1 ? '1 Lieferant' : $l . ' Lieferanten') . ' gemeldet', 'marke' => 'zu bestellen', 'stufe' => 'warn', 'zahl' => $n,
+            $out[] = ['titel' => $n . ' Artikel zu bestellen', 'text' => 'Bestellliste, bei ' . ($l === 1 ? '1 Lieferant' : $l . ' Lieferanten'), 'marke' => 'zu bestellen', 'stufe' => 'warn', 'zahl' => $n,
                 'link' => self::u('/bestellung', ['ansicht' => 'liste'])];
         }
         if (self::$r['vorrat']) {
             $z = Vorrat::zaehlung();
             $bald = $z['offen'] - $z['abgelaufen'];
-            if ($z['abgelaufen'] > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($z['abgelaufen'] === 1 ? '1 Artikel ist' : $z['abgelaufen'] . ' Artikel sind') . ' abgelaufen' . ($bald > 0 ? ', ' . $bald . ' nachbestellen' : ''), 'marke' => 'abgelaufen', 'stufe' => 'err',
+            if ($z['abgelaufen'] > 0) $out[] = ['titel' => $z['abgelaufen'] . ' Artikel im Vorrat abgelaufen', 'text' => $bald > 0 ? ($bald === 1 ? '1 weiterer läuft' : $bald . ' weitere laufen') . ' bald ab' : 'Bitte ersetzen', 'marke' => 'abgelaufen', 'stufe' => 'err',
                 'zahl' => $z['offen'], 'link' => self::u('/vorrat')];
-            elseif ($bald > 0) $out[] = ['titel' => 'Vorrat', 'text' => ($bald === 1 ? '1 Artikel läuft' : $bald . ' Artikel laufen') . ' bald ab', 'marke' => 'nachbestellen', 'stufe' => 'warn', 'zahl' => $bald, 'link' => self::u('/vorrat')];
+            elseif ($bald > 0) $out[] = ['titel' => $bald === 1 ? '1 Artikel im Vorrat läuft bald ab' : $bald . ' Artikel im Vorrat laufen bald ab', 'text' => 'Bitte nachbestellen', 'marke' => 'nachbestellen', 'stufe' => 'warn', 'zahl' => $bald, 'link' => self::u('/vorrat')];
         }
         if (self::$r['geraete']) {
             $z = Geraete::zaehlung();
-            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung überfällig bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'überfällig', 'stufe' => 'err', 'zahl' => $z['ueberfaellig'], 'link' => self::u('/geraete')];
-            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Gerätebuch', 'text' => 'Wartung in den nächsten ' . Geraete::BALD_TAGE . ' Tagen bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten'), 'marke' => 'bald fällig', 'stufe' => 'warn', 'zahl' => 0, 'link' => self::u('/geraete')];
+            if ($z['ueberfaellig'] > 0) $out[] = ['titel' => 'Wartung bei ' . $z['ueberfaellig'] . ($z['ueberfaellig'] === 1 ? ' Gerät' : ' Geräten') . ' überfällig', 'text' => 'Im Gerätebuch steht, welche', 'marke' => 'überfällig', 'stufe' => 'err', 'zahl' => $z['ueberfaellig'], 'link' => self::u('/geraete')];
+            elseif ($z['bald'] > 0) $out[] = ['titel' => 'Wartung bei ' . $z['bald'] . ($z['bald'] === 1 ? ' Gerät' : ' Geräten') . ' bald fällig', 'text' => 'In den nächsten ' . Geraete::BALD_TAGE . ' Tagen, siehe Gerätebuch', 'marke' => 'bald fällig', 'stufe' => 'warn', 'zahl' => 0, 'link' => self::u('/geraete')];
         }
         return $out;
     }

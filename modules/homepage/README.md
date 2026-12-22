@@ -46,6 +46,7 @@ So kommt die Online-Anfrage oben im Modul Telefon an (eine Karte, die Anliegen e
   (unterschrieben); das Plugin ersetzt nur seine eigenen Dateien. In WordPress unter Einstellungen → Praxisherz-Hinweise abschaltbar.
 - **Hinweise:** Schlägt die Übertragung an die Homepage fehl oder steht sie aus, meldet das Modul es in der Seitenleiste und auf der Startseite von Praxisherz.
 - Übertragung signiert (HMAC) an das WordPress-Plugin „Praxisherz-Hinweise“, das mitgeliefert wird.
+- **Internetadressen aus einer Quelle:** Adresse der Homepage und Terminbuchung kommen aus Einrichtung → Praxisdaten → Internet. Ein eigener Link zur Terminbuchung geht vor und ist als „abweichend“ markiert.
 
 ## Was man braucht
 

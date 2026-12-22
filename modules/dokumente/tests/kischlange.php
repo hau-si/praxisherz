@@ -129,6 +129,36 @@ foreach ([$n1, $n2] as $n => $i) {
 check(Dokumente::eins($n3)['absender'] === 'Praxis Muster' && Dokumente::eins($n3)['p_nachname'] === 'Mustermann', 'wieder Geleertes füllt die KI');
 check(Dokumente::eins($m2)['zusammenfassung'] === 'von Hand' && Mailarchiv::mail(Dokumente::eins($m2))['tags'] === ['Rückruf'], 'E-Mail: Eingetragenes bleibt, der Rest kommt dazu');
 
+// Zusammenfassung selbst geschrieben, während die KI noch aussteht: Ihr später Text überschreibt sie nie, liegt aber zum Wiederherstellen bereit
+$stand('aus');
+$k = $neu();
+$z1 = $dok('Brief K mit etwas mehr Text');
+Ki::lauf($k);
+Dokumente::zusammenfassungSpeichern($z1, 'Selbst geschrieben.', 'Anna Muster');
+$m3 = Mailarchiv::aufnehmen(['von' => 'erika@example.org', 'name' => 'Erika Muster', 'betreff' => 'Noch eine Frage', 'text' => 'Bitte um Rückruf am Abend.', 'kennung' => '20261221_090000_mail-0123456789ad'], time());
+Mailarchiv::kiLauf($k);
+Dokumente::zusammenfassungSpeichern($m3, 'Selbst notiert.', 'Anna Muster');
+$antwort = fn($a) => str_contains($a['text'], 'Rückruf') ? ['art' => 'patient', 'tags' => ['Rückruf'], 'dringend' => false, 'zusammenfassung' => 'Bittet um Rückruf.', 'ordner' => '', 'antworten' => []] : $ki;
+$dienst($antwort);
+$k = $neu();
+Ki::lauf($k);
+Mailarchiv::kiLauf($k);
+foreach ([[$z1, 'Selbst geschrieben.', 'Echo normal.'], [$m3, 'Selbst notiert.', 'Bittet um Rückruf.']] as [$i, $eigen, $kiText]) {
+    $x = Dokumente::eins($i);
+    check([$x['ki_stand'], $x['zusammenfassung'], $x['zus_ki'], $x['zus_von']] === ['ok', $eigen, $kiText, 'Anna Muster'], 'später Text der KI überschreibt nichts: ' . json_encode([$x['zusammenfassung'], $x['zus_ki']], JSON_UNESCAPED_UNICODE));
+}
+// Auch „Neu lesen lassen“ (gemerkter Stand danach) nimmt den eigenen Text nicht weg
+Dokumente::setzen($z1, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
+Ki::vorherWeg($z1);
+Ki::vorherMerken(Dokumente::eins($z1));
+Ki::lauf($k);
+$dienst($antwort);
+Ki::lauf($k = $neu());
+$x = Dokumente::eins($z1);
+check($x['ki_stand'] === 'ok' && $x['zusammenfassung'] === 'Selbst geschrieben.' && $x['zus_ki'] === 'Echo normal.', 'neu gelesen: eigener Text bleibt');
+Dokumente::zusammenfassungSpeichern($z1, null, 'Anna Muster');
+check(Dokumente::eins($z1)['zusammenfassung'] === 'Echo normal.' && Dokumente::eins($z1)['zus_von'] === '', 'Text der KI wiederhergestellt');
+
 // Rückstau: Mehr Dokumente, als zugleich in die Schlange dürfen – trotzdem liegen alle sofort offen da
 $stand('aus');
 $k = $neu();

@@ -1,5 +1,39 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.438
+
+- Suche findet den TIRADS-Rechner (Sono → Einstellungen). Enthält alle Änderungen aus 0.22.0-beta.437 (dort nicht veröffentlicht).
+
+## 0.22.0-beta.437
+
+- Unter Einrichtung → T2med → Zugang je Modul gibt es je Modul drei unabhängige Haken: GDT, FHIR mit Aufruf und Device Flow (nur mit Datum der
+  Freigabe). Alle Kombinationen gehen; ein Satz je Modul sagt, was gilt, gelb, wenn ein Modul keinen Klick aus T2med bekommt. Die bisherige Wahl
+  „GDT“ bleibt „nur GDT“. Für Module gibt es einen gemeinsamen Rückweg in die Akte (core_api 17): Aufruf aus T2med, sonst Device Flow, sonst GDT.
+  Bei ungeklärtem Ausgang wird nie von selbst auf anderem Weg wiederholt. Passt der Patient in T2med nicht (nicht gefunden, nicht eindeutig, andere
+  Nummer oder anderes Geburtsdatum), wird nichts abgelegt, auch nicht per GDT; nur die Antwort auf einen GDT-Auftrag von T2med selbst geht zurück.
+  Lehnt T2med nur einen Teil ab, sucht nur dieser einen anderen Weg, und die Meldung nennt, was fehlt. GDT-Dateien ohne Auftrag gehen aus den
+  Modulen nur an einen bekannten PC.
+- Letzte Anrufer je PC abschaltbar (Einrichtung → Arbeitsplätze → PCs). ‚Akte öffnen‘ aus dem Fenster des Agenten. Zeigt eine Seite nach dem
+  Knopfdruck den nächsten Vorgang, beginnt sie bei dessen Meldung. Suche findet ‚Rückfragen an Ärzte‘ und ‚Anliegen selbst aufschreiben‘.
+- Agent 2.20.0: Fenster am Herz-Symbol mit Wählfeld und letzten Anrufern; der Zustand steht nur noch da, wenn etwas zu tun ist (Windows, Linux,
+  macOS). Windows nur in Wine, Mac nur auf Syntax geprüft.
+- Die E-Mail bei einer fehlgeschlagenen Sicherung geht jetzt von der Adresse aus, die unter Verbindungen für Systemmails gewählt ist.
+- Nach dem Update einmal sudo bash installer/install.sh ausführen (neuer Austauschordner und geänderte Dienste).
+
+## 0.22.0-beta.436
+
+- KI-Aufträge gehen nicht mehr verloren, wenn der KI-Rechner aus ist oder ein KI-Dienst ausfällt. Sie warten bis zu drei Tage und werden der Reihe
+  nach erledigt, sobald die KI wieder da ist (Telefon zuerst, sonst nach der eingestellten Reihenfolge). Solange etwas wartet, versucht Praxisherz
+  den Rechner zu wecken, und fährt ihn abends erst herunter, wenn alles erledigt ist. Ein einzelner Auftrag, der immer wieder scheitert (z. B. eine
+  zu große Aufnahme), hält die anderen nicht auf. Vergebliche Versuche wartender Aufträge zählen nicht zur Monatsgrenze, wenn der KI-Dienst sie gar
+  nicht angenommen hat. Unter Einrichtung → Verbindungen → KI steht, wie viele Aufträge warten und warum. core_api 16.
+- Hinweis: Nach dem Update einmal sudo bash installer/install.sh ausführen. Nur mit Tests geprüft, nicht mit echtem KI-Rechner und nicht auf der VM.
+- Startseite als Morgenübersicht (PC drei Spalten, Handy eine Liste nach Wichtigkeit). Lange Spalten sind gekürzt, „Jetzt wichtig“ nie; fällt ein
+  Modul aus, bleibt der Rest sichtbar, gesperrte Module gelten nicht als Störung. Der Server-Zustand steht unter Einrichtung → Server, auf der
+  Startseite nur noch Störungen. Neu: Einrichtung → Übersichten (Löschfristen, KI, E-Mail-Empfänger) aus einer Auskunft der Module. Neu: Praxisdaten
+  → Internet als einzige Quelle für Homepage, Impressum, Datenschutz und Terminbuchung (PraxisherzModul::internet()); vorhandene Einträge werden je
+  Modul einmal übernommen. Vertretungspraxen aus dem Verzeichnis wählbar. Nicht auf der VM geprüft.
+
 ## 0.22.0-beta.435
 
 - Suche in der Seitenleiste: Ziele im Telefon an die neue Gliederung der Einstellungen angepasst (Übersicht, Warteschlange, Fax-Leitung, Anrufe nach

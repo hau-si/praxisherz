@@ -720,7 +720,7 @@ def notify(problems: list[str]) -> None:
     body = ('Bei der Datensicherung Praxisherz ist ein Fehler aufgetreten:\n\n' + '\n'.join('- ' + p for p in problems)
             + f'\n\nDetails: https://{host}/verwaltung/sicherung\n\nDiese Nachricht wurde automatisch verschickt.\n')
     try:
-        verbindungen.send_mail(verbindungen.load().get('mail'), to, 'Praxisherz: Fehler bei der Datensicherung', body)
+        verbindungen.send_mail(verbindungen.mail_system(verbindungen.load()), to, 'Praxisherz: Fehler bei der Datensicherung', body)
         set_status(letzte_mail={'ok': True, 'zeit': int(time.time())})
     except (verbindungen.Fehler, OSError, ValueError) as e:
         set_status(letzte_mail={'ok': False, 'zeit': int(time.time()), 'meldung': _clean(str(e))})

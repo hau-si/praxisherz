@@ -1,0 +1,34 @@
+# Praxisherz, Modul telefon: Anrufe des Tages übernehmen, Rückrufliste „Hat aufgelegt“ führen, Abgelaufenes löschen (src/Anrufer.php).
+[Unit]
+Description=Praxisherz Modul telefon (Anruferliste)
+ConditionPathExists=/var/lib/praxisherz/telefon/anlage.json
+
+[Service]
+Type=oneshot
+User=ph-telefon
+Environment=PRAXISHERZ_DATEN=/var/lib/praxisherz/telefon
+ExecStart=/usr/bin/php /opt/praxisherz/telefon/current/lib/haken.php anrufliste
+TimeoutStartSec=120
+# Läuft jede Minute: Start- und Endzeilen von systemd nicht ins Protokoll, eigene Ausgaben und Fehler schon.
+LogLevelMax=notice
+SyslogLevel=notice
+UMask=0077
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/praxisherz/telefon -/var/spool/praxisherz/austausch/dokumente_telefon -/var/spool/praxisherz/austausch/homepage_telefon -/var/spool/praxisherz/austausch/telefon_tasks -/var/spool/praxisherz/patienten

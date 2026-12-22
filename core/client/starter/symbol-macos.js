@@ -101,6 +101,7 @@ function schutzOeffnen(seit) {
   var a = schutzAnsicht();
   if (!a.An) return;
   schutz.seit = seit;
+  telSchliessen();   // keine Namen neben dem Sichtschutz
   var farbe = a.Aussehen === 'c' ? $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.07, 0.41, 0.365, 1) : $.NSColor.blackColor;
   var schirme = $.NSScreen.screens;
   var zahl = schirme.count;
@@ -264,9 +265,258 @@ function anrufTick() {
   } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
 }
 
+// ---- Fenster „Praxisherz“: wählen und letzte Anrufer (Entwurf A, fenster.go) ----
+// Daten holt das Starterprogramm („--telefon …“, Antwort als JSON) erst beim Öffnen und danach alle 15 Sekunden, solange das Fenster
+// offen ist. Die Aufrufe laufen nebenher (telTick sieht nach, ob einer fertig ist), damit das Symbol nie auf das Netz wartet. Beim
+// Schließen (Klick daneben, Esc, Bildschirmsperre, Sichtschutz) wird alles verworfen; Suchtexte gehen nur über die Standardeingabe.
+var tel = { fenster: null, runde: 0, stand: null, treffer: [], antwort: null, text: '', gesucht: '', ruhig: 0, namen: '', details: false, laeuft: [], aktionen: [], takt: 0, meldung: '' };
+
+ObjC.registerSubclass({
+  name: 'PraxisherzFlaeche',      // Koordinaten von oben nach unten
+  superclass: 'NSView',
+  methods: { 'isFlipped': { types: ['bool', []], implementation: function () { return true; } } }
+});
+
+function telFarbe(hex) {
+  return $.NSColor.colorWithSRGBRedGreenBlueAlpha(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, 1);
+}
+
+function telFragen(args, eingabe, fertig) {
+  var task = $.NSTask.alloc.init;
+  task.launchPath = $(PROG);
+  task.arguments = $(['--telefon'].concat(args));
+  var aus = $.NSPipe.pipe, ein = $.NSPipe.pipe;
+  task.standardOutput = aus;
+  task.standardInput = ein;
+  task.standardError = $.NSFileHandle.fileHandleWithNullDevice;
+  try { task.launch; } catch (e) { return; }
+  if (eingabe) ein.fileHandleForWriting.writeData($(eingabe).dataUsingEncoding($.NSUTF8StringEncoding));
+  ein.fileHandleForWriting.closeFile;
+  tel.laeuft.push({ task: task, aus: aus, fertig: fertig, runde: tel.runde });
+}
+
+function telHolen() {
+  telFragen(['anrufer'], '', function (r, runde) {
+    if (runde !== tel.runde || !tel.fenster) return;
+    if (r.ok) { tel.stand = r; tel.meldung = ''; }
+    else { tel.stand = tel.stand || { an: false, feld: true, anrufer: [] }; tel.meldung = r.text || 'Praxisherz ist gerade nicht erreichbar'; }
+    if (!tel.text) telZeichnen();
+  });
+}
+
+// Auftrag (wählen, Akte, suchen): Fenster zu, nur Fehler melden sich noch einmal.
+function telTun(args, eingabe) {
+  telSchliessen();
+  telFragen(args, eingabe || '', function (r) { if (!r.ok) hinweis('Praxisherz', r.text || 'Das hat nicht geklappt.'); });
+}
+
+function telSchliessen() {
+  tel.runde++;
+  var f = tel.fenster;
+  tel.fenster = null;
+  tel.stand = null; tel.treffer = []; tel.antwort = null; tel.text = ''; tel.gesucht = ''; tel.namen = ''; tel.details = false; tel.aktionen = []; tel.meldung = '';
+  if (f) { try { f.orderOut(null); f.close; } catch (e) {} }
+}
+
+function telOeffnen() {
+  if (tel.fenster) { telSchliessen(); return; }
+  tel.runde++;
+  var frei = $.NSScreen.mainScreen.visibleFrame;
+  tel.oben = frei.origin.y + frei.size.height - 8;
+  tel.links = frei.origin.x + frei.size.width - 372 - 12;
+  var f = $.PraxisherzSchutzFenster.alloc.initWithContentRectStyleMaskBackingDefer($.NSMakeRect(tel.links, tel.oben - 200, 372, 200), 0, 2, false);
+  f.releasedWhenClosed = false;
+  f.level = 3;
+  f.hasShadow = true;
+  f.backgroundColor = $.NSColor.whiteColor;
+  f.appearance = $.NSAppearance.appearanceNamed($('NSAppearanceNameAqua'));   // feste helle Farben auch im dunklen Modus
+  f.contentView = $.PraxisherzFlaeche.alloc.initWithFrame($.NSMakeRect(0, 0, 372, 200));
+  tel.fenster = f;
+  tel.feld = $.NSTextField.alloc.initWithFrame($.NSMakeRect(16, 60, 272, 34));
+  tel.feld.placeholderString = $('Name oder Nummer');
+  tel.feld.font = $.NSFont.systemFontOfSize(15);
+  tel.feld.target = ziel;
+  tel.feld.action = 'telEnter:';
+  f.contentView.addSubview(tel.feld);
+  telZeichnen();
+  app.activateIgnoringOtherApps(true);
+  f.makeKeyAndOrderFront(null);
+  if (ansicht.Tel) { f.makeFirstResponder(tel.feld); telHolen(); tel.takt = Date.now(); }
+}
+
+function telZeichnen() {
+  if (!tel.fenster) return;
+  var inhalt = tel.fenster.contentView, B = 372, R = 16, y = 0;
+  var alt = ObjC.unwrap(inhalt.subviews) || [];
+  alt.forEach(function (v) { if (!v.isEqual(tel.feld)) v.removeFromSuperview; });
+  tel.aktionen = [];
+  function text(x, oben, w, h, s, gr, fett, hex, lage) {
+    var t = $.NSTextField.labelWithString($(String(s || '')));
+    t.font = fett ? $.NSFont.boldSystemFontOfSize(gr) : $.NSFont.systemFontOfSize(gr);
+    t.textColor = telFarbe(hex);
+    t.alignment = lage || 0;
+    t.lineBreakMode = 4;          // am Ende kürzen
+    t.setFrame($.NSMakeRect(x, oben, w, h));
+    inhalt.addSubview(t);
+    return t;
+  }
+  function flaeche(oben, h, hex, x, w) {
+    var b = $.NSBox.alloc.initWithFrame($.NSMakeRect(x || 0, oben, w || B, h));
+    b.boxType = 4; b.borderWidth = 0; b.titlePosition = 0;
+    b.fillColor = telFarbe(hex);
+    inhalt.addSubview(b);
+  }
+  function knopf(x, oben, w, h, titel, bild, tun) {
+    var k = $.NSButton.buttonWithTitleTargetAction($(titel), ziel, 'telKlick:');
+    if (bild) {
+      try {
+        var i = $.NSImage.imageWithSystemSymbolNameAccessibilityDescription($(bild), $(titel));   // ab macOS 11
+        if (i && !i.isNil()) { k.image = i; k.imagePosition = 1; }
+      } catch (e) {}
+      k.toolTip = $(titel);
+    }
+    k.tag = tel.aktionen.length;
+    tel.aktionen.push(tun);
+    k.setFrame($.NSMakeRect(x, oben, w, h));
+    inhalt.addSubview(k);
+    return k;
+  }
+  var PUNKTE = [0x2e9a6b, 0xd99a00, 0xc0392b, 0x9aa5a2, 0x2d6aa8], SCHRIFT = [0x12695d, 0x6b4d00, 0x993d2b, 0x12695d, 0x1f4f82], GRUND = [0xffffff, 0xfff6dd, 0xfbebe8, 0xffffff, 0xe6eefb];
+  var kurz = ansicht.Kurz || { Farbe: ansicht.Farbe || 0, Text: ansicht.Kopf || '', Zeilen: [] };
+  text(R, 14, 120, 20, 'Praxisherz', 15, true, 0x1d3b36);
+  text(140, 15, B - 140 - R, 18, '● ' + (kurz.Text || ''), 13, false, SCHRIFT[kurz.Farbe] || 0x1d3b36, 1);
+  y = 46;
+  flaeche(y, 1, 0xe5ebe8);
+  (kurz.Zeilen || []).forEach(function (z) {
+    flaeche(y + 1, 34, GRUND[z.Farbe] || 0xffffff);
+    text(R, y + 9, 14, 18, '●', 13, false, PUNKTE[z.Farbe] || 0x9aa5a2);
+    text(R + 18, y + 9, B - 2 * R - 18, 18, z.Titel + ': ' + z.Wert, 13, false, SCHRIFT[z.Farbe] || 0x1d3b36).toolTip = $(String(z.Wert || ''));
+    y += 35;
+  });
+  var mitFeld = !!ansicht.Tel && !(tel.stand && tel.stand.feld === false);
+  tel.feld.hidden = !mitFeld;
+  if (mitFeld) {
+    tel.feld.setFrame($.NSMakeRect(R, y + 14, B - 2 * R - 62, 30));
+    knopf(B - R - 54, y + 13, 54, 32, 'Wählen', 'phone.fill', telEnter);
+    y += 58;
+    if (tel.text) {
+      tel.treffer.forEach(function (t, i) {
+        flaeche(y, 48, i === 0 ? 0xeef4f1 : 0xffffff);
+        text(R, y + 6, B - 2 * R - 50, 20, t.name, 14, true, 0x1d3b36);
+        text(R, y + 26, B - 2 * R - 50, 16, t.nummer + (t.art ? ' · ' + t.art : ''), 12, false, 0x5c6e69);
+        knopf(B - R - 40, y + 9, 40, 30, 'Anrufen', 'phone', function () { telTun(['waehlen'], t.nummer); });
+        y += 48;
+      });
+      var satz = tel.antwort ? (tel.antwort.text || '') : 'Suche …';
+      if (satz) { text(R, y + 6, B - 2 * R, 18, satz, 12, false, 0x5c6e69); y += 32; }
+      if ((tel.text.match(/[A-Za-zÀ-ÿ]/g) || []).length >= 2) {
+        var gesucht = tel.text;
+        knopf(R - 4, y + 2, 180, 30, 'In Praxisherz suchen', '', function () { telTun(['suchen'], gesucht); });
+        y += 38;
+      }
+    } else if (!tel.stand || tel.stand.an) {
+      text(R, y, B - 2 * R, 18, 'Letzte Anrufer', 12, true, 0x5c6e69);
+      y += 24;
+      var liste = tel.stand ? (tel.stand.anrufer || []) : [];
+      if (!liste.length) { text(R, y, B - 2 * R, 18, tel.stand ? 'Heute hat noch niemand angerufen.' : 'Lädt …', 12, false, 0x5c6e69); y += 30; }
+      liste.slice(0, tel.details ? 3 : 7).forEach(function (a) {
+        var akten = a.akten || [];
+        flaeche(y, 1, 0xe5ebe8);
+        text(R, y + 7, B - 2 * R - 96, 20, a.name, 14, true, 0x1d3b36);
+        text(R, y + 28, B - 2 * R - 96, 16, a.zeit + ' · ' + a.text, 12, false, a.ton === 'rot' ? 0x993d2b : 0x5c6e69);
+        if (akten.length === 1) knopf(B - R - 86, y + 11, 40, 30, 'Akte öffnen', 'folder', function () { telTun(['akte', a.id, '0']); });
+        else if (akten.length > 1) knopf(B - R - 86, y + 11, 40, 30, 'Patient wählen', 'folder', function () { tel.namen = tel.namen === a.id ? '' : a.id; telZeichnen(); });
+        if (a.waehlen) knopf(B - R - 40, y + 11, 40, 30, 'Zurückrufen', 'phone', function () { telTun(['zurueck', a.id]); });
+        y += 52;
+        if (tel.namen === a.id && akten.length > 1) akten.forEach(function (name, nr) {   // mehrere Patienten mit dieser Nummer: erst wählen
+          knopf(R, y, B - 2 * R, 30, 'Akte: ' + name, '', function () { telTun(['akte', a.id, String(nr)]); });
+          y += 34;
+        });
+      });
+    }
+  }
+  flaeche(y, 1, 0xe5ebe8);
+  text(R, y + 11, B - 2 * R - 96, 18, tel.meldung || (tel.stand && tel.stand.fuss) || ansicht.Unter || '', 12, false, 0x5c6e69);
+  knopf(B - R - 90, y + 5, 94, 28, tel.details ? '▴ Details' : '▾ Details', '', function () { tel.details = !tel.details; telZeichnen(); });
+  y += 40;
+  if (tel.details || !mitFeld) {
+    (ansicht.Zeilen || []).forEach(function (z) {
+      text(R, y, 14, 18, '●', 13, false, PUNKTE[z.Farbe] || 0x9aa5a2);
+      text(R + 18, y, 130, 18, z.Titel, 13, false, 0x1d3b36);
+      text(R + 150, y, B - 2 * R - 150, 18, z.Wert, 12, false, 0x5c6e69, 1).toolTip = $(String(z.Wert || ''));
+      y += 24;
+    });
+    if (ansicht.Fuss) { text(R, y, B - 2 * R, 16, ansicht.Fuss, 12, false, 0x5c6e69); y += 22; }
+    knopf(R - 4, y, 140, 30, 'Praxisherz öffnen', '', function () { telSchliessen(); lauf(['--oeffnen']); });
+    knopf(R + 138, y, 112, 30, 'Drucker prüfen', '', function () { telSchliessen(); druckerPruefen(); });
+    knopf(R + 252, y, 90, 30, 'Protokoll', '', function () { telSchliessen(); protokollOeffnen(); });
+    y += 40;
+  }
+  var esc = knopf(-20, 0, 1, 1, '', '', telSchliessen);   // Esc schließt
+  esc.keyEquivalent = $('\u001b');
+  tel.fenster.setFrameDisplay($.NSMakeRect(tel.links, tel.oben - y, B, y), true);
+}
+
+function telEnter() {
+  var t = (ObjC.unwrap(tel.feld.stringValue) || '').trim();
+  if (!t) return;
+  if (tel.gesucht === t && tel.treffer.length) telTun(['waehlen'], tel.treffer[0].nummer);
+  else if (!/[A-Za-zÀ-ÿ]/.test(t)) telTun(['waehlen'], t);
+  else if (tel.gesucht === t && tel.antwort && tel.antwort.suchen) telTun(['suchen'], t);
+}
+
+// Fünfmal je Sekunde: fertige Aufrufe einsammeln, Eingabe beobachten, alle 15 Sekunden neu holen. Ohne Fenster und Aufrufe sofort fertig.
+function telTick() {
+  try {
+    if (!tel.fenster && !tel.laeuft.length) return;
+    var fertig = tel.laeuft.filter(function (a) { return !a.task.isRunning; });
+    tel.laeuft = tel.laeuft.filter(function (a) { return fertig.indexOf(a) < 0; });
+    fertig.forEach(function (a) {
+      var r = {};
+      try { r = JSON.parse(ObjC.unwrap($.NSString.alloc.initWithDataEncoding(a.aus.fileHandleForReading.readDataToEndOfFile, $.NSUTF8StringEncoding)) || '{}') || {}; } catch (e) {}
+      a.fertig(r, a.runde);
+    });
+    if (!tel.fenster) return;
+    if (!tel.fenster.isKeyWindow) {   // Klick daneben: schließen (nicht sofort, das Fenster braucht einen Moment)
+      if (++tel.ruhig > 5) { tel.ruhig = 0; telSchliessen(); }
+      return;
+    }
+    tel.ruhig = 0;
+    if (!ansicht.Tel) return;
+    var t = (ObjC.unwrap(tel.feld.stringValue) || '').trim();
+    if (t !== tel.text) { tel.text = t; tel.treffer = []; tel.antwort = null; tel.gesucht = ''; tel.seit = Date.now(); telZeichnen(); }
+    else if (t && tel.gesucht !== t && Date.now() - tel.seit > 300) {
+      tel.gesucht = t;
+      telFragen(['suche'], t, function (r, runde) {
+        if (runde !== tel.runde || tel.text !== t) return;
+        tel.antwort = r; tel.treffer = r.treffer || []; telZeichnen();
+      });
+    }
+    if (Date.now() - tel.takt > 15000) { tel.takt = Date.now(); telHolen(); }
+  } catch (e) { /* das Fenster darf das Symbol nicht beenden */ }
+}
+
+function druckerPruefen() {
+  var t = lauf(['--anstoss', 'drucker-pruefen']).trim();
+  if (t) hinweis('Drucker prüfen', t);
+}
+
+function protokollOeffnen() {
+  var t = lauf(['--protokoll']).trim();
+  if (t) hinweis('Protokoll', t);
+}
+
 ObjC.registerSubclass({
   name: 'PraxisherzSymbol',
   methods: {
+    'telTick:': { types: ['void', ['id']], implementation: function () { telTick(); } },
+    'telOeffnen:': { types: ['void', ['id']], implementation: function () { try { telOeffnen(); } catch (e) {} } },
+    'telGesperrt:': { types: ['void', ['id']], implementation: function () { try { telSchliessen(); } catch (e) {} } },
+    'telEnter:': { types: ['void', ['id']], implementation: function () { try { telEnter(); } catch (e) {} } },
+    'telKlick:': {
+      types: ['void', ['id']],
+      implementation: function (sender) { try { var f = tel.aktionen[parseInt(sender.tag, 10) || 0]; if (f) f(); } catch (e) {} }
+    },
     'tick:': { types: ['void', ['id']], implementation: function () { aktualisieren(); } },
     'anrufTick:': { types: ['void', ['id']], implementation: function () { anrufTick(); } },
     'anrufZu:': { types: ['void', ['id']], implementation: function () { try { anruf.weg = anruf.kennung; anrufSchliessen(); } catch (e) {} } },
@@ -312,20 +562,8 @@ ObjC.registerSubclass({
     'schutzAbmelden:': { types: ['void', ['id']], implementation: function () { try { schutzSitzung('abmelden', 'Von diesem Mac abmelden?'); } catch (e) {} } },
     'schutzAus:': { types: ['void', ['id']], implementation: function () { try { schutzSitzung('aus', 'Diesen Mac herunterfahren?'); } catch (e) {} } },
     'oeffnen:': { types: ['void', ['id']], implementation: function () { lauf(['--oeffnen']); } },
-    'pruefen:': {
-      types: ['void', ['id']],
-      implementation: function () {
-        var t = lauf(['--anstoss', 'drucker-pruefen']).trim();
-        if (t) hinweis('Drucker prüfen', t);
-      }
-    },
-    'protokoll:': {
-      types: ['void', ['id']],
-      implementation: function () {
-        var t = lauf(['--protokoll']).trim();
-        if (t) hinweis('Protokoll', t);
-      }
-    },
+    'pruefen:': { types: ['void', ['id']], implementation: function () { druckerPruefen(); } },
+    'protokoll:': { types: ['void', ['id']], implementation: function () { protokollOeffnen(); } },
     'entfernen:': {
       types: ['void', ['id']],
       implementation: function () {
@@ -355,14 +593,14 @@ var menu = $.NSMenu.alloc.initWithTitle($('Praxisherz'));
 menu.autoenablesItems = false;
 item.menu = menu;
 
-function eintrag(titel, aktion) {
+function eintrag(titel, aktion, unter) {
   var m = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent($(titel), aktion || null, $(''));
   if (aktion) {
     m.target = ziel;
   } else {
     m.enabled = false;
   }
-  menu.addItem(m);
+  (unter || menu).addItem(m);
 }
 
 // Links tel:… (z. B. „Anrufen“ in T2med): Mit Telefon-Modul wird die Hilfs-App einmal je Benutzer zum Programm für solche Links,
@@ -393,19 +631,24 @@ function aktualisieren() {
   item.button.title = $('♥' + (farbe === 0 ? '' : ' ' + PUNKT[farbe]));
   item.button.toolTip = $(ansicht.Tooltip || 'Praxisherz');
   menu.removeAllItems;
-  eintrag('Praxisherz – ' + (ansicht.Kopf || ''));
-  if (ansicht.Unter) eintrag(ansicht.Unter);
+  // Nur, was nicht stimmt, steht einzeln da; alles andere unter „Details“ (Entwurf A)
+  var kurz = ansicht.Kurz || { Text: ansicht.Kopf || '', Zeilen: [] };
+  eintrag('Praxisherz – ' + (kurz.Text || ''));
+  (kurz.Zeilen || []).forEach(function (z) { eintrag(PUNKT[z.Farbe] + ' ' + z.Titel + ': ' + z.Wert); });
   menu.addItem($.NSMenuItem.separatorItem);
-  (ansicht.Zeilen || []).forEach(function (z) { eintrag(PUNKT[z.Farbe] + ' ' + z.Titel + ': ' + z.Wert); });
-  menu.addItem($.NSMenuItem.separatorItem);
+  eintrag(ansicht.Tel ? 'Letzte Anrufer und Wählen …' : 'Zustand anzeigen', 'telOeffnen:');
   eintrag('Praxisherz öffnen', 'oeffnen:');
   eintrag('Drucker prüfen', 'pruefen:');
   if ((ansicht.Entfernen || []).length) eintrag('Alte Drucker entfernen …', 'entfernen:');
   eintrag('Protokoll', 'protokoll:');
-  if (ansicht.Fuss) {
-    menu.addItem($.NSMenuItem.separatorItem);
-    eintrag(ansicht.Fuss);
-  }
+  var unter = $.NSMenu.alloc.initWithTitle($('Details'));
+  unter.autoenablesItems = false;
+  if (ansicht.Unter) eintrag(ansicht.Unter, null, unter);
+  if (ansicht.Fuss) eintrag(ansicht.Fuss, null, unter);
+  (ansicht.Zeilen || []).forEach(function (z) { eintrag(PUNKT[z.Farbe] + ' ' + z.Titel + ': ' + z.Wert, null, unter); });
+  var d = $.NSMenuItem.alloc.initWithTitleActionKeyEquivalent($('Details'), null, $(''));
+  d.submenu = unter;
+  menu.addItem(d);
 }
 
 aktualisieren();
@@ -413,4 +656,8 @@ schutzTick();
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(5, ziel, 'tick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ziel, 'schutzTick:', null, true);
 $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(1, ziel, 'anrufTick:', null, true);
+$.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.2, ziel, 'telTick:', null, true);
+try {   // Bildschirm gesperrt: Fenster schließen
+  $.NSDistributedNotificationCenter.defaultCenter.addObserverSelectorNameObject(ziel, 'telGesperrt:', $('com.apple.screenIsLocked'), null);
+} catch (e) { /* dann schließt es, sobald es nicht mehr vorn ist */ }
 app.run;

@@ -33,6 +33,7 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }
 .tz label { display: block; margin: 8px 0 2px; font-size: 13px; font-weight: 500; }
 .tz label.check { display: flex; gap: .5rem; align-items: center; margin: 0; font-size: 14px; }
 .tz input:not([type=checkbox]):not([type=radio]), .tz textarea { display: block; width: 100%; padding: 6px 9px; margin-top: 2px; font: inherit; color: inherit; background: #ffffff; border: 1px solid #cad8d2; border-radius: 10px; }
+.tz input:not([type=checkbox]):not([type=radio])[readonly], .tz textarea[readonly] { background: #eef4f1; color: #5c6e69; }
 .tz input:focus, .tz textarea:focus { outline: 2px solid #a3d0c2; border-color: var(--teal); }
 .teil { padding: 8px 0; border-top: 1px solid var(--line); }
 .teil:first-of-type { border-top: 0; padding-top: 0; }

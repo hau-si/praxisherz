@@ -57,13 +57,19 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     $v = [['sonstiges', '0301234580', ['vorname' => '', 'nachname' => 'Max Mustermann', 'geburtsdatum' => '1. April 1970',
         'anliegen' => 'Ich bräuchte bitte wieder mein Ramipril, die 5 Milligramm, die große Packung mit 100 Stück. Ich hole es dann bei Ihnen ab.',
         '_audio' => [['feld' => 'nachname', 'datei' => 'name.wav'], ['feld' => 'geburtsdatum', 'datei' => 'geburtsdatum.wav'], ['feld' => 'anliegen', 'datei' => 'anliegen.wav']]], '081200'],
-        ['termin', '01701234567', ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '12. Mai 1985', 'grund' => 'Kontrolle Blutdruck, gern vormittags'], '084500'],
+        ['termin', '01701234567', ['vorname' => 'Erika', 'nachname' => 'Musterfrau', 'geburtsdatum' => '12. Mai 1985', 'grund' => 'Ich habe seit gestern Schwindel und das Blutdruckgerät zeigt 180 an. Bitte rufen Sie mich zurück, ich hätte gern heute noch einen Termin, am besten vormittags.',
+            '_audio' => [['feld' => 'grund', 'datei' => 'anliegen.wav']]], '084500'],
         ['ueb_req', '0301234581', ['vorname' => 'Tom', 'nachname' => 'Beispiel', 'geburtsdatum' => '3. März 1962', 'fachrichtung' => 'Orthopädie', 'grund' => 'Knieschmerzen rechts'], '091400'],
         ['rueckruf_details', '01511234567', ['vorname' => 'Anja', 'nachname' => 'Muster', 'grund' => 'Frage zum Laborbefund'], '093000'],
         // Online-Anfrage über die Homepage mit zwei Anliegen (Aufbau wie Anfragen::pruefen im Modul Homepage; gleiche Angaben wie im Bild homepage-anfrage)
         ['mehrere_anliegen', '0170 7654321', ['quelle' => 'homepage', 'vorname' => 'Jonas', 'nachname' => 'Beispiel', 'geburtsdatum' => '14.02.1968', 'anliegen_liste' => [
             ['typ' => 'rezeptbestellung', 'medikamente' => "Ramipril – 5 mg N3\nAtorvastatin – 20 mg N3", 'abgabe' => 'E-Rezept auf die Versichertenkarte'],
             ['typ' => 'ueb_req', 'fachrichtung' => 'Kardiologie', 'grund' => 'Belastungs-EKG', 'abgabe' => 'In der Praxis abholen']]], '101500', 'web-0a1b2c3d'],
+        // Reines Rezept von der Homepage: fertige Angaben, keine KI
+        ['rezeptbestellung', '0170 7654322', ['quelle' => 'homepage', 'vorname' => 'Erik', 'nachname' => 'Musterfrau', 'geburtsdatum' => '30.09.1983', 'medikamente' => "Ramipril – 5 mg N3\nMetformin – 1000 mg N3",
+            'abgabe' => 'E-Rezept auf die Versichertenkarte'], '103000', 'web-0a1b2c3e'],
+        // Frage an den Arzt
+        ['rueckruf_details', '0301234597', ['vorname' => 'Petra', 'nachname' => 'Beispiel', 'grund' => 'Verträgt die neuen Blutdrucktabletten nicht, ihr ist schwindelig. Soll sie sie weiter nehmen?'], '103500'],
         // E-Mail einer Patientin als Anliegen (Aufbau wie Anliegen::uebergeben im Modul Dokumente; alles erfunden)
         ['email', '', ['quelle' => 'email', 'email' => 'erika.musterfrau@example.org', 'vorname' => 'Erika', 'nachname' => 'Musterfrau', 'betreff' => 'Befund vom Augenarzt und Frage zum Termin',
             'anliegen' => "Guten Tag,\n\nim Anhang schicke ich Ihnen den Befund vom Augenarzt. Können Sie mir bitte sagen, ob ich zum nächsten Termin nüchtern kommen muss?\n\nVielen Dank und freundliche Grüße\nErika Musterfrau",
@@ -80,12 +86,12 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         $audio = $daten['_audio'] ?? [];
         unset($daten['_audio']);
         $nutz[] = ['typ' => $typ] + ($tel !== '' ? ['telefon' => $tel] : []) + (in_array($daten['quelle'] ?? '', ['homepage', 'email'], true) ? [] : ['id' => $tel]) + $daten + ['_kienzlefon' => ['vorgang_id' => $id, 'erstellt_am' => date('Y-m-d\T', time()) . substr($uhr, 0, 2) . ':' . substr($uhr, 2, 2) . ':00+01:00']
-            + ($audio ? ['audio' => $audio, 'ivr_kategorie' => 'rezept_ueberweisung'] : [])];
+            + ($audio ? ['audio' => $audio, 'ivr_kategorie' => $typ === 'termin' ? 'termin' : 'rezept_ueberweisung'] : [])];
         foreach ($audio as $j => $a) {
             // Erfundener Ton mit wechselnder Lautstärke (Sinus), damit die Kurve etwas zeigt
             @mkdir("$ziel/telefon/kienzlefon/spool/ready/$id/audio", 0700, true);
             $proben = '';
-            $sek = [3, 2, 11][$j] ?? 3;
+            $sek = ['name.wav' => 3, 'geburtsdatum.wav' => 2, 'anliegen.wav' => 24][$a['datei']] ?? 3;
             for ($t = 0; $t < 8000 * $sek; $t++) $proben .= pack('s', (int)(sin($t / 4) * 9000 * abs(sin($t / 2600 + $j)) * (($t % 16000) < 12000 ? 1 : 0.1)));
             file_put_contents("$ziel/telefon/kienzlefon/spool/ready/$id/audio/" . $a['datei'], 'RIFF' . pack('V', 36 + strlen($proben)) . 'WAVEfmt ' . pack('VvvVVvv', 16, 1, 1, 8000, 16000, 2, 16) . 'data' . pack('V', strlen($proben)) . $proben);
         }
@@ -97,7 +103,16 @@ if (!is_file("$ziel/telefon/anlage.json")) {
         Vorgaenge::uebernehmen($tk, $heute . '_091400_000003');
         Vorgaenge::dringend($heute . '_084500_000002', true);
         Vorgaenge::kommentieren($tk, $heute . '_081200_000001', 'Rezept: Ramipril 5 mg, 100 Stück (N3). Abholung in der Praxis, nicht dringend.', 'ki', 'KI');
-        Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Termin zur Blutdruckkontrolle gewünscht, möglichst vormittags. Klingt dringend (Kopfschmerzen seit gestern).', 'ki', 'KI');
+        Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Schwindel seit gestern, Blutdruck 180. Möchte heute vormittags einen Termin und zurückgerufen werden.', 'ki', 'KI');
+        Vorgaenge::kommentieren($tk, $heute . '_084500_000002', 'Dringend: Blutdruck 180, Schwindel seit gestern', 'kidring', 'KI');
+        // Bearbeitung durch das Team: Carla fehlt heute (Abwesenheitsliste unten), Dr. Muster auch
+        $tc = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'carla', 'PRAXISHERZ_NAME' => 'Carla%20Muster'], "$ziel/verbindungen", "$ziel/schluessel");
+        Vorgaenge::uebernehmen($tc, $heute . '_093000_000004');
+        Vorgaenge::kommentieren($tc, $heute . '_093000_000004', 'Um 9:45 nicht erreicht, probiere es mittags noch einmal.');
+        Vorgaenge::kommentieren($tc, $heute . '_084500_000002', 'Mit Frau Dr. Beispiel gesprochen: heute noch einschieben.');
+        Vorgaenge::ruecksprache($tc, $heute . '_103500_000007', 'drbeispiel', [['login' => 'drbeispiel', 'name' => 'Dr. med. Erika Beispiel', 'rechte' => ['ruecksprache']]], 'Tabletten absetzen oder erst Termin?');
+        if (!is_dir("$ziel/austausch/personal_telefon")) mkdir("$ziel/austausch/personal_telefon", 0755, true);
+        file_put_contents("$ziel/austausch/personal_telefon/abwesend.json", json_encode(['format' => 1, 'von' => date('Y-m-d'), 'bis' => date('Y-m-d', time() + 30 * 86400), 'tage' => [date('Y-m-d') => ['carla', 'drmuster']]]));
     }
     // Telefonbuch = Patientenverzeichnis der Basis (erfunden): Max über Nummer und Name, Erika und Erik mit gemeinsamer Festnetznummer, feste Nummern.
     require_once $root . '/core/php/Verzeichnis.php';
@@ -108,7 +123,7 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     if ($vz::stand()['anzahl'] === 0) {
         $vz::einstellungenSpeichern(['ortsvorwahl' => '030']);
         foreach ([['4711', 'Max', 'Mustermann', '01.04.1970', ['030 1234580']], ['4712', 'Erika', 'Musterfrau', '12.05.1985', ['0170 1234567', '030 1234590']],
-            ['4713', 'Erik', 'Musterfrau', '30.09.1983', ['030 1234590']]] as [$nr, $vor, $nach, $geb, $tel]) {
+            ['4713', 'Erik', 'Musterfrau', '30.09.1983', ['030 1234590', '0170 7654322']]] as [$nr, $vor, $nach, $geb, $tel]) {
             $vz::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburt' => $geb, 'tel' => $tel], 'patient', 'Vorschau');
         }
         foreach ([['Apotheke am Markt', 'Apotheke', 'Botendienst bis 17 Uhr', ['030 1234591', '030 1234592'], ['', 'Fax']], ['Adler-Apotheke', 'Apotheke', '', ['030 1234593'], ['']],
@@ -119,6 +134,25 @@ if (!is_file("$ziel/telefon/anlage.json")) {
     }
     $vz::zuruecksetzen();
     putenv("PRAXISHERZ_PATIENTEN_ORDNER=$ziel/patienten");
+    // Letzte Anrufer und „Hat aufgelegt“ (wie von lib/telefon-ereignisse, erfunden): Uhrzeiten von heute, frühmorgens die von gestern
+    if (!is_file("$ziel/telefon/anrufliste.enc")) {
+        if (!is_dir("$ziel/telefon/anrufliste")) mkdir("$ziel/telefon/anrufliste", 0700, true);
+        $zoneVorher = date_default_timezone_get();
+        date_default_timezone_set('Europe/Berlin');
+        $tag = date('Y-m-d', date('G') >= 11 ? time() : time() - 86400);
+        foreach ([['angenommen', '0170 1234567', '10:41', 95, '201'], ['aufgelegt', '030 1234580', '10:32', 40, ''], ['angenommen', '030 1234594', '10:26', 60, '202'], ['aufgelegt', '030 5557788', '10:20', 35, ''],
+            ['aufgelegt', '030 1234580', '10:05', 52, ''], ['aufgelegt', '030 1234590', '09:58', 48, ''], ['besetzt', '030 1234595', '09:50', 1, ''], ['aufgelegt', '', '09:44', 20, ''],
+            ['aufgelegt', '030 1234580', '09:31', 31, ''], ['aufgelegt', '030 9990011', '09:12', 3, ''], ['angenommen', '0170 7654322', '08:55', 120, '201']] as [$art, $nr, $uhr, $dauer, $telefon]) {
+            $id = bin2hex(random_bytes(8));
+            $z = (int)strtotime("$tag $uhr");
+            $key = random_bytes(32); $iv = random_bytes(12);
+            $ct = openssl_encrypt((string)json_encode(['format' => 1, 'id' => $id, 'art' => $art, 'zeit' => $z, 'ende' => $z + $dauer, 'nummer' => str_replace(' ', '', $nr), 'telefon' => $telefon]), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $siegel, 'praxisherz-vorgang-v2');
+            openssl_public_encrypt($key, $ek, (string)file_get_contents("$ziel/telefon/kienzlefon/telepraxis-public.pem"), OPENSSL_PKCS1_OAEP_PADDING);
+            file_put_contents("$ziel/telefon/anrufliste/$id.json.enc", json_encode(['v' => 2, 'cipher' => 'AES-256-GCM'] + array_map('base64_encode', ['ek' => $ek, 'iv' => $iv, 'ct' => $ct, 'tag' => $siegel])));
+        }
+        PraxisherzTelefon\Anrufer::lauf($tk);
+        date_default_timezone_set($zoneVorher);
+    }
     // Anrufstatistik (gleiches Schema wie lib/telefon-ereignisse): zufällige, aber feste Anrufe der letzten 30 Tage
     if (!is_dir("$ziel/telefon/statistik")) mkdir("$ziel/telefon/statistik", 0700, true);
     $db = new PDO('sqlite:' . "$ziel/telefon/statistik/statistik.sqlite");

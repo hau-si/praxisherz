@@ -570,7 +570,7 @@ final class Web {
                 $ein = match ($aktion) {
                     'woche' => ['sprech' => $this->tageListe($r->list('sprech')), 'telefon' => $this->tageListe($r->list('telefon'))],
                     'dienst' => ['id' => $r->field('id', 40), 'wann' => $r->field('wann', 20), 'datum' => $r->field('datum', 20), 'von' => $r->field('von', 10), 'bis' => $r->field('bis', 10), 'praxis' => $r->field('praxis', 40)],
-                    'praxis' => ['id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
+                    'praxis' => ['vz' => $r->field('vz', 120), 'id' => $r->field('id', 40), 'name' => $r->field('name', 120), 'strasse' => $r->field('strasse', 100), 'ort' => $r->field('ort', 100), 'telefon' => $r->field('telefon', 60), 'zusatz' => $r->field('zusatz', 150),
                         'email' => $r->field('email', 140), 'fax' => $r->field('fax', 60), 'hzv' => $r->field('hzv') === '1', 'stil' => $r->field('stil', 20), 'anrede' => $r->field('anrede', 100)],
                     'ereignis' => ['id' => $r->field('id', 40), 'art' => $r->field('art', 20), 'titel' => $r->field('titel', 100), 'von' => $r->field('von', 20), 'bis' => $r->field('bis', 20),
                         'zeiten' => $r->field('zeiten', 80), 'stunden' => $r->field('stunden', 80), 'aushang' => (string)($r->post['aushang'] ?? ''), 'hinweis' => $r->field('hinweis', 220), 'homepage' => $r->field('homepage') === '1', 'telefon' => $r->field('telefon') === '1',
@@ -675,6 +675,7 @@ final class Web {
     private function zeitenSeite(Zeiten $z, Request $r, ?string $fehler, ?array $eingabe): Response {
         // Stand und Antworten der Vertretungsanfragen (über den Fragebogen) übernehmen; geänderte Aufträge neu verteilen.
         if ((new Vertretungsanfrage($z, $this->db))->einsammeln() && $this->connections) $z->verteilen($this->connections, $this->config->practice);
+        if ((new FesteEintraege($this->db))->nachziehen($z) && $this->connections) $z->verteilen($this->connections, $this->config->practice);
         // Wartende Verteilung (anderer Auftrag lief gerade) oder neuer Tag: still nachholen.
         $googleDa = $this->connections && is_array($this->connections->status()['google']) && ($this->connections->status()['google']['ort'] ?? '') !== '';
         if ($this->connections && ($z->ausstehend() || $this->db->setting('zeiten.verteilt') === null) && ($this->zeitenNutzer() || $googleDa)) $z->verteilen($this->connections, $this->config->practice);
@@ -935,7 +936,7 @@ final class Web {
     /** Praxis (Entwurf A, 28.11.2026): Reiter Name und Anschrift | Konto | Steuer oben rechts (`?bereich=`). */
     private function practicePage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
         $a = $this->address(); $m = $this->master();
-        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'kopf:bank'], 'steuer' => ['Steuer', 'beleg']];
+        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'kopf:bank'], 'steuer' => ['Steuer', 'beleg'], 'internet' => ['Internet', 'modul:homepage']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'anschrift';
         $werkzeuge = '';
@@ -951,6 +952,9 @@ final class Web {
                     . V::input('city', 'PLZ und Ort', 'text', $a['city'], 'maxlength="80"')
                     . V::input('contact', 'Kontakt auf dem Beleg (optional, z. B. Telefon)', 'text', $a['contact'], 'maxlength="120"'), 'Speichern') . '</section>'
                 . $this->logoKarte() . '</div>';
+        } elseif ($bereich === 'internet') {
+            $ein = $error !== null && $this->req ? array_map(fn($k) => mb_substr($this->req->field($k, 400), 0, 400), array_combine(array_keys(PraxisInternet::FELDER), array_keys(PraxisInternet::FELDER))) : null;
+            $body .= (new PraxisInternet($this->db))->karte(V::csrf($this->session['csrf']), $this->auskunft(), $ein);
         } elseif ($bereich === 'konto') {
             $body .= '<section class="card"><div class="kartenkopf"><h2>Kontodaten für Überweisungen</h2>' . V::hilfe('Stehen auf Rechnungen und im Überweisungs-QR. Die Angaben gelten für alle Module.') . '</div>' . $form('konto',
                 '<div class="form-zwei">' . V::input('holder', 'Kontoinhaber', 'text', $m['holder'], 'maxlength="70"')
@@ -965,6 +969,17 @@ final class Web {
         $filled = fn(bool $ok) => [$ok, 'ausgefüllt', 'nicht ausgefüllt'];
         V::$status = ['Name und Anschrift' => [$this->config->practice !== '' && $a['street'] !== '' && $a['city'] !== '', 'eingetragen', $this->config->practice === '' ? 'Name fehlt' : 'Anschrift fehlt'], 'Kontodaten für Überweisungen' => $filled($m['iban'] !== ''), 'Steuer' => $filled($m['tax_id'] !== '' || $m['small_business'])];
         return Response::html(V::page('Praxisdaten', $body, $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]), $error ? 422 : 200);
+    }
+
+    /** Auskunft der Module (leer ohne Überblick); übernimmt dabei einmal die Internetadressen, die Module bisher selbst geführt haben. */
+    private function auskunft(): array {
+        $a = $this->ov()->auskunft();
+        // Ein Modul hat noch keine Auskunft abgegeben (z. B. gerade aktualisiert): neu fragen, die Übernahme folgt beim nächsten Öffnen.
+        if (array_filter($a, static fn($m) => $m['auskunft'] === null) && !$this->ov()->pruefung()) {
+            try { $this->ov()->refresh(); } catch (Problem) { /* beim nächsten Mal */ }
+        }
+        (new PraxisInternet($this->db))->uebernehmen($a);
+        return $a;
     }
 
     /** Praxislogo für den Briefkopf als [typ, Base64] aus den Einstellungen; null = keines. */
@@ -1000,6 +1015,11 @@ final class Web {
                 $this->db->store('praxis.logo', $daten === '' ? '' : json_encode(['typ' => $typ, 'daten' => $daten], JSON_THROW_ON_ERROR));
                 $this->audit->write($admin, 'praxislogo', $daten === '' ? 'entfernt' : 'gespeichert');
                 return $this->practicePage(null, $daten === '' ? 'Praxislogo entfernt.' : 'Praxislogo gespeichert. Die Module bekommen es gleich.', 'anschrift');
+            }
+            if ($kind === 'internet') {
+                (new PraxisInternet($this->db))->speichern(array_map(fn($k) => $r->field($k, 400), array_combine(array_keys(PraxisInternet::FELDER), array_keys(PraxisInternet::FELDER))));
+                $this->audit->write($admin, 'praxis-internetadressen', 'gespeichert');
+                return $this->practicePage(null, 'Internetadressen gespeichert. Die Module übernehmen sie beim nächsten Öffnen.', 'internet');
             }
             if ($kind === 'anschrift' || $kind === 'stamm') {
                 $in = [];
@@ -1206,6 +1226,7 @@ final class Web {
         if ($this->liz()->gesperrt($module)) return (new Response(403))->with('X-Praxisherz-Gesperrt', 'lizenz');
         $zt = new Zeiten($this->db);
         if ((new Vertretungsanfrage($zt, $this->db))->einsammeln() && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
+        if ((new FesteEintraege($this->db))->nachziehen($zt) && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
         $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $this->verzeichnisUmstellen();
         $this->bereiche()->einsammeln();
@@ -1220,7 +1241,7 @@ final class Web {
             ->with('X-Praxisherz-Bestaetigt', (string)(int)$session['confirmed_at'])
             ->with('X-Praxisherz-Drucker', rawurlencode(json_encode($this->printerRoles() + ['bonbreite' => $this->bonWidth(), 'etikettformat' => $this->etikett()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Menue', $this->moduleMenu((int)$session['user_id'], (int)$session['user_admin'] === 1, (string)$session['login'], (int)$session['remember'] === 1 ? 0 : $this->auth->idleSeconds(), !empty($session['karte']) || $this->kartenBrowser($r)))
-            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master(), JSON_UNESCAPED_UNICODE)))
+            ->with('X-Praxisherz-Praxis', rawurlencode(json_encode(['name' => $this->config->practice] + $this->address() + $this->master() + ['internet' => (new PraxisInternet($this->db))->laden()], JSON_UNESCAPED_UNICODE)))
             ->with('X-Praxisherz-Arbeitsplatz', $this->arbeitsplatzKopf($r))
             ->with('X-Praxisherz-Karte', $this->karteKopf($r, $module));
     }
@@ -1239,6 +1260,7 @@ final class Web {
         }
         $out = [];
         $alle = $this->modules->wantsAllPersons($module);
+        $fehlt = StartSeite::ganztagsWeg();   // nur, dass jemand heute fehlt – nie warum
         $kontakt = $this->modules->wantsContacts($module);   // nur dann E-Mail und Handynummer
         foreach ($this->db->query('SELECT id,login,display FROM users WHERE active=1 ORDER BY login')->fetchAll() as $u) {
             $a = $this->users->access((int)$u['id'])[$module] ?? null;
@@ -1247,6 +1269,7 @@ final class Web {
             $p = ['l' => $u['login'], 'n' => $u['display'] !== '' ? $u['display'] : $u['login'], 'g' => $this->users->roles((int)$u['id']),
                 'a' => $a['admin'], 'r' => $a['rights']];
             $p['f'] = $this->users->farbe((int)$u['id']);
+            if (in_array($u['login'], $fehlt, true)) $p['x'] = true;
             if ($kontakt) $p += ['e' => $this->users->email((int)$u['id']), 'm' => $this->users->handy((int)$u['id'])];
             $out[] = $p;
             if (count($out) >= 200) break;
@@ -1884,52 +1907,48 @@ final class Web {
         $this->verzeichnisUmstellen();
         $uid = (int)$this->session['user_id'];
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
-        $items = '';
-        foreach ($this->users->access($uid) as $module => $a) {
-            $path = $this->modules->webPath($module);
-            if ($path !== null) $items .= '<li><a href="' . V::h($path) . '/">' . V::icon('modul:' . $module) . '<span>' . V::h($this->modules->name($module)) . '</span></a>' . ($a['admin'] ? ' <span class="tag">Admin</span>' : '') . '</li>';
+        $admin = (int)$this->session['user_admin'] === 1;
+        $module = $meldet = false;
+        foreach ($this->users->access($uid) as $id => $_) {
+            if ($this->modules->webPath($id) === null) continue;
+            $module = true;
+            $meldet = $meldet || $this->modules->wantsHints($id);
         }
-        $body = '<h2>Ihre Module</h2><p>Angemeldet als <strong>' . V::h($this->session['display'] ?: $this->session['login']) . '</strong>.</p>'
-            . ($items !== '' ? '<ul class="modules">' . $items . '</ul>' : '<p>Für dieses Konto sind noch keine Module freigegeben.'
-                . ((int)$this->session['user_admin'] === 1 ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p>');
-        $pending = false;
-        $body = '<section class="card">' . $body . '</section>';
-        // „Mein Überblick“ (Entwurf A, 28.11.2026): Module mit `[web] hinweise = true` melden, was für diese Person ansteht. Die Seite fragt sie
-        // selbst ab (core.js: GET <pfad>/hinweise mit der Sitzung des Browsers); die Basis liest dafür keine Daten der Module.
-        $meldet = false;
-        foreach ($this->users->access($uid) as $module => $a) $meldet = $meldet || ($this->modules->webPath($module) !== null && $this->modules->wantsHints($module));
-        // Die Quellen stehen in der Seitenleiste (`.menu-app[data-hinweise]`); dieselbe Abfrage füllt dort die Zähler und hier die Karte.
-        // „Team heute“ (Entwurf C mit den Balken aus A, 28.11.2026): füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es
-        // nur der Praxisleitung (Tasks: Recht „listen“, QM: Recht „vorlegen“). Ohne Kacheln bleibt die Karte verborgen.
-        if ($meldet) $body = '<section class="card" id="ueberblick" hidden><h2>Mein Überblick</h2><ul class="ueberblick" aria-live="polite"></ul></section>'
-            . '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' . $body;
-        $ihrStart = $this->ersteSchritte();   // steht ganz oben, auch über Einrichtung und Server-Zustand der Admins
-        $body = $this->neuKarte() . $this->kalenderKarte($uid) . $body . $this->tourDaten();
-        if ((int)$this->session['user_admin'] === 1) {
-            $server = '';
-            try {
-                [$tiles, $pending] = $this->statusTiles();
-                if ($tiles !== '') $server = '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . $tiles . '</section>';
-            } catch (\Throwable) { /* ohne Werte keine Karte */ }
-            $setup = '';
-            try {
-                $sum = $this->ov()->summary();
-                $pct = $sum['total'] ? (int)round(100 * $sum['done'] / $sum['total']) : 100;
-                $setup = '<a class="card setup-card" href="/verwaltung/einrichtung"><h2>' . V::heading('Einrichtung') . ' ' . ($sum['done'] >= $sum['total'] ? '<span class="tag ok">✓ fertig</span>' : '<span class="tag warn">' . ($sum['total'] - $sum['done']) . ' offen</span>') . '</h2>'
-                    . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
-                    . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.'
-                    . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
-            } catch (\Throwable) { /* ohne Überblick keine Karte */ }
-            // Der frühere Kasten „Neu hier? Einrichtung in fünf Schritten“ ist in der Liste „Ihr Start“ aufgegangen (ersteSchritte).
-            $assistent = '';
-            // Entwurf A (28.11.2026): Einrichtung und Server-Zustand oben nebeneinander, Module darunter.
-            $body = $assistent . ($setup !== '' || $server !== '' ? '<div class="start-oben">' . $setup . $server . '</div>' : '') . $body;
+        // Internetadressen, die Module bisher selbst führten, einmal übernehmen – auch wenn niemand die Praxisdaten öffnet
+        try { $netz = new PraxisInternet($this->db); if ($netz->offen()) $netz->uebernehmen($this->ov()->auskunft()); } catch (\Throwable) { /* beim nächsten Mal */ }
+        // Morgenübersicht (Wahl des Nutzers 21.12.2026, StartSeite.php): Die Basis zeigt Störungen und wer fehlt, core.js ergänzt die Hinweise der Module
+        // aus denselben Abfragen wie für die Zähler der Seitenleiste. Sie ersetzt „Mein Überblick“ und die Liste „Ihre Module“ (steht im Menü).
+        $rollen = [];
+        try { $rollen = array_filter($this->printerRoles()); } catch (\Throwable) { /* ohne Zuordnung */ }
+        $seite = new StartSeite($this->db, (string)$this->session['login'], $admin, $rollen, $this->printers, $this->connections, $this->backup, $this->system);
+        $body = $seite->html($meldet);
+        if ($admin) try {
+            $platte = ($this->system ?? new SystemStatus())->read()['disk'];
+            if ($platte) $this->plattenVerlauf($platte['gesamt'] - $platte['frei']);
+        } catch (\Throwable) { /* ohne Messwert kein Verlauf */ }
+        if (!$module) $body .= '<section class="card"><p>Für dieses Konto sind noch keine Module freigegeben.'
+            . ($admin ? ' Zugang zu Modulen vergeben Sie unter <a href="/verwaltung/benutzer">Benutzer</a>, auch für sich selbst.' : ' Bitte den Admin fragen.') . '</p></section>';
+        // Darunter ruhig der Rest: Einrichtung, Praxiskalender, „Team heute“ (für die Praxisleitung) und Neuigkeiten.
+        $start = $this->ersteSchritte();
+        $body .= $start . ($admin && $start === '' ? $this->einrichtungKarte() : '') . $this->kalenderKarte($uid)
+            // „Team heute“: füllt core.js aus dem Feld „team“ derselben Antworten; Module liefern es nur der Praxisleitung. Ohne Kacheln verborgen.
+            . ($meldet ? '<section class="card" id="team-heute" hidden><h2>Team heute <span class="tag">für die Praxisleitung</span></h2><div class="tiles th-kacheln"></div><div class="th-einzel"></div></section>' : '')
+            . $this->neuKarte() . $this->tourDaten();
+        return Response::html(V::page(StartSeite::gruss((string)($this->session['display'] ?: $this->session['login'])), $body, $this->nav(), $this->config->practice, null, ['breit' => true, 'unter' => $seite->tag()]));
+    }
+
+    /** Karte „Einrichtung“ für Admins, solange nötige Schritte offen sind (fertig = keine Karte; die Liste „Ihr Start“ ersetzt sie). */
+    private function einrichtungKarte(): string {
+        try {
+            $sum = $this->ov()->summary();
+            if ($sum['done'] >= $sum['total']) return '';
+            $pct = (int)round(100 * $sum['done'] / $sum['total']);
+            return '<a class="card setup-card" href="/verwaltung/einrichtung"><h2>' . V::heading('Einrichtung') . ' <span class="tag warn">' . ($sum['total'] - $sum['done']) . ' offen</span></h2>'
+                . '<progress class="progress" value="' . $pct . '" max="100" aria-label="Fortschritt der Einrichtung">' . $pct . ' %</progress>'
+                . '<p class="muted">' . $sum['done'] . ' von ' . $sum['total'] . ' nötigen Schritten erledigt.' . ($sum['next'] !== '' ? ' Als Nächstes: <strong>' . V::h($sum['next']) . '</strong>.' : '') . '</p></a>';
+        } catch (\Throwable) {
+            return '';   // ohne Überblick keine Karte
         }
-        $body = $ihrStart . $body;
-        $vorname = preg_split('/\s+/u', trim((string)($this->session['display'] ?: $this->session['login'])))[0] ?? '';
-        $response = Response::html(V::page($vorname !== '' ? 'Guten Tag, ' . $vorname : 'Start', $body, $this->nav(), $this->config->practice, '', ['breit' => true]));
-        // Wird gerade ein Guthaben abgefragt, nach kurzer Zeit neu laden, damit der neue Wert erscheint.
-        return $pending ? $response->with('Refresh', '3; url=/') : $response;
     }
 
     /**
@@ -2035,6 +2054,7 @@ final class Web {
     private function tourSchritte(bool $admin): array {
         $t = [
             ['ziel' => '', 'titel' => 'Willkommen bei Praxisherz', 'text' => 'Diese kurze Tour zeigt in einer Minute, wo was liegt. Sie können sie jederzeit beenden und später über die Suche („Tour“) wieder starten.'],
+            ['ziel' => '#heute', 'titel' => 'Ihr Tag auf einen Blick', 'text' => 'Was jetzt wichtig ist, wer heute fehlt und was für Sie zu tun ist. Ein Klick auf eine Zeile führt direkt dorthin; ist nichts offen, steht „Alles erledigt“ da.'],
             ['ziel' => 'details[data-menu="anwendungen"]', 'titel' => 'Anwendungen: die tägliche Arbeit', 'text' => 'Hier stehen die Module, zum Beispiel Kasse, Telefon oder Dokumente. Eine Zahl daneben heißt: Dort wartet etwas auf Sie. Die Reihenfolge ändern Sie durch Ziehen.'],
             ['ziel' => 'details[data-menu="praxis"]', 'titel' => 'Praxis: was sich öfter ändert', 'text' => 'Öffnungszeiten und Urlaube, Konten für das Team und die Drucker.'
                 . ($admin ? ' Nötig zum Start: ein eigenes Konto für jede Person.' : '')],
@@ -2113,18 +2133,20 @@ final class Web {
             . ($percent !== null ? '<progress class="progress" value="' . $percent . '" max="100" aria-label="' . V::h($label) . '">' . $percent . ' %</progress>' : '') . '</div>' . $extra . '</div>';
     }
 
+    /** Belegung einmal je Tag merken (Grundlage der Hochrechnung); auch beim Öffnen der Startseite, damit der Verlauf ohne Besuch der Serverseite wächst. */
+    private function plattenVerlauf(float $belegt): array {
+        $alt = json_decode((string)$this->db->setting('system.verlauf'), true);
+        $punkte = SystemStatus::verlaufErgaenzen(is_array($alt) ? $alt : [], $belegt, time());
+        if ($punkte !== $alt) $this->db->store('system.verlauf', json_encode($punkte, JSON_THROW_ON_ERROR));
+        return $punkte;
+    }
+
     /** Festplatte als breite Kachel: Balken für heute und – schraffiert – für die Hochrechnung in einem Jahr (Verlauf wird einmal je Tag gemerkt). */
     private function diskTile(float $frei, float $gesamt): string {
         $belegt = $gesamt - $frei;
         $used = (int)round(100 * $belegt / $gesamt);
         $prog = null;
-        try {
-            $alt = json_decode((string)$this->db->setting('system.verlauf'), true);
-            $punkte = SystemStatus::verlaufErgaenzen(is_array($alt) ? $alt : [], $belegt, time());
-            if ($punkte !== $alt) $this->db->store('system.verlauf', json_encode($punkte, JSON_THROW_ON_ERROR));
-            $prog = SystemStatus::prognose($punkte, $frei, time());
-        } catch (\Throwable) {
-        }
+        try { $prog = SystemStatus::prognose($this->plattenVerlauf($belegt), $frei, time()); } catch (\Throwable) { /* ohne Hochrechnung */ }
         $zukunft = $prog !== null && $prog['pro_jahr'] > 0 ? min(100 - $used, (int)round(100 * $prog['pro_jahr'] / $gesamt)) : 0;
         $level = $used >= 95 || SystemStatus::knapp($frei, $gesamt) ? 'bad' : ($used >= 85 ? 'warn' : 'ok');
         if ($prog === null) $text = 'Hochrechnung folgt: Der Zuwachs wird täglich gemessen und nach einigen Tagen berechnet.';
@@ -2177,7 +2199,7 @@ final class Web {
                 if (empty($st[$key])) continue;
                 $g = $st['guthaben'][$key] ?? null;
                 $wert = is_array($g) && isset($g['wert']) && is_numeric($g['wert']) ? (float)$g['wert'] : null;
-                $knopf = '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben', 'id' => $key === 'sms' ? 'sms' : '', 'zurueck' => 'start'])
+                $knopf = '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $this->hidden('pruefen', ['art' => 'guthaben', 'id' => $key === 'sms' ? 'sms' : '', 'zurueck' => 'server'])
                     . '<button class="icon-btn" title="Guthaben jetzt abfragen" aria-label="' . V::h($label) . ' aktualisieren"' . ($pending ? ' disabled' : '') . '>' . V::icon('st:aktualisieren') . '</button></form>';
                 $grp['Dienste'] .= $this->tile($icon, $label, $wert !== null ? number_format($wert, 2, ',', '.') . ' €' : ($g ? 'unbekannt' : 'noch nicht abgefragt'),
                     $pending ? 'wird abgefragt …' : (isset($niedrig[$key]) ? 'unter ' . $niedrig[$key]['schwelle'] . ' € – bitte aufladen' : ($g ? $sub . ', abgefragt ' . V::date((int)($g['zeit'] ?? 0)) : $sub . ': mit dem Pfeil abfragen')),
@@ -2606,6 +2628,7 @@ final class Web {
             if (!$get && $action === '/link') return $this->userLink($id, $admin);
             if (!$get && $action === '/loeschen') return $this->userDelete($id, $admin);
         }
+        if ($r->path === '/verwaltung/uebersichten') return $this->uebersichten($r, $get);
         if ($r->path === '/verwaltung/assistent') return $get ? $this->assistentPage() : $this->assistentAction($r, $admin);
         if ($r->path === '/verwaltung/sicherheit') return $this->securityPage();
         if ($r->path === '/verwaltung/sicherheit/diagnose.txt' && $get) {
@@ -4100,9 +4123,9 @@ final class Web {
                 default => $this->connectionsPage($e->getMessage(), self::verbindungVonAktion($r)) };
         }
         $this->audit->write($admin, 'verbindung', $what);
-        if ($f('zurueck', 10) !== 'start') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
+        if ($f('zurueck', 10) !== 'server') $this->flash(match ($what) { 'virenschutz' => 'Der Virenschutz wird eingerichtet. Das dauert einige Minuten.', 'virenschutz-weg' => 'Der Virenschutz wird entfernt.', default => 'Gespeichert.' });
         $v = self::verbindungVonAktion($r);
-        return Response::redirect(match ($f('zurueck', 10)) { 'start' => '/', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
+        return Response::redirect(match ($f('zurueck', 10)) { 'server' => '/verwaltung/server?bereich=zustand', 't2med' => '/verwaltung/t2med', 'zugang' => '/verwaltung/t2med?reiter=zugang', 'viren' => '/verwaltung/sicherheit?bereich=viren', default => '/verwaltung/verbindungen' . ($v !== '' ? '?v=' . $v : '') . (in_array($v, ['mail', 'kim'], true) && preg_match('/^(haupt|[0-9a-f]{8})$/D', $a = $f('fach', 8) ?: ($f('konto', 8) ?: $f('id', 8))) ? '&a=' . $a : '') });
     }
 
     // ---- Auftragsverarbeitung (AVV) je Verbindung (Entwurf B, Wahl des Nutzers 16.12.2026) ----------------------------
@@ -4374,7 +4397,7 @@ final class Web {
         if ($this->starter && $this->starter->verify($r->header('authorization'))) {
             $throttle->clear('starter');
             // Aufruf aus T2med für dieses Modul abgeschaltet (Einrichtung → T2med → Zugang je Modul): richtiger Schlüssel, aber kein Zugang.
-            // Weg GDT: nur Aufrufe des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt); Weg FHIR: nur mit Aufruf, nie mit GDT-Datei.
+            // Aufruf des Agents mit einer GDT-Datei (Kopf X-Praxisherz-Weg: gdt) braucht den Haken GDT, der Deep Link „FHIR mit Aufruf“; beide gehen nebeneinander.
             $mid = str_starts_with($r->path, '/_starter-pruefen/') ? substr($r->path, 18) : '';
             $weg = strtolower($r->header('x-praxisherz-weg'));
             $gdt = $weg === 'gdt';
@@ -4429,13 +4452,13 @@ final class Web {
         return $out;
     }
 
-    /** Ist dieses Modul auf den GDT-Weg eingestellt (Einrichtung → T2med → Zugang je Modul)? */
+    /** Ist GDT für dieses Modul eingeschaltet (Einrichtung → T2med → Zugang je Modul)? */
     private function gdtWeg(string $mid): bool {
         if (!$this->connections) return false;
-        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['weg'] === 'gdt';
+        return T2medZugang::von($this->connections->status()['t2med_zugang'], $mid)['gdt'];
     }
 
-    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit Weg GDT. @return array<string,string> */
+    /** Auftragsdateien der GDT-Geräte (<PHxx>T2MD.gdt) → Aktion, für den Agent; nur Module mit GDT. @return array<string,string> */
     private function gdtGeraete(): array {
         $out = [];
         $aktionen = $this->starterKontexte();
@@ -4448,7 +4471,7 @@ final class Web {
         return $out;
     }
 
-    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: Modul nicht auf GDT). */
+    /** Ergebnis eines Moduls auf dem GDT-Weg in einen Auftrag für den Agent umsetzen (null: GDT für das Modul aus). */
     /** GDT-Ergebnis, das nicht beim Agent ankommt: einmal je Datei und Grund ins Protokoll (der Agent fragt alle 2 s). */
     private function gdtFehlerMelden(string $mid, string $datei, string $grund): void {
         $schluessel = substr(hash('sha256', $mid . '|' . $datei . '|' . $grund), 0, 16);
@@ -4617,6 +4640,11 @@ final class Web {
                 $this->audit->write('agent', 'gdt-ergebnis', $e['modul'] . ' → ' . $platz['name']);
                 unset($e['modul']);
                 $auftraege[] = $e;
+            }
+            // „Akte öffnen“ am Fenster „Praxisherz“ dieses PCs (letzte Anrufer des Moduls Telefon). Patientennummer wird nicht protokolliert.
+            foreach ($this->ap()->akten((string)$platz['id'], self::TEL_MODUL) as $a) {
+                $this->audit->write('agent', 'akte-oeffnen', self::TEL_MODUL . ' → ' . $platz['name']);
+                $auftraege[] = $a;
             }
             // Lebenszeichen zur aufliegenden Karte: Meldet der Agent keine (mehr), enden die Sitzungen dieses Lesers.
             $wer = $this->karten()->gesehen((string)$platz['id'], ($json['karte'] ?? false) === true);
@@ -4793,6 +4821,7 @@ final class Web {
         $mitTel = $be->mitTelefon();
         if (!$bereiche && !$mitTel) return '';
         $zu = $be->zuordnung();
+        $ohneAnrufer = $be->ohneAnrufer();
         $zeilen = '';
         foreach ($pcs as $p) {
             $id = $p['id'];
@@ -4800,14 +4829,16 @@ final class Web {
             foreach ($bereiche as $x) $b .= '<option value="' . $x['id'] . '"' . (($zu[$id]['bereich'] ?? 0) === $x['id'] ? ' selected' : '') . '>' . V::h($x['name']) . '</option>';
             $t = '<select name="telefon[' . V::h($id) . ']" aria-label="Telefon an ' . V::h($p['name']) . '"><option value="">– kein Telefon –</option>';
             foreach ($telefone as $x) $t .= '<option value="' . V::h($x['nummer']) . '"' . (($zu[$id]['telefon'] ?? '') === $x['nummer'] ? ' selected' : '') . '>' . V::h($x['nummer'] . ($x['name'] !== '' ? ' ' . $x['name'] : '')) . '</option>';
-            $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td>' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
-                . ($mitTel ? '<td>' . $t . '</select></td>' : '') . '</tr>';
+            $zeilen .= '<tr><td><strong>' . V::h($p['name']) . '</strong><input type="hidden" name="pc[]" value="' . V::h($id) . '"></td><td data-t="Bereich">' . ($bereiche ? $b . '</select>' : '<span class="muted">–</span>') . '</td>'
+                . ($mitTel ? '<td data-t="Telefon">' . $t . '</select></td><td data-t="Letzte Anrufer"><label class="checkbox"><input type="checkbox" name="anrufer[]" value="' . V::h($id) . '"' . (in_array($id, $ohneAnrufer, true) ? '' : ' checked')
+                    . ' aria-label="Letzte Anrufer an ' . V::h($p['name']) . '"> zeigen</label></td>' : '') . '</tr>';
         }
         return '<section class="card" id="zuordnung"><div class="kartenkopf"><h2>Bereich und Telefon je PC</h2>' . V::hilfe('Bereich: Wer sich an diesem PC anmeldet, bekommt den Bereich für heute vorgeschlagen (Modul Aufgaben). '
-                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier.') . '</div>'
+                . 'Telefon: Damit wählt Praxisherz an diesem PC, und „Akte öffnen“ bei einem Anruf erscheint hier. '
+                . 'Letzte Anrufer: Das Fenster hinter dem Symbol neben der Uhr zeigt, wer heute angerufen hat, mit Rückruf und Akte. Jede Person an diesem PC sieht das ohne Anmeldung – an PCs mit Publikumsverkehr besser ausschalten.') . '</div>'
             . ($bereiche ? '' : '<p class="muted">Bereiche legen Sie im Reiter <a href="/hilfe/arbeitsplatz?ansicht=bereiche">„Bereiche“</a> an.</p>')
-            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen')
-            . '<div class="tabelle-rollen"><table class="bereich-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('pc-zuordnen') . ($mitTel ? '<input type="hidden" name="anrufer_da" value="1">' : '')
+            . '<div class="tabelle-rollen"><table class="bereich-tabelle pc-tabelle"><thead><tr><th>PC</th><th>Bereich</th>' . ($mitTel ? '<th>Telefon</th><th>Letzte Anrufer</th>' : '') . '</tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><button class="primary">Speichern</button></p></form></section>';
     }
 
@@ -4853,7 +4884,9 @@ final class Web {
                     return Response::redirect($zurueck);
                 }
                 $pcs = array_values(array_filter((array)($r->post['pc'] ?? []), 'is_string'));
-                $be->zuordnen(array_intersect($pcs, array_column($this->ap()->liste(), 'id')), array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
+                $pcs = array_values(array_intersect($pcs, array_column($this->ap()->liste(), 'id')));
+                if ($r->field('anrufer_da', 1) === '1') $be->anruferSetzen($pcs, array_values(array_filter((array)($r->post['anrufer'] ?? []), 'is_string')));
+                $be->zuordnen($pcs, array_map('strval', array_filter((array)($r->post['bereich'] ?? []), 'is_string')),
                     array_map('strval', array_filter((array)($r->post['telefon'] ?? []), 'is_string')));
                 $this->flash('Bereich und Telefon je PC gespeichert.');
                 return Response::redirect('/hilfe/arbeitsplatz#zuordnung');
@@ -4889,22 +4922,25 @@ final class Web {
      */
     /**
      * Reiter „Zugang je Modul“ (Entscheidung des Nutzers 21.12.2026): die einzige Stelle, an der geschaltet wird, wie ein Modul mit T2med
-     * spricht – drei Stufen: GDT (Grundlage), FHIR mit Aufruf aus der Akte, Device Flow ohne Aufruf (nur mit Datum der Freigabe).
+     * spricht – drei unabhängige Haken: GDT, FHIR mit Aufruf aus der Akte, Device Flow ohne Aufruf (nur mit Datum der Freigabe).
      * Jede Zeile hat den Anker „zugang-<modul>“; die Module verweisen dorthin.
      */
     private function t2medZugangTeil(array $st): string {
         $module = T2medZugang::module($this->modules);
         $o = '<h2>Zugang je Modul</h2><p class="muted hilfe-zeile">Hier legen Sie für jedes Modul fest, wie es mit T2med spricht.'
-            . V::hilfe('GDT ist die Grundlage: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf ersetzt GDT, sobald T2med den Eintrag „Praxisherz“ angelegt hat. '
-            . 'Der Device Flow kommt dazu: Das Modul schreibt dann auch in die Akte, wenn sie nicht geöffnet ist. Er gilt nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
-            . 'Klappt der Device Flow einmal nicht, geht das Ergebnis bei GDT wie bisher als Datei.') . '</p>';
+            . V::hilfe('Jeder Haken gilt für sich. GDT: Dateien über den Praxisherz-Agent am PC, ohne Freigabe. FHIR mit Aufruf: Klick auf den Eintrag „Praxisherz“, den T2med anlegt. '
+            . 'Device Flow: Das Modul schreibt auch in die Akte, wenn sie nicht geöffnet ist – nur mit dem Datum, an dem T2med ihn für genau dieses Modul freigegeben hat. '
+            . 'Zurück in die Akte geht es über FHIR, solange der Aufruf gilt (4 Stunden), sonst über den Device Flow, sonst als GDT-Datei. '
+            . 'Weiß Praxisherz nicht, ob T2med schon gespeichert hat, wechselt es den Weg nicht von selbst, damit nichts doppelt in der Akte steht.') . '</p>';
         if (!$module) return $o . '<p class="leerstand">Kein installiertes Modul nutzt T2med. ' . V::ziel('module') . '</p>';
         $stand = $st['t2med_zugang'] ?? [];
         $geraetDa = (bool)($st['t2med_geraet']['verbunden'] ?? false);
         $zeilen = '';
         $ohneAnmeldung = false;
+        $mitKlick = array_column($this->modules->starters(), 'modul');
         foreach ($module as $mid => $name) {
             $z = T2medZugang::von($stand, $mid);
+            $klick = in_array($mid, $mitKlick, true);
             $roh = is_array($stand[$mid] ?? null) ? $stand[$mid] : [];
             $id = V::h($mid);
             $haken = static fn(string $feld, bool $an, string $was): string => '<label class="inline t2-stufe"><input type="checkbox" name="' . $feld . '_' . $id . '" value="1"' . ($an ? ' checked' : '')
@@ -4912,59 +4948,61 @@ final class Web {
             // Das Datumsfeld erscheint erst mit gesetztem Haken (CSS :has, kein Skript); der Wert bleibt im Formular.
             $ohne = '<span class="t2-ohne">' . $haken('ohne', ($roh['ohne'] ?? false) === true, 'Device Flow ohne Aufruf')
                 . '<label class="small t2-freigabe">Freigabe durch T2med am <input type="date" name="freigabe_' . $id . '" value="' . V::h((string)($roh['freigabe'] ?? '')) . '"></label></span>';
-            $teile = [];
-            if ($z['weg'] === 'gdt') {
+            $teile = ['<span class="small">' . V::h(T2medZugang::zustand($z, $klick)) . '</span>'];
+            if ($klick && !$z['gdt'] && !$z['aufruf']) $teile[] = '<span class="tag warn">Kein Aufruf per Klick aus T2med</span>';
+            if ($z['gdt']) {
                 $dateien = '';
                 foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                     $k = T2medZugang::kennungen($g['aktion']);
                     $dateien .= '<li><a href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download>' . V::h($g['name']) . '</a> <span class="muted small">' . V::h($k['gdt_id'] . ', ' . $k['auftrag'] . ' / ' . $k['ergebnis']) . '</span></li>';
                 }
-                $teile[] = '<span class="tag ok">GDT</span> <span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
-            } else $teile[] = $z['aufruf'] ? '<span class="tag ok">Aufruf aus der Akte</span>' : '<span class="tag">Kein Aufruf aus T2med</span>';
+                $teile[] = '<span class="small">Gerätedatei für T2med:</span><ul class="small">' . $dateien . '</ul>';
+            }
             if ($z['ohne']) {
                 $teile[] = '<span class="tag ok">Device Flow, frei seit ' . V::h(date('d.m.Y', (int)strtotime((string)$roh['freigabe']))) . '</span>';
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
-            $zeilen .= '<tr id="zugang-' . $id . '" data-t2-stufen><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['weg'] === 'gdt', 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte')
-                . '</td><td data-t="3 Device Flow, ohne Aufruf">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
+            $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted small">Dieses Modul wird nicht aus T2med geöffnet.</span>')
+                . '</td><td data-t="3 Device Flow (zusätzlich, nur mit Freigabe)">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
-        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['weg'] === 'gdt');
+        $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
-            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>Grundlage</small></th><th>2 FHIR mit Aufruf<br><small>statt GDT</small></th><th>3 Device Flow<br><small>ohne Aufruf, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
+            . '<div class="tabelle-rollen"><table class="t2-zugang"><thead><tr><th>Modul</th><th>1 GDT<br><small>ohne Freigabe</small></th><th>2 FHIR mit Aufruf<br><small>auch neben GDT</small></th><th>3 Device Flow<br><small>zusätzlich, nur mit Freigabe</small></th><th>Zustand</th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p class="row-buttons"><button class="primary">Speichern</button>'
             . ($gdtModule ? ' <a class="button secondary mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a>' : '') . '</p></form>'
             . '<details class="how"><summary>Was geht womit?</summary><div class="tabelle-rollen"><table><thead><tr><th></th><th>GDT</th><th>FHIR mit Aufruf</th><th>Device Flow</th></tr></thead><tbody>'
             . '<tr><td>Patient aus der geöffneten Akte übernehmen</td><td>ja (Auftrag als GDT-Datei, Satzart 6302)</td><td>ja (Aufruf aus T2med)</td><td>nein</td></tr>'
+            . '<tr><td>Reihenfolge beim Zurückschreiben</td><td>zuletzt, als Ersatz</td><td>zuerst, bis 4 Stunden nach dem Aufruf</td><td>danach</td></tr>'
             . '<tr><td>Dokument (PDF) in die Akte</td><td>ja (als Anhang am Ergebnis, Satzart 6310)</td><td>ja</td><td>ja</td></tr>'
             . '<tr><td>Eintrag in die Karteikarte</td><td>ja, als Befundtext des Geräts</td><td>ja, mit Kürzel</td><td>ja, mit Kürzel</td></tr>'
-            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>nein (nur lesen)</td><td>ja</td><td>ja</td></tr>'
+            . '<tr><td>Telefon und E-Mail in T2med ändern</td><td>nein (nur lesen; das Modul sagt, was offen bleibt)</td><td>ja</td><td>ja</td></tr>'
             . '<tr><td>Diagnosen</td><td>nur im Text</td><td>ja</td><td>ja</td></tr>'
-            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>ja, nach Patientennummer</td><td>nein</td><td>ja, nur mit Freigabe durch T2med</td></tr></tbody></table></div></details>'
+            . '<tr><td>Ohne geöffnete Akte ablegen</td><td>ja, nach Patientennummer</td><td>nein, nur bis 4 Stunden nach dem Aufruf</td><td>ja, nur mit Freigabe durch T2med</td></tr></tbody></table></div></details>'
             . '<details class="how"><summary>GDT-Gerät in T2med anlegen</summary><ol class="steps">'
             . '<li>Oben beim Modul „GDT“ einschalten, speichern und die Gerätedatei(en) herunterladen.</li>'
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
             . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (<a href="/hilfe/arbeitsplatz#plaetze">Arbeitsplätze ansehen</a>, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
-            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
+            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den PC, an dem Sie arbeiten oder der Vorgang angelegt wurde. '
             . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p></details>';
         V::$status['Zugang je Modul'] = [!$ohneAnmeldung, count($module) . ' Module', 'Anmeldung fehlt'];
         return $o;
     }
 
-    /** Reiter GDT: Gerätedateien aller Module mit Weg GDT zum Herunterladen (Wunsch des Nutzers 19.12.2026). */
+    /** Reiter GDT: Gerätedateien aller Module mit GDT zum Herunterladen (Wunsch des Nutzers 19.12.2026). */
     private function t2medGdtDownloads(array $st): string {
         $stand = $st['t2med_zugang'] ?? [];
         $zeilen = '';
         foreach (T2medZugang::module($this->modules) as $mid => $name) {
-            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            if (!T2medZugang::von($stand, $mid)['gdt']) continue;
             foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                 $k = T2medZugang::kennungen($g['aktion']);
                 $zeilen .= '<tr><td>' . V::h($name) . '</td><td>' . V::h($g['name']) . '</td><td><code>' . V::h($k['gdt_id']) . '</code></td><td><code>' . V::h($k['auftrag'] . ' / ' . $k['ergebnis']) . '</code></td>'
                     . '<td><a class="ib" href="/verwaltung/t2med/gdt/' . V::h($g['aktion']) . '.json" download title="Gerätedatei herunterladen" aria-label="Gerätedatei ' . V::h($g['name']) . ' herunterladen">' . V::icon('herunter') . '</a></td></tr>';
             }
         }
-        $o = '<h2 id="gdt-dateien">Gerätedateien für T2med</h2>';
-        if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Den Weg je Modul wählen Sie im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
+        $o = '<h2 id="gdt-dateien">' . V::heading('Gerätedateien für T2med') . '</h2>';
+        if ($zeilen === '') return $o . '<p class="leerstand">Noch kein Modul nutzt GDT. Schalten Sie GDT je Modul ein im Reiter <a href="/verwaltung/t2med?reiter=zugang">Zugang je Modul</a>; danach stehen die Gerätedateien hier.</p>';
         return $o . '<p>Jede Datei in T2med unter „Externe Aufträge“ → „Geräteverwaltung“ importieren (Administratorrechte). Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</p>'
             . '<div class="tabelle-rollen"><table><thead><tr><th>Modul</th><th>Gerät</th><th>GDT-ID</th><th>Auftrag / Ergebnis</th><th></th></tr></thead><tbody>' . $zeilen . '</tbody></table></div>'
             . '<p><a class="button mit-icon" href="/verwaltung/t2med/gdt/alle.zip" download>' . V::icon('herunter') . 'Alle Gerätedateien (ZIP)</a></p>';
@@ -4980,17 +5018,17 @@ final class Web {
             ->with('Content-Disposition', 'attachment; filename="' . T2medZugang::dateiname($g) . '"')->with('Cache-Control', 'no-store');
     }
 
-    /** Alle Gerätedateien der Module mit Weg GDT als ZIP. */
+    /** Alle Gerätedateien der Module mit GDT als ZIP. */
     private function t2medGdtAlle(string $admin): Response {
         $stand = $this->connections ? $this->connections->status()['t2med_zugang'] : [];
         $files = [];
         foreach (T2medZugang::module($this->modules) as $mid => $_) {
-            if (T2medZugang::von($stand, $mid)['weg'] !== 'gdt') continue;
+            if (!T2medZugang::von($stand, $mid)['gdt']) continue;
             foreach (T2medZugang::geraete($this->modules, $mid) as $g) {
                 $files[T2medZugang::dateiname($g)] = ['data' => (string)json_encode(T2medZugang::geraetDatei($g), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n"];
             }
         }
-        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst eines umstellen (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
+        if (!$files) return Response::html(V::page('T2med', V::error('Noch kein Modul benutzt GDT. Bitte zuerst bei einem Modul einschalten (Einrichtung → T2med → Zugang je Modul).'), $this->nav()), 404);
         $this->audit->write($admin, 't2med-gdt-geraet', 'alle (' . count($files) . ')');
         $out = '';
         Starter::zip($files, function (string $b) use (&$out) { $out .= $b; });
@@ -5320,6 +5358,27 @@ final class Web {
                 . ($chips !== '' ? '<span class="chips">' . $chips . '</span>' : '') . ($i['hint'] !== '' ? '<small>' . V::h($i['hint']) . '</small>' : '') . '</span>' . $manual . $skip . '</li>';
         }
         return '<ol class="checklist">' . $rows . '</ol>';
+    }
+
+    /** Einrichtung → Übersichten (Löschfristen, KI, E-Mails); fragt die Module neu, wenn deren Angaben älter als zwei Minuten sind. */
+    private function uebersichten(Request $r, bool $get): Response {
+        $ansicht = mb_substr($r->query['ansicht'] ?? '', 0, 10);
+        if (!isset(UebersichtSeite::ANSICHTEN[$ansicht])) $ansicht = 'fristen';
+        $o = $this->ov();
+        if (!$get) {
+            $o->refresh();
+            $this->flash('Die Module werden neu gefragt.');
+            return Response::redirect('/verwaltung/uebersichten?ansicht=' . $ansicht);
+        }
+        $module = $this->auskunft();
+        $fragt = $o->pruefung();
+        if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
+            try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
+        }
+        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady());
+        $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
+        // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
+        return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
     }
 
     private function overviewPage(): Response {

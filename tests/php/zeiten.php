@@ -5,7 +5,43 @@ require __DIR__ . '/lib.php';
 require __DIR__ . '/browser.php';
 require __DIR__ . '/verbindungen_hilfe.php';
 
-use Praxisherz\Core\{Connections, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
+use Praxisherz\Core\{Bereiche, Connections, FesteEintraege, Verzeichnis, Feiertage, Groups, Problem, Zeiten, ZeitenSeite};
+
+function test_verzeichnis(): void {
+    $env = new Env();
+    $z = new Zeiten($env->db);
+    Bereiche::$wurzel = $env->dir . '/arbeitsplatz'; mkdir(Bereiche::$wurzel . '/tasks', 0700, true);
+    $f = new FesteEintraege($env->db);
+    check($f->nachziehen($z) === false && FesteEintraege::alle() === [], 'ohne Verzeichnis nichts');
+    if (!is_dir(Verzeichnis::$ordner)) mkdir(Verzeichnis::$ordner, 0700, true);
+    $rid = Verzeichnis::speichern(0, ['name' => 'Praxis Dr. Beispiel', 'gruppe' => 'Praxis', 'telefon' => '030 1234567', 'fax' => '030 1234570', 'email_fest' => 'praxis@example.org'], 'fest', 'anna');
+    $vz = array_key_first(FesteEintraege::alle());
+    check(is_string($vz) && str_starts_with($vz, 'h:') && str_ends_with($vz, '|'), 'Schlüssel');
+    $id = $z->praxisSpeichern(['vz' => $vz, 'name' => 'egal', 'strasse' => 'Musterweg 1', 'ort' => '12345 Beispielstadt']);
+    $p = $z->praxis($id);
+    check($p['name'] === 'Praxis Dr. Beispiel' && $p['fax'] === '030 1234570' && $p['email'] === 'praxis@example.org' && $p['strasse'] === 'Musterweg 1', 'Vertretungspraxis aus dem Verzeichnis');
+    problem(fn() => $z->praxisSpeichern(['vz' => $vz]), 422, 'nicht doppelt');
+    problem(fn() => $z->praxisSpeichern(['vz' => 'h:gibtesnicht|']), 422, 'unbekannter Eintrag');
+    $f->nachziehen($z);
+    $datei = Bereiche::$wurzel . '/tasks/verzeichnis.json';
+    $d = json_decode((string)file_get_contents($datei), true);
+    check($d['eintraege'][$vz]['name'] === 'Praxis Dr. Beispiel' && (fileperms($datei) & 0777) === 0644, 'Liste für Aufgaben');
+    // Patienten kommen nie in die Liste
+    Verzeichnis::speichern(0, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburt' => '01.02.1950', 'handy' => '0170 1234567'], 'patient', 'anna');
+    Verzeichnis::speichern($rid, ['name' => 'Praxis Dr. Beispiel-Neu', 'telefon' => '030 7654321', 'fax' => '', 'email_fest' => ''], 'fest', 'anna');
+    touch(Verzeichnis::$ordner . '/patienten.sqlite', time() + 5);
+    check($f->nachziehen($z) === true && $z->praxis($id)['name'] === 'Praxis Dr. Beispiel-Neu' && $z->praxis($id)['fax'] === '', 'Änderung wirkt in den Vertretungspraxen');
+    check(!str_contains((string)file_get_contents($datei), 'Mustermann'), 'keine Patienten für Aufgaben');
+    check($f->nachziehen($z) === false, 'ohne Änderung nichts zu tun');
+    [$b] = admin_browser($env);
+    $s = $b->get('/verwaltung/zeiten?ansicht=praxen&p=' . $id)->body;
+    check(str_contains($s, 'data-fest-wahl="name telefon fax email"') && str_contains($s, 'selected data-fest='), 'Auswahl im Formular');
+    Verzeichnis::entfernen($rid);
+    touch(Verzeichnis::$ordner . '/patienten.sqlite', time() + 9);
+    $f->nachziehen($z);
+    check($z->praxis($id)['vz'] === '' && $z->praxis($id)['name'] === 'Praxis Dr. Beispiel-Neu', 'gelöscht: Praxis bleibt');
+    Bereiche::$wurzel = null;
+}
 
 function test_feiertage(): void {
     check(Feiertage::ostern(2026) === '2026-04-05' && Feiertage::ostern(2027) === '2027-03-28' && Feiertage::ostern(2030) === '2030-04-21', 'Ostern falsch');

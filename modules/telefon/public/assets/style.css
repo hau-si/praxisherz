@@ -71,14 +71,6 @@ button.tf-chip.aus:hover { opacity: 1; }
 .tf-bearbeiter form { display: inline; margin: 0; }
 .tf button.link { background: none; border: 0; padding: 0; color: #12695d; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
 .tf-abgehakt > .tf-dl { opacity: .55; text-decoration: line-through; }
-.tf-verlauf { margin: 14px 0; padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
-.tf-verlauf h3 { margin: 0 0 8px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-.tf-verlauf-liste { list-style: none; margin: 0 0 10px; padding: 0 0 0 14px; border-left: 2px solid #cad8d2; }
-.tf-verlauf-liste li { position: relative; margin: 0 0 8px; padding: 4px 8px; }
-.tf-verlauf-liste li::before { content: ""; position: absolute; left: -21px; top: 9px; width: 10px; height: 10px; border-radius: 999px; background: #8a9b96; }
-.tf-k-wer { display: block; font-size: 13px; color: #5c6e69; }
-.tf-k-text { display: block; }
-.tf-verlauf-neu { margin-top: 4px; }
 .tf-neu-hinweis { padding: 10px 14px; border-radius: 10px; background: #fff0ca; }
 .tf-ton ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .tf-ton li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -167,7 +159,6 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-rs-box > div { flex: 1; min-width: 0; }
 .tf-rs-box blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid #2d6aa8; background: #ffffff; border-radius: 6px; color: #1d2b27; }
 .tf-rs-box .tf-form { margin: 6px 0 0; }
-.tf-rs { margin-top: 12px; }
 .tf-patient { margin: 14px 0 4px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fbfcfb; }
 .tf-patient h3 { margin: 0 0 4px; font-size: 15px; }
 .tf-patient p { margin: 2px 0 6px; }
@@ -185,7 +176,6 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-psuche input { font-size: 16px; }
 .tf-patient > p.notice.nahe { margin: 6px 0 0; }
 .tf-panders summary { cursor: pointer; font-size: 13px; color: #5c6e69; }
-.tf-k-frage, .tf-k-antwort { background: #e6eefb; border-radius: 6px; }
 @media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
@@ -200,8 +190,6 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 @media (max-width: 760px) { .tf-antwort .tf-reihe { grid-template-columns: 1fr; } }
 
 /* Online-Anfrage mit fehlerhaften Angaben: Hinweis „Bitte prüfen“ (Homepage beta.14) */
-dt.tf-pruefen { color: #993d2b; }
-dd.tf-pruefen { color: #993d2b; font-weight: 600; background: #fff3ed; border-radius: 6px; padding: 2px 6px; }
 
 /* Einstellungen (Entwurf A, 02.12.2026): Bereiche links (einst-* aus core.css), rechts ein Bereich als Karte */
 .tf-bereich { margin: 0 0 12px; }
@@ -271,30 +259,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-stimme button { justify-self: start; }
 
 /* Anliegen, Entwurf B (Telefon beta.81): Kacheln mit Abspielknopf und Lautstärkekurve links, KI-Zusammenfassung rechts, dringend = rot */
-.tf-anl { display: grid; gap: 16px; margin: 12px 0; }
-.tf-anl-zwei { grid-template-columns: minmax(0, 1fr) 280px; align-items: start; }
-.tf-kacheln { display: grid; gap: 10px; }
-.tf-kachel { display: flex; gap: 12px; align-items: flex-start; border: 1px solid #dce5e2; border-radius: 10px; padding: 12px; background: #fbfcfb; }
-.tf-kachel.ohne-ton { padding-left: 16px; }
-.tf-kachel-inhalt { flex: 1; min-width: 0; }
-.tf-kachel-kopf { font-size: 12px; color: #5c6e69; text-transform: uppercase; letter-spacing: .04em; }
-.tf-kachel-text { font-size: 16px; margin-top: 2px; overflow-wrap: anywhere; }
-.tf-play { flex: 0 0 auto; width: 40px; height: 40px; border-radius: 999px; border: 0; padding: 0; background: #12695d; color: #ffffff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.tf-play svg { width: 18px; height: 18px; fill: currentColor; }
-.tf-play .aus, .tf-kachel.spielt .tf-play .an { display: none; }
-.tf-kachel.spielt .tf-play .aus { display: inline-flex; }
-.tf-kachel.spielt { border-color: #a3d0c2; background: #f3faf7; }
-.tf-welle-feld { margin-top: 8px; height: 28px; cursor: pointer; }
-.tf-welle { width: 100%; height: 28px; display: block; }
 .tf-welle-grund { fill: #cad8d2; }
 .tf-welle-gehoert { fill: #12695d; }
-.tf-ki-box { border: 1px solid #b7d3ef; background: #e6eefb; border-radius: 10px; padding: 12px 16px; }
-.tf-ki-marke { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: #1f4f82; text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
-.tf-ki-marke svg { width: 14px; height: 14px; }
-.tf-ki-text { font-size: 15px; margin: 0; }
-.tf-ki-rueckruf { margin: 10px 0 0; }
-.tf-ki-box.tf-ki-dringend { border: 2px solid #b42318; background: #fbeeea; }
-.tf-ki-dringend .tf-ki-marke { color: #b42318; }
 .tf-pruefen-hinweis { margin: 8px 0; }
 .tf-zustell form { display: inline; margin-left: 8px; }
 .tf-mail-bezug { margin: 8px 0; font-size: 14px; }
@@ -304,7 +270,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-ae-kopf strong { display: inline-flex; align-items: center; gap: 6px; }
 .tf-ae-wahl { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .tf-ae textarea { max-width: 100%; font-family: ui-monospace, monospace; font-size: 13px; width: 100%; box-sizing: border-box; }
-@media (max-width: 760px) { .tf-anl-zwei { grid-template-columns: 1fr; } }
 .tf-ae > * { min-width: 0; }
 
 /* Startseite Entwurf B (11.12.2026): Anliegen | gewähltes Anliegen | Live-Spalte; darunter die nächsten Schritte als Reiter */
@@ -340,7 +305,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 @media (max-width: 1560px) { .tf-arbeit.tf-drei { grid-template-columns: 320px minmax(0, 1fr); } .tf-arbeit.tf-drei > .tf-seite { grid-column: 1 / -1; grid-row: 1; position: static; max-height: none; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; } .tf-seite .tf-live { grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
 @media (max-width: 1000px) { .tf-arbeit.tf-drei { grid-template-columns: minmax(0, 1fr); } }
 /* Neben Liste und Seitenspalte ist die Mitte schmal: KI-Zusammenfassung dann über den Aufnahmen statt daneben. */
-@media (max-width: 1900px) { .tf-drei .tf-anl-zwei { grid-template-columns: minmax(0, 1fr); } .tf-drei .tf-anl-zwei > .tf-ki-box { order: -1; } }
 .tf-detail > .tf-patient h3 { display: flex; align-items: center; gap: 6px; }
 .tf-detail > .tf-patient .tf-kandidaten { margin: 4px 0; }
 .tf-detail > .tf-patient .tf-suchen { font-size: 13px; }
@@ -404,8 +368,6 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-patient.mit-karte .tf-panders { margin: 4px 2px 0; font-size: 13px; }
 .tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
-.tf-knoepfe-rund { flex-wrap: nowrap; flex: none; }
-.tf-knoepfe-haupt { justify-content: flex-start; align-items: center; margin: 10px 0 12px; }
 /* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */
 .tf-arbeit.tf-zwei { grid-template-columns: 340px minmax(0, 1fr); }
 .tf-leiste-live .tf-ws { margin: 0; }
@@ -430,11 +392,9 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-anl-kopf .tf-art svg { width: 24px; height: 24px; }
 .tf-anl-kopf .tf-name { margin: 0; }
 /* Entwurf B vom 19.12.2026: links lesen (Zusammenfassung, Verlauf), rechts antworten (SMS, Rückruf, Akte, Abschluss) */
-.tf-zw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(270px, 330px); gap: 16px; align-items: start; margin-top: 12px; }
+.tf-zw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); gap: 16px; align-items: start; margin-top: 12px; }
 .tf-zw.tf-zw-eins { grid-template-columns: minmax(0, 1fr); }
 .tf-zw-links { min-width: 0; }
-.tf-zw .tf-anl-zwei { grid-template-columns: minmax(0, 1fr); }
-.tf-zw .tf-anl-zwei > .tf-ki-box { order: -1; }
 .tf-zw-wege { display: grid; gap: 10px; min-width: 0; position: sticky; top: 12px; }
 .tf-weg { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0; }
 .tf-weg.tf-sms { background: #f3faf7; border-color: #bfe0d2; }
@@ -442,29 +402,17 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-weg h3 svg { width: 16px; height: 16px; }
 .tf-weg .tf-form { max-width: none; margin: 0; gap: 6px; }
 .tf-weg textarea { width: 100%; box-sizing: border-box; margin: 0; font-size: 14px; }
-.tf-weg .tf-form > button { width: 100%; justify-content: center; margin: 0; }
 .tf-weg .vg-chips { margin: 0; }
 .tf-sms-an { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #5c6e69; }
 .tf-sms-an input { margin: 0; padding: 4px 8px; min-height: 0; height: 32px; font-size: 14px; }
-.tf-weg-knopf { margin: 0; display: flex; }
-.tf-weg-knopf > button { width: 100%; justify-content: center; margin: 0; }
-.tf-weg-knopf small { font-weight: 400; opacity: .85; margin-left: 6px; }
-.tf-weg-zeile { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
-.tf-weg-zeile > form { margin: 0; display: flex; flex: 1; }
-.tf-weg-zeile > form > button { width: 100%; justify-content: center; margin: 0; }
-.tf-weg-zeile .tf-wv { flex: 2; }
-.tf-weg-zeile .tf-wv .tf-wv-form { flex: 1; }
-.tf-weg-zeile .tf-wv .tf-wv-haupt { width: 100%; justify-content: center; }
 .tf-weg .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 6px; font-size: 13px; }
 .tf-weg.tf-ae { background: #fbfcfb; padding: 12px; }
 .tf-ae-ziel { margin: 0 0 6px; font-size: 13px; }
-.tf-zw-wege .tf-rs { margin: 0; }
 .vg-zeile .tf-zeile-text strong, .vg-zeile .tf-zeile-text small { display: block; }
 .tf-weg .tf-ae-wahl { margin: 0; font-size: 13px; }
 .tf-weg .tf-ae-wahl input { margin: 0; width: auto; }
 .tf-weg.tf-ae { display: block; }
 .tf-weg.tf-ae textarea { font-size: 12px; margin: 0 0 6px; }
-.tf-weg-knopf > button.primary small { color: #ffffff; }
 .tf-leiste-mein { position: relative; }
 .tf-leiste-mein > summary { cursor: pointer; }
 .tf-leiste-pop { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; width: 320px; max-width: 90vw; background: #ffffff; border: 1px solid #cad8d2; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12); }
@@ -474,7 +422,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-klein { font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
 .tf-haken-sym { display: inline-flex; vertical-align: -2px; margin-right: 4px; color: var(--muted); }
 .tf-haken-sym svg { width: 15px; height: 15px; }
-.tf-erledigt-akte { display: flex; flex-direction: column; gap: 6px; }
+.tf-erledigt-akte { display: flex; align-items: center; gap: 6px; }
 /* Mischsymbol: mehrere erkannte Anliegen (Rezept, Überweisung, Termin) als kleine Zeichen in einem Feld */
 .tf-art-mix { background: #eef4f1; gap: 1px; padding: 2px; flex-wrap: wrap; }
 .tf-art-mix .tf-art-teil { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 4px; }
@@ -557,18 +505,26 @@ button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695
 .tf-zurueck svg { width: 18px; height: 18px; }
 
 .card.tf-vorgang { overflow: visible; }
-.tf-detail { container-type: inline-size; }
-.tf-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0 12px; border-bottom: 1px solid #e3ebe8; margin-bottom: 12px; }
+.tf-detail { container-type: inline-size; display: flex; flex-direction: column; }
+.tf-detail > .tf-zurueck { align-self: flex-start; }
+/* Bestätigungen: über dem nächsten Anliegen bzw. in der Liste; was core.js ans Ende der Spalte hängt, soll ebenfalls oben stehen */
+.tf-detail > .tf-danach { margin: 0 0 12px; }
+.tf-in-liste { margin: 0; border-radius: 0; }
+.tf-inzwischen { background: #fff0ca; color: #6b4d00; }
+[data-meldung-hier] > p.nahe { margin: 0 0 12px; }
+.tf-bearbeitung > p.nahe, .tf-ae > p.nahe { margin: 10px 0 0; }
+.tf-detail > p.nahe { order: -1; margin: 0 0 12px; }
+.tf-vorgang > header { margin-bottom: 12px; }
+.tf-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 12px; border-bottom: 1px solid #e3ebe8; margin-bottom: 12px; }
 .tf-aktionen form, .tf-aktionen button { margin: 0; }
 .tf-aktionen { position: relative; }
 .tf-aktionen details.tf-auf { position: static; }
 .tf-aktionen .tf-auf-pop { left: auto; right: 0; }
-.tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-wv button, .tf-aktionen .tf-wv summary, .tf-aktionen details.tf-auf > summary { min-height: 38px; padding: 7px 12px; font-size: 14px; }
+.tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-wv button, .tf-aktionen .tf-wv summary, .tf-aktionen details.tf-auf > summary { min-height: 38px; padding: 7px 10px; font-size: 14px; }
 .tf-aktionen .tf-auf-pop button, .tf-aktionen .tf-wv-pop button { min-height: 38px; }
 details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; background: #eef4f1; color: #315f53; font-weight: 700; }
-.tf-aktionen .tf-knoepfe-rund { margin-left: auto; }
 .tf-aktionen .tf-erledigt-akte { display: inline-flex; align-items: center; gap: 8px; }
-.tf-aktionen .tf-erledigt-akte .check { margin: 0; font-size: 13px; }
+.tf-aktionen .tf-erledigt-akte .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; white-space: nowrap; }
 .tf-aktionen button small, .tf-weg-knopf button small { font-weight: 400; margin-left: 4px; }
 details.tf-auf { position: relative; margin: 0; }
 details.tf-auf > summary { list-style: none; cursor: pointer; }
@@ -577,12 +533,13 @@ details.tf-auf > summary::-webkit-details-marker { display: none; }
 .tf-auf-pop p { margin: 0 0 8px; }
 .tf-auf-pop .tf-form { max-width: none; margin: 0; }
 
-details.tf-verlauf > summary, details.tf-ae > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; flex-wrap: wrap; }
-details.tf-verlauf > summary::-webkit-details-marker, details.tf-ae > summary::-webkit-details-marker { display: none; }
-details.tf-verlauf > summary::before, details.tf-ae > summary::before { content: '▸'; color: #5c6e69; }
-details.tf-verlauf[open] > summary::before, details.tf-ae[open] > summary::before { content: '▾'; }
-details.tf-verlauf > summary h3, details.tf-ae > summary h3 { margin: 0; font-size: 15px; }
-details.tf-verlauf > summary svg, details.tf-ae > summary svg { width: 16px; height: 16px; }
+details.tf-ae > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; flex-wrap: wrap; }
+details.tf-ae > summary::-webkit-details-marker { display: none; }
+details.tf-ae > summary::before { content: '▸'; color: #5c6e69; }
+details.tf-ae[open] > summary::before { content: '▾'; }
+details.tf-ae > summary h3 { margin: 0; font-size: 15px; }
+details.tf-ae > summary .tf-ae-weg { flex-basis: 100%; }
+details.tf-ae > summary svg { width: 16px; height: 16px; }
 details.tf-ae[open] > summary { margin-bottom: 8px; }
 .tf-fehlt { margin: 0; font-size: 14px; }
 .tf-fehlt svg { width: 16px; height: 16px; vertical-align: -3px; }
@@ -648,7 +605,7 @@ a.tf-eintrag:hover { background: #fbfcfb; }
   .tf-einst.tf-einst-liste > .einst-nav .einst-gruppe { align-self: flex-start; padding: 10px 10px 2px; }
   .tf-einst.tf-einst-liste > .einst-nav a { padding: 12px 10px; }
   .tf-aktionen { gap: 6px; }
-  .tf-wv-pop, .tf-auf-pop { scroll-margin-bottom: 90px; }
+  .tf-wv-pop, .tf-auf-pop, .tf p.nahe, .tf-danach { scroll-margin-bottom: 90px; }
   .tf-auf-pop { position: static !important; width: auto !important; margin-top: 6px; box-shadow: none; }
   details.tf-auf[open] { flex: 1 1 100%; }
   .tf-leiste-live > .tf-suche { flex-basis: 100%; }
@@ -667,3 +624,162 @@ a.tf-eintrag:hover { background: #fbfcfb; }
   .tf-eintrag { flex-wrap: wrap; }
   #uebersicht .tf-eintrag > span { flex: 1 1 80%; }
 }
+
+/* Ruhiges Anliegen (Zeichnungen konkret-3 und konkret-4): eine Knopfzeile, links hören und lesen, rechts Kurz gesagt, Akte, Bearbeitung */
+.tf-akt-ende { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.tf-aktionen .tf-mehr > .tf-auf-pop { width: min(320px, 100%); box-sizing: border-box; display: grid; gap: 4px; }
+.tf-mehr .tf-auf-pop > form > button, .tf-mehr .tf-wv-haupt { width: 100%; justify-content: flex-start; background: none; }
+.tf-mehr .tf-auf-pop > form > button:hover, .tf-mehr .tf-wv-haupt:hover { background: #eef4f1; }
+.tf-aktionen .tf-mehr .tf-wv { display: flex; flex-wrap: wrap; position: relative; padding-right: 40px; }
+.tf-mehr .tf-wv-form { flex: 1; }
+.tf-mehr .tf-wv-mehr { flex: 1 1 100%; display: block; margin-right: -40px; }
+.tf-mehr .tf-wv-mehr > summary { position: absolute; top: 0; right: 0; border-radius: 10px; border: 0; }
+.tf-aktionen .tf-mehr .tf-wv-pop { position: static; width: 100%; max-width: none; margin-top: 6px; box-shadow: none; }
+.tf-mehr button.danger { background: none; border: 0; color: #b42318; }
+.tf-schritte { border-top: 1px solid #e3ebe8; margin-top: 4px; padding-top: 8px; font-size: 13px; color: #5c6e69; }
+.tf-schritte summary, .tf-aeltere summary { cursor: pointer; }
+.tf-schritte ul { margin: 6px 0 0; padding-left: 18px; }
+.tf-schreiben { margin: 0 0 12px; }
+.tf-schreiben .tf-weg { max-width: 760px; }
+.tf-schreiben .tf-form > button { justify-self: start; }
+.tf-dringend-zeile { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #fbeeea; color: #993d2b; }
+.tf-dringend-zeile svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.tf-kurz { gap: 8px; margin: 8px 0; }
+.vg-chips.tf-kurz .vg-chip { padding: 8px 14px; font-size: 14px; background: #ffffff; }
+.vg-chips.tf-kurz .vg-chip:hover { background: #12695d; color: #ffffff; }
+.tf-antwort-fuer { margin: 6px 0; }
+.tf-rueck { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 12px; }
+.tf-rueck > span { min-width: 0; overflow-wrap: anywhere; }
+.tf-rueck form, .tf-rueck button { margin: 0; }
+.tf-antwort-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.tf-antwort-zeile > span { flex: 1 1 240px; min-width: 0; }
+.tf-antwort-zeile > .tf-antwort-fuer { flex: 1 1 200px; margin: 0; }
+.tf-antwort-zeile .button, .tf-antwort-zeile button { margin: 0; }
+.tf-fehlt-heute { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-bottom: 1px solid #e3ebe8; background: #fff8e6; font-size: 13px; }
+.tf-fehlt-heute > span { flex: 1; min-width: 0; }
+.tf-fehlt-heute button { margin: 0; white-space: nowrap; }
+/* Aufnahme */
+.tf-kacheln { margin-top: 14px; }
+.tf-kachel { min-width: 0; margin: 0 0 14px; }
+.tf-spieler { padding: 12px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-kachel.spielt .tf-spieler { border-color: #a3d0c2; background: #f3faf7; }
+.tf-kachel-kopf { display: block; font-size: 13px; color: #5c6e69; }
+.tf-spieler-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.tf-spieler-knoepfe button.secondary { margin: 0; min-height: 38px; padding: 6px 8px; font-size: 13px; white-space: nowrap; }
+.tf-tempo { display: inline-flex; margin-left: auto; gap: 4px; }
+.tf-tempo button[aria-pressed="true"] { background: #12695d; color: #ffffff; }
+.tf-play { flex: none; width: 44px; height: 44px; min-height: 0; margin: 0; border-radius: 999px; border: 0; padding: 0; background: #12695d; color: #ffffff; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
+.tf-play svg { width: 18px; height: 18px; fill: currentColor; display: block; }
+.tf-play .aus, .tf-kachel.spielt .tf-play .an { display: none; }
+.tf-kachel.spielt .tf-play .aus { display: inline-flex; }
+.tf-welle-feld { height: 44px; margin-top: 10px; cursor: pointer; touch-action: none; user-select: none; }
+.tf-welle { width: 100%; height: 100%; display: block; }
+.vg-zeile .tf-zeile-text { flex: 1 1 60%; min-width: 0; }
+.vg-zeile .tf-zeile-text strong { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.vg-zeile-kopf > .tag { flex: 0 1 auto; white-space: normal; }
+.tf-spieler-fuss { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; color: #5c6e69; }
+.tf-kachel > .tf-kachel-text { margin-top: 10px; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.tf-kachel.schmal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; margin: 0; padding: 6px 10px; border: 1px solid #dce5e2; border-radius: 10px; background: #fbfcfb; }
+.tf-kachel.schmal .tf-play { width: 34px; height: 34px; grid-row: 1 / 3; }
+.tf-kachel.schmal .tf-ton-zeit { grid-column: 3; grid-row: 1 / 3; }
+.tf-kachel.schmal + .tf-kachel.schmal { margin-top: 6px; }
+.tf-kachel.schmal .tf-play svg { width: 14px; height: 14px; }
+.tf-kachel.schmal .tf-welle-feld { grid-column: 2; grid-row: 2; height: 22px; margin: 0; }
+.tf-kachel.schmal .tf-kachel-text { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.tf-ton-zeit { font-size: 12px; color: #5c6e69; white-space: nowrap; }
+/* Texte der KI, direkt änderbar */
+.tf-ki-box { border: 1px solid #b7d3ef; background: #e6eefb; border-radius: 12px; padding: 12px 14px; }
+.tf-ki-box h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; }
+.tf-ki-box h3 .ib { margin-left: auto; width: 30px; height: 30px; }
+.tag.tf-ki-tag { background: #ffffff; color: #1f4f82; }
+.tf-ki-text { margin: 0; overflow-wrap: anywhere; }
+[data-ki-zeigen] { cursor: text; border-radius: 6px; }
+[data-ki-zeigen]:hover { outline: 1px dashed #8a9b96; outline-offset: 3px; }
+.tf-ki-feld textarea.tf-ki-eingabe { width: 100%; box-sizing: border-box; margin: 0; font-size: 15px; font-family: inherit; }
+.tf-ki-geaendert { margin: 6px 0 0; font-size: 13px; color: #5c6e69; }
+.tf-ki-geaendert button.link { font-size: 13px; }
+.tf-ki-meldung { margin-top: 8px; padding: 8px 12px; border: 1px solid #ecd28a; border-radius: 10px; background: #fff8e6; color: #6b4d00; font-size: 14px; }
+.tf-ki-meldung p { margin: 0 0 8px; }
+.tf-ki-meldung button { margin: 0 6px 0 0; }
+/* fertige Angaben der Homepage */
+.tf-anliegen-text { margin: 0 0 12px; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.tf-einzeln .tf-anliegen-text { font-size: 16px; margin-bottom: 6px; }
+.tf-angabe { margin: 0 0 6px; overflow-wrap: anywhere; }
+p.tf-pruefen { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff8e6; color: #6b4d00; }
+table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+.tf-angaben th { padding: 6px 8px; border-bottom: 1px solid #dce5e2; font-size: 13px; font-weight: 400; color: #5c6e69; text-align: left; }
+.tf-angaben td { padding: 8px; border-bottom: 1px solid #e3ebe8; overflow-wrap: anywhere; vertical-align: middle; }
+.tf-angaben td.tf-kopie { width: 1%; white-space: nowrap; text-align: right; }
+.tf-angaben td.tf-kopie button { margin: 0; }
+/* Bearbeitung: nur was Menschen getan haben */
+.tf-bearbeitung { padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-bearbeitung h3 { margin: 0 0 8px; font-size: 15px; }
+.tf-verlauf-liste { list-style: none; margin: 0 0 8px 5px; padding: 0 0 0 14px; border-left: 2px solid #dce5e2; }
+.tf-verlauf-liste li { position: relative; margin: 0 0 10px; }
+.tf-verlauf-liste li::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 999px; background: #12695d; }
+.tf-verlauf-liste li.tf-k-tat::before { background: #8a9b96; }
+.tf-k-text { display: block; overflow-wrap: anywhere; }
+.tf-k-zeit { display: block; font-size: 13px; color: #5c6e69; }
+.tf-aeltere { margin: 0 0 10px; font-size: 14px; color: #315f53; }
+.tf-aeltere ol { margin-top: 10px; color: #1d2b27; }
+.tf-kommentar { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; }
+.tf-kommentar input[name="text"] { flex: 1; min-width: 0; margin: 0; }
+.tf-kommentar .ib { flex: none; margin: 0; }
+.tf-zw-eins .tf-zw-wege { position: static; }
+/* Anliegen aufschreiben */
+.tf-hand .tf-form { max-width: 760px; }
+.tf-hand fieldset { border: 0; padding: 0; }
+.tf-hand legend { padding: 0 0 6px; font-weight: 600; }
+.tf-hand .tf-wvchip > span { display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; font-size: 14px; }
+.tf-hand .tf-wvchip svg { width: 16px; height: 16px; }
+.tf-hand .tf-reihe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.tf-hand-anruf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
+.tf-hand-anruf svg { width: 16px; height: 16px; }
+.tf-hand-gewaehlt[hidden] { display: none; }
+.tf-hand-gewaehlt { color: #315f53; }
+.tf-hand-knoepfe { display: flex; gap: 8px; margin-top: 6px; }
+.tf-hand-knoepfe > * { margin: 0; }
+.tf-vertretung { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+@container (max-width: 520px) {
+  .tf-aktionen .tf-akt-ende { margin-left: 0; display: contents; }
+  .tf-hand .tf-reihe { grid-template-columns: minmax(0, 1fr); }
+  .tf-spieler-fuss span:nth-child(2) { display: none; }
+  table.tf-angaben, .tf-angaben tbody { display: block; }
+  .tf-angaben thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tf-angaben tr { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 10px 0; border-bottom: 1px solid #e3ebe8; }
+  .tf-angaben td { display: block; padding: 0; border: 0; }
+  .tf-angaben td:first-child { flex: 1 1 100%; }
+  .tf-angaben td[data-was]:not(:empty)::before { content: attr(data-was) ": "; color: #5c6e69; }
+  .tf-angaben td.tf-kopie { width: auto; margin-left: auto; }
+}
+
+/* Letzte Anrufer (Seite „Anrufe“) und Anrufe ohne Gespräch am Anliegen */
+.tf-tagesliste .tf-zeilen li { justify-content: flex-start; }
+.tf-tagesliste time { flex: none; width: 48px; color: #5c6e69; }
+.tf-tagesliste .tf-wer { flex: 1; min-width: 0; }
+.tf-tagesliste .tf-wer strong, .tf-tagesliste .tf-wer small { display: block; overflow-wrap: anywhere; }
+.tf-tagesliste .tf-wer small { color: #5c6e69; font-size: 13px; }
+.tf-tagesliste .tf-tag { padding: 12px 0 4px; font-weight: 600; color: #5c6e69; font-size: 13px; }
+.tf-tagesliste .tf-tag:first-child { padding-top: 0; }
+.tf-erg.rot { color: #993d2b; font-weight: 600; }
+.tf-erg.gut { color: #315f53; }
+.tf-knopfpaar { display: flex; gap: 6px; flex: none; align-items: center; }
+.tf-knopfpaar form, .tf-knopfpaar .ib { margin: 0; }
+.tf-knopfpaar summary.ib { width: 34px; height: 34px; padding: 0; border-radius: 999px; justify-content: center; }
+.tf-anruf-zeile.vielleicht button { margin: 0; }
+#tf-liste .tag { white-space: nowrap; }
+.tf-knopfpaar details.tf-auf > summary.ib { background: #ffffff; border-radius: 999px; }
+.tf-knopfpaar .tf-auf-pop { left: auto; right: 0; }
+.tf-knopfpaar .tf-auf-pop button { width: 100%; justify-content: flex-start; padding: 8px 10px; font-size: 14px; white-space: normal; text-align: left; }
+.tf-knopfpaar .tf-auf-pop button + button { margin-top: 6px; }
+@media (max-width: 760px) {
+  .tf-knopfpaar .tf-auf-pop { position: absolute !important; width: 272px !important; padding: 8px; margin-top: 0; box-shadow: 0 10px 28px rgba(20, 50, 45, .16); }
+  .tf-knopfpaar details.tf-auf[open] { flex: none; }
+}
+.tf-anruf-zeile { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: #fff0ca; color: #6b4d00; }
+.tf-anruf-zeile svg { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.tf-anruf-zeile > span { flex: 1; min-width: 0; }
+.tf-anruf-zeile small { display: block; }
+.tf-anruf-zeile.gut { background: #eef4f1; color: #315f53; }
+.tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
+.tf-anruf-zeile.vielleicht > span { min-width: 200px; }

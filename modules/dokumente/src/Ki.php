@@ -160,9 +160,10 @@ final class Ki {
 
     /** Was seither jemand geändert hat (Feldname => Wert); das geht vor der KI. Der Patient zählt als eine Angabe. */
     public static function vonHand(array $d): array {
+        // Eine selbst geschriebene Zusammenfassung (zus_von) bleibt immer, auch bei „Neu lesen lassen“; der Text der KI liegt dann in zus_ki bereit.
+        $aus = ($d['zus_von'] ?? '') !== '' ? ['zusammenfassung' => $d['zusammenfassung']] : [];
         $h = json_decode(Speicher::wert('ki_vor:' . (int)$d['id'], ''), true);
-        if (!is_array($h)) return [];
-        $aus = [];
+        if (!is_array($h)) return $aus;
         foreach (self::FELDER as $f) if (substr(hash('sha256', (string)$d[$f]), 0, 16) !== ($h[$f] ?? '')) $aus[$f] = $d[$f];
         if (preg_grep('/^p_/', array_keys($aus))) foreach (self::FELDER as $f) if (str_starts_with($f, 'p_')) $aus[$f] = $d[$f];
         if (isset($aus['dringend'])) $aus['dringend_grund'] = $d['dringend_grund'];

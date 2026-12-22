@@ -14,8 +14,12 @@ final class Ansicht {
     public static function seite(string $base, array $values, string $csrf, string $queue, ?string $meldung, ?string $fehler, string $host): string {
         $h = 'tz_h';
         $tip = static fn(string $key): string => isset(Seite::HILFE[$key]) ? ' <span class="hilfe" tabindex="0" role="note" aria-label="' . tz_h(Seite::HILFE[$key]) . '" data-tip="' . tz_h(Seite::HILFE[$key]) . '">i</span>' : '';
-        $text = fn(string $key, string $label, int $max = 80): string => '<label for="f-' . $key . '">' . $h($label) . $tip($key) . '</label><input id="f-' . $key . '" name="' . $key . '" value="' . $h((string)$values[$key]) . '" maxlength="' . $max . '">';
-        $area = fn(string $key, string $label, int $rows): string => '<label for="f-' . $key . '">' . $h($label) . '</label><textarea id="f-' . $key . '" name="' . $key . '" rows="' . $rows . '" maxlength="1000">' . $h((string)$values[$key]) . '</textarea>';
+        // Kommt der Kopf aus den Praxisdaten, sind seine beiden Felder gesperrt (app.js schaltet mit dem Haken um); sonst ginge ein eigener Text beim Speichern verloren.
+        $kopf = Seite::praxisKopf();
+        $fest = static fn(string $key): string => $kopf === null || !isset(['name_text' => 1, 'address_text' => 1][$key]) ? ''
+            : ' data-praxis="' . tz_h($kopf[$key === 'name_text' ? 'name' : 'address']) . '"' . ($values['kopf_praxis'] ? ' readonly' : '');
+        $text = fn(string $key, string $label, int $max = 80): string => '<label for="f-' . $key . '">' . $h($label) . $tip($key) . '</label><input id="f-' . $key . '" name="' . $key . '" value="' . $h((string)$values[$key]) . '" maxlength="' . $max . '"' . $fest($key) . '>';
+        $area = fn(string $key, string $label, int $rows): string => '<label for="f-' . $key . '">' . $h($label) . '</label><textarea id="f-' . $key . '" name="' . $key . '" rows="' . $rows . '" maxlength="1000"' . $fest($key) . '>' . $h((string)$values[$key]) . '</textarea>';
         $check = fn(string $key, string $label): string => '<label class="check"><input type="checkbox" id="f-' . $key . '" name="' . $key . '" value="1"' . ($values[$key] ? ' checked' : '') . '> ' . $h($label) . '</label>';
         // Kleine Auswahlleiste statt Aufklappliste: ein Klick, alle Möglichkeiten sichtbar.
         $seg = function (string $key, array $options, string $name) use ($values, $h): string {
@@ -52,10 +56,12 @@ final class Ansicht {
         $logoZeile = '<div class="logo" data-ablage><div class="logo-bild">' . ($logo !== '' ? '<img src="' . $h($logo) . '" alt="Aktuelles Logo">' : '<span class="muted">Kein Logo</span>') . '</div><div>'
             . '<input type="file" id="logo-datei" accept="image/png,image/jpeg,image/gif" aria-label="Logo-Datei">'
             . '<div class="aktionen"><button type="button" class="secondary klein" id="logo-los" data-ziel="' . $h($base) . '/logo">Hochladen</button>'
-            . ($logo !== '' ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'
+            . ($logo !== '' && !Seite::logoAusPraxis() ? '<button class="ib rot" name="aktion" value="logo-entfernen" form="logoform" title="Logo entfernen" aria-label="Logo entfernen" data-loeschen="Logo entfernen?">' . \PraxisherzModul::symbol('loeschen') . '</button>' : '') . '</div>'
+            . (Seite::logoAusPraxis() ? '<p class="klein-text">Logo aus den <a href="/verwaltung/praxis#logo">Praxisdaten</a>. Ein eigenes hochladen, wenn auf dem Bon ein anderes stehen soll.</p>' : '')
             . '<p class="muted klein-text" id="logo-status" role="status"></p><p class="muted klein-text">PNG, JPEG oder GIF bis 2 MB. Wird in Schwarz-Weiß umgerechnet; einfache, kontrastreiche Logos drucken am besten. Beim Hochladen wird die Seite neu geladen: ungespeicherte Änderungen vorher speichern.</p></div></div>';
         $form = '<details class="fold" id="kopf"><summary><h2>' . $iKopf . ' Kopf</h2></summary><div class="tz-body">'
             . '<div class="teil">' . $logoZeile . '<div class="fmt">' . $check('logo_enabled', 'Logo drucken') . '<span class="sm">Breite</span>' . $seg('logo_size', Seite::LOGO_SIZES, 'Logo: Breite') . '<span class="sm">Lage</span>' . $seg('logo_align', Seite::LOGO_ALIGNS, 'Logo: Ausrichtung') . '</div></div>'
+            . '<div class="teil">' . $check('kopf_praxis', 'Name und Anschrift aus den Praxisdaten') . '<p class="muted klein-text">' . ($kopf === null ? 'Unter Einrichtung → Praxisdaten steht noch kein Name; bis dahin gilt der Text darunter.' : 'Für einen eigenen Text den Haken entfernen; dann lassen sich die beiden Felder darunter ändern.') . '</p></div>'
             . '<div class="teil">' . $text('name_text', 'Praxisname (erste Zeile)') . $format('name_size', 'name_bold', 'Praxisname') . '</div>'
             . '<div class="teil">' . $area('address_text', 'Adressblock (Straße, Ort, Kontakt, eine Angabe je Zeile)', 3) . $format('address_size', 'address_bold', 'Adressblock') . '</div></div></details>'
             . '<details class="fold" id="termine"><summary><h2>' . $iTermine . ' Termine</h2></summary><div class="tz-body">'
