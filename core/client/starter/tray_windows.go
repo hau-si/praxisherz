@@ -2,7 +2,7 @@
 
 package main
 
-// Symbol in der Taskleiste unter Windows (Entwurf B): Klick öffnet ein kleines Statusfenster über der Uhr. Läuft als
+// Symbol in der Taskleiste unter Windows (Fenster seit 21.12.2026 nach Entwurf A, fenster.go): Klick öffnet ein kleines Fenster über der Uhr. Läuft als
 // angemeldeter Benutzer (Start über HKLM\…\Run, „praxisherz-starter --tray“), liest nur status.json des Agents und legt für
 // „Drucker prüfen“ eine leere Anstoß-Datei ab. Ohne Zusatzpakete, direkt über user32/shell32/gdi32.
 
@@ -63,6 +63,11 @@ var (
 	pRoundRect              = gdi32.NewProc("RoundRect")
 	pCreateDIBSection       = gdi32.NewProc("CreateDIBSection")
 	pCreateBitmap           = gdi32.NewProc("CreateBitmap")
+	pGetClientRect          = user32.NewProc("GetClientRect")
+	pCreateCompatibleDC     = gdi32.NewProc("CreateCompatibleDC")
+	pCreateCompatibleBitmap = gdi32.NewProc("CreateCompatibleBitmap")
+	pBitBlt                 = gdi32.NewProc("BitBlt")
+	pDeleteDC               = gdi32.NewProc("DeleteDC")
 	pGetDeviceCaps          = gdi32.NewProc("GetDeviceCaps")
 	pCreateMutexW           = kernel32.NewProc("CreateMutexW")
 	pCloseHandle            = kernel32.NewProc("CloseHandle")
@@ -165,18 +170,21 @@ type bitmapInfoHeader struct {
 
 // trayZustand: alles, was das Fenster zum Zeichnen braucht.
 type trayZustand struct {
-	gdtTakt int // zählt die Zeitgeber-Takte für das Nachsehen nach GDT-Aufträgen
-	ordner  string
-	hwnd    uintptr
-	mutex   uintptr
-	nid     notifyIconData
-	ansicht Ansicht
-	farbe   int
-	icon    uintptr
-	skala   float64
-	knopf   []rect // Praxisherz öffnen, Drucker prüfen, Protokoll, (Alte Drucker entfernen)
-	meldung string
-	frage   bool // Rückfrage offen: Fenster beim Wechsel zur Rückfrage nicht schließen
+	gdtTakt  int // zählt die Zeitgeber-Takte für das Nachsehen nach GDT-Aufträgen
+	ordner   string
+	hwnd     uintptr
+	mutex    uintptr
+	nid      notifyIconData
+	ansicht  Ansicht
+	farbe    int
+	icon     uintptr
+	skala    float64
+	fenster  Fenster // Inhalt (fenster.go); Namen und Nummern darin nur, solange das Fenster offen ist
+	teile    []Teil  // zuletzt gezeichnet: für Klicks
+	feld     uintptr // Eingabefeld „Name oder Nummer“
+	feldAlt  uintptr // Fensterprozedur des Feldes vor dem Einhängen
+	feldFont uintptr
+	frage    bool // Rückfrage offen: Fenster beim Wechsel zur Rückfrage nicht schließen
 }
 
 var (
@@ -214,7 +222,7 @@ func tray(ordner string) error {
 	wc.Size = uint32(unsafe.Sizeof(wc))
 	pRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 	tz.hwnd, _, _ = pCreateWindowExW.Call(wsExToolwin|wsExTopmost, uintptr(unsafe.Pointer(wc.ClassName)), uintptr(unsafe.Pointer(w16("Praxisherz"))),
-		wsPopup, 0, 0, uintptr(tz.px(360)), uintptr(tz.px(300)), 0, 0, inst, 0)
+		wsPopup|wsClipKinder, 0, 0, uintptr(tz.px(fensterWeite)), uintptr(tz.px(300)), 0, 0, inst, 0)
 	ecke := uint32(2) // abgerundete Ecken (Windows 11)
 	pDwmSetWindowAttribute.Call(tz.hwnd, 33, uintptr(unsafe.Pointer(&ecke)), 4)
 	taskleisteNeu, _, _ = pRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(w16("TaskbarCreated"))))
@@ -223,6 +231,7 @@ func tray(ordner string) error {
 	tz.aktualisieren()
 	pShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&tz.nid)))
 	pSetTimer.Call(tz.hwnd, 1, 3000, 0)
+	tz.feldAnlegen(inst)
 	schutzStarten(ordner, inst)
 	t2medOrdner = ordner
 	anrufStarten(ordner, inst)
@@ -232,9 +241,6 @@ func tray(ordner string) error {
 		r, _, _ := pGetMessageW.Call(uintptr(unsafe.Pointer(&m2)), 0, 0, 0)
 		if int32(r) <= 0 {
 			return nil
-		}
-		if sucheNachricht(&m2) { // Suchfenster: Tab, Enter, Esc, Pfeiltasten
-			continue
 		}
 		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m2)))
 		pDispatchMessageW.Call(uintptr(unsafe.Pointer(&m2)))
@@ -252,9 +258,11 @@ func (t *trayZustand) aktualisieren() {
 		return
 	}
 	t.ansicht = AnsichtBauen(s, ok, time.Now())
-	if telAktiv() {
-		t.ansicht.Zeilen = append(t.ansicht.Zeilen, Zeile{"Telefon", "Rechtsklick auf das Symbol: wählen", Grau})
+	t.fenster.Telefon = telAktiv()
+	if t.fenster.Telefon {
+		t.ansicht.Zeilen = append(t.ansicht.Zeilen, Zeile{"Telefon", "Rechtsklick: Favoriten", Grau})
 	}
+	t.fenster.Ansicht = t.ansicht
 	if t.ansicht.Farbe != t.farbe {
 		alt := t.icon
 		t.icon = symbolIcon(t.ansicht.Farbe)
@@ -268,9 +276,8 @@ func (t *trayZustand) aktualisieren() {
 	t.nid.Tip = [128]uint16{}
 	copy(t.nid.Tip[:127], tip)
 	pShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&t.nid)))
-	if v, _, _ := pIsWindowVisible.Call(t.hwnd); v != 0 {
-		t.groesse()
-		pInvalidateRect.Call(t.hwnd, 0, 1)
+	if t.sichtbar() {
+		t.neu()
 	}
 }
 
@@ -311,27 +318,16 @@ func symbolIcon(farbe int) uintptr {
 	return h
 }
 
-// Höhe einer Zeile: grüne Zeilen einzeilig (Wert rechts), sonst Wert in zwei Zeilen darunter.
-func (t *trayZustand) zeilenHoehe(z Zeile) float64 {
-	if z.Farbe == Gruen || z.Farbe == Grau {
-		return 30
-	}
-	return 62
-}
-
-// groesse setzt Größe und Lage über der Uhr (rechts unten im Arbeitsbereich).
+// groesse baut die Teile neu und setzt Größe und Lage über der Uhr (rechts unten im Arbeitsbereich).
 func (t *trayZustand) groesse() (w, h int32) {
-	hoehe := 16.0 + 46 + 8 + 26 + 16 + 34 + 16
-	if len(t.ansicht.Entfernen) > 0 {
-		hoehe += 40
-	}
-	for _, z := range t.ansicht.Zeilen {
-		hoehe += t.zeilenHoehe(z)
-	}
-	w, h = t.px(360), t.px(hoehe)
 	var a rect
-	pSystemParametersInfoW.Call(0x30, 0, uintptr(unsafe.Pointer(&a)), 0)                                                      // SPI_GETWORKAREA
+	pSystemParametersInfoW.Call(0x30, 0, uintptr(unsafe.Pointer(&a)), 0) // SPI_GETWORKAREA
+	t.fenster.Platz = float64(a.B-a.T)/t.skala - 24
+	teile, hoehe := t.fenster.Teile()
+	t.teile = teile
+	w, h = t.px(fensterWeite), t.px(hoehe)
 	pSetWindowPos.Call(t.hwnd, ^uintptr(0), uintptr(a.R-w-t.px(12)), uintptr(a.B-h-t.px(12)), uintptr(w), uintptr(h), 0x0010) // HWND_TOPMOST, SWP_NOACTIVATE
+	t.feldLegen()
 	return
 }
 
@@ -352,24 +348,26 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		}
 		if lparam == wmLButtonUp || lparam == wmRButtonUp {
 			if v, _, _ := pIsWindowVisible.Call(hwnd); v != 0 {
-				pShowWindow.Call(hwnd, swHide)
+				t.schliessen()
 			} else {
-				t.meldung = ""
-				t.aktualisieren()
-				t.groesse()
-				pShowWindow.Call(hwnd, swShow)
-				pSetForegroundWindow.Call(hwnd)
+				t.oeffnen()
 			}
 		}
 		return 0
 	case wmActivate:
 		if wparam&0xFFFF == 0 && !t.frage { // inaktiv: wie ein Windows-Flyout schließen
-			pShowWindow.Call(hwnd, swHide)
+			t.schliessen()
 		}
 		return 0
 	case wmTimer:
+		if fensterZeit(t, wparam) {
+			return 0
+		}
 		if wparam == 2 {
 			schutzTakt()
+			if sf != nil && sf.sichtbar { // Sichtschutz: nichts von Anrufern stehen lassen
+				t.schliessen()
+			}
 			t2medTakt()
 			anrufTakt()
 			if t.gdtTakt++; t.gdtTakt%2 == 0 { // GDT-Aufträge von T2med: jede Sekunde nachsehen, Arbeit im Hintergrund
@@ -382,10 +380,8 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		return 0
 	case wmLButtonUp:
 		x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))
-		for i, k := range t.knopf {
-			if x >= k.L && x <= k.R && y >= k.T && y <= k.B {
-				t.knopfGedrueckt(i)
-			}
+		if k := TrefferAuf(t.teile, float64(x)/t.skala, float64(y)/t.skala); k != nil {
+			t.knopfGedrueckt(*k)
 		}
 		return 0
 	case wmPaint:
@@ -393,15 +389,20 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 		return 0
 	case wmKnopfFertig:
 		if lparam == 1 && wparam == 0 { // Drucker prüfen: Anstoß ließ sich nicht schreiben
-			t.meldung = "Anstoß nicht möglich (Paket erneut ausführen)"
+			t.fenster.Meldung = "Anstoß nicht möglich (Paket erneut ausführen)"
 		}
 		if lparam == 3 && wparam == 0 { // Alte Drucker entfernen: Anstoß ließ sich nicht schreiben
-			t.meldung = "Entfernen nicht möglich (Paket erneut ausführen)"
+			t.fenster.Meldung = "Entfernen nicht möglich (Paket erneut ausführen)"
 		}
-		pInvalidateRect.Call(hwnd, 0, 1)
+		if t.sichtbar() {
+			t.neu()
+		}
 		return 0
 	case wmDestroy:
 		return 0
+	}
+	if r, ok := fensterNachricht(t, nachricht, wparam, lparam); ok {
+		return r
 	}
 	r, _, _ := pDefWindowProcW.Call(hwnd, nachricht, wparam, lparam)
 	return r
@@ -412,26 +413,26 @@ func trayProc(hwnd, nachricht, wparam, lparam uintptr) uintptr {
 // (z. B. durch den Virenscanner), und das darf nie die Nachrichtenschleife des Fensters blockieren – sonst wirkt das
 // ganze Fenster „komplett aufgehängt“, bis der Scan fertig ist. Win32-Aufrufe macht nur der Fenster-Thread selbst;
 // der Hintergrund-Thread meldet sein Ergebnis per PostMessage (wmKnopfFertig) zurück.
-func (t *trayZustand) knopfGedrueckt(i int) {
-	switch i {
-	case 0: // Praxisherz öffnen
-		hwnd, ordner := t.hwnd, t.ordner
+func (t *trayZustand) knopfGedrueckt(k Teil) {
+	switch k.Aktion {
+	case "oeffnen": // Praxisherz öffnen
+		ordner := t.ordner
 		go func() {
 			if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
 			}
 		}()
-		pShowWindow.Call(hwnd, swHide)
-	case 1: // Drucker prüfen: leere Anstoß-Datei, der Agent prüft bei der nächsten Abfrage
-		t.meldung = "Drucker werden geprüft …"
-		pInvalidateRect.Call(t.hwnd, 0, 1)
+		t.schliessen()
+	case "pruefen": // Drucker prüfen: leere Anstoß-Datei, der Agent prüft bei der nächsten Abfrage
+		t.fenster.Meldung = "Drucker werden geprüft …"
+		t.neu()
 		hwnd, ordner := t.hwnd, t.ordner
 		go func() {
 			_ = os.MkdirAll(filepath.Join(ordner, "anstoss"), 0o775)
 			err := os.WriteFile(filepath.Join(ordner, "anstoss", "drucker-pruefen"), nil, 0o664)
 			pPostMessageW.Call(hwnd, wmKnopfFertig, boolUintptr(err == nil), 1)
 		}()
-	case 2: // Protokoll: das des Agents; fehlt es (Agent noch nie gelaufen), das eigene des Benutzers, sonst ein Hinweis.
+	case "protokoll": // Protokoll: das des Agents; fehlt es (Agent noch nie gelaufen), das eigene des Benutzers, sonst ein Hinweis.
 		datei := protokollDatei(t.ordner)
 		if datei == "" {
 			pMessageBoxW.Call(t.hwnd, uintptr(unsafe.Pointer(w16("Es gibt noch kein Protokoll. Der Praxisherz-Agent legt es an, sobald er läuft.\n\n"+
@@ -439,9 +440,9 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 				uintptr(unsafe.Pointer(w16("Protokoll"))), 0x40|0x10000|0x40000) // MB_ICONINFORMATION, MB_SETFOREGROUND, MB_TOPMOST
 			return
 		}
-		pShowWindow.Call(t.hwnd, swHide)
+		t.schliessen()
 		go func() { _ = exec.Command("notepad.exe", datei).Start() }()
-	case 3: // Alte Drucker entfernen – nur nach Rückfrage; der Agent prüft vor dem Löschen erneut, ob sie alt sind.
+	case "alte": // Alte Drucker entfernen – nur nach Rückfrage; der Agent prüft vor dem Löschen erneut, ob sie alt sind.
 		// Die Rückfrage selbst (MessageBox) ist bewusst modal: Das soll hier auf eine Antwort warten.
 		namen := t.ansicht.Entfernen
 		if len(namen) == 0 {
@@ -456,14 +457,16 @@ func (t *trayZustand) knopfGedrueckt(i int) {
 		if antwort != 6 { // IDYES
 			return
 		}
-		t.meldung = "Alte Drucker werden entfernt …"
-		pInvalidateRect.Call(t.hwnd, 0, 1)
+		t.fenster.Meldung = "Alte Drucker werden entfernt …"
+		t.neu()
 		hwnd, ordner := t.hwnd, t.ordner
 		go func() {
 			_ = os.MkdirAll(filepath.Join(ordner, "anstoss"), 0o775)
 			err := os.WriteFile(filepath.Join(ordner, "anstoss", "drucker-entfernen"), []byte(strings.Join(namen, "\n")), 0o664)
 			pPostMessageW.Call(hwnd, wmKnopfFertig, boolUintptr(err == nil), 3)
 		}()
+	default:
+		t.fensterAktion(k)
 	}
 }
 
@@ -490,123 +493,110 @@ func (t *trayZustand) text(dc uintptr, s string, r rect, farbe uintptr, flags ui
 	pDrawTextW.Call(dc, uintptr(unsafe.Pointer(&p[0])), uintptr(len(p)-1), uintptr(unsafe.Pointer(&r)), flags|dtNoPrefix)
 }
 
-func ampel(f int) uintptr {
-	switch f {
-	case Gelb:
-		return rgb(0xE0, 0xA4, 0x00)
-	case Rot:
-		return rgb(0xD4, 0x47, 0x3A)
-	case Grau:
-		return rgb(0x9A, 0xA5, 0xA2)
-	case Blau:
-		return rgb(0x2E, 0x7D, 0xD1)
-	}
-	return rgb(0x2F, 0xB3, 0x6B)
-}
+// farbeRGB: 0xRRGGBB → Farbwert von GDI.
+func farbeRGB(f uint32) uintptr { return rgb(f>>16&0xFF, f>>8&0xFF, f&0xFF) }
 
-// zeichnen: Kopf (Symbol, „Praxisherz“, Marke), Unterzeile, Zeilen mit Ampel, Fuß, drei Knöpfe – im Stil von Praxisherz.
+// zeichnen: die Teile aus fenster.go, zuerst in ein Bild im Speicher (kein Flackern beim Nachladen).
 func (t *trayZustand) zeichnen() {
 	var ps paintStruct
-	dc, _, _ := pBeginPaint.Call(t.hwnd, uintptr(unsafe.Pointer(&ps)))
+	ziel, _, _ := pBeginPaint.Call(t.hwnd, uintptr(unsafe.Pointer(&ps)))
 	defer pEndPaint.Call(t.hwnd, uintptr(unsafe.Pointer(&ps)))
-	w, _ := t.groesse()
-	weiss, _, _ := pCreateSolidBrush.Call(rgb(255, 255, 255))
-	all := rect{0, 0, w, t.px(2000)}
-	pFillRect.Call(dc, uintptr(unsafe.Pointer(&all)), weiss)
-	pDeleteObject.Call(weiss)
+	var r0 rect
+	pGetClientRect.Call(t.hwnd, uintptr(unsafe.Pointer(&r0)))
+	dc, _, _ := pCreateCompatibleDC.Call(ziel)
+	bild, _, _ := pCreateCompatibleBitmap.Call(ziel, uintptr(r0.R), uintptr(r0.B))
+	altBild, _, _ := pSelectObject.Call(dc, bild)
+	defer func() {
+		pBitBlt.Call(ziel, 0, 0, uintptr(r0.R), uintptr(r0.B), dc, 0, 0, 0x00CC0020) // SRCCOPY
+		pSelectObject.Call(dc, altBild)
+		pDeleteObject.Call(bild)
+		pDeleteDC.Call(dc)
+	}()
+	fuellen := func(r rect, farbe uint32) {
+		p, _, _ := pCreateSolidBrush.Call(farbeRGB(farbe))
+		pFillRect.Call(dc, uintptr(unsafe.Pointer(&r)), p)
+		pDeleteObject.Call(p)
+	}
+	fuellen(r0, 0xffffff)
 	pSetBkMode.Call(dc, 1) // TRANSPARENT
-	dunkel, grau, teal := rgb(0x1D, 0x3B, 0x36), rgb(0x5B, 0x6B, 0x67), rgb(0x12, 0x69, 0x5D)
-	fett, normal, klein := t.font(15, true), t.font(13, false), t.font(11.5, false)
-	defer pDeleteObject.Call(fett)
-	defer pDeleteObject.Call(normal)
-	defer pDeleteObject.Call(klein)
-	stift, _, _ := pCreatePen.Call(5, 0, 0) // PS_NULL
-	altStift, _, _ := pSelectObject.Call(dc, stift)
-	defer func() { pSelectObject.Call(dc, altStift); pDeleteObject.Call(stift) }()
-	kreis := func(x, y, r float64, farbe uintptr) {
-		b, _, _ := pCreateSolidBrush.Call(farbe)
-		alt, _, _ := pSelectObject.Call(dc, b)
-		pEllipse.Call(dc, uintptr(t.px(x-r)), uintptr(t.px(y-r)), uintptr(t.px(x+r)), uintptr(t.px(y+r)))
-		pSelectObject.Call(dc, alt)
-		pDeleteObject.Call(b)
-	}
-	kasten := func(x1, y1, x2, y2, r float64, farbe uintptr) {
-		b, _, _ := pCreateSolidBrush.Call(farbe)
-		alt, _, _ := pSelectObject.Call(dc, b)
-		pRoundRect.Call(dc, uintptr(t.px(x1)), uintptr(t.px(y1)), uintptr(t.px(x2)), uintptr(t.px(y2)), uintptr(t.px(r)), uintptr(t.px(r)))
-		pSelectObject.Call(dc, alt)
-		pDeleteObject.Call(b)
-	}
-	breite := float64(w) / t.skala
-	v := t.ansicht
-	// Kopf
-	kasten(16, 16, 40, 40, 8, teal)
-	pSelectObject.Call(dc, fett)
-	t.text(dc, "♥", rect{t.px(16), t.px(16), t.px(40), t.px(40)}, rgb(255, 255, 255), 1|dtVCenter|dtSingleLine) // DT_CENTER
-	kreis(38, 38, 8, rgb(255, 255, 255))
-	kreis(38, 38, 6.5, ampel(v.Farbe))
-	t.text(dc, "Praxisherz", rect{t.px(50), t.px(14), t.px(breite - 110), t.px(34)}, dunkel, dtLeft|dtSingleLine|dtVCenter)
-	markeFarbe, markeText := rgb(0xE3, 0xF1, 0xEE), teal
-	switch v.Farbe {
-	case Rot:
-		markeFarbe, markeText = rgb(0xFB, 0xEE, 0xEA), rgb(0x99, 0x3D, 0x2B)
-	case Blau:
-		markeFarbe, markeText = rgb(0xE4, 0xEE, 0xFA), rgb(0x1F, 0x51, 0x8C)
-	}
-	pSelectObject.Call(dc, klein)
-	kasten(breite-16-110, 16, breite-16, 36, 8, markeFarbe)
-	t.text(dc, v.Kopf, rect{t.px(breite - 16 - 110), t.px(16), t.px(breite - 16), t.px(36)}, markeText, 1|dtVCenter|dtSingleLine|dtEndEllipsis)
-	t.text(dc, v.Unter, rect{t.px(50), t.px(36), t.px(breite - 16), t.px(56)}, grau, dtLeft|dtSingleLine|dtEndEllipsis)
-	// Zeilen
-	y := 70.0
-	for _, z := range v.Zeilen {
-		hz := t.zeilenHoehe(z)
-		kreis(21, y+15, 6, ampel(z.Farbe))
-		pSelectObject.Call(dc, normal)
-		t.text(dc, z.Titel, rect{t.px(32), t.px(y), t.px(170), t.px(y + 30)}, dunkel, dtLeft|dtSingleLine|dtVCenter)
-		if hz == 30 {
-			t.text(dc, z.Wert, rect{t.px(150), t.px(y), t.px(breite - 16), t.px(y + 30)}, dunkel, dtRight|dtSingleLine|dtVCenter|dtEndEllipsis)
+	schriften := map[[2]float64]uintptr{}
+	defer func() {
+		for _, s := range schriften {
+			pDeleteObject.Call(s)
+		}
+	}()
+	// form: gefüllte Fläche mit runden Ecken oder Kreis, auf Wunsch nur der Rand
+	form := func(k Teil, rund float64, fuellung, rand uint32, dicke float64, kreis bool) {
+		pinsel, _, _ := pCreateSolidBrush.Call(farbeRGB(fuellung))
+		stift, _, _ := pCreatePen.Call(0, uintptr(max(1, t.px(dicke))), farbeRGB(rand))
+		altP, _, _ := pSelectObject.Call(dc, pinsel)
+		altS, _, _ := pSelectObject.Call(dc, stift)
+		l, o, r, u := uintptr(t.px(k.X)), uintptr(t.px(k.Y)), uintptr(t.px(k.X+k.W)), uintptr(t.px(k.Y+k.H))
+		if kreis {
+			pEllipse.Call(dc, l, o, r, u)
 		} else {
-			pSelectObject.Call(dc, klein)
-			t.text(dc, z.Wert, rect{t.px(32), t.px(y + 26), t.px(breite - 16), t.px(y + hz - 2)}, rgb(0x7A, 0x5A, 0x00), dtLeft|dtWordbreak|dtEndEllipsis)
+			pRoundRect.Call(dc, l, o, r, u, uintptr(t.px(2*rund)), uintptr(t.px(2*rund)))
 		}
-		linie, _, _ := pCreateSolidBrush.Call(rgb(0xE7, 0xEE, 0xEB))
-		l := rect{t.px(16), t.px(y + hz - 1), t.px(breite - 16), t.px(y + hz)}
-		pFillRect.Call(dc, uintptr(unsafe.Pointer(&l)), linie)
-		pDeleteObject.Call(linie)
-		y += hz
+		pSelectObject.Call(dc, altP)
+		pSelectObject.Call(dc, altS)
+		pDeleteObject.Call(pinsel)
+		pDeleteObject.Call(stift)
 	}
-	// Fuß
-	pSelectObject.Call(dc, klein)
-	fuss := v.Fuss
-	if t.meldung != "" {
-		fuss = t.meldung
-	}
-	t.text(dc, fuss, rect{t.px(16), t.px(y + 4), t.px(breite - 16), t.px(y + 26)}, grau, dtLeft|dtSingleLine|dtVCenter|dtEndEllipsis)
-	y += 26 + 8
-	// Knöpfe
-	t.knopf = t.knopf[:0]
-	x := 16.0
-	for i, k := range []struct {
-		text  string
-		breit float64
-	}{{"Praxisherz öffnen", 136}, {"Drucker prüfen", 118}, {"Protokoll", 84}} {
-		farbe, schrift := rgb(0xE3, 0xEB, 0xE8), dunkel
-		if i == 0 {
-			farbe, schrift = teal, rgb(255, 255, 255)
+	for _, k := range t.teile {
+		r := rect{t.px(k.X), t.px(k.Y), t.px(k.X + k.W), t.px(k.Y + k.H)}
+		switch k.Art {
+		case "linie":
+			r.B = r.T + 1
+			fuellen(r, k.Farbe)
+		case "kasten":
+			if k.Rund == 0 {
+				fuellen(r, k.Farbe)
+			} else {
+				form(k, k.Rund, k.Farbe, k.Farbe, 1, false)
+			}
+		case "rahmen":
+			form(k, k.Rund, 0xffffff, k.Farbe, max(1, k.Gr), k.Rund*2 == k.W)
+		case "punkt":
+			form(k, 0, k.Farbe, k.Farbe, 1, true)
+		case "text", "symbol":
+			schl := [2]float64{k.Gr, 0}
+			if k.Fett {
+				schl[1] = 1
+			}
+			if k.Art == "symbol" {
+				schl[1] = 2
+			}
+			s, da := schriften[schl]
+			if !da {
+				s = t.font(k.Gr, k.Fett)
+				if k.Art == "symbol" {
+					s = t.symbolFont(k.Gr)
+				}
+				schriften[schl] = s
+			}
+			pSelectObject.Call(dc, s)
+			flags := uintptr(dtLeft)
+			switch k.Lage {
+			case "rechts":
+				flags = dtRight
+			case "mitte":
+				flags = dtCenter
+			}
+			text := k.Text
+			if k.Art == "symbol" { // Zeichen aus „Segoe MDL2 Assets“ (Windows 10 und 11): Hörer und Ordner
+				flags, text = dtCenter, map[string]string{"hoerer": "\uE717", "ordner": "\uE8B7"}[k.Text]
+			}
+			if k.Umbruch {
+				flags |= dtWordbreak | dtEndEllipsis
+			} else {
+				flags |= dtSingleLine | dtVCenter | dtEndEllipsis
+			}
+			t.text(dc, text, r, farbeRGB(k.Farbe), flags)
 		}
-		kasten(x, y, x+k.breit, y+32, 8, farbe)
-		pSelectObject.Call(dc, normal)
-		r := rect{t.px(x), t.px(y), t.px(x + k.breit), t.px(y + 32)}
-		t.text(dc, k.text, r, schrift, 1|dtVCenter|dtSingleLine)
-		t.knopf = append(t.knopf, r)
-		x += k.breit + 8
 	}
-	if len(v.Entfernen) > 0 {
-		y += 40
-		kasten(16, y, breite-16, y+32, 8, rgb(0xFB, 0xF3, 0xDC))
-		r := rect{t.px(16), t.px(y), t.px(breite - 16), t.px(y + 32)}
-		t.text(dc, "Alte Drucker entfernen …", r, rgb(0x7A, 0x5A, 0x00), 1|dtVCenter|dtSingleLine)
-		t.knopf = append(t.knopf, r)
-	}
+}
+
+func (t *trayZustand) symbolFont(groesse float64) uintptr {
+	f, _, _ := pCreateFontW.Call(uintptr(-t.px(groesse)), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, uintptr(unsafe.Pointer(w16("Segoe MDL2 Assets"))))
+	return f
 }

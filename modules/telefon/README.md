@@ -126,6 +126,13 @@ ist (Einrichtung → Arbeitsplätze, Reiter „PCs“), wählt sofort. Unter Win
 Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im Wählfeld. Das Telefon geht beim Wählen vom PC selbst an
 (Lautsprecher oder Headset); wer das nicht möchte, schaltet es je Telefon unter Einstellungen → Telefone ab.
 
+**Fenster am Herz-Symbol neben der Uhr (Windows, Linux, macOS):** Ein Klick (Linux und macOS: „Letzte Anrufer und Wählen …“ im Menü) zeigt oben, ob
+alles in Ordnung ist – sonst nur das, was nicht stimmt; „Details“ klappt den Rest auf. Darunter wählen Sie mit „Name oder Nummer“ und Enter über das
+Telefon des PCs und sehen die letzten Anrufer mit Rückruf (Hörer) und Akte in T2med (Ordner). Haben mehrere Patienten dieselbe Nummer, wählen Sie zuerst
+den Namen. Das Feld findet nur Anrufer des Tages und feste Einträge; für andere Patienten öffnet „In Praxisherz suchen“ die Seite mit Anmeldung. Namen und
+Nummern liegen nur im Speicher, solange das Fenster offen ist; bei Bildschirmsperre und Sichtschutz schließt es. Es braucht keine Anmeldung: An PCs, die
+Fremde sehen können, schalten Sie die Anrufer unter Einrichtung → Arbeitsplätze → „PCs“ (Spalte „Letzte Anrufer“) aus.
+
 **Am Windows-PC ohne Link wählen:** Rechtsklick auf das Herz-Symbol neben der Uhr zeigt die Nummer aus der Zwischenablage und die
 Favoriten (Einstellungen → Telefone → Am PC, bis zu 15, nur Einrichtungen). Oder die Nummer in einem beliebigen Programm markieren und
 Strg + Alt + W drücken. Ein eigener Eintrag im Rechtsklick-Menü anderer Programme ist unter Windows nicht möglich.

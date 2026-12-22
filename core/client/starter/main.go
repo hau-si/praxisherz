@@ -54,6 +54,11 @@ func main() {
 				}
 			}
 			os.Exit(2)
+		case "--telefon":
+			// Fenster „Praxisherz“ der Skripte (macOS, Linux): letzte Anrufer, Suche, Wählen, Akte (fenster.go). Antwort als JSON auf der Standardausgabe.
+			data, _ := json.Marshal(telSkript(datenOrdner(), os.Args[2:], os.Stdin, browserOeffnen, nil))
+			fmt.Println(string(data))
+			return
 		case "--oeffnen":
 			if cfg, err := loadConfig(filepath.Join(datenOrdner(), "client.json")); err == nil {
 				_ = browserOeffnen(cfg, cfg.ServerAdresse+"/")
@@ -259,11 +264,13 @@ func ansichtJSON(ordner string, jetzt time.Time) string {
 	if cfg, err := loadConfig(filepath.Join(ordner, "client.json")); err == nil {
 		tel = cfg.Tel != ""
 	}
+	v := AnsichtBauen(s, ok, jetzt)
 	data, _ := json.Marshal(struct {
 		Ansicht
 		Neustart bool
 		Tel      bool
-	}{AnsichtBauen(s, ok, jetzt), AgentAktualisiert(s, ok, version), tel})
+		Kurz     Kurzfassung
+	}{v, AgentAktualisiert(s, ok, version), tel, AnsichtKurz(v)})
 	return string(data)
 }
 

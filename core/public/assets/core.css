@@ -1328,6 +1328,7 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .bereich-pc { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; margin: 2px 6px 2px 0; border-radius: 999px; background: var(--soft); color: var(--gruen-9); font-size: 13px; }
 .bereich-pc .ico { width: 14px; height: 14px; }
 .bereich-tabelle td, .bereich-tabelle th { padding: 10px 8px; text-align: left; vertical-align: middle; }
+@media (max-width: 760px) { .bereich-tabelle select { min-width: 150px; } .bereich-tabelle td, .bereich-tabelle th { white-space: nowrap; } }
 .bereich-knoepfe { text-align: right; white-space: nowrap; }
 .bereich-knoepfe form { display: inline; margin: 0; }
 .bereich-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
