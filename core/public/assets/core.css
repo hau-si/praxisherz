@@ -1192,6 +1192,22 @@ input[type="file"]::file-selector-button:hover { background: var(--gruen-2); }
 .vz-ablage.drueber { border-color: var(--teal); background: var(--gruen-1); }
 .vz-tab { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
 .vz-tab td, .vz-tab th { padding: 6px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: top; }
+/* Einrichtung → Übersichten */
+.ueb-tab td { padding: 10px 8px; border-bottom: 1px solid var(--grau-4); text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.ueb-tab td:first-child { overflow-wrap: normal; }
+.ueb-tab td.ende, .ueb-tab th:last-child { width: 170px; }
+.ueb-tab td.ende .button { white-space: nowrap; overflow-wrap: normal; }
+.ueb-kopf .ico { width: 20px; height: 20px; margin-right: 8px; vertical-align: -3px; }
+.ueb-tab .ueb-grund { display: block; color: var(--muted); }
+@media (max-width: 760px) {
+  main table.ueb-tab, .ueb-tab tbody { display: block; }
+  .ueb-tab thead { display: none; }
+  .ueb-tab tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--grau-4); }
+  .ueb-tab td, .ueb-tab td.ende { display: block; width: auto; padding: 2px 0; border: 0; }
+  .ueb-tab td:first-child { font-weight: 650; }
+  .ueb-tab td[data-t]:not(:first-child)::before { content: attr(data-t) ": "; color: var(--muted); }
+  .ueb-tab td.ende:empty { display: none; }
+}
 .vz-wahl { display: flex; flex-direction: column; gap: 2px; }
 .vz-regel { border: 0; margin: 0 0 14px; padding: 0; }
 .vz-regel legend { font-weight: 650; padding: 0; margin: 0 0 4px; }

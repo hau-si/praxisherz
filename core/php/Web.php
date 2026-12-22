@@ -2604,6 +2604,7 @@ final class Web {
             if (!$get && $action === '/link') return $this->userLink($id, $admin);
             if (!$get && $action === '/loeschen') return $this->userDelete($id, $admin);
         }
+        if ($r->path === '/verwaltung/uebersichten') return $this->uebersichten($r, $get);
         if ($r->path === '/verwaltung/assistent') return $get ? $this->assistentPage() : $this->assistentAction($r, $admin);
         if ($r->path === '/verwaltung/sicherheit') return $this->securityPage();
         if ($r->path === '/verwaltung/sicherheit/diagnose.txt' && $get) {
@@ -5301,6 +5302,27 @@ final class Web {
                 . ($chips !== '' ? '<span class="chips">' . $chips . '</span>' : '') . ($i['hint'] !== '' ? '<small>' . V::h($i['hint']) . '</small>' : '') . '</span>' . $manual . $skip . '</li>';
         }
         return '<ol class="checklist">' . $rows . '</ol>';
+    }
+
+    /** Einrichtung → Übersichten (Löschfristen, KI, E-Mails); fragt die Module neu, wenn deren Angaben älter als zwei Minuten sind. */
+    private function uebersichten(Request $r, bool $get): Response {
+        $ansicht = mb_substr($r->query['ansicht'] ?? '', 0, 10);
+        if (!isset(UebersichtSeite::ANSICHTEN[$ansicht])) $ansicht = 'fristen';
+        $o = $this->ov();
+        if (!$get) {
+            $o->refresh();
+            $this->flash('Die Module werden neu gefragt.');
+            return Response::redirect('/verwaltung/uebersichten?ansicht=' . $ansicht);
+        }
+        $module = $o->auskunft();
+        $fragt = $o->pruefung();
+        if (!$fragt && $module && min(array_column($module, 'zeit')) < time() - UebersichtSeite::FRISCH) {
+            try { $o->refresh(); $fragt = true; } catch (Problem) { /* die letzten Angaben genügen */ }
+        }
+        $s = new UebersichtSeite($module, $this->connections, $this->backup?->status(), (string)$this->session['csrf'], $this->mailReady());
+        $a = Response::html(V::page('Übersichten', $s->body($ansicht, $fragt), $this->nav(), $this->config->practice, 'Einrichtung', ['werkzeuge' => $s->werkzeuge($ansicht)]));
+        // Kurz warten und einmal neu laden, damit frisch Geändertes gleich stimmt.
+        return $fragt && ($r->query['neu'] ?? '') === '' ? $a->with('Refresh', '4; url=/verwaltung/uebersichten?ansicht=' . $ansicht . '&neu=1') : $a;
     }
 
     private function overviewPage(): Response {

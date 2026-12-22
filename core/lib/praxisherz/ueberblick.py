@@ -6,6 +6,7 @@ Startseite → Einrichtung liest nur diese Dateien.
 """
 from __future__ import annotations
 
+import grp
 import json
 import os
 import re
@@ -50,11 +51,43 @@ def check_output(raw: str, web_path: str | None) -> list[dict]:
     return out
 
 
+def check_auskunft(raw: str, web_path: str | None) -> dict | None:
+    """Freiwilliger Schlüssel „auskunft“ (Einrichtung → Übersichten: Löschfristen, KI, automatische E-Mails). Ungültige Zeilen fallen weg; None = keine Auskunft."""
+    d = json.loads(raw).get('auskunft')
+    if not isinstance(d, dict):
+        return None
+
+    def text(z: dict, name: str, laenge: int) -> str:
+        w = z.get(name)
+        return re.sub(r'[\x00-\x1f\x7f]', '', w).strip()[:laenge] if isinstance(w, str) else ''
+
+    def link(z: dict) -> str:
+        w, pfad = text(z, 'link', 300), (web_path or '').rstrip('/')
+        gut = pfad and w.startswith((pfad + '/', pfad + '#')) and '..' not in w and re.fullmatch(r'/[A-Za-z0-9/_.#?=&%-]+', w)
+        return w if gut else ''
+
+    def zeilen(name: str) -> list[dict]:
+        w = d.get(name)
+        return [z for z in w[:MAX_ITEMS] if isinstance(z, dict)] if isinstance(w, list) else []
+
+    fristen = [{'was': text(z, 'was', 120), 'nach': text(z, 'nach', 60), 'link': link(z)} for z in zeilen('fristen')]
+    ki = [{'aufgabe': text(z, 'aufgabe', 120), 'anbieter': text(z, 'anbieter', 120), 'modell': text(z, 'modell', 120), 'extern': z.get('extern') if isinstance(z.get('extern'), bool) else None,
+           'an': z.get('an') is True, 'grund': text(z, 'grund', 250), 'link': link(z)} for z in zeilen('ki')]
+    mails = [{'was': text(z, 'was', 120), 'an': [a[:200] for a in (z.get('an') if isinstance(z.get('an'), list) else [])[:10] if isinstance(a, str) and re.fullmatch(r'[^\s<>"@]+@[^\s<>"@]+', a)],
+              'noetig': z.get('noetig') is True, 'hinweis': text(z, 'hinweis', 160), 'link': link(z)} for z in zeilen('mails')]
+    return {'fristen': [z for z in fristen if z['was']], 'ki': [z for z in ki if z['aufgabe']], 'mails': [z for z in mails if z['was']]}
+
+
 def _write(path: Path, data: dict) -> None:
     STATE.mkdir(mode=0o755, parents=True, exist_ok=True)
     tmp = path.with_name('.' + path.name + '.neu')
     tmp.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
-    os.chmod(tmp, 0o644)
+    # Die Auskunft nennt Empfänger von E-Mails: nur die Basis (ph-core) liest die Datei, nicht jedes Modul.
+    try:
+        os.chown(tmp, 0, grp.getgrnam('ph-core').gr_gid)
+        os.chmod(tmp, 0o640)
+    except (KeyError, PermissionError):
+        os.chmod(tmp, 0o644 if not RUNAS else 0o600)
     os.replace(tmp, path)
 
 
@@ -71,7 +104,7 @@ def collect() -> int:
         if not hook:
             continue
         known.add(mid)
-        result = {'modul': mid, 'name': m['module'].get('name', mid), 'zeit': int(time.time()), 'items': [], 'fehler': ''}
+        result = {'modul': mid, 'name': m['module'].get('name', mid), 'zeit': int(time.time()), 'items': [], 'auskunft': None, 'fehler': ''}
         path = PROGRAMS / mid / 'current' / hook
         try:
             if not path.is_file():
@@ -83,6 +116,7 @@ def collect() -> int:
             if len(r.stdout) > 65536:
                 raise ValueError('Ausgabe zu groß.')
             result['items'] = check_output(r.stdout, (m.get('web') or {}).get('path'))
+            result['auskunft'] = check_auskunft(r.stdout, (m.get('web') or {}).get('path'))
         except (ValueError, OSError, subprocess.SubprocessError) as e:
             result['fehler'] = str(e)[:200]
         _write(STATE / f'{mid}.json', result)

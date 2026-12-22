@@ -1,0 +1,29 @@
+<?php
+declare(strict_types=1);
+namespace PraxisherzDokumente;
+
+/**
+ * Auskunft für „Einrichtung → Übersichten“ der Basis: Löschfristen, KI-Aufgaben und automatische E-Mails dieses Moduls aus den echten Einstellungen
+ * (Format: docs/MODULE-TOML.md, Schlüssel „auskunft“ im Einrichtungs-Überblick). Nie Patientendaten, Schlüssel oder Inhalte.
+ */
+final class Auskunft {
+    /** nach = '' heißt „nie gelöscht“, link = '' heißt „fest“. @return array{fristen:list<array>,ki:list<array>,mails:list<array>} */
+    public static function sammeln(): array {
+        $hier = '/dokumente/einstellungen';
+        $tage = static fn(string $w): string => (int)$w > 0 ? ((int)$w === 1 ? '1 Tag' : (int)$w . ' Tagen') : '';
+        $z = Ki::zustand();
+        $a = $z['anbieter'];
+        $ki = ['anbieter' => $a['name'] ?? '', 'modell' => $a ? Ki::modell($a, (string)Ki::laden()['modell']) : '', 'extern' => $a['extern'] ?? null, 'an' => $z['an'], 'grund' => $z['grund']];
+        $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
+        return ['fristen' => [
+            ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#ablauf'],
+            ['was' => 'Papierkorb', 'nach' => $tage((string)Dokumente::PAPIERKORB_TAGE), 'link' => ''],
+            ['was' => 'Gesendete und fehlgeschlagene Faxe', 'nach' => $tage(Speicher::wert('fax_tage')), 'link' => $hier . '#fax'],
+            ['was' => 'Nie gesendete Entwürfe im Ausgang', 'nach' => $tage((string)Faxen::ENTWURF_TAGE), 'link' => ''],
+            ['was' => 'E-Mails: Werbung und Spam (dann Papierkorb)', 'nach' => $tage(Speicher::wert('mail_werbung_tage', '30')), 'link' => $hier . '#emails'],
+            ['was' => 'Übrige E-Mails im Archiv', 'nach' => '', 'link' => '']],
+            'ki' => [['aufgabe' => 'Briefe und Befunde erkennen und zusammenfassen', 'link' => $hier . '#ki'] + $ki,
+                ['aufgabe' => 'E-Mails einsortieren', 'link' => $hier . '#emails'] + ($aus ? ['anbieter' => '', 'modell' => '', 'extern' => null, 'an' => false, 'grund' => ''] : $ki)],
+            'mails' => [['was' => 'Neues Fax eingegangen', 'an' => Faxen::mailAdressen(), 'noetig' => false, 'link' => $hier . '#fax']]];
+    }
+}

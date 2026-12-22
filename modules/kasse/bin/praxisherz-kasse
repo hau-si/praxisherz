@@ -41,7 +41,7 @@ try {
             exit(0);
         case 'setup-overview':
             $config = Settings::effective(Suite::baseConfig());
-            echo json_encode(['items' => Module::overview($config)], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
+            echo json_encode(['items' => Module::overview($config), 'auskunft' => (static function () use ($config): ?array { try { return PraxisherzKasse\Auskunft::sammeln($config); } catch (Throwable) { return null; } })()], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), "\n";
             exit(0);
         case 'backup-snapshot':
             // Stimmige Kopie der Datenbank für die Sicherung (VACUUM INTO), neben der laufenden Datei.

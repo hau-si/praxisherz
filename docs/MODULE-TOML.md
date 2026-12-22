@@ -225,7 +225,25 @@ Der Haken gibt auf der Standardausgabe aus:
 ```
 
 `state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen. Höchstens 30 Punkte.
-Die Prüfung dieser Ausgabe gehört zum Einrichtungs-Überblick der Basis (Meilenstein 7).
+
+### Auskunft für „Einrichtung → Übersichten“ (freiwillig, erwünscht)
+
+Neben `items` kann der Haken `auskunft` liefern. Die Basis zeigt daraus für Admins, was wie lange aufbewahrt wird, welche KI was macht
+und wer welche automatische E-Mail bekommt. Die Werte kommen aus den **echten Einstellungen** des Moduls, nie Patientendaten oder Schlüssel:
+
+```json
+{"items": [], "auskunft": {
+  "fristen": [{"was": "Erledigte Dokumente", "nach": "30 Tagen", "link": "/dokumente/einstellungen#ablauf"}],
+  "ki": [{"aufgabe": "Briefe erkennen", "anbieter": "KI-Rechner", "modell": "beispiel-7b", "extern": false, "an": true, "grund": "", "link": "/dokumente/einstellungen#ki"}],
+  "mails": [{"was": "Neues Fax eingegangen", "an": ["praxis@example.org"], "noetig": false, "hinweis": "", "link": "/dokumente/einstellungen#fax"}]
+}}
+```
+
+- `fristen`: `nach` leer = wird nie gelöscht; `link` leer = Frist ist fest.
+- `ki`: `anbieter` leer = Aufgabe ist aus; `extern` true/false, `null` = je nach Wahl; `an` = arbeitet wirklich (bei externen erst nach Zustimmung); `grund` = warum nicht.
+- `mails`: `an` = Empfänger; `noetig` = ohne Empfänger rot („niemand“); `hinweis` = z. B. „ausgeschaltet“.
+- Je Liste höchstens 30 Zeilen, ganze Ausgabe höchstens 64 KB, `link` nur im eigenen `web.path`. Ungültige Zeilen fallen weg. In den Modulen liegt das in
+  `src/Auskunft.php`; **neue Aufbewahrungsfrist, KI-Aufgabe oder automatische E-Mail ⇒ dort eintragen.** Die Ablage ist nur für die Basis lesbar.
 
 ## Vollständiges Beispiel
 
