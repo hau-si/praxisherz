@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.22.0-beta.443",
+    "punkte": [
+      {
+        "titel": "Bereich und Telefon je PC speichern wieder",
+        "text": "Die Auswahl unter Einrichtung → Arbeitsplätze bleibt jetzt erhalten.",
+        "link": "/hilfe/arbeitsplatz#zuordnung",
+        "admin": true
+      },
+      {
+        "titel": "Bitte den Umfang der Sicherung prüfen",
+        "text": "Beim Speichern gingen dort die Haken verloren. Haben Sie den Umfang seit dem 20.12. geändert, setzen Sie die Haken bitte neu.",
+        "link": "/verwaltung/sicherung",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.442",
     "punkte": [
       {

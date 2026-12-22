@@ -18,11 +18,16 @@ final class Browser {
             static fn(string $uri) => '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>', $firewall, $updates, $connections, $backup, null, $printers, $oidc);
     }
     private function make(): Web { return $this->web ? ($this->web)() : $this->defaultWeb(); }
+    /** Felder wie im echten Betrieb: über die Kodierung des Browsers und die Prüfung in Request (dort gingen Kennungen in feld[<kennung>] verloren). */
+    private static function formular(array $post): array {
+        parse_str(http_build_query($post), $felder);
+        return Request::strings($felder);
+    }
     public function req(string $method, string $uri, array $post = [], array $headers = []): Response {
         $path = (string)parse_url($uri, PHP_URL_PATH); parse_str((string)parse_url($uri, PHP_URL_QUERY), $query);
         $h = ['host' => $this->host, 'user-agent' => 'Mozilla/5.0 (Windows NT 10.0) Chrome/130.0'] + ($method === 'POST' ? ['origin' => 'https://' . $this->host] : []);
         foreach ($headers as $k => $v) { if ($v === null) unset($h[strtolower($k)]); else $h[strtolower($k)] = $v; }
-        $r = $this->make()->handle(new Request($method, $path, $query, $post, ($this->cookie ? [Auth::COOKIE => $this->cookie] : []) + $this->weitere, $h, $this->ip));
+        $r = $this->make()->handle(new Request($method, $path, Request::strings($query), self::formular($post), ($this->cookie ? [Auth::COOKIE => $this->cookie] : []) + $this->weitere, $h, $this->ip));
         foreach ($r->headers as [$k, $v]) {
             if (strcasecmp($k, 'Set-Cookie') === 0 && preg_match('/^(ph_[a-z]+)=([^;]*)/', $v, $m)) { if ($m[2] === '') unset($this->weitere[$m[1]]); else $this->weitere[$m[1]] = $m[2]; }
         }

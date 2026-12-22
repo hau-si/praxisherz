@@ -1,5 +1,11 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.443
+
+- Bereich und Telefon je PC lassen sich wieder speichern (Einrichtung → Arbeitsplätze). Bisher kam „gespeichert“, die Auswahl war danach leer.
+- Derselbe Fehler behoben an drei weiteren Stellen: Umfang der Sicherung (gewählte Teile und Netzwerkordner), Absenderadresse je Modul (Verbindungen
+  → E-Mail) und Notizen zu Vertretungsanfragen. Wer dort seit dem 20.12.2026 gespeichert hat, sollte die Auswahl einmal prüfen.
+
 ## 0.22.0-beta.442
 
 - Update: Die Sicherheitsupdates von Ubuntu können ein laufendes Update, Modul-Updates oder eine Sicherung nicht mehr abbrechen. Wird ein Update

@@ -32,12 +32,18 @@ final class Request {
             isset($_SERVER['PRAXISHERZ_AGENT_ZERT']) && is_string($_SERVER['PRAXISHERZ_AGENT_ZERT']) ? $_SERVER['PRAXISHERZ_AGENT_ZERT'] : null);
     }
 
-    /** Nur Texte und Listen von Texten übernehmen (keine verschachtelten Felder). */
-    private static function strings(array $in): array {
+    /**
+     * Nur Texte, Listen und Zuordnungen von Texten übernehmen (keine verschachtelten Felder). Listen (feld[]) werden durchnummeriert; bei
+     * Zuordnungen (feld[<kennung>]) bleibt die Kennung, sonst gehört kein Wert mehr zu seinem PC, Modul oder Eintrag. Auch von den Tests benutzt.
+     */
+    public static function strings(array $in): array {
         $out = [];
         foreach ($in as $k => $v) {
             if (is_string($v)) $out[(string)$k] = $v;
-            elseif (is_array($v)) $out[(string)$k] = array_values(array_filter($v, 'is_string'));
+            elseif (is_array($v)) {
+                $texte = array_filter($v, 'is_string');
+                $out[(string)$k] = array_is_list($v) ? array_values($texte) : $texte;
+            }
         }
         return $out;
     }
@@ -52,7 +58,7 @@ final class Request {
     /** @return list<string> */
     public function list(string $name): array {
         $v = $this->post[$name] ?? [];
-        return is_array($v) ? array_slice($v, 0, 100) : [];
+        return is_array($v) ? array_values(array_slice($v, 0, 100)) : [];
     }
 
     public function get(string $name, int $max = 200): string {

@@ -102,7 +102,7 @@ final class Bereiche {
         $d = json_decode((string)($this->db->setting('bereiche.pc') ?? '[]'), true);
         $out = [];
         foreach (is_array($d) ? $d : [] as $pc => $z) {
-            if (!is_string($pc) || !preg_match(self::PC, $pc) || !is_array($z)) continue;
+            if (!preg_match(self::PC, (string)$pc) || !is_array($z)) continue;   // Kennung nur aus Ziffern = PHP macht daraus eine Zahl
             $t = (string)($z['telefon'] ?? '');
             $out[$pc] = ['bereich' => max(0, (int)($z['bereich'] ?? 0)), 'telefon' => preg_match(self::NEBENSTELLE, $t) ? $t : ''];
         }
