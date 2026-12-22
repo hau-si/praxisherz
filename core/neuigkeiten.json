@@ -1,5 +1,29 @@
 [
   {
+    "version": "0.22.0-beta.438",
+    "punkte": [
+      {
+        "titel": "Sono-Befund schneller schreiben",
+        "text": "Unauffällige Organe stehen in einer Zeile, nur das Auffällige klappen Sie auf. „Akte und nächste“ öffnet gleich den nächsten Patienten.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "Knoten und Zysten mit Verlauf",
+        "text": "Drei Maße eintragen: Volumen und Vergleich mit der letzten Untersuchung erscheinen von selbst.",
+        "link": "/sono/",
+        "modul": "sono"
+      },
+      {
+        "titel": "TIRADS-Rechner für Schilddrüsenknoten",
+        "text": "Auf Wunsch einschaltbar, nachdem Sie die Regeln fachlich geprüft haben. Er schlägt nur vor, Sie übernehmen.",
+        "link": "/sono/einstellungen#tirads",
+        "modul": "sono",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.437",
     "punkte": [
       {

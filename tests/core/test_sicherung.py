@@ -659,7 +659,6 @@ class ModulDaten(Umgebung):
         self.assertEqual((self.d / 'unter/text.txt').read_text(), 'alt')
 
 
-@unittest.skipIf(REAL, 'nur mit nachgebautem restic')
 class Meldung(Umgebung):
     def test_fehlermail_von_der_adresse_fuer_systemmails(self):
         from praxisherz import verbindungen
@@ -673,6 +672,7 @@ class Meldung(Umgebung):
             self.assertEqual(gesendet[0][0]['absender'], soll['absender'])
 
 
+@unittest.skipIf(REAL, 'nur mit nachgebautem restic')
 class Sperren(Umgebung):
     def test_alte_sperre_verhindert_keine_sicherung(self):
         self.ready()

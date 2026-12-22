@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.438
+
+- Suche findet den TIRADS-Rechner (Sono → Einstellungen). Enthält alle Änderungen aus 0.22.0-beta.437 (dort nicht veröffentlicht).
+
 ## 0.22.0-beta.437
 
 - Unter Einrichtung → T2med → Zugang je Modul gibt es je Modul drei unabhängige Haken: GDT, FHIR mit Aufruf und Device Flow (nur mit Datum der
