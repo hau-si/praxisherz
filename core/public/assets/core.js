@@ -2110,7 +2110,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['fax', ['fax']],
     ['eingang', ['eingang', 'eingänge', 'anfrage']],
     ['schloss', ['schutz', 'sicherheit', 'sperren']],
-    ['uhr', ['zeiterfassung', 'zeitfenster', 'zeitmodell', 'öffnungszeit', '^zeiten ']],
+    ['wartet', ['zeitmodell']],
+    ['uhr', ['zeiterfassung', 'zeitfenster', 'öffnungszeit', '^zeiten ']],
     ['glocke', ['erinner', 'benachrichtig', '^töne ']],
     ['reise', ['urlaub']],
     ['kalender', ['plan ', 'termin']],
@@ -2127,8 +2128,7 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['pad', ['^pad ', 'pads', 'tablet']],
     ['bildschirm', ['arbeitspl']],
     ['geraet', ['gerät']],
-    ['link', ['verbindung', 'briefkasten']],
-    ['senden', ['google']],
+    ['link', ['verbindung', 'briefkasten', 'google']],
     ['dokument', ['fortbildung', 'nachweis']],
     ['telefon', ['^telefon']],
     ['einstellungen', ['einrichten']]
@@ -3077,5 +3077,28 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   document.querySelectorAll('main .start-tools, .hp-werkzeuge, .qm-werkzeuge, .einst-nav, main .vg-reiter, main .unter-reiter').forEach(function (l) {
     var a = l.querySelector('[aria-current], [aria-selected="true"], .primary, .on');
     if (a && l.scrollWidth > l.clientWidth) l.scrollLeft = Math.max(0, a.offsetLeft - l.offsetLeft - (l.clientWidth - a.offsetWidth) / 2);
+  });
+  // „Einstellungen“ zeigt in schmalen Fenstern nur das Zahnrad (core.css); der Name bleibt als Hinweis beim Überfahren.
+  document.querySelectorAll('main .seitenkopf > .start-tools > a.button').forEach(function (k) {
+    if (!/^\s*Einstellungen\s*\d*\s*$/.test(k.textContent)) return;
+    k.setAttribute('data-nur-symbol', '');
+    if (!k.title) k.title = 'Einstellungen';
+  });
+  // Unterzeile, die nicht ganz ins Fenster passt: „›“ am Rand führt weiter und zeigt mit einem roten Punkt, dass dahinter etwas wartet.
+  document.querySelectorAll('main nav.unter-reiter').forEach(function (l) {
+    var k = document.createElement('button');
+    k.type = 'button'; k.className = 'ur-weiter'; k.textContent = '›'; k.hidden = true;
+    k.title = 'Weitere Ansichten'; k.setAttribute('aria-label', 'Weitere Ansichten zeigen');
+    var pruefen = function () {
+      if (!k.isConnected) l.appendChild(k);
+      var rand = l.getBoundingClientRect().right;
+      var dahinter = Array.prototype.filter.call(l.children, function (x) { return x !== k && x.getBoundingClientRect().right > rand + 4; });
+      k.hidden = !dahinter.length;
+      k.classList.toggle('ur-neu', dahinter.some(function (x) { return x.querySelector('.zaehler:not(.leise):not(.grau)'); }));
+    };
+    k.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); l.scrollBy({ left: l.clientWidth * 0.7, behavior: 'smooth' }); });
+    l.addEventListener('scroll', pruefen, { passive: true });
+    window.addEventListener('resize', pruefen);
+    pruefen();
   });
 })();

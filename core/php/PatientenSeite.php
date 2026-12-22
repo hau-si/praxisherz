@@ -51,14 +51,14 @@ final class PatientenSeite {
     /** @param array $d art, q, filter, gruppe, liste, gruppen, zahlen, stand, eintrag, neu, verlauf */
     public function liste(array $d): string {
         $art = $d['art'] === 'fest' ? 'fest' : 'patient';
-        $o = '<div class="vz">';
+        $o = '<div class="vz' . ($d['eintrag'] !== null || $d['neu'] ? ' vz-auf' : '') . '">';
         $o .= '<section class="card vz-liste"><form method="get" action="' . self::PFAD . '" class="vz-suche">' . ($art === 'fest' ? '<input type="hidden" name="art" value="fest">' : '')
             . ($d['filter'] !== '' ? '<input type="hidden" name="filter" value="' . V::h($d['filter']) . '">' : '')
-            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Name, Bereich oder Nummer suchen' : 'Name, Geburtsdatum, Patientennummer oder Telefon') . '" aria-label="Suchen"></form>';
+            . '<input type="search" name="q" maxlength="100" value="' . V::h($d['q']) . '" placeholder="' . ($art === 'fest' ? 'Nummer suchen' : 'Patient suchen') . '" title="' . ($art === 'fest' ? 'Name, Bereich oder Nummer' : 'Name, Geburtsdatum, Patientennummer oder Telefonnummer') . '" aria-label="' . ($art === 'fest' ? 'Feste Nummer suchen' : 'Patient suchen') . '"></form>';
         if ($art === 'patient') {
             $z = $d['zahlen'];
             $o .= '<div class="vg-chips" role="group" aria-label="Filter"><a class="vg-chip' . ($d['filter'] === '' ? ' on' : '') . '" href="' . self::adresse(['filter' => ''] + $d) . '">Alle ' . self::zahl($z['alle']) . '</a>';
-            foreach (Verzeichnis::FILTER as $k => [$titel]) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '" href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
+            foreach (Verzeichnis::FILTER as $k => [$titel]) $o .= '<a class="vg-chip' . ($d['filter'] === $k ? ' on' : '') . '"' . ($k === 'email' ? ' title="Patienten mit E-Mail-Adresse"' : ($k === 'wunsch' ? ' title="Rechnung oder Dokumente per E-Mail gewünscht"' : '')) . ' href="' . self::adresse(['filter' => $k] + $d) . '">' . V::h($titel) . ' ' . self::zahl($z[$k]) . '</a>';
             $o .= '</div>';
         } elseif (count($d['gruppen']) > 1) {
             $o .= '<div class="vg-chips" role="group" aria-label="Gruppe"><a class="vg-chip' . ($d['gruppe'] === '' ? ' on' : '') . '" href="' . self::PFAD . '?art=fest">Alle</a>';
@@ -95,10 +95,10 @@ final class PatientenSeite {
         }
         if (!$d['liste']) $o .= '<p class="leerstand">' . ($d['q'] !== '' || $d['filter'] !== '' ? 'Nichts gefunden.' : ($art === 'fest' ? 'Noch keine festen Nummern.' : 'Noch keine Patienten. Oben unter „Liste einlesen“ die Liste aus T2med einlesen.')) . '</p>';
         elseif ($art === 'patient' && $d['q'] === '' && $d['filter'] === '' && $d['zahlen']['alle'] > count($d['liste'])) $o .= '<p class="muted vz-mehr">Die ersten ' . count($d['liste']) . ' von ' . self::zahl($d['zahlen']['alle']) . '. Bitte suchen.</p>';
-        $o .= '</div></section><div class="vz-rechts">';
+        $o .= '</div></section><div class="vz-rechts"><a class="vz-zurueck" href="' . self::adresse($d) . '">' . V::icon('zurueck') . 'Zur Liste</a>';
         if ($art === 'fest' && $d['eintrag'] !== null && ($bGewaehlt > 0 || !empty($d['bneu']))) $o .= $this->bereich($d['eintrag'], $bGewaehlt, $d);
         elseif ($d['eintrag'] !== null || $d['neu']) $o .= $art === 'fest' ? $this->fest($d['eintrag'], $d) : $this->patient($d['eintrag'], $d);
-        else $o .= ($art === 'patient' ? '<div data-ph-angebot="' . self::PFAD . '"></div>' : '') . '<section class="card"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
+        else $o .= ($art === 'patient' ? '<div data-ph-angebot="' . self::PFAD . '"></div>' : '') . '<section class="card vz-leer"><p class="muted">' . ($d['liste'] ? 'Links einen Eintrag wählen.' : 'Hier erscheint der gewählte Eintrag.') . '</p>'
             . ($art === 'patient' && $d['stand']['zeit'] > 1 ? '<p class="muted">Liste aus T2med zuletzt eingelesen am ' . date('d.m.Y, H:i', $d['stand']['zeit']) . ' Uhr.</p>' : '') . '</section>';
         return $o . '</div></div>';
     }

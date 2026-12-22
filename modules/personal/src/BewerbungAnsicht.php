@@ -56,11 +56,11 @@ final class BewerbungAnsicht {
         $liste = Bewerbungen::liste($filter, $fertig);
         $o .= '<div class="pe-plan-kopf"><nav class="vg-reiter" aria-label="Bewerbungen"><a class="vg-tab' . ($fertig ? '' : ' on') . '" href="' . self::h(self::u($filter ? ['stelle' => $filter] : [])) . '">Laufend</a>'
             . '<a class="vg-tab' . ($fertig ? ' on' : '') . '" href="' . self::h(self::u(['fertig' => 1] + ($filter ? ['stelle' => $filter] : []))) . '">Abgeschlossen</a></nav><span class="pe-fuell"></span>'
-            . '<a class="ib" href="' . self::h(self::u(['bneu' => 1] + ($filter ? ['stelle' => $filter] : []))) . '" title="Bewerbung eintragen" aria-label="Bewerbung eintragen">' . Ansicht::ico('plus') . '</a></div>';
+            . '<a class="button secondary mit-icon" href="' . self::h(self::u(['bneu' => 1] + ($filter ? ['stelle' => $filter] : []))) . '" title="Eine Bewerbung eintragen, die per Post oder E-Mail kam">' . Ansicht::ico('plus') . 'Bewerbung eintragen</a></div>';
         if (!$liste) return $o . '<p class="muted leerstand">' . ($fertig ? 'Keine abgeschlossenen Bewerbungen.' : 'Noch keine Bewerbungen' . ($filter ? ' zu dieser Stelle' : '') . '.') . '</p>' . self::mailEinstellungen() . '</section>';
         $o .= '<div class="pe-breit"><table class="pe-tabelle pe-bwtab"><thead><tr><th>Name</th><th>Stelle</th><th>Eingang</th><th>Fortschritt</th><th>Nächster Schritt</th><th></th></tr></thead><tbody>';
         foreach ($liste as $b) {
-            $o .= '<tr><td><strong>' . self::h($b['name']) . '</strong>' . ($b['bewertung'] ? ' <span class="pe-sterne" title="' . $b['bewertung'] . ' von 5">' . str_repeat(Ansicht::ico('stern-voll'), $b['bewertung']) . '</span>' : '') . '</td>'
+            $o .= '<tr><td><a class="pe-bwname" href="' . self::h(self::u(['b' => $b['id']])) . '"><strong>' . self::h($b['name']) . '</strong></a>' . ($b['bewertung'] ? ' <span class="pe-sterne" title="' . $b['bewertung'] . ' von 5">' . str_repeat(Ansicht::ico('stern-voll'), $b['bewertung']) . '</span>' : '') . '<small class="pe-bwstelle">' . self::h($b['stelle_titel']) . '</small></td>'
                 . '<td>' . self::h($b['stelle_titel']) . '</td><td>' . self::tag($b['eingang']) . ' ' . self::h(Bewerbungen::QUELLEN[$b['quelle']] ?? '') . '</td>'
                 . '<td>' . self::fortschritt($b) . '</td><td>' . self::naechster($b) . '</td>'
                 . '<td><a class="button secondary small" href="' . self::h(self::u(['b' => $b['id']])) . '">Öffnen</a></td></tr>';
@@ -91,7 +91,7 @@ final class BewerbungAnsicht {
 
     private static function mailEinstellungen(): string {
         $v = Bewerbungen::vorlagen();
-        $o = '<details class="fold" id="bw-mails"><summary>E-Mail-Vorlagen für Bewerbungen</summary><div class="fold-inhalt">' . Ansicht::form('bw-mails', [], 'pe-form', self::u() . '#bw-mails')
+        $o = '<details class="fold" id="bw-mails"><summary><strong>E-Mail-Vorlagen für Bewerbungen</strong></summary><div class="fold-inhalt">' . Ansicht::form('bw-mails', [], 'pe-form', self::u() . '#bw-mails')
             . '<label class="pe-haken"><input type="checkbox" name="auto" value="1"' . (Bewerbungen::autoEingang() ? ' checked' : '') . '> Eingang von Bewerbungen über die Homepage automatisch per E-Mail bestätigen</label>'
             . '<p class="muted">Platzhalter: {vorname} {nachname} {stelle} {termin} {praxis}. Vor jedem Versand lässt sich der Text noch ändern.</p>';
         foreach (['eingang' => 'Eingangsbestätigung', 'gespraech' => 'Einladung zum Gespräch', 'probe' => 'Einladung zum Probearbeiten', 'angebot' => 'Angebot', 'absage' => 'Absage'] as $k => $t) {

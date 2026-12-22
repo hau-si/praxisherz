@@ -58,7 +58,7 @@ label = "Dokumente: vorgelegte und dringende Dokumente ärztlich vidieren"
 
 [[rights]]
 id = "fax"
-label = "Dokumente: Faxe und E-Mails an Patienten senden, Sendeberichte und Telefonbuch"
+label = "Dokumente: Faxe und E-Mails an Patienten senden, Sendeberichte und Verzeichnis"
 mfa = true
 
 # Drucker „vPatient“: Gedrucktes erscheint unter „Ausgang“ als Entwurf mit dem Weg „E-Mail an Patienten“.

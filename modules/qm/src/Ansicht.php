@@ -168,7 +168,7 @@ final class Ansicht {
         $o .= '</div>';
         $tags = Dokumente::alleTags();
         if ($tags) {
-            $o .= '<details class="fold qm-tagwahl"' . ($filter['tag'] !== '' ? ' open' : '') . '><summary>Tags' . ($filter['tag'] !== '' ? ': ' . qm_h($filter['tag']) : '') . '</summary><div class="qm-chips">';
+            $o .= '<details class="fold qm-tagwahl"' . ($filter['tag'] !== '' ? ' open' : '') . '><summary><strong>Tags' . ($filter['tag'] !== '' ? ': ' . qm_h($filter['tag']) : '') . '</strong></summary><div class="qm-chips">';
             foreach ($tags as $t => $n) $o .= '<a class="qm-chip' . (mb_strtolower($t) === mb_strtolower($filter['tag']) ? ' an' : '') . '" href="' . qm_h(self::u('/handbuch', array_merge($filter, ['tag' => mb_strtolower($t) === mb_strtolower($filter['tag']) ? '' : $t]))) . '">' . qm_h($t) . ' <small>' . $n . '</small></a>';
             $o .= '</div></details>';
         }
@@ -503,7 +503,7 @@ final class Ansicht {
                 if ($gueltig && Dokumente::lesestand((int)$gueltig['id'])) $o .= '<label class="check"><input type="checkbox" name="erneut" value="1" checked> Allen erneut vorlegen, denen Version ' . (int)$gueltig['nummer'] . ' vorgelegt war</label>';
                 $o .= '<button data-frage="Version ' . (int)$entwurf['nummer'] . ' vidieren? Sie gilt dann sofort' . ($gueltig ? ' und ersetzt Version ' . (int)$gueltig['nummer'] : '') . '.">Vidieren und freigeben</button></form>';
                 if ($entwurf['status'] === 'pruefung') {
-                    $o .= '<details class="fold"><summary>Zurückweisen</summary><form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="zurueckweisen"><label>Was fehlt oder ist falsch?<input name="grund" maxlength="300" required></label><button class="secondary">Zurückweisen</button></form></details>';
+                    $o .= '<details class="fold"><summary><strong>Zurückweisen</strong></summary><form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="zurueckweisen"><label>Was fehlt oder ist falsch?<input name="grund" maxlength="300" required></label><button class="secondary">Zurückweisen</button></form></details>';
                 }
             }
             if (self::$r['schreiben']) $o .= self::knopf('verwerfen', [], 'Entwurf verwerfen', 'danger', $gueltig ? 'Diesen Entwurf verwerfen? Die gültige Fassung bleibt.' : 'Diesen Entwurf verwerfen? Das Dokument wird gelöscht, weil es noch keine gültige Fassung hat.');

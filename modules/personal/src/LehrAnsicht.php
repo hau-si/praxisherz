@@ -41,10 +41,11 @@ final class LehrAnsicht {
         if ($neuDa > 0) $o .= '<p class="notice" role="status">' . ($neuDa === 1 ? 'Eine neue Anmeldung' : $neuDa . ' neue Anmeldungen') . ' aus dem Fragebogen übernommen. Bitte prüfen und bestätigen.</p>';
         if ($archiv) return $o . self::archiv($liste, $q) . ($p ? self::person($p, ['archiv' => 1]) : '');
 
-        $o .= '<div class="pe-lehr"><section class="card"><div class="pe-monatkopf"><a class="ib" href="' . self::h(self::u(['ab' => $versetzt(-12)])) . '" title="Zwölf Monate zurück" aria-label="Zwölf Monate zurück">' . Ansicht::ico('zurueck') . '</a><strong>' . self::h(Zeiten::MONATE[(int)substr($ab, 5, 2)] . ' ' . substr($ab, 0, 4) . ' – ' . Zeiten::MONATE[(int)substr($versetzt(11), 5, 2)] . ' ' . substr($versetzt(11), 0, 4)) . '</strong>'
+        $o .= '<div class="pe-lehr"><section class="card"><div class="pe-plan-kopf"><h2>' . self::h(Zeiten::MONATE[(int)substr($ab, 5, 2)] . ' ' . substr($ab, 0, 4) . ' – ' . Zeiten::MONATE[(int)substr($versetzt(11), 5, 2)] . ' ' . substr($versetzt(11), 0, 4)) . '</h2><span class="pe-fuell"></span>'
+            . '<a class="ib" href="' . self::h(self::u(['ab' => $versetzt(-12)])) . '" title="Zwölf Monate zurück" aria-label="Zwölf Monate zurück">' . Ansicht::ico('zurueck') . '</a>'
             . '<a class="ib" href="' . self::h(self::u(['ab' => $versetzt(12)])) . '" title="Zwölf Monate weiter" aria-label="Zwölf Monate weiter">' . Ansicht::ico('weiter') . '</a>'
-            . '<span class="muted">Höchstens ' . Lehrpraxis::max() . ' gleichzeitig · buchbar ' . Lehrpraxis::voraus() . ' Monate im Voraus</span>'
-            . Ansicht::hilfe('Der Kalender zeigt den Praxisurlaub aus Praxis → Öffnungszeiten, die belegten Zeiträume und gesperrte Zeiten. Praktikantinnen und Praktikanten stehen nicht im Team, im Dienstplan oder in der Zeiterfassung.') . '</div>'
+            . '</div><p class="muted pe-lehr-hinweis">Höchstens ' . Lehrpraxis::max() . ' gleichzeitig · buchbar ' . Lehrpraxis::voraus() . ' Monate im Voraus '
+            . Ansicht::hilfe('Der Kalender zeigt den Praxisurlaub aus Praxis → Öffnungszeiten, die belegten Zeiträume und gesperrte Zeiten. Praktikantinnen und Praktikanten stehen nicht im Team, im Dienstplan oder in der Zeiterfassung.') . '</p>'
             . self::kalender($ab, $q0)
             . '<p class="pe-legende"><span><i class="zu"></i>Praxis geschlossen</span><span><i class="ft"></i>Feiertag</span><span><i class="lb"></i>Blockpraktikum</span><span><i class="lf"></i>Famulatur</span><span><i class="lp"></i>PJ</span>'
             . '<span><i class="la"></i>Anfrage</span><span><i class="ls"></i>gesperrt</span></p></section>';

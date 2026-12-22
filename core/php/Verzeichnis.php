@@ -536,7 +536,7 @@ final class Verzeichnis {
     }
 
     /** Filter der Patientenliste (Seite Praxis → Verzeichnis). */
-    public const FILTER = ['email' => ['mit E-Mail', "email <> ''"], 'wunsch' => ['E-Mail-Wunsch', "(rechnung = 'mail' OR dokumente = 'mail')"],
+    public const FILTER = ['email' => ['E-Mail', "email <> ''"], 'wunsch' => ['Wunsch E-Mail', "(rechnung = 'mail' OR dokumente = 'mail')"],
         'einw' => ['Einwilligung', "einw = 'ja'"], 'hand' => ['von Hand', "(quelle = 'hand' OR hand = 1)"]];
 
     /** Zahl der Patienten je Filter (und alle). */

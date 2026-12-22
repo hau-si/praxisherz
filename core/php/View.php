@@ -297,7 +297,7 @@ final class View {
         'Einrichtung' => 'start:einrichtung', 'Server-Zustand' => 'st:server', 'Ihre Module' => 'app', 'KI-' => 'ki', 'KIM' => 'mail', 'Google' => 'link', 'Übersetzung' => 'sprache',
         'Monatsgrenzen' => 'euro', 'Wer nutzt was' => 'tabelle', 'Wer das Verzeichnis nutzt' => 'tabelle', 'Virenschutz' => 'virus', 'Firewall' => 'st:mauer', 'Erpressungstrojaner' => 'schutz', 'Zugang (' => 'uhr',
         'Zeitplan' => 'uhr', 'Protokoll' => 'verlauf', 'Diagnose' => 'puls', 'Passkeys' => 'schluessel', 'Schlüsselblatt' => 'schluessel', 'Authenticator' => 'schutz', 'Handynummer' => 'kopf:handy',
-        'Mitarbeiterkarte' => 'karte', 'T2med mit der Karte' => 'herz', 'Kartenleser' => 'karte', 'Passwort' => 'schloss', 'Kontodaten' => 'kopf:bank', 'Anschrift' => 'kopf:ort', 'Steuer' => 'rechnung', 'Praxislogo' => 'bild',
+        'Mitarbeiterkarte' => 'karte', 'T2med mit der Karte' => 'herz', 'Kartenleser' => 'karte', 'Passwort' => 'schloss', 'Kontodaten' => 'kopf:bank', 'Anschrift' => 'kopf:ort', 'Steuer' => 'beleg', 'Praxislogo' => 'bild',
         'Name der Praxis' => '/verwaltung/praxis', 'T2med' => 'herz', 'E-Mail' => 'mail', 'Benachrichtigung' => 'glocke', 'SMS' => 'sms', 'Letterxpress' => 'senden', 'Netzwerkspeicher' => 'ordner',
         'Onlinespeicher' => 'st:wolke', 'Vorhandene Sicherungen' => 'verlauf', 'Aufbewahrung' => 'archiv', 'Platzbedarf' => 'statistik', 'Umfang' => 'checkliste', 'Aushang' => 'dokument',
         'Paket für jeden Arbeitsplatz' => 'import', 'Namen von Praxisherz' => 'link', 'Zertifikat' => 'schloss', 'Servername' => 'st:server', 'Danach' => 'checkliste', 'Uhrzeit' => 'uhr', 'Installer' => 'einstellungen',
@@ -460,7 +460,8 @@ final class View {
         // 'werkzeuge': Knopfleiste rechts im Seitenkopf (docs/MODUL-GESTALTUNG.md); solche Seiten sind breit wie die Module.
         $werkzeuge = (string)($extra['werkzeuge'] ?? '');
         $titel = ($eyebrow ? '<p class="eyebrow">' . self::h($eyebrow) . '</p>' : '') . '<h1>' . self::h($title) . '</h1>';
-        $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>' : $titel) . self::cards($body);
+        $inner = !empty($extra['roh']) ? $body : ($werkzeuge !== '' ? '<header class="seitenkopf"><div>' . $titel . '</div><nav class="start-tools" aria-label="' . self::h($title) . '">' . $werkzeuge . '</nav></header>'
+            : ($nav !== null && $path !== '/' ? '<header class="seitenkopf"><div>' . $titel . '</div></header>' : $titel)) . self::cards($body);
         $klasse = !empty($extra['roh']) ? ' class="modul"' : ($werkzeuge !== '' || !empty($extra['breit']) ? ' class="breit"' : '');
         // Mobile Ansicht (Entwurf B „Leiste unten“, Wahl des Nutzers 29.11.2026): Start, die ersten drei Anwendungen und „Mehr“. core.js setzt die
         // Reihenfolge und die Zähler aus der Seitenleiste; „Mehr“ zeigt die Seitenleiste als ganze Seite. Am PC ist die Leiste unsichtbar (core.css).

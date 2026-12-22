@@ -139,7 +139,7 @@ final class ZeitAnsicht {
         if ($vier) $leitung = false;
         $selbst = !$leitung && !$zu && ($vier || Zeiten::einstellung('zeit_selbst') === '1');
         $darf = static fn(string $tag): bool => !$zu && ($leitung || $vier || Zeiten::selbstErlaubt($tag));
-        $o = '<div class="pe-monatkopf" id="zeiten"><a class="ib" href="' . pe_h(Ansicht::u($pfad, $q + ['monat' => $vor])) . '#zeiten" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a><strong>' . pe_h(Zeiten::monatText($monat)) . '</strong>'
+        $o = '<div class="pe-monatkopf" id="zeiten"><strong>' . pe_h(Zeiten::monatText($monat)) . '</strong><a class="ib" href="' . pe_h(Ansicht::u($pfad, $q + ['monat' => $vor])) . '#zeiten" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a>'
             . ($nach <= substr(Zeiten::heute(), 0, 7) ? '<a class="ib" href="' . pe_h(Ansicht::u($pfad, $q + ['monat' => $nach])) . '#zeiten" title="Monat danach" aria-label="Monat danach">' . Ansicht::ico('weiter') . '</a>' : '')
             . '<span class="pe-rechts-auto">' . (($leitung && !$zu) || $selbst ? '<a class="button secondary small mit-icon" href="' . pe_h($u(['nachtrag' => 1])) . '#zeit-form">' . Ansicht::ico('plus') . 'Nachtragen</a> ' : '')
             . '<a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/nachweis', ['monat' => $monat, 'ma' => $m['id']])) . '" target="_blank" rel="noopener">' . Ansicht::ico('drucken') . 'Nachweis</a> '
@@ -337,7 +337,7 @@ final class ZeitAnsicht {
         $vor = date('Y-m', (int)strtotime($monat . '-15 12:00:00 -1 month'));
         $nach = date('Y-m', (int)strtotime($monat . '-15 12:00:00 +1 month'));
         $u = static fn(string $mo): string => pe_h(Ansicht::u('/team', ['ansicht' => 'zeiten', 'monat' => $mo, 'protokoll' => $anker === 'protokoll' ? 1 : 0]) . '#' . $anker);
-        return '<a class="ib" href="' . $u($vor) . '" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a><strong>' . pe_h(Zeiten::monatText($monat)) . '</strong>'
+        return '<strong>' . pe_h(Zeiten::monatText($monat)) . '</strong><a class="ib" href="' . $u($vor) . '" title="Monat davor" aria-label="Monat davor">' . Ansicht::ico('zurueck') . '</a>'
             . ($nach <= substr(Zeiten::heute(), 0, 7) ? '<a class="ib" href="' . $u($nach) . '" title="Monat danach" aria-label="Monat danach">' . Ansicht::ico('weiter') . '</a>' : '');
     }
 
@@ -495,7 +495,7 @@ final class ZeitAnsicht {
         $liste = Zeiten::modelle();
         $ed = isset($get['zm']) ? Zeiten::modell((int)$get['zm']) : null;
         $ziel = $hier . '#zeitmodelle';
-        $o = '<details class="fold" id="zeitmodelle" data-symbol="uhr"' . ($ed || isset($get['zm']) ? ' open' : '') . '><summary><strong>Zeitmodelle</strong> ' . Ansicht::tag(count($liste) === 1 ? '1 Modell' : count($liste) . ' Modelle', 'opt') . '</summary>'
+        $o = '<details class="fold" id="zeitmodelle" data-symbol="wartet"' . ($ed || isset($get['zm']) ? ' open' : '') . '><summary><strong>Zeitmodelle</strong> ' . Ansicht::tag(count($liste) === 1 ? '1 Modell' : count($liste) . ' Modelle', 'opt') . '</summary>'
             . '<p>Ein Zeitmodell legt fest, ab wann und bis wann gestempelte Zeit als Arbeitszeit zählt, z. B. „frühestens ab 07:00 Uhr“. Wer früher kommt, sieht die Zeit in „Meine Zeit“, sie zählt aber nur, '
             . 'wenn die Praxisleitung sie als Überstunden freigibt (Team → Zeiten). Neue Mitarbeiter bekommen die Vorgabe; einzelnen Personen weisen Sie ein anderes Modell in der Akte im Reiter „Zeiten“ zu.</p>';
         if ($liste) {

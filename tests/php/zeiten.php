@@ -259,8 +259,9 @@ function test_seite_und_recht(): void {
     $gel = \Praxisherz\Core\Kalenderebenen::lesen();
     check(count($gel['dienste']) === 1 && count($gel['mindest']) === 1, 'Dienste und Mindestbesetzung geprüft');
     $wo = $m->get('/verwaltung/zeiten?zeit=woche&woche=' . $t2)->body;
-    check(str_contains($wo, 'data-ebene="dienst"') && str_contains($wo, 'class="zt-db zt-e-dienst"') && str_contains($wo, 'title="Carla Beispiel 7:30–13:00 · Empfang">Carla</i>')
-        && str_contains($wo, '<small class="knapp zt-e-dienst">') && str_contains($wo, 'nur 1 MFA'), 'Woche: Balken mit Zeit und Arbeitsplatz, Warnung im Tageskopf');
+    check(str_contains($wo, 'data-ebene="dienst"') && str_contains($wo, 'class="zt-db zt-e-dienst"') && str_contains($wo, 'title="Carla Beispiel 7:30–13:00 · Empfang">CB</i>')
+        && str_contains($wo, '<div class="zeitkopf"><h2>')
+        && str_contains($wo, '<small class="knapp zt-e-dienst">') && str_contains($wo, 'nur 1 MFA'), 'Woche: Balken mit Anfangsbuchstaben, Zeit und Arbeitsplatz im Hinweis, Warnung im Tageskopf');
     check(!str_contains($m->get('/verwaltung/zeiten?zeit=woche&woche=' . \Praxisherz\Core\Zeiten::plus($t2, 14))->body, 'data-ebene="dienst"'), 'Woche ohne Dienste: kein Chip');
     file_put_contents($eo . '/kalender.json', '{"format":2}');
     check(\Praxisherz\Core\Kalenderebenen::lesen() === null, 'unbekanntes Format wird nicht gelesen');

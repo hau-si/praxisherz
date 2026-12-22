@@ -89,7 +89,7 @@ check((int)db($dir)->query('SELECT COUNT(*) FROM mitteilungen')->fetchColumn() =
 
 // Einrichtung (Admin)
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
-check(str_contains($o, 'class="hp-voraus"') && str_contains($o, 'id="google" data-symbol="senden"'), 'fehlende Voraussetzung ist kein Fehler; Google-Beiträge mit eigenem Symbol');
+check(str_contains($o, 'class="hp-voraus"') && str_contains($o, 'id="google" data-symbol="link"'), 'fehlende Voraussetzung ist kein Fehler; Google-Beiträge mit eigenem Symbol');
 check(str_contains($o, 'Plugin herunterladen') && str_contains($o, 'Version 0.') && str_contains($o, 'Einstellungen</a>') && str_contains($o, 'type="password"'), 'Einrichtungsseite');
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'einrichten', 'url' => 'http://example.org', 'schluessel' => str_repeat('a', 64), 'praxisherz-csrf' => $csrf]);
 check(str_contains(ort($o), 'fehler=') && db($dir)->query("SELECT COUNT(*) FROM einstellungen WHERE name = 'url'")->fetchColumn() == 0, 'nur https');

@@ -137,7 +137,7 @@ final class Ansicht {
             foreach (Mitteilungen::FARBEN as $k => $v) $farben .= '<option value="' . $k . '"' . ($s['farbe'] === $k ? ' selected' : '') . '>' . self::h($v) . '</option>';
             $symbole = '<option value="standard">Passend zur Art</option>';
             foreach (Mitteilungen::SYMBOLE as $k => $v) $symbole .= '<option value="' . $k . '"' . ($s['symbol'] === $k ? ' selected' : '') . '>' . self::h($v[0]) . '</option>';
-            $o .= '<details class="fold"><summary>Einstellungen</summary><form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="zeiten">'
+            $o .= '<details class="fold"><summary><strong>Einstellungen</strong></summary><form method="post">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="zeiten">'
                 . '<label class="check"><input type="checkbox" name="aktiv" value="1"' . ($s['aktiv'] ? ' checked' : '') . '> Automatische Mitteilungen auf der Homepage zeigen</label>'
                 . '<fieldset><legend>Wo</legend>' . $orte . '</fieldset>'
                 . '<label>Farbe<select name="farbe">' . $farben . '</select></label><label>Symbol<select name="symbol">' . $symbole . '</select></label>'
@@ -271,7 +271,7 @@ final class Ansicht {
 
     /** Einrichtung → Google-Beiträge (Entwurf C): Regel, welche Mitteilungen automatisch als Beitrag ins Google-Profil gehen, und deren Stand. */
     private static function googleKarte(array $beitraege): string {
-        $o = '<section class="card" id="google" data-symbol="senden"><h2>Google-Beiträge</h2>'
+        $o = '<section class="card" id="google" data-symbol="link"><h2>Google-Beiträge</h2>'
             . '<p>Aktive Mitteilungen erscheinen zusätzlich als <b>Beitrag im Google-Unternehmensprofil</b> (Google Suche und Maps), mit dem Knopf <b>„Mehr erfahren“</b>, '
             . 'der auf Ihre Homepage führt. Endet oder schalten Sie eine Mitteilung aus, löscht Praxisherz den Beitrag bei Google wieder.</p>';
         $v = self::$googleVerbindung;

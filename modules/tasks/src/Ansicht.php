@@ -689,10 +689,11 @@ final class Ansicht {
             $o .= '</table></div>';
             if ($darf) {
                 $mail = $l['email'] !== '' ? 'mailto:' . $l['email'] . '?subject=' . rawurlencode('Bestellung' . ($praxis !== '' ? ' ' . $praxis : '')) . '&body=' . rawurlencode($text) : '';
-                $o .= '<textarea class="tk-unsichtbar" id="text' . $lid . '" readonly tabindex="-1" aria-hidden="true">' . tk_h($text) . '</textarea><div class="tk-bestellfuss">' . self::form('bestellt', ['lieferant' => $lid], 'tk-bestelltform', $hier) . '<button class="primary mit-icon" type="submit">' . self::ico('haken') . 'Als bestellt abhaken</button></form>'
+                $o .= '<textarea class="tk-unsichtbar" id="text' . $lid . '" readonly tabindex="-1" aria-hidden="true">' . tk_h($text) . '</textarea><div class="tk-bestellfuss">'
                     . '<a class="button secondary mit-icon" href="' . tk_h(tk_basis() . '/bestellung/druck?lieferant=' . $lid) . '" target="_blank" rel="noopener">' . self::ico('drucker') . 'Drucken / PDF</a>'
                     . '<button class="secondary mit-icon" type="button" data-kopieren="text' . $lid . '">' . self::ico('kopie') . 'Text kopieren</button>'
-                    . ($mail !== '' ? '<a class="button secondary mit-icon" href="' . tk_h($mail) . '">' . self::ico('mail') . 'Per E-Mail</a>' : '') . '</div>';
+                    . ($mail !== '' ? '<a class="button secondary mit-icon" href="' . tk_h($mail) . '">' . self::ico('mail') . 'Per E-Mail</a>' : '')
+                    . self::form('bestellt', ['lieferant' => $lid], 'tk-bestelltform', $hier) . '<button class="secondary mit-icon" type="submit">' . self::ico('haken') . 'Als bestellt abhaken</button></form></div>';
             }
             $o .= '</section>';
         }
@@ -1099,8 +1100,11 @@ final class Ansicht {
         foreach ($liste as $p) {
             $id = (int)$p['id'];
             $klein = array_filter([(string)$p['fach'], $p['charge'] !== '' ? 'Charge ' . $p['charge'] : '', (int)$p['vorlauf'] > 0 ? 'Vorlauf ' . self::monateText((int)$p['vorlauf']) : '', (string)$p['notiz']], fn($t) => $t !== '');
-            $o .= '<tr id="v' . $id . '" class="' . ($p['stufe'] === 'ok' ? '' : 'tk-v' . $p['stufe']) . '"><td><strong>' . tk_h($p['name']) . '</strong>' . ($klein ? '<br><small>' . tk_h(implode(' · ', $klein)) . '</small>' : '') . '</td>'
-                . '<td>' . ($p['art'] !== '' ? '<small class="tk-eigen">' . tk_h(Vorrat::ARTEN[$p['art']] ?? '') . '</small>' : '') . ((int)$p['ssb'] === 1 ? ($p['art'] !== '' ? ' · ' : '') . self::ssb() : '') . '</td><td>' . tk_h($p['menge']) . '</td>'
+            $art = ($p['art'] !== '' ? '<small class="tk-eigen">' . tk_h(Vorrat::ARTEN[$p['art']] ?? '') . '</small>' : '') . ((int)$p['ssb'] === 1 ? ($p['art'] !== '' ? ' · ' : '') . self::ssb() : '');
+            // Mittlere Fenster: Kennzeichen und Menge stehen unter dem Namen statt in eigenen Spalten (tasks.css)
+            $schmal = '<span class="tk-vschmal">' . $art . ($art !== '' && $p['menge'] !== '' ? ' · ' : '') . tk_h($p['menge']) . '</span>';
+            $o .= '<tr id="v' . $id . '" class="' . ($p['stufe'] === 'ok' ? '' : 'tk-v' . $p['stufe']) . '"><td><strong>' . tk_h($p['name']) . '</strong>' . ($klein ? '<br><small>' . tk_h(implode(' · ', $klein)) . '</small>' : '') . $schmal . '</td>'
+                . '<td>' . $art . '</td><td>' . tk_h($p['menge']) . '</td>'
                 . '<td><strong>' . ($p['ablauf'] !== '' ? self::d((string)$p['ablauf']) : 'kein Ablauf') . '</strong></td><td>' . self::tag($p['stufe_text'], $p['stufe']) . '</td><td class="tk-rechts"><span class="tk-vaktionen">' . self::vorratKnopf($p, $hier . '#v' . $id);
             if ($darf) {
                 if ((int)$p['nachbestellt'] > 0 && !$p['artikel_offen'] && $p['stufe'] !== 'ok') $o .= self::form('vorrat-zurueck', ['id' => $id], 'inline', $hier . '#v' . $id) . '<button class="ib" type="submit" title="„Nachbestellt“ zurücknehmen" aria-label="„Nachbestellt“ zurücknehmen">' . self::ico('zurueck') . '</button></form>';

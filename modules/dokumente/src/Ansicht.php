@@ -196,7 +196,7 @@ class Ansicht {
         if ($modus === 'eingang') {
             $o .= '<nav class="vg-reiter" aria-label="Bereich">';
             foreach (array_diff_key(self::BEREICHE, self::ABLAGE) as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u('/', ['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text . '<span class="n">' . (int)$z[$b] . '</span></a>';
-            $o .= '</nav>';
+            $o .= '</nav>' . self::ablage($bereich, $z);
         }
         $o .= '<form method="get" action="' . dk_h(self::u($route)) . '" role="search">' . ($bereich !== 'offen' && $modus === 'eingang' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
             . '<input type="search" name="q" value="' . dk_h($suche) . '" data-dk-q="' . dk_h($suche) . '" placeholder="Dokumente suchen" title="Filtert beim Tippen nach Patient, Absender und Titel; Enter durchsucht auch den Text aller Dokumente (Offen, Beim Arzt, Erledigt)" aria-label="Dokumente durchsuchen">' . ($modus === 'eingang' ? self::filter($filter) : '') . '</form>';
@@ -222,7 +222,7 @@ class Ansicht {
         }
         if (!$liste) $o .= '<p class="leerstand">' . self::ico($suche !== '' ? 'suche' : 'haken') . dk_h($suche !== '' ? 'Nichts gefunden.' : match ($bereich) {
             'vidieren' => 'Nichts zu vidieren.', 'spaeter' => 'Nichts liegt auf Wiedervorlage.', 'arzt' => 'Nichts liegt bei Ärztin oder Arzt.', 'erledigt' => 'Noch nichts erledigt.', 'papierkorb' => 'Der Papierkorb ist leer.', default => 'Der Posteingang ist leer.' }) . '</p>';
-        $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . '<span>Kein Dokument passt zu dieser Auswahl.<span data-dk-enter hidden> Mit Enter wird auch der Text aller Dokumente durchsucht.</span></span></p></div>' . ($modus === 'eingang' ? self::ablage($bereich, $z) : '') . '</aside>';
+        $o .= '<p class="leerstand" data-dk-keine hidden>' . self::ico('filter') . '<span>Kein Dokument passt zu dieser Auswahl.<span data-dk-enter hidden> Mit Enter wird auch der Text aller Dokumente durchsucht.</span></span></p></div></aside>';
 
         if ($d === null) {
             return $o . '<section class="card dk-leer dk-arbeit"><h2>Kein Dokument gewählt</h2><p class="muted">Empfangene Faxe und gescannte Post erscheinen von selbst in der Liste links. '
@@ -231,7 +231,7 @@ class Ansicht {
         return $o . '<div class="dk-arbeit">' . self::zurListe() . (self::$antwort ? '' : self::lesekopf($d)) . '<div class="dk-pk"' . ($gewaehlt ? self::tabPatient($d) : '') . '>' . self::patientBereich($d, $k) . '</div>' . (self::$antwort ? AntwortAnsicht::seite($d, $k) : self::dokument($d, $personen, $k, $modus)) . '</div></div></main>';
     }
 
-    /** Unter der Liste: Erledigt und Papierkorb. */
+    /** Unter den Reitern (immer im Bild, auch bei langer Liste und am Handy): Erledigt und Papierkorb. */
     private static function ablage(string $bereich, array $z): string {
         $l = [];
         foreach (array_intersect_key(self::BEREICHE, self::ABLAGE) as $b => $text) $l[] = '<a href="' . dk_h(self::u('/', ['bereich' => $b])) . '"' . ($b === $bereich ? ' aria-current="true"' : '') . '>' . self::ico($b === 'erledigt' ? 'haken' : 'loeschen') . $text . '<span class="n">' . (int)$z[$b] . '</span></a>';
@@ -506,7 +506,7 @@ class Ansicht {
         if ($gleich !== null && $gleich['status'] !== 'papierkorb') {
             $o .= '<div class="dk-hin dk-doppelt">' . self::ico('kopieren') . '<span><strong>Vermutlich doppelt</strong> mit <a href="' . dk_h(self::u('/', ['id' => (int)$gleich['id'], 'bereich' => $gleich['status'] === 'erledigt' ? 'erledigt' : ($gleich['status'] === 'arzt' ? 'arzt' : '')])) . '" title="Fast derselbe Inhalt: ' . dk_h((Dokumente::QUELLEN[$gleich['quelle']] ?? 'Dokument') . ', eingegangen ' . self::zeit((int)$gleich['eingang']) . (isset(self::STATUS_TEXT[$gleich['status']]) ? ', ' . mb_strtolower(self::STATUS_TEXT[$gleich['status']]) : '')) . '">'
                 . dk_h(Dokumente::titel($gleich)) . '</a></span>'
-                . ($mfa && $status !== 'neu' ? self::form('papierkorb', $id, '<button class="dk-link rot" data-loeschen="' . self::papierkorbFrage($d, 'Dieses in den Papierkorb?') . '">In den Papierkorb</button>', 'inline') : '') . '</div>';
+                . ($mfa && $status !== 'neu' ? self::form('papierkorb', $id, '<button class="button secondary small mit-icon" data-loeschen="' . self::papierkorbFrage($d, 'Dieses in den Papierkorb?') . '">' . self::ico('loeschen') . 'In den Papierkorb</button>', 'inline') : '') . '</div>';
         }
         $o .= AntwortAnsicht::faxHinweise($d);
         if ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Das Dokument kam nicht in T2med an: ' . dk_h($d['fehler']) . ($status !== 'papierkorb' && !(int)$d['abgelegt'] ? ' Bitte noch einmal „In die Akte“ drücken.' : '') . '</p>';

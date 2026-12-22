@@ -144,9 +144,9 @@ ul.tk-liste.eng .tk-panel { margin-left: 0; }
 .tk-suchform { flex: 1 1 320px; margin: 0; }
 .tk-suchform input { width: 100%; margin: 0; }
 .tk-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.tk .chip { display: inline-block; border: 1px solid #eef4f1; border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; color: #315f53; background: #eef4f1; text-decoration: none; cursor: pointer; min-width: 0; }
+.tk .chip { display: inline-block; min-height: 0; border: 0; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; color: #315f53; background: #eef4f1; text-decoration: none; cursor: pointer; min-width: 0; }
 .tk-bestellsuche .chip { background: #ffffff; border-color: #dce5e2; }   /* auf dem grauen Grund der Seite */
-.tk .chip.an, .tk .chip:hover { background: var(--teal); color: #ffffff; border-color: var(--teal); }
+.tk .chip.an, .tk .chip:hover { background: var(--teal); color: #ffffff; }
 ul.tk-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
 .tk-kachel { background: #ffffff; border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; scroll-margin-top: 90px; }
 .tk-kachel.leer { background: #f3faf7; border-color: #a3d0c2; }   /* steht schon auf der Bestellliste */
@@ -363,7 +363,7 @@ table.tk-plan select.tk-planfenster { display: block; margin-top: 4px; font-size
 .tk-rfenster { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; font-size: 14px; }
 .tk-rfenster .tag { align-self: flex-start; }
 .tk-rzelle { background: #f3faf7; border: 1px solid #dce5e2; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 64px; }
-.tk-rzelle.aus { background: #f1f5f4; border-style: dashed; color: #8a9b96; font-size: 13px; align-items: center; justify-content: center; text-align: center; }
+.tk-rzelle.aus { background: #f1f5f4; border-style: dashed; color: #5c6e69; font-size: 13px; align-items: center; justify-content: center; text-align: center; }
 ul.tk-rzliste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 8px; }
 li.tk-rz { position: relative; display: flex; align-items: center; gap: 4px; background: #ffffff; border: 1px solid #dce5e2; border-radius: 8px; padding: 4px 4px 4px 2px; font-size: 13px; cursor: grab; }
 li.tk-rz:focus-visible { outline: 2px solid #12695d; outline-offset: 1px; }
@@ -439,3 +439,14 @@ input.tk-suchfeld { max-width: 360px; margin: 0 0 10px; }
 /* Einstellungen → Aufgaben: Spalten in allen Gruppen an derselben Stelle */
 @media (min-width: 761px) { .tk-aufgabentab { table-layout: fixed; } .tk-aufgabentab th:nth-child(2) { width: 30%; } .tk-aufgabentab th:nth-child(3) { width: 104px; } }
 @media (max-width: 760px) { table.tk-aufgabentab td.tk-rechts { flex: none; margin-left: auto; } }
+/* Aufklappzeilen überall gleich: Pfeil hinter dem Text statt des Dreiecks vom Browser */
+:is(details.tk-innen, details.tk-menge, details.tk-fensterwahl) > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+:is(details.tk-innen, details.tk-menge, details.tk-fensterwahl) > summary::-webkit-details-marker { display: none; }
+:is(details.tk-innen, details.tk-menge, details.tk-fensterwahl) > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid #5c6e69; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+:is(details.tk-innen, details.tk-menge, details.tk-fensterwahl)[open] > summary::after { transform: rotate(45deg); }
+.tk-vschmal { display: none; font-size: 13px; color: #5c6e69; }
+@media (min-width: 761px) and (max-width: 1250px) {
+  .tk-vschmal { display: block; }
+  table.tk-vorrat :is(th, td):is(:nth-child(2), :nth-child(3)) { display: none; }
+}
+table.tk-vorrat .tag { white-space: nowrap; }

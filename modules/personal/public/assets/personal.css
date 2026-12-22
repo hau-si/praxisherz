@@ -71,6 +71,8 @@ ul.pe-fristen li:last-child, ul.pe-doks li:last-child { border-bottom: 0; }
 /* Formulare */
 .pe-form { margin: 8px 0 0; }
 .pe-felder { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px 16px; align-items: end; }
+.pe-felder:has(> :only-child) { grid-template-columns: minmax(0, 480px); }
+label.check + .pe-felder, .pe-felder + .pe-felder { margin-top: 20px; }
 .pe-felder label, .pe-zeile label { margin: 0; }
 .pe-felder > span { display: contents; }
 .pe-felder > span[hidden], .pe-felder > p[hidden], label.check[hidden] { display: none; }
@@ -153,7 +155,9 @@ td .pe-knoepfe form.inline { margin: 0; }
 .pe-summe strong { font-size: 18px; }
 .pe-monatkopf { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
 .pe-monatkopf h2 { margin: 0; }
-.pe-monatkopf strong { font-size: 16px; min-width: 150px; text-align: center; }
+.pe-monatkopf > strong { font-size: 18px; margin-right: auto; }
+.pe-monatkopf > h2 ~ strong { font-size: 15px; margin-right: 0; margin-left: auto; }
+.pe-monatkopf > strong ~ .pe-rechts-auto { margin-left: 0; }
 .pe-rechts-auto { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 .pe-zeiten td, .pe-zeiten th { vertical-align: top; font-variant-numeric: tabular-nums; }
 .pe-zeiten .tag { margin: 0 4px 4px 0; }
@@ -198,7 +202,7 @@ table.pe-plan { border-collapse: collapse; width: 100%; }
 .pe-plan th, .pe-plan td { border: 1px solid var(--soft); padding: 0; height: 28px; min-width: 24px; text-align: center; font-size: 12px; font-weight: 600; }
 .pe-plan thead th span { display: block; font-weight: 400; color: var(--muted); }
 .pe-plan th.n { text-align: left; padding: 0 10px; min-width: 150px; font-size: 13px; white-space: nowrap; border-color: var(--line); position: sticky; left: 0; background: #ffffff; }
-.pe-plan th.heute { box-shadow: inset 0 -3px 0 var(--teal); }
+.pe-plan th.heute { color: #12695d; font-weight: 800; background: #e5f3ed; }
 .pe-plan tr.ich th.n { background: var(--soft); }
 .pe-plan tr.da td, .pe-plan tr.da th { color: var(--muted); }
 .pe-plan tr.da td.knapp { color: var(--error); font-weight: 800; background: #f9e4df; }
@@ -349,7 +353,7 @@ main .pe-dp-links table.pe-dp { display: table; max-width: none; overflow: visib
 .pe-dp-tag a.vg-chip { display: inline-flex; align-items: center; text-decoration: none; }
 .pe-dp-tipps { margin: 0; padding-left: 18px; font-size: 13px; color: #5c6e69; }
 .pe-dp-tipps li { margin-bottom: 6px; }
-@media (max-width: 1199px) { .pe-dp-zwei { display: block; } .pe-dp-zwei > .pe-dp-tag { margin-top: 14px; } .pe-dp td { min-width: 98px; } table.pe-dp.tage-5 { min-width: 630px; } table.pe-dp.tage-6 { min-width: 735px; } table.pe-dp.tage-7 { min-width: 840px; } }
+@media (max-width: 1199px) { .pe-dp-zwei { display: block; } .pe-dp-zwei > .pe-dp-tag { margin-top: 14px; } .pe-dp td { min-width: 94px; } table.pe-dp.tage-5 { min-width: 612px; } table.pe-dp.tage-6 { min-width: 735px; } table.pe-dp.tage-7 { min-width: 840px; } }
 @media (min-width: 761px) and (max-width: 1199px) { .pe-dp-zwei > .pe-dp-tag.wahl { position: sticky; bottom: 8px; z-index: 5; max-height: 44vh; overflow-y: auto; box-shadow: 0 -4px 20px rgba(29, 43, 39, .18); } }
 @media (min-width: 1200px) {
   .pe-dp-zwei { grid-template-columns: minmax(0, 1fr) 276px; }
@@ -663,7 +667,7 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-lehrneu label { margin: 0; }
 .pe-lehrsuche input[type="search"] { max-width: 320px; }
 .pe-lehrzusage label { display: block; margin: 0 0 10px; }
-.pe-lehr .pe-monatkopf strong { min-width: 0; }
+.pe-lehr-hinweis { margin: 0 0 12px; font-size: 13px; }
 .pe-lehrperson .pe-zwei-gleich { margin: 12px 0 0; }
 .pe-lehrperson .pe-zwei-gleich > .card { margin: 0; }
 @media (max-width: 1250px) { .pe-lehr { grid-template-columns: minmax(0, 1fr); } }
@@ -712,7 +716,7 @@ table.pe-zeiten-c .tag { white-space: nowrap; }
 .pe-verlauf { list-style: none; padding: 0; margin: 0; }
 .pe-verlauf li { padding: 6px 0; border-bottom: 1px solid #e3ebe8; font-size: 14px; }
 @media (max-width: 900px) { .pe-bw { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 760px) { .pe-bwtab th:nth-child(3), .pe-bwtab td:nth-child(3) { display: none; } }
+@media (max-width: 760px) { .pe-bwtab th:is(:nth-child(3), :nth-child(4)), .pe-bwtab td:is(:nth-child(3), :nth-child(4)) { display: none; } }
 .pe-sterne svg, .pe-sternwahl svg { width: 14px; height: 14px; vertical-align: -2px; }
 
 /* Handy: Namensspalte schmal, damit die Tage zu sehen sind; personal.js rollt zu heute bzw. zum Antrag */
@@ -749,5 +753,23 @@ h3.pe-fristteil { margin: 16px 0 6px; font-size: 15px; }
 /* Handy: Plus und Pfeile bleiben neben der Überschrift */
 @media (max-width: 760px) {
   .pe-plan-kopf h2 { flex: 1 1 0; min-width: 130px; }
-  .pe-lehr .pe-monatkopf > strong { flex: 1 1 0; min-width: 150px; }
+  .pe-monatkopf > strong { flex: 1 1 0; }
+  .pe-monatkopf > .pe-rechts-auto { flex: 1 0 100%; }
+}
+
+/* Bewerbungen: Ganz schmal steht die Stelle unter dem Namen, „Öffnen“ bleibt immer im Bild */
+.pe-bwname { color: inherit; text-decoration: none; } .pe-bwname:hover { text-decoration: underline; }
+.pe-bwstelle { display: none; color: #5c6e69; font-size: 13px; }
+.pe-bwtab td:last-child { white-space: nowrap; }
+@media (max-width: 1200px) {
+  .pe-bwtab th:nth-child(2), .pe-bwtab td:nth-child(2) { display: none; }
+  .pe-bwstelle { display: block; }
+}
+/* Marken in der Teamliste brechen nie um; in schmalen Listen stehen sie unter dem Namen */
+.vg-zeile-kopf > .tag { white-space: nowrap; }
+/* Handy: Plus neben der Überschrift, Umschalter und Pfeile in der Reihe darunter; im Dienstplan der Titel allein in der ersten Reihe */
+@media (max-width: 760px) {
+  .pe-plan-kopf:has(> .zeitwahl) > h2 { order: -2; flex: 1 1 calc(100% - 60px); }
+  .pe-plan-kopf:has(> .zeitwahl) > .ib.haupt { order: -1; }
+  .pe-plan-kopf:has(> .pe-dp-fuellen) > h2 { flex: 1 0 100%; }
 }

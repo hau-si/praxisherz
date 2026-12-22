@@ -8,7 +8,7 @@ namespace PraxisherzDokumente;
  * in der Mitte das Dokument, rechts Empfänger, Stand und Versuche. Dazu der Bereich „Fax“ der Einstellungen.
  */
 final class FaxAnsicht {
-    public const BEREICHE = ['offen' => 'Zu senden', 'gesendet' => 'Gesendet', 'buch' => 'Verzeichnis'];
+    public const BEREICHE = ['offen' => 'Offen', 'gesendet' => 'Gesendet', 'buch' => 'Verzeichnis'];
     /** Feste Nummern im zentralen Verzeichnis der Basis: dort werden die Einträge des Telefonbuchs gepflegt. */
     public const ZENTRAL = '/verwaltung/patienten';
     public const MELDUNGEN = ['fax-entwurf' => 'Als Entwurf im Ausgang abgelegt. Jetzt Empfänger wählen.', 'fax-gesendet' => 'Das Fax ist unterwegs.', 'fax-mehrere' => 'Die Faxe sind unterwegs.',

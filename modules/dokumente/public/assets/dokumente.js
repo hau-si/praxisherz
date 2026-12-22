@@ -583,45 +583,56 @@
 (function () {
   'use strict';
   var csrf = (document.querySelector('meta[name="praxisherz-csrf"]') || {}).content || '';
-  var h = document.querySelector('h2[data-dk-titel]'), laeuft = null;
+  var h = document.querySelector('h2[data-dk-titel]'), laeuft = null, wartet = [], gescheitert = false;
+  // Titel und Zusammenfassung speichern im Hintergrund. laeuft = Versprechen auf true (alles gespeichert) oder false (etwas ging schief).
+  // wartet: je Feld eine Funktion, die ein offenes, geändertes Feld jetzt speichert; true, wenn es etwas zu speichern gab.
+  var merken = function (p) {
+    var alle = Promise.all([laeuft || true, p]).then(function (r) { if (laeuft === alle) laeuft = null; gescheitert = !(r[0] && r[1]); return !gescheitert; });
+    laeuft = alle;
+  };
+  var strgS = function (e) { return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key || '').toLowerCase() === 's'; };
   if (h) {
     var knopf = h.querySelector('.dk-titel'), stift = document.querySelector('[data-dk-titelstift]'), raster = document.querySelector('[data-dk-stand]');
     var alle = function (t) {
       knopf.textContent = t;
       Array.prototype.forEach.call(document.querySelectorAll('[data-dk-lesetitel], .dk-zeile[data-id="' + h.dataset.id + '"] [data-dk-zeilentitel]'), function (x) { x.textContent = t; });
     };
-    var auf = function () {
+    var auf = function (getippt) {
       if (h.querySelector('.dk-titelfeld')) return;
       var alt = knopf.textContent, fertig = false, f = document.createElement('input');
-      f.className = 'dk-titelfeld'; f.type = 'text'; f.maxLength = Number(h.dataset.max) || 150; f.value = alt;
+      f.className = 'dk-titelfeld'; f.type = 'text'; f.maxLength = Number(h.dataset.max) || 150; f.value = typeof getippt === 'string' ? getippt : alt;
       f.setAttribute('aria-label', 'Titel des Dokuments'); f.placeholder = h.dataset.vorschlag; f.title = 'Enter speichert, Esc bricht ab, leer = Vorschlag';
       knopf.hidden = true; if (stift) stift.hidden = true;
-      h.appendChild(f); f.focus(); f.select();
+      h.appendChild(f); if (typeof getippt !== 'string') { f.focus(); f.select(); }
       var zu = function () { fertig = true; f.remove(); knopf.hidden = false; if (stift) stift.hidden = false; };
       var speichern = function () {
         if (fertig) return;
         var neu = f.value.trim();
         if (neu === alt) { zu(); return; }
         zu(); alle(neu || h.dataset.vorschlag);
-        laeuft = fetch(h.dataset.dkTitel, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: Number(h.dataset.id), titel: neu})})
+        merken(fetch(h.dataset.dkTitel, {method: 'POST', keepalive: true, credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify({id: Number(h.dataset.id), titel: neu})})
           .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Speichern nicht möglich (HTTP ' + r.status + ').'); return j; }); })
           .then(function (j) {
             alle(j.titel); h.dataset.vorschlag = j.vorschlag;
             if (raster && j.stand) raster.dataset.dkStand = j.stand;
             var t = document.querySelector('[data-dk-aktetext]');
             if (t && j.akte && t.value === t.defaultValue) { t.value = j.akte; t.defaultValue = j.akte; }
+            return true;
           })
-          .catch(function (x) { alle(alt); if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x.message === 'Failed to fetch' ? 'Keine Verbindung zum Server.' : x.message, false, h); })
-          .then(function () { laeuft = null; });
+          // Nichts Getipptes verlieren: Das Feld geht mit dem Text wieder auf
+          .catch(function (x) { alle(alt); auf(neu); if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x.message === 'Failed to fetch' ? 'Keine Verbindung zum Server.' : x.message, false, h); return false; }));
       };
+      jetzt = function () { if (fertig || f.value.trim() === alt) return false; speichern(); return true; };
       f.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); speichern(); knopf.focus(); }
+        if (e.key === 'Enter' || strgS(e)) { e.stopPropagation(); e.preventDefault(); speichern(); knopf.focus(); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); zu(); knopf.focus(); }
       });
       f.addEventListener('blur', speichern);
     };
-    knopf.addEventListener('click', auf);
-    if (stift) stift.addEventListener('click', auf);
+    var jetzt = function () { return false; };
+    wartet.push(function () { return jetzt(); });
+    knopf.addEventListener('click', function () { auf(); });
+    if (stift) stift.addEventListener('click', function () { auf(); });
   }
 
   // Zusammenfassung: Text oder Stift anklicken, tippen; beim Verlassen des Feldes ist gespeichert, Esc verwirft. „KI-Text wiederherstellen“ holt den Text der KI zurück.
@@ -639,47 +650,65 @@
     var zuklappen = function () { kasten.hidden = true; text.hidden = false; if (zstift) zstift.hidden = false; };
     var senden = function (daten, alt) {
       daten.id = Number(z.dataset.id);
-      laeuft = fetch(z.dataset.dkZus, {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify(daten)})
+      merken(fetch(z.dataset.dkZus, {method: 'POST', keepalive: true, credentials: 'same-origin', headers: {'Content-Type': 'application/json', 'X-Praxisherz-Csrf': csrf}, body: JSON.stringify(daten)})
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || 'Speichern nicht möglich (HTTP ' + r.status + ').'); return j; }); })
         .then(function (j) {
-          feld.value = feld.defaultValue = j.text; zeigen(j.text);
+          if (document.activeElement !== feld) feld.value = j.text;            // wer schon weitertippt, behält seinen Text
+          feld.defaultValue = j.text; zeigen(j.text);
           marke.textContent = j.marke; marke.hidden = !j.marke; marke.classList.toggle('opt', j.marke === 'KI');
           kiKnopf.hidden = !j.ki;
           var raster = document.querySelector('[data-dk-stand]'), t = document.querySelector('[data-dk-aktetext]');
           if (raster && j.stand) raster.dataset.dkStand = j.stand;
           if (t && j.akte && t.value === t.defaultValue) { t.value = j.akte; t.defaultValue = j.akte; }
+          if (daten.ki && alt && alt !== j.text && window.Praxisherz && window.Praxisherz.rueckgaengig) window.Praxisherz.rueckgaengig('KI-Text wiederhergestellt.', function () { zeigen(alt); senden({text: alt}, j.text); });
+          return true;
         })
         .catch(function (x) {
           // Nichts Getipptes verlieren: Das Feld geht mit dem Text wieder auf
           zeigen(alt); clearTimeout(spaeter); if (daten.text !== undefined) { feld.value = daten.text; kasten.hidden = false; text.hidden = true; }
           if (window.Praxisherz && window.Praxisherz.meldung) window.Praxisherz.meldung(x.message === 'Failed to fetch' ? 'Keine Verbindung zum Server.' : x.message, false, karte);
-        })
-        .then(function () { laeuft = null; });
+          return false;
+        }));
     };
     var zauf = function () { if (!kasten.hidden) return; text.hidden = true; if (zstift) zstift.hidden = true; kasten.hidden = false; hoehe(); feld.focus(); };
     text.addEventListener('click', function () { if (String(window.getSelection && window.getSelection()) === '') zauf(); });
     if (zstift) zstift.addEventListener('click', zauf);
     feld.addEventListener('input', hoehe);
-    feld.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); feld.value = feld.defaultValue; zuklappen(); if (zstift) zstift.focus(); } });
+    // Strg + S speichert dieses Feld; sonst nähme die Tastaturhilfe der Basis den ersten „Speichern“-Knopf der Seite (Angaben) und der Text wäre weg
+    feld.addEventListener('keydown', function (e) { if (strgS(e)) { e.preventDefault(); e.stopPropagation(); feld.blur(); return; } if (e.key === 'Escape') { gescheitert = false; e.preventDefault(); e.stopPropagation(); feld.value = feld.defaultValue; zuklappen(); if (zstift) zstift.focus(); } });
+    var ablegen = function () {
+      var alt = feld.defaultValue, neu = feld.value.trim();
+      if (kasten.hidden || neu === alt.trim()) return false;
+      zeigen(neu); senden({text: neu}, alt); return true;
+    };
+    wartet.push(function () { var da = ablegen(); if (da) zuklappen(); return da; });
     feld.addEventListener('blur', function () {
       if (kasten.hidden) return;
-      var alt = feld.defaultValue, neu = feld.value.trim();
       // Erst nach dem Klick zuklappen: Sonst rutscht der Knopf weg, auf den gerade geklickt wird
       spaeter = setTimeout(function () { if (document.activeElement !== feld) zuklappen(); }, 200);
-      if (neu === alt.trim()) { feld.value = alt; return; }
-      zeigen(neu); senden({text: neu}, alt);
+      if (!ablegen()) feld.value = feld.defaultValue;
     });
     kiKnopf.addEventListener('mousedown', function (e) { if (!kasten.hidden) e.preventDefault(); });      // Feld nicht erst speichern, wenn gleich der alte Text kommt
-    kiKnopf.addEventListener('click', function () { var alt = feld.defaultValue; feld.value = alt; zuklappen(); senden({ki: true}, alt); });
+    kiKnopf.addEventListener('click', function () {
+      var alt = kasten.hidden ? feld.defaultValue : feld.value.trim();       // auch gerade erst Getipptes kommt mit „Rückgängig“ zurück
+      feld.value = feld.defaultValue; zuklappen(); senden({ki: true}, alt);
+    });
   }
 
-  // Wer Titel oder Zusammenfassung ändert und gleich „In die Akte“ drückt: erst zu Ende speichern.
+  // Wer Titel oder Zusammenfassung ändert und gleich „In die Akte“ oder „Gesehen“ drückt: erst zu Ende speichern. Scheitert das, bleibt die Seite
+  // mit dem offenen Feld und der Meldung stehen; der nächste Knopfdruck versucht es wieder.
   document.addEventListener('submit', function (e) {
-    if (!laeuft || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
+    if (!laeuft) wartet.forEach(function (f) { f(); });
+    if (!laeuft) return;
     e.preventDefault();
     var form = e.target, wer = e.submitter;
-    laeuft.then(function () { if (form.requestSubmit) form.requestSubmit(wer && wer.form === form ? wer : undefined); else form.submit(); });
+    laeuft.then(function (gut) { if (!gut) return; if (form.requestSubmit) form.requestSubmit(wer && wer.form === form ? wer : undefined); else form.submit(); });
   }, true);
+
+  window.addEventListener('beforeunload', function (e) {
+    if (gescheitert && document.querySelector('.dk-titelfeld, [data-dk-zusfeld]:not([hidden])')) { e.preventDefault(); e.returnValue = ''; }
+  });
 
   // Geöffnetes Dokument eines sicher zugeordneten Patienten: dieser Patient gilt in diesem Tab auch für die anderen Module.
   var pk = document.querySelector('[data-dk-patient]'), P = window.Praxisherz && window.Praxisherz.patient;

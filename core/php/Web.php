@@ -850,7 +850,7 @@ final class Web {
             $kacheln = '';
             $warten = false;
             try { [$kacheln, $warten] = $this->statusTiles(); } catch (\Throwable) { /* ohne Werte nur der Hinweis */ }
-            $r = Response::html(V::page('Server', '<section class="card" id="server-zustand"><h2>Server-Zustand</h2>' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>'
+            $r = Response::html(V::page('Server', '<section class="card kacheln-flach" id="server-zustand" aria-label="Server-Zustand">' . ($kacheln !== '' ? $kacheln : '<p class="muted leerstand">Keine Werte verfügbar.</p>') . '</section>'
                 . '<section class="card" id="server-uhr"><h2>Uhrzeit</h2>' . $this->uhrHilfe('/verwaltung/server?bereich=zustand', true) . '</section>',
                 $this->nav(), $this->config->practice, null, ['werkzeuge' => $werkzeuge]));
             return $warten ? $r->with('Refresh', '3; url=/verwaltung/server?bereich=zustand') : $r;
@@ -935,7 +935,7 @@ final class Web {
     /** Praxis (Entwurf A, 28.11.2026): Reiter Name und Anschrift | Konto | Steuer oben rechts (`?bereich=`). */
     private function practicePage(?string $error = null, ?string $notice = null, ?string $bereich = null): Response {
         $a = $this->address(); $m = $this->master();
-        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'st:euro'], 'steuer' => ['Steuer', 'st:liste']];
+        $bereiche = ['anschrift' => ['Name und Anschrift', '/verwaltung/praxis'], 'konto' => ['Konto', 'kopf:bank'], 'steuer' => ['Steuer', 'beleg']];
         $bereich ??= (string)($this->req?->query['bereich'] ?? '');
         if (!isset($bereiche[$bereich])) $bereich = 'anschrift';
         $werkzeuge = '';
@@ -2632,7 +2632,7 @@ final class Web {
         if ($r->path === '/verwaltung/praxis') return $get ? $this->practicePage() : $this->practiceSave($r, $admin);
         if ($r->path === '/verwaltung/server') return $get ? $this->serverPage() : $this->serverSave($r, $admin);
         if ($r->path === '/verwaltung/sso') return $get ? $this->ssoPage() : $this->ssoAction($r, $admin);
-        if ($r->path === '/verwaltung/arbeitsplaetze') return $get ? Response::redirect('/hilfe/arbeitsplatz#paket') : $this->starterAction($r, $admin);
+        if ($r->path === '/verwaltung/arbeitsplaetze') return $get ? Response::redirect('/hilfe/arbeitsplatz') : $this->starterAction($r, $admin);
         if ($get && preg_match('#^/verwaltung/arbeitsplaetze/(windows|macos|linux)\.zip$#D', $r->path, $m)) return $this->starterPaket($m[1], $admin);
         if ($get && $r->path === '/verwaltung/arbeitsplaetze/' . self::SETUP_DATEI) return $this->starterSetup($admin);
         if ($r->path === '/verwaltung/drucker') return $get ? $this->printersPage() : $this->printersAction($r, $admin);
@@ -2792,11 +2792,11 @@ final class Web {
             . '<p class="muted small">Die Rolle gilt dauerhaft: Ändert sich die <a href="/verwaltung/benutzer#gruppen">Gruppe</a>, ändern sich die Rechte aller Mitglieder mit. '
             . '<span class="legende"><span class="punkt blau"></span> von der Rolle &nbsp; <span class="punkt gelb"></span> einzeln geändert</span></p>'
             . V::checkbox('admin', '1', 'Basis-Admin', (int)$user['admin'] === 1) . V::checkbox('active', '1', 'Konto aktiv', (int)$user['active'] === 1)
-            . '<p><button>Speichern</button></p>'
+            . '<p class="nach-liste"><button>Speichern</button></p>'
             . ($modules !== '' ? '<h2>Rechte</h2><p><button type="button" class="secondary" data-reset>Alle Einzeländerungen zurücknehmen (zurück auf Rolle)</button></p>' . $modules : '<p>Es sind noch keine Module installiert.</p>')
-            . '<button>Speichern</button></form>'
+            . '<p class="nach-liste"><button class="secondary">Speichern</button></p></form>'
             . (!$self && !$this->users->needsOtp($user) ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/link" class="box">' . V::csrf($this->session['csrf'])
-                . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button>Neuen Einrichtungslink erzeugen</button></form>'
+                . '<p>Passwort vergessen? Ein neuer Einrichtungslink löscht das bisherige Passwort und meldet alle Geräte ab.</p><button class="secondary">Neuen Einrichtungslink erzeugen</button></form>'
                 : (!$self ? '<p>Admin-Konten (Passwort oder Authenticator-App verloren) setzt man nur an der Server-Konsole zurück: <code>sudo praxisherz-admin zuruecksetzen ' . V::h($user['login']) . '</code></p>' : ''))
             . (!$self ? '<form method="post" action="/verwaltung/benutzer/' . $id . '/loeschen" class="box">' . V::csrf($this->session['csrf']) . '<button class="danger" data-loeschen="Benutzer löschen?">Benutzer löschen</button></form>' : '');
         return Response::html(V::page('Benutzer ' . $user['login'], $body, $this->nav(), $this->config->practice, 'Benutzer und Gruppen', ['werkzeuge' => self::benutzerWerkzeuge()]), $error ? 422 : 200);
@@ -3003,7 +3003,7 @@ final class Web {
 
     /** Inhalt einer fertigen Seite ohne Rahmen und Überschrift (für zusammengelegte Seiten). */
     private static function inner(Response $page): string {
-        return preg_match('#</h1>(.*)</main>#s', $page->body, $m) ? $m[1] : '';
+        return preg_match('#</h1>(?:</div></header>)?(.*)</main>#s', $page->body, $m) ? $m[1] : '';
     }
 
     /** Attribute für passwort.js (Stärkebalken): Regeln, Anmeldename (fest oder aus einem Feld des Formulars). */
@@ -4511,7 +4511,7 @@ final class Web {
         }
         $body .= '</p>' . (!empty($missing) ? '<p class="muted">Für ' . V::h(implode(', ', $missing)) . ' liegen auf dem Server noch keine Starterprogramme; das Paket enthält dann nur die Skripte.</p>' : '');
         $body .= '<h3>Starter-Schlüssel</h3><p class="muted">Ein Schlüssel für alle Module. Er muss nur im Fehlerfall erneuert werden, zum Beispiel wenn ein Paket in falsche Hände geraten ist.</p>'
-            . '<details class="box"><summary><strong>Schlüssel erneuern (nur im Fehlerfall)</strong></summary>'
+            . '<details class="fold"><summary><h3>Schlüssel erneuern (nur im Fehlerfall)</h3></summary>'
             . '<p class="error">Achtung: Nach dem Erneuern funktionieren alle bisher eingerichteten Arbeitsplätze nicht mehr. Auf jedem Arbeitsplatz muss danach ein neues Paket ausgeführt werden.</p>'
             . '<form method="post" action="/verwaltung/arbeitsplaetze">' . $this->hidden('erneuern')
             . '<p><label><input type="checkbox" name="bestaetigt" value="1" required> Ja, ich will den Schlüssel erneuern und alle Arbeitsplätze neu einrichten.</label></p>'

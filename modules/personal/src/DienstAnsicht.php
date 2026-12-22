@@ -233,11 +233,11 @@ final class DienstAnsicht {
         $dienste = Dienst::wochenDienste($montag);
         $kuenftig = Zeiten::plus($montag, 6) >= $heute;
         $leer = $leitung && !$dienste && $kuenftig && $alle;
-        $o = '<section class="card"><div class="pe-plan-kopf"><a class="ib" href="' . self::h(self::u($q + ['woche' => Zeiten::plus($montag, -7)])) . '" title="Woche davor" aria-label="Woche davor">' . Ansicht::ico('zurueck') . '</a>'
-            . '<h2>' . self::h(Dienst::wocheText($montag)) . '</h2>'
-            . '<a class="ib" href="' . self::h(self::u($q + ['woche' => Zeiten::plus($montag, 7)])) . '" title="Woche danach" aria-label="Woche danach">' . Ansicht::ico('weiter') . '</a>'
+        $o = '<section class="card"><div class="pe-plan-kopf"><h2>' . self::h(Dienst::wocheText($montag)) . '</h2>'
+            . ($leitung ? Ansicht::tag($ver ? 'veröffentlicht' : 'Entwurf', $ver ? 'ok' : 'warn') : '') . '<span class="pe-fuell"></span>'
+            . '<a class="ib" href="' . self::h(self::u($q + ['woche' => Zeiten::plus($montag, -7)])) . '" title="Woche davor" aria-label="Woche davor">' . Ansicht::ico('zurueck') . '</a>'
             . ($montag !== Zeiten::montag($heute) ? '<a class="button secondary" href="' . self::h(self::u($q)) . '">Heute</a>' : '')
-            . ($leitung ? Ansicht::tag($ver ? 'veröffentlicht' : 'Entwurf', $ver ? 'ok' : 'warn') : '') . '<span class="pe-fuell"></span>';
+            . '<a class="ib" href="' . self::h(self::u($q + ['woche' => Zeiten::plus($montag, 7)])) . '" title="Woche danach" aria-label="Woche danach">' . Ansicht::ico('weiter') . '</a>';
         if ($leitung && !$leer && ($dienste || $kuenftig)) $o .= self::fuellen($montag, (bool)$ver, (bool)$dienste, $hier);
         if ($leitung && !$ver && $dienste) {
             // Vor dem Veröffentlichen: offene Prüfhinweise und Dienste an Tagen, an denen die Praxis geschlossen ist
@@ -440,7 +440,7 @@ final class DienstAnsicht {
         $frage = $ver ? ' data-frage="Das Team sieht diese Woche schon. Dienste ergänzen?"' : '';
         $mitte = !$voll && $kuenftig;
         $o = $mitte ? '<div class="pe-dp-leer"><h3>Diese Woche ist noch leer. Womit füllen?</h3><div class="pe-dp-fuellwege">'
-            : '<details class="pe-dp-fuellen" data-dp-fuellen><summary class="button secondary mit-icon">' . Ansicht::ico('stern') . 'Woche füllen</summary><div class="pe-dp-fuellfeld"><div class="pe-dp-fuellwege">';
+            : '<details class="pe-dp-fuellen" data-dp-fuellen><summary class="button secondary mit-icon">' . Ansicht::ico('kalender') . 'Woche füllen</summary><div class="pe-dp-fuellfeld"><div class="pe-dp-fuellwege">';
         if ($kuenftig) {
             $o .= Ansicht::form('dienst-kopieren', ['woche' => $montag], 'pe-dp-weg', $hier) . '<button class="button secondary mit-icon" type="submit"' . $frage . ' title="Dienste der Vorwoche in freie Tage dieser Woche übernehmen">' . Ansicht::ico('kopieren') . 'Vorwoche kopieren</button></form>';
             if ($muster = Dienst::vorlagen()) {

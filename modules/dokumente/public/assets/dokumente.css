@@ -274,7 +274,7 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-kern.medikation { list-style: none; padding-left: 0; }
 .dk-kern.medikation li { display: flex; gap: 8px; align-items: baseline; margin: 0 0 4px; }
 .dk-medart { flex: none; font-size: 12px; font-weight: 600; padding: 0 6px; border-radius: 4px; background: #dce5e2; color: #5c6e69; }
-.dk-kern .neu .dk-medart { background: #2e9a6b; color: #ffffff; }
+.dk-kern .neu .dk-medart { background: #12695d; color: #ffffff; }
 .dk-kern .abgesetzt .dk-medart { background: #993d2b; color: #ffffff; }
 .dk-kern .abgesetzt span + span { text-decoration: line-through; }
 .dk-kern .geaendert .dk-medart { background: #fff8e6; color: #6b4d00; }
@@ -312,8 +312,9 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .dk-fold > summary::-webkit-details-marker { display: none; }
 .dk-fold > summary h3 { margin: 0; }
-.dk-fold > summary h3::before { content: "▸"; color: #5c6e69; font-size: 13px; }
-.dk-fold[open] > summary h3::before { content: "▾"; }
+.dk-fold > summary::after { content: ""; flex: none; width: 8px; height: 8px; margin: 0 4px; border: solid #5c6e69; border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.dk-fold[open] > summary::after { transform: rotate(45deg); }
+.dk-fold > summary h3 { margin-right: auto; }
 .dk-fold[open] > summary { margin-bottom: 10px; }
 .dk-foldinfo { font-size: 13px; color: #5c6e69; text-align: right; overflow-wrap: anywhere; }
 html.dk-lesen .dk-aktionen { display: none; }
@@ -356,7 +357,7 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-o svg { width: 18px; height: 18px; flex: none; }
 .dk-o.unter { padding-left: 26px; }
 .dk-o:hover { background: #eef4f1; }
-.dk-o.on { background: #12695d; color: #ffffff; }
+.dk-o.on { background: #e5f3ed; color: #16503f; font-weight: 650; }
 .dk-o.dk-ziel { border: 2px dashed #12695d; background: #eef4f1; color: inherit; }
 .dk-otrenn { height: 1px; background: #dce5e2; margin: 6px 0; }
 .dk-oneu { margin-top: 6px; font-size: 14px; }
@@ -466,7 +467,7 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-bearb p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
 .dk-bearb small { font-size: 13px; color: #5c6e69; }
 /* Unter der Liste: Erledigt und Papierkorb */
-.dk-ablage { display: flex; gap: 16px; flex: none; border-top: 1px solid #dce5e2; padding-top: 10px; font-size: 13px; }
+.dk-ablage { display: flex; gap: 16px; flex: none; margin: 0; font-size: 13px; }
 .dk-ablage a { display: inline-flex; align-items: center; gap: 6px; color: #315f53; text-decoration: none; }
 .dk-ablage a:hover { text-decoration: underline; }
 .dk-ablage a[aria-current] { font-weight: 700; color: #12695d; }
@@ -480,7 +481,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-innen .dk-fold { border-top: 1px solid #dce5e2; padding: 10px 0; }
 .dk-innen .dk-fold > summary { min-height: 28px; }
 .dk-innen .dk-fold > summary h3 { flex: none; max-width: 100%; font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.dk-innen .dk-fold > summary h3::before { color: #12695d; }
 .dk-innen .dk-fold > .dk-klein { margin: 0 0 8px; }
 .dk-innen .dk-fold form:not(.inline) { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 /* Menü „Mehr“: Symbol und Wort je Zeile, was Angaben braucht, klappt darunter auf */
@@ -657,7 +657,7 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (min-width: 761px) { .dk-raster:has(.dk-antwort) { grid-template-columns: minmax(0, 1fr); } .dk-raster:has(.dk-antwort) > .vg-spalte { display: none; } .dk-antwort .dk-innen > .dk-seiten { max-width: 1000px; } }
 /* Knopfleiste auch bei 1280 Punkt Breite in einer Zeile */
 @media (min-width: 761px) { .dk .start-tools .zaehler { margin-left: 0; } }
-@media (min-width: 761px) and (max-width: 1420px) { .dk .start-tools { width: 100%; gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } }
+@media (min-width: 761px) and (max-width: 1420px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } }
 /* Ab 1421 Punkt steht die Leiste auf jeder Seite neben dem Titel, immer rechtsbündig an derselben Stelle: dafür sind die Knöpfe etwas enger */
 @media (min-width: 1421px) { main.dk > .seitenkopf { flex-wrap: nowrap; } main.dk > .seitenkopf h1 { white-space: nowrap; } .dk .start-tools { flex-wrap: nowrap; } }
 @media (min-width: 1421px) and (max-width: 1680px) { .dk .start-tools { gap: 5px; } .dk .start-tools .button { padding-left: 9px; padding-right: 9px; gap: 6px; font-size: 13px; white-space: nowrap; } }
@@ -676,4 +676,8 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
   .dk-lk-vermerk > .dk-aktfeld { position: fixed; left: 16px; right: 16px; top: auto; bottom: 76px; width: auto; }
 }
 /* Knopfzeile am Dokument in einer Zeile: ist die Karte schmal, tragen „Senden“ und „Aufgabe“ nur ihr Symbol (Titel beim Überfahren) */
-@container (max-width: 860px) { .dk-aktende > .dk-akt:not(.dk-mehr) > .dk-aktknopf > .dk-aktwort { display: none; } }
+@container (max-width: 640px) { .dk-aktende > .dk-akt:not(.dk-mehr) > .dk-aktknopf > .dk-aktwort { display: none; } }
+/* Kopf der Liste: vier runde Knöpfe neben der Überschrift, auch in der schmalen Spalte mit Abstand */
+@media (min-width: 761px) { .dk .vg-spalte > .vg-kopf { gap: 4px; } .dk .vg-spalte > .vg-kopf > strong { margin-right: auto; padding-right: 6px; } .dk .vg-spalte > .vg-kopf > .ib { width: 32px; height: 32px; margin: 0; } }
+/* Schmale Fenster: sechs Knöpfe mit Zählern in einer Reihe, ohne über den Rand zu stehen */
+@media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 8px; gap: 4px; } }

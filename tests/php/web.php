@@ -348,7 +348,7 @@ function test_rollen_matrix_speichern(): void {
     $seite = $b->last->body;
     check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
         && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">2 von \d+</span></h3>#', $seite) === 1
-        && substr_count($seite, '<button>Speichern</button>') === 2 && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern');
+        && substr_count($seite, '<button>Speichern</button>') === 1 && str_contains($seite, '<button class="secondary">Speichern</button>') && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern, nur eines grün');
     $neu = $b->get('/verwaltung/benutzer/neu')->body;
     check(str_contains($neu, 'href="/verwaltung/gruppen"') && str_contains($neu, '<div class="form-zwei">') && str_contains($neu, 'hilfe-knopf'), 'Benutzer anlegen: Reiter, zwei Spalten, Erklärung hinter „?“');
     // Punkte 1 und 5–7: Praxisdaten in zwei Spalten ohne losen Satz; Server: rote Knöpfe fragen nach, Erklärung hinter „?“

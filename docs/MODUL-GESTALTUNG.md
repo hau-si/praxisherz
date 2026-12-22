@@ -164,7 +164,8 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Fax | `fax` | `fax` |
 | Eingänge und Anfragen | `eingang` | `eingang`, `eingänge`, `anfrage` |
 | Schutz und Sicherheit | `schloss` | `schutz`, `sicherheit`, `sperren` |
-| Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `zeitmodell`, `öffnungszeit`, `^zeiten ` |
+| Zeitmodelle | `wartet` | `zeitmodell` |
+| Zeiten, Zeiterfassung, Zeitfenster | `uhr` | `zeiterfassung`, `zeitfenster`, `öffnungszeit`, `^zeiten ` |
 | Benachrichtigung und Erinnerung | `glocke` | `erinner`, `benachrichtig`, `^töne ` |
 | Urlaub | `reise` | `urlaub` |
 | Dienstplan, Wochenplan, Termine | `kalender` | `plan `, `termin` |
@@ -181,8 +182,7 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
 | Arbeitsplätze | `bildschirm` | `arbeitspl` |
 | Geräte | `geraet` | `gerät` |
-| Verbindung ins Internet, Homepage | `link` | `verbindung`, `briefkasten` |
-| Beiträge veröffentlichen (Google) | `senden` | `google` |
+| Verbindung ins Internet, Homepage, Google | `link` | `verbindung`, `briefkasten`, `google` |
 | Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
 | Alles andere | `einstellungen` | `einrichten` |
@@ -192,6 +192,10 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 - **Ein grüner Knopf je Karte** = der nächste Schritt; alle anderen `secondary` (weiß mit Rand). Rundes grünes „+“ (`.ib.haupt`) = Neu.
 - **Unterseiten** = `nav.unter-reiter`, gewählt hellgrün mit `aria-current="page"`, am Handy eine Zeile zum Wischen.
 - **Zeitraum** = `<p class="zeitwahl" role="group" aria-label="Zeitraum">` mit Links in der Reihenfolge Woche, Monat, Jahr; gewählt `aria-current="true"`.
+- **Kopf einer Zeitansicht** (Basis `.zeitkopf`, Personal `.pe-plan-kopf`): Titel links, rechts Umschalter, runder Pfeil zurück, „Heute“ (nur wenn heute nicht zu sehen ist), runder Pfeil weiter. Der heutige Tag liegt auf hellgrünem Grund, ohne Bogen oder Strich.
+- **Schmale Fenster (761–1200 px):** Titel oben, Knopfleiste einzeilig darunter; „Einstellungen“ ist dort nur das Zahnrad (`core.js`, `data-nur-symbol`). `header.seitenkopf` steht auf jeder Seite, damit der Inhalt überall an derselben Stelle beginnt.
+- **Unterseiten, die nicht ganz ins Fenster passen:** `core.js` hängt am Rand „›“ an (roter Punkt = dahinter wartet etwas mit rotem Zähler); nichts dafür im Modul bauen. Blasen (`.vg-chips`) sind am Handy eine Reihe zum Wischen.
+- **Aufklappzeilen:** fetter Titel, Pfeil rechts; keine Dreiecke des Browsers. **Kontrast** von Text mindestens 4,5 : 1 (grauer Text `#5c6e69`), keine Schrift über `opacity` abschwächen.
 - **Höchstens ein Rahmen:** `.box` und `fieldset` in einer Karte haben keinen eigenen Rahmen, zwei `.box` hintereinander trennt eine feine Linie.
 - **Aufklappzeilen** (`details.fold`, `details.how`): Titel links, Zustand und Pfeil rechts. Direkt in `main` bilden sie zusammen eine weiße Karte.
 - **Abstände:** 20 px vor „Speichern“, 28 px vor einer neuen Überschrift in der Karte.

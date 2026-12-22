@@ -33,7 +33,7 @@ final class MailSeite {
     }
 
     private static function passwort(string $name, string $label, bool $gesetzt, string $leer = ''): string {
-        return V::input($name, $label, 'password', '', 'autocomplete="new-password" maxlength="300" placeholder="' . V::h($gesetzt ? 'gespeichert – leer lassen, um es zu behalten' : $leer) . '"');
+        return V::input($name, $label, 'password', '', 'autocomplete="new-password" maxlength="300" placeholder="' . V::h($gesetzt ? 'gespeichert' : $leer) . '"' . ($gesetzt ? ' title="Leer lassen, um das gespeicherte Passwort zu behalten"' : ''));
     }
 
     /** Welches Modul ruft Postfächer ab? [Name, Pfad] oder null. */

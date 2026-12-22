@@ -412,7 +412,7 @@ final class Ansicht {
             $farbe = !$x['aktiv'] ? 'grau' : ($f ? ($f['stufe'] === 'err' ? 'rot' : ($f['stufe'] === 'warn' ? 'gelb' : 'gruen')) : 'gruen');
             $o .= '<a class="vg-zeile ' . $farbe . ($m && $m['id'] === $x['id'] ? ' aktiv' : '') . '" href="' . pe_h(self::u('/team', ['id' => $x['id'], 'reiter' => isset(self::REITER[$get['reiter'] ?? '']) ? (string)$get['reiter'] : '', 'zeige' => $zeige])) . '" data-name="' . pe_h(mb_strtolower($x['name'])) . '">'
                 . '<span class="vg-zeile-kopf"><span class="pe-wer">' . self::avatar($x) . '<span><strong>' . pe_h($x['name']) . '</strong><small>' . pe_h(implode(' · ', $klein)) . '</small></span></span>'
-                . ($f && $f['stufe'] !== 'opt' && $x['aktiv'] ? self::tag($f['stufe'] === 'err' ? ($f['art'] === 'fehlt' ? 'Nachweis fehlt' : 'überfällig') : Fristen::wann($f['tage']), $f['stufe']) : '') . '</span></a>';
+                . ($f && $f['stufe'] !== 'opt' && $x['aktiv'] ? self::tag($f['stufe'] === 'err' ? ($f['art'] === 'fehlt' ? 'Nachweis fehlt' : 'überfällig') : str_replace('Tagen', 'Tage', (string)preg_replace('/^in /', '', Fristen::wann($f['tage']))), $f['stufe']) : '') . '</span></a>';
         }
         if (!$liste) $o .= '<p class="muted leerstand">' . ($zeige === 'weg' ? 'Niemand ausgeschieden.' : 'Noch keine Akten.') . '</p>';
         $o .= '</div></aside><div class="pe-akte"><a class="pe-zurueck" href="' . pe_h(self::u('/team', ['zeige' => $zeige])) . '">' . self::ico('zurueck') . 'Alle Mitarbeiter</a>';

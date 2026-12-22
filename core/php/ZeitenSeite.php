@@ -138,11 +138,8 @@ final class ZeitenSeite {
         $bisMonat = $start->modify('+11 month');
         $eb = $this->ebenen !== null ? Kalenderebenen::tage($this->ebenen, $start->format('Y-m-d'), $bisMonat->format('Y-m-t')) : [];
         $chips = $this->ebenenChips();
-        $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?ab=' . $vor . '" aria-label="Sechs Monate zurück">‹</a>'
-            . '<h2>' . self::MONATE[$m] . ' ' . $j . ' – ' . self::MONATE[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y') . '</h2>'
-            . ($ab !== substr($heute, 0, 7) ? '<a class="button secondary small" href="' . self::PFAD . '">Heute</a>' : '')
-            . '<a class="button secondary small" href="' . self::PFAD . '?ab=' . $nach . '" aria-label="Sechs Monate weiter">›</a>'
-            . $this->zeitwahl('jahr', $heute >= $ab . '-01' && $heute <= $bisMonat->format('Y-m-t') ? $heute : $ab . '-01') . '</div>'
+        $o = '<section class="card">' . $this->zeitkopf('jahr', self::MONATE[$m] . ' ' . $j . ' – ' . self::MONATE[(int)$bisMonat->format('n')] . ' ' . $bisMonat->format('Y'),
+                $heute >= $ab . '-01' && $heute <= $bisMonat->format('Y-m-t') ? $heute : $ab . '-01', '?ab=' . $vor, '?ab=' . $nach, $ab !== substr($heute, 0, 7) ? '?' : '', ['Sechs Monate zurück', 'Sechs Monate weiter'])
             . $chips . '<div class="zt-jahr" data-zt-jahr="' . self::PFAD . '?ab=' . $ab . '">';
         for ($i = 0; $i < 12; $i++) {
             $mon = $start->modify('+' . $i . ' month');
@@ -184,6 +181,13 @@ final class ZeitenSeite {
         return $o . '</p>';
     }
 
+    /** Kopf einer Zeitansicht, in allen Modulen gleich (.zeitkopf): Titel links, rechts Umschalter und zwei runde Pfeile, „Heute“ nur, wenn heute nicht zu sehen ist. $vor, $nach, $jetzt = Abfrageteil. */
+    private function zeitkopf(string $an, string $titel, string $tag, string $vor, string $nach, string $jetzt, array $worte): string {
+        $pfeil = static fn(string $q, string $wort, string $symbol): string => '<a class="ib" href="' . self::PFAD . $q . '" title="' . $wort . '" aria-label="' . $wort . '">' . V::icon($symbol) . '</a>';
+        return '<div class="zeitkopf"><h2>' . V::h($titel) . '</h2>' . $this->zeitwahl($an, $tag) . $pfeil($vor, $worte[0], 'zurueck')
+            . ($jetzt !== '' ? '<a class="button secondary" href="' . self::PFAD . ($jetzt === '?' ? '' : $jetzt) . '">Heute</a>' : '') . $pfeil($nach, $worte[1], 'weiter') . '</div>';
+    }
+
     /** Was an einem Tag in der Praxis gilt: Schließungen, Feiertag, Sonderöffnung, wir vertreten. */
     private function tagLage(string $d): array {
         $o = ['zu' => [], 'f' => '', 's' => [], 'v' => array_column($this->z->vertretenAm($d), 'name')];
@@ -215,11 +219,8 @@ final class ZeitenSeite {
             return $o;
         };
         $balken = static fn(string $kl, string $titel): string => '<i class="' . $kl . '" title="' . V::h($titel) . '"></i>';
-        $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?zeit=monat&amp;ab=' . $start->modify('-1 month')->format('Y-m') . '" aria-label="Einen Monat zurück">‹</a>'
-            . '<h2>' . self::MONATE[(int)$start->format('n')] . ' ' . $start->format('Y') . '</h2>'
-            . ($ab !== substr($heute, 0, 7) ? '<a class="button secondary small" href="' . self::PFAD . '?zeit=monat">Heute</a>' : '')
-            . '<a class="button secondary small" href="' . self::PFAD . '?zeit=monat&amp;ab=' . $start->modify('+1 month')->format('Y-m') . '" aria-label="Einen Monat weiter">›</a>'
-            . $this->zeitwahl('monat', substr($heute, 0, 7) === $ab ? $heute : $tage[0]) . '</div>' . $this->ebenenChips()
+        $o = '<section class="card">' . $this->zeitkopf('monat', self::MONATE[(int)$start->format('n')] . ' ' . $start->format('Y'), substr($heute, 0, 7) === $ab ? $heute : $tage[0],
+                '?zeit=monat&amp;ab=' . $start->modify('-1 month')->format('Y-m'), '?zeit=monat&amp;ab=' . $start->modify('+1 month')->format('Y-m'), $ab !== substr($heute, 0, 7) ? '?zeit=monat' : '', ['Einen Monat zurück', 'Einen Monat weiter']) . $this->ebenenChips()
             . '<div class="zt-rollen"><div class="zt-zs tage-' . $n . '" data-zt-jahr="' . $hier . '"><span class="n"></span>';
         foreach ($tage as $d) {
             $k = ['t', 'd', 'hd'];
@@ -291,15 +292,13 @@ final class ZeitenSeite {
             $leute[$z['name']] = $z['login'];
             $min = min($min, intdiv($z['von'], 60) * 60); $max = max($max, (int)ceil($z['bis'] / 60) * 60);
         }
+        // Schmale Balken: Anfangsbuchstaben, der ganze Name steht im title und in der Legende
         $kurz = static function (string $name): string {
-            $w = preg_split('/\s+/u', trim($name)) ?: [$name];
-            return mb_substr(str_ends_with($w[0], '.') && count($w) > 1 ? $w[count($w) - 1] : $w[0], 0, 7);
+            $w = array_values(array_filter(preg_split('/\s+/u', trim($name)) ?: [], static fn(string $x): bool => !str_ends_with($x, '.')));
+            return !$w ? mb_substr($name, 0, 2) : mb_strtoupper(mb_substr($w[0], 0, 1) . (count($w) > 1 ? mb_substr($w[count($w) - 1], 0, 1) : ''));
         };
-        $o = '<section class="card"><div class="zt-monat"><a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, -7) . '" aria-label="Eine Woche zurück">‹</a>'
-            . '<h2>' . V::h(Zeiten::spanne($montag, $tage[count($tage) - 1])) . substr($ende, 0, 4) . '</h2>'
-            . (!($heute >= $montag && $heute <= $ende) ? '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche">Heute</a>' : '')
-            . '<a class="button secondary small" href="' . self::PFAD . '?zeit=woche&amp;woche=' . Zeiten::plus($montag, 7) . '" aria-label="Eine Woche weiter">›</a>'
-            . $this->zeitwahl('woche', $heute >= $montag && $heute <= $ende ? $heute : $montag) . '</div>' . $this->ebenenChips($di !== [])
+        $o = '<section class="card">' . $this->zeitkopf('woche', Zeiten::spanne($montag, $tage[count($tage) - 1]) . substr($ende, 0, 4), $heute >= $montag && $heute <= $ende ? $heute : $montag,
+                '?zeit=woche&amp;woche=' . Zeiten::plus($montag, -7), '?zeit=woche&amp;woche=' . Zeiten::plus($montag, 7), $heute >= $montag && $heute <= $ende ? '' : '?zeit=woche', ['Eine Woche zurück', 'Eine Woche weiter']) . $this->ebenenChips($di !== [])
             . '<div class="zt-rollen"><div class="zt-wo spalten-' . count($tage) . '" data-zt-jahr="' . $hier . '"><span class="h"></span>';
         foreach ($tage as $d) {
             $l = $this->tagLage($d);
@@ -421,7 +420,7 @@ final class ZeitenSeite {
     private function naechste(?string $gewaehlt = null): string {
         $heute = Zeiten::heute();
         $liste = array_values(array_filter($this->z->ereignisse(), fn($e) => $e['bis'] >= $heute && in_array($e['art'], Zeiten::SCHLIESSUNGEN, true)));
-        $o = '<section class="card zt-naechste"><div class="kartenkopf"><h2>Nächste Schließungen</h2><a class="small" href="' . self::PFAD . '?ansicht=urlaube">Alle als Liste</a></div>';
+        $o = '<section class="card zt-naechste"><div class="kartenkopf"><h2>Nächste Schließungen</h2><a class="small" href="' . self::PFAD . '?ansicht=urlaube" title="Alle Schließungen als Liste">Alle</a></div>';
         if (!$liste) $o .= '<p class="muted leerstand">Keine Schließung eingetragen. Über das „+“ oben rechts oder durch Ziehen im Kalender eintragen.' . ($this->z->feiertage()['land'] === '' ? ' Für Feiertage unter „Einstellungen“ das Bundesland wählen.' : '') . '</p>';
         foreach (array_slice($liste, 0, 6) as $e) {
             $tage = $this->z->praxistageIn($e);
@@ -458,7 +457,7 @@ final class ZeitenSeite {
                 . ($e['stunden'] !== '' ? '<p class="muted small">' . V::h(Zeiten::stundenText($e['stunden'])) . '</p>' : $balken . '<p class="small zt-stand">' . $stand . '</p>')
                 . ($zeilen !== '' ? '<ul class="zt-praxen">' . $zeilen . '</ul>' : '') . '<p class="zt-urlaub-knoepfe">' . $knoepfe . '</p></article>';
         }
-        if (count($liste) > 6) $o .= '<p class="muted small">' . (count($liste) - 6) . ' weitere unter „Alle als Liste“.</p>';
+        if (count($liste) > 6) $o .= '<p class="muted small">' . (count($liste) - 6) . ' weitere unter „Alle“.</p>';
         $o .= '</section>';
         $wir = '';
         foreach ($this->z->vertretungen() as $v) {
@@ -789,7 +788,7 @@ final class ZeitenSeite {
         foreach (Zeiten::TAGE as $k => $name) {
             $ziele = '';
             foreach ($kurz as $z => $kz) if ($z !== $k) $ziele .= '<label class="zt-chip"><input type="checkbox" value="' . $z . '" data-kopie-ziel> ' . $kz . '</label>';
-            $t .= '<tr><th scope="row">' . V::h($name) . '</th><td>' . $feld('sprech', $k, $name, 'geschlossen') . '</td><td>' . $feld('telefon', $k, $name, 'wie Sprechzeiten') . '</td>'
+            $t .= '<tr><th scope="row">' . V::h($name) . '</th><td data-t="Sprechzeiten">' . $feld('sprech', $k, $name, 'geschlossen') . '</td><td data-t="Telefonzeiten">' . $feld('telefon', $k, $name, 'wie Sprechzeiten') . '</td>'
                 . '<td><details class="zt-kopie" data-kopie="' . $k . '"><summary title="Zeiten auf andere Tage kopieren">' . V::icon('kopieren') . '<span>Kopieren</span></summary><div class="zt-kopie-fenster"><strong>' . V::h($name) . ' übertragen auf</strong>'
                 . '<div class="zt-chips">' . $ziele . '</div><label class="check"><input type="checkbox" data-kopie-telefon checked> mit Telefonzeiten</label>'
                 . '<p class="zt-kopie-knoepfe"><button type="button" data-kopie-los>Übertragen</button> <button type="button" class="secondary" data-kopie-zu>Abbrechen</button></p></div></details></td></tr>';
@@ -855,8 +854,8 @@ final class ZeitenSeite {
             }
             $o .= '</table>';
         }
-        $o .= $this->form('notdienst', V::input('notdienst', 'Hinweis unter der Karte (immer sichtbar; leer = keiner)', 'text', $this->z->notdienst(), 'maxlength="160"') . '<p><button>Hinweis speichern</button></p>')
-            . '</section></div><div><section class="card"><h2>' . ($neu ? 'Neuer Eintrag' : 'Eintrag ändern') . '</h2>';
+        $o .= $this->form('notdienst', V::input('notdienst', 'Hinweis unter der Karte (immer sichtbar; leer = keiner)', 'text', $this->z->notdienst(), 'maxlength="160"') . '<p><button class="secondary">Hinweis speichern</button></p>')
+            . '</section></div><div><section class="card"><div class="kartenkopf"><h2>' . ($neu ? 'Neuer Eintrag' : 'Eintrag ändern') . '</h2>' . V::hilfe('Liegt „Bis“ vor „Von“, dauert der Dienst über Nacht bis zum nächsten Tag.') . '</div>';
         $wann = '<label>Wann<select name="wann">';
         foreach ([...array_keys(Zeiten::TAGE), 'feiertag', 'datum'] as $w) $wann .= '<option value="' . $w . '"' . ($d['wann'] === $w ? ' selected' : '') . '>' . V::h(Zeiten::wannText($w)) . '</option>';
         $wann .= '</select></label>';
@@ -865,7 +864,7 @@ final class ZeitenSeite {
         $auswahl .= '</select></label>';
         $o .= $this->form('dienst', ($neu ? '' : '<input type="hidden" name="id" value="' . V::h($d['id']) . '">') . $wann
             . V::input('datum', 'Datum (nur bei „an einem Datum“)', 'date', $d['datum'])
-            . '<div class="zt-reihe">' . V::input('von', 'Von', 'time', $d['von'], 'required') . V::input('bis', 'Bis (früher als „Von“ = über Nacht)', 'time', $d['bis'], 'required') . '</div>'
+            . '<div class="zt-reihe zt-zwei">' . V::input('von', 'Von', 'time', $d['von'], 'required') . V::input('bis', 'Bis', 'time', $d['bis'], 'required') . '</div>'
             . ($praxen ? $auswahl : '<p class="muted"><strong>Noch keine Vertretungspraxis angelegt.</strong></p>')
             . '<p class="muted small">Praxen pflegt man unter <a href="' . self::PFAD . '?ansicht=praxen">Vertretungspraxen</a>.</p><p><button>Speichern</button></p>');
         if (!$neu) $o .= $this->form('dienst-loeschen', '<input type="hidden" name="id" value="' . V::h($d['id']) . '"><button class="danger" data-loeschen="Eintrag löschen?">Eintrag löschen</button>', 'inline');

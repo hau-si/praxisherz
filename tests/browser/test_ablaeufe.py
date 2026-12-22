@@ -1,5 +1,5 @@
 """Die wichtigsten Abläufe im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten:
-Kassieren (bar), Anliegen im Telefon erledigen, Fragebogen schicken. Ohne Playwright oder Browser übersprungen.
+Kassieren (bar), Anliegen im Telefon erledigen, Fragebogen schicken, Zusammenfassung am Dokument ändern. Ohne Playwright oder Browser übersprungen.
 Aufruf: python3 -B -m unittest -v tests/browser/test_ablaeufe.py"""
 import os
 import pathlib
@@ -137,6 +137,80 @@ class Ablaeufe(unittest.TestCase):
         self.assertIn('Einladung angelegt', ' '.join(pg.locator('.notice').all_inner_texts()))
         self.assertIn('reiter=verschickt', pg.url)
         self.assertIn('Max Mustermann', pg.locator('main').inner_text())
+        self.assertEqual(self.fehler, [])
+
+    def zus_oeffnen(self, nr, text):
+        """Dokument öffnen, Zusammenfassung anklicken und tippen."""
+        pg = self.seite('module', f'/dokumente/?id={nr}', 1440)
+        pg.locator('[data-dk-zustext]').click()
+        pg.fill('[data-dk-zusfeld] textarea', text)
+        return pg
+
+    def test_dokumente_zusammenfassung_strg_s(self):
+        # Strg + S speichert die Zusammenfassung, nicht den ersten „Speichern“-Knopf der Seite (Angaben)
+        pg = self.zus_oeffnen(4, 'Mit Strg + S gespeichert.')
+        with pg.expect_response('**/dokumente/zusammenfassung') as antwort:
+            pg.keyboard.press('Control+s')
+        self.assertEqual(antwort.value.status, 200)
+        pg.locator('[data-dk-zusmarke]', has_text='geändert von').wait_for()
+        self.assertNotIn('ok=', pg.url)
+        pg.reload()
+        self.assertEqual(pg.locator('[data-dk-zustext]').inner_text(), 'Mit Strg + S gespeichert.')
+        self.assertEqual(self.fehler, [])
+
+    def test_dokumente_zusammenfassung_fehler_haelt_an(self):
+        # Scheitert das Speichern, wird die Aktion dahinter nicht ausgeführt und das Getippte bleibt stehen; der nächste Druck versucht es erneut
+        pg = self.zus_oeffnen(2, 'Darf nicht verloren gehen.')
+        pg.route('**/dokumente/zusammenfassung', lambda r: r.fulfill(status=500, content_type='application/json', body='{}'))
+        knopf = pg.locator('form.dk-gesehen button.primary').first
+        knopf.click()
+        pg.locator('.error', has_text='HTTP 500').first.wait_for()
+        self.assertIn('id=2', pg.url)
+        self.assertEqual(pg.locator('[data-dk-zusfeld] textarea').input_value(), 'Darf nicht verloren gehen.')
+        self.assertTrue(pg.locator('[data-dk-zusfeld]').is_visible())
+        pg.unroute('**/dokumente/zusammenfassung')
+        knopf.click()
+        pg.wait_for_url(lambda u: 'ok=' in u)
+        self.assertNotIn('id=2', pg.url)
+        pg.goto(f'http://127.0.0.1:{self.ports["module"]}/dokumente/?id=2')
+        self.assertEqual(pg.locator('[data-dk-zustext]').inner_text(), 'Darf nicht verloren gehen.')
+        self.assertEqual(self.fehler, [])
+
+    def test_schmale_leisten(self):
+        # Schmales Fenster: Knopfleiste in einer Reihe, „Einstellungen“ als Zahnrad; am Handy führt „›“ zu den verdeckten Unterseiten
+        pg = self.seite('module', '/personal/team', 1024)
+        leiste = pg.locator('main .seitenkopf .start-tools')
+        self.assertLess(leiste.bounding_box()['height'], 45)
+        rad = leiste.locator('a[data-nur-symbol]')
+        self.assertEqual(rad.get_attribute('title'), 'Einstellungen')
+        self.assertLess(rad.bounding_box()['width'], 40)
+        pg.set_viewport_size({'width': 390, 'height': 844})
+        weiter = pg.locator('nav.unter-reiter .ur-weiter')
+        weiter.wait_for()
+        self.assertIn('ur-neu', weiter.get_attribute('class'))
+        letzte = pg.locator('nav.unter-reiter a').last
+        for _ in range(6):
+            if not weiter.is_visible():
+                break
+            weiter.click()
+            pg.wait_for_timeout(500)
+        self.assertFalse(weiter.is_visible())
+        self.assertLessEqual(letzte.bounding_box()['x'] + letzte.bounding_box()['width'], 391)
+        self.assertEqual(self.fehler, [])
+
+    def test_dokumente_ki_text_rueckgaengig(self):
+        # „KI-Text wiederherstellen“ wirft den eigenen Text nicht weg: „Rückgängig“ holt ihn zurück, auch gerade erst Getipptes
+        pg = self.zus_oeffnen(5, 'Erste eigene Fassung.')
+        pg.keyboard.press('Control+s')
+        pg.locator('[data-dk-zuski]').wait_for()
+        pg.locator('[data-dk-zustext]').click()
+        pg.fill('[data-dk-zusfeld] textarea', 'Lange Handarbeit.')
+        pg.locator('[data-dk-zuski]').click()
+        pg.locator('.zieh-meldung button', has_text='Rückgängig').click()
+        pg.locator('[data-dk-zustext]', has_text='Lange Handarbeit.').wait_for()
+        pg.locator('[data-dk-zuski]').wait_for()
+        pg.reload()
+        self.assertEqual(pg.locator('[data-dk-zustext]').inner_text(), 'Lange Handarbeit.')
         self.assertEqual(self.fehler, [])
 
 
