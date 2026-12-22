@@ -12,8 +12,9 @@ final class Karte {
             if ((string)$s['id'] === $vorgang) continue;
             $ganz = (string)($s['nachname'] ?? '') === '';
             if (!\PraxisherzKarte::passt($patient, ['nummer' => (string)$s['nummer'], 'vorname' => $ganz ? '' : (string)$s['vorname'], 'nachname' => $ganz ? (string)$s['name'] : (string)$s['nachname'], 'geburtsdatum' => (string)$s['geburtsdatum']])) continue;
-            $art = Bausteine::ARTEN[$s['art']] ?? 'Sono';
-            $out[] = \PraxisherzKarte::zeile($art . ': ' . ['warteliste' => 'auf der Warteliste', 'bilder' => 'Befund fehlt', 'befund' => 'Befund noch nicht übertragen'][$s['status']], $base . '/?id=' . (int)$s['id'], 'sono-abdomen', $s['status'] === 'warteliste' ? '' : 'warn');
+            $art = Bausteine::ARTEN[$s['art']] ?? 'Untersuchung';
+            $out[] = \PraxisherzKarte::zeile('Sono ' . $art . ': ' . ['warteliste' => 'auf der Warteliste', 'bilder' => 'Befund fehlt', 'befund' => 'Befund noch nicht übertragen'][$s['status']], $base . '/?id=' . (int)$s['id'], 'sono-abdomen', '',
+                ['warteliste' => 'Sono Warteliste', 'bilder' => 'Sono-Befund fehlt', 'befund' => 'Sono-Befund offen'][$s['status']]);
         }
         return $out;
     }

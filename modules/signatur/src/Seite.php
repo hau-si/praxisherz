@@ -500,6 +500,9 @@ final class Seite {
             return 0;
         }
         self::aufraeumen($jetzt);
+        // Ältere Einwilligung nur mit T2med-ID (Vorgang längst gelöscht): Der Aufruf aus T2med kennt ID, Nummer und Namen – für die Patientenkarte nachtragen.
+        if ($kontext !== '' && $patientId !== '') self::pdo()->prepare("UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE schluessel = ? AND nummer_hash = '' AND person_hash = ''")
+            ->execute([...Karte::werte($nummer, $vorname, $nachname, $geburtsdatum), 'p:' . $patientId]);
         self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz)
             VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,

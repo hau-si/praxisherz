@@ -189,7 +189,7 @@ try {
         }
     }
     if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzSignatur\Karte::zeilen($darfVorgang, sg_basis(), $p, $vorgang),
-        static fn(array $p): array => \PraxisherzSignatur\Karte::mehr($darfVorgang, sg_basis(), $p), ['widerrufen' => static fn(array $p): string => \PraxisherzSignatur\Karte::widerrufen($darfVorgang, $p)]);
+        static fn(array $p): array => \PraxisherzSignatur\Karte::mehr($darfVorgang, sg_basis(), $p), ['widerrufen' => static fn(array $p): string => \PraxisherzSignatur\Karte::widerrufen($darfVorgang, $p)], 'Unterschriften');
     if ($rel === '/einwilligungen') {
         // Gültige/abgelaufene Einwilligungen eines Patienten (für die Dokumentliste). Nur Lesen, nur mit Recht auf Vorgänge.
         header('Content-Type: application/json; charset=utf-8');

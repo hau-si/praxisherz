@@ -66,7 +66,7 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         if ($f['status'] !== 'entwurf') return self::patientKarte($f);
         $ohne = $p['nachname'] === '';
-        $mehr = '<button type="button" class="button ' . ($ohne ? 'primary' : 'secondary') . ' mit-icon" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+        $mehr = '<button type="button" class="' . ($ohne ? 'button primary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : '') . '</button>';
         return self::patientKarte($f, $mehr) . self::patientForm($f, $ohne);
     }
 

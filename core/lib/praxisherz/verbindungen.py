@@ -745,7 +745,7 @@ TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'ueber
 
 def set_texte(config: dict, d: dict) -> None:
     """Texte und Signatur aus Praxis → Texte und Signatur (nur Vorlagen mit Platzhaltern, keine Patientendaten): Aufbau und Größe prüfen, dann verteilen."""
-    if not isinstance(d, dict) or set(d) != TEXTE_FELDER or d['format'] != 1 or not isinstance(d['liste'], list) or len(d['liste']) > 60:
+    if not isinstance(d, dict) or set(d) != TEXTE_FELDER or d['format'] != 1 or not isinstance(d['liste'], list) or len(d['liste']) > 200:
         raise Fehler('Texte und Signatur: Aufbau ungültig.')
     if not isinstance(d['stand'], str) or not re.fullmatch(r'[0-9a-f]{32}', d['stand']) or not isinstance(d['signatur'], str) or not isinstance(d['praxis'], dict):
         raise Fehler('Texte und Signatur: Aufbau ungültig.')

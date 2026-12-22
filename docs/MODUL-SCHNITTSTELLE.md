@@ -219,7 +219,9 @@ $k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Ad
 
 - Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
 - Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen). Pflicht-Platzhalter wie `{{link}}`
-  oder `{{passwort}}` lassen sich nicht wegspeichern. **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
+  oder `{{passwort}}` lassen sich nicht wegspeichern.
+  Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
+  nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
 - Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
 - Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
 - Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
@@ -463,18 +465,26 @@ Fehlt ein Modul oder antwortet es nicht, fehlt nur seine Zeile.
 **Antwort im Modul** (Route `/patient-karte` im Router, `module.toml`: `core_api = "18"` und `[web] patient = true`):
 
 ```php
-PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): array => Karte::zeilen($rechte, $patient, $vorgang));
+PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): array => Karte::zeilen($rechte, $patient, $vorgang), mehrzahl: 'Anliegen');
 ```
 
 - `beantworten` prüft POST, CSRF und die Angaben (weder Nummer noch Name mit Geburtsdatum ⇒ 422) und ergänzt sie bei einem sicheren Treffer aus dem Verzeichnis.
-- Zeilen mit `PraxisherzKarte::zeile($text, $link, $symbol, '' | 'warn' | 'err')`, höchstens `MAX` = 3: kurz, ohne Namen, Link in das eigene Modul genau an die Stelle, nur mit Kennungen des Vorgangs.
+  Gibt es im Verzeichnis zwei Patienten mit gleichem Namen und Geburtsdatum, antwortet es ohne Patientennummer mit 422; mit Nummer trägt `$patient` `nur_nummer = true`,
+  und `passt()` nimmt nur Vorgänge mit derselben Nummer (Module mit eigener Abfrage müssen `nur_nummer` selbst beachten, siehe Signatur `Karte::wo`).
+- Zeilen mit `PraxisherzKarte::zeile($text, $link, $symbol, '' | 'warn' | 'err', $kurz)`, höchstens `MAX` = 6, Wichtigstes zuerst: ohne Namen, Link in das eigene Modul genau an die Stelle, nur mit
+  Kennungen des Vorgangs. `$kurz` steht in der Karte (zwei, drei Wörter wie „Rezept 08:12“, Zeit über `wannKurz()`), `$text` im Titel und in der Liste. Stufe: '' = normal offen (ruhig),
+  `warn` = heute fällig, `err` = dringend oder fehlgeschlagen.
+- Je Modul **ein** kleines Feld: bei einem Vorgang der Link, bei mehreren „3 Anliegen“ (`mehrzahl`, ganze Zahl aus `anzahl`), das die Zeilen aufklappt.
 - **Rechte prüft das Modul selbst**: Ohne Recht eine leere Liste.
 - **Nie raten:** Zugehörigkeit nur über `PraxisherzKarte::passt($patient, $eintrag)` (gleiche Patientennummer, sonst Name und Geburtsdatum).
 - Schnell antworten: nur offene Vorgänge ansehen, nie T2med, einen Dienst oder ein anderes Modul fragen.
 
-Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
-Signatur `datenschutz` ({stufe, marke, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
-Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
+Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
+Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
+Signatur `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
+Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
+Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
+einem Schritt, bleibt der Schritt trotzdem erfolgreich. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
 ## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
 

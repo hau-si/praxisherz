@@ -71,6 +71,19 @@ $t4->uebernehmen([$melden('telefon', ['liste' => [['id' => 'm0000005', 'titel' =
 $l = $t4->laden();
 check($l['signatur'] === 'Neu' && $t4->eins('m0000005')['text'] === 'Hier geändert' && in_array('Alt', array_column($l['liste'], 'text'), true) && count(array_unique(array_column($l['liste'], 'id'))) === count($l['liste']), 'schon Geändertes gewinnt, nichts geht verloren');
 
+// Übernahme schneidet nie still ab: alles kommt mit; passt es nicht, bleibt es im Modul und die Seite sagt es
+$viele = static fn(string $vor, int $n): array => array_map(static fn(int $i): array => ['id' => '', 'titel' => "$vor $i", 'text' => "Text $i", 'art' => 'alle', 'wege' => [$vor === 'Fax' ? 'fax' : 'sms'], 'orte' => [$vor === 'Fax' ? 'dokumente' : 'telefon']], range(1, $n));
+$env5 = new Env(); $t5 = new Texte($env5->db);
+$t5->speichern('', ['titel' => 'Schon hier', 'text' => 'x', 'art' => 'alle', 'wege' => ['sms'], 'orte' => ['telefon']]);
+check($t5->uebernehmen([$melden('telefon', ['liste' => $viele('SMS', 40), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 20), 'signatur' => ''])]) && count($t5->laden()['liste']) === 61 && $t5->nichtUebernommen() === [], 'eigener Text und 40 + 20 aus den Modulen');
+$env6 = new Env(); $t6 = new Texte($env6->db);
+$t6->uebernehmen([$melden('telefon', ['liste' => array_map(static fn($t) => ['text' => str_repeat('a', 1900), 'wege' => ['mail']] + $t, $viele('SMS', 199)), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 3), 'signatur' => ''])]);
+check($t6->nichtUebernommen() === ['telefon'] && $t6->offen(['telefon', 'dokumente']) === ['telefon'] && in_array('Fax 3', array_column($t6->laden()['liste'], 'titel'), true), 'zu viel: nichts halb übernommen, das andere Modul schon');
+check(str_contains((new Praxisherz\Core\TexteSeite($t6, 'x', 'Praxis', ['telefon', 'dokumente']))->seite('', '', false, null), 'ließen sich nicht übernehmen'), 'Hinweis auf der Seite');
+$wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} ' . str_repeat('a', 250)), 'Einladung mit längstem Link zu lang', 'Zeichen kürzen');
+$wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} und {{link}}'), 'Link zweimal', 'nur einmal');
+$t5->festSpeichern('fragebogen_sms', '', '{{link}} ' . str_repeat('a', 190));
+
 // --- Verteilen ---
 check($t->verteilen($con, 'Praxis Beispiel', 'Tel. 030 000000 · praxis@example.org'), 'verteilt');
 $a = req_v($env);
@@ -88,6 +101,7 @@ $m = $modul();
 check($m->texteUebernommen() && $m->signatur() === 'Ihr Team' && $m->festerText('fragebogen_sms', ['link' => 'https://example.org/f/1'])['text'] === 'Los: https://example.org/f/1 Praxis Beispiel', 'aus der Verbindung, Praxisname auch im Hintergrund');
 check($m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']) === 'Guten Tag {{praxis}}, am ' . date('d.m.Y') . ' (030 000000),.', 'ein Durchgang, leere fallen weg: ' . $m->textEinsetzen('{{anrede}}, am {{datum}}{{praxis_telefon_satz}} , {{medikamente}}.', ['anrede' => 'Guten Tag {{praxis}}']));
 check(str_contains($m->festerText('dokument_mail', ['anhang' => 'A', 'passwort' => 'P'])['text'], "unserer Praxis. A\n\nP\n\nBitte"), 'fester Text ohne eigenen: Vorgabe');
+check(!str_contains($m->festerText('fragebogen_sms', ['link' => 'https://example.org/f/' . str_repeat('x', 280)])['text'], 'Los:'), 'eigener Text würde zu lang: Vorgabe statt abgeschnittenem Link');
 check(!$m->darfTexte() && $modul(['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => [], 'basis' => ['texte']]))])->darfTexte(), 'Recht zum Ändern');
 check(PraxisherzModul::texteAdresse('abcd1234') === '/verwaltung/texte?id=abcd1234' && PraxisherzModul::texteAdresse('neu', 'sms') === '/verwaltung/texte?weg=sms&neu=1' && PraxisherzModul::texteAdresse('signatur') === '/verwaltung/texte#signatur', 'Adressen');
 

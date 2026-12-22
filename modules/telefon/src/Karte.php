@@ -4,7 +4,8 @@ namespace PraxisherzTelefon;
 
 /**
  * Antwort des Telefons für die Patientenkarte der Basis (POST /telefon/patient-karte, PraxisherzKarte): offene Anliegen dieses Patienten,
- * seine Nummern zum Anrufen (Recht „Wählen“) und die SMS mit den zentralen Texten (Recht „Anliegen“). Nummern kommen nur aus dem Verzeichnis der
+ * seine Nummern zum Anrufen (Recht „Wählen“) und die SMS mit den zentralen Texten (Recht „Anliegen“), beides nur zusammen mit dem Recht „Im Telefonbuch
+ * suchen“ (patienten) – sonst ließe sich hier jede Nummer erfragen, die die Suche verweigert. Nummern kommen nur aus dem Verzeichnis der
  * Basis und nur bei einem sicheren Treffer; beim Senden sucht der Server die Nummer noch einmal, eine Nummer aus dem Browser zählt nie.
  */
 final class Karte {
@@ -28,21 +29,23 @@ final class Karte {
             if (!\PraxisherzKarte::passt($patient, $wer)) continue;
             $s = (array)$v['stand'];
             $zeit = strtotime((string)($v['zeit'] ?? '')) ?: (int)($v['geaendert'] ?? 0);
+            $kurz = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept', 'ueb_req' => 'Überweisung', 'termin' => 'Termin', 'email' => 'E-Mail', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf',
+                default => ($d['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept' : 'Anliegen' };
             $was = match ((string)($v['typ'] ?? '')) { 'rezeptbestellung' => 'Rezept angefragt', 'ueb_req' => 'Überweisung angefragt', 'termin' => 'Termin angefragt', 'email' => 'E-Mail offen', 'rueckruf_details', 'rueckruf_tel_grund' => 'Rückruf gewünscht',
                 'mehrere_anliegen' => 'Mehrere Anliegen', default => ($d['_kienzlefon']['ivr_kategorie'] ?? '') === 'rezept_ueberweisung' ? 'Rezept oder Überweisung angefragt' : 'Anliegen offen' };
             $out[] = [(bool)($s['dringend'] ?? false), $zeit, \PraxisherzKarte::zeile($was . ', ' . \PraxisherzKarte::wann($zeit) . (($s['status'] ?? '') === 'ruecksprache' ? ' – beim Arzt' : ''),
-                tf_basis() . '/?id=' . rawurlencode((string)$v['id']), 'telefon', ($s['dringend'] ?? false) ? 'err' : 'warn')];
+                tf_basis() . '/?id=' . rawurlencode((string)$v['id']), 'telefon', ($s['dringend'] ?? false) ? 'err' : (is_array($s['wv'] ?? null) && $s['wv']['tag'] <= date('Y-m-d') ? 'warn' : ''),
+                $kurz . (($s['status'] ?? '') === 'ruecksprache' ? ' beim Arzt' : ' ' . \PraxisherzKarte::wannKurz($zeit)))];
         }
         usort($out, static fn($a, $b) => [$b[0], $b[1]] <=> [$a[0], $a[1]]);
-        $zeilen = array_column($out, 2);
-        if (count($zeilen) > \PraxisherzKarte::MAX) $zeilen = [...array_slice($zeilen, 0, \PraxisherzKarte::MAX - 1), \PraxisherzKarte::zeile((count($zeilen) - \PraxisherzKarte::MAX + 1) . ' weitere Anliegen', tf_basis() . '/', 'telefon', 'warn')];
-        return $zeilen;
+        return array_column($out, 2);
     }
 
     /** anrufen: Nummern zum Wählen; sms: Handynummer und Texte mit gefüllten Platzhaltern. Fehlt Recht, Nummer oder Zugang, fehlt das Feld. */
     public static function mehr(\PraxisherzModul $k, array $patient): array {
-        $waehlen = $k->recht('waehlen');
-        $sms = $k->recht('vorgaenge') && $k->nachrichtenBereit()['sms'];
+        $suchen = $k->recht('patienten');
+        $waehlen = $suchen && $k->recht('waehlen');
+        $sms = $suchen && $k->recht('vorgaenge') && $k->nachrichtenBereit()['sms'];
         $e = $waehlen || $sms ? self::eintrag($patient) : null;
         if (!$e) return [];
         $out = [];
@@ -52,6 +55,11 @@ final class Karte {
             if (preg_match('/^\+?[0-9]{3,20}$/D', $nr)) $nummern[Sms::nummer($roh) ?: $nr] ??= ['nummer' => $nr, 'anzeige' => trim($roh), 'art' => mb_substr($art, 0, 30)];
         }
         if ($waehlen && $nummern) $out['anrufen'] = array_values($nummern);
+        // Ohne Telefon an diesem Platz gleich hier eines für die Person wählen (dieselbe Auswahl wie „Mein Telefon“ im Modul)
+        if (isset($out['anrufen'])) {
+            $cfg = Anlage::laden();
+            if (Anrufe::meinTelefon($k, $cfg) === '') $out['telefone'] = array_values(array_map(static fn(array $n): array => ['nummer' => (string)$n['nummer'], 'name' => (string)($n['name'] ?? $n['nummer'])], (array)($cfg['nebenstellen'] ?? [])));
+        }
         $handy = $sms ? self::handys($e) : [];
         if ($handy) {
             $wer = Sms::alsAnliegen($e);
@@ -73,12 +81,40 @@ final class Karte {
         return $out;
     }
 
+    /** Telefon der Person wählen, wenn am Platz keines zugeordnet ist („telefone“). */
+    public static function telefon(\PraxisherzModul $k, array $ein): string {
+        if (!$k->recht('waehlen')) throw new \InvalidArgumentException('Zum Wählen fehlt das Recht „Wählen“ im Telefon.');
+        $nr = is_string($ein['telefon'] ?? null) ? $ein['telefon'] : '';
+        if ($nr === '') throw new \InvalidArgumentException('Bitte ein Telefon wählen.');
+        Anrufe::meinTelefonSetzen($k, Anlage::laden(), $nr);
+        return 'Ihr Telefon ist gemerkt.';
+    }
+
+    /** So lange gilt eine Sendekennung: Kommt dieselbe SMS noch einmal (Antwort verloren gegangen), geht sie kein zweites Mal hinaus. */
+    private const SENDUNG_FRIST = 3600;
+
     public static function sms(\PraxisherzModul $k, T2med $t2med, array $patient, array $ein): string {
-        if (!$k->recht('vorgaenge')) throw new \InvalidArgumentException('Zum Senden fehlt das Recht „Anliegen“ im Telefon.');
+        if (!$k->recht('vorgaenge') || !$k->recht('patienten')) throw new \InvalidArgumentException('Zum Senden fehlt das Recht „Anliegen“ oder „Patienten suchen“ im Telefon.');
         if (!$k->nachrichtenBereit()['sms']) throw new \InvalidArgumentException('SMS ist noch nicht eingerichtet (Einrichtung → Verbindungen → SMS).');
         $e = self::eintrag($patient);
         $ziel = $e ? self::handys($e)[is_string($ein['an'] ?? null) ? $ein['an'] : ''] ?? null : null;
         if ($ziel === null) throw new \InvalidArgumentException('Die Handynummer im Verzeichnis hat sich geändert. Bitte die Seite neu laden.');
-        return Sms::senden($k, $t2med, $ziel[0], is_string($ein['text'] ?? null) ? $ein['text'] : '', false, '', null, trim($e['vorname'] . ' ' . $e['nachname']));
+        $text = is_string($ein['text'] ?? null) ? trim($ein['text']) : '';
+        $los = static fn(): string => Sms::senden($k, $t2med, $ziel[0], $text, false, '', null, trim($e['vorname'] . ' ' . $e['nachname']));
+        $sendung = is_string($ein['sendung'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $ein['sendung']) ? $ein['sendung'] : '';
+        if ($sendung === '') return $los();
+        // Je Person unter Sperre: prüfen, senden, merken (nur Prüfwert und Zeit). Scheitert das Senden, bleibt nichts gemerkt.
+        $marke = hash('sha256', $sendung . '|' . $ziel[0] . '|' . $text);
+        return Anlage::gesperrt('kartesms', static function () use ($k, $los, $marke): string {
+            $datei = Anlage::$data . '/karte-sms.json';
+            $wer = hash('sha256', $k->benutzer());
+            $alt = json_decode((string)@file_get_contents($datei), true);
+            $alt = is_array($alt) ? array_filter($alt, static fn($z): bool => is_array($z) && (int)($z['zeit'] ?? 0) > time() - self::SENDUNG_FRIST) : [];
+            if (($alt["$wer:$marke"] ?? null) !== null) return (string)$alt["$wer:$marke"]['meldung'];
+            $meldung = $los();
+            $alt["$wer:$marke"] = ['zeit' => time(), 'meldung' => $meldung];
+            try { Anlage::atomar($datei, (string)json_encode($alt, JSON_UNESCAPED_UNICODE), 0600); } catch (\Throwable $x) { error_log('telefon karte-sms: ' . get_class($x)); }
+            return $meldung;
+        });
     }
 }

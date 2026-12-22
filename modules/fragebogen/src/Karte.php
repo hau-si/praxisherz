@@ -14,7 +14,7 @@ final class Karte {
             if ((string)$e['id'] === $vorgang || !\PraxisherzKarte::passt($patient, ['nummer' => $e['nummer'], 'nachname' => $e['name'], 'geburtsdatum' => $e['geburtsdatum']])) continue;
             $fertig = $e['status'] === 'ausgefuellt';
             $out[] = \PraxisherzKarte::zeile($fertig ? 'Fragebogen ausgefüllt, ' . \PraxisherzKarte::wann((int)$e['ausgefuellt']) : 'Fragebogen verschickt, ' . \PraxisherzKarte::wann((int)$e['erstellt']),
-                $base . '/?reiter=' . ($fertig ? 'ausgefuellt' : 'verschickt') . '&id=' . rawurlencode((string)$e['id']), 'checkliste', $fertig ? 'warn' : '');
+                $base . '/?reiter=' . ($fertig ? 'ausgefuellt' : 'verschickt') . '&id=' . rawurlencode((string)$e['id']), 'checkliste', '', $fertig ? 'Fragebogen da' : 'Fragebogen unterwegs');
         }
         return $out;
     }

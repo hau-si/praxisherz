@@ -17,7 +17,7 @@ final class PatientenKarte {
         return $e ? $this->beschreiben($e) : null;
     }
 
-    /** Schritt an der Karte ausführen: widerrufen | muendlich | anfordern | rechnung-post. Liefert Meldung und neuen Stand. */
+    /** Schritt an der Karte ausführen: widerrufen | muendlich | anfordern | rechnung-post | rechnung-zurueck. Liefert Meldung und neuen Stand. */
     public function aktion(array $in, string $wer): array {
         if (!$this->darf) throw new \InvalidArgumentException('Dafür fehlt das Recht auf das Verzeichnis (Praxis → Benutzer und Gruppen).');
         $e = Verzeichnis::sicher(is_array($in['patient'] ?? null) ? $in['patient'] : []);
@@ -42,6 +42,10 @@ final class PatientenKarte {
                 Verzeichnis::rechnungSetzen($rid, 'post', $wer);
                 $text = 'Rechnungen kommen ab jetzt per Post.';
                 break;
+            case 'rechnung-zurueck':
+                Verzeichnis::rechnungSetzen($rid, '', $wer, null, true);
+                $text = 'Zurückgenommen: Es gilt wieder der bisherige Weg.';
+                break;
             default:
                 throw new \InvalidArgumentException('Unbekannter Schritt.');
         }
@@ -63,6 +67,7 @@ final class PatientenKarte {
             $ein === 'geschickt' => ['E-Mail angefragt', 'warn', 'Fragebogen geschickt, noch nicht ausgefüllt'],
             default => ['E-Mail offen', 'warn', 'Keine Einwilligung'],
         };
+        $vorher = Verzeichnis::rechnungVorher($e);
         $grund = !$schriftlich && $angefragt === 0 ? (Verzeichnis::ANFRAGE_GRUND[(string)($e['anfrage_stand'] ?? '')] ?? '') : '';
         $kontakt = (string)$e['email'] !== '' || Verzeichnis::handyVon($e) !== '';
         $anfragen = $this->fragebogen && !$schriftlich && $angefragt === 0 && $kontakt;
@@ -70,17 +75,18 @@ final class PatientenKarte {
         [$wq, $wz] = array_pad((array)(Verzeichnis::herkunft($e)['wunsch'] ?? []), 2, 0);
         $wq = is_string($wq) ? (Verzeichnis::EINW_QUELLE[$wq] ?? ($wq === '' ? '' : ucfirst($wq))) : '';
         [$rMarke, $rStufe, $rText] = match (true) {
-            $wunsch === '' => ['Rechnungsversand offen', 'warn', 'Nicht festgelegt'],
-            $wunsch === 'mail' && !$schriftlich => ['Rechnung per E-Mail: Einwilligung fehlt', 'warn', 'Per E-Mail gewünscht, schriftliche Einwilligung fehlt'],
-            default => ['Rechnung per ' . Verzeichnis::RECHNUNG[$wunsch], 'ok', 'Per ' . Verzeichnis::RECHNUNG[$wunsch]],
+            $wunsch === '' => ['Rechnungsweg offen', 'warn', 'Nicht festgelegt'],
+            $wunsch === 'mail' && !$schriftlich => ['Rechnung per E-Mail: Einwilligung fehlt', 'warn', 'Schriftliche Einwilligung fehlt'],
+            default => ['Rechnung per ' . Verzeichnis::RECHNUNG[$wunsch], 'ok', ''],
         };
         return [
             'link' => PatientenSeite::PFAD . '?id=' . (int)$e['rid'],
-            'mail' => ['marke' => $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
+            'mail' => ['marke' => $marke, 'kurz' => $schriftlich ? 'E-Mail' : $marke, 'stufe' => $stufe, 'text' => $text . ($grund !== '' ? ' – letzter Versuch: ' . $grund : ''),
                 'seit' => $schriftlich || $ein !== '' ? $tag((int)$e['einw_zeit']) : ($angefragt > 0 ? $tag($angefragt) : ''), 'quelle' => $ein !== '' && $ein !== 'geschickt' ? $quelle : '',
                 'wer' => $ein !== '' && !$schriftlich ? (string)$e['einw_wer'] : '',
                 'widerrufen' => $ein === 'ja', 'muendlich' => $ein !== 'ja', 'anfragen' => $anfragen],
-            'rechnung' => ['marke' => $rMarke, 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
+            // „stand“ = der Weg selbst statt „Ja“: ein Versandweg ist keine Einwilligung
+            'rechnung' => ['marke' => $rMarke, 'kurz' => $wunsch !== '' ? 'Rechnungsweg' : $rMarke, 'stand' => $wunsch !== '' ? Verzeichnis::RECHNUNG[$wunsch] : '', 'zurueck' => $vorher ? Verzeichnis::RECHNUNG[$vorher[0]] : '', 'stufe' => $rStufe, 'text' => $rText, 'seit' => $wunsch !== '' ? $tag((int)$wz) : '', 'quelle' => $wunsch !== '' ? $wq : '',
                 'post' => $wunsch === 'mail', 'anfragen' => $anfragen && ($wunsch === '' || $wunsch === 'mail')],
         ];
     }

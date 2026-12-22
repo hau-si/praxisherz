@@ -647,7 +647,10 @@ final class App {
             && \PraxisherzKarte::passt(['nummer' => ''] + $patient, ['nachname' => $r['patient_name'], 'geburtsdatum' => $r['patient_birthdate']])));
         if (!$offen) return [];
         $summe = number_format(array_sum(array_column($offen, 'amount_cents')) / 100, 2, ',', '.') . ' €';
-        return [\PraxisherzKarte::zeile((count($offen) === 1 ? '1 offene Rechnung' : count($offen) . ' offene Rechnungen') . ', ' . $summe, $base . '/?rechnung=' . $offen[0]['id'], 'rechnung', 'warn')];
+        $n = count($offen);
+        // An der Kasse selbst ist schon eine Rechnung offen: deutlich als weitere benennen, sonst liest sich die Summe wie der Betrag zum Bezahlen.
+        $text = $vorgang !== '' ? 'Noch ' . $n . ' weitere Rechnung' . ($n === 1 ? '' : 'en') . ' offen, ' . $summe : ($n === 1 ? '1 offene Rechnung' : $n . ' offene Rechnungen') . ', ' . $summe;
+        return [\PraxisherzKarte::zeile($text, $base . '/?rechnung=' . $offen[0]['id'], 'rechnung', '', ($vorgang !== '' ? 'Noch ' : '') . ($n === 1 ? '1 Rechnung' : $n . ' Rechnungen'))];
     }
 
     /** Jüngster noch gültiger, aus t2med per FHIR gestarteter Vorgang (mit Zugriff auf die Akte), der zu Name und Geburtsdatum passt. */

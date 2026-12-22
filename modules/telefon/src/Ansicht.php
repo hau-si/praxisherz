@@ -1567,7 +1567,7 @@ class Ansicht {
                 . $formular('vorgang-patient', '<input type="hidden" name="nummer" value="" data-tf-pnummer>', 'tf-inline') . '</div>';
         }
         // „Patient ändern“ rechts in der Karte öffnet das Suchfeld darunter (app.js, data-tf-auf)
-        $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="secondary pk-knopf"' . ($grund !== '' ? ' title="Automatisch zugeordnet, ' . $h($grund) . '"' : '') . ' data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">Patient ändern</button>';
+        $aendern = static fn(string $grund = ''): string => $suche === '' ? '' : '<button type="button" class="ib" title="Patient ändern' . ($grund !== '' ? ' (automatisch zugeordnet, ' . $h($grund) . ')' : '') . '" aria-label="Patient ändern" data-tf-auf="tf-panders" aria-controls="tf-panders" aria-expanded="false">' . self::sym('bearbeiten') . '</button>';
         $aendernFeld = $suche === '' ? '' : '<div class="tf-panders" id="tf-panders" hidden>' . $suche . '</div>';
         // Patientenkarte der Basis (blau, „Verzeichnis“): Klick links oder auf den Namen öffnet die Akte über die Patientennummer
         // Anrufen und SMS stehen am Anliegen selbst; geraten zugeordnet (nur ein Merkmal passt) ⇒ keine Angaben aus anderen Modulen

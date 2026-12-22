@@ -331,7 +331,8 @@ class Ansicht {
                 . self::ico($erneut ? 'suche' : 'haken') . ($erneut ? 'Noch einmal suchen' : 'Patient stimmt') . '</button>', 'inline');
         }
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
-        if ($darf) $mehr .= '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+        // Noch kein Patient: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
+        if ($darf) $mehr .= '<button type="button" class="' . ($name === '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : '') . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
         $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
             . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';

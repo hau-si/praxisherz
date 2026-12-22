@@ -44,7 +44,32 @@ $j = json_decode($frage($a, ['aktion' => 'widerrufen'])->body, true);
 check($j['ok'] && $j['verzeichnis']['mail']['stufe'] === 'err' && $j['verzeichnis']['rechnung']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'widerrufen: ' . json_encode($j));
 $j = json_decode($frage($a, ['aktion' => 'muendlich'])->body, true);
 check($j['verzeichnis']['mail']['stufe'] === 'warn' && !Verzeichnis::ohneRueckfrage(Verzeichnis::eintrag($rid)), 'mündlich bleibt gelb, Rückfrage vor jedem Versand');
-check(json_decode($frage($a, ['aktion' => 'rechnung-post'])->body, true)['ok'] && Verzeichnis::eintrag($rid)['rechnung'] === 'post', 'Rechnungen per Post');
+// Rechnungsweg: „Künftig per Post“ mit Rückweg (samt Quelle), der Weg selbst statt „Ja“
+$vor = Verzeichnis::eintrag($rid);
+$j = json_decode($frage($a, ['aktion' => 'rechnung-post'])->body, true);
+check($j['ok'] && Verzeichnis::eintrag($rid)['rechnung'] === 'post' && $j['verzeichnis']['rechnung']['stand'] === Verzeichnis::RECHNUNG['post'] && $j['verzeichnis']['rechnung']['zurueck'] === Verzeichnis::RECHNUNG['mail'], 'Rechnungen per Post, Rückgängig angeboten: ' . json_encode($j));
+$j = json_decode($frage($a, ['aktion' => 'rechnung-zurueck'])->body, true);
+$nach = Verzeichnis::eintrag($rid);
+check($j['ok'] && $nach['rechnung'] === 'mail' && $j['verzeichnis']['rechnung']['zurueck'] === '' && Verzeichnis::herkunft($nach)['wunsch'] === Verzeichnis::herkunft($vor)['wunsch'], 'zurückgenommen, Quelle wie vorher: ' . json_encode([$j, $nach['herkunft'], $vor['herkunft']]));
+check($frage($a, ['aktion' => 'rechnung-zurueck'])->status === 422, 'nur einmal');
+$frage($a, ['aktion' => 'rechnung-post']);
+Verzeichnis::melden(['format' => 1, 'patient' => MAX, 'rechnung' => 'postdup'], 'fragebogen');
+check(Verzeichnis::rechnungVorher(Verzeichnis::eintrag($rid)) === null && $frage($a, ['aktion' => 'rechnung-zurueck'])->status === 422, 'danach anderswo geändert: kein Rückweg');
+// Widerruf erledigt eine offene Anforderung: sonst verschickt der Fragebogen danach noch einen Einwilligungsbogen
+$frage($a, ['aktion' => 'muendlich']);
+check($frage($a, ['aktion' => 'anfordern'])->status === 200 && (int)Verzeichnis::eintrag($rid)['anfrage'] > 0, 'angefordert');
+$frage($a, ['aktion' => 'widerrufen']);
+check((int)Verzeichnis::eintrag($rid)['anfrage'] === 0 && Verzeichnis::eintrag($rid)['anfrage_stand'] === '', 'Widerruf nimmt die Anforderung zurück');
+// Nie raten: anderer Vorname, andere Nummer, Nummer mit fremdem Namen, Namensvetter mit gleichem Geburtsdatum
+$sicher = static fn(string $nr, string $vor, string $nach, string $geb): ?string => ($e = Verzeichnis::sicher(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb])) ? (string)$e['nummer'] : null;
+$patient = static fn(string $nr, string $vor, string $nach, string $geb): int => Verzeichnis::speichern(0, ['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburt' => $geb], 'patient', 'Test');
+$patient('10', 'Hans Peter', 'Beispiel', '02.02.1950'); $patient('20', 'Eva', 'Muster', '03.03.1960'); $patient('21', 'Eva', 'Muster', '03.03.1960');
+check($sicher('', 'Hans Peter', 'Beispiel', '1950-02-02') === '10' && $sicher('', 'Hans Jürgen', 'Beispiel', '1950-02-02') === null, 'zweiter Vorname anders');
+check($sicher('4711', 'Max', 'Mustermann', '1970-04-01') === '4711' && $sicher('5000', 'Max', 'Mustermann', '1970-04-01') === null, 'andere Patientennummer, sonst gleich');
+check($sicher('4711', '', '', '') === '4711' && $sicher('4711', 'Max', 'Mustermann', '') === '4711' && $sicher('4711', 'Eva', 'Muster', '') === null, 'Nummer mit fremdem Namen');
+check($sicher('', 'Eva', 'Muster', '1960-03-03') === null && $sicher('21', 'Eva', 'Muster', '1960-03-03') === '21'
+    && Verzeichnis::mehrdeutig(['nummer' => '', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03']) && Verzeichnis::mehrdeutig(['nummer' => '20', 'vorname' => 'Eva', 'nachname' => 'Muster', 'geburtsdatum' => '1960-03-03'])
+    && !Verzeichnis::mehrdeutig(MAX), 'Namensvetter: nur die Nummer zählt');
 check($frage($a, ['aktion' => 'anfordern'])->status === 200 && $frage($a, ['aktion' => 'loeschen'])->status === 422, 'anfordern; unbekannter Schritt');
 check(!preg_match('/4711|Mustermann|example\.org/', (string)@file_get_contents($env->dir . '/audit.log')), 'keine Patientendaten im Protokoll');
 
@@ -87,17 +112,56 @@ foreach ($module as $m => [$text, $recht]) {
 $id = static fn(string $m, string $muster): string => preg_match($muster, $ruf($m, [])[1]['zeilen'][0]['link'], $t) ? $t[1] : '';
 check($ruf('sono', ['vorgang' => $id('sono', '/id=(\d+)/')])[1]['zeilen'] === [] && $ruf('dokumente', ['vorgang' => $id('dokumente', '/id=(\d+)/')])[1]['zeilen'] === []
     && $ruf('telefon', ['vorgang' => $id('telefon', '/id=(.+)$/')])[1]['zeilen'] === [], 'geöffneter Vorgang fehlt');
-check(str_starts_with($ruf('kasse', ['vorgang' => $id('kasse', '/rechnung=([a-f0-9]{32})/')])[1]['zeilen'][0]['text'], '1 offene Rechnung,'), 'Kasse: die andere Rechnung bleibt');
+check(str_starts_with($ruf('kasse', ['vorgang' => $id('kasse', '/rechnung=([a-f0-9]{32})/')])[1]['zeilen'][0]['text'], 'Noch 1 weitere Rechnung offen,'), 'Kasse: die andere Rechnung bleibt');
+[, $j] = $ruf('kasse', []);
+check($j['zeilen'][0]['kurz'] === '2 Rechnungen' && $j['zeilen'][0]['stufe'] === '' && $j['anzahl'] === 1 && $ruf('telefon', [])[1]['mehrzahl'] === 'Anliegen', 'kurzer Wortlaut; normal Offenes ohne Farbe');
 // Telefon: Nummern und Texte nur mit Recht, SMS nur an die Nummer aus dem Verzeichnis
 [, $j] = $ruf('telefon', []);
 check(count($j['anrufen']) === 2 && $j['sms']['anzeige'] === '0151 23456789' && str_contains($j['sms']['texte'][0]['text'], 'Max Mustermann') && !str_contains(json_encode($j['sms']['texte']), '{{'), 'Anrufen, SMS, Platzhalter gefüllt');
-$nur = $ruf('telefon', [], 'mitarbeiter', 'waehlen')[1];
+foreach (['waehlen', 'vorgaenge', 'patienten'] as $r) { $nur = $ruf('telefon', [], 'mitarbeiter', $r)[1]; check(!isset($nur['anrufen']) && !isset($nur['sms']) && !isset($nur['telefone']), "nur $r: keine Nummer aus dem Verzeichnis"); }
+$nur = $ruf('telefon', [], 'mitarbeiter', 'waehlen,patienten')[1];
 check(isset($nur['anrufen']) && !isset($nur['sms']), 'nur wählen');
 $post = static fn(): int => count(array_filter(iterator_to_array(new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$dir/module", FilesystemIterator::SKIP_DOTS)), false), static fn($f) => str_contains((string)@file_get_contents((string)$f), 'Probe der Karte')));
 check($ruf('telefon', ['aktion' => 'sms', 'an' => '+4915199999999', 'text' => 'Probe der Karte'])[0] === 422 && $post() === 0, 'fremde Nummer abgelehnt');
-check($ruf('telefon', ['aktion' => 'sms', 'an' => $j['sms']['kennung'], 'text' => 'Probe der Karte'], 'mitarbeiter', 'waehlen')[0] === 422 && $post() === 0, 'ohne Recht keine SMS');
-[$c, $s, $roh] = $ruf('telefon', ['aktion' => 'sms', 'an' => $j['sms']['kennung'], 'text' => 'Probe der Karte']);
-check($c === 200 && $s['ok'] && $post() >= 1, "SMS geht in den Ausgang: $roh");
+check($ruf('telefon', ['aktion' => 'sms', 'an' => $j['sms']['kennung'], 'text' => 'Probe der Karte'], 'mitarbeiter', 'waehlen')[0] === 422 && $ruf('telefon', ['aktion' => 'sms', 'an' => $j['sms']['kennung'], 'text' => 'Probe der Karte'], 'mitarbeiter', 'vorgaenge')[0] === 422 && $post() === 0, 'ohne Recht keine SMS');
+// Dieselbe Sendung noch einmal (Antwort verloren gegangen): Erfolg, aber keine zweite SMS; andere Kennung = neue SMS
+$auftraege = static fn(): int => count(array_filter(glob("$dir/module/telefon-ausgang/*") ?: [], static fn($f) => str_contains((string)file_get_contents($f), 'Probe der Karte')));
+$sms = ['aktion' => 'sms', 'an' => $j['sms']['kennung'], 'text' => 'Probe der Karte', 'sendung' => str_repeat('ab', 16)];
+[$c, $s, $roh] = $ruf('telefon', $sms);
+$eine = $auftraege();
+check($c === 200 && $s['ok'] && $post() >= 1 && $eine >= 1, "SMS geht in den Ausgang: $roh");
+[$c, $s, $roh] = $ruf('telefon', $sms);
+check($c === 200 && $s['ok'] && $auftraege() === $eine, "zweimal gesendet, einmal verschickt: $roh");
+check($ruf('telefon', ['sendung' => str_repeat('cd', 16)] + $sms)[0] === 200 && $auftraege() === 2 * $eine, 'neue Sendung');
+check(!str_contains((string)@file_get_contents("$dir/module/telefon/karte-sms.json"), 'Probe') && !str_contains((string)@file_get_contents("$dir/module/telefon/karte-sms.json"), '23456789'), 'gemerkt sind nur Prüfwerte');
+// Ohne Telefon am Platz: Auswahl für die Person, danach gewählt
+[, $j] = $ruf('telefon', []);
+if (isset($j['telefone'])) {
+    check($j['telefone'] !== [] && $ruf('telefon', ['aktion' => 'telefon', 'telefon' => '99999'])[0] === 422 && $ruf('telefon', ['aktion' => 'telefon', 'telefon' => $j['telefone'][0]['nummer']], 'mitarbeiter', 'vorgaenge')[0] === 422, 'unbekanntes Telefon; ohne Recht');
+    check($ruf('telefon', ['aktion' => 'telefon', 'telefon' => $j['telefone'][0]['nummer']])[0] === 200 && !isset($ruf('telefon', [])[1]['telefone']), 'Telefon gewählt');
+} else check(false, 'Vorschau ohne zugeordnetes Telefon erwartet');
+// Namensvetter mit gleichem Geburtsdatum im Verzeichnis: ohne Nummer keine Auskunft, mit Nummer nur Vorgänge mit derselben Nummer
+$zwilling = static function (bool $an) use ($dir): void {
+    $alt = Verzeichnis::$ordner; Verzeichnis::$ordner = "$dir/module/patienten"; Verzeichnis::zuruecksetzen();
+    if ($an) Verzeichnis::speichern(0, ['nummer' => '98471', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburt' => '01.04.1970'], 'patient', 'Test');
+    else Verzeichnis::entfernen((int)Verzeichnis::nachPatientennummer('98471')['rid']);
+    Verzeichnis::$ordner = $alt; Verzeichnis::zuruecksetzen();
+};
+$zwilling(true);
+foreach (array_keys($module) as $m) check(([$c, , $roh] = $ruf($m, ['patient' => ['nummer' => ''] + MAX]))[0] === 422, "$m $c $roh: zwei gleiche Patienten, ohne Nummer nichts");
+check(($ruf('kasse', [])[1]['zeilen'] ?? []) === [] && ($ruf('kasse', ['patient' => ['nummer' => '98471'] + MAX])[1]['zeilen'] ?? []) === [], 'Kasse kennt nur Name und Geburtsdatum: bei Namensvettern keine Zeile');
+check($ruf('signatur', [])[1]['zeilen'] !== [] && $ruf('signatur', ['patient' => ['nummer' => '98471'] + MAX])[1]['zeilen'] === [], 'mit Nummer nur dieselbe Nummer');
+$zwilling(false);
+// Ältere Datenschutzerklärung ohne Prüfwerte, ihr Vorgang ist schon gelöscht: über den früheren Schlüssel gefunden, sonst „prüfen“ statt „offen“
+$sig = new PDO(implode('', ['sqlite:', (glob("$dir/module/signatur/*.sqlite") ?: glob("$dir/module/signatur/*.db"))[0]])); $sig->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+$sig->exec('BEGIN');
+$alt = $sig->query("SELECT rowid AS id, schluessel, nummer_hash, person_hash, vorgang_id FROM einwilligungen WHERE original IN (SELECT id FROM vorlagen WHERE art = 'datenschutz')")->fetchAll(PDO::FETCH_ASSOC);
+$sig->exec("UPDATE einwilligungen SET nummer_hash = '', person_hash = '', schluessel = 'h:" . hash('sha256', 'max mustermann|01.04.1970') . "'"); $sig->exec('COMMIT');
+check($ruf('signatur', [])[1]['datenschutz']['stufe'] === 'ok' && $ruf('signatur', ['patient' => ['nummer' => '', 'vorname' => 'Moritz'] + MAX])[1]['datenschutz']['marke'] === 'Datenschutz offen', 'früherer Schlüssel aus Name und Geburtsdatum');
+$sig->exec("UPDATE einwilligungen SET schluessel = 'p:unbekannt-1'");
+$d = $ruf('signatur', [])[1]['datenschutz'];
+check($d['marke'] === 'Datenschutz prüfen' && $d['stufe'] === 'warn' && !$d['widerrufen'], 'nicht zuzuordnen: prüfen, nie „keine Unterschrift bekannt“');
+foreach ($alt as $z) $sig->prepare('UPDATE einwilligungen SET schluessel = ?, nummer_hash = ?, person_hash = ? WHERE rowid = ?')->execute([$z['schluessel'], $z['nummer_hash'], $z['person_hash'], $z['id']]);
 // Signatur: Datenschutz mit Quelle und Widerruf
 check($ruf('signatur', [])[1]['datenschutz']['stufe'] === 'ok' && $ruf('signatur', [])[1]['datenschutz']['quelle'] !== '', 'Datenschutz unterschrieben, mit Quelle');
 check($ruf('signatur', ['aktion' => 'widerrufen'], 'mitarbeiter', 'vorlagen')[0] === 422, 'Widerruf nur mit Recht');

@@ -374,12 +374,11 @@ final class Web {
             }
         }
         $module = array_filter(array_unique([...array_keys(Texte::ORTE), ...array_column(Texte::FEST, 'modul')]), fn($m) => $m === 'karte' || $this->modules->has($m));
-        $seite = new TexteSeite($t, (string)$this->session['csrf'], $this->config->practice, array_values($module));
+        $seite = new TexteSeite($t, (string)$this->session['csrf'], $this->config->practice, array_values($module), Texte::telefonAus($this->address()['contact']));
         $st = $this->connections?->status();
         if ($get && $st && $st['service'] && !$st['pending'] && $t->veraltet((string)($st['texte']['stand'] ?? ''))) { $t->nochmal(); $this->texteAbgleich(true); }
         $neu = $get ? $r->get('neu', 2) === '1' : ($eingabe['aktion'] ?? '') === 'speichern' && $id === '';
-        return Response::html(V::page('Texte und Signatur', V::error($fehler) . $seite->seite($weg, $id, $neu, $eingabe), $this->nav(), $this->config->practice, 'Praxis',
-            ['werkzeuge' => self::plus(TexteSeite::adresse($weg, '', true), 'Neuer Text')]), $fehler ? 422 : 200);
+        return Response::html(V::page('Texte und Signatur', V::error($fehler) . $seite->seite($weg, $id, $neu, $eingabe), $this->nav(), $this->config->practice, 'Praxis'), $fehler ? 422 : 200);
     }
 
     // ---- Öffnungszeiten (Praxis → Öffnungszeiten; Basis-Admins und Recht „core:zeiten“, z. B. MFA) ---------------------

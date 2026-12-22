@@ -87,7 +87,7 @@ def check_auskunft(raw: str, web_path: str | None) -> dict | None:
     # Bisher im Modul geführte Texte und Signatur (einmalige Übernahme nach Praxis → Texte und Signatur); die Basis prüft jeden Text noch einmal.
     if isinstance(d.get('texte'), dict):
         liste, signatur = d['texte'].get('liste'), d['texte'].get('signatur')
-        out['texte'] = {'liste': [t for t in liste[:60] if isinstance(t, dict)] if isinstance(liste, list) else None,
+        out['texte'] = {'liste': [t for t in liste[:200] if isinstance(t, dict)] if isinstance(liste, list) else None,
                         'signatur': signatur[:1000] if isinstance(signatur, str) else ''}
     return out
 

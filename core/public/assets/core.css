@@ -474,7 +474,7 @@ main.modul { max-width: 1400px; }
 .pk-marke.buch span { color: var(--blau-5); }
 .pk-marke small.pk-akte-text { font-size: 12px; font-weight: 600; margin-top: 1px; }
 .pk-text { display: flex; flex-direction: column; justify-content: center; padding: 10px 16px; flex: 1; min-width: 0; }
-.pk-text strong { font-size: 20px; letter-spacing: -.4px; color: var(--grau-11); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-text strong { font-size: 20px; letter-spacing: -.4px; color: var(--grau-11); line-height: 1.2; overflow-wrap: anywhere; }
 .pk-text span { font-size: 13px; color: var(--grau-9); }
 .pk-knoepfe { display: flex; align-items: center; gap: 8px; padding: 10px 14px; flex-wrap: wrap; justify-content: flex-end; }
 .pk-knopf, a.button.pk-knopf { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 8px 13px; border-radius: 10px; font-size: 14px; }
@@ -496,33 +496,49 @@ button.pk-name { display: block; width: auto; align-self: flex-start; border: 0;
 @media (min-width: 641px) and (max-width: 1200px) { .patient-karte { flex-wrap: wrap; } .pk-text { flex: 1 1 190px; } }
 @media (max-width: 640px) { .patient-karte { flex-wrap: wrap; } .pk-knoepfe { width: 100%; justify-content: flex-start; } .pk-knoepfe:has(> .pk-weg:only-child) { width: auto; } .pk-text { padding: 10px 12px; } .pk-text strong { font-size: 18px; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; } .pk-text .pk-name { max-width: 100%; text-align: left; } }
 /* Neben der Liste ist die Karte am Tablet schmal: der Name bricht um und wird nie abgeschnitten */
-@media (max-width: 1150px) { .pk-text strong { white-space: normal; overflow-wrap: break-word; } }
-/* In jedem Modul gleich (core.js, data-pk-wer): „Offen für diesen Patienten“ und Einwilligungen unter dem Namen, SMS-Feld und Tafel klappen in der Karte auf */
-.patient-karte.mit-mehr { flex-wrap: wrap; }
-.patient-karte.mit-mehr .pk-text { flex: 1 1 190px; }
+/* In jedem Modul gleich (core.js, data-pk-wer), bewusst flach: Anrufen und SMS rund neben dem Namen, Einwilligungen unter dem Geburtsdatum, darunter eine Zeile
+   „Offen für diesen Patienten“. .schmal setzt core.js nach der Breite der Karte: dann steht alles zusammen in der umbrechenden Zeile. */
+html.ohne-anker { overflow-anchor: none; }
+.patient-karte.mit-mehr { flex-wrap: wrap; min-height: 0; }
+.patient-karte.mit-mehr .pk-text { flex: 1 1 190px; padding-right: 4px; }
+.patient-karte.mit-mehr .pk-knoepfe { flex: 0 1 auto; }
+.patient-karte.schmal .pk-marke { min-width: 72px; padding: 8px 10px; }
+.patient-karte.schmal .pk-text { flex: 1 1 140px; padding: 8px 4px 8px 12px; }
+.patient-karte.schmal .pk-knoepfe { flex: none; width: auto; padding: 8px 10px; }
 .patient-karte > p[data-ph-meldung] { flex: 1 0 100%; order: 8; margin: 0; border-radius: 0; }
-.pk-mehr { flex: 1 0 100%; order: 9; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--grau-4); }
-.pk-mehr .pk-reihe { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-.pk-offen { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.pk-offen a { display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 10px; background: var(--gruen-1); color: var(--gruen-9); font-size: 14px; font-weight: 600; line-height: 1.3; text-decoration: none; }
-.pk-offen a:hover, .pk-offen a:focus-visible { text-decoration: underline; }
-.pk-offen a.warn { background: var(--gelb-2); color: var(--gelb-5); }
-.pk-offen a.err { background: var(--rot-3); color: var(--rot-9); }
-.pk-offen svg.ico { width: 16px; height: 16px; flex: none; }
-button.pk-einw { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; width: auto; min-height: 0; margin: 0; padding: 6px 8px; border: 0; border-radius: 10px; background: none; color: var(--grau-9); font: inherit; font-size: 13px; text-align: left; }
+.pk-mehr { flex: 1 0 100%; order: 9; min-width: 0; padding: 6px 12px; border-top: 1px solid var(--grau-4); }
+.pk-mehr .pk-reihe { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 30px; }
+.schmal .pk-mehr .pk-reihe { min-height: 69px; align-content: flex-start; }
+.pk-offen { display: contents; list-style: none; margin: 0; padding: 0; }
+.pk-offen a, .pk-offen button { display: inline-flex; align-items: center; gap: 5px; width: auto; min-height: 30px; margin: 0; padding: 3px 8px; border: 1px solid var(--grau-5); border-radius: 10px; background: var(--weiss); color: var(--grau-12); font: inherit; font-size: 13px; font-weight: 600; line-height: 1.3; text-align: left; text-decoration: none; }
+.pk-offen a:hover, .pk-offen a:focus-visible, .pk-offen button:hover { border-color: var(--gruen-9); background: var(--gruen-1); }
+.pk-offen a.warn, .pk-offen button.warn { background: var(--gelb-2); border-color: var(--gelb-2); color: var(--gelb-5); }
+.pk-offen a.err, .pk-offen button.err { background: var(--rot-3); border-color: var(--rot-3); color: var(--rot-9); }
+.pk-offen svg.ico { width: 15px; height: 15px; flex: none; }
+.pk-offen :is(a, button):not(.warn, .err) svg.ico { color: var(--gruen-9); }
+.pk-nichts { font-size: 13px; color: var(--grau-9); }
+.patient-karte svg.ico.pk-winkel { width: 14px; height: 14px; flex: none; transform: rotate(90deg); }
+[aria-expanded="true"] > svg.ico.pk-winkel, [aria-expanded="true"] .pk-ja svg.ico.pk-winkel { transform: rotate(-90deg); }
+.pk-rufe { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.pk-rufe button.pk-andere { width: 22px; height: 34px; min-height: 0; margin: 0 0 0 -4px; padding: 0; border: 0; background: none; color: var(--gruen-9); display: inline-grid; place-items: center; }
+.schmal > .pk-rufe { padding: 0 8px 8px 0; }
+.schmal .pk-reihe .pk-rufe { order: -1; margin-right: 4px; }
+button.pk-einw { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; align-self: flex-start; gap: 1px 8px; width: auto; max-width: 100%; min-height: 0; margin: 2px 0 0 -4px; padding: 1px 4px; border: 0; border-radius: 6px; background: none; color: var(--grau-9); font: inherit; font-size: 13px; text-align: left; }
+.pk-reihe > button.pk-einw { align-self: center; margin: 0; }
 button.pk-einw:hover { background: var(--grau-2); }
-.pk-ja { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
-.pk-ja svg.ico { width: 15px; height: 15px; flex: none; }
-.pk-ja.ok { color: var(--gruen-10); }
-.pk-ja.warn { color: var(--gelb-5); }
-.pk-ja.err { color: var(--rot-9); }
-.pk-einw .pk-auf { width: 14px; height: 14px; }
-.pk-einw[aria-expanded="true"] .pk-auf, .pk-pfeil[aria-expanded="true"] svg.ico { transform: rotate(180deg); }
-.pk-plus svg.ico { width: 17px; height: 17px; }
-.pk-plus[aria-expanded="true"] { border-color: var(--gruen-9); }
-.pk-pfeil { padding: 8px; margin-left: -4px; }
-.pk-feld { border-top: 1px solid var(--grau-4); padding: 10px 0 4px; margin: 0; }
-.pk-nummern { display: flex; flex-wrap: wrap; gap: 8px; }
+.pk-text button.pk-einw span { font-size: 13px; color: inherit; }
+.pk-text button.pk-einw .pk-ja.ok, .pk-ja.ok { color: var(--gruen-10); }
+.pk-text button.pk-einw .pk-ja.warn, .pk-ja.warn { color: var(--gelb-5); }
+.pk-text button.pk-einw .pk-ja.err, .pk-ja.err { color: var(--rot-9); }
+.pk-ja { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.pk-ja svg.ico { width: 14px; height: 14px; flex: none; }
+.pk-ja svg.ico.pk-winkel { color: var(--grau-9); margin-left: 4px; }
+.pk-feld { border-top: 1px solid var(--grau-4); padding: 10px 0 4px; margin: 8px 0 0; }
+.pk-liste { list-style: none; display: grid; gap: 2px; }
+.pk-liste a { display: inline-block; padding: 5px 0; font-size: 14px; color: var(--gruen-9); }
+.pk-liste a.warn { color: var(--gelb-5); } .pk-liste a.err { color: var(--rot-9); }
+.pk-nummern { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pk-nummern button { min-height: 0; padding: 7px 12px; font-size: 14px; margin: 0; }
 .pk-sms { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
 .pk-sms-kopf { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .pk-sms-kopf a, .pk-verz { font-size: 13px; }
@@ -542,9 +558,6 @@ button.pk-einw:hover { background: var(--grau-2); }
 .pk-schritte .loeschen-frage button { padding: 0; }
 @media (max-width: 1000px) { .pk-tafel .pk-zeile { grid-template-columns: 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--grau-3); } .pk-schritte { justify-content: flex-start; } }
 @media (max-width: 640px) {
-  .pk-offen { flex: 1 0 100%; flex-direction: column; }
-  .pk-offen a { display: flex; min-height: 40px; }
-  button.pk-einw { min-height: 40px; justify-content: flex-start; }
   .pk-schritte button, .pk-schritte a.button { min-height: 40px; }
 }
 /* Patientenwahl ohne T2med (Entwurf A, beta.261): leere Patientenkarte mit Suche im Telefonbuch und „Von Hand“ (Praxisherz.patientWahl in core.js) */
@@ -1716,6 +1729,12 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .tx > .card, .tx-rechts > .card { margin: 0; }
 .tx-rechts { display: grid; gap: 16px; }
 .tx-rechts > .card { position: relative; }
+.tx-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tx-zurueck { display: none; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
+.tx-zurueck .ico { width: 18px; height: 18px; }
+.tx-wo { display: contents; }
+.tx-form > .tx-vorschau { padding: 8px 10px; border-radius: 8px; background: var(--grau-2); color: var(--grau-11); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tx-form > .tx-vorschau[hidden] { display: none; }
 .tx-zeilen { list-style: none; margin: 12px 0 0; padding: 0; }
 .tx-zeile { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .tx-zeile.an { background: var(--gruen-1); }
@@ -1724,7 +1743,9 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .tx-zeile strong { overflow-wrap: anywhere; }
 .tx-wege, .tx-orte { color: var(--grau-9); font-size: 14px; }
 .tx-zwischen { margin: 20px 0 0; font-size: 14px; color: var(--grau-9); }
-.tx-form { display: grid; gap: 10px; justify-items: start; }
+.tx-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+#text.card { overflow: visible; }
+#text .tx-speichern { position: sticky; bottom: 12px; z-index: 5; }
 .tx-form > label, .tx-form > textarea, .tx-form > fieldset, .tx-form > p { width: 100%; margin: 0; }
 .tx-form textarea { width: 100%; box-sizing: border-box; }
 .tx-zahl { margin-top: -6px; }
@@ -1740,5 +1761,11 @@ form.box.wide > h2 { margin: 28px 0 12px; }
 .tx-form:has(input[value="fax"]:checked) .tx-nur-patient, .tx-form:not(:has(input[value="fax"]:checked)) .tx-nur-fax, .tx-form:not(:has(input[value="telefon"]:checked)) .tx-art { display: none; }
 .tx-weg { position: absolute; top: 20px; right: 20px; margin: 0; }
 .tx-rechts h2 { padding-right: 44px; }
-@media (max-width: 1100px) { .tx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tx-zeile > a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .tx-zeile .tx-wege, .tx-zeile .tx-orte { grid-column: 1; } .tx-zeile .ib { grid-column: 2; grid-row: 1 / span 3; } }
-@media (max-width: 760px) { .tx { grid-template-columns: minmax(0, 1fr); } .tx-auf .tx-rechts { order: -1; } .tx:not(.tx-auf) #text { display: none; } }
+@media (max-width: 1100px) { .tx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tx-zeile > a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .tx-zeile .tx-wo { display: flex; flex-wrap: wrap; gap: 0 8px; grid-column: 1; font-size: 13px; } .tx-wo > span { font-size: inherit; } .tx-zeile .ib { grid-column: 2; grid-row: 1 / span 2; } }
+/* Handy: erst die Liste, nach der Wahl nur das Formular mit „Zur Liste“; „Speichern“ bleibt über der Leiste unten sichtbar */
+@media (max-width: 760px) {
+  .tx { grid-template-columns: minmax(0, 1fr); }
+  .tx-auf > .tx-liste, .tx-auf #signatur:not(:has([data-tx-offen])), .tx:not(.tx-auf) #text { display: none; }
+  .tx-auf .tx-zurueck { display: inline-flex; }
+  #text .tx-speichern { bottom: calc(76px + env(safe-area-inset-bottom)); width: 100%; }
+}

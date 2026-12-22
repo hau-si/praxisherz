@@ -59,7 +59,7 @@ try {
         try { if (Speicher::pdo()->query("SELECT 1 FROM faxe WHERE status = 'wartet' AND dokument > 0 LIMIT 1")->fetchColumn()) Faxen::abgleichen(); } catch (Throwable) { /* kommt mit dem Dienst */ }
     };
 
-    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzDokumente\Karte::zeilen($r, $wer['login'], $p, $vorgang));
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzDokumente\Karte::zeilen($r, $wer['login'], $p, $vorgang), mehrzahl: 'Dokumente');
     if ($rel === '/hinweise') {
         // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);

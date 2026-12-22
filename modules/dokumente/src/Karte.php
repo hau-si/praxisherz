@@ -29,11 +29,13 @@ final class Karte {
             if (!$darf || ((int)$d['mail_ordner'] > 0 && $d['status'] !== 'arzt')) continue;
             $was = ['facharzt' => 'Facharztbrief', 'krankenhaus' => 'Krankenhausbrief', 'pflegeheim' => 'Anfrage vom Pflegeheim', 'pflegedienst' => 'Schreiben vom Pflegedienst', 'labor' => 'Laborbericht'][$d['art']] ?? 'Dokument';
             $out[] = \PraxisherzKarte::zeile($was . ($d['status'] === 'arzt' ? ' beim Arzt' : ' im Posteingang') . ', ' . \PraxisherzKarte::wann((int)$d['eingang']),
-                dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . $id, 'dokument', (int)$d['dringend'] ? 'err' : 'warn');
+                dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . $id, 'dokument', (int)$d['dringend'] ? 'err' : ($d['wieder'] === $heute ? 'warn' : ''),
+                (['facharzt' => 'Brief', 'krankenhaus' => 'Brief', 'pflegeheim' => 'Pflegeheim', 'pflegedienst' => 'Pflegedienst', 'labor' => 'Labor'][$d['art']] ?? 'Dokument') . ($d['status'] === 'arzt' ? ' beim Arzt' : ' ' . \PraxisherzKarte::wannKurz((int)$d['eingang'])));
         }
         $auf = array_values(array_filter(Dokumente::aufgabenOffen($login), static fn(array $a): bool => isset($meine[(int)$a['dokument']]) && (string)$a['dokument'] !== $vorgang));
-        if ($auf) $out = [...array_slice($out, 0, \PraxisherzKarte::MAX - 1), \PraxisherzKarte::zeile(count($auf) === 1 ? 'Aufgabe fällig: ' . mb_strimwidth((string)$auf[0]['text'], 0, 50, '…') : count($auf) . ' Aufgaben fällig',
-            dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$auf[0]['dokument'], 'checkliste', $auf[0]['faellig'] !== '' && $auf[0]['faellig'] < $heute ? 'err' : 'warn')];
+        foreach ($auf as $a) $out[] = \PraxisherzKarte::zeile('Aufgabe: ' . mb_strimwidth((string)$a['text'], 0, 60, '…'), dk_basis() . ($r['eingang'] ? '/?id=' : '/vidieren?id=') . (int)$a['dokument'],
+            'checkliste', $a['faellig'] !== '' && $a['faellig'] < $heute ? 'err' : ($a['faellig'] === $heute ? 'warn' : ''), 'Aufgabe');
+        usort($out, static fn(array $a, array $b): int => ($b['stufe'] === 'err') <=> ($a['stufe'] === 'err'));
         return $out;
     }
 }

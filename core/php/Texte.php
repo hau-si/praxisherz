@@ -19,6 +19,11 @@ final class Texte {
     public const ORTE = ['telefon' => 'Telefon', 'dokumente' => 'Dokumente', 'karte' => 'Patientenkarte'];
     /** Art des Anliegens im Telefon; an einem Anliegen stehen die Texte seiner Art und die für „alle“. */
     public const ARTEN = ['alle' => 'Alle Anliegen', 'rezept' => 'Rezept', 'ueberweisung' => 'Überweisung', 'termin' => 'Termin', 'rueckruf' => 'Rückruf', 'sonstiges' => 'Sonstiges', 'email' => 'E-Mail'];
+    /** Beschriftung der Knöpfe zum Einfügen und Beispiel für die Vorschau (erfundener Patient). */
+    public const BEISPIELE = ['anrede' => ['Anrede', 'Guten Tag Max Mustermann'], 'vorname' => ['Vorname', 'Max'], 'nachname' => ['Nachname', 'Mustermann'], 'medikamente' => ['Medikamente', 'Beispielmittel 5 mg'],
+        'fachrichtung' => ['Fachrichtung', 'Augenheilkunde'], 'praxis' => ['Name der Praxis', ''], 'praxis_telefon' => ['Telefon der Praxis', ''], 'praxis_telefon_satz' => ['', ''], 'datum' => ['Datum', ''],
+        'anhang' => ['Hinweis zum Anhang', 'Die PDF-Datei ist mit einem Passwort geschützt.'], 'passwort' => ['Hinweis zum Passwort', 'Das Passwort bekommen Sie per SMS.'],
+        'link' => ['Link', 'https://fragebogen.example.org/f/…'], 'gueltig_bis' => ['Gültig bis', ''], 'fragebogen' => ['Name des Fragebogens', 'den Fragebogen „Aufnahme“']];
     public const PLATZHALTER = ['anrede' => '„Guten Tag Vorname Nachname“', 'vorname' => 'Vorname', 'nachname' => 'Nachname', 'medikamente' => 'Medikamente aus dem Anliegen (in einer Zeile)',
         'fachrichtung' => 'Fachrichtung der Überweisung', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis', 'datum' => 'heutiges Datum'];
     /** Ein Fax geht an eine Einrichtung, nicht an den Patienten: nur Angaben der Praxis. */
@@ -29,7 +34,9 @@ final class Texte {
     public const ZEICHEN = ['sms' => 320, 'mail' => 2000, 'fax' => 600];
     public const TITEL_MAX = 60;
     public const SIGNATUR_MAX = 1000;
-    public const MAX = 60;
+    /** So viele Texte lassen sich anlegen. Die Übernahme aus den Modulen darf darüber liegen (GRENZE, gleich in ueberblick.py und verbindungen.py): nichts fällt still weg. */
+    public const MAX = 100;
+    public const GRENZE = 200;
     /** Größe des Pakets (der root-Dienst nimmt höchstens 60 000 Zeichen an). */
     private const PAKET_MAX = 55_000;
 
@@ -55,8 +62,8 @@ final class Texte {
     ];
 
     /**
-     * Feste Begleittexte, die ein Modul von selbst mitschickt: nicht löschbar, Weg und Ort stehen fest. „pflicht“ = Platzhalter, ohne die die Nachricht
-     * unbrauchbar wäre, „max“ = Grenze, wenn eingesetzte Werte (Link) noch Platz brauchen. Absichtlich gibt es keinen Platzhalter für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
+     * Feste Begleittexte beim Versand aus einem Modul: nicht löschbar, Weg und Ort stehen fest. „pflicht“ = Platzhalter, ohne die die Nachricht
+     * unbrauchbar wäre, „laengen“ = Höchstlänge eingesetzter Werte (die Grenze gilt für den fertigen Text), „einmal“ = höchstens einmal erlaubt. Absichtlich gibt es keinen Platzhalter für Titel oder Inhalt eines Dokuments (E-Mail und SMS sind unverschlüsselt).
      */
     public const FEST = [
         'rechnung_mail' => ['titel' => 'Rechnung im Anhang', 'modul' => 'kasse', 'ort' => 'Kasse', 'weg' => 'mail', 'betreff' => 'Ihre Rechnung',
@@ -65,15 +72,16 @@ final class Texte {
         'dokument_mail' => ['titel' => 'Dokument im Anhang', 'modul' => 'dokumente', 'ort' => 'Dokumente', 'weg' => 'mail', 'betreff' => 'Dokument aus Ihrer Praxis',
             'text' => "Guten Tag,\n\nim Anhang finden Sie ein Dokument aus unserer Praxis. {{anhang}}\n\n{{passwort}}\n\nBitte antworten Sie nicht auf diese E-Mail mit Gesundheitsangaben; rufen Sie uns bei Fragen an.",
             'platzhalter' => ['anhang' => 'erklärt die geschützte PDF- oder ZIP-Datei', 'passwort' => 'sagt, woher das Passwort kommt (nie das Passwort selbst)', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['passwort']],
-        'fragebogen_sms' => ['titel' => 'Fragebogen bitte ausfüllen', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'max' => 200, 'betreff' => '',
+        'fragebogen_sms' => ['titel' => 'Einladung zum Fragebogen (SMS)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'sms', 'laengen' => ['praxis' => 60, 'praxis_telefon' => 25, 'gueltig_bis' => 10, 'link' => 120], 'einmal' => ['link'], 'betreff' => '',
             'text' => '{{praxis}}: Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis {{gueltig_bis}}): {{link}}',
             'platzhalter' => ['link' => 'Link zum Fragebogen', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
-        'fragebogen_mail' => ['titel' => 'Fragebogen bitte ausfüllen', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'mail', 'betreff' => 'Fragebogen von {{praxis}}',
+        'fragebogen_mail' => ['titel' => 'Einladung zum Fragebogen (E-Mail)', 'modul' => 'fragebogen', 'ort' => 'Fragebogen', 'weg' => 'mail', 'betreff' => 'Fragebogen von {{praxis}}',
             'text' => "Guten Tag,\n\nbitte füllen Sie vor Ihrem Termin {{fragebogen}} aus:\n\n{{link}}\n\nDer Link gilt bis zum {{gueltig_bis}} und nur einmal. Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt. Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.",
             'platzhalter' => ['link' => 'Link zum Fragebogen', 'fragebogen' => '„den Fragebogen …“ mit dem Namen des Bogens', 'gueltig_bis' => 'letzter Tag, an dem der Link gilt', 'praxis' => 'Name der Praxis', 'praxis_telefon' => 'Telefon der Praxis'], 'pflicht' => ['link']],
     ];
 
     private const SCHLUESSEL = 'praxis.texte';
+    private const GESCHEITERT = 'praxis.texte.gescheitert';
     private const VERTEILT = 'praxis.texte.verteilt';
     private const VERSUCH = 'praxis.texte.versuch';
 
@@ -85,7 +93,7 @@ final class Texte {
     /** Texte aus einer unsicheren Quelle auf die feste Form bringen; Unbrauchbares fällt weg. @return list<array{id:string,titel:string,text:string,art:string,wege:list<string>,orte:list<string>}> */
     public static function bereinigt(mixed $liste): array {
         $out = [];
-        foreach (is_array($liste) ? array_slice($liste, 0, self::MAX) : [] as $t) {
+        foreach (is_array($liste) ? array_slice($liste, 0, self::GRENZE) : [] as $t) {
             if (!is_array($t) || !is_string($t['titel'] ?? null) || !is_string($t['text'] ?? null) || trim($t['titel']) === '' || trim($t['text']) === '') continue;
             $wege = array_values(array_intersect(array_keys(self::WEGE), (array)($t['wege'] ?? [])));
             $orte = array_values(array_intersect(array_keys(self::ORTE), (array)($t['orte'] ?? [])));
@@ -203,7 +211,10 @@ final class Texte {
         $betreff = trim((string)preg_replace('/\s+/u', ' ', $betreff));
         $text = self::text($text);
         $erlaubt = array_keys($f['platzhalter']);
-        self::pruefen($f['titel'], $text, $f['max'] ?? self::ZEICHEN[$f['weg']], $erlaubt);
+        self::pruefen($f['titel'], $text, self::ZEICHEN[$f['weg']], $erlaubt);
+        foreach ($f['einmal'] ?? [] as $p) if (preg_match_all('/\{\{\s*' . $p . '\s*\}\}/', $text) > 1) throw new Problem('„' . $f['titel'] . '“: {{' . $p . '}} darf nur einmal vorkommen.', 422);
+        if (isset($f['laengen']) && ($n = mb_strlen(self::einsetzen($text, array_map(static fn(int $l): string => str_repeat('x', $l), $f['laengen'])))) > self::ZEICHEN[$f['weg']])
+            throw new Problem('„' . $f['titel'] . '“: Mit Link und Name der Praxis kann die Nachricht bis zu ' . $n . ' Zeichen lang werden, erlaubt sind ' . self::ZEICHEN[$f['weg']] . '. Bitte ' . ($n - self::ZEICHEN[$f['weg']]) . ' Zeichen kürzen.', 422);
         foreach ($f['pflicht'] as $p) if (!preg_match('/\{\{\s*' . $p . '\s*\}\}/', $text)) throw new Problem('„' . $f['titel'] . '“: {{' . $p . '}} muss im Text stehen (' . $f['platzhalter'][$p] . ').', 422);
         if ($f['weg'] === 'mail') self::pruefen('Betreff', $betreff, 150, ['praxis']);
         $this->aendern(function (array &$d) use ($id, $f, $betreff, $text): void {
@@ -232,11 +243,26 @@ final class Texte {
     /**
      * Einmal je Modul: Seine bisherigen Texte (Schlüssel „texte“ der Auskunft, docs/MODULE-TOML.md) treten an die Stelle der mitgelieferten – mit Reihenfolge
      * und Arten. Was hier schon geändert oder angelegt wurde, bleibt; gleicher Titel und Text steht nur einmal da. Danach löscht das Modul seine alte Ablage.
+     * Passt etwas nicht (zu viele oder zu lange Texte), wirft es Problem: Nichts ist übernommen, das Modul behält seine Ablage (nichtUebernommen()).
      */
     public function uebernehmen(array $auskunft): bool {
         $da = [];
         foreach ($auskunft as $m) if (isset(self::VORGABEN[$m['id']]) && is_array($m['auskunft']['texte'] ?? null)) $da[$m['id']] = $m['auskunft']['texte'];
         if (!$da || !array_diff(array_keys($da), $this->laden()['uebernommen'])) return false;
+        // Jedes Modul für sich: Passt eines nicht, kommt das andere trotzdem herüber.
+        $ok = false; $gescheitert = [];
+        foreach ($da as $modul => $alt) {
+            try { $ok = $this->einModul([$modul => $alt]) || $ok; } catch (Problem) { $gescheitert[] = $modul; }
+        }
+        $merk = implode(',', $gescheitert);
+        if ((string)$this->db->setting(self::GESCHEITERT) !== $merk) $this->db->store(self::GESCHEITERT, $merk);
+        return $ok;
+    }
+
+    /** Module, deren Texte nicht übernommen werden konnten (zusammen zu viele oder zu lang). @return list<string> */
+    public function nichtUebernommen(): array { return array_values(array_diff(array_filter(explode(',', (string)$this->db->setting(self::GESCHEITERT))), $this->laden()['uebernommen'])); }
+
+    private function einModul(array $da): bool {
         return $this->aendern(function (array &$d) use ($da): bool {
             $geaendert = false;
             foreach ($da as $modul => $alt) {
@@ -257,7 +283,8 @@ final class Texte {
                     while ($t['id'] === '' || in_array($t['id'], $belegt, true)) $t['id'] = bin2hex(random_bytes(4));
                     $neu[] = $t;
                 }
-                $d['liste'] = array_slice([...$vor, ...$neu, ...array_slice($rest, count($vor))], 0, self::MAX);
+                $d['liste'] = [...$vor, ...$neu, ...array_slice($rest, count($vor))];
+                if (count($d['liste']) > self::GRENZE) throw new Problem('Es sind zu viele Texte.', 422);
             }
             return $geaendert;
         });

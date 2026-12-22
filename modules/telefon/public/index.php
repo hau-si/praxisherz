@@ -119,7 +119,8 @@ try {
     };
     // Patientenkarte der Basis (jedes Modul): offene Anliegen, Anrufen und SMS; Rechte prüft Karte je Teil.
     if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => Karte::zeilen($k, $p, $vorgang), static fn(array $p): array => Karte::mehr($k, $p),
-        ['sms' => static fn(array $p, array $ein): string => Karte::sms($k, tf_t2med($k), $p, $ein)]);
+        ['sms' => static fn(array $p, array $ein): string => Karte::sms($k, tf_t2med($k), $p, $ein),
+            'telefon' => static fn(array $p, array $ein): string => Karte::telefon($k, $ein)], 'Anliegen');
     if ($rel === '/patienten/suche') {
         // Suche im Telefonverzeichnis (Suchfeld oben): Name, Nummer, Patientennummer, Geburtsdatum.
         if (!$darfPatienten) $json(['fehler' => 'Dafür fehlt das Recht.'], 403);
