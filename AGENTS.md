@@ -38,9 +38,15 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.451 (Agent 2.22.0), Dokumente (`dokumente`) 0.1.0-beta.71, Sono (`sono`) 0.1.0-beta.53, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.92, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.156, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.107, Telefon 0.1.0-beta.194, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.452 (Agent 2.23.0), Dokumente (`dokumente`) 0.1.0-beta.71, Sono (`sono`) 0.1.0-beta.53, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.93, Briefkasten 0.1.0-beta.20, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.156, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.107, Telefon 0.1.0-beta.195, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
+
+### Schmales Fenster am Symbol, Schalter der Warteschlange, Versicherung im Verzeichnis (Basis beta.452, Agent 2.23.0, Telefon beta.195, Fragebogen beta.93; Wahl des Nutzers 22.12.2026: Entwurf A)
+
+- **Fenster des Agenten 264 breit** (`fensterWeite` in `fenster.go`, `FENSTER_BREITE` in `symbol-linux.py`, `TEL_B` in `symbol-macos.js`): alles in Ordnung = nur der Punkt; je Anrufer 40 px mit runden Knöpfen an festen Plätzen (rotes Herz = T2med, grünes = Praxisherz, Hörer); Herzen in der Zeile des Anrufers nur, wenn er selbst der Patient ist, sonst beim Namen darunter; mehrere Patienten: „2 ▾“ klappt auf (`NamenZeigen`, keine zweite Wahl mehr). Was ein Symbolknopf tut, steht als `Titel` in der untersten Zeile (Windows) bzw. als Tooltip. **Änderungen immer in allen drei Dateien.** Wine zeigt statt der Symbole Kästchen (Schrift fehlt); für die Probe muss `status.json` die Version des Agenten nennen, sonst startet er sich ständig neu.
+- **Warteschlange:** Starter-Aktion `schlange` {an: true|false} → `Anrufe::schlangeAmPc` (Telefon des PCs, gleicher Weg wie der Schalter im Browser), Skripte `--telefon schlange an|ab`, Felder `schalter|schlange` der Antwort `anrufer`; `Anrufer::fuerPc` nennt das Telefon auch bei ausgeschalteter Anruferliste.
+- **Versicherung:** Feld `versicherung` in `Verzeichnis::speichern` und im Patientenformular; Fragebogen: „Patient fragen“ vorgewählt, Bekanntes aus dem Verzeichnis geht vor.
 
 ### Warteschlange klingelt sofort (Telefon beta.194, Basis beta.451; Wahl des Nutzers 22.12.2026)
 

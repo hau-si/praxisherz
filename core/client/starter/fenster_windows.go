@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -25,6 +26,8 @@ var (
 )
 
 const (
+	wmMouseMove    = 0x0200
+	wmMouseLeave   = 0x02A3
 	wmFenster      = wmApp + 8 // Ergebnis einer Netzanfrage ist da
 	wmMouseWheel   = 0x020A
 	wmCtlColorEdit = 0x0133
@@ -45,10 +48,12 @@ var telErgebnisse struct {
 	sync.Mutex
 	runde   int // Fenster offen seit
 	suche   int
+	frage   int // nur die Antwort auf die jüngste Frage nach dem Stand zählt
 	stand   *TelStand
 	treffer []Treffer
 	fertig  bool // Suche beantwortet
 	meldung string
+	bis     time.Time // so lange bleibt ein Fehler der Warteschlange stehen, auch wenn neu abgefragt wird
 }
 
 func (t *trayZustand) sichtbar() bool {
@@ -62,7 +67,7 @@ func (t *trayZustand) feldAnlegen(inst uintptr) {
 	if t.feld == 0 {
 		return
 	}
-	t.feldFont = t.font(15, false)
+	t.feldFont = t.font(14, false)
 	pSendMessageW.Call(t.feld, wmSetFont, t.feldFont, 1)
 	pSendMessageW.Call(t.feld, emSetLimitText, 60, 0)
 	t.feldAlt, _, _ = pSetWindowLongPtr.Call(t.feld, gwlpWndProc, syscall.NewCallback(feldProc))
@@ -169,28 +174,50 @@ func (t *trayZustand) schliessen() {
 
 // anruferHolen fragt im Hintergrund nach den letzten Anrufern.
 func (t *trayZustand) anruferHolen() {
+	if !t.fenster.Schaltet {
+		t.standHolen(nil)
+	}
+}
+
+// standHolen: erst vorher (Warteschlange umschalten), dann den Stand vom Server. Nur die Antwort auf die jüngste Frage zählt – sonst
+// spränge der Schalter durch eine ältere kurz zurück.
+func (t *trayZustand) standHolen(vorher func(*Config) error) {
 	telErgebnisse.Lock()
-	runde := telErgebnisse.runde
+	telErgebnisse.frage++
+	runde, frage := telErgebnisse.runde, telErgebnisse.frage
 	telErgebnisse.Unlock()
 	hwnd, ordner := t.hwnd, t.ordner
 	go func() {
 		var s TelStand
 		cfg, err := loadConfig(filepath.Join(ordner, "client.json"))
+		var schaltfehler error
+		if err == nil && vorher != nil {
+			schaltfehler = vorher(cfg)
+		}
 		if err == nil {
 			s, err = telAnrufer(cfg, nil)
 		}
 		telErgebnisse.Lock()
-		if runde != telErgebnisse.runde {
+		if runde != telErgebnisse.runde || frage != telErgebnisse.frage {
 			telErgebnisse.Unlock()
+			if schaltfehler != nil { // Fenster schon zu: Der Fehler meldet sich als Sprechblase
+				telMelden(hwnd, telFehlertext(schaltfehler), true)
+			}
 			return
 		}
 		if err != nil {
-			telErgebnisse.meldung = "Letzte Anrufer: Server gerade nicht erreichbar"
+			telErgebnisse.meldung = "Server gerade nicht erreichbar"
 			if telErgebnisse.stand == nil {
 				telErgebnisse.stand = &TelStand{Alt: true}
 			}
 		} else {
-			telErgebnisse.stand, telErgebnisse.meldung = &s, ""
+			telErgebnisse.stand = &s
+			switch {
+			case schaltfehler != nil:
+				telErgebnisse.meldung, telErgebnisse.bis = telFehlertext(schaltfehler), time.Now().Add(40*time.Second)
+			case vorher != nil || time.Now().After(telErgebnisse.bis):
+				telErgebnisse.meldung = ""
+			}
 		}
 		telErgebnisse.Unlock()
 		pPostMessageW.Call(hwnd, wmFenster, 0, 0)
@@ -257,11 +284,19 @@ func (t *trayZustand) fensterAktion(k Teil) {
 		t.fenster.Details = !t.fenster.Details
 		t.neu()
 	case "mehr":
-		t.fenster.Alle, t.fenster.Ab, t.fenster.Namen, t.fenster.Name = !t.fenster.Alle, 0, "", 0
+		t.fenster.Alle, t.fenster.Ab, t.fenster.Namen = !t.fenster.Alle, 0, ""
 		t.neu()
 	case "namen":
-		t.fenster.NamenWaehlen(k.ID, k.Nr)
+		t.fenster.NamenZeigen(k.ID)
 		t.neu()
+	case "schlange":
+		if t.fenster.Schaltet || t.fenster.Stand == nil {
+			return
+		}
+		_, an := t.fenster.Stand.Telefon.Schalten()
+		t.fenster.Schaltet = true
+		t.neu()
+		t.standHolen(func(cfg *Config) error { return telSchlange(cfg, !an, nil) })
 	case "start":
 		t.eingabe()
 	case "treffer":
@@ -328,6 +363,7 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 			}
 		} else if telErgebnisse.stand != nil {
 			t.fenster.StandSetzen(telErgebnisse.stand)
+			t.fenster.Schaltet = false
 			t.fenster.Blaettern(0)
 		}
 		t.fenster.Meldung = telErgebnisse.meldung
@@ -353,6 +389,26 @@ func fensterNachricht(t *trayZustand, nachricht, wparam, lparam uintptr) (uintpt
 			}
 			return 0, true
 		}
+	case wmMouseMove: // steht die Maus auf einem Knopf, sagt die unterste Zeile, was er tut
+		x, y := int32(int16(lparam&0xFFFF)), int32(int16((lparam>>16)&0xFFFF))
+		if titel := TitelAuf(t.teile, float64(x)/t.skala, float64(y)/t.skala); titel != t.fenster.Zeigt {
+			t.fenster.Zeigt = titel
+			t.neu()
+		}
+		tme := struct {
+			groesse, was uint32
+			fenster      uintptr
+			zeit         uint32
+		}{was: 2, fenster: t.hwnd} // TME_LEAVE
+		tme.groesse = uint32(unsafe.Sizeof(tme))
+		pTrackMouseEvent.Call(uintptr(unsafe.Pointer(&tme)))
+		return 0, true
+	case wmMouseLeave:
+		if t.fenster.Zeigt != "" && t.sichtbar() {
+			t.fenster.Zeigt = ""
+			t.neu()
+		}
+		return 0, true
 	case wmMouseWheel:
 		n := 1
 		if int16(wparam>>16) > 0 {

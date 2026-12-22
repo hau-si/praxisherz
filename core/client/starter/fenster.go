@@ -1,8 +1,8 @@
 package main
 
-// Fenster „Praxisherz“ am Symbol (Wahl des Nutzers 21.12.2026: Entwurf A): Alles Grüne ist ein Punkt „alles in Ordnung“, nur Gelbes und
-// Rotes steht als Zeile da, „Details“ klappt die bisherigen Zeilen und Knöpfe auf. Darunter wählen („Name oder Nummer“) und die letzten
-// Anrufer mit Akte und Rückruf. Hier steht alles, was nicht vom System abhängt: Abfragen beim Telefon-Modul, Inhalt und Lage der Teile.
+// Fenster „Praxisherz“ am Symbol (Wahl des Nutzers 22.12.2026: schmal, Entwurf A): Alles Grüne ist nur ein Punkt, Gelbes und Rotes steht
+// als Zeile da, „Details“ klappt Zustand und Knöpfe auf. Darunter wählen („Name oder Nummer“) und die letzten Anrufer: zwei Zeilen Text,
+// daneben rotes Herz (T2med), grünes Herz (Praxisherz) und Hörer; unten der Schalter für die Warteschlange. Hier steht alles, was nicht vom System abhängt: Abfragen beim Telefon-Modul, Inhalt und Lage der Teile.
 // Gezeichnet wird in tray_windows.go, symbol-linux.py und symbol-macos.js (die beiden Skripte fragen über „--telefon …“).
 //
 // Datenschutz: Namen, Nummern und Suchtexte gibt es nur im Speicher, solange das Fenster offen ist – nie in Dateien, Protokollen oder
@@ -27,9 +27,9 @@ import (
 const (
 	anruferTakt  = 15 * time.Second // so oft fragt das offene Fenster nach
 	anruferMax   = 40
-	fensterZahl  = 3 // so viele Anrufer zeigt das Fenster (Wunsch des Nutzers 22.12.2026: sonst zu groß); „Alle anzeigen“ klappt auf
-	fensterAlle  = 7 // aufgeklappt höchstens so viele auf einmal, das Mausrad blättert
-	fensterWeite = 372
+	fensterZahl  = 3  // so viele Anrufer zeigt das Fenster (Wunsch des Nutzers 22.12.2026: sonst zu groß); „Alle anzeigen“ klappt auf
+	fensterAlle  = 10 // aufgeklappt höchstens so viele auf einmal, das Mausrad blättert
+	fensterWeite = 264
 )
 
 // Beschriftung der beiden Knöpfe am Patienten (gleich in symbol-linux.py und symbol-macos.js).
@@ -77,6 +77,11 @@ type TelAnschluss struct {
 	Nummer   string `json:"nummer"`
 	Name     string `json:"name"`
 	Schlange string `json:"schlange"` // an | ab | …
+}
+
+// Schalten: Lässt sich das Telefon hier an der Warteschlange an- und abmelden? an = es nimmt gerade Anrufe an.
+func (a *TelAnschluss) Schalten() (geht, an bool) {
+	return a != nil && (a.Schlange == "an" || a.Schlange == "ab" || a.Schlange == "aus"), a != nil && a.Schlange == "an"
 }
 
 // TelStand: Antwort des Telefon-Moduls. Alt = das Modul kennt die Abfrage noch nicht (dann nur das Wählfeld wie bisher).
@@ -161,6 +166,18 @@ func telAuftrag(cfg *Config, aktion, id string, nr int, pruef string, client *ht
 	return link, err
 }
 
+// telFehlertext: der Grund ohne die Vorsätze für das Protokoll.
+func telFehlertext(err error) string {
+	s := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "Telefon-Link: "), "Telefon: ")
+	return kuerzen(strings.TrimPrefix(s, "der Server lehnt ab: "), 200)
+}
+
+// telSchlange: das Telefon dieses PCs an der Warteschlange an- oder abmelden.
+func telSchlange(cfg *Config, an bool, client *http.Client) error {
+	_, err := telErgebnis(cfg, map[string]any{"action": "schlange", "an": an}, client)
+	return err
+}
+
 // telLeitung: Annehmen, Ablehnen oder Auflegen am Tischtelefon dieses Platzes – nur der gerade angezeigte Anruf (Kennung aus anruf.json).
 func telLeitung(cfg *Config, was, id string, client *http.Client) error {
 	if !anrufKennungRe.MatchString(id) || (was != "annehmen" && was != "ablehnen" && was != "auflegen") {
@@ -219,29 +236,31 @@ type Teil struct {
 	ID         string
 	Nr         int
 	Pruef      string // Prüfwert des Patienten (akte, praxisherz)
+	Titel      string // was der Klick tut: steht unten, solange die Maus darauf zeigt
 }
 
 // Fenster: alles, was es zeigt. Namen und Nummern darin leert das Fenster beim Schließen (Leeren).
 type Fenster struct {
-	Ansicht Ansicht
-	Telefon bool // der Server hat ein Telefon-Modul
-	Details bool
-	Alle    bool      // Liste der Anrufer aufgeklappt
-	Stand   *TelStand // nil = noch nicht geholt
-	Such    string
-	Gesucht bool // die Antwort zu Such ist da
-	Treffer []Treffer
-	Wahl    int     // gewählter Treffer (Pfeiltasten)
-	Ab      int     // erste gezeigte Zeile (Mausrad)
-	Platz   float64 // Höhe des Bildschirms in Punkten (0 = egal): passt nicht alles, zeigt das Fenster weniger Anrufer
-	zahl    int
-	Namen   string // Kennung des Eintrags, bei dem gerade ein Name zu wählen ist
-	Name    int    // dort gewählter Name (ab 1; 0 = noch keiner)
-	Meldung string
+	Ansicht  Ansicht
+	Telefon  bool // der Server hat ein Telefon-Modul
+	Details  bool
+	Alle     bool      // Liste der Anrufer aufgeklappt
+	Stand    *TelStand // nil = noch nicht geholt
+	Such     string
+	Gesucht  bool // die Antwort zu Such ist da
+	Treffer  []Treffer
+	Wahl     int     // gewählter Treffer (Pfeiltasten)
+	Ab       int     // erste gezeigte Zeile (Mausrad)
+	Platz    float64 // Höhe des Bildschirms in Punkten (0 = egal): passt nicht alles, zeigt das Fenster weniger Anrufer
+	zahl     int
+	Namen    string // Kennung des Eintrags, dessen Patienten aufgeklappt sind
+	Meldung  string
+	Zeigt    string // Titel des Knopfs unter der Maus
+	Schaltet bool   // Warteschlange wird gerade umgeschaltet
 }
 
 func (f *Fenster) Leeren() {
-	f.Stand, f.Treffer, f.Such, f.Gesucht, f.Wahl, f.Ab, f.Namen, f.Name, f.Meldung, f.Details, f.Alle = nil, nil, "", false, 0, 0, "", 0, "", false, false
+	f.Stand, f.Treffer, f.Such, f.Gesucht, f.Wahl, f.Ab, f.Namen, f.Meldung, f.Zeigt, f.Details, f.Alle, f.Schaltet = nil, nil, "", false, 0, 0, "", "", "", false, false, false
 }
 
 // Feld: Gibt es das Wählfeld? Nur mit Telefon-Modul und einem Telefon an diesem PC (bis zur ersten Antwort schon sichtbar).
@@ -270,25 +289,19 @@ func (f *Fenster) Blaettern(n int) bool {
 	if neu == f.Ab {
 		return false
 	}
-	f.Ab, f.Namen, f.Name = neu, "", 0
+	f.Ab, f.Namen = neu, ""
 	return true
 }
 
-// NamenWaehlen: Klick auf „… Patienten“ (nr < 0: Auswahl auf oder zu) bzw. auf einen Namen (nochmals = Wahl aufheben).
-func (f *Fenster) NamenWaehlen(id string, nr int) {
-	switch {
-	case nr >= 0 && f.Namen == id && f.Name != nr+1:
-		f.Name = nr + 1
-	case nr >= 0 && f.Namen == id:
-		f.Name = 0
-	case f.Namen == id:
-		f.Namen, f.Name = "", 0
-	default:
-		f.Namen, f.Name = id, 0
+// NamenZeigen: Klick auf „2 ▾“ klappt die Patienten zu dieser Nummer auf oder zu.
+func (f *Fenster) NamenZeigen(id string) {
+	if f.Namen == id {
+		id = ""
 	}
+	f.Namen = id
 }
 
-// StandSetzen: neue Liste vom Server. Haben sich die Namen am aufgeklappten Eintrag geändert, gilt die Wahl nicht mehr.
+// StandSetzen: neue Liste vom Server. Haben sich die Namen am aufgeklappten Eintrag geändert, klappt er zu (sonst träfe der Klick einen anderen).
 func (f *Fenster) StandSetzen(neu *TelStand) {
 	namen := func(s *TelStand) string {
 		if s != nil {
@@ -301,7 +314,7 @@ func (f *Fenster) StandSetzen(neu *TelStand) {
 		return ""
 	}
 	if f.Namen != "" && namen(f.Stand) != namen(neu) {
-		f.Namen, f.Name = "", 0
+		f.Namen = ""
 	}
 	f.Stand = neu
 }
@@ -330,27 +343,25 @@ func (f *Fenster) Eingabe() (nummer string, suchen bool) {
 	return "", f.Gesucht && len(f.Treffer) == 0 && mitBuchstaben(f.Such)
 }
 
-// TelefonText: „Telefon Empfang 1 · nehme Anrufe an“.
+// TelefonText: „Empfang 1 · Warteschlange“ (daneben steht der Schalter) oder warum es keinen gibt.
 func (s *TelStand) TelefonText() string {
 	if s == nil || s.Alt {
 		return ""
 	}
-	if !s.An {
-		return "Letzte Anrufer sind an diesem PC aus"
-	}
 	if s.Telefon == nil {
+		if !s.An {
+			return "Letzte Anrufer sind an diesem PC aus"
+		}
 		return "Diesem PC ist kein Telefon zugeordnet"
 	}
 	t := "Telefon " + s.Telefon.Nummer
 	if s.Telefon.Name != "" {
-		t = "Telefon " + s.Telefon.Name
+		t = s.Telefon.Name
 	}
-	switch s.Telefon.Schlange {
-	case "an":
-		t += " · nehme Anrufe an"
-	case "ab":
-		t += " · abgemeldet"
-	case "getrennt":
+	if geht, _ := s.Telefon.Schalten(); geht {
+		return t + " · Warteschlange"
+	}
+	if s.Telefon.Schlange == "getrennt" {
 		t += " · nicht verbunden"
 	}
 	return t
@@ -358,15 +369,17 @@ func (s *TelStand) TelefonText() string {
 
 // Farben aus den Farbstufen der Basis (core.css).
 const (
-	fDunkel   = 0x1d3b36
-	fGrau     = 0x5c6e69
-	fGruen    = 0x12695d
-	fWeiss    = 0xffffff
-	fLinie    = 0xe5ebe8
-	fRot      = 0x993d2b
-	fGelbText = 0x6b4d00
-	fRand     = 0xc9d6d2
-	fHell     = 0xeef4f1
+	fDunkel    = 0x1d3b36
+	fGrau      = 0x5c6e69
+	fGruen     = 0x12695d
+	fWeiss     = 0xffffff
+	fLinie     = 0xe5ebe8
+	fRot       = 0x993d2b
+	fGelbText  = 0x6b4d00
+	fRand      = 0xc9d6d2
+	fHell      = 0xeef4f1
+	fHerzRot   = 0xc0392b
+	fHerzGruen = 0x2e9a6b
 )
 
 func punktFarbe(f int) uint32 {
@@ -413,38 +426,32 @@ func (f *Fenster) ersteZeile() int {
 }
 
 func (f *Fenster) bauen() ([]Teil, float64) {
-	const b, rand = float64(fensterWeite), 16.0
+	const b, rand = float64(fensterWeite), 12.0
 	t := []Teil{}
 	text := func(x, y, w, h float64, s string, gr float64, fett bool, farbe uint32, lage string) {
 		t = append(t, Teil{Art: "text", X: x, Y: y, W: w, H: h, Text: s, Gr: gr, Fett: fett, Farbe: farbe, Lage: lage})
 	}
 	linie := func(y float64) { t = append(t, Teil{Art: "linie", X: 0, Y: y, W: b, H: 1, Farbe: fLinie}) }
 	aktion := func(a, id string, nr int) { t[len(t)-1].Aktion, t[len(t)-1].ID, t[len(t)-1].Nr = a, id, nr }
-	knopf := func(x, y float64, symbol, a, id string, nr int) { // runder Knopf mit Ordner oder Hörer
-		t = append(t, Teil{Art: "rahmen", X: x, Y: y, W: 32, H: 32, Rund: 16, Farbe: fRand}, Teil{Art: "symbol", X: x, Y: y, W: 32, H: 32, Text: symbol, Gr: 15, Farbe: fGruen})
-		aktion(a, id, nr)
-	}
-	// Kopf: „Praxisherz“ (Klick öffnet die Startseite) und ein Punkt
+	// Kopf: „Praxisherz“ (Klick öffnet die Startseite) und ein Punkt; Worte stehen nur dabei, wenn etwas nicht stimmt
 	k := AnsichtKurz(f.Ansicht)
-	text(rand, 0, 120, 46, "Praxisherz", 15, true, fDunkel, "links")
+	text(rand, 0, 90, 30, "Praxisherz", 14, true, fDunkel, "links")
 	aktion("oeffnen", "", 0)
-	farbe := uint32(fGruen)
-	switch k.Farbe {
-	case Gelb:
-		farbe = fGelbText
-	case Rot:
-		farbe = fRot
-	case Blau:
-		farbe = 0x1f4f82
+	t[len(t)-1].Titel = "Praxisherz öffnen"
+	if k.Farbe != Gruen {
+		farbe := uint32(fGrau)
+		switch k.Farbe {
+		case Gelb:
+			farbe = fGelbText
+		case Rot:
+			farbe = fRot
+		case Blau:
+			farbe = 0x1f4f82
+		}
+		text(106, 0, b-106-rand-16, 30, k.Text, 12, false, farbe, "rechts")
 	}
-	breit := float64(len([]rune(k.Text)))*6.5 + 6
-	if breit > 200 {
-		breit = 200
-	}
-	text(b-rand-breit, 0, breit, 46, k.Text, 13, false, farbe, "rechts")
-	t = append(t, Teil{Art: "punkt", X: b - rand - breit - 14, Y: 18, W: 10, H: 10, Farbe: punktFarbe(k.Farbe)})
-	y := 46.0
-	linie(y)
+	t = append(t, Teil{Art: "punkt", X: b - rand - 10, Y: 10, W: 10, H: 10, Farbe: punktFarbe(k.Farbe), Titel: k.Text})
+	y := 30.0
 	// Nur, was nicht stimmt
 	for _, z := range k.Zeilen {
 		grund, schrift := uint32(0xfff6dd), uint32(fGelbText)
@@ -455,68 +462,117 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 			grund, schrift = 0xe6eefb, 0x1f4f82
 		}
 		satz := z.Titel + ": " + z.Wert
-		h := 12 + 17*float64(1+len([]rune(satz))/50)
-		if h < 34 {
-			h = 34
-		}
-		t = append(t, Teil{Art: "kasten", X: 0, Y: y + 1, W: b, H: h, Farbe: grund}, Teil{Art: "punkt", X: rand, Y: y + 13, W: 9, H: 9, Farbe: punktFarbe(z.Farbe)})
-		t = append(t, Teil{Art: "text", X: rand + 18, Y: y + 9, W: b - 2*rand - 18, H: h - 10, Text: satz, Gr: 13, Farbe: schrift, Lage: "links", Umbruch: true})
+		h := 10 + 16*float64(1+len([]rune(satz))/34)
+		t = append(t, Teil{Art: "kasten", X: 0, Y: y, W: b, H: h, Farbe: grund}, Teil{Art: "punkt", X: rand, Y: y + 9, W: 8, H: 8, Farbe: punktFarbe(z.Farbe)})
+		t = append(t, Teil{Art: "text", X: rand + 15, Y: y + 5, W: b - 2*rand - 15, H: h - 5, Text: satz, Gr: 12, Farbe: schrift, Lage: "links", Umbruch: true})
 		if z.Titel == "Alte Drucker" {
 			aktion("alte", "", 0)
 		}
 		y += h + 1
 	}
 	if f.Feld() {
-		y += 14
-		t = append(t, Teil{Art: "rahmen", X: rand, Y: y, W: b - 2*rand - 58, H: 46, Rund: 10, Farbe: fGruen, Gr: 2},
-			Teil{Art: "feld", X: rand + 12, Y: y + 12, W: b - 2*rand - 58 - 24, H: 22, Text: "Name oder Nummer", Gr: 15},
-			Teil{Art: "kasten", X: b - rand - 50, Y: y, W: 50, H: 46, Rund: 10, Farbe: fGruen},
-			Teil{Art: "symbol", X: b - rand - 50, Y: y, W: 50, H: 46, Text: "hoerer", Gr: 18, Farbe: fWeiss})
+		if len(k.Zeilen) > 0 {
+			y += 7
+		}
+		t = append(t, Teil{Art: "rahmen", X: 10, Y: y, W: b - 20 - 38, H: 32, Rund: 8, Farbe: fGruen, Gr: 1.5},
+			Teil{Art: "feld", X: 19, Y: y + 7, W: b - 20 - 38 - 18, H: 19, Text: "Name oder Nummer", Gr: 14},
+			Teil{Art: "kasten", X: b - 10 - 34, Y: y, W: 34, H: 32, Rund: 8, Farbe: fGruen},
+			Teil{Art: "symbol", X: b - 10 - 34, Y: y, W: 34, H: 32, Text: "hoerer", Gr: 14, Farbe: fWeiss, Titel: "Wählen"})
 		aktion("start", "", 0)
-		y += 46 + 14
-		y = f.liste(&t, y, text, linie, aktion, knopf)
+		y += 32 + 8
+		y = f.liste(&t, y)
 	}
-	// Fuß: Telefon dieses PCs und „Details“
+	// Klappzeile: alle Anrufer, ganze Liste im Browser, Details
 	linie(y)
-	fuss, fett := f.Ansicht.Unter, false
-	if f.Telefon {
-		if s := f.Stand.TelefonText(); s != "" {
-			fuss = s
+	pfeil := "Details ▾"
+	if f.Details {
+		pfeil = "Details ▴"
+	}
+	if n := f.anrufer(); n > fensterZahl || n > f.zahl {
+		if !f.Alle {
+			text(rand, y, 80, 28, fmt.Sprintf("Alle %d ▾", n), 12, true, fGruen, "links")
+			aktion("mehr", "", 0)
+		} else {
+			text(rand, y, 70, 28, "Weniger ▴", 12, true, fGruen, "links")
+			aktion("mehr", "", 0)
+			if n > f.zahl { // mehr, als hier Platz hat: das Mausrad blättert
+				text(rand+76, y, 84, 28, "ganze Liste ›", 12, false, fGruen, "mitte")
+				aktion("alle", "", 0)
+				t[len(t)-1].Titel = "Mausrad blättert, Klick öffnet alle"
+			}
 		}
 	}
-	if f.Meldung != "" {
-		fuss, fett = f.Meldung, true
-	}
-	pfeil := "▾ Details"
-	if f.Details {
-		pfeil = "▴ Details"
-	}
-	text(rand, y, b-2*rand-80, 38, fuss, 12, fett, fGrau, "links")
-	text(b-rand-76, y, 76, 38, pfeil, 13, false, fGrau, "rechts")
+	text(b-rand-66, y, 66, 28, pfeil, 12, false, fGrau, "rechts")
 	aktion("details", "", 0)
-	y += 38
+	y += 28
+	// Unterste Zeile: Telefon dieses PCs mit dem Schalter der Warteschlange; Meldungen und der Name des Knopfs unter der Maus stehen auch hier
+	fuss, fett, geht, an := f.Ansicht.Unter, false, false, false
+	if f.Telefon && f.Stand != nil {
+		if s := f.Stand.TelefonText(); s != "" {
+			fuss = s
+			geht, an = f.Stand.Telefon.Schalten()
+		}
+	}
+	breit := b - 2*rand
+	if geht {
+		breit -= 40
+	}
+	switch {
+	case f.Schaltet:
+		fuss = "Wird umgeschaltet …"
+	case f.Meldung != "":
+		fuss, fett = f.Meldung, true
+	case f.Zeigt != "":
+		fuss = f.Zeigt
+	}
+	linie(y)
+	h := 30.0
+	if n := len([]rune(fuss)); fett && float64(n) > breit/6.4 { // Fehlermeldungen brauchen mehr Zeilen: Grund und Abhilfe müssen zu lesen sein
+		h = 14 + 16*float64(1+n/int(breit/7.4))
+	}
+	t = append(t, Teil{Art: "text", X: rand, Y: y + 1, W: breit, H: h - 1, Text: fuss, Gr: 12, Fett: fett, Farbe: fGrau, Lage: "links"})
+	if h > 30 {
+		t[len(t)-1].Umbruch, t[len(t)-1].Y, t[len(t)-1].H = true, y+7, h-8
+	}
+	if geht {
+		farbe, knopf := uint32(0x9aa5a2), b-rand-30
+		titel := "An der Warteschlange anmelden"
+		if an {
+			farbe, knopf, titel = fGruen, b-rand-16, "Von der Warteschlange abmelden"
+		}
+		sy := y + (h-18)/2
+		t = append(t, Teil{Art: "kasten", X: b - rand - 32, Y: sy, W: 32, H: 18, Rund: 9, Farbe: farbe, Titel: titel})
+		aktion("schlange", "", 0)
+		t = append(t, Teil{Art: "punkt", X: knopf, Y: sy + 2, W: 14, H: 14, Farbe: fWeiss})
+	}
+	y += h
 	if !f.Details && !f.Feld() { // ohne Telefon bleiben die Knöpfe sichtbar – sonst wäre das Fenster fast leer
 		y = f.knoepfe(&t, y, text, aktion)
 	}
 	if f.Details {
 		linie(y)
 		for _, z := range f.Ansicht.Zeilen {
-			h := 30.0
-			t = append(t, Teil{Art: "punkt", X: rand, Y: y + 10, W: 10, H: 10, Farbe: punktFarbe(z.Farbe)})
-			text(rand+18, y, 120, 30, z.Titel, 13, false, fDunkel, "links")
-			if z.Farbe == Gruen || z.Farbe == Grau {
-				text(rand+140, y, b-2*rand-140, 30, z.Wert, 13, false, fDunkel, "rechts")
+			t = append(t, Teil{Art: "punkt", X: rand, Y: y + 9, W: 9, H: 9, Farbe: punktFarbe(z.Farbe)})
+			text(rand+16, y, 118, 27, z.Titel, 12, false, fDunkel, "links")
+			h := 28.0
+			if (z.Farbe == Gruen || z.Farbe == Grau) && len([]rune(z.Wert)) <= 16 {
+				text(rand+134, y, b-2*rand-134, 27, z.Wert, 12, false, fDunkel, "rechts")
 			} else {
-				h = 62
-				t = append(t, Teil{Art: "text", X: rand + 18, Y: y + 26, W: b - 2*rand - 18, H: 34, Text: z.Wert, Gr: 12, Farbe: fGelbText, Lage: "links", Umbruch: true})
+				zeilen := float64(1 + len([]rune(z.Wert))/34)
+				farbe := uint32(fGelbText)
+				if z.Farbe == Gruen || z.Farbe == Grau {
+					farbe = fDunkel
+				}
+				t = append(t, Teil{Art: "text", X: rand + 16, Y: y + 23, W: b - 2*rand - 16, H: 16 * zeilen, Text: z.Wert, Gr: 12, Farbe: farbe, Lage: "links", Umbruch: true})
+				h = 28 + 16*zeilen
 			}
 			y += h
 			linie(y - 1)
 		}
 		for _, s := range []string{f.Ansicht.Unter, f.Ansicht.Fuss} {
 			if s != "" {
-				text(rand, y+2, b-2*rand, 20, s, 12, false, fGrau, "links")
-				y += 20
+				text(rand, y+2, b-2*rand, 18, s, 12, false, fGrau, "links")
+				y += 18
 			}
 		}
 		y = f.knoepfe(&t, y+6, text, aktion)
@@ -525,36 +581,63 @@ func (f *Fenster) bauen() ([]Teil, float64) {
 }
 
 func (f *Fenster) knoepfe(t *[]Teil, y float64, text func(x, y, w, h float64, s string, gr float64, fett bool, farbe uint32, lage string), aktion func(a, id string, nr int)) float64 {
-	x := 16.0
-	for i, k := range []struct {
-		text, aktion string
-		breit        float64
-	}{{"Praxisherz öffnen", "oeffnen", 136}, {"Drucker prüfen", "pruefen", 116}, {"Protokoll", "protokoll", 72}} {
-		farbe, schrift := uint32(fHell), uint32(0x315f53)
-		if i == 0 {
-			farbe, schrift = fGruen, fWeiss
-		}
-		*t = append(*t, Teil{Art: "kasten", X: x, Y: y, W: k.breit, H: 32, Rund: 8, Farbe: farbe})
-		text(x, y, k.breit, 32, k.text, 13, false, schrift, "mitte")
-		aktion(k.aktion, "", 0)
-		x += k.breit + 8
+	const breit = float64(fensterWeite) - 24
+	knopf := func(x, w float64, s, a string, farbe, schrift uint32) {
+		*t = append(*t, Teil{Art: "kasten", X: x, Y: y, W: w, H: 28, Rund: 8, Farbe: farbe})
+		text(x, y, w, 28, s, 12, false, schrift, "mitte")
+		aktion(a, "", 0)
 	}
-	y += 32
+	knopf(12, breit, "Praxisherz öffnen", "oeffnen", fGruen, fWeiss)
+	y += 34
+	knopf(12, breit/2-3, "Drucker prüfen", "pruefen", fHell, 0x315f53)
+	knopf(12+breit/2+3, breit/2-3, "Protokoll", "protokoll", fHell, 0x315f53)
+	y += 28
 	if len(f.Ansicht.Entfernen) > 0 {
-		*t = append(*t, Teil{Art: "kasten", X: 16, Y: y + 8, W: fensterWeite - 32, H: 32, Rund: 8, Farbe: 0xfff0ca})
-		text(16, y+8, fensterWeite-32, 32, "Alte Drucker entfernen …", 13, false, fGelbText, "mitte")
-		aktion("alte", "", 0)
-		y += 40
+		y += 6
+		knopf(12, breit, "Alte Drucker entfernen …", "alte", 0xfff0ca, fGelbText)
+		y += 28
 	}
-	return y + 14
+	return y + 12
+}
+
+// anrufer: so viele Einträge hat die Liste, die gerade zu sehen ist (0 = Suche, ausgeschaltet oder noch nicht geholt).
+func (f *Fenster) anrufer() int {
+	if !f.Feld() || f.suchtText() || f.Stand == nil || f.Stand.Alt || !f.Stand.An {
+		return 0
+	}
+	return len(f.Stand.Anrufer)
 }
 
 // liste: Treffer der Suche oder die letzten Anrufer.
-func (f *Fenster) liste(t *[]Teil, y float64, text func(x, y, w, h float64, s string, gr float64, fett bool, farbe uint32, lage string), linie func(y float64),
-	aktion func(a, id string, nr int), knopf func(x, y float64, symbol, a, id string, nr int)) float64 {
-	const b, rand = float64(fensterWeite), 16.0
-	ueberschrift := func(s string) { text(rand, y, b-2*rand, 22, s, 12, true, fGrau, "links"); y += 26 }
-	satz := func(s string) { text(rand, y, b-2*rand, 34, s, 13, false, fGrau, "links"); y += 36 }
+func (f *Fenster) liste(t *[]Teil, y float64) float64 {
+	const b, rand, zeile = float64(fensterWeite), 12.0, 40.0
+	text := func(x, y, w, h float64, s string, gr float64, fett bool, farbe uint32, lage string) {
+		*t = append(*t, Teil{Art: "text", X: x, Y: y, W: w, H: h, Text: s, Gr: gr, Fett: fett, Farbe: farbe, Lage: lage})
+	}
+	linie := func(y float64) { *t = append(*t, Teil{Art: "linie", X: 0, Y: y, W: b, H: 1, Farbe: fLinie}) }
+	satz := func(s string) {
+		linie(y)
+		h := 30.0
+		if len([]rune(s)) > 38 {
+			h = 44
+		}
+		*t = append(*t, Teil{Art: "text", X: rand, Y: y + 7, W: b - 2*rand, H: h - 8, Text: s, Gr: 12, Farbe: fGrau, Lage: "links", Umbruch: true})
+		y += h
+	}
+	// Runde Knöpfe rechts, von rechts gezählt: 0 Hörer, 1 Praxisherz, 2 T2med – jeder immer an derselben Stelle
+	rund := func(stelle int, y, gr float64, grund uint32, symbol string, farbe uint32, titel, a, id string, nr int, pruef string) {
+		x := b - 10 - gr - float64(stelle)*31
+		*t = append(*t, Teil{Art: "kasten", X: x, Y: y, W: gr, H: gr, Rund: gr / 2, Farbe: grund},
+			Teil{Art: "symbol", X: x, Y: y, W: gr, H: gr, Text: symbol, Gr: 14, Farbe: farbe, Titel: titel, Aktion: a, ID: id, Nr: nr, Pruef: pruef})
+	}
+	herzen := func(y, gr float64, grund uint32, stelle int, id string, nr int, p AnruferPatient) {
+		if p.T2med {
+			rund(stelle+1, y, gr, grund, "herz", fHerzRot, knopfT2med, "akte", id, nr, p.Pruef)
+		}
+		if p.Praxisherz {
+			rund(stelle, y, gr, grund, "herz", fHerzGruen, knopfPraxisherz, "praxisherz", id, nr, p.Pruef)
+		}
+	}
 	if f.suchtText() {
 		_, istNummer := nummerAusText(f.Such)
 		for i, tr := range f.Treffer {
@@ -562,17 +645,17 @@ func (f *Fenster) liste(t *[]Teil, y float64, text func(x, y, w, h float64, s st
 				break
 			}
 			if i == f.Wahl && !istNummer {
-				*t = append(*t, Teil{Art: "kasten", X: 0, Y: y, W: b, H: 48, Farbe: fHell})
+				*t = append(*t, Teil{Art: "kasten", X: 0, Y: y, W: b, H: zeile, Farbe: fHell})
 			}
 			linie(y)
-			text(rand, y+4, b-2*rand-44, 22, tr.Name, 14, true, fDunkel, "links")
+			text(rand, y+3, b-2*rand-34, 19, tr.Name, 13, true, fDunkel, "links")
 			zusatz := tr.Nummer
 			if tr.Art != "" {
 				zusatz += " · " + tr.Art
 			}
-			text(rand, y+24, b-2*rand-44, 18, zusatz, 12, false, fGrau, "links")
-			knopf(b-rand-32, y+8, "hoerer", "treffer", "", i)
-			y += 48
+			text(rand, y+20, b-2*rand-34, 17, zusatz, 12, false, fGrau, "links")
+			rund(0, y+6, 27, fHell, "hoerer", fGruen, "Anrufen", "treffer", "", i, "")
+			y += zeile
 		}
 		switch {
 		case istNummer:
@@ -586,21 +669,19 @@ func (f *Fenster) liste(t *[]Teil, y float64, text func(x, y, w, h float64, s st
 		}
 		if mitBuchstaben(f.Such) {
 			linie(y)
-			text(rand, y, b-2*rand, 38, "In Praxisherz suchen  ›", 13, true, fGruen, "links")
-			aktion("suchen", "", 0)
-			y += 38
+			text(rand, y, b-2*rand, 30, "In Praxisherz suchen ›", 12, true, fGruen, "links")
+			(*t)[len(*t)-1].Aktion = "suchen"
+			y += 30
 		}
 		return y
 	}
 	if f.Stand == nil {
-		ueberschrift("Letzte Anrufer")
 		satz("Lädt …")
 		return y
 	}
 	if f.Stand.Alt || !f.Stand.An {
 		return y
 	}
-	ueberschrift("Letzte Anrufer")
 	if len(f.Stand.Anrufer) == 0 {
 		satz("Heute hat noch niemand angerufen.")
 		return y
@@ -609,89 +690,57 @@ func (f *Fenster) liste(t *[]Teil, y float64, text func(x, y, w, h float64, s st
 	for i := ab; i < len(f.Stand.Anrufer) && i < ab+f.zahl; i++ {
 		a := f.Stand.Anrufer[i]
 		linie(y)
-		text(rand, y+5, b-2*rand-84, 22, a.Name, 14, true, fDunkel, "links")
+		// Der Anrufer selbst ist der Patient: Herzen gleich in seiner Zeile. Sonst (Pflegeheim, mehrere mit derselben Nummer) steht der Name darunter.
+		selbst := false
+		if len(a.Patienten) == 1 {
+			name, _ := nameGeburt(a.Patienten[0].Name)
+			selbst = name == a.Name
+		}
+		breit := b - rand - 10 - 6
+		if a.Waehlen {
+			rund(0, y+6, 27, fHell, "hoerer", 0x315f53, "Zurückrufen", "zurueck", a.ID, 0, "")
+			breit -= 31
+		}
+		if selbst {
+			herzen(y+6, 27, fHell, 1, a.ID, 0, a.Patienten[0])
+			breit = b - rand - 10 - 6 - 3*31
+		}
+		mehrere := len(a.Patienten) > 1
+		if mehrere {
+			pfeil := " ▾"
+			if f.Namen == a.ID {
+				pfeil = " ▴"
+			}
+			x := b - 10 - 31 - 36
+			*t = append(*t, Teil{Art: "rahmen", X: x, Y: y + 8, W: 36, H: 24, Rund: 12, Farbe: fRand})
+			text(x, y+8, 36, 24, strconv.Itoa(len(a.Patienten))+pfeil, 12, true, fGruen, "mitte")
+			k := &(*t)[len(*t)-1]
+			k.Aktion, k.ID, k.Titel = "namen", a.ID, strconv.Itoa(len(a.Patienten))+" Patienten mit dieser Nummer"
+			breit = x - rand - 6
+		}
+		text(rand, y+3, breit, 19, a.Name, 13, true, fDunkel, "links")
 		farbe := uint32(fGrau)
 		if a.Ton == "rot" {
 			farbe = fRot
 		}
-		text(rand, y+26, b-2*rand-84, 18, a.Zeit+" · "+a.Text, 12, false, farbe, "links")
-		if a.Waehlen {
-			knopf(b-rand-32, y+10, "hoerer", "zurueck", a.ID, 0)
+		text(rand, y+20, breit, 17, a.Zeit+" · "+a.Text, 12, false, farbe, "links")
+		y += zeile
+		if selbst || (mehrere && f.Namen != a.ID) {
+			continue
 		}
-		y += 48
-		// Patient dazu: zwei beschriftete Knöpfe in einer Zeile; bei mehreren erst den Namen wählen
-		zwei := func(nr int, x float64) {
-			p := a.Patienten[nr]
-			for _, k := range []struct {
-				geht         bool
-				text, aktion string
-				breit        float64
-			}{{p.T2med, knopfT2med, "akte", 124}, {p.Praxisherz, knopfPraxisherz, "praxisherz", 152}} {
-				if !k.geht {
-					continue
-				}
-				*t = append(*t, Teil{Art: "rahmen", X: x, Y: y, W: k.breit, H: 30, Rund: 8, Farbe: fRand})
-				text(x, y, k.breit, 30, k.text, 13, false, fGruen, "mitte")
-				aktion(k.aktion, a.ID, nr)
-				(*t)[len(*t)-1].Pruef = p.Pruef
-				x += k.breit + 8
+		for nr, p := range a.Patienten {
+			*t = append(*t, Teil{Art: "kasten", X: 0, Y: y, W: b, H: 30, Farbe: fHell})
+			name, geburt := nameGeburt(p.Name)
+			breit := b - 20 - 10 - 2*31
+			if geburt != "" {
+				text(b-10-2*31-66, y, 64, 30, geburt, 12, false, fGrau, "rechts")
+				breit -= 68
 			}
-			y += 40
+			text(20, y, breit, 30, name, 12, false, 0x315f53, "links")
+			(*t)[len(*t)-1].Titel = p.Name
+			herzen(y+2, 26, fWeiss, 0, a.ID, nr, p)
+			y += 30
 		}
-		switch n := len(a.Patienten); {
-		case n == 0:
-			y += 4
-		case n == 1:
-			if p := a.Patienten[0].Name; p != a.Name { // z. B. Pflegeheim und Bewohnerin mit derselben Nummer: sagen, wessen Akte sich öffnet
-				text(rand, y-2, b-2*rand, 20, "Patient: "+p, 13, false, fDunkel, "links")
-				y += 22
-			}
-			zwei(0, rand)
-		default:
-			pfeil := "  ▾"
-			if f.Namen == a.ID {
-				pfeil = "  ▴"
-			}
-			*t = append(*t, Teil{Art: "rahmen", X: rand, Y: y, W: 170, H: 30, Rund: 8, Farbe: fRand})
-			text(rand, y, 170, 30, fmt.Sprintf("%d Patienten – wählen", n)+pfeil, 13, false, fGruen, "mitte")
-			aktion("namen", a.ID, -1)
-			y += 40
-			if f.Namen != a.ID {
-				break
-			}
-			for nr, p := range a.Patienten {
-				fett := f.Name == nr+1
-				*t = append(*t, Teil{Art: "kasten", X: rand, Y: y, W: b - 2*rand, H: 34, Rund: 8, Farbe: fHell})
-				aktion("namen", a.ID, nr)
-				name, geburt := nameGeburt(p.Name)
-				breit := b - 2*rand - 20
-				if geburt != "" {
-					text(b-rand-10-80, y, 80, 34, geburt, 13, fett, 0x315f53, "rechts")
-					breit -= 88
-				}
-				text(rand+10, y, breit, 34, name, 13, fett, 0x315f53, "links")
-				y += 38
-				if fett {
-					zwei(nr, rand+10)
-				}
-			}
-			y += 4
-		}
-	}
-	if n := len(f.Stand.Anrufer); n > fensterZahl || n > f.zahl {
-		linie(y)
-		if !f.Alle {
-			text(rand, y, b-2*rand, 32, fmt.Sprintf("Alle %d anzeigen  ▾", n), 13, true, fGruen, "links")
-			aktion("mehr", "", 0)
-		} else {
-			text(rand, y, 100, 32, "Weniger  ▴", 13, true, fGruen, "links")
-			aktion("mehr", "", 0)
-			if n > f.zahl { // mehr, als hier Platz hat
-				text(rand+100, y, b-2*rand-100, 32, "Mausrad blättert · ganze Liste  ›", 12, false, fGruen, "rechts")
-				aktion("alle", "", 0)
-			}
-		}
-		y += 32
 	}
 	return y
 }
@@ -706,12 +755,22 @@ func TrefferAuf(teile []Teil, x, y float64) *Teil {
 	return nil
 }
 
+// TitelAuf: Was tut der Knopf an dieser Stelle? ” = nichts oder selbsterklärend.
+func TitelAuf(teile []Teil, x, y float64) string {
+	for i := len(teile) - 1; i >= 0; i-- {
+		if t := &teile[i]; t.Titel != "" && x >= t.X && x <= t.X+t.W && y >= t.Y && y <= t.Y+t.H {
+			return t.Titel
+		}
+	}
+	return ""
+}
+
 // ---- Weg der Skripte (Linux, macOS): praxisherz-starter --telefon <was> -------------------------------------------------------------
 
 // telSkript beantwortet eine Anfrage des Symbols als JSON {ok, text, …}. Suchtexte und Nummern kommen über die Standardeingabe.
 func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Config, string) error, client *http.Client) map[string]any {
 	fehler := func(err error) map[string]any {
-		return map[string]any{"ok": false, "text": kuerzen(strings.TrimPrefix(strings.TrimPrefix(err.Error(), "Telefon-Link: "), "Telefon: "), 200)}
+		return map[string]any{"ok": false, "text": telFehlertext(err)}
 	}
 	cfg, err := loadConfig(filepath.Join(ordner, "client.json"))
 	if err != nil {
@@ -744,7 +803,8 @@ func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Co
 			s.Anrufer = []Anrufer{}
 		}
 		f := Fenster{Telefon: true, Stand: &s}
-		return map[string]any{"ok": true, "an": s.An && s.Telefon != nil, "feld": f.Feld(), "fuss": s.TelefonText(), "anrufer": s.Anrufer}
+		geht, an := s.Telefon.Schalten()
+		return map[string]any{"ok": true, "an": s.An && s.Telefon != nil, "feld": f.Feld(), "fuss": s.TelefonText(), "schalter": geht, "schlange": an, "anrufer": s.Anrufer}
 	case "suche":
 		q := lesen()
 		nummer, ok := nummerAusText(q)
@@ -771,6 +831,14 @@ func telSkript(ordner string, args []string, eingabe io.Reader, oeffnen func(*Co
 			return fehler(errors.New("Bitte eine Nummer eingeben oder einen Eintrag wählen."))
 		}
 		return gewaehlt(telSenden(cfg, n, client))
+	case "schlange": // Warteschlange: an | ab
+		if len(args) != 2 || (args[1] != "an" && args[1] != "ab") {
+			return fehler(errors.New("unbekannter Aufruf"))
+		}
+		if err := telSchlange(cfg, args[1] == "an", client); err != nil {
+			return fehler(err)
+		}
+		return map[string]any{"ok": true, "text": ""}
 	case "zurueck", "akte", "praxisherz":
 		if len(args) < 2 {
 			return fehler(errors.New("unbekannter Eintrag"))

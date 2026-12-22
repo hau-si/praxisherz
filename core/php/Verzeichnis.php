@@ -752,7 +752,7 @@ final class Verzeichnis {
 
     /**
      * Eintrag anlegen ($rid = 0) oder ändern. Feste Nummer: name, gruppe, notiz, tel[]. Patient: vorname, nachname, geburt (TT.MM.JJJJ),
-     * nummer, geschlecht, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
+     * nummer, geschlecht, versicherung, tel[], email, handy, rechnung, dokumente, passwort. Die Patientennummer eines Patienten aus T2med ändert nur, wer die Warnung
      * bestätigt hat (nummer_aendern = 1); sie entscheidet über den Abgleich mit der Liste aus T2med. Ein Patient aus T2med gilt danach als
      * „von Hand geändert“. $wer steht im Verlauf (ohne Werte).
      */
@@ -762,7 +762,7 @@ final class Verzeichnis {
         if ($rid > 0 && (!$alt || $alt['art'] !== $art)) throw new \InvalidArgumentException('Diesen Eintrag gibt es nicht mehr.');
         $nummern = self::nummernPruefen($p);
         $notiz = self::text($p['notiz'] ?? '', 200);
-        [$handy, $rechnung, $dokumente, $passwort, $geschlecht] = ['', '', '', '', ''];
+        [$handy, $rechnung, $dokumente, $passwort, $geschlecht, $versicherung] = ['', '', '', '', '', ''];
         if ($art === 'fest') {
             [$vor, $nach, $geb, $nr, $gruppe, $mail] = ['', self::text($p['name'] ?? '', 80), '', '', self::text($p['gruppe'] ?? '', 40), ''];
             if ($nach === '') throw new \InvalidArgumentException('Bitte einen Namen eintragen.');
@@ -801,6 +801,7 @@ final class Verzeichnis {
             $dokumente = self::wahl($p, 'dokumente', self::DOKUMENTE, (string)($alt['dokumente'] ?? ''));
             $passwort = self::wahl($p, 'passwort', self::PASSWORT, (string)($alt['passwort'] ?? ''));
             $geschlecht = self::wahl($p, 'geschlecht', self::GESCHLECHT, (string)($alt['geschlecht'] ?? ''));
+            $versicherung = self::wahl($p, 'versicherung', self::VERSICHERUNG, (string)($alt['versicherung'] ?? ''));
         }
         $db = self::schreiben();
         if ($art === 'patient' && $nr !== '') {
@@ -821,16 +822,17 @@ final class Verzeichnis {
             if ($geschlecht === '') unset($herkunft['geschlecht']); else $herkunft['geschlecht'] = ['hand', $jetzt];
             $was[] = 'Geschlecht';
         }
+        if ($versicherung !== (string)($alt['versicherung'] ?? '')) { $herkunft['versicherung'] = ['hand', $jetzt]; $was[] = self::versText($versicherung); }
         $db->beginTransaction();
         if ($alt) {
             if ($nr !== (string)$alt['nummer']) $was[] = 'Patientennummer';
             if ([$vor, $nach, $geb] !== [(string)$alt['vorname'], (string)$alt['nachname'], (string)$alt['geburt']]) $was[] = 'Name/Geburtsdatum';
-            $db->prepare('UPDATE patienten SET nummer = ?, vorname = ?, nachname = ?, geburt = ?, suchname = ?, gruppe = ?, notiz = ?, email = ?, hand = ?, handy = ?, rechnung = ?, dokumente = ?, passwort = ?, geschlecht = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
+            $db->prepare('UPDATE patienten SET nummer = ?, vorname = ?, nachname = ?, geburt = ?, suchname = ?, gruppe = ?, notiz = ?, email = ?, hand = ?, handy = ?, rechnung = ?, dokumente = ?, passwort = ?, geschlecht = ?, versicherung = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
                 ->execute([$nr, $vor, $nach, $geb, self::suchname($vor, $nach), $gruppe, $notiz, $mail, $alt['quelle'] === 't2med' ? 1 : (int)$alt['hand'], $handy, $rechnung, $dokumente, $passwort,
-                    $geschlecht, (string)json_encode((object)$herkunft), $jetzt, $rid]);
+                    $geschlecht, $versicherung, (string)json_encode((object)$herkunft), $jetzt, $rid]);
         } else {
-            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, geschlecht, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, $geschlecht, (string)json_encode((object)$herkunft), $jetzt]);
+            $db->prepare("INSERT INTO patienten (rid, id, nummer, vorname, nachname, geburt, suchname, art, quelle, hand, gruppe, notiz, email, handy, rechnung, dokumente, passwort, geschlecht, versicherung, herkunft, geaendert) VALUES (" . self::RID_NEU . ", ?, ?, ?, ?, ?, ?, ?, 'hand', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute(['h:' . bin2hex(random_bytes(8)), $nr, $vor, $nach, $geb, self::suchname($vor, $nach), $art, $gruppe, $notiz, $mail, $handy, $rechnung, $dokumente, $passwort, $geschlecht, $versicherung, (string)json_encode((object)$herkunft), $jetzt]);
             $rid = (int)$db->lastInsertId();
             $was = ['Angelegt'];
         }

@@ -1,5 +1,13 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.452
+
+- Agent 2.23.0: Fenster am Symbol schmaler und niedriger (264 statt 372 breit). Je Anrufer eine Zeile mit rotem Herz (T2med), grünem Herz (Praxisherz)
+  und Hörer; „alles in Ordnung“ ist nur noch der grüne Punkt. Haben mehrere Patienten dieselbe Nummer, klappt „2 ▾“ sie auf, jeder mit eigenen Herzen.
+- Agent: Schalter „Warteschlange“ für das Telefon dieses PCs (braucht Telefon 0.1.0-beta.195).
+- Verzeichnis: Versicherung (nicht festgelegt, privat, gesetzlich) im Formular des Patienten einstellbar, mit Herkunft und Verlauf.
+- Fenster unter Linux und mit Wine geprüft, nicht unter echtem Windows, nicht am Mac (nur Syntax), nicht auf der VM.
+
 ## 0.22.0-beta.451
 
 - Mitgeliefertes Modul Telefon 0.1.0-beta.194: Bei freiem Telefon klingelt es sofort. An der Basis selbst ändert sich nichts.

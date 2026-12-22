@@ -287,8 +287,18 @@ final class Anrufe {
      * in der Warteschlange, nimmt „Anmelden“ es auf: mit Rufgruppen über die Gruppe „Normal“ (nur wenn dort zugelassen), sonst direkt bis
      * zum nächsten Neustart der Anlage.
      */
-    public static function warteschlange(\PraxisherzModul $k, array $cfg, bool $an): string {
-        $eigen = self::meinTelefon($k, $cfg);
+    public static function warteschlange(\PraxisherzModul $k, array $cfg, bool $an): string { return self::schlangeSchalten(self::meinTelefon($k, $cfg), $an); }
+
+    /** Schalter im Fenster des Agenten (Wunsch des Nutzers 22.12.2026): das Telefon dieses PCs, wie die Taste am Telefon. */
+    public static function schlangeAmPc(string $pc, mixed $an): array {
+        if (!is_bool($an)) throw new \InvalidArgumentException('Ungültige Anfrage.');
+        $nr = self::telefonVonPc($pc);
+        if ($nr === '') throw new \InvalidArgumentException('Diesem PC ist kein Telefon zugeordnet.');
+        self::schlangeSchalten($nr, $an);
+        return ['ok' => true];      // den neuen Stand holt das Fenster gleich danach (Anrufer::fuerPc)
+    }
+
+    private static function schlangeSchalten(string $eigen, bool $an): string {
         if ($eigen === '') throw new \InvalidArgumentException(self::OHNE_TELEFON);
         $ami = null;
         $ort = self::mitglied($ami, $eigen);

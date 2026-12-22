@@ -11,12 +11,13 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 
 import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
-from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk  # noqa: E402
 
 PROG = os.environ.get('PRAXISHERZ_PROGRAMM', '')
 DATEN = os.environ.get('PRAXISHERZ_DATEN', '/var/lib/praxisherz-agent')
@@ -184,29 +185,36 @@ class Symbol:
 # ---- Fenster „Praxisherz“: wählen und letzte Anrufer (Entwurf A, fenster.go) -------------------------------------------------------
 FENSTER_STIL = b"""
 .ph-f { background-color: #ffffff; color: #1d3b36; border: 1px solid #c9d6d2; }
-.ph-f label { color: #1d3b36; }
-.ph-f .ph-titel { font-size: 15px; font-weight: 700; }
-.ph-f .ph-gut { color: #12695d; font-size: 13px; } .ph-f .ph-gelb { color: #6b4d00; font-size: 13px; }
-.ph-f .ph-rot { color: #993d2b; font-size: 13px; } .ph-f .ph-blau { color: #1f4f82; font-size: 13px; }
+.ph-f label { color: #1d3b36; font-size: 12px; }
+.ph-f .ph-titel { font-size: 14px; font-weight: 700; }
+.ph-f .ph-gut { color: #12695d; } .ph-f .ph-gelb { color: #6b4d00; } .ph-f .ph-rot { color: #993d2b; } .ph-f .ph-blau { color: #1f4f82; }
 .ph-f .ph-kasten-gelb { background-color: #fff6dd; } .ph-f .ph-kasten-rot { background-color: #fbebe8; } .ph-f .ph-kasten-blau { background-color: #e6eefb; }
-.ph-f entry { font-size: 15px; min-height: 40px; padding: 0 12px; border: 2px solid #12695d; border-radius: 10px; background-image: none; background-color: #ffffff;
+.ph-f entry { font-size: 14px; min-height: 28px; padding: 0 9px; border: 2px solid #12695d; border-radius: 8px; background-image: none; background-color: #ffffff;
   color: #1d3b36; box-shadow: none; }
-.ph-f button { background-image: none; background-color: #ffffff; border: 1px solid #c9d6d2; box-shadow: none; text-shadow: none; color: #12695d; }
-.ph-f button label { color: #12695d; font-size: 13px; }
-.ph-f button:hover, .ph-f button:focus { background-color: #eef4f1; }
-.ph-f button.ph-rund { border-radius: 999px; min-width: 32px; min-height: 32px; padding: 0; }
-.ph-f button.ph-haupt { background-color: #12695d; border-color: #12695d; color: #ffffff; border-radius: 10px; min-width: 48px; }
-.ph-f button.ph-haupt label { color: #ffffff; }
-.ph-f button.ph-auf { border-radius: 8px; min-height: 30px; padding: 0 9px; }
-.ph-f button.ph-patient { background-color: #eef4f1; border-color: transparent; border-radius: 8px; min-height: 34px; padding: 0 10px; }
-.ph-f button.ph-gewaehlt label { font-weight: 700; }
-.ph-f button.ph-flach { border-color: transparent; border-radius: 8px; padding: 6px 8px; }
-.ph-f .ph-name { font-size: 14px; font-weight: 700; } .ph-f .ph-klein { font-size: 12px; color: #5c6e69; } .ph-f .ph-klein-rot { font-size: 12px; color: #993d2b; }
-.ph-f .ph-ueber { font-size: 12px; font-weight: 700; color: #5c6e69; }
-.ph-f .ph-platzhalter { font-size: 15px; color: #8a9b96; }
-.ph-f .ph-zeile-an { background-color: #eef4f1; }
+.ph-f button { background-image: none; background-color: transparent; border: 1px solid transparent; border-radius: 8px; box-shadow: none; text-shadow: none;
+  color: #12695d; min-height: 24px; min-width: 0; padding: 0 6px; }
+.ph-f button label { color: #12695d; font-size: 12px; }
+.ph-f button:hover, .ph-f button:focus { background-color: #dcebe5; }
+.ph-f button.ph-rund { background-color: #eef4f1; border-radius: 999px; min-width: 25px; min-height: 25px; padding: 0; }
+.ph-f button.ph-rund:hover, .ph-f button.ph-rund:focus { background-color: #cfe3db; }
+.ph-f .ph-person button.ph-rund { background-color: #ffffff; }
+.ph-f button.ph-haupt { background-color: #12695d; border-color: #12695d; color: #ffffff; min-width: 32px; padding: 0; }
+.ph-f button.ph-mehrere { border-color: #c9d6d2; border-radius: 999px; min-height: 22px; min-width: 34px; padding: 0; }
+.ph-f button.ph-mehrere label, .ph-f button.ph-fett label { font-weight: 700; }
+.ph-f button.ph-flach label { color: #5c6e69; }
+.ph-f .ph-name { font-size: 13px; font-weight: 700; } .ph-f .ph-klein { color: #5c6e69; } .ph-f .ph-klein-rot { color: #993d2b; }
+.ph-f .ph-platzhalter { font-size: 14px; color: #8a9b96; }
+.ph-f .ph-zeile-an, .ph-f .ph-person { background-color: #eef4f1; }
+.ph-f .ph-person label { color: #315f53; }
 .ph-f separator { background-color: #e5ebe8; min-height: 1px; }
+.ph-f switch { min-height: 18px; min-width: 34px; border-radius: 999px; background-image: none; background-color: #9aa5a2; border: none; box-shadow: none; }
+.ph-f switch:checked { background-color: #12695d; }
+.ph-f switch slider { min-height: 14px; min-width: 14px; margin: 2px; border-radius: 999px; background-image: none; background-color: #ffffff; border: none; box-shadow: none; }
+.ph-f switch image { color: transparent; -gtk-icon-source: none; }
 """
+FENSTER_BREITE = 264      # gleich in fenster.go und symbol-macos.js
+HERZEN = {}
+HERZROT, HERZGRUEN = (192, 57, 43), (46, 154, 107)     # In T2med öffnen | In Praxisherz öffnen
 T2MED, PRAXISHERZ = 'In T2med öffnen', 'In Praxisherz öffnen'   # gleich in fenster.go und symbol-macos.js
 ART = ['gut', 'gelb', 'rot', 'gut', 'blau']
 
@@ -238,8 +246,10 @@ class Telefon:
 
     def leeren(self):
         self.stand, self.treffer, self.antwort, self.namen, self.wahl, self.suche = None, [], None, '', 0, 0
-        self.name = -1         # gewählter Name am aufgeklappten Eintrag (self.namen)
-        self.alle = False   # Liste der Anrufer aufgeklappt (sonst drei)
+        self.alle = False      # Liste der Anrufer aufgeklappt (sonst drei)
+        self.schaltet = False  # Warteschlange wird gerade umgeschaltet
+        self.frage = 0         # nur die Antwort auf die jüngste Frage nach dem Stand zählt
+        self.meldung, self.meldung_bis = '', 0
 
     def umschalten(self):
         if self.fenster is not None:
@@ -261,16 +271,30 @@ class Telefon:
         m.get_style_context().add_class(klasse)
         if umbruch:
             m.set_line_wrap(True)
-            m.set_max_width_chars(44)
+            m.set_max_width_chars(30)
         else:
             m.set_ellipsize(3)   # am Ende kürzen
         return m
 
+    def herz(self, farbe):
+        """Gerechnetes Herz: Die Farbe trägt die Bedeutung (ein Zeichen aus der Schrift wäre je nach System bunt oder leer); braucht kein Zusatzpaket."""
+        if farbe not in HERZEN:
+            n, fein, bild = 15, 4, bytearray()
+            for y in range(n):
+                for x in range(n):
+                    da = 0
+                    for k in range(fein * fein):
+                        u = ((x + (k % fein + .5) / fein) / n * 2 - 1) * 1.2
+                        v = (.92 - (y + (k // fein + .5) / fein) / n * 2) * 1.2 + .1
+                        da += (u * u + v * v - 1) ** 3 - u * u * v ** 3 <= 0
+                    bild += bytes(farbe) + bytes([255 * da // (fein * fein)])
+            HERZEN[farbe] = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(bytes(bild)), GdkPixbuf.Colorspace.RGB, True, 8, n, n, n * 4)
+        return Gtk.Image.new_from_pixbuf(HERZEN[farbe])
+
     def knopf(self, aktion, klasse, titel='', bild=''):
         k = Gtk.Button()
         if bild:
-            k.set_image(Gtk.Image.new_from_icon_name(bild, Gtk.IconSize.BUTTON))
-            k.set_always_show_image(True)
+            k.add(self.herz(bild) if isinstance(bild, tuple) else Gtk.Image.new_from_icon_name(bild, Gtk.IconSize.BUTTON))
             k.set_tooltip_text(titel)
             k.get_accessible().set_name(titel)
         else:
@@ -296,19 +320,22 @@ class Telefon:
         f.connect('focus-out-event', lambda *_: GLib.timeout_add(200, self.fokus_weg, self.runde) and False)
         self.fenster = f
         aussen = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        aussen.set_size_request(372, -1)
+        aussen.set_size_request(FENSTER_BREITE, -1)
         self.kopf = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         aussen.pack_start(self.kopf, False, False, 0)
         self.feld = None
         self.mit_feld = bool(self.symbol.ansicht.get('Tel'))
         if self.mit_feld:
-            zeile = Gtk.Box(spacing=8)
-            zeile.set_border_width(14)
+            zeile = Gtk.Box(spacing=4)
+            zeile.set_margin_start(10)
+            zeile.set_margin_end(10)
+            zeile.set_margin_bottom(8)
             self.feld = Gtk.Entry()
             # GTK 3 blendet den Platzhalter aus, sobald das Feld den Fokus hat – hier hat es ihn von Anfang an: eigener Hinweis darüber
             self.platzhalter = self.marke('Name oder Nummer', 'ph-platzhalter')
-            self.platzhalter.set_margin_start(15)
+            self.platzhalter.set_margin_start(12)
             self.feld.set_max_length(60)
+            self.feld.set_width_chars(1)
             self.feld.connect('changed', self.getippt)
             self.feld.connect('activate', lambda _e: self.eingabe())
             ebenen = Gtk.Overlay()
@@ -329,13 +356,28 @@ class Telefon:
         rolle.add(self.liste)
         aussen.pack_start(rolle, False, False, 0)
         aussen.pack_start(Gtk.Separator(), False, False, 0)
-        fuss = Gtk.Box(spacing=6)
-        fuss.set_border_width(6)
-        self.fuss = self.marke(self.symbol.ansicht.get('Unter') or '', 'ph-klein')
-        self.fuss.set_margin_start(10)
+        klappzeile = Gtk.Box()
+        klappzeile.set_margin_start(6)
+        klappzeile.set_margin_end(6)
+        self.mehrknopf = self.knopf(self.mehr, 'ph-fett', 'Alle ▾')
+        self.mehrknopf.set_no_show_all(True)
+        klappzeile.pack_start(self.mehrknopf, False, False, 0)
+        self.klappe = self.knopf(self.klappen, 'ph-flach', 'Details ▾')
+        klappzeile.pack_end(self.klappe, False, False, 0)
+        aussen.pack_start(klappzeile, False, False, 0)
+        aussen.pack_start(Gtk.Separator(), False, False, 0)
+        fuss = Gtk.Box(spacing=8)      # Telefon dieses PCs mit dem Schalter der Warteschlange
+        fuss.set_margin_start(12)
+        fuss.set_margin_end(12)
+        self.fuss = self.marke('', 'ph-klein', True)
+        self.fuss.set_margin_top(7)
+        self.fuss.set_margin_bottom(7)
         fuss.pack_start(self.fuss, True, True, 0)
-        self.klappe = self.knopf(self.klappen, 'ph-flach', '▾ Details')
-        fuss.pack_end(self.klappe, False, False, 0)
+        self.schalter = Gtk.Switch()
+        self.schalter.set_valign(Gtk.Align.CENTER)
+        self.schalter.set_no_show_all(True)
+        self.schalter.connect('state-set', self.schlange)
+        fuss.pack_end(self.schalter, False, False, 0)
         aussen.pack_start(fuss, False, False, 0)
         self.details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.details.set_border_width(12)
@@ -344,6 +386,7 @@ class Telefon:
         f.add(aussen)
         self.zustand(self.symbol.ansicht)
         self.zeichnen()
+        self.fusszeile()
         f.show_all()
         if not self.mit_feld:
             self.klappen()
@@ -397,25 +440,34 @@ class Telefon:
             m = Gtk.Label()
             m.set_markup('<span foreground="%s">●</span>' % FARBEN[f])
             return m
-        oben = Gtk.Box(spacing=7)
-        oben.set_border_width(13)
-        oben.pack_start(self.marke('Praxisherz', 'ph-titel'), True, True, 0)
-        text = self.marke(kurz.get('Text') or '', 'ph-' + ART[farbe(kurz)])
-        text.set_ellipsize(0)
-        oben.pack_end(text, False, False, 0)
-        oben.pack_end(punkt(farbe(kurz)), False, False, 0)
-        self.kopf.pack_start(oben, False, False, 0)
-        self.kopf.pack_start(Gtk.Separator(), False, False, 0)
+        oben = Gtk.Box(spacing=6)
+        oben.set_margin_end(12)
+        name = self.knopf(lambda: (self.schliessen(), im_hintergrund(['--oeffnen'], lambda *_: False)), 'ph-marke', 'Praxisherz')
+        name.get_child().get_style_context().add_class('ph-titel')
+        name.set_margin_start(5)
+        name.set_tooltip_text('Praxisherz öffnen')
+        oben.pack_start(name, False, False, 0)
+        lage = punkt(farbe(kurz))      # alles in Ordnung: nur der Punkt
+        lage.set_tooltip_text(kurz.get('Text') or '')
+        lage.get_accessible().set_name(kurz.get('Text') or '')
+        oben.pack_end(lage, False, False, 0)
+        if farbe(kurz) != 0:
+            text = self.marke(kurz.get('Text') or '', 'ph-' + ART[farbe(kurz)])
+            text.set_xalign(1)
+            oben.pack_end(text, True, True, 0)
+        self.kopf.pack_start(oben, False, False, 2)
         for z in kurz.get('Zeilen') or []:
             f = farbe(z)
             zeile = Gtk.Box(spacing=8)
             zeile.get_style_context().add_class('ph-kasten-' + ART[f])
             innen = Gtk.Box(spacing=8)
-            innen.set_border_width(9)
+            innen.set_border_width(5)
             innen.pack_start(punkt(f), False, False, 5)
             innen.pack_start(self.marke('%s: %s' % (z.get('Titel', ''), z.get('Wert', '')), 'ph-' + ART[f], True), True, True, 0)
             zeile.pack_start(innen, True, True, 0)
             self.kopf.pack_start(zeile, False, False, 0)
+        if kurz.get('Zeilen'):
+            zeile.set_margin_bottom(8)
         self.kopf.show_all()
         for z in a.get('Zeilen') or []:
             zeile = Gtk.Box(spacing=8)
@@ -430,8 +482,7 @@ class Telefon:
             if t:
                 self.details.pack_start(self.marke(t, 'ph-klein'), False, False, 0)
         reihe = Gtk.Box(spacing=8)
-        for titel, tun in (('Praxisherz öffnen', lambda: im_hintergrund(['--oeffnen'], lambda *_: False)),
-                           ('Drucker prüfen', self.symbol.pruefen), ('Protokoll', self.symbol.protokoll)):
+        for titel, tun in (('Drucker prüfen', self.symbol.pruefen), ('Protokoll', self.symbol.protokoll)):
             reihe.pack_start(self.knopf(lambda t=tun: (self.schliessen(), t()), 'ph-flach', titel), False, False, 0)
         self.details.pack_start(reihe, False, False, 4)
         for kind in self.details.get_children():
@@ -440,7 +491,7 @@ class Telefon:
     def klappen(self):
         auf = not self.details.get_visible()
         self.details.set_visible(auf)
-        self.klappe.set_label('▴ Details' if auf else '▾ Details')
+        self.klappe.set_label('Details ▴' if auf else 'Details ▾')
 
     # Abfragen über das Starterprogramm (--telefon), Antwort als JSON
     def fragen(self, args, fertig, eingabe=None):
@@ -459,21 +510,65 @@ class Telefon:
         self.holen()
         return True
 
-    def holen(self):
+    def fusszeile(self):
+        """Unterste Zeile: Telefon dieses PCs mit Schalter; Meldungen gehen vor."""
+        s = self.stand or {}
+        self.fuss.set_text(self.meldung or ('Wird umgeschaltet …' if self.schaltet else '') or s.get('fuss') or self.symbol.ansicht.get('Unter') or '')
+        self.schalter.set_visible(s.get('schalter') is True)
+        an = s.get('schlange') is True
+        if self.schalter.get_active() != an and not self.schaltet:
+            self.schalter.handler_block_by_func(self.schlange)
+            self.schalter.set_active(an)
+            self.schalter.handler_unblock_by_func(self.schlange)
+        titel = 'Von der Warteschlange abmelden' if an else 'An der Warteschlange anmelden'
+        self.schalter.set_tooltip_text(titel)
+        self.schalter.get_accessible().set_name(titel)
+        self.schalter.set_sensitive(not self.schaltet)
+
+    def schlange(self, _s, an):
+        """Dieses Telefon an der Warteschlange an- oder abmelden; der Schalter zeigt danach, was die Anlage meldet."""
+        if self.schaltet:
+            return False
         runde = self.runde
+        self.schaltet, self.meldung = True, ''
+        self.frage += 1
+        self.fusszeile()
 
         def fertig(r):
-            if runde != self.runde or self.fenster is None:
+            if runde != self.runde or self.fenster is None:      # Fenster schon zu: Fehler trotzdem melden
+                if not r.get('ok'):
+                    hinweis('Praxisherz', r.get('text') or 'Das hat nicht geklappt.')
+                return
+            self.schaltet = False
+            if r.get('ok') and self.stand:      # bis der neue Stand da ist, sonst spränge der Schalter kurz zurück
+                self.stand['schlange'] = an
+            self.meldung = '' if r.get('ok') else r.get('text') or 'Das hat nicht geklappt.'
+            self.meldung_bis = time.monotonic() + 40      # übersteht die nächsten Abfragen
+            self.fusszeile()
+            self.holen()
+        self.fragen(['schlange', 'an' if an else 'ab'], fertig)
+        return False
+
+    def holen(self):
+        if self.schaltet:
+            return
+        self.frage += 1
+        runde, frage = self.runde, self.frage
+
+        def fertig(r):
+            if runde != self.runde or frage != self.frage or self.fenster is None:
                 return
             if r.get('ok'):
-                if self.namen and self.patienten(self.stand) != self.patienten(r):   # Namen geändert: die Wahl gilt nicht mehr
-                    self.namen, self.name = '', -1
+                if self.namen and self.patienten(self.stand) != self.patienten(r):   # Namen geändert: Eintrag zuklappen
+                    self.namen = ''
                 self.stand = r
-                self.fuss.set_text(r.get('fuss') or self.symbol.ansicht.get('Unter') or '')
+                if time.monotonic() > self.meldung_bis:
+                    self.meldung = ''
                 self.feldzeile.set_visible(r.get('feld') is not False)
             else:
                 self.stand = self.stand or {'an': False, 'anrufer': []}
-                self.fuss.set_text(r.get('text') or 'Praxisherz ist gerade nicht erreichbar')
+                self.meldung = r.get('text') or 'Praxisherz ist gerade nicht erreichbar'
+            self.fusszeile()
             if not self.feld.get_text().strip():
                 self.zeichnen()
         self.fragen(['anrufer'], fertig)
@@ -522,26 +617,34 @@ class Telefon:
 
     def zeile(self, name, unter, klasse, knoepfe, an=False):
         self.liste.pack_start(Gtk.Separator(), False, False, 0)
-        aussen = Gtk.Box()
+        z = Gtk.Box(spacing=4)
         if an:
-            aussen.get_style_context().add_class('ph-zeile-an')
-        z = Gtk.Box(spacing=9)
-        z.set_border_width(7)
-        z.set_margin_start(9)
-        z.set_margin_end(9)
+            z.get_style_context().add_class('ph-zeile-an')
         texte = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        texte.set_margin_start(12)
+        texte.set_margin_top(4)
+        texte.set_margin_bottom(4)
         texte.pack_start(self.marke(name, 'ph-name'), False, False, 0)
         texte.pack_start(self.marke(unter, klasse), False, False, 0)
         z.pack_start(texte, True, True, 0)
-        for titel, bild, tun in knoepfe:
-            z.pack_start(self.knopf(tun, 'ph-rund', titel, bild), False, False, 0)
-        aussen.pack_start(z, True, True, 0)
-        self.liste.pack_start(aussen, False, False, 0)
+        self.rechts(z, knoepfe)
+        self.liste.pack_start(z, False, False, 0)
+
+    def rechts(self, z, knoepfe):
+        """Runde Knöpfe rechts; ein fehlender hält seinen Platz frei, damit jeder immer an derselben Stelle steht."""
+        for k in knoepfe:
+            if k is None:
+                k = Gtk.Box()
+                k.set_size_request(27, -1)
+            z.pack_start(k, False, False, 0)
+        knoepfe[-1].set_margin_end(10) if knoepfe and knoepfe[-1] else z.set_margin_end(10)
 
     def satz(self, text):
         m = self.marke(text, 'ph-klein', True)
-        m.set_margin_start(16)
-        m.set_margin_bottom(12)
+        m.set_margin_start(12)
+        m.set_margin_top(6)
+        m.set_margin_bottom(6)
+        self.liste.pack_start(Gtk.Separator(), False, False, 0)
         self.liste.pack_start(m, False, False, 0)
 
     def zeichnen(self):
@@ -556,7 +659,7 @@ class Telefon:
             for i, t in enumerate(self.treffer):
                 nummer = str(t.get('nummer', ''))
                 self.zeile(str(t.get('name', '')), nummer + (' · ' + str(t['art']) if t.get('art') else ''), 'ph-klein',
-                           [('Anrufen', 'call-start-symbolic', lambda n=nummer: self.tun(['waehlen'], n))], i == self.wahl)
+                           [self.knopf(lambda n=nummer: self.tun(['waehlen'], n), 'ph-rund', 'Anrufen', 'call-start-symbolic')], i == self.wahl)
             if self.antwort is None:
                 self.satz('Suche …')
             elif self.antwort.get('text'):
@@ -567,10 +670,6 @@ class Telefon:
                 k.set_margin_start(8)
                 self.liste.pack_start(k, False, False, 4)
         elif self.stand is None or self.stand.get('an'):
-            u = self.marke('Letzte Anrufer', 'ph-ueber')
-            u.set_margin_start(16)
-            u.set_margin_bottom(6)
-            self.liste.pack_start(u, False, False, 0)
             if self.stand is None:
                 self.satz('Lädt …')
             elif not self.stand.get('anrufer'):
@@ -580,70 +679,58 @@ class Telefon:
             ab = max([i - 2 for i, a in enumerate(anrufer) if a.get('id') == self.namen] + [0])
             for a in anrufer if self.alle else anrufer[ab:ab + 3]:
                 kennung, patienten = str(a.get('id', '')), [p for p in a.get('patienten') or [] if isinstance(p, dict)]
-                knoepfe = []
-                if a.get('waehlen'):
-                    knoepfe.append(('Zurückrufen', 'call-start-symbolic', lambda k=kennung: self.tun(['zurueck', k])))
+                hoerer = self.knopf(lambda k=kennung: self.tun(['zurueck', k]), 'ph-rund', 'Zurückrufen', 'call-start-symbolic') if a.get('waehlen') else None
+                # Ist der Anrufer selbst der Patient, stehen die Herzen in seiner Zeile; sonst (Pflegeheim, mehrere mit derselben Nummer) steht der Name darunter
+                selbst = len(patienten) == 1 and patienten[0].get('name') == a.get('name')
+                knoepfe = [hoerer]
+                if selbst:
+                    knoepfe = self.herzen(kennung, 0, patienten[0]) + knoepfe
+                elif len(patienten) > 1:
+                    k = self.knopf(lambda k=kennung: self.zeige_namen(k), 'ph-mehrere', '%d %s' % (len(patienten), '▴' if self.namen == kennung else '▾'))
+                    k.set_tooltip_text('%d Patienten mit dieser Nummer' % len(patienten))
+                    knoepfe = [k] + knoepfe
                 self.zeile(str(a.get('name', '')), '%s · %s' % (a.get('zeit', ''), a.get('text', '')), 'ph-klein-rot' if a.get('ton') == 'rot' else 'ph-klein', knoepfe)
-                if len(patienten) == 1:
-                    if patienten[0].get('name') != a.get('name'):   # z. B. Pflegeheim und Bewohnerin mit derselben Nummer: wessen Akte?
-                        m = self.marke('Patient: %s' % patienten[0].get('name', ''), 'ph-gut')
-                        m.set_margin_start(16)
-                        m.set_margin_end(16)
-                        m.set_margin_bottom(6)
-                        self.liste.pack_start(m, False, False, 0)
-                    self.oeffner(kennung, 0, patienten[0])
-                elif patienten:      # mehrere Patienten mit dieser Nummer: erst den Namen wählen
-                    auf = self.namen == kennung
-                    self.reihe([('%d Patienten – wählen  %s' % (len(patienten), '▴' if auf else '▾'), lambda k=kennung: self.waehle_namen(k))])
-                    for nr, p in enumerate(patienten if auf else []):
-                        gewaehlt = self.name == nr
-                        k = self.knopf(lambda k=kennung, n=nr: self.waehle_namen(k, n), 'ph-patient', str(p.get('name', '')))
-                        if gewaehlt:
-                            k.get_style_context().add_class('ph-gewaehlt')
-                        k.get_child().set_xalign(0)
-                        k.get_child().set_ellipsize(2)         # in der Mitte kürzen: hinten steht das Geburtsdatum
-                        k.get_child().set_max_width_chars(1)   # der Name macht das Fenster nicht breiter
-                        k.set_margin_start(16)
-                        k.set_margin_end(16)
-                        self.liste.pack_start(k, False, False, 2)
-                        if gewaehlt:
-                            self.oeffner(kennung, nr, p, 26)
-            if len(anrufer) > 3:
-                k = self.knopf(self.mehr, 'ph-flach', 'Weniger  ▴' if self.alle else 'Alle %d anzeigen  ▾' % len(anrufer))
-                k.set_halign(Gtk.Align.START)
-                k.set_margin_start(8)
-                self.liste.pack_start(k, False, False, 4)
+                if selbst or (len(patienten) > 1 and self.namen != kennung):
+                    continue
+                for nr, p in enumerate(patienten):
+                    self.person(kennung, nr, p)
+        anrufer = (self.stand or {}).get('anrufer') or []
+        self.mehrknopf.set_visible(not text and bool((self.stand or {}).get('an')) and len(anrufer) > 3)
+        self.mehrknopf.set_label('Weniger ▴' if self.alle else 'Alle %d ▾' % len(anrufer))
         self.liste.show_all()
 
     def mehr(self):
-        self.alle, self.namen, self.name = not self.alle, '', -1
+        self.alle, self.namen = not self.alle, ''
         self.zeichnen()
 
-    def waehle_namen(self, kennung, nr=-1):
-        """Auswahl der Namen auf oder zu (nr < 0) bzw. einen Namen wählen; noch einmal hebt die Wahl auf."""
-        if nr >= 0:
-            self.name = -1 if self.name == nr else nr
-        else:
-            self.namen, self.name = '' if self.namen == kennung else kennung, -1
+    def zeige_namen(self, kennung):
+        """Klick auf „2 ▾“ klappt die Patienten zu dieser Nummer auf oder zu."""
+        self.namen = '' if self.namen == kennung else kennung
         self.zeichnen()
 
-    def reihe(self, knoepfe, links=16):
-        """Beschriftete Knöpfe nebeneinander unter dem Namen."""
-        z = Gtk.Box(spacing=8)
-        z.set_margin_start(links)
-        z.set_margin_bottom(9)
-        for titel, tun in knoepfe:
-            z.pack_start(self.knopf(tun, 'ph-auf', titel), False, False, 0)
+    def person(self, kennung, nr, p):
+        """Ein Patient zu dieser Nummer: Name, Geburtsdatum (nur zur Unterscheidung) und seine Herzen."""
+        name, geburt = str(p.get('name', '')), ''
+        if len(name) > 12 and name[-12:-10] == ', ' and name[-10:].replace('.', '').isdigit():
+            name, geburt = name[:-12], name[-10:]
+        z = Gtk.Box(spacing=4)
+        z.get_style_context().add_class('ph-person')
+        m = self.marke(name, 'ph-wer')
+        m.set_tooltip_text(name)
+        m.set_margin_start(20)
+        m.set_margin_top(7)
+        m.set_margin_bottom(7)
+        z.pack_start(m, True, True, 0)
+        if geburt:
+            z.pack_start(self.marke(geburt, 'ph-geburt'), False, False, 0)
+            z.get_children()[-1].set_ellipsize(0)
+        self.rechts(z, self.herzen(kennung, nr, p))
         self.liste.pack_start(z, False, False, 0)
 
-    def oeffner(self, kennung, nr, patient, links=16):
-        knoepfe = []
-        if patient.get('t2med'):
-            knoepfe.append((T2MED, lambda: self.tun(['akte', kennung, str(nr), str(patient.get('pruef', ''))])))
-        if patient.get('praxisherz'):
-            knoepfe.append((PRAXISHERZ, lambda: self.tun(['praxisherz', kennung, str(nr), str(patient.get('pruef', ''))])))
-        if knoepfe:
-            self.reihe(knoepfe, links)
+    def herzen(self, kennung, nr, p):
+        pruef = str(p.get('pruef', ''))
+        return [self.knopf(lambda: self.tun(['akte', kennung, str(nr), pruef]), 'ph-rund', T2MED, HERZROT) if p.get('t2med') else None,
+                self.knopf(lambda: self.tun(['praxisherz', kennung, str(nr), pruef]), 'ph-rund', PRAXISHERZ, HERZGRUEN) if p.get('praxisherz') else None]
 
 
 # ---- Sichtschutz -------------------------------------------------------------------------------------------------------------------
@@ -653,7 +740,7 @@ STIL = b"""
 .ph-schutz label { color: #ffffff; }
 .ph-uhr { font-size: 96px; font-weight: 300; }
 .ph-datum { font-size: 24px; }
-.ph-kopf { font-size: 28px; font-weight: 600; margin-top: 28px; }
+.ph-schutz .ph-kopf { font-size: 28px; font-weight: 600; margin-top: 28px; }
 .ph-zeile { font-size: 20px; }
 .ph-meldung { font-size: 16px; color: #fff0ca; }
 .ph-schutz button { font-size: 16px; padding: 8px 18px; background-image: none; background-color: rgba(255, 255, 255, 0.14);

@@ -51,10 +51,9 @@ class WegeImBrowser(unittest.TestCase):
             with self.subTest(breite=breite):
                 pg = self.seite('/fragebogen/', breite)
                 zeile = pg.locator(f'.fb-kachel[data-fb-bogen="{self.id}"]')
-                self.assertFalse(zeile.locator('input[type=radio]:checked').count(), 'unbekannte Versicherung: nichts vorgewählt')
+                self.assertEqual(zeile.locator('input[type=radio]:checked').input_value(), 'fragen', 'unbekannte Versicherung: der Bogen fragt den Patienten')
                 zeile.locator('.fb-kachel-wahl').click()
-                pg.locator('.fb-aktionen button[value=qr]').click()
-                self.assertEqual(zeile.locator('[data-fb-weg-zahl]').inner_text(), 'Bitte wählen')
+                self.assertIn('Patient wird gefragt', pg.locator('[data-fb-korb]').inner_text())
                 zeile.locator('.fb-kachel-wahl').click()
                 pg.locator('#fb-patient .ph-wahl .pk-knopf').click()
                 for feld, wert in (('nachname', 'Neumann'), ('vorname', 'Nora'), ('geburtsdatum', '03.02.1980')):
@@ -62,6 +61,7 @@ class WegeImBrowser(unittest.TestCase):
                 pg.locator('#fb-patient .ph-hand button[type=submit]').click()
                 pg.locator('.fb-pk-kontakt').wait_for()
                 pg.wait_for_load_state('networkidle')
+                self.assertEqual(zeile.locator('input[type=radio]:checked').input_value(), 'fragen', 'nicht im Verzeichnis: bleibt')
                 # Ein Klick wählt Weg und Bogen zugleich
                 zeile.locator('.fb-weg label').filter(has_text='Privat').click()
                 self.assertTrue(zeile.locator('[data-fb-wahl]').is_checked())
@@ -93,8 +93,31 @@ class WegeImBrowser(unittest.TestCase):
         # Anderer Patient: nichts vom vorigen übernehmen
         pg.locator('#fb-patient .pk-weg').click()
         self.assertFalse(zeile.locator('[data-fb-vertr-wahl]').is_checked())
+        self.assertEqual(zeile.locator('input[type=radio]:checked').input_value(), 'fragen')
         self.patient(pg, 'Anders', 'Anton')
         self.assertFalse(zeile.locator('[data-fb-vertr-wahl]').is_checked())
+        self.assertEqual(self.fehler, [])
+
+    def test_nach_fehlermeldung(self):
+        """Lehnt der Server ab, bleibt die Wahl von eben – sonst ginge beim zweiten Klick still ein anderer Bogen hinaus."""
+        pg = self.seite('/fragebogen/', 1440)
+        zeile = pg.locator(f'.fb-kachel[data-fb-bogen="{self.id}"]')
+        # Schon vorgewählt: Der Klick wählt trotzdem den Bogen, und zwar bewusst
+        zeile.locator('.fb-weg label').filter(has_text='Patient fragen').click()
+        self.assertTrue(zeile.locator('[data-fb-wahl]').is_checked())
+        self.patient(pg, 'Neumann', 'Nora')
+        zeile.locator('.fb-weg label').filter(has_text='Privat').click()
+        zeile.locator('.fb-weg label').filter(has_text='Vertretung').click()
+        pg.evaluate("() => document.getElementById('fb-einladen').noValidate = true")
+        pg.fill('[data-fb-felder] input[name=email], .fb-pk-kontakt input[name=email]', 'keine-adresse')
+        pg.locator('.fb-aktionen button[value=email]').click()
+        pg.wait_for_url('**fehler=**')
+        pg.wait_for_load_state('networkidle')
+        self.assertIn('Privat · Vertretung', pg.locator('[data-fb-korb]').inner_text())
+        with pg.expect_request(lambda r: r.method == 'POST' and 'vers_selbst' in (r.post_data or '')) as anfrage:
+            pg.locator('.fb-aktionen button[value=qr]').click()
+        self.assertRegex(anfrage.value.post_data, r'vers_selbst=1')
+        pg.wait_for_url('**reiter=verschickt**')
         self.assertEqual(self.fehler, [])
 
     def test_editor(self):

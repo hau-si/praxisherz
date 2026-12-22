@@ -207,6 +207,7 @@ Anrufe::$basisOrdner = null; $GLOBALS['tf_test_modul'] = $k;
 check(PcTelefon::fuerAgent(Anlage::laden(), 'pc-a') === ['ok' => true, 'fenster' => '', 'tisch' => tf_basis() . '/fenster'] && PcTelefon::fuerAgent(Anlage::laden(), 'pc-x') === ['ok' => true, 'fenster' => ''], 'Agent: nur ins Menü, nicht von selbst');
 $starter = static fn(array $ein): string => aufruf($dir, '/starter/telefon', '', null, $ein, [], ['PRAXISHERZ_OEFFENTLICH' => 'starter', 'PRAXISHERZ_STARTER_GEPRUEFT' => '1']);
 check(str_contains($o = $starter(['action' => 'telefon', 'was' => 'auflegen', 'id' => str_repeat('a', 16), 'arbeitsplatz' => 'pc-a']), 'schon vorbei'), 'Agent: nur der angezeigte Anruf: ' . $o);
+check(str_contains($o = $starter(['action' => 'schlange', 'an' => false, 'arbeitsplatz' => 'unbekannt']), 'kein Telefon zugeordnet') && str_contains($starter(['action' => 'schlange', 'an' => 'nein', 'arbeitsplatz' => 'pc-a']), 'Ungültige Anfrage'), 'Agent: Warteschlange nur für das Telefon dieses PCs: ' . $o);
 check(str_contains($starter(['action' => 'telefon', 'was' => 'auflegen', 'id' => str_repeat('a', 16), 'arbeitsplatz' => 'pc-b']), 'kein Tischtelefon'), 'Agent: PC ohne Telefon');
 
 // Eine Nummer, viele Patienten: drei gleich, die übrigen versteckt; der gewählte steht beim nächsten Mal oben, ohne Nummer oder Namen in der Datei

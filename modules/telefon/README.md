@@ -137,8 +137,8 @@ Hat der PC kein Telefon, öffnet sich die Seite des Telefons mit der Nummer im W
 
 **Fenster am Herz-Symbol neben der Uhr (Windows, Linux, macOS):** Ein Klick (Linux und macOS: „Letzte Anrufer und Wählen …“ im Menü) zeigt oben, ob
 alles in Ordnung ist – sonst nur das, was nicht stimmt; „Details“ klappt den Rest auf. Darunter wählen Sie mit „Name oder Nummer“ und Enter über das
-Telefon des PCs und sehen die letzten Anrufer mit Rückruf (Hörer) und Akte in T2med (Ordner). Haben mehrere Patienten dieselbe Nummer, wählen Sie zuerst
-den Namen. Das Feld findet nur Anrufer des Tages und feste Einträge; für andere Patienten öffnet „In Praxisherz suchen“ die Seite mit Anmeldung. Namen und
+Telefon des PCs und sehen die letzten Anrufer mit rotem Herz (Akte in T2med), grünem Herz (Patient in Praxisherz) und Hörer (Rückruf). Haben mehrere
+Patienten dieselbe Nummer, zeigt „2 ▾“ sie mit eigenen Herzen. Ganz unten melden Sie das Telefon dieses PCs an der Warteschlange an oder ab. Das Feld findet nur Anrufer des Tages und feste Einträge; für andere Patienten öffnet „In Praxisherz suchen“ die Seite mit Anmeldung. Namen und
 Nummern liegen nur im Speicher, solange das Fenster offen ist; bei Bildschirmsperre und Sichtschutz schließt es. Es braucht keine Anmeldung: An PCs, die
 Fremde sehen können, schalten Sie die Anrufer unter Einrichtung → Arbeitsplätze → „PCs“ (Spalte „Letzte Anrufer“) aus.
 

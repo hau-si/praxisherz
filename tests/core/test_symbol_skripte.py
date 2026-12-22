@@ -21,7 +21,7 @@ Gtk = g['Gtk']
 class S:
     ansicht = {'Tel': True, 'Unter': ''}
     pruefen = protokoll = lambda *a: None
-g['Telefon'].holen = lambda self: None
+g['Telefon'].holen = lambda self, *a: None
 t = g['Telefon'](S())
 t.fokus_weg = lambda r: False
 t.oeffnen()
@@ -38,14 +38,85 @@ def texte(w):
 P = lambda n: {'name': n, 't2med': True, 'praxisherz': True, 'pruef': '1' * 16}
 def zeigen(patienten, offen):
     t.stand = {'an': True, 'anrufer': [{'id': 'a' * 16, 'zeit': '09:00', 'name': '0305550100', 'text': 'angenommen', 'ton': 'gut', 'waehlen': True, 'patienten': patienten}]}
-    t.namen, t.name = ('a' * 16 if offen else ''), (0 if offen else -1)
+    t.namen = 'a' * 16 if offen else ''
     t.zeichnen()
     warte()
     return t.fenster.get_size()[0]
 lang = 'Freifrau von Musterhausen-Beispielberg, Maximiliane Alexandra'
 kurz = zeigen([P('Muster, Erik, 01.02.1960'), P('Muster, Eva, 01.02.1961')], True)
 assert zeigen([P(lang + ', 01.02.1960'), P(lang + ', 01.02.1961')], True) == kurz, 'Liste wird breiter'
-assert zeigen([P(lang)], False) == kurz and any(x == 'Patient: ' + lang for x in texte(t.fenster)), 'Name des Patienten fehlt oder macht breiter'
+assert zeigen([P(lang)], False) == kurz and any(x == lang for x in texte(t.fenster)), 'Name des Patienten fehlt oder macht breiter'
+assert kurz <= 268, kurz      # schmal (Wahl des Nutzers 22.12.2026)
+# Knöpfe eines Anrufers: rotes und grünes Herz, Hörer – in seiner Zeile, wenn er selbst der Patient ist; sonst beim Namen
+def namen(w):
+    aus = [w.get_tooltip_text() or w.get_label()] if isinstance(w, Gtk.Button) else []
+    if isinstance(w, Gtk.Container):
+        w.forall(lambda x: aus.extend(namen(x)))
+    return aus
+def druecken(titel, nr=0):
+    ks = []
+    def such(w):
+        if isinstance(w, Gtk.Button) and (w.get_tooltip_text() or w.get_label()) == titel:
+            ks.append(w)
+        if isinstance(w, Gtk.Container):
+            w.forall(such)
+    such(t.fenster)
+    ks[nr].clicked()
+    warte()
+zeigen([P('0305550100')], False)
+assert namen(t.liste) == ['In T2med öffnen', 'In Praxisherz öffnen', 'Zurückrufen'], namen(t.liste)
+if len(sys.argv) > 5:
+    import copy
+    p = [dict(P('Muster, Erik, 01.02.1960')), dict(P('Muster, Eva, 01.02.1961'), t2med=False)]
+    t.stand = {'an': True, 'fuss': 'Empfang 1 · Warteschlange', 'schalter': True, 'schlange': True, 'anrufer': [
+        {'id': 'b' * 16, 'zeit': '10:41', 'name': 'Beispiel, Berta', 'text': 'angenommen', 'ton': 'gut', 'waehlen': True, 'patienten': [P('Beispiel, Berta')]},
+        {'id': 'a' * 16, 'zeit': '10:32', 'name': '0305550143', 'text': 'hat aufgelegt', 'ton': 'rot', 'waehlen': True, 'patienten': p},
+        {'id': 'c' * 16, 'zeit': '10:20', 'name': 'Seniorenheim Am Beispielpark', 'text': 'angenommen', 'ton': 'gut', 'waehlen': True, 'patienten': []},
+        {'id': 'd' * 16, 'zeit': '10:05', 'name': 'x', 'text': '', 'ton': '', 'waehlen': True, 'patienten': []}]}
+    t.namen = 'a' * 16
+    t.zustand({'Farbe': 0, 'Kurz': {'Farbe': 0, 'Text': 'alles in Ordnung', 'Zeilen': []}})
+    t.zeichnen(); t.fusszeile(); warte()
+    w = t.fenster.get_window()
+    g['Gdk'].pixbuf_get_from_window(w, 0, 0, w.get_width(), w.get_height()).savev(sys.argv[5], 'png', [], [])
+zeigen([P('Muster, Erik, 01.02.1960'), P('Muster, Eva, 01.02.1961')], False)
+assert namen(t.liste) == ['2 Patienten mit dieser Nummer', 'Zurückrufen']
+druecken('2 Patienten mit dieser Nummer')
+assert namen(t.liste).count('In T2med öffnen') == 2 and '01.02.1961' in texte(t.fenster)
+gerufen = []
+t.fragen = lambda args, fertig, eingabe=None: gerufen.append((args, fertig))
+# Warteschlange: Schalter zeigt den Stand der Anlage, ein Klick schickt genau einen Auftrag
+t.fusszeile()
+assert not t.schalter.get_visible()
+t.stand.update(schalter=True, schlange=True, fuss='Empfang 1 · Warteschlange')
+t.fusszeile()
+assert t.schalter.get_visible() and t.schalter.get_active() and gerufen == []
+t.schalter.set_active(False)
+warte()
+assert [x[0] for x in gerufen] == [['schlange', 'ab']] and not t.schalter.get_sensitive() and 'Wird umgeschaltet …' in texte(t.fenster)
+gerufen[0][1]({'ok': False, 'text': 'nicht zugelassen'})
+warte()
+assert t.schalter.get_active() and t.schalter.get_sensitive() and 'nicht zugelassen' in texte(t.fenster) and len(gerufen) == 1
+t.schalter.set_active(False)
+gerufen[-1][1]({'ok': True})
+warte()
+assert not t.schalter.get_active() and t.schalter.get_sensitive() and len(gerufen) == 2, 'Schalter springt nach dem Umschalten zurück'
+# Antwort kommt erst, wenn das Fenster schon zu ist: Der Fehler meldet sich trotzdem
+gemeldet = []
+g['hinweis'] = lambda *x: gemeldet.append(x[1])
+t.schalter.set_active(True)
+t.schliessen()
+gerufen[-1][1]({'ok': False, 'text': 'abgelehnt'})
+assert gemeldet == ['abgelehnt'], gemeldet
+g['Schutz']()      # dessen Stil gilt für den ganzen Bildschirm und darf dieses Fenster nicht verändern
+del t.fragen
+t.oeffnen()
+warte()
+assert t.kopf.get_allocated_height() <= 34, t.kopf.get_allocated_height()
+t.fragen = lambda args, fertig, eingabe=None: gerufen.append((args, fertig))
+zeigen([P('Muster, Erik, 01.02.1960'), P('Muster, Eva, 01.02.1961')], True)
+druecken('In T2med öffnen', 1)
+assert gerufen[-1][0] == ['akte', 'a' * 16, '1', '1' * 16] and t.fenster is None
+del t.fragen
 a = g['Anruf']()
 def ring(n):
     a.schliessen()
@@ -139,25 +210,25 @@ class Symbol(unittest.TestCase):
         datei = ORDNER / 'symbol-macos.js'
         subprocess.run(['node', '--check', str(datei)], check=True)
         js = datei.read_text(encoding='utf-8')
-        teil = js[js.index('function telHoehe('):js.index('function telZeichnen()')]
+        teil = js[js.index('function telSelbst('):js.index('function telZeichnen()')]
         node = teil + """
 var P = function (n) { return { name: n }; }, liste = [];
 for (var i = 0; i < 12; i++) liste.push({ id: 'k' + i, name: '030', patienten: [P('A'), P('B'), P('C')] });
-var hoehe = function (r, namen, name) { return liste.slice(r.ab, r.bis).reduce(function (h, a) { return h + telHoehe(a, a.id === namen, name); }, 0); };
+var hoehe = function (r, namen) { return liste.slice(r.ab, r.bis).reduce(function (h, a) { return h + telHoehe(a, a.id === namen); }, 0); };
 var aus = { fehler: [] };
-[250, 400, 600, 900].forEach(function (platz) {
+[130, 200, 300, 600].forEach(function (platz) {
   for (var ab = 0; ab < 12; ab++) {
-    var r = telAusschnitt(liste, 10, ab, '', -1, platz);
-    if (r.ab !== ab || r.bis <= ab || hoehe(r, '', -1) > platz) aus.fehler.push(['zu', platz, ab, r]);
+    var r = telAusschnitt(liste, 10, ab, '', platz);
+    if (r.ab !== ab || r.bis <= ab || hoehe(r, '') > platz) aus.fehler.push(['zu', platz, ab, r]);
     for (var i = r.ab; i < r.bis; i++) {
-      var o = telAusschnitt(liste, 10, ab, 'k' + i, 1, platz);
-      if (o.ab > i || o.bis <= i || hoehe(o, 'k' + i, 1) > platz) aus.fehler.push(['auf', platz, i, o]);
+      var o = telAusschnitt(liste, 10, ab, 'k' + i, platz);
+      if (o.ab > i || o.bis <= i || hoehe(o, 'k' + i) > platz) aus.fehler.push(['auf', platz, i, o]);
     }
   }
 });
-aus.leer = telAusschnitt([], 3, 0, '', -1, 500);
-aus.drei = telAusschnitt(liste, 3, 0, '', -1, 900);
-aus.neu = telAusschnitt(liste, 3, 0, 'k3', -1, 900);   // ein neuer Anrufer oben schiebt den aufgeklappten nach unten
+aus.leer = telAusschnitt([], 3, 0, '', 500);
+aus.drei = telAusschnitt(liste, 3, 0, '', 900);
+aus.neu = telAusschnitt(liste, 3, 0, 'k3', 900);   // ein neuer Anrufer oben schiebt den aufgeklappten nach unten
 console.log(JSON.stringify(aus));"""
         r = json.loads(subprocess.run(['node', '-e', node], capture_output=True, text=True, check=True).stdout)
         self.assertEqual(r, {'fehler': [], 'leer': {'ab': 0, 'bis': 0}, 'drei': {'ab': 0, 'bis': 3}, 'neu': {'ab': 1, 'bis': 4}})
@@ -189,7 +260,7 @@ console.log(JSON.stringify(aus));""")
     @unittest.skipUnless(gtk(), 'GTK oder Xvfb fehlt')
     def test_linux_nicht_breiter(self):
         with tempfile.TemporaryDirectory() as t:
-            bild = [os.environ['PH_BILD']] if os.environ.get('PH_BILD') else []
+            bild = [os.environ['PH_BILD'], os.environ['PH_BILD'].replace('.png', '-tel.png')] if os.environ.get('PH_BILD') else []
             r = subprocess.run(['xvfb-run', '-a', PYTHON, '-c', LINUX, str(ORDNER / 'symbol-linux.py'), str(FAELLE), t, *bild], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.stdout.strip(), 'gut', r.stderr)
 

@@ -103,7 +103,7 @@
     var passende = function (art) {
       document.querySelectorAll('.fb-kachel[data-fb-vers]').forEach(function (k) { k.classList.toggle('passt', art !== '' && k.getAttribute('data-fb-vers') === art); });
     };
-    /** Versicherung aus dem Verzeichnis für die Wahl in den Zeilen (Gesetzlich | Privat); '' = neuer oder unbekannter Patient: nichts vorgewählt. */
+    /** Versicherung aus dem Verzeichnis für die Wahl in den Zeilen (Gesetzlich | Privat); '' = neuer oder unbekannter Patient: „Patient fragen“. */
     var vorwaehlen = function (art) { document.dispatchEvent(new CustomEvent('fb-versicherung', {detail: art})); };
     var kontaktHolen = function (wer) {
       passende('');
@@ -461,7 +461,7 @@
         if (s) { var c = s.cloneNode(true); c.className = c.className.replace(/\bgross\b/, 'klein'); li.appendChild(c); }
         var name = el('span', 't', k.querySelector('b').textContent);
         var wt = wegText(k);
-        if (wt) name.appendChild(el('small', wt.fehlt ? 'fehlt' : '', wt.text));
+        if (wt) name.appendChild(el('small', '', wt.text));
         li.appendChild(name);
         var griff = el('button', 'zieh-griff');
         griff.type = 'button';
@@ -490,6 +490,10 @@
     }
     // ---- Wege: Gesetzlich | Privat | Patient fragen, dazu „Vertretung“ (gilt für den Patienten, also in allen Zeilen gleich) ----------
     var wegSelbst = false;       // von Hand gewählt: das Verzeichnis ändert daran nichts mehr
+    // Nach einer Fehlermeldung hat core.js die Wahl von eben schon wieder eingetragen (data-wieder): sie bleibt, sonst ginge still der falsche Bogen hinaus.
+    var wiederVers = box.querySelector('[data-fb-vers-wahl][data-wieder]:checked'), wiederVertr = box.querySelector('[data-fb-vertr-wahl][data-wieder]:checked');
+    var wieder = wiederVers || wiederVertr ? {vers: wiederVers ? wiederVers.value : 'fragen', selbst: !!wiederVers, vertr: !!wiederVertr} : null;
+    box.querySelectorAll('[data-fb-vers-wahl][data-wieder], [data-fb-vertr-wahl][data-wieder]').forEach(function (x) { x.removeAttribute('data-wieder'); });
     function wegVon(k) {
       var f = k.querySelector('[data-fb-weg]');
       if (!f) return null;
@@ -499,7 +503,6 @@
     function wegText(k) {
       var w = wegVon(k);
       if (!w) return null;
-      if (w.noetig && !w.vers) return {fehlt: true, text: 'Gesetzlich oder Privat wählen'};
       var t = [w.vers === 'fragen' ? 'Patient wird gefragt' : (w.vers === 'privat' ? 'Privat' : (w.vers ? 'Gesetzlich' : '')), w.vertr ? 'Vertretung' : ''].filter(Boolean).join(' · ');
       return t ? {text: t} : null;
     }
@@ -511,7 +514,6 @@
         try { zahlen = JSON.parse(w.feld.getAttribute('data-fb-weg')); } catch (e) { /* egal */ }
         var n = zahlen[(w.noetig ? w.vers : Object.keys(zahlen)[0].split('|')[0]) + '|' + (w.vertr ? 1 : 0)];
         var satz = w.feld.querySelector('[data-fb-weg-zahl]');
-        satz.classList.remove('fehlt');
         satz.textContent = n === undefined ? '' : (w.vers === 'fragen' ? 'bis zu ' : '') + n + ' Fragen';
       });
     }
@@ -522,7 +524,7 @@
       korbZeichnen();
     }
     document.addEventListener('fb-versicherung', function (e) {
-      if (!e.detail) { wegSelbst = false; wegSetzen('', false); return; }        // anderer oder kein Patient: neu wählen
+      if (!e.detail) { wegSelbst = false; wegSetzen('fragen', false); return; }        // anderer oder kein Patient: der Bogen fragt ihn
       if (!wegSelbst) wegSetzen(e.detail, null);
     });
     // Nur Anmeldungen zur Lehrpraxis gewählt: Name und Geburtsdatum sind keine Pflicht, die E-Mail-Adresse schon (der Server prüft ebenso).
@@ -559,6 +561,13 @@
       ids.forEach(function (id) { if (folge.length < max && kachel(id)) { folge.push(String(id)); haken(id).checked = true; } });
       korbZeichnen();
     }
+    // „Patient fragen“ ist vorgewählt: Ein Klick darauf ändert nichts am Punkt, wählt aber bewusst – und den Bogen dazu.
+    box.addEventListener('click', function (e) {
+      if (!e.target.matches || !e.target.matches('[data-fb-vers-wahl]')) return;
+      wegSelbst = true;
+      var kk = e.target.closest('.fb-kachel');
+      dazu(kk.getAttribute('data-fb-bogen'), kk);
+    });
     box.addEventListener('change', function (e) {
       var h = e.target;
       if (h.matches && h.matches('[data-fb-vers-wahl], [data-fb-vertr-wahl]')) {
@@ -577,20 +586,9 @@
     ws.querySelectorAll('[data-fb-dazu]').forEach(function (b) { b.addEventListener('click', function () { dazu(b.getAttribute('data-fb-dazu'), b); }); });
     form.addEventListener('submit', function (e) {
       if (folgeFeld) folgeFeld.value = folge.join(',');
+      if (form.elements.vers_selbst) form.elements.vers_selbst.value = wegSelbst ? '1' : '';
       var knopf = e.submitter;
       if (knopf && knopf.name === 'weg' && !folge.length) { e.preventDefault(); fehler('Bitte zuerst links einen Fragebogen anhaken.', teil); return; }
-      // Unbekannte Versicherung: ein Klick ist nötig (oder „Patient fragen“).
-      var ohneWeg = knopf && knopf.name === 'weg' ? folge.map(kachel).filter(function (k) { var w = k && wegVon(k); return w && w.noetig && !w.vers; })[0] : null;
-      if (ohneWeg) {
-        e.preventDefault();
-        var ab = ohneWeg.closest('details'); if (ab) ab.open = true;
-        var satz = ohneWeg.querySelector('[data-fb-weg-zahl]');       // Hinweis direkt neben der Wahl; er geht mit dem Klick wieder weg
-        satz.textContent = 'Bitte wählen';
-        satz.classList.add('fehlt');
-        ohneWeg.scrollIntoView({block: 'nearest'});
-        ohneWeg.querySelector('[data-fb-vers-wahl]').focus();
-        return;
-      }
       // Der Patient kommt aus der Karte oben; ohne ihn (außer bei der Anmeldung zur Lehrpraxis) wird nichts geschickt.
       var pk = document.getElementById('fb-patient'), el = form.elements;
       if (knopf && knopf.name === 'weg' && form.getAttribute('data-fb-lehr-nur') !== '1') {
@@ -742,7 +740,9 @@
 
     zaehlen();
     filtern();
-    wegSetzen('', false);        // nach „Neu laden“ nie die Wahl für den vorigen Patienten
+    // Nach „Neu laden“ nie die Wahl für den vorigen Patienten, nach einer Fehlermeldung die eben getroffene
+    wegSelbst = !!wieder && wieder.selbst;
+    wegSetzen(wieder ? wieder.vers : 'fragen', !!wieder && wieder.vertr);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', los); else los();
 })();

@@ -1,5 +1,11 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.195
+
+- Fenster am Symbol des Agenten: Schalter meldet das Telefon dieses PCs an der Warteschlange an oder ab, genauso wie die Taste am Telefon. Er bleibt
+  auch, wenn die letzten Anrufer an diesem PC ausgeschaltet sind. Braucht Agent 2.23.0.
+- Nur mit nachgestellter Telefonanlage geprüft, nicht mit echtem Telefon oder auf der VM.
+
 ## 0.1.0-beta.194
 
 - Warteschlange: Ist ein Telefon frei, klingelt es sofort. Bisher hörte auch der erste Anrufer zuerst seinen Platz („Sie sind der nächste …“), das

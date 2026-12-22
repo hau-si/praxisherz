@@ -522,7 +522,30 @@ check(str_contains($o, 'name="faelle[vertretung][titel]" maxlength="80" value="V
 $o = aufruf($dir, '/fragebogen/', 'einladen');
 check(str_contains($o, 'name="vers[' . $wid . ']" value="fragen"') && str_contains($o, 'name="vertr[' . $wid . ']" value="1"') && !str_contains($o, 'name="vers[' . $bogen . ']"'), 'Wahl nur in der Zeile, die sie braucht');
 $wPost = static fn(array $d): array => $post($d + ['aktion' => 'einladen', 'boegen' => [$wid], 'name' => 'Max Mustermann', 'geburtsdatum' => '1970-04-01', 'weg' => 'qr']);
-check(str_contains(urldecode(ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost([])))), 'wählen: Gesetzlich, Privat oder Patient fragen'), 'ohne Wahl der Versicherung wird nichts verschickt');
+check(preg_match('/name="vers\[' . $wid . '\]" value="fragen" data-fb-vers-wahl checked/', $o) === 1 && preg_match_all('/data-fb-vers-wahl checked/', $o) === substr_count($o, 'data-fb-weg-noetig'), '„Patient fragen“ ist vorgewählt');
+preg_match('/[?&]id=([A-Za-z0-9_-]{22})/', ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost([]))), $wm);
+$we = db($dir)->query('SELECT bogen FROM einladungen WHERE id = ' . db($dir)->quote($wm[1] ?? ''))->fetchColumn();
+check((bool)array_filter(json_decode((string)$we, true)['bausteine'] ?? [], static fn($x) => !empty($x['versfrage'])), 'ohne Wahl und ohne Angabe im Verzeichnis fragt der Bogen den Patienten');
+db($dir)->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$wm[1] ?? '']);
+// Nur vorgewählt (der Abruf aus dem Verzeichnis kam nicht rechtzeitig): Der Server sieht selbst nach. Bewusst „Patient fragen“ gilt.
+require_once dirname(__DIR__, 3) . '/core/php/Verzeichnis.php';
+$vz = \Praxisherz\Core\Verzeichnis::class;
+[$vzO, $vzN] = [$vz::$ordner, $vz::$nurLesen];
+[$vz::$ordner, $vz::$nurLesen] = ["$dir/patienten", false];
+$vz::zuruecksetzen();
+@mkdir("$dir/patienten");
+$vz::speichern(0, ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburt' => '1970-04-01', 'versicherung' => 'privat'], 'patient');
+$vz::zuruecksetzen();
+foreach ([['', 'privat'], ['1', 'fragen']] as [$selbst, $soll]) {
+    preg_match('/[?&]id=([A-Za-z0-9_-]{22})/', ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost(['vers' => [$wid => 'fragen'], 'vers_selbst' => $selbst]))), $wm);
+    $we = json_decode((string)db($dir)->query('SELECT bogen FROM einladungen WHERE id = ' . db($dir)->quote($wm[1] ?? ''))->fetchColumn(), true);
+    check(($we['weg']['versicherung'] ?? null) === $soll, "Vorgabe „Patient fragen“ (bewusst: '$selbst'): " . json_encode($we['weg'] ?? null));
+    db($dir)->prepare('DELETE FROM einladungen WHERE id = ?')->execute([$wm[1] ?? '']);
+}
+foreach (glob("$dir/patienten/*") ?: [] as $f) unlink($f);
+rmdir("$dir/patienten");
+[$vz::$ordner, $vz::$nurLesen] = [$vzO, $vzN];
+$vz::zuruecksetzen();
 preg_match('/[?&]id=([A-Za-z0-9_-]{22})/', ort(aufruf($dir, '/fragebogen/', 'einladen', 'mitarbeiter', $wPost(['vers' => [$wid => 'privat'], 'vertr' => [$wid => '1']]))), $wm);
 $we = db($dir)->query('SELECT * FROM einladungen WHERE id = ' . db($dir)->quote($wm[1] ?? ''))->fetch() ?: null;
 check($we !== null && $we['titel'] === 'Vertretung kurz' && (json_decode((string)$we['bogen'], true)['weg'] ?? null) === ['versicherung' => 'privat', 'vertretung' => true], 'Einladung mit Wahl');

@@ -438,11 +438,12 @@ final class Anrufer {
      */
     public static function fuerPc(\PraxisherzModul $k, array $cfg, string $pc, ?int $jetzt = null): array {
         $telefon = Anrufe::telefonVonPc($pc);
-        if (self::pcAus($pc)) return ['ok' => true, 'an' => false, 'anrufer' => []];
-        if ($telefon === '') return ['ok' => true, 'an' => true, 'telefon' => null, 'anrufer' => []];
-        self::lauf($k, $jetzt);
+        if ($telefon === '' && !self::pcAus($pc)) return ['ok' => true, 'an' => true, 'telefon' => null, 'anrufer' => []];
         $name = '';
         foreach ((array)($cfg['nebenstellen'] ?? []) as $n) if ((string)$n['nummer'] === $telefon) $name = (string)($n['name'] ?? '');
+        $apparat = $telefon === '' ? null : ['nummer' => $telefon, 'name' => $name, 'schlange' => Anrufe::schlangeGemerkt($k, $telefon)];
+        if (self::pcAus($pc)) return ['ok' => true, 'an' => false, 'telefon' => $apparat, 'anrufer' => []];     // ohne Liste bleibt der Schalter der Warteschlange
+        self::lauf($k, $jetzt);
         $aus = $wer = [];
         $gdt = Anrufe::basisOrdner() !== '';      // Weg zur Akte: Auftrag an die Basis (akte())
         foreach (self::liste($k) as $e) {
@@ -455,7 +456,7 @@ final class Anrufer {
                 'waehlen' => $e['nummer'] !== '', 'akten' => array_map(fn($p) => self::akteName($p, count($w['leute']) > 1), $w['leute']),
                 'patienten' => array_map(fn($p, $i) => ['name' => self::akteName($p, count($w['patienten']) > 1), 't2med' => $gdt && $i < count($w['leute']), 'pruef' => self::pruef($e['id'], $p)], $w['patienten'], array_keys($w['patienten']))];
         }
-        return ['ok' => true, 'an' => true, 'telefon' => ['nummer' => $telefon, 'name' => $name, 'schlange' => Anrufe::schlangeGemerkt($k, $telefon)], 'anrufer' => $aus];
+        return ['ok' => true, 'an' => true, 'telefon' => $apparat, 'anrufer' => $aus];
     }
 
     /** Name zur Auswahl; das Geburtsdatum geht nur mit, wenn man zwischen mehreren Patienten wählen muss. */

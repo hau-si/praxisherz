@@ -35,6 +35,7 @@ var (
 	pSetWindowPos           = user32.NewProc("SetWindowPos")
 	pSetForegroundWindow    = user32.NewProc("SetForegroundWindow")
 	pSetTimer               = user32.NewProc("SetTimer")
+	pTrackMouseEvent        = user32.NewProc("TrackMouseEvent")
 	pInvalidateRect         = user32.NewProc("InvalidateRect")
 	pBeginPaint             = user32.NewProc("BeginPaint")
 	pEndPaint               = user32.NewProc("EndPaint")
@@ -586,8 +587,8 @@ func (t *trayZustand) zeichnen() {
 				flags = dtCenter
 			}
 			text := k.Text
-			if k.Art == "symbol" { // Zeichen aus „Segoe MDL2 Assets“ (Windows 10 und 11): Hörer und Ordner
-				flags, text = dtCenter, map[string]string{"hoerer": "\uE717", "ordner": "\uE8B7"}[k.Text]
+			if k.Art == "symbol" { // Zeichen aus „Segoe MDL2 Assets“ (Windows 10 und 11): Hörer und Herz
+				flags, text = dtCenter, map[string]string{"hoerer": "\uE717", "herz": "\uEB52"}[k.Text]
 			}
 			if k.Umbruch {
 				flags |= dtWordbreak | dtEndEllipsis

@@ -390,9 +390,7 @@ button.fb-folge.neu { color: #315f53; font-weight: 500; }
 .fb-weg-vt .ico { width: 14px; height: 14px; display: none; }
 .fb-weg-vt input:checked + span .ico { display: block; }
 .fb-weg-zahl { color: #5c6e69; font-size: 13px; }
-.fb-weg-zahl.fehlt { color: #b42318; font-weight: 700; }
 .fb-korb-liste li span.t small { display: block; color: #5c6e69; font-size: 13px; }
-.fb-korb-liste li span.t small.fehlt { color: #b42318; font-weight: 600; }
 @media (pointer: coarse), (max-width: 760px) { .fb-weg label > span { min-height: 40px; padding: 0 12px; box-sizing: border-box; } .fb-weg { padding-left: 12px; } }
 /* Kurzfassung für den Arzt: Allergien und Warnzeichen in Großschrift, Übriges darunter */
 .fb-arzt { margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #f1f5f4; }

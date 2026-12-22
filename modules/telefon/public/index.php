@@ -61,6 +61,8 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $pruef = is_string($eingabe['pruef'] ?? null) ? $eingabe['pruef'] : '';
         // Fenster „Anruf“ des Agenten an einem PC mit Tischtelefon: annehmen, ablehnen, auflegen
         if (($eingabe['action'] ?? '') === 'telefon') { Anrufer::telefonTun($k, Anlage::laden(), $pc, $kennung, is_string($eingabe['was'] ?? null) ? $eingabe['was'] : ''); $antwort(['ok' => true]); }
+        // Fenster am Symbol: das Telefon dieses PCs an der Warteschlange an- oder abmelden (schaltet dasselbe wie die Taste am Telefon)
+        if (($eingabe['action'] ?? '') === 'schlange') $antwort(Anrufe::schlangeAmPc($pc, $eingabe['an'] ?? null));
         if (($eingabe['action'] ?? '') === 'akte') { Anrufer::akte($k, $pc, $kennung, is_int($eingabe['nr'] ?? null) ? $eingabe['nr'] : 0, $pruef); $antwort(['ok' => true]); }
         // „In Praxisherz öffnen“: der PC bekommt nur einen Link mit Zufallscode, das Ziel bestimmt der Server nach der Anmeldung (/anrufer/oeffnen/<Code>)
         if (($eingabe['action'] ?? '') === 'praxisherz') $antwort(Anrufer::oeffnen($k, $pc, $kennung, is_int($eingabe['nr'] ?? null) ? $eingabe['nr'] : 0, $pruef, (string)($_SERVER['HTTP_HOST'] ?? '')));

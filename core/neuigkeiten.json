@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.22.0-beta.452",
+    "punkte": [
+      {
+        "titel": "Kleineres Fenster neben der Uhr",
+        "text": "Rotes Herz öffnet die Akte in T2med, grünes Herz den Patienten in Praxisherz, der Hörer ruft zurück. Unten melden Sie Ihr Telefon an der Warteschlange an und ab.",
+        "link": "/telefon/",
+        "modul": "telefon"
+      },
+      {
+        "titel": "Privat oder gesetzlich",
+        "text": "Die Versicherung lässt sich jetzt beim Patienten im Verzeichnis einstellen. Im Fragebogen ist „Patient fragen“ vorgewählt.",
+        "link": "/verwaltung/patienten"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.451",
     "punkte": [
       {

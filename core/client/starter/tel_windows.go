@@ -216,7 +216,7 @@ func telTun(hwnd uintptr, ordner, gut string, tun func(*Config) (string, error))
 	link, err := tun(cfg)
 	switch {
 	case err != nil:
-		telMelden(hwnd, kuerzen(strings.TrimPrefix(strings.TrimPrefix(err.Error(), "Telefon-Link: "), "Telefon: "), 200), true)
+		telMelden(hwnd, telFehlertext(err), true)
 	case link != "":
 		_ = browserOeffnen(cfg, link)
 	case gut != "":

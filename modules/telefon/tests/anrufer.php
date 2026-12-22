@@ -272,6 +272,25 @@ check($familie['name'] === '0307654321' && $familie['akten'] === ['Muster, Lena,
 $einer = array_values(array_filter($f['anrufer'], fn($x) => count($x['akten']) === 1))[0];
 check($einer['akten'] === ['Mustermann, Max'], 'nur ein Patient: kein Geburtsdatum an den PC ' . json_encode($einer['akten']));
 check(!Anrufer::fuerPc($k, $cfg, 'pc3')['an'] && Anrufer::fuerPc($k, $cfg, 'pc3')['anrufer'] === [] && Anrufer::fuerPc($k, $cfg, 'fremd')['anrufer'] === [], 'abgeschaltet oder ohne Telefon: keine Namen');
+check(Anrufer::fuerPc($k, $cfg, 'pc3')['telefon'] === ['nummer' => '202', 'name' => 'Arzt', 'schlange' => ''] && Anrufer::fuerPc($k, $cfg, 'fremd')['telefon'] === null, 'ohne Anruferliste bleibt das Telefon (Schalter der Warteschlange)');
+// Schalter der Warteschlange: das Telefon dieses PCs, wie die Taste am Telefon
+$gesendet = [];
+$amiAlt = Anrufe::$ami;
+$pause = '0';
+Anrufe::$ami = function (string $name, array $felder) use (&$gesendet, &$pause): array {
+    $gesendet[] = [$name, $felder];
+    if ($name === 'QueueStatus') return [['response' => 'Success'], ['event' => 'QueueMember', 'queue' => 'praxis', 'name' => 'PJSIP/201', 'location' => 'PJSIP/201', 'stateinterface' => 'PJSIP/201', 'paused' => $pause, 'status' => '1']];
+    if ($name === 'QueuePause') $pause = $felder['Paused'] === 'true' ? '1' : '0';
+    return [['response' => 'Success']];
+};
+check(Anrufe::schlangeAmPc('pc1', false) === ['ok' => true] && $pause === '1' && in_array(['QueuePause', ['Interface' => 'PJSIP/201', 'Paused' => 'true', 'Reason' => 'Praxisherz']], $gesendet, true), 'PC: abmelden ' . json_encode($gesendet));
+check(Anrufe::schlangeAmPc('pc1', true)['ok'] && $pause === '0', 'PC: wieder anmelden');
+foreach ([['fremd', true, 'kein Telefon'], ['', false, 'kein Telefon'], ['pc1', 'ja', 'Ungültige'], ['pc1', null, 'Ungültige']] as [$pc, $an, $soll]) {
+    $n = count($gesendet);
+    try { Anrufe::schlangeAmPc($pc, $an); $m = ''; } catch (InvalidArgumentException $e) { $m = $e->getMessage(); }
+    check(str_contains($m, $soll) && count($gesendet) === $n, "Warteschlange abgelehnt: $pc");
+}
+Anrufe::$ami = $amiAlt;
 Anrufer::akte($k, 'pc1', $familie['id'], 1);
 $d = json_decode((string)file_get_contents(glob("$dir/platz/akte-*.json")[0]), true);
 check(['format' => 1, 'art' => 'akte', 'platz' => 'pc1', 'nummer' => '4712'] === array_diff_key($d, ['zeit' => 1]), 'Auftrag an die Basis');

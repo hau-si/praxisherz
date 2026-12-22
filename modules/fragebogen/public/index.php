@@ -477,11 +477,11 @@ try {
                     $wahl = is_array($_POST['boegen'] ?? null) ? array_values(array_filter($_POST['boegen'], 'is_string')) : (is_string($_POST['bogen'] ?? null) ? [$_POST['bogen']] : []);
                     $folge = array_values(array_filter(explode(',', (string)($_POST['reihenfolge'] ?? '')), 'ctype_digit'));
                     $wahl = array_values(array_unique(array_merge(array_values(array_intersect($folge, $wahl)), $wahl)));
-                    // Je Bogen die Wahl aus der Zeile: Gesetzlich | Privat | Patient fragen und der Schalter „Vertretung“. Ohne Wahl der Versicherung wird nichts verschickt.
+                    // Je Bogen die Wahl aus der Zeile: Gesetzlich | Privat | Patient fragen und der Schalter „Vertretung“. Ohne Wahl gilt das Verzeichnis, sonst fragt der Bogen den Patienten (Einladungen::anlegen).
                     foreach ($wahl as $bid) {
                         if (!($wb = Boegen::eins((int)$bid)) || !array_filter($ww = Wege::wahl(['versicherung' => Boegen::versicherung($wb) ?? ''] + $wb['daten']))) continue;
                         $v = is_string($_POST['vers'][$bid] ?? null) ? $_POST['vers'][$bid] : '';
-                        if ($ww['versicherung'] && !isset(Wege::VERSICHERUNG[$v]) && $v !== Wege::FRAGEN) throw new InvalidArgumentException('Bitte bei „' . $wb['titel'] . '“ wählen: Gesetzlich, Privat oder Patient fragen.');
+                        if ($v === Wege::FRAGEN && ($_POST['vers_selbst'] ?? '') !== '1') $v = '';      // nur die Vorgabe, nicht bewusst gewählt: erst im Verzeichnis nachsehen
                         $patient['wege'][(int)$bid] = ['versicherung' => $v, 'vertretung' => ($_POST['vertr'][$bid] ?? '') === '1'];
                     }
                     $neu = Einladungen::anlegen($k, $wahl, $patient, ($_POST['sms_code'] ?? '') === '1', $wer);

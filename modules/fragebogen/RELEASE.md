@@ -1,5 +1,10 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.93
+
+- Beim Schicken ist „Patient fragen“ vorgewählt: Der Patient gibt gesetzlich oder privat selbst an, die Antwort geht ins Verzeichnis. Ist die
+  Versicherung dort schon eingetragen, gilt sie weiter. Die Meldung „Bitte wählen“ entfällt.
+
 ## 0.1.0-beta.92
 
 - Schon erteilte Einwilligungen und der festgelegte Rechnungsweg erscheinen nur als Zustand mit „Ändern“; „Weiter“ genügt. Ein Widerruf oder „Nein“

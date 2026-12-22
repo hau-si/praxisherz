@@ -543,13 +543,14 @@ final class Ansicht {
             . self::fehltNoch($n)
             . '<p class="muted klein fb-gilt">Gültig ' . Einladungen::einstellungen()['link_tage'] . ' Tage, einmal ausfüllbar' . self::hilfe('Ein Klick auf einen der Knöpfe druckt bzw. verschickt sofort. Im Link stehen keine Patientendaten.') . '</p></aside>';
         $daten = ['gruppen' => Auswahl::gruppen(), 'max' => Auswahl::BOEGEN_MAX];
-        $o .= str_replace('<form method="post"', '<form method="post" id="fb-einladen"', self::form('einladen', [], 'fb-einladen-form')) . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge>'
+        $o .= str_replace('<form method="post"', '<form method="post" id="fb-einladen"', self::form('einladen', [], 'fb-einladen-form')) . '<input type="hidden" name="kontext" value="" data-fb-kontext><input type="hidden" name="reihenfolge" value="" data-fb-reihenfolge><input type="hidden" name="vers_selbst" value="">'
             . '<script type="application/json" id="fb-auswahl">' . str_replace('</', '<\/', (string)json_encode($daten, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG)) . '</script>'
             . '<div class="fb-ws" data-fb-ws>' . $mitte . $korb . '</div></form>';
         return $o . '</section>';
     }
 
-    /** Wahl in der Zeile (Entwurf A, 22.12.2026): Gesetzlich | Privat | Patient fragen, daneben der Schalter „Vertretung“ – nur, wo der Bogen danach unterscheidet. */
+    /** Wahl in der Zeile (Entwurf A, 22.12.2026): Gesetzlich | Privat | Patient fragen, daneben der Schalter „Vertretung“ – nur, wo der Bogen danach unterscheidet.
+     *  Vorgewählt ist „Patient fragen“ (Wunsch des Nutzers 22.12.2026), bis das Verzeichnis die Versicherung kennt. */
     private static function wegWahl(array $b): string {
         $daten = ['versicherung' => Boegen::versicherung($b) ?? ''] + $b['daten'];
         $w = Wege::wahl($daten);
@@ -557,7 +558,7 @@ final class Ansicht {
         $id = (int)$b['id'];
         $o = '';
         if ($w['versicherung']) foreach (Wege::VERSICHERUNG + [Wege::FRAGEN => 'Patient fragen'] as $v => $t) {
-            $o .= '<label' . ($v === Wege::FRAGEN ? ' title="Der Fragebogen fragt den Patienten zuerst nach seiner Versicherung"' : '') . '><input type="radio" name="vers[' . $id . ']" value="' . $v . '" data-fb-vers-wahl><span>' . fb_h($t) . '</span></label>';
+            $o .= '<label' . ($v === Wege::FRAGEN ? ' title="Der Fragebogen fragt den Patienten zuerst nach seiner Versicherung; die Antwort kommt ins Verzeichnis"' : '') . '><input type="radio" name="vers[' . $id . ']" value="' . $v . '" data-fb-vers-wahl' . ($v === Wege::FRAGEN ? ' checked' : '') . '><span>' . fb_h($t) . '</span></label>';
         }
         if ($w['vertretung']) $o .= '<label class="fb-weg-vt" title="Der Patient kommt zur Vertretung: kurzer Bogen"><input type="checkbox" name="vertr[' . $id . ']" value="1" data-fb-vertr-wahl><span>' . self::ico('haken') . 'Vertretung</span></label>';
         return '<div class="fb-weg" role="group" aria-label="' . fb_h($b['titel']) . ': für wen?" data-fb-weg="' . fb_h((string)json_encode(Wege::zahlen($daten))) . '"' . ($w['versicherung'] ? ' data-fb-weg-noetig' : '') . '>' . $o . '<small class="fb-weg-zahl" data-fb-weg-zahl aria-live="polite"></small></div>';

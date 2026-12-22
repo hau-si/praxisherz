@@ -629,6 +629,19 @@ check(str_contains($s, 'class="pk-privat an"') && str_contains($s, 'Nachrichten 
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'versicherung', 'rid' => (string)$pa, 'wert' => '']);
 check($r->status === 303 && Verzeichnis::eintrag($pa)['versicherung'] === '' && str_contains($b->follow()->body, '+ Privat'), 'Marke mit einem Klick entfernt');
 check($ole(['versicherung' => 'gesetzlich']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', 'leer → gesetzlich → privat');
+// Als Einstellung im Formular des Patienten (Wunsch des Nutzers 22.12.2026)
+$vsForm = ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$pa, 'nummer' => '7101', 'vorname' => 'Ole', 'nachname' => 'Beispiel', 'geburt' => '03.03.1975', 'email' => 'ole@example.org'];
+$vsAn = static fn(string $html): string => preg_match('/name="versicherung" value="([a-z]*)"[^>]*checked/', $html, $m) === 1 ? $m[1] : '?';
+check($vsAn($b->get('/verwaltung/patienten?id=' . $pa)->body) === 'privat', 'Formular zeigt die Versicherung');
+$b->post('/verwaltung/patienten', $vsForm + ['versicherung' => 'gesetzlich']);
+$s = $b->get('/verwaltung/patienten?id=' . $pa)->body;
+check(Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich' && $vsAn($s) === 'gesetzlich' && str_contains($s, '+ Privat') && Verzeichnis::herkunft(Verzeichnis::eintrag($pa))['versicherung'][0] === 'hand', 'von Hand auf „Gesetzlich“');
+$b->post('/verwaltung/patienten', $vsForm + ['versicherung' => 'quatsch']);
+check(Verzeichnis::eintrag($pa)['versicherung'] === 'gesetzlich', 'Unbekanntes ändert nichts');
+$b->post('/verwaltung/patienten', $vsForm + ['versicherung' => '']);
+check(Verzeichnis::eintrag($pa)['versicherung'] === '' && $ole(['versicherung' => 'privat']) === 'ok' && Verzeichnis::eintrag($pa)['versicherung'] === 'privat', '„Nicht festgelegt“: die Antwort des Patienten füllt es');
+$vsNeu = Verzeichnis::speichern(0, ['nummer' => '7199', 'vorname' => 'Nele', 'nachname' => 'Neuprobe', 'geburt' => '04.04.1980', 'versicherung' => 'privat'], 'patient', 'Test');
+check(Verzeichnis::eintrag($vsNeu)['versicherung'] === 'privat', 'schon beim Anlegen'); Verzeichnis::entfernen($vsNeu, 'Test');
 Verzeichnis::versicherungSetzen($pa, '', 'Test');
 $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$pa, 'fuer' => 'erinnerung', 'stand' => 'ja', 'quelle' => 'muendlich']);
 check($ew()['erinnerung']['stand'] === 'ja' && $ew()['email']['schriftlich'], 'Erinnerung von Hand, E-Mail unberührt');
