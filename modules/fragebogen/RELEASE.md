@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.86
+
+- Alle Versandwege (QR-Code, Drucken, Pad, SMS, E-Mail, Tablet) sind auf jeder Fenstergröße ohne Scrollen mit einem Klick erreichbar.
+- Listen, Editor, Vorlagen, Scores, Bewertung und Einstellungen ruhiger gestaltet; Abgelegt, Abgelaufen und Archiv in einer eigenen Zeile „Ablage“.
+- Lange Namen von Tablets passen in die Knöpfe.
+
 ## 0.1.0-beta.85
 
 - Bögen und Scores nutzen denselben Rückweg (Aufruf, Device Flow, GDT). „In T2med ablegen“ geht damit auch ohne geöffnete Akte, wenn die

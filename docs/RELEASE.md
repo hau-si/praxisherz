@@ -1,5 +1,21 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.440
+
+- Regeln für den Druck an der Kasse in der Gestaltungsbeschreibung angepasst; Schriftprüfung gilt jetzt auch für die Kasse.
+- Lange Patientennamen brechen auf schmalen Fenstern in der Patientenkarte um, statt abgeschnitten zu werden; runde Knöpfe sind am Handy überall
+  gleich groß.
+- Nur in der Vorschau (Chromium) geprüft, nicht auf der VM und nicht mit echten Geräten.
+- Startseite: keine leere Trennlinie mehr unter der letzten Zeile, drei Spalten auch auf schmaleren Bildschirmen, in „Ihr Start“ ist nur der nächste
+  Schritt grün.
+- Einrichtung übersichtlicher: oben, was noch nötig ist, darunter Freiwilliges; Erledigtes und Ignoriertes ist zugeklappt. Nach dem Abhaken bleibt
+  die Seite stehen. Startseite und Einrichtung nennen dieselbe Zahl offener Schritte.
+- T2med: Datum der Freigabe in einer Zeile mit der Beschriftung, Dateinamen und Deep Links klein und grau, alle Reiter auch am Handy ohne Wischen
+  sichtbar.
+- Kleine Angleichungen an Übersichten, Einrichtungsassistent, Lizenz, Updates und Firewall; Skripte für die Bildschirmfotos an die neuen Seiten
+  angepasst.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht auf der VM und nicht auf echten Handys.
+
 ## 0.22.0-beta.439
 
 - Alle Seiten haben ein ruhigeres, einheitliches Aussehen. In den Einstellungen aller Module hat jeder Bereich ein passendes Symbol; ein Punkt

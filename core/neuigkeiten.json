@@ -1,5 +1,33 @@
 [
   {
+    "version": "0.22.0-beta.440",
+    "punkte": [
+      {
+        "titel": "Kasse mit einem Klick",
+        "text": "Karte, Bar, Rechnung drucken und Verschicken stehen direkt an der Rechnung. Verschicken nimmt den gemerkten Weg des Patienten.",
+        "link": "/kasse/",
+        "modul": "kasse"
+      },
+      {
+        "titel": "Dienstplan ruhiger",
+        "text": "Auf den Karten stehen nur noch Schicht und Arbeitsplatz. Die genaue Zeit sehen Sie, wenn Sie den Tag antippen.",
+        "link": "/personal/dienstplan",
+        "modul": "personal"
+      },
+      {
+        "titel": "Fragebogen schicken ohne Scrollen",
+        "text": "QR-Code, Drucken, Pad, SMS, E-Mail und Tablet sind auch auf kleinen Bildschirmen immer sichtbar.",
+        "link": "/fragebogen/",
+        "modul": "fragebogen"
+      },
+      {
+        "titel": "Einheitliches Aussehen überall",
+        "text": "Auch Telefon, Signatur, Sono und Kasse sind jetzt so aufgebaut wie die übrigen Seiten.",
+        "link": ""
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.439",
     "punkte": [
       {

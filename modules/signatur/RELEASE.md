@@ -1,5 +1,11 @@
 # Release-Notizen Signatur
 
+## 0.1.0-beta.104
+
+- Startseite, Vorgänge, Editor und Einstellungen ruhiger gestaltet; Archiv und Alle stehen in einer eigenen Zeile „Ablage“.
+- „Ans Pad schicken“ bleibt auf Tablet und Handy immer sichtbar; fehlt die Wahl des Pads, springt die Seite sichtbar zum Feld.
+- Filter der Vorgänge werden nicht mehr abgeschnitten, Knöpfe sind am Handy gleich groß.
+
 ## 0.1.0-beta.103
 
 - Unterschriebene Dokumente gehen nach Ablauf der 4 Stunden ersatzweise über den Device Flow oder per GDT in die Akte; der Vorgang zeigt den Weg.

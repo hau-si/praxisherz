@@ -1,5 +1,18 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.151
+
+- Karte, Bar, Überweisung, Rechnung drucken und Verschicken sind an jeder Rechnung direkt sichtbar und je ein Klick.
+- „Verschicken“ nimmt den gemerkten Weg des Patienten (Post oder E-Mail) und fragt nur, wenn noch keiner gemerkt ist.
+- Der Haken „Rechnung nach der Zahlung drucken“ ersetzt den Drucker-Knopf mit derselben Wirkung; vorher gedruckt wird danach nicht noch einmal
+  gedruckt.
+- IGeL und freie Eingabe mit direkten Zahlknöpfen; fehlt noch etwas, sagt die Kasse beim Klick, was. Ein Doppelklick bucht nur einmal.
+- „Terminal belegt“ steht mit „Anderen Vorgang abbrechen“ jetzt auch bei Rechnungen sichtbar da.
+- Patient nur noch in der Patientenkarte, lange Namen brechen um; Liste ruhiger, Bezahlt und Alle unter „Ablage“.
+- Einstellungen aufgebaut wie in den anderen Modulen, lange Erklärungen hinter „?“, auf schmalen Bildschirmen einspaltig.
+- Vorgänge mit einheitlichem Zeitraum und Filtern, passt auch bei 1024 Pixel Breite.
+- Nur in der Vorschau geprüft, nicht mit echtem Drucker, SumUp, Letterxpress, E-Mail-Versand, T2med oder auf der VM.
+
 ## 2.3.4-beta.150
 
 - Ist der Zugang aus T2med nach 4 Stunden abgelaufen oder abgelehnt, geht der Zahlungseintrag über den Device Flow oder per GDT in die Akte, ebenso

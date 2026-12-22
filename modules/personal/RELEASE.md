@@ -1,5 +1,13 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.67
+
+- Dienstplan ruhiger: Auf den Karten stehen nur noch Schicht und Arbeitsplatz, die genaue Zeit erscheint beim Darüberfahren, in der Tageskarte und
+  in der Tagesansicht.
+- Dienstplan: Lange Namen brechen um und liegen nicht mehr über den Diensten, Wochen mit Samstag passen bei 1024 px ganz ins Bild, der heutige Tag
+  wird nicht mehr verzerrt, am Handy brechen Filter und Knöpfe um.
+- „Nach Arbeitsplätzen“ zeigt bei einem Wechsel am Tag die Uhrzeit des Abschnitts statt eines zufällig passenden Schichtnamens.
+
 ## 0.1.0-beta.66
 
 - Die Überschrift nennt die geöffnete Ansicht. Dienstplan, Urlaubsplan, Lehrpraxis und Zeiten haben denselben Kopf zum Blättern. Bewerbungen passen

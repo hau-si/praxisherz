@@ -1,5 +1,18 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.187
+
+- Die Seiten „Anliegen“, „Anrufe“, „Statistik“ und die Einstellungen sehen ruhiger und einheitlicher aus. In der Liste stehen Name und Marke in
+  einer Zeile, die Marke „neu“ entfällt. Die Filterblasen sind hell mit Häkchen und brauchen am PC höchstens zwei Zeilen.
+- Die Patientenkarte zeigt „Nachname, Vorname“. „Patient ändern“ steht direkt in der Karte; der vorbelegte Name wird beim Tippen ersetzt.
+- „Mehr“ mit der Wiedervorlage ragt nicht mehr über den Rand. Lange E-Mail-Adressen brechen um. Am Handy stehen die Knöpfe am Anliegen in zwei statt
+  drei Reihen, „Mehr“ dort als „…“.
+- Einstellungen mit höchstens einem grünen Knopf je Karte und kurzen Erklärungen; Einzelheiten stehen hinter dem „?“. Klingeltöne, Ansagen und „Neue
+  Firmware laden“ sind eigene Karten auf derselben Seite.
+- Behoben: „Standards nach Neustart und Rufstufen“ ließ sich mit der Maus nicht öffnen. „Zustand der Anlage“ und die Firmware-Liste waren am Handy
+  rechts abgeschnitten.
+- Nur mit Tests und in der Vorschau (Chromium) geprüft, nicht mit echten Telefonen und nicht auf der VM.
+
 ## 0.1.0-beta.186
 
 - Akteneinträge gehen ersatzweise über den Device Flow oder per GDT an den PC, an dem Sie arbeiten; der Verlauf des Anliegens nennt den Weg.

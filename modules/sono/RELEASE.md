@@ -1,5 +1,11 @@
 # Release-Notizen Sono (Modul `sono`)
 
+## 0.1.0-beta.50
+
+- Listen, Bausteine, Neue Untersuchung, Vorgänge und Einstellungen angeglichen; die Aufteilung der Befundseite bleibt. Tabellen sind am Handy
+  lesbar.
+- Patientenkarte zeigt Nachname und Vorname, Namenszusätze wie „von der“ gehören zum Nachnamen.
+
 ## 0.1.0-beta.49
 
 - Gemeinsame Gestaltung der Basis übernommen (Symbole in den Einstellungen, Knöpfe und Reiter).
