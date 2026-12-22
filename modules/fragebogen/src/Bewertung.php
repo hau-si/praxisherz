@@ -101,6 +101,12 @@ final class Bewertung {
     /** Austauschordner mit dem Modul Homepage (Knopf „Praxis bewerten“ auf der Internetseite). */
     public static string $austausch = '/var/spool/praxisherz/austausch/fragebogen_homepage';
 
+    /** Abdruck für das Angebot „Praxis bewerten“ am Ende eines Fragebogens; '' = Bewertung aus oder ohne Fragen. Ohne eigene Herkunft: Sonst ließe sich eine einzelne Bewertung dem Bogen desselben Tages zuordnen. */
+    public static function marke(\PraxisherzModul $k): string {
+        $e = self::einstellungen();
+        return $e['an'] && $e['fragen'] ? Einladungen::abdruck(self::schluessel($k)) : '';
+    }
+
     public static function link(\PraxisherzModul $k, string $quelle = 'link'): string {
         return Postfach::eingerichtet() ? Postfach::adresse() . '/b#' . Einladungen::abdruck(self::schluessel($k)) . (self::KUERZEL[$quelle] ?? '') : '';
     }

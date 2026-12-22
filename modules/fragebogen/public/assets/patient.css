@@ -67,6 +67,8 @@ button.klein{margin-top:.6rem;font:inherit;font-size:.95rem;font-weight:650;back
 .pruef .zeile{display:flex;flex-direction:column;align-items:flex-start;gap:.1rem;width:100%;text-align:left;background:none;border:0;font:inherit;padding:.65rem 0;color:inherit;cursor:pointer}
 .pruef .f{font-size:.9rem;color:var(--grau)}.pruef .a{font-weight:650}
 .fertig h2{color:var(--gruen)}
+.bw-angebot{margin-top:1.6rem;padding:1.1rem 1.2rem;border-radius:14px;background:var(--sanft)}.bw-angebot h3{margin:0 0 .3rem;font-size:1.1rem}.bw-angebot p{margin:0 0 .9rem}
+.bw-los{width:100%;font:inherit;font-weight:700;min-height:3.1rem;padding:.5rem .8rem;border:0;border-radius:12px;background:var(--gruen);color:#fff;cursor:pointer}
 .laden,.klein{color:var(--grau);padding:1.5rem 1.25rem}
 .karte{border:1px solid #dfe3e8;border-radius:10px;padding:1rem;margin:0 1rem 1rem}
 .karte label{display:block;font-weight:600;margin:0 0 .8rem}.karte small{display:block;font-weight:400;color:var(--grau)}

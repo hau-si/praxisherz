@@ -601,12 +601,13 @@ final class Einladungen {
         }
     }
 
-    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). */
-    private static function fuerBriefkasten(array $e, string $praxis): array {
+    /** Inhalt einer Einladung für den Briefkasten (ohne Patientendaten). $bewertung = Bewertung::marke; nur für Bögen an Patienten, nicht für Vertretungspraxen und Lehrpraxis. */
+    private static function fuerBriefkasten(array $e, string $praxis, string $bewertung = ''): array {
         if (($e['vertretung'] ?? '') === Daten::MARKE) return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => '',
             'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => ['daten' => true]]];
+        if (($e['vertretung'] ?? '') !== '' || Lehranmeldung::hat($e['bogen'])) $bewertung = '';
         return ['id' => $e['id'], 'ablauf' => (int)$e['ablauf'], 'schluessel' => $e['schluessel'], 'sms' => $e['sms_hash'],
-            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : [])]];
+            'inhalt' => ['praxis' => $praxis, 'titel' => $e['titel'], 'bogen' => Boegen::fuerBriefkasten($e['bogen']) + ((string)$e['geburtsdatum'] === '' ? ['ohne_geb' => true] : []) + ($bewertung !== '' ? ['bewertung' => $bewertung] : [])]];
     }
 
     /**
@@ -627,6 +628,7 @@ final class Einladungen {
         $festeQuittung = is_array($festeQuittung) ? array_values(array_filter($festeQuittung, 'is_string')) : [];
         $bwQuittung = json_decode(Speicher::wert('bw_quittung'), true);
         $bwQuittung = is_array($bwQuittung) ? array_values(array_filter($bwQuittung, 'is_int')) : [];
+        $marke = Bewertung::marke($k);
         for ($runde = 0; $runde < 6; $runde++) {
             $hoch = [];
             $gross = 0;
@@ -634,13 +636,13 @@ final class Einladungen {
             foreach ($pdo->query('SELECT * FROM einladungen WHERE status = \'neu\' LIMIT 100')->fetchAll() as $e) {
                 $e['bogen'] = (array)json_decode($e['bogen'], true);
                 if (($sperre = Fachbaustein::sperre($e['bogen'])) !== '') { $gesperrt[$e['id']] = $sperre; continue; }
-                $hoch[] = $einladung = self::fuerBriefkasten($e, $praxis);
+                $hoch[] = $einladung = self::fuerBriefkasten($e, $praxis, $marke);
                 if (($gross += strlen((string)json_encode($einladung))) > self::ABGLEICH_MAX) break;      // Rest in der nächsten Runde (Bögen mit eigenen Bildern)
             }
             $weg = $pdo->query('SELECT id FROM einladungen WHERE weg_offen = 1 LIMIT 200')->fetchAll(\PDO::FETCH_COLUMN);
             // Tablets und Bewertung: Die Listen gehen jedes Mal ganz mit (klein), damit ein neu eingerichteter Briefkasten von selbst stimmt.
             $post = Tablets::wartend(time());
-            $feste = FesteLinks::fuerBriefkasten($praxis);
+            $feste = FesteLinks::fuerBriefkasten($praxis, $marke);
             [$ok, $antwort, $meldung] = Postfach::abgleich($k, ['neu' => $hoch, 'weg' => $weg, 'quittung' => $quittung, 'tablets' => Tablets::fuerBriefkasten($k, $praxis),
                 'tablet_auftrag' => $post['auftrag'], 'tablet_weg' => $post['weg'], 'umfrage' => Bewertung::fuerBriefkasten($k, $praxis), 'bewertung_quittung' => $bwQuittung,
                 'rechtliches' => Postfach::rechtliches(), 'feste' => $feste, 'feste_quittung' => $festeQuittung]);

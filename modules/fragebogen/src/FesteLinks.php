@@ -114,10 +114,10 @@ final class FesteLinks {
     }
 
     /** Aktueller Stand eines Links; neue Stände werden gemerkt, damit auch Bögen passen, die vor einer Änderung geöffnet wurden. */
-    private static function stand(array $l, array $b, string $praxis): array {
+    private static function stand(array $l, array $b, string $praxis, string $bewertung): array {
         $x = self::bogen($b);
         $json = (string)json_encode($x['bogen'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        $stand = substr(hash('sha256', $praxis . "\n" . $x['titel'] . "\n" . $json), 0, 16);
+        $stand = substr(hash('sha256', $praxis . "\n" . $x['titel'] . "\n" . $json . ($bewertung !== '' ? "\n" . $bewertung : '')), 0, 16);
         Speicher::pdo()->prepare('INSERT INTO feste_staende (link, stand, titel, bogen, gesehen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(link, stand) DO UPDATE SET gesehen = excluded.gesehen WHERE excluded.gesehen > gesehen + 3600')
             ->execute([$l['id'], $stand, $x['titel'], $json, time()]);
         return $x + ['stand' => $stand];
@@ -127,7 +127,7 @@ final class FesteLinks {
      * Liste der festen Links für den Abgleich (immer ganz, damit ein neu eingerichteter Briefkasten von selbst stimmt); den Bogen selbst nur, wenn dort ein
      * anderer Stand liegt.
      */
-    public static function fuerBriefkasten(string $praxis): array {
+    public static function fuerBriefkasten(string $praxis, string $bewertung = ''): array {
         $dort = json_decode(Speicher::wert('bk_feste_stand', '{}'), true);
         $dort = is_array($dort) ? $dort : [];
         $o = [];
@@ -135,10 +135,10 @@ final class FesteLinks {
         foreach (self::liste() as $l) {
             $b = $l['aktiv'] ? Boegen::eins((int)$l['bogen_id']) : null;
             if (!$b || Fachbaustein::sperre($b['daten']) !== '') continue;      // ausgeschalteter Bogen: Link zu, bis er wieder an ist
-            $x = self::stand($l, $b, $praxis);
+            $x = self::stand($l, $b, $praxis, $bewertung);
             $z = ['id' => $l['id'], 'name' => $l['name'], 'stand' => $x['stand']];
             if (self::moeglich() && ($dort[$l['id']] ?? '') !== $x['stand'] && $gross < Einladungen::ABGLEICH_MAX / 2) {
-                $z += ['schluessel' => $l['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $x['titel'], 'bogen' => self::fuerSeite($x['bogen'])]];
+                $z += ['schluessel' => $l['schluessel'], 'inhalt' => ['praxis' => $praxis, 'titel' => $x['titel'], 'bogen' => self::fuerSeite($x['bogen']) + ($bewertung !== '' ? ['bewertung' => $bewertung] : [])]];
                 $gross += strlen((string)json_encode($z));
             }
             $o[] = $z;

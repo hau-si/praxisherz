@@ -300,6 +300,13 @@ class Links(unittest.TestCase):
         self.weiter(pg)
         pg.locator('.fertig, .geschafft, h2').filter(has_text='ank').first.wait_for()
         self.assertEqual(self.gemerkt(pg), [], 'nach dem Absenden gelöscht')
+        # Danach das Angebot, die Praxis anonym zu bewerten; „Zurück“ des Browsers führt nicht wieder in den Bogen
+        self.bild(pg, 'link-ende-390')
+        self.passt(pg)
+        pg.get_by_role('button', name='Praxis anonym bewerten').click()
+        pg.locator('.bw-gesicht').first.wait_for()
+        self.assertRegex(pg.url, r'/b#[A-Za-z0-9_-]{22}$')
+        self.assertNotIn('Mustermann', pg.content())
         self.assertEqual(self.fehler, [])
         self.assertEqual(json.loads(self.php('holen'))['neu'], 1)
 

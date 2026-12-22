@@ -3,6 +3,8 @@
 #   bash tests/run-all.sh
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
+# Wie auf dem Server: ohne Xdebug (bei GitHub mitinstalliert). Es hält die letzten Ausnahmen samt offenen Datenbankabfragen fest, Tests sehen dann einen alten Stand.
+export XDEBUG_MODE=off
 # Zwischendateien von Python nicht im Repository ablegen.
 PYTHONPYCACHEPREFIX=$(mktemp -d); export PYTHONPYCACHEPREFIX; trap 'rm -rf -- "$PYTHONPYCACHEPREFIX"' EXIT
 

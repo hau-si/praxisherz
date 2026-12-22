@@ -356,6 +356,12 @@ final class Briefkasten {
         return ['datenschutz' => $z ? (string)$z['datenschutz'] : '', 'impressum' => $z ? (string)$z['impressum'] : ''];
     }
 
+    /** Das Angebot „Praxis bewerten“ am Ende eines Bogens (bogen.bewertung = Abdruck) nur zeigen, solange die Bewertung geöffnet ist. */
+    private function bewertungAnbieten(array $inhalt): array {
+        if (isset($inhalt['bogen']['bewertung']) && $this->umfrage() === null) unset($inhalt['bogen']['bewertung']);
+        return $inhalt;
+    }
+
     /** @return array{inhalt:array, schluessel:string}|null */
     private function umfrage(): ?array {
         $u = $this->pdo->query('SELECT inhalt, schluessel FROM umfrage WHERE nr = 1')->fetch();
@@ -460,7 +466,7 @@ final class Briefkasten {
         $f = $this->fester($name);
         if ($f === null) return [404, ['fehler' => self::FESTE_ZU]];
         $t = $jetzt . '.' . $f['id'] . '.' . bin2hex(random_bytes(8));
-        return [200, (array)json_decode((string)$f['inhalt'], true) + ['id' => $f['id'], 'stand' => $f['stand'], 'schluessel' => $f['schluessel'],
+        return [200, $this->bewertungAnbieten((array)json_decode((string)$f['inhalt'], true)) + ['id' => $f['id'], 'stand' => $f['stand'], 'schluessel' => $f['schluessel'],
             'ticket' => $t . '.' . hash_hmac('sha256', $t, (string)$this->config['ticket']), 'bits' => self::BITS]];
     }
 
@@ -557,6 +563,7 @@ final class Briefkasten {
                     'fehler' => $rest > 0 ? 'Der Code stimmt nicht. Noch ' . $rest . ($rest === 1 ? ' Versuch.' : ' Versuche.') : 'Der Code wurde zu oft falsch eingegeben. Bitte wenden Sie sich an Ihre Praxis.']];
             }
         }
+        $inhalt = $this->bewertungAnbieten($inhalt);
         return [200, ['praxis' => (string)($inhalt['praxis'] ?? ''), 'titel' => (string)($inhalt['titel'] ?? ''), 'bogen' => $inhalt['bogen'] ?? [], 'schluessel' => $e['schluessel'],
             'ablauf' => (int)$e['ablauf'], 'ticket' => $this->ticket($id, $jetzt), 'bits' => self::BITS]];
     }

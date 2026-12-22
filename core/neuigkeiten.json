@@ -1,5 +1,16 @@
 [
   {
+    "version": "0.22.0-beta.448",
+    "punkte": [
+      {
+        "titel": "Bewertung nach dem Fragebogen",
+        "text": "Patienten können Ihre Praxis nach jedem Fragebogen anonym bewerten.",
+        "link": "/fragebogen/bewertung",
+        "modul": "fragebogen"
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.447",
     "punkte": [
       {

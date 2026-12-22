@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.447 (Agent 2.21.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.90, Briefkasten 0.1.0-beta.18, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.191, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.448 (Agent 2.21.0), Dokumente (`dokumente`) 0.1.0-beta.70, Sono (`sono`) 0.1.0-beta.52, Personal (`personal`) 0.1.0-beta.69, Fragebogen (`fragebogen`) 0.1.0-beta.91, Briefkasten 0.1.0-beta.19, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.155, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.106, Telefon 0.1.0-beta.191, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.49, Homepage (`homepage`) 0.1.0-beta.52, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -48,6 +48,7 @@ oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nich
 - **Tempo:** Überblick und Rollen je Anfrage einmal; Schleifen über Tage oder Personen lesen Zeiträume auf einmal. Test `tests/php/tempo.php` zählt Abfragen. Telefon `vorgaenge-zwischen` = verschlüsselt gemerkte Inhaltsschlüssel, nie Inhalte.
 - **Bereitschaftsdienst:** `Zeiten::bereitschaft|diensteAm|dienstFrei`, `DIENST_LAND` (Bayern: 24./31.12. wie Feiertag), Dienst-Eintrag `jaehrlich`, Paketfeld `bereitschaft` je Schließung. Rosenmontag und Brückentage sind kein Dienst-Feiertag.
 - **Telefon:** `Vorgaenge::vomBand|textErgaenzen` (Anliegen nie wegen fehlender Umwandlung zurückhalten), `src/Anrufer.php` (Rückrufliste, letzte Anrufer, `/telefon/anrufer/oeffnen/<Code>`). **KI-Ersatz** in `ki.py`; externer Ersatz braucht im Modul eigene Zustimmung (`ersatz_ja`).
+- **Bewertung am Ende jedes Fragebogens** (Fragebogen beta.91, Briefkasten beta.19; Wunsch des Nutzers „am ende von fragebögen immer das feedback anbieten“): `Bewertung::marke` → Feld `bogen.bewertung` (Abdruck), Knopf in `fertig()` von `formular.js`; bewusst **ohne eigene Herkunft** (sonst wäre eine einzelne Bewertung dem Bogen desselben Tages zuzuordnen), nie bei Vertretungspraxen und Lehrpraxis.
 - **Fragebogen:** `Wege.php`, `Kurzfassung.php`, `FesteLinks.php` (nie von selbst zuordnen), `Entwurf.php`, `editor.js`; `patient.js|css` sind Kopien des Briefkastens (`scripts/briefkasten-soll.py --pruefen`). **Personal:** `HomepageAnsicht.php`, `Verdacht.php`, `Textvorlagen.php`.
 - Nur Tests und Vorschau: nicht VM, T2med, Windows/Mac, echter Anruf, echtes WordPress. Offen: Anliegen kennen vom gewählten Patienten nur die Nummer; wird sie berichtigt und neu vergeben, zeigt ein altes Anliegen auf den neuen Patienten.
 

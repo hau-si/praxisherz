@@ -175,7 +175,7 @@
         try { ok = await gebStimmt(geb, a); } catch (e) { ok = false; }
         if (ok) {
           // Art „daten“: Die Angaben bleiben verschlüsselt (erst mit dem Geburtsdatum lesbar); daten.js entschlüsselt sie auf der nächsten Seite.
-          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify(daten ? {zurueck: location.href, geb: geb, tabletId: id, token: z.token, daten: a.daten} : {zurueck: location.href, geb: geb})); } catch (e) { /* ohne Rückkehr */ }
+          try { window.sessionStorage.setItem('ph-tablet', JSON.stringify(daten ? {zurueck: location.href, geb: geb, tabletId: id, token: z.token, daten: a.daten} : {zurueck: location.href, geb: geb, bewertung: z.bewertung, tablet: {id: id, token: z.token}})); } catch (e) { /* ohne Rückkehr */ }
           location.href = basis + (daten ? '/d/' : '/f/') + a.einladung + '#' + a.abdruck;
           return;
         }

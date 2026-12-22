@@ -1,5 +1,11 @@
 # Release-Notizen Fragebogen (Modul `fragebogen`)
 
+## 0.1.0-beta.91
+
+- Am Ende jedes Fragebogens wird die anonyme Bewertung der Praxis angeboten: per Link, QR-Code, fester Link und am Tablet, solange die Bewertung
+  eingeschaltet ist. Nicht bei Anfragen an Vertretungspraxen und Anmeldungen zur Lehrpraxis.
+- Braucht den Briefkasten 0.1.0-beta.19 auf dem Webspace. Nur in Chromium geprüft, nicht am echten Tablet.
+
 ## 0.1.0-beta.90
 
 - Neuer Editor mit Bereichen, neue Bausteine „Rauchen“ (mit Packungsjahren), „Größe und Gewicht“ und „Auf Bild zeichnen“, große Skala, Kurzfassung

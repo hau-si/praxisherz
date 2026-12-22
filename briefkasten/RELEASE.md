@@ -1,5 +1,10 @@
 # Briefkasten für Fragebögen – Release-Notizen
 
+## 0.1.0-beta.19
+
+- **Am Ende jedes Fragebogens** wird die anonyme Bewertung der Praxis angeboten (elf Sprachen, die Bewertung selbst ist auf Deutsch), auch am Tablet und bei
+  festen Links. Nur solange die Bewertung geöffnet ist; vom Bogen geht nichts mit.
+
 ## 0.1.0-beta.18
 
 - **Neue Bausteine:** „Rauchen“, „Größe und Gewicht“ und „Auf Bild zeichnen“ (Finger, Stift oder Maus, Farben mit Bedeutung, Rückgängig), feste Texte in

@@ -1,5 +1,9 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.448
+
+- Fragebogen beta.91: Bewertung am Ende jedes Fragebogens. Basis sonst unverändert.
+
 ## 0.22.0-beta.447
 
 - Patientenübersicht: Ein Klick auf einen Patienten (Verzeichnis, Patientenkarte, „In Praxisherz öffnen“ am PC) zeigt auf einer Seite, was noch

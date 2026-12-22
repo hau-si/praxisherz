@@ -1242,7 +1242,9 @@ check(is_array($j['bw'] ?? null), 'Tablet bekommt den verschlüsselten Abdruck d
 $bwAbdruck = $knoten('tablet.js', 'return [await t.bewertungLesen(process.argv[2], process.argv[3], JSON.parse(process.argv[4])), '
     . 'await t.bewertungLesen(process.argv[2], "' . str_repeat('Z', 22) . '", JSON.parse(process.argv[4])).catch(() => "fremd")];', [$km[1], $tid, json_encode($j['bw'])]);
 check($bwAbdruck[0] === $km[2] && $bwAbdruck[1] === 'fremd', 'Tablet liest den Abdruck der Bewertung, ein anderes Tablet nicht');
-check(!str_contains((string)file_get_contents("$dir/bk/daten/briefkasten.sqlite"), $km[2]), 'Briefkasten kennt den Abdruck nicht im Klartext');
+$bkDb = new PDO("sqlite:$dir/bk/daten/briefkasten.sqlite");
+check(!str_contains((string)json_encode($bkDb->query('SELECT * FROM tablets')->fetchAll(PDO::FETCH_ASSOC), JSON_THROW_ON_ERROR), $km[2]), 'der Abdruck für das Tablet liegt nur verschlüsselt im Briefkasten');
+unset($bkDb);
 $bwVor = Speicher::wert('bw_schluessel');
 Speicher::setzen('bw_schluessel', base64_encode('PHQ1' . random_bytes(1216)));   // anderer (erfundener) Schlüssel → neuer Abdruck
 try {
@@ -1319,6 +1321,24 @@ check(Bewertung::melden($k) === false, 'ohne Austauschordner keine Meldung');
 mkdir(Bewertung::$austausch, 0770, true);
 check(Bewertung::melden($k) && json_decode((string)file_get_contents(Bewertung::$austausch . '/bewertung.json'), true) === ['format' => 1, 'an' => true, 'link' => $bwLink . '.h'], 'Link an die Homepage gemeldet');
 check(preg_match('#^' . preg_quote($url, '#') . '/b\#[A-Za-z0-9_-]{22}$#', $bwLink) === 1, 'Link der Bewertung');
+// Am Ende jedes Bogens wird die Bewertung angeboten: gleicher Abdruck wie im Aushang, nie bei Vertretungspraxen, nur solange die Bewertung offen ist
+$fbE = Einladungen::anlegen($k, (int)Boegen::alle(true)[0]['id'], $patient, false, 'anna');
+Einladungen::abgleichen($k, $praxisName);
+[$code, $auf] = bk($url, '/f/' . $fbE['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && ($auf['bogen']['bewertung'] ?? '') === explode('#', $bwLink)[1], 'Bewertung am Ende des Bogens');
+$fbR = new ReflectionMethod(Einladungen::class, 'fuerBriefkasten');
+$fbZ = ['id' => 'x', 'ablauf' => 1, 'schluessel' => 's', 'sms_hash' => '', 'titel' => 'T', 'geburtsdatum' => '1970-04-01', 'bogen' => ['bausteine' => []]];
+check(isset($fbR->invoke(null, $fbZ, 'P', 'abc')['inhalt']['bogen']['bewertung']) && !isset($fbR->invoke(null, $fbZ + ['vertretung' => 'v1'], 'P', 'abc')['inhalt']['bogen']['bewertung'])
+    && !isset($fbR->invoke(null, $fbZ, 'P', '')['inhalt']['bogen']['bewertung']), 'kein Angebot an Vertretungspraxen und ohne Bewertung');
+$fbAlt = Speicher::wert('bewertung');
+Speicher::setzen('bewertung', (string)json_encode(['an' => false] + (array)json_decode($fbAlt, true)));
+check(Bewertung::marke($k) === '', 'Bewertung aus: kein Angebot');
+Einladungen::abgleichen($k, $praxisName);
+[$code, $auf] = bk($url, '/f/' . $fbE['id'] . '/oeffnen', ['code' => '']);
+check($code === 200 && !isset($auf['bogen']['bewertung']), 'auch schon verschickte Bögen bieten eine geschlossene Bewertung nicht an');
+Speicher::setzen('bewertung', $fbAlt);
+Einladungen::zurueckziehen($fbE['id']);
+Einladungen::abgleichen($k, $praxisName);
 [$code, $seite] = bk($url, '/b');
 check($code === 200 && str_contains($seite, 'bewertung.js') && str_contains($seite, 'formular.js'), 'Bewertungsseite');
 $bewerten = static function (array $antworten, int $zeit, string $quelle = 'link', ?array $tablet = null) use ($url, $repo): array {
