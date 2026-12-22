@@ -136,6 +136,14 @@ if ($rahmen) { ?>
 </section>
 
 <section id="selection" class="card">
+  <div class="reader-busy" id="reader-busy" hidden>
+    <h2 id="reader-title">Terminal belegt</h2>
+    <p id="reader-description" role="status"></p>
+    <p class="reference muted" id="reader-reference"></p>
+    <button class="secondary wide" id="reader-cancel">Anderen Vorgang abbrechen</button>
+    <button class="text-button" id="reader-status">Status prüfen</button>
+    <button class="text-button" id="reader-nicht-bezahlt" hidden>Am Terminal geprüft: nicht bezahlt</button>
+  </div>
   <div id="invoices-section" class="invoices" hidden>
     <h2>Offene T2med-Rechnung</h2>
     <div id="invoices"></div>
@@ -174,14 +182,6 @@ if ($rahmen) { ?>
     </div>
     <button id="sign-send" type="button" class="secondary wide" hidden><?= $sym('unterschrift') ?><span>Zur Unterschrift</span></button>
     <p id="sign-note" class="muted small" hidden></p>
-    <div class="reader-busy" id="reader-busy" hidden>
-      <h2 id="reader-title">Terminal belegt</h2>
-      <p id="reader-description" role="status"></p>
-      <p class="reference muted" id="reader-reference"></p>
-      <button class="secondary wide" id="reader-cancel">Anderen Vorgang abbrechen</button>
-      <button class="text-button" id="reader-status">Status prüfen</button>
-      <button class="text-button" id="reader-nicht-bezahlt" hidden>Am Terminal geprüft: nicht bezahlt</button>
-    </div>
     <div class="pay-knoepfe" role="group" aria-label="Zahlung">
 <?php foreach ($zahlarten as [$id, $symbol, $text]) { ?>
       <button id="<?= $id ?>" type="button" class="<?= $id === 'pay' ? 'primary' : 'secondary' ?> wide"<?= $id === 'pay-transfer' ? ' hidden' : '' ?> disabled><?= $sym($symbol) ?><span><?= $text ?></span></button>

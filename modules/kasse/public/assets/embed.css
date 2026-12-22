@@ -15,7 +15,7 @@ body.embed { background: transparent; margin: 0; }
 .embed #selection { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
 /* Offene T2med-Rechnung beim Aufruf aus T2med: eigene Zeile über Leistungen | Zahlung (sonst rutschte die Leistungsliste in die
    schmale rechte Spalte und die Zahlung darunter, Klicks trafen die falschen Knöpfe). */
-.embed #selection > #invoices-section { grid-column: 1 / -1; margin: 0; }
+.embed #selection > #invoices-section, .embed #selection > .reader-busy { grid-column: 1 / -1; margin: 0; }
 .embed .col-left, .embed .col-right { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 16px; min-width: 0; }
 .embed .col-left { display: flex; flex-direction: column; }
 .embed .section-heading { margin: 0 0 6px; }
@@ -36,6 +36,8 @@ body.embed { background: transparent; margin: 0; }
 .service-search { width: 100%; box-sizing: border-box; }
 /* Rechnung aus dem Eingang: Angaben links, große Zahlungsknöpfe rechts */
 .embed.rechnung .col-left, .embed.rechnung .col-right { display: none; }
+.embed #selection > .reader-busy { margin: 0; }
+.embed.rechnung #selection > .reader-busy { margin: 0 0 16px; }
 .embed.rechnung #selection { display: block; }
 .embed.rechnung .patient { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 16px; margin-bottom: 12px; }
 .embed.rechnung .patient h1 { font-size: 24px; margin: 0; }
@@ -54,7 +56,10 @@ body.embed { background: transparent; margin: 0; }
 .embed.rechnung[data-tab="igel"] .col-left { display: flex; }
 .embed.rechnung[data-tab="igel"] #selection { display: grid; }
 /* Eingebettet gibt es nie einen waagerechten Scrollbalken: der Rahmen der Startseite ist so breit wie der Platz, Überstand würde nur einen Balken unter der Ansicht zeigen. */
-html:has(body.embed), body.embed { overflow-x: hidden; }
+html:has(body.embed) { overflow-x: hidden; }
+body.embed { overflow-x: clip; }
+/* Meldung bleibt im Bild, auch wenn die Rechnung höher ist als der Rahmen (Handy, mehrere Rechnungen) */
+.embed .message:not([hidden]) { position: sticky; bottom: 8px; z-index: 5; margin: 12px 0 0; box-shadow: 0 4px 16px #203c4326; }
 .embed main, .embed #workspace, .embed #selection { min-width: 0; max-width: 100%; }
 
 .work-tab { display: inline-flex; align-items: center; gap: 7px; }
@@ -72,5 +77,6 @@ html:has(body.embed), body.embed { overflow-x: hidden; }
 
 /* Name, Marke und die Knöpfe „T2m-Rechnung“ | „IGeL“ stehen oben auf der Startseite (Patientenkarte), hier nicht noch einmal. */
 .embed.t2med-patient .patient, .embed.rechnung .patient { display: none; }
-.embed .payment-card.fertig { background: #f3faf7; border: 1px solid #a3d0c2; border-radius: 16px; padding: 22px 20px; margin-top: 12px; }
+.embed .payment-card { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 22px 20px; }
+.embed .payment-card.fertig { background: #f3faf7; border-color: #a3d0c2; }
 .embed .basket { border-top: 0; margin-top: 0; }

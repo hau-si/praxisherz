@@ -15,6 +15,7 @@
   const AUS_EINGANG = !!ADRESSE.searchParams.get('rechnung');            // Rechnung aus dem Eingang der Startseite
   // WARTEN_RECHNUNGEN: Rückfall, falls die Klingel (WARTEN_KLINGEL, GET eingang-stand) eine Änderung verpasst
   const WARTEN_ZAHLUNG = 2200, WARTEN_TERMINAL = 3000, WARTEN_RECHNUNGEN = 30000, WARTEN_KLINGEL = 2000;
+  const TERMINAL_BELEGT = 'Das Terminal ist gerade mit einer anderen Zahlung belegt.';
   const VERBINDUNG_WEG = 'Verbindung unterbrochen. Bitte erneut versuchen oder Seite laden. Der bestehende Vorgang bleibt gespeichert.';
   const euroFormat = new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'});
   const euro = cent => euroFormat.format(cent / 100);
@@ -154,7 +155,9 @@
     const summe = auswahlRechnung(gewaehlteIds()).summe + freierBetrag();
     feld('total').textContent = Number.isFinite(summe) ? euro(summe) : '—';
     // Drei Knöpfe, jeder kassiert mit einem Klick; Bar und Überweisung brauchen kein freies Terminal, aber Praxisdaten für die Rechnung.
-    const imRahmen = summe > 0 && summe <= st.max_amount_cents, barZuerst = st.ablauf?.zahlart === 'cash';
+    // Ohne (gültigen) Betrag sagt der Klick, was fehlt (betragFehlt); ausgegraut ist ein Knopf nur, wenn er gerade gar nicht geht.
+    if (Z.betragHinweis && !betragFehlt()) { Z.betragHinweis = false; meldung(); }
+    const barZuerst = st.ablauf?.zahlart === 'cash';
     const knoepfe = {card: feld('pay'), cash: feld('pay-cash'), transfer: feld('pay-transfer')};
     knoepfe.card.lastElementChild.textContent = summe > 0 ? euro(summe) + ' mit Karte' : 'Karte';
     knoepfe.cash.lastElementChild.textContent = summe > 0 && barZuerst ? euro(summe) + ' bar' : 'Bar';
@@ -163,7 +166,8 @@
       const vorn = art === (barZuerst ? 'cash' : 'card');
       knopf.classList.toggle('primary', vorn);
       knopf.classList.toggle('secondary', !vorn);
-      knopf.disabled = Z.beschaeftigt || !imRahmen || (art === 'card' ? !!st.reader_payment : !st.local_receipts);
+      knopf.disabled = Z.beschaeftigt || (art === 'card' ? !!st.reader_payment : !st.local_receipts);
+      knopf.title = art === 'card' && st.reader_payment ? TERMINAL_BELEGT : '';
     }
     if (barZuerst && knoepfe.card.previousElementSibling !== knoepfe.cash) knoepfe.card.before(knoepfe.cash);
     signaturKnopf(summe);
@@ -172,7 +176,7 @@
     hinweis.textContent = 'Für Bar und Überweisung bitte zuerst Praxisname und Anschrift in Praxisherz unter Einrichtung → Praxisdaten eintragen.';
     document.querySelectorAll('.invoice-pay').forEach(k => {
       k.disabled = Z.beschaeftigt || !!st.reader_payment;
-      k.title = st.reader_payment ? 'Das Terminal ist gerade mit einer anderen Zahlung belegt.' : '';
+      k.title = st.reader_payment ? TERMINAL_BELEGT : '';
     });
   }
 
@@ -1330,8 +1334,19 @@
     return fehlend;
   }
 
+  /** Warum die Auswahl noch nicht kassiert werden kann: ['Text', Feld zum Weitermachen]; null = alles da. */
+  function betragFehlt() {
+    const frei = freierBetrag(), summe = auswahlRechnung(gewaehlteIds()).summe + frei;
+    if (!Number.isFinite(frei)) return ['Bitte den sonstigen Betrag prüfen, z. B. 12,50.', 'manual'];
+    if (!(summe > 0)) return ['Bitte zuerst eine Leistung wählen oder einen Betrag eintragen.', 'service-search'];
+    if (summe > Z.stand.max_amount_cents) return [`Der Betrag liegt über dem Höchstbetrag je Zahlung (${euro(Z.stand.max_amount_cents)}, Einstellungen → SumUp).`, 'manual'];
+    return null;
+  }
+
   /** Auswahl kassieren (IGeL-Liste, freie Eingabe): art card | cash | transfer. */
   const kassieren = art => async () => {
+    const fehlt = betragFehlt();
+    if (fehlt) { meldung(fehlt[0]); Z.betragHinweis = true; feld(fehlt[1]).focus(); return; }
     if (!feld('service-date').reportValidity()) return;
     for (const text of feld('basket').querySelectorAll('textarea')) if (!text.reportValidity()) return;
     const st = Z.stand, ids = gewaehlteIds(), knopf = feld(ZAHLKNOEPFE[art]);
@@ -1346,8 +1361,9 @@
       ]});
       if (!ja) return;
     }
-    // Bar bucht sofort als bezahlt: wie bei der Rechnung einmal bestätigen.
-    if (art === 'cash' && !await rueckfrage(knopf, {titel: feld('total').textContent + ' bar erhalten?', ja: 'Ja, bar erhalten',
+    // Bar bucht sofort als bezahlt: wie bei der Rechnung einmal bestätigen. Ist Bar in den Einstellungen vorgewählt, trägt der grüne Knopf
+    // schon Betrag und Zahlungsart und bucht wie die Karte mit einem Klick.
+    if (art === 'cash' && st.ablauf?.zahlart !== 'cash' && !await rueckfrage(knopf, {titel: feld('total').textContent + ' bar erhalten?', ja: 'Ja, bar erhalten',
       zeilen: [['Patient', patient], ['Folge', 'Die Zahlung wird als bezahlt erfasst.']]})) return;
     const begruendungen = {};
     for (const [id, text] of Object.entries(Z.begruendungen)) if (ids.has(id) && text.trim()) begruendungen[id] = text;

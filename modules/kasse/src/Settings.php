@@ -44,7 +44,7 @@ final class Settings {
             'append_sumup_receipt' => ['type' => 'bool', 'label' => 'Originalen SumUp-Beleg statt lokaler Zahlungsbestätigung anhängen'],
         ]],
         'numbers' => ['label' => 'Rechnungsnummern (in der App erzeugte Rechnungen und Stornos)', 'fields' => [
-            'igel_format' => ['type' => 'string', 'label' => 'Format der Rechnungsnummer für IGeL-Leistungen', 'default' => 'IGEL-{JJJJ}-{NNNN}', 'help' => 'Platzhalter: {JJJJ} Jahr, {JJ} Jahr zweistellig, {MM} Monat, {NNNN} laufende Nummer (Anzahl der N = Mindeststellen). Beispiel: IGEL-{JJJJ}-{NNNN} ergibt IGEL-2026-0001. Enthält das Format das Jahr, beginnt die Zählung jedes Jahr neu. Vergebene Nummern werden nie wieder verwendet. Gilt für Karte, Bar und Überweisung; T2med-Rechnungen behalten ihre T2med-Nummer.'],
+            'igel_format' => ['type' => 'string', 'label' => 'Format der Rechnungsnummer für IGeL-Leistungen', 'default' => 'IGEL-{JJJJ}-{NNNN}'],
             'storno_format' => ['type' => 'string', 'label' => 'Format der Nummer einer Stornorechnung', 'default' => 'STORNO-{JJJJ}-{NNNN}', 'help' => 'Jede Stornierung bekommt eine eigene neue Nummer; die stornierte Rechnung bleibt für die Buchhaltung erhalten.'],
         ]],
         'bank' => ['label' => 'Überweisung (Kontodaten: Einrichtung → Praxisdaten von Praxisherz)', 'fields' => [
@@ -60,13 +60,13 @@ final class Settings {
             'enabled' => ['type' => 'bool', 'label' => 'Belege per E-Mail senden', 'help' => 'Server, Zugang und Absender stehen zentral unter Einrichtung → Verbindungen von Praxisherz.'],
             'from_name' => ['type' => 'string', 'label' => 'Absendername (z. B. Praxisname)', 'optional' => true],
         ]],
-        'printing' => ['label' => 'Bondrucker (welcher Drucker und welche Papierbreite: Praxis → Drucker → Wofür welcher Drucker?)', 'fields' => [
+        'printing' => ['label' => 'Bondrucker', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Bondrucker verwenden („Beleg drucken“)'],
             'cut' => ['type' => 'bool', 'label' => 'Bon schneiden', 'default' => true],
             'cash_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Barzahlung', 'default' => false],
             'card_receipt_auto' => ['type' => 'bool', 'label' => 'Quittung automatisch drucken bei Kartenzahlung', 'default' => false],
         ]],
-        'office_printing' => ['label' => 'Praxisdrucker A4 (welcher Drucker: Praxis → Drucker → Wofür welcher Drucker?)', 'fields' => [
+        'office_printing' => ['label' => 'Praxisdrucker A4', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Praxisdrucker für Rechnungen verwenden'],
             'media' => ['type' => 'choice', 'label' => 'Papier', 'choices' => ['A4' => 'A4', 'Letter' => 'Letter']],
             'duplex' => ['type' => 'bool', 'label' => 'Beidseitig drucken'],
@@ -91,14 +91,11 @@ final class Settings {
         'versand' => ['label' => 'Rechnungsversand (verschlüsselte E-Mail, Sammelversand)', 'fields' => [
             'email' => ['type' => 'bool', 'label' => 'Rechnungen als verschlüsseltes PDF per E-Mail senden', 'default' => false,
                 'help' => 'Braucht den Abschnitt „E-Mail-Versand“. Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
-            'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN,
-                'help' => 'ZIP-Datei: Der Patient entpackt einmal mit dem Passwort und kann das PDF danach ohne Passwort weitergeben, z. B. an seine Versicherung. Manche Geräte brauchen dafür ein Entpackprogramm (AES-Verschlüsselung).'],
-            'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE,
-                'help' => 'Per SMS: zufälliges Passwort, je Versand neu, auf einem zweiten Weg (braucht SMS unter Einrichtung → Verbindungen und die Handynummer). Geburtsdatum: bequemer, aber schwächer – wer das Geburtsdatum kennt, kann die Rechnung öffnen.'],
+            'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN],
+            'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE],
             'standard' => ['type' => 'choice', 'label' => 'Sammelversand: Patienten ohne gespeicherten Versandweg', 'default' => 'none', 'choices' => Versand::STANDARD],
             'duplikat' => ['type' => 'bool', 'label' => 'Bei Postversand ein Duplikat beilegen, wenn für den Patienten nichts anderes gespeichert ist', 'default' => false],
-            'ohne_handy' => ['type' => 'bool', 'label' => 'Per Post senden, wenn die gültige Handynummer für das Passwort per SMS fehlt und der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat', 'default' => false,
-                'help' => 'Gilt für Patienten mit dem Versandweg E-Mail und Passwort per SMS. Hat der Patient im Fragebogen oder am Unterschriftenpad das Geburtsdatum als Passwort gewählt, geht die Rechnung weiter per E-Mail.'],
+            'ohne_handy' => ['type' => 'bool', 'label' => 'Per Post senden, wenn die gültige Handynummer für das Passwort per SMS fehlt und der Patient dem Geburtsdatum als Passwort nicht zugestimmt hat', 'default' => false],
             'ersatz' => ['type' => 'bool', 'label' => 'Sammelversand: per Post senden, wenn E-Mail nicht möglich ist (z. B. Handynummer fehlt)', 'default' => false],
         ]],
         'invoice_export' => ['label' => 'Ablage im Netzwerkordner', 'fields' => [

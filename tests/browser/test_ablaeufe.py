@@ -213,6 +213,66 @@ class Ablaeufe(unittest.TestCase):
         bereich.locator('#message', has_text='gespeichert').wait_for()
         self.assertEqual(self.fehler, [])
 
+    def stand(self, pg, **werte):
+        """Stand der Kassenansicht für diesen Test abändern (z. B. Terminal belegt); die übrigen Aktionen gehen an den Server."""
+        def weiter(route):
+            if (route.request.post_data_json or {}).get('action') != 'state':
+                return route.fallback()
+            antwort = route.fetch()
+            route.fulfill(response=antwort, json=dict(antwort.json(), **werte))
+        pg.route('**/kasse/api.php', weiter)
+
+    def test_kasse_ohne_betrag_und_bar_vorgewaehlt(self):
+        # Kein grauer Hauptknopf: ohne Leistung sagt der Klick, was fehlt. „Bar“ vorgewählt = grüner Knopf, ein Klick wie früher.
+        pg = self.seite('versand', '/kasse/', 1440)
+        gesendet = self.aktionen(pg)
+        self.stand(pg, ablauf={'zahlart': 'cash', 'rechnung': 'nie', 'eigene': 'nie', 'weiter': 'stehen'})
+        pg.locator('#free-entry').click()
+        f = pg.frame_locator('iframe')
+        f.locator('#pay-cash.primary').click()
+        f.locator('#message', has_text='Bitte zuerst eine Leistung wählen').wait_for()
+        self.assertEqual([a for a, _ in gesendet if a == 'start'], [])
+        f.locator('.service input').first.check()
+        f.locator('#message').wait_for(state='hidden')
+        self.assertRegex(f.locator('#pay-cash').inner_text(), r'\d+,\d\d\s€ bar')
+        f.locator('#pay-cash').dblclick()
+        f.get_by_text('Bezahlt ·').first.wait_for()
+        self.assertEqual([d['method'] for a, d in gesendet if a == 'start'], ['cash'])
+        self.assertEqual(self.fehler, [])
+
+    def test_kasse_terminal_belegt(self):
+        # Karte gesperrt: der Grund und „Anderen Vorgang abbrechen“ stehen auch bei der Rechnung sichtbar da, Bar geht weiter
+        pg = self.browser.new_page(viewport={'width': 1024, 'height': 900})
+        self.addCleanup(pg.close)
+        self.stand(pg, reader_payment={'id': 'x', 'amount_cents': 1500, 'payment_status': 'pending', 'reference': 'POS-X', 'error_message': None})
+        pg.goto(f'http://127.0.0.1:{self.ports["versand"]}/kasse/', wait_until='networkidle')
+        f = pg.frame_locator('iframe')
+        f.locator('#reader-busy').wait_for()
+        self.assertIn('Terminal belegt', f.locator('#reader-busy').inner_text())
+        self.assertTrue(f.locator('#reader-cancel').is_visible())
+        self.assertTrue(f.locator('.invoice-pay').first.is_disabled())
+        self.assertTrue(f.locator('.invoice-cash').first.is_enabled())
+
+    def test_kasse_einstellungen_nach_passwort(self):
+        # Verlangt das Speichern erst das Passwort, stehen die Eingaben nach der Rückkehr wieder da, im richtigen Bereich
+        pg = self.seite('versand', '/kasse/einstellungen#s-letterxpress', 1280)
+        einmal = []
+
+        def sperre(route):
+            if (route.request.post_data_json or {}).get('action') == 'save' and not einmal:
+                einmal.append(1)
+                return route.fulfill(status=403, json={'error': 'Bitte bestätigen.', 'bestaetigen': '/kasse/einstellungen?bestaetigt=1'})
+            return route.fallback()
+        pg.route('**/kasse/settings-api.php', sperre)
+        form = pg.locator('#s-letterxpress form')
+        form.locator('select[name=color]').select_option('4')
+        form.locator('button[type=submit]').click()
+        pg.wait_for_url('**bestaetigt=1**')
+        pg.locator('#group-versand #message', has_text='Ihre Eingaben sind noch da').wait_for()
+        self.assertEqual(form.locator('select[name=color]').input_value(), '4')
+        form.locator('button[type=submit]').click()
+        pg.locator('#group-versand #message', has_text='gespeichert').wait_for()
+
     def test_anliegen_erledigen(self):
         pg = self.seite('module', '/telefon/')
         def neu():

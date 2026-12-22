@@ -14,6 +14,7 @@ main.modul { max-width: 1400px; }
 .start-right { min-width: 0; }
 .work-frame { width: 100%; height: calc(100vh - 190px); min-height: 520px; border: 0; background: transparent; display: block; }
 .inbox-list { overflow-y: auto; flex: 1; min-height: 0; scrollbar-width: thin; }
+.inbox-list:empty { display: none; }
 .tag.info { background: #e6eefb; color: #1f4f82; }
 @media (max-width: 900px) { .start-grid { grid-template-columns: 1fr; } .start-left { height: auto; max-height: 50vh; } .work-frame { height: 90vh; } }
 /* Einstellungen: Bereiche wie in allen Modulen (core.css .einst-*); darin die Abschnitte ohne eigenen Rahmen, mit feiner Linie getrennt */
@@ -27,6 +28,7 @@ main.modul { max-width: 1400px; }
 .setup-group.einzeln > .settings-card > h2, .setup-group.einzeln .bh-kopf h2 { display: none; }
 .setup-group .bh-uebersicht { padding: 0; border: 0; background: none; }
 .setup-group .bh-kopf { margin-bottom: 8px; }
+@media (max-width: 1200px) { .settings-form.form-zwei { grid-template-columns: minmax(0, 1fr); } }
 .settings-form.form-zwei > :not(.field), .settings-form.form-zwei > .field.breit { grid-column: 1 / -1; }
 .settings-form .field { min-width: 0; margin: 10px 0; }
 .settings-form .label-row { gap: 0; min-height: 24px; margin: 0 0 6px; }
@@ -62,7 +64,7 @@ main.modul { max-width: 1400px; }
 .vorgaenge .vg-zahlung { white-space: nowrap; margin-right: 6px; }
 .vorgaenge td.vg-knoepfe { min-width: 82px; line-height: 1; }
 .vorgaenge td.vg-knoepfe .ib { margin: 2px; }
-.vorgaenge td.vg-t2med > span { display: inline-block; margin: 1px 0; }
+.vorgaenge td.vg-t2med > span { display: inline-block; margin: 1px 8px 1px 0; }
 @media (min-width: 1300px) { .vorgaenge td.vg-knoepfe { white-space: nowrap; } }
 
 /* Die Seitenleiste Praxisherz darf nicht von den Kassenstilen verändert werden (sonst ist sie höher als in anderen Modulen: Scrollbalken und Sprung beim Seitenwechsel). */
@@ -82,10 +84,12 @@ main.modul #welcome { max-width: 780px; }
 /* Tablet, eine Spalte: der Patient steht über der Liste */
 @media (min-width: 761px) and (max-width: 900px) { .start-right { display: contents; } .start-right > .patient-karte, .start-right > #pk-wahl { order: -1; } }
 
-/* Patientenkarte der Kasse: Name hat Vorrang (schrumpft nicht, die Knöpfe rücken notfalls in eine zweite Zeile), „T2m-Rechnung“ | „IGeL“,
+/* Patientenkarte der Kasse: langer Name bricht um, nie abgeschnitten, „T2m-Rechnung“ | „IGeL“,
    Mülltonne zum Entfernen, Klick auf Name oder Etikett öffnet die Akte in T2med (GDT über den Praxisherz-Agent). */
 #patient-karte { flex-wrap: wrap; }
-#patient-karte .pk-text { flex: 1 0 auto; max-width: 100%; }
+#patient-karte .pk-text { flex: 1 1 260px; max-width: 100%; }
+#patient-karte .pk-text strong { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; }
+#patient-karte .pk-knoepfe:not(:has(> :not([hidden]))) { display: none; }
 button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-tabs { display: flex; align-items: center; gap: 6px; padding: 8px 4px 8px 14px; }
 .pk-tabs[hidden] { display: none; }
@@ -95,6 +99,7 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 .pk-tab[aria-pressed="true"] { border: 2px solid var(--teal, #12695d); background: #e5f3ed; color: #16503f; padding: 6px 11px; }
 .pk-tab[data-tab="rechnung"] svg { color: #c0392b; }
 @media (max-width: 1150px) { #patient-karte .pk-text { flex: 1 1 180px; } .pk-tabs { padding: 4px 12px 12px; } }
+@media (max-width: 640px) { #patient-karte .pk-text { flex-basis: 140px; } #patient-karte .pk-knoepfe { width: auto; } }
 /* Handy (Entwurf A): erst die Liste, die Kassenansicht als ganze Seite mit „Rechnungen“ zurück (start.js setzt body.ks-auf). */
 .ks-zurueck { display: none; }
 @media (max-width: 760px) {
@@ -109,7 +114,10 @@ button.pk-marke:disabled, button.pk-name:disabled { opacity: 1; }
 /* Sammelversand: Leiste über der Rechnungsliste und Kästchen je Rechnung */
 .versand-leiste { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 2px 0; }
 .versand-leiste button { min-height: 36px; padding: 6px 9px; white-space: nowrap; }
-#tabs { gap: 4px 9px; }
+#tabs { gap: 0 8px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+#tabs .vg-tab { margin-bottom: 0; }
+#tabs .n { margin-left: 3px; }
+@media (max-width: 1439px) and (min-width: 761px) { #tabs { gap: 0 6px; } }
 .versand-leiste[hidden] { display: none; }
 .versand-wahl { width: 18px; height: 18px; margin: 0 2px 0 0; cursor: pointer; }
 /* Neben dem Geburtsdatum: gemerkter Versandweg als Textlink */
