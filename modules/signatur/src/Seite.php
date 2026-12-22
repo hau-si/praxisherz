@@ -31,7 +31,7 @@ final class Seite {
      */
     public const TEAM_MUSTER = ['team', 'Schweigepflicht und Datenschutz (Team und Praktikum)', "Verpflichtung auf Schweigepflicht und Datenschutz\n\nName: {{patient}}\nDatum: {{datum}}\nPraxis: {{praxis}}\n\nIch verpflichte mich, über alles, was mir bei meiner Tätigkeit in der Praxis über Patientinnen und Patienten und ihre Angehörigen bekannt wird, Stillschweigen zu bewahren – auch gegenüber Familie und Freunden und auch nach dem Ende meiner Tätigkeit. Mir ist bekannt, dass eine Verletzung der Schweigepflicht strafbar ist (§ 203 Strafgesetzbuch).\n\nPersonenbezogene Daten, insbesondere Gesundheitsdaten, verarbeite ich nur, soweit es meine Aufgabe erfordert, und nur nach Weisung der Praxis. Ich gebe keine Daten, Unterlagen oder Fotos aus der Praxis weiter, nehme sie nicht mit und speichere sie nicht auf eigenen Geräten.\n\nIch wurde über die Regeln der Praxis zum Umgang mit Patientendaten unterrichtet und habe Gelegenheit gehabt, Fragen zu stellen."];
 
-    private static function pdo(): \PDO { return Speicher::pdo(); }
+    public static function pdo(): \PDO { return Speicher::pdo(); }
 
     /** Einzeiliger Text ohne Steuerzeichen, mit Längengrenze. */
     public static function zeile(mixed $wert, string $name, int $max, bool $pflicht = true): string {
@@ -140,8 +140,9 @@ final class Seite {
         $vorlage = self::vorlage((int)$v['vorlage_id']);
         $original = $vorlage && (int)$vorlage['original'] > 0 ? (int)$vorlage['original'] : (int)$v['vorlage_id'];
         $bis = (new \DateTimeImmutable('@' . (int)$v['unterschrieben']))->modify('+' . self::einwilligungMonate() . ' months')->getTimestamp();
-        self::pdo()->prepare('INSERT OR IGNORE INTO einwilligungen (vorgang_id, schluessel, vorlage_id, original, titel, unterschrieben, bis) VALUES (?, ?, ?, ?, ?, ?, ?)')
-            ->execute([(int)$v['id'], $v['patient_schluessel'], (int)$v['vorlage_id'], $original, (string)$v['titel'], (int)$v['unterschrieben'], $bis]);
+        // Prüfwerte für die Patientenkarte: Patientennummer und Name mit Geburtsdatum (der Schlüssel darüber hängt an der T2med-ID, die nur ein Aufruf aus T2med kennt)
+        self::pdo()->prepare('INSERT OR IGNORE INTO einwilligungen (vorgang_id, schluessel, vorlage_id, original, titel, unterschrieben, bis, nummer_hash, person_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([(int)$v['id'], $v['patient_schluessel'], (int)$v['vorlage_id'], $original, (string)$v['titel'], (int)$v['unterschrieben'], $bis, ...Karte::vomVorgang($v)]);
     }
 
     /** Letzte Einwilligung je Vorlage (Sprachfassungen zählen zum Original) eines Patienten. @return list<array{vorlage_id:int,titel:string,unterschrieben:int,bis:int,gueltig:bool}> */
@@ -499,6 +500,9 @@ final class Seite {
             return 0;
         }
         self::aufraeumen($jetzt);
+        // Ältere Einwilligung nur mit T2med-ID (Vorgang längst gelöscht): Der Aufruf aus T2med kennt ID, Nummer und Namen – für die Patientenkarte nachtragen.
+        if ($kontext !== '' && $patientId !== '') self::pdo()->prepare("UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE schluessel = ? AND nummer_hash = '' AND person_hash = ''")
+            ->execute([...Karte::werte($nummer, $vorname, $nachname, $geburtsdatum), 'p:' . $patientId]);
         self::pdo()->prepare('INSERT INTO vorgaenge (vorlage_id, art, titel, text, patient, kontext, kontext_bis, status, druck_vorher, druck_nachher, erstellt, erstellt_von, pad_id, quelle, quelle_ref, leistungen, patient_id, kontakt_alt, kontakt_neu, kontakt_status, geburtsdatum, praxis, bloecke, vorlage_version, kuerzel, zweite, sprache, ablauf, patient_schluessel, nummer, vorname, nachname, platz)
             VALUES (?, ?, ?, ?, ?, ?, ?, "wartet", ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([(int)$vorlage['id'], $vorlage['art'], $vorlage['titel'], $text, $patient, $kontext, $kontext === '' ? 0 : $jetzt + 4 * 3600,

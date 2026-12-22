@@ -6,7 +6,7 @@
 id = "dokumente"
 name = "Dokumente"
 version = "0.1.0-beta.64"
-core_api = "17"
+core_api = "18"
 description = "Posteingang und Ausgang der Praxis: Faxe und gescannte Post aufbereiten, von einer KI lesen lassen, vidieren, Aufgaben, Ablage in T2med. Fax senden über Faxdrucker (braucht das Modul Telefon); Dokumente verschlüsselt per E-Mail an Patienten."
 
 [system]
@@ -24,6 +24,8 @@ einstellungen = "/einstellungen"
 # Personen mit Zugang (für „An Ärztin/Arzt“ und Aufgaben).
 personen = true
 hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
 
 # Ordner „scan“ als Windows-Freigabe „Scaneingang“ (aus, bis ein Admin sie unter Praxis → Drucker einschaltet): Der Scanner legt dort
 # PDF oder Bilder ab, das Modul übernimmt sie in den Posteingang.
@@ -86,6 +88,11 @@ max = 9
 [[connections]]
 id = "postfaecher"
 purpose = "E-Mails und KIM-Nachrichten abrufen, Befunde per KIM senden"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Bausteine für Faxantworten, Begleittext und Signatur der E-Mails an Patienten aus Praxis → Texte und Signatur"
 required = false
 
 [[connections]]

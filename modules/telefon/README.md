@@ -36,7 +36,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   zentral bereitstellen. Warteschlange an/ab geht auch im Browser: Schalter auf der Startseite für das Telefon des Arbeitsplatzes (nimmt es auch neu in die Warteschlange auf).
 - **E-Mails von Patienten als Anliegen:** Ruft das Modul Dokumente ein E-Mail-Postfach mit dem Haken „als Anliegen“ ab, stehen die Nachrichten hier bei den
   Anliegen (Blasen „Anrufe“, „E-Mails“, „Online-Anfragen“ blenden je Herkunft ein und aus). Verdächtiges liegt im Reiter „Spam“. Der Patient wird über die
-  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Einstellungen → Antworttexte – von der Adresse, an die
+  E-Mail-Adresse vorgeschlagen; geantwortet wird per E-Mail (nie per SMS) mit der Signatur aus Praxis → Texte und Signatur – von der Adresse, an die
   geschrieben wurde, wenn sie in der Basis als Absender eingerichtet ist. Anhänge (PDF, Bilder) gehen mit
   einem Klick in den Posteingang von Dokumente, gleich mit dem zugeordneten Patienten.
 - **Telefonbuch:** steht in der Basis unter **Praxis → Verzeichnis** (feste Nummern wie Apotheken und Labor, Patienten aus einer CSV-Liste der
@@ -66,16 +66,18 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
   Aufgaben erscheint unter „Mein Tag“ nur die Zahl mit Link hierher. Ruft der Patient vorher noch einmal vergeblich an, steht das Anliegen gleich wieder unter „Neu“.
 - **Rücksprache mit dem Arzt:** Ein Anliegen geht mit einer Frage an eine Ärztin oder einen Arzt (Knopf „Arzt fragen“, Reiter „Beim Arzt“, Hinweis in der Seitenleiste);
   die Antwort schickt es zurück zur Bearbeitung an die Person, die gefragt hat. Kurzantworten senden mit einem Tipp und lassen sich kurz zurücknehmen; die Texte stehen unter
-  Einstellungen → Antworttexte → Rückfragen an Ärztinnen und Ärzte. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
+  Einstellungen → Rückfragen und Akte. Fehlt die gefragte Person heute (Modul Personal), sieht die dort eingetragene Vertretung die Frage, ohne Eintrag alle Ärztinnen und Ärzte.
   Fehlt die Person, die gefragt hat, oder öffnet sie die Antwort zwei Stunden Sprechzeit lang nicht, steht die Antwort für alle unter „Neu“.
 - **Jemand fehlt:** „Carla fehlt heute: 2 Anliegen“ über der Liste übernimmt angefangene Anliegen mit einem Klick (braucht das Modul Personal mit Urlaub; ein Grund steht nie dabei).
 - **Patient in T2med:** Zu jedem Anliegen sucht das Modul im Telefonverzeichnis passende Patienten über Rückruf- und Anrufernummer (gemeinsame
   Festnetznummern zeigen alle), Name und Geburtsdatum; „Akte öffnen“ öffnet die Akte am eigenen PC. Kommen mehrere in Frage, wählt man den
   richtigen mit „Diesen wählen“ oder sucht im Telefonbuch (dasselbe Suchfeld wie in Dokumente); der gewählte Patient gilt dann für den Akteneintrag.
+- **Anrufen und SMS in jeder Patientenkarte:** In Kasse, Signatur, Sono, Fragebogen und Dokumente stehen „Anrufen“ und „SMS“ als runde Knöpfe
+  neben dem Namen, sobald die Nummer im Verzeichnis steht (Rechte „Patienten suchen“ und „Wählen“ bzw. „Anliegen“). Ist am Platz noch kein Telefon gewählt, fragt die Karte einmal danach. Die Karte zeigt auch offene Anliegen des Patienten.
 - **SMS an Patienten:** eigene Seite „SMS“; mit dem Aufruf „SMS an Patienten“ aus T2med steht der Patient mit seinen Handynummern schon da; ohne Aufruf oben im Telefonbuch suchen oder von Hand eingeben (mit Patientennummer kommen die Handynummern aus dem Telefonbuch, ein Akteneintrag entsteht dann nicht). Unter dem Text stehen Zeichenzahl und Anzahl der SMS.
 - **Weg in die Akte:** Aufruf aus T2med (FHIR, bis 4 Stunden), sonst Device Flow (nur mit Freigabe durch T2med), sonst GDT – je nachdem, was unter Einrichtung → T2med → Zugang je Modul an ist. Der Verlauf des Anliegens nennt den Weg.
   Vorgegebene Texte (z. B. „Rezept versandt“) mit einem Klick, auf Wunsch mit Akteneintrag.
-- **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein.
+- **Antworttexte:** vorbereitete SMS-Texte je Art des Anliegens mit Platzhaltern; ein Klick am Anliegen setzt den Text ein. Die Texte stehen für alle Module unter Praxis → Texte und Signatur.
 - **Akteneintrag in T2med:** Aus einem Anliegen entsteht auf Wunsch ein Eintrag in der Akte (Patient in T2med mit „SMS an Patienten“ öffnen – das wählt ihn auch für den Akteneintrag; Name und Geburtsdatum müssen passen).
 - **Anrufe:** Live-Übersicht (wer wartet, wer telefoniert), per Klick wählen über das eigene Telefon.
 - **Letzte Anrufer (Seite „Anrufe“):** Wer hat heute angerufen – angenommen, auf Band, leere Aufnahme, hat aufgelegt oder kam nicht durch. Mit Namen, wenn

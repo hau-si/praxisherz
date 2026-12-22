@@ -11,7 +11,7 @@ final class View {
      * „Praxis“ = was täglich gebraucht wird, „Einrichtung“ = selten Gebrauchtes mit Zwischenüberschriften. Nur Admins sehen beides ganz.
      */
     public const MENU = [
-        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
+        'Praxis' => ['' => ['/verwaltung/zeiten' => 'Öffnungszeiten', '/verwaltung/patienten' => 'Verzeichnis', '/verwaltung/texte' => 'Texte und Signatur', '/verwaltung/benutzer' => 'Benutzer und Gruppen', '/verwaltung/drucker' => 'Drucker']],
         'Einrichtung' => [
             'Praxis und Geräte' => ['/verwaltung/praxis' => 'Praxisdaten', '/hilfe/arbeitsplatz' => 'Arbeitsplätze', '/verwaltung/server' => 'Server'],
             'Anbindungen' => ['/verwaltung/t2med' => 'T2med', '/verwaltung/verbindungen' => 'Verbindungen', '/verwaltung/sso' => 'Dienste'],
@@ -25,6 +25,15 @@ final class View {
         ['Feste Nummern (Einrichtungen mit Bereichen, Fax, E-Mail, KIM)', '/verwaltung/patienten?art=fest', 'Praxis → Verzeichnis', 'telefonbuch faxnummer fax kim email apotheke labor krankenhaus pflegeheim pflegedienst sanitaetshaus physiotherapie wohnbereich station stockwerk abteilung bereich kurzname kurzwahl'],
         ['Patientenliste aus T2med einlesen', '/verwaltung/patienten?ansicht=einlesen', 'Praxis → Verzeichnis', 'csv import telefonbuch t2med patientensuche'],
         ['Ortsvorwahl des Verzeichnisses', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'Praxis → Verzeichnis', 'vorwahl anruferkennung telefonbuch'],
+    ];
+
+    /** Suchziele der Texte (für Admins in SUCHE_BASIS, sonst mit dem Recht „texte“). */
+    public const SUCHE_TEXTE = [
+        ['Texte und Signatur', '/verwaltung/texte', 'Praxis', 'antworttexte textbausteine textbaustein baustein vorlage vorlagen sms e-mail email mail fax text platzhalter begleittext antwort'],
+        ['E-Mail-Signatur', '/verwaltung/texte#signatur', 'Praxis → Texte und Signatur', 'signatur email e-mail gruß unterschrift absender antwort mail grußformel'],
+        ['SMS-Texte (Antworttexte)', '/verwaltung/texte?weg=sms', 'Praxis → Texte und Signatur', 'sms antwort vorlage kurznachricht rezept überweisung zurückrufen'],
+        ['Textbausteine für Faxantworten', '/verwaltung/texte?weg=fax', 'Praxis → Texte und Signatur', 'fax antwort zurückfaxen baustein textbausteine medikation'],
+        ['Begleittext der Rechnung und des Fragebogens', '/verwaltung/texte?weg=mail', 'Praxis → Texte und Signatur', 'rechnung per e-mail text einladung fragebogen begleittext anhang passwort betreff'],
     ];
 
     /** Suche der Seitenleiste: weitere Ziele der Basis (Reiter, Einstellungen) als [Titel, Pfad, Ort, Suchwörter]; nur für Basis-Admins. */
@@ -137,7 +146,7 @@ final class View {
         'signatur' => ['seiten' => [['Vorgänge', 'vorgaenge', 'unterschrift dokument archiv'], ['Editor (Vorlagen)', 'editor', 'vorlage baustein platzhalter'], ['Einstellungen', 'einstellungen', 'pad signotec einwilligung'], ['Pads (Unterschriftenpads)', 'einstellungen#pads', 'pad signotec delta adresse suchen hinzufügen'], ['Pad-Software hochladen', 'einstellungen#pad', 'signotec bibliothek zip'],
             ['Gültigkeit von Einwilligungen', 'einstellungen#einwilligungen', 'einwilligung monate ablauf gültig']],
             'vorgaenge' => ['Vorgänge der Signatur', 'vorgaenge?suche=%s']],
-        'telefon' => ['seiten' => [['Letzte Anrufer', 'anrufe#tf-anrufer', 'anrufer heute wer hat angerufen verpasste anrufe anrufliste tagesliste aufgelegt'], ['Rückrufliste („Hat aufgelegt“)', 'einstellungen?b=rueckruf', 'rückruf verpasst aufgelegt nicht erreicht rückrufliste besetzt telefonzeiten'], ['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt fragen rückfrage'], ['Einstellungen: Übersicht (was noch fehlt)', 'einstellungen?b=uebersicht', 'übersicht hinweise fehlt störung einrichtung stand'], ['Wählen am PC', 'einstellungen?b=pc', 'favoriten zwischenablage rechtsklick markierte nummer wählen tastenkürzel strg alt w agent symbol kurzwahl pc'], ['E-Mail-Signatur', 'antworttexte?t=signatur', 'signatur email e-mail gruß unterschrift absender antwort mail'], ['SMS an Patienten', 'sms', 'sms nachricht schreiben rezept versandt kurznachricht handy text zeichen zeichenzahl länge anzahl'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
+        'telefon' => ['seiten' => [['Letzte Anrufer', 'anrufe#tf-anrufer', 'anrufer heute wer hat angerufen verpasste anrufe anrufliste tagesliste aufgelegt'], ['Rückrufliste („Hat aufgelegt“)', 'einstellungen?b=rueckruf', 'rückruf verpasst aufgelegt nicht erreicht rückrufliste besetzt telefonzeiten'], ['Anliegen', '?bereich=neu', 'vorgänge rückruf rezept termin rücksprache arzt fragen rückfrage'], ['Einstellungen: Übersicht (was noch fehlt)', 'einstellungen?b=uebersicht', 'übersicht hinweise fehlt störung einrichtung stand'], ['Wählen am PC', 'einstellungen?b=pc', 'favoriten zwischenablage rechtsklick markierte nummer wählen tastenkürzel strg alt w agent symbol kurzwahl pc'], ['SMS an Patienten', 'sms', 'sms nachricht schreiben rezept versandt kurznachricht handy text zeichen zeichenzahl länge anzahl'], ['Anrufe', 'anrufe', 'wählen live'], ['Zustand der Anlage', 'anlage', 'leitungen angemeldet'],
             ['Warteschlange: wer angemeldet ist (Rufgruppen)', 'rufgruppen', 'warteschlange rufgruppen rufgruppe normal rot'], ['Klingeln gleichzeitig oder nacheinander', 'rufgruppen?b=reihenfolge', 'klingeln nacheinander gleichzeitig reihenfolge rufreihenfolge sekunden rufstufe weiterleiten der reihe nach'], ['Meine Rufgruppen folgen mir', 'rufgruppen#folgen', 'rufgruppe folgen arbeitsplatz platzwechsel hot desking normal rot klingeln'], ['Sprachablauf', 'sprachmenue', 'sprachmenü ansage wartemusik begrüßung tasten zeiten'], ['Statistik', 'statistik', 'auswertung'], ['Einstellungen', 'einstellungen', 'einstellungen leitung nebenstelle telefon sip rufnummern netz'],
                 ['Rufnummern', 'einstellungen?b=rufnummern', 'nummer durchwahl direktdurchwahl direktwahl faxnummer zweck'], ['Leitungen (Anbieter)', 'einstellungen?b=leitungen', 'sip anbieter provider zugangsdaten registrierung'], ['Kanäle und Warteschlange', 'einstellungen?b=kanaele', 'gleichzeitig gespräche warten'],
                 ['Netz', 'einstellungen?b=netz', 'ports rtp nat adresse'], ['Anrufe nach draußen (Leitung wählen)', 'einstellungen?b=ausgehend', 'ausgehend rauswählen leitung nummer anzeigen'], ['Fax-Leitung', 'einstellungen?b=fax', 'fax faxnummer t38 t.38 leitung kopfzeile'], ['Telefone (Nebenstellen)', 'einstellungen?b=telefone', 'nebenstelle apparat passwort mac'], ['Wählen vom PC: Telefon wählt direkt (Telefon-Link aus T2med)', 'einstellungen?b=telefone', 'tel link anrufen t2med klick wählen direkt tapi cti selbst annehmen lautsprecher headset'], ['Warteschlange: beim Abmelden am PC abmelden', 'einstellungen?b=kanaele', 'warteschlange abmelden anmelden pc feierabend ausstempeln klingelt automatisch kanäle'], ['Tasten und Kurzwahlen (Snom)', 'einstellungen?b=alle', 'taste tasten kurzwahl kurzwahlen blf lampe besetztlampe snom funktionstaste warteschlange anmelden abmelden nicht stören ruhe dnd rufumleitung umleiten heranholen pickup parken parkplatz'], ['Firmware der Telefone', 'einstellungen?b=firmware', 'firmware snom update aktualisieren telefon software'], ['Einrichtung der Telefone', 'einstellungen?b=einrichtung', 'provisionierung automatisch'],
@@ -145,7 +154,7 @@ final class View {
                 ['Name des Anrufers aus dem Verzeichnis', 'einstellungen?b=verzeichnis', 'patienten telefonbuch telefonverzeichnis t2med anrufername verzeichnis laden akte anrufer am pc öffnen fenster arbeitsplatz klingeln anruf patient auswahl agent'], ['KI-Zusammenfassung', 'einstellungen?b=ki', 'ki künstliche intelligenz openai chatgpt ionos zusammenfassung transkription llm ki-server ollama prompt modell datenschutz automatisch responses'],
                 ['Einfacher Telefonablauf', 'sprachmenue?b=e-menue', 'ivr telefonmenü tasten rezept überweisung termin fachpersonal einfach ablauf'],
                 ['Gespräch mit der KI am Telefon', 'einstellungen?b=live', 'ki gespräch live telefon assistent sprachassistent telefonassistent anrufer anliegen fragen roboter voicebot plätze'], ['Aufnahme ohne Whisper', 'einstellungen?b=aufnahme', 'whisper ohne aus transkription aufnahme sprachmodell'], ['Google-Stimme', 'einstellungen?b=sprachmenue', 'stimme google chirp hörprobe anhören vorschau sprecher sprachausgabe'], ['Ansage bei geschlossener Praxis', 'sprachmenue?b=e-zu', 'vertretung bereitschaftsdienst kvb geschlossen wiederöffnung ansage'], ['Wartemusik', 'sprachmenue?b=ws-musik', 'musik warteschleife melodie mp3'], ['Mein Telefon', 'anrufe', 'eigenes telefon platz wählen hot desking'],
-                ['Antworttexte', 'antworttexte', 'sms antwort vorlage platzhalter'], ['Rückfragen an Ärzte: Kurzantworten und Vertretung', 'antworttexte?t=rueckfragen', 'arzt fragen rückfrage rücksprache kurzantwort kurzantworten vertretung abwesend fehlt urlaub antwort'], ['Anliegen selbst aufschreiben', '?bereich=neu&neu=1', 'neues anliegen notiz anlegen eintragen aufschreiben anruf notieren gesprächsnotiz telefonnotiz'], ['Telefon- und Sprechzeiten in der Ansage', 'sprachmenue?b=zeiten', 'telefonzeiten sprechzeiten öffnungszeiten ansage'], ['Eintrag in die Akte (Kürzel)', 'antworttexte?t=akte', 'akteneintrag kürzel ohne aufruf akte automatisch patient merken arbeitsplatz benutzer']],
+                ['Rückfragen an Ärzte: Kurzantworten und Vertretung', 'rueckfragen', 'arzt fragen rückfrage rücksprache kurzantwort kurzantworten vertretung abwesend fehlt urlaub antwort'], ['Anliegen selbst aufschreiben', '?bereich=neu&neu=1', 'neues anliegen notiz anlegen eintragen aufschreiben anruf notieren gesprächsnotiz telefonnotiz'], ['Telefon- und Sprechzeiten in der Ansage', 'sprachmenue?b=zeiten', 'telefonzeiten sprechzeiten öffnungszeiten ansage'], ['Eintrag in die Akte (Kürzel)', 'rueckfragen?b=akte', 'akteneintrag kürzel ohne aufruf akte automatisch patient merken arbeitsplatz benutzer']],
             'vorgaenge' => ['Telefon-Anliegen', '?suche=%s']],
         'qm' => ['seiten' => [['Handbuch', 'handbuch', 'dokument ordner unterordner verschieben qep'], ['Patientenbefragung', 'befragung', 'bewertung zufriedenheit feedback umfrage ziele ampel maßnahmen nachweis quartal patientenumfrage'], ['Neues Dokument', 'neu', 'anlegen'], ['Import', 'import', 'word docx']],
             'vorgaenge' => ['QM-Handbuch (Volltext)', 'handbuch?text=1&q=%s']],
@@ -225,11 +234,12 @@ final class View {
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];
             foreach (self::SUCHE_BASIS as $e) $einst[] = $e;
-            foreach (array_slice(self::SUCHE_PATIENTEN, 1) as $e) $einst[] = $e;
+            foreach ([...array_slice(self::SUCHE_PATIENTEN, 1), ...self::SUCHE_TEXTE] as $e) $einst[] = $e;
         } elseif (isset($nav['basis'])) {
             $b = (array)$nav['basis'];
             $seiten[] = in_array('zeiten', $b, true) ? ['Öffnungszeiten', '/verwaltung/zeiten', 'Praxis', 'urlaub feiertage vertretung'] : ['Urlaube', '/verwaltung/zeiten?ansicht=urlaube', 'Praxis', 'urlaub schließung vertretung'];
             if (in_array('patienten', $b, true)) foreach (self::SUCHE_PATIENTEN as $e) $seiten[] = $e;
+            if (in_array('texte', $b, true)) foreach (self::SUCHE_TEXTE as $e) $seiten[] = $e;
         }
         return (string)json_encode(['seiten' => $seiten, 'einstellungen' => $einst, 'vorgaenge' => $vorg], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
@@ -242,7 +252,7 @@ final class View {
     /**
      * Frühere Namen der Basis → gemeinsame Symbole (core/php/Symbole.php). Neue Stellen nennen das Symbol direkt beim Namen, z. B. icon('loeschen').
      */
-    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
+    private const ALIAS = ['stift' => 'bearbeiten', '/' => 'start', '/konto' => 'person', 'settings' => 'einstellungen', 'st:zeit' => 'uhr', '/verwaltung/zeiten' => 'uhr', '/verwaltung/patienten' => 'adressbuch', '/verwaltung/texte' => 'bearbeiten', 'st:post' => 'senden', 'st:sms' => 'sms', 'st:aktualisieren' => 'aktualisieren', '/verwaltung/updates' => 'aktualisieren', 'st:oeffnen' => 'oeffnen', 'st:mehr' => 'mehr', 'st:papierkorb' => 'loeschen', 'st:schloss' => 'schloss', 'st:plus' => 'plus', 'st:euro' => 'euro', 'st:kalender' => 'kalender', 'st:stern' => 'stern', 'st:haken' => 'haken', 'st:zahnrad' => 'einstellungen', 'st:liste' => 'liste', 'st:hoch' => 'hoch', 'st:herunter' => 'herunter'];
 
     /** Symbole, die nur die Basis braucht (Menüpunkte, Module, Rollen, Serverwerte). Alles Allgemeine steht in Symbole::ALLE. */
     private const ICONS = [
@@ -448,7 +458,8 @@ final class View {
             $b = (array)$nav['basis'];
             $menu .= '<details class="menu-group menu-fold" data-menu="praxis" open><summary class="menu-title">Praxis</summary>'
                 . (in_array('zeiten', $b, true) ? $link('/verwaltung/zeiten', 'Öffnungszeiten') : $link('/verwaltung/zeiten?ansicht=urlaube', 'Urlaube'))
-                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '') . '</details>';
+                . (in_array('patienten', $b, true) ? $link('/verwaltung/patienten', 'Verzeichnis') : '')
+                . (in_array('texte', $b, true) ? $link('/verwaltung/texte', 'Texte und Signatur') : '') . '</details>';
         }
         $menu .= '</nav>';
         $restart = '';

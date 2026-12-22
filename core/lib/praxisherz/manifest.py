@@ -51,7 +51,7 @@ APPARMOR = frozenset({'gs', 'qpdf'})
 HOOKS = ('install', 'update', 'remove', 'busy', 'health')
 # Zentrale Verbindungen der Basis, die ein Modul anmelden kann (Zugangsdaten bekommen nur anmeldende Module).
 CONNECTIONS = ('t2med', 't2med_geraet', 'mail', 'ablage', 'letterxpress', 'nachrichten', 'uebersetzung', 'uebersetzung_lokal', 'zeiten', 'briefkopf',
-               'google_beitraege', 'ki', 'arbeitsplatz', 'patienten', 'postfaecher')
+               'google_beitraege', 'ki', 'arbeitsplatz', 'patienten', 'postfaecher', 'texte')
 SHARES = ('samba', 'ipp')
 # Aktion eines Einstiegs aus T2med (praxisherz://?aktion=<id>&…): Modul-ID oder „<modul-id>-…“.
 STARTER_AKTION = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,29})$')
@@ -61,6 +61,7 @@ DISABLES = frozenset({'asterisk.service'})
 EXCHANGE_BASE = '/var/spool/praxisherz/austausch'
 # Abschnitte und Schlüssel, die erst ab dieser API-Version gelten.
 API_2 = '2'
+API_KARTE = '18'          # [web] patient: das Modul antwortet der Patientenkarte
 FORMAT = re.compile(r'^[a-z]+/[a-z0-9.+-]{1,60}$')
 
 LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewall': 20, 'rights': 30, 'printers': 10, 'paths': 20, 'fileshares': 3,
@@ -69,7 +70,7 @@ LIMITS = {'exchange': 10, 'starters': 5, 'packages': 50, 'services': 20, 'firewa
 SCHEMA_SECTIONS = {
     'module': {'id', 'name', 'version', 'core_api', 'description', 'requires'},
     'system': {'packages', 'services', 'user', 'data', 'disables'},
-    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise'},   # starter: alt, wird nur noch angenommen
+    'web': {'path', 'upstream', 'protocol', 'entry', 'starter', 'einstellungen', 'uploads', 'personen', 'hinweise', 'patient'},   # starter: alt, wird nur noch angenommen
     'firewall': {'name', 'port', 'proto', 'scope'},
     'rights': {'id', 'label', 'mfa'},
     'backup': {'paths', 'snapshot', 'settings', 'exclude', 'optional'},
@@ -250,6 +251,8 @@ class _Checker:
             self.error('web.personen', 'gibt es erst mit core_api = "2".')
         if out['web'] and out['web']['hinweise'] and module.get('core_api') == '1':
             self.error('web.hinweise', 'gibt es erst mit core_api = "2".')
+        if out['web'] and out['web']['patient'] and str(module.get('core_api')) != API_KARTE:
+            self.error('web.patient', f'gibt es erst mit core_api = "{API_KARTE}".')
         out['setup'] = self.setup(data.get('setup', {}))
         out['hooks'] = self.hooks(data.get('hooks', {}))
         return None if self.errors else out
@@ -339,11 +342,16 @@ class _Checker:
         if not isinstance(hinweise, bool):
             self.error('web.hinweise', 'muss true oder false sein.')
             hinweise = False
+        patient = t.get('patient', False)
+        if not isinstance(patient, bool):
+            self.error('web.patient', 'muss true oder false sein.')
+            patient = False
         settings = t.get('einstellungen')
         if settings is not None and (not isinstance(settings, str) or not re.fullmatch(r'/|/[A-Za-z0-9][A-Za-z0-9._-]{0,60}(/[A-Za-z0-9][A-Za-z0-9._-]{0,60}){0,3}', settings)):
             self.error('web.einstellungen', 'muss ein Pfad unter dem Webpfad sein, z. B. „/settings.php“.')
             settings = None
-        return {'path': path, 'upstream': upstream, 'protocol': protocol, 'entry': entry, 'einstellungen': settings, 'uploads': uploads, 'personen': personen, 'hinweise': hinweise}
+        return {'path': path, 'upstream': upstream, 'protocol': protocol, 'entry': entry, 'einstellungen': settings, 'uploads': uploads, 'personen': personen, 'hinweise': hinweise,
+                'patient': patient}
 
     def firewall(self, items: list) -> list:
         if len(items) > LIMITS['firewall']:

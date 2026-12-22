@@ -5,7 +5,7 @@ declare(strict_types=1);
  * und Benutzer, Rolle, Rechte und die Personenliste als PRAXISHERZ_* übergeben.
  */
 require_once dirname(__DIR__) . '/src/bootstrap.php';
-use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Textbausteine, Verarbeitung, Wissen};
+use PraxisherzDokumente\{Akte, Ansicht, Antwort, AufgabenModul, Dokumente, FaxAnsicht, Faxen, Foto, Ki, Kim, MailAnsicht, Mailarchiv, Patientenpost, Post, Speicher, Verarbeitung, Wissen};
 
 header('X-Frame-Options: DENY');
 header('X-Content-Type-Options: nosniff');
@@ -59,6 +59,7 @@ try {
         try { if (Speicher::pdo()->query("SELECT 1 FROM faxe WHERE status = 'wartet' AND dokument > 0 LIMIT 1")->fetchColumn()) Faxen::abgleichen(); } catch (Throwable) { /* kommt mit dem Dienst */ }
     };
 
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzDokumente\Karte::zeilen($r, $wer['login'], $p, $vorgang), mehrzahl: 'Dokumente');
     if ($rel === '/hinweise') {
         // Für „Mein Überblick“ und die Zähler der Seitenleiste (docs/MODUL-SCHNITTSTELLE.md): nur Zahlen, nie Namen oder Inhalte.
         if ($methode !== 'GET') $json(['error' => 'Nur GET.'], 405);
@@ -314,7 +315,7 @@ try {
         $recht = match ($aktion) {
             'vidieren' => 'vidieren',
             'aufgabe-erledigt' => '',
-            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'antwort-bausteine', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
+            'aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'fax-einst', 'fax-drucker', 'post-speichern', 'post-teil', 'regel-speichern', 'regel-loeschen', 'lernen', 'vertretung', 'mail-einst', 'mail-regel', 'mail-regel-weg' => 'admin',
             'antwort-akte', 'antwort-ohne' => $r['eingang'] ? 'eingang' : 'vidieren',
             'dok-senden', 'dok-fax-erneut', 'dok-fax-weg', 'fax-entwurf', 'fax-senden', 'fax-erneut', 'fax-abbrechen', 'fax-loeschen', 'fax-entwurf-zurueck', 'kontakt', 'kontakt-favorit', 'kontakt-loeschen', 'kim-senden', 'kim-nochmal', 'pp-weg', 'pp-patient', 'pp-senden', 'pp-nochmal', 'pp-einwilligung' => 'fax',
             default => 'eingang',
@@ -511,9 +512,6 @@ try {
                     dk_weiter($zurueck, 'antwort-akte');
                 case 'antwort-ohne':
                     dk_weiter($zurueck, Akte::antwortOhne($meinFax(), $wer['name']) ? 'antwort-ohne' : 'antwort-teil');
-                case 'antwort-bausteine':
-                    Textbausteine::speichern(is_array($_POST['b'] ?? null) ? $_POST['b'] : [], !empty($_POST['vorgabe']));
-                    dk_weiter($base . '/einstellungen#antworten', 'bausteine');
                 case 'fax-entwurf':
                     $d = Dokumente::eins($id);
                     if (!$d || !is_file(Dokumente::pfad($d)) || in_array($d['status'], ['neu', 'papierkorb'], true)) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht faxen.');
@@ -617,7 +615,6 @@ try {
         } catch (InvalidArgumentException | RuntimeException $e) {
             if (in_array($aktion, ['regel-speichern', 'regel-loeschen', 'lernen'], true)) dk_weiter($base . '/einstellungen' . (preg_match('/^(neu|[0-9a-f]{8})$/D', $text('wahl')) ? '?regel=' . $text('wahl') : '') . '#regeln', '', $e->getMessage());
             if (str_starts_with($aktion, 'post-')) dk_weiter($base . '/einstellungen' . (preg_match('/^([0-9a-f]{8})$/D', $text('wahl')) ? '?post=' . $text('wahl') : '') . '#post', '', $e->getMessage());
-            if ($aktion === 'antwort-bausteine') dk_weiter($base . '/einstellungen#antworten', '', $e->getMessage());
             dk_weiter(in_array($aktion, ['aufbereitung', 'ki', 'benennung', 't2med', 'ablauf', 'vertretung', 'fax-einst', 'fax-drucker', 'mail-einst', 'mail-regel', 'mail-regel-weg'], true) ? $base . '/einstellungen' . (str_starts_with($aktion, 'mail-') ? '#emails' : '') : $zurueck, '', $e->getMessage());
         }
     }

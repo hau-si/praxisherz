@@ -4,7 +4,7 @@ namespace Praxisherz\Core;
 
 /** SQLite-Datenbank der Basis (Datei core.sqlite im Datenordner, Schema in schema.sql, Stand in PRAGMA user_version). */
 final class Database {
-    public const VERSION = 8;
+    public const VERSION = 9;
     private const DATEI = 'core.sqlite';
     /** Einstellungen je Verbindung: Fremdschlüssel prüfen, bei Sperren warten, WAL, sicheres Schreiben. */
     private const PRAGMAS = ['foreign_keys' => 'ON', 'busy_timeout' => '5000', 'journal_mode' => 'WAL', 'synchronous' => 'FULL'];
@@ -43,6 +43,7 @@ final class Database {
             $this->pdo->exec($schema === false ? '' : $schema);
             if ($stand > 0 && $stand < 3) $this->modulrechteUebernehmen();
             if ($stand > 0 && $stand < 8) $this->patientenRechtGeben();
+            if ($stand > 0 && $stand < 9) $this->texteRechtGeben();
             $this->pdo->exec('PRAGMA user_version=' . self::VERSION);
         });
     }
@@ -78,6 +79,24 @@ final class Database {
         }
         $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:patienten',1 FROM user_overrides
             WHERE perm IN ('telefon:patienten','telefon:telefonbuch') AND allow=1");
+    }
+
+    /**
+     * Version 9: Antworttexte und E-Mail-Signatur stehen jetzt in der Basis (Praxis → Texte und Signatur, Recht „core:texte“). Wer sie bisher ändern durfte,
+     * darf es weiter: im Telefon das Recht „vorgaenge“ (einzeln entzogen bleibt entzogen), dazu die Admins der Module Telefon und Dokumente (Faxbausteine).
+     */
+    private function texteRechtGeben(): void {
+        $gruppen = json_decode((string)$this->setting('benutzer.gruppen'), true);
+        if (is_array($gruppen)) {
+            foreach ($gruppen as $name => $g) {
+                $rechte = is_array($g) ? (array)($g['rechte'] ?? []) : [];
+                if ((in_array('telefon:vorgaenge', $rechte, true) || array_intersect(['telefon', 'dokumente'], is_array($g) ? (array)($g['admin'] ?? []) : [])) && !in_array('core:texte', $rechte, true)) $gruppen[$name]['rechte'][] = 'core:texte';
+            }
+            $this->query('UPDATE settings SET value=?, updated_at=? WHERE key=?', [json_encode($gruppen, JSON_UNESCAPED_UNICODE), time(), 'benutzer.gruppen']);
+        }
+        $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:texte',1 FROM user_overrides
+            WHERE perm IN ('telefon:vorgaenge','telefon:@admin','dokumente:@admin') AND allow=1");
+        $this->pdo->exec("INSERT OR IGNORE INTO user_overrides(user_id,perm,allow) SELECT DISTINCT user_id,'core:texte',0 FROM user_overrides WHERE perm='telefon:vorgaenge' AND allow=0");
     }
 
     /** Vorbereitete Anweisung mit Parametern, bereits ausgeführt. */

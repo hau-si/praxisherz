@@ -226,6 +226,7 @@ try {
         }
         $json(['ok' => true, 'url' => $base . '/vorlagen?art=scores&ok=' . (count($ids) === 1 ? 'score-import' : 'scores-import')]);
     }
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzFragebogen\Karte::zeilen($r, $base, $p, $vorgang), mehrzahl: 'Fragebögen');
     if ($rel === '/kontakt') {
         // Handynummer und E-Mail des gewählten Patienten aus dem Verzeichnis der Basis (Vorbelegung beim Schicken). JSON, Suite-CSRF im Kopf.
         if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);

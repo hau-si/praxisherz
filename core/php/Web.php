@@ -270,6 +270,7 @@ final class Web {
         if ($stage !== 'full') return Response::redirect('/anmelden' . ($get && $r->path !== '/' ? '?weiter=' . rawurlencode($this->mitAbfrage($r)) : ''));
         // „Akte öffnen“ aus Modulseiten: JSON mit der CSRF-Marke des Moduls (die Seite kennt nur diese).
         if ($r->path === '/arbeitsplatz/akte' && !$get) return $this->akteOeffnen($r);
+        if ($r->path === '/patienten/karte' && !$get) return $this->patientenKarte($r);
         if ($r->path === '/arbeitsplatz/stand' && $get) return $this->akteStand($r);
         if (!$get) $this->checkCsrf($r);
 
@@ -308,11 +309,76 @@ final class Web {
         if ($this->oidc && $r->path === '/oidc/abmelden') return $get ? $this->oidcLogoutPage($r) : $this->oidcLogout($r);
         if ($r->path === '/verwaltung/zeiten') return $this->zeiten($r, $get);
         if (str_starts_with($r->path, '/verwaltung/patienten')) return $this->patienten($r, $get);
+        if ($r->path === '/verwaltung/texte') return $this->texte($r, $get);
         if ($r->path === '/patienten/wahl' && $get) return $this->patientenWahl($r);
         if ($r->path === '/verwaltung/zeiten/aushang.pdf' && $get) return $this->aushangPdf($r);
         if ($r->path === '/verwaltung/zeiten/vertretung.pdf' && $get) return $this->vertretungPdf($r);
         if (str_starts_with($r->path, '/verwaltung/')) return $this->admin($r, $get);
         throw new Problem('Seite nicht gefunden.', 404);
+    }
+
+    // ---- Texte und Signatur (Praxis → Texte und Signatur; Basis-Admins und Recht „core:texte“) ---------------------
+
+    /**
+     * Einmalige Übernahme aus den Modulen und Verteilen an sie. Läuft bei jedem Seitenaufruf mit; ohne offene Übernahme und Änderung sind das nur
+     * Blicke in die Einstellungen. $gleich = nach dem Speichern sofort verteilen.
+     */
+    private function texteAbgleich(bool $gleich = false): Texte {
+        $t = new Texte($this->db);
+        $nutzer = [];
+        foreach ($this->modules->all() as $id => $m) if (in_array('texte', array_column($m['connections'] ?? [], 'id'), true)) $nutzer[] = (string)$id;
+        if (!$nutzer) return $t;
+        if ($offen = $t->offen($nutzer)) {
+            $a = $this->ov()->auskunft();
+            $t->uebernehmen($a);
+            // Nach dem Update steht noch die frühere Auskunft da: neu fragen (höchstens alle zwei Minuten), die Übernahme folgt beim nächsten Aufruf.
+            if (array_intersect($offen, $t->offen($nutzer)) && time() - (int)$this->db->setting('praxis.texte.gefragt') >= 120 && !$this->ov()->pruefung()) {
+                $this->db->store('praxis.texte.gefragt', (string)time());
+                try { $this->ov()->refresh(); } catch (Problem) { /* beim nächsten Mal */ }
+            }
+        }
+        $t->verteilen($this->connections, $this->config->practice, $this->address()['contact'], $gleich);
+        return $t;
+    }
+
+    private function texte(Request $r, bool $get): Response {
+        if (!in_array('texte', $this->users->basisRechte((int)$this->session['user_id']), true)) throw new Problem('Für die Texte fehlt das Recht (Praxis → Benutzer und Gruppen).', 403);
+        $t = $this->texteAbgleich();
+        $p = TexteSeite::PFAD;
+        $weg = $get ? $r->get('weg', 5) : $r->field('weg', 5);
+        if (!isset(Texte::WEGE[$weg])) $weg = '';
+        $id = $get ? $r->get('id', 30) : $r->field('id', 30);
+        $fehler = null;
+        $eingabe = null;
+        if (!$get) {
+            $aktion = $r->field('aktion', 30);
+            try {
+                switch ($aktion) {
+                    case 'ordnen': $t->ordnen($r->list('ids')); break;
+                    case 'speichern': $id = $t->speichern($id, $r->post); break;
+                    case 'loeschen': $t->loeschen($id); $id = ''; break;
+                    case 'fest': $t->festSpeichern($id, $r->field('betreff', 500), $r->field('text', 5000)); break;
+                    case 'fest-vorgabe': $t->festZuruecksetzen($id); break;
+                    case 'signatur': $t->signaturSpeichern($r->field('signatur', 3000)); break;
+                    default: throw new Problem('Unbekannte Aktion.', 400);
+                }
+                $this->texteAbgleich(true);
+                if ($aktion === 'ordnen') return Response::json(['ok' => true]);
+                $this->flash(['loeschen' => 'Gelöscht.', 'fest-vorgabe' => 'Vorgabe wiederhergestellt.'][$aktion] ?? 'Gespeichert.');
+                return Response::redirect(TexteSeite::adresse($weg, $id) . ($aktion === 'signatur' ? '#signatur' : ''));
+            } catch (Problem $e) {
+                if ($aktion === 'ordnen') return Response::json(['ok' => false, 'fehler' => $e->getMessage()], $e->http);
+                if (!in_array($e->http, [404, 422], true)) throw $e;
+                $fehler = $e->getMessage();
+                $eingabe = ['aktion' => $aktion] + $r->post;
+            }
+        }
+        $module = array_filter(array_unique([...array_keys(Texte::ORTE), ...array_column(Texte::FEST, 'modul')]), fn($m) => $m === 'karte' || $this->modules->has($m));
+        $seite = new TexteSeite($t, (string)$this->session['csrf'], $this->config->practice, array_values($module), Texte::telefonAus($this->address()['contact']));
+        $st = $this->connections?->status();
+        if ($get && $st && $st['service'] && !$st['pending'] && $t->veraltet((string)($st['texte']['stand'] ?? ''))) { $t->nochmal(); $this->texteAbgleich(true); }
+        $neu = $get ? $r->get('neu', 2) === '1' : ($eingabe['aktion'] ?? '') === 'speichern' && $id === '';
+        return Response::html(V::page('Texte und Signatur', V::error($fehler) . $seite->seite($weg, $id, $neu, $eingabe), $this->nav(), $this->config->practice, 'Praxis'), $fehler ? 422 : 200);
     }
 
     // ---- Öffnungszeiten (Praxis → Öffnungszeiten; Basis-Admins und Recht „core:zeiten“, z. B. MFA) ---------------------
@@ -1229,6 +1295,7 @@ final class Web {
         if ((new FesteEintraege($this->db))->nachziehen($zt) && $this->connections) $zt->verteilen($this->connections, $this->config->practice);
         $zt->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $this->verzeichnisUmstellen();
+        $this->texteAbgleich();
         $this->bereiche()->einsammeln();
         $res = new Response(204);
         if ($this->modules->wantsPersons($module)) $res = $res->with('X-Praxisherz-Personen', $this->modulePersons($module));
@@ -1905,6 +1972,7 @@ final class Web {
 
     private function start(): Response {
         $this->verzeichnisUmstellen();
+        $this->texteAbgleich();
         $uid = (int)$this->session['user_id'];
         (new Zeiten($this->db))->taeglich($this->connections, fn() => $this->zeitenNutzer() !== [], $this->config->practice);
         $admin = (int)$this->session['user_admin'] === 1;
@@ -3864,7 +3932,7 @@ final class Web {
             . '</section>';
         // Nutzung
         $rows = '';
-        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Verzeichnis (Praxis → Verzeichnis)', 'postfaecher' => 'E-Mail und KIM empfangen'];
+        $art = ['t2med' => 'T2med', 'mail' => 'E-Mail', 'ablage' => 'Netzwerkspeicher', 'letterxpress' => 'Letterxpress', 'nachrichten' => 'SMS und E-Mail (Versand durch die Basis)', 'ki' => 'KI-Anbieter (Aufträge über die Basis)', 'uebersetzung' => 'Übersetzung (DeepL)', 'uebersetzung_lokal' => 'Übersetzung auf diesem Server', 'zeiten' => 'Öffnungszeiten', 'briefkopf' => 'Praxislogo', 'patienten' => 'Verzeichnis (Praxis → Verzeichnis)', 'postfaecher' => 'E-Mail und KIM empfangen', 'texte' => 'Texte und Signatur (Praxis)'];
         foreach ($st['nutzung'] as $u) $rows .= '<tr><td>' . V::h((string)$u['name']) . '</td><td>' . V::h($art[(string)$u['verbindung']] ?? (string)$u['verbindung']) . '</td><td>' . V::h((string)$u['zweck']) . '</td><td>' . (($u['pflicht'] ?? false) ? 'ja' : 'nein') . '</td></tr>';
         $body .= $this->grenzenAbschnitt($st);
         $body .= '<section><h2>Wer nutzt was</h2>' . ($rows !== '' ? '<table><tr><th>Modul</th><th>Verbindung</th><th>Wofür</th><th>Nötig</th></tr>' . $rows . '</table>' : '<p>Kein installiertes Modul nutzt eine zentrale Verbindung.</p>') . '</section>';
@@ -4701,6 +4769,36 @@ final class Web {
         $id = $this->ap()->auftrag($platz['id'], 'gdt', ['datei' => 'AUFRUFi.gdt', 'inhalt' => $gdt]);
         $this->audit->write((string)$this->session['login'], 'akte-oeffnen', $modul . ' → ' . $platz['name']);
         return Response::json(['ok' => true, 'auftrag' => $id, 'platz' => $platz['name']]);
+    }
+
+    /**
+     * Patientenkarte der Module (core.js, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): POST /patienten/karte mit {modul, csrf, patient} und der CSRF-Marke
+     * des Moduls (wie „Akte öffnen“). Der Patient steht nur im Körper der Anfrage, nie in der Adresse und nie im Protokoll.
+     * Antwort: Module, die diese Person öffnen darf und die der Karte antworten; Einwilligungen nur mit dem Recht auf das Verzeichnis.
+     */
+    private function patientenKarte(Request $r): Response {
+        $json = json_decode($r->body, true);
+        $json = is_array($json) ? $json : [];
+        $uid = (int)$this->session['user_id'];
+        $modul = is_string($json['modul'] ?? null) ? $json['modul'] : '';
+        $zugang = $this->users->access($uid);
+        if (!preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) || !isset($zugang[$modul]) || $this->liz()->gesperrt($modul)
+            || !hash_equals(self::moduleCsrf((string)$this->session['csrf'], $modul), is_string($json['csrf'] ?? null) ? $json['csrf'] : '')) {
+            return Response::json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        }
+        $karte = new PatientenKarte($this->darfPatienten(), isset($this->patientenNutzer()['fragebogen']) && !$this->liz()->gesperrt('fragebogen'));
+        $wer = ($this->session['display'] ?? '') !== '' ? (string)$this->session['display'] : (string)$this->session['login'];
+        try {
+            if (is_string($json['aktion'] ?? null) && $json['aktion'] !== '') return Response::json(['ok' => true] + $karte->aktion($json, $wer));
+            $module = [];
+            foreach ($zugang as $id => $_) {
+                if (!$this->modules->wantsPatient($id) || ($pfad = $this->modules->webPath($id)) === null || $this->liz()->gesperrt($id)) continue;
+                $module[] = ['id' => $id, 'name' => $this->modules->name($id), 'pfad' => $pfad, 'csrf' => self::moduleCsrf((string)$this->session['csrf'], $id)];
+            }
+            return Response::json(['module' => $module, 'verzeichnis' => $karte->stand(is_array($json['patient'] ?? null) ? $json['patient'] : [])]);
+        } catch (\InvalidArgumentException $e) {
+            return Response::json(['error' => $e->getMessage()], 422);
+        }
     }
 
     private function akteStand(Request $r): Response {

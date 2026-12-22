@@ -422,7 +422,11 @@ Gilt für Module, die mit einem Patienten arbeiten (Kasse, Signatur und künftig
 `PraxisherzModul::patientKarte(['name' => …, 'info' => 'geb. … · Nr. …', 't2med' => true, 'nummer' => …, 'modul' => '<id>', 'csrf' => $k->csrf()], $knoepfe)`
 mit `PraxisherzModul::patientWeg('Patient entfernen')` (Mülltonne; `$typ = 'submit'` in einem Formular), im Browser `Praxisherz.patientKarte({…, knoepfe: […]})`
 und `Praxisherz.patientWeg()`. Mit Patientennummer, Modul und CSRF öffnet core.js die Akte bei Klick auf Herz oder Name. Die Karte steht oben über der
-ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
+ganzen Arbeitsfläche (bei drei Spalten über Mitte und rechter Spalte), nie klein in einer Seitenkarte.
+**Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis in jeder Karte** (`docs/MODUL-SCHNITTSTELLE.md`, „Patientenkarte“): keine eigenen Knöpfe
+dafür in den Modulen; hat eine Seite sie schon (Anliegen im Telefon), mit `ohne` abwählen. Die Karte bleibt flach (am PC höchstens etwa 60 px mehr als ohne): Anrufen und SMS rund neben
+dem Namen, je Modul ein kurzes Feld, Einwilligungen als eine Textzeile zum Aufklappen. Farbe nur, wo heute etwas zu tun ist (gelb) oder etwas dringend ist (rot). core.js setzt `.schmal` nach der Breite der
+Karte (unter 600 px), nicht des Fensters. Weitere Knöpfe des Moduls in der Karte rund (`.ib`), „Patient ändern“ mit Stift. Nur die Kasse (Umschalter, Rechnung aus dem Eingang)
 und Signatur (Namensfeld in der Karte) bauen sie noch selbst, mit denselben Klassen.
 
 ```html

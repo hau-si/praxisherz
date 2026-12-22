@@ -149,12 +149,16 @@ final class MailAnsicht extends Ansicht {
         if ($kann) {
             $chips = '';
             foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('ki') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
+            $vorlagen = '';
+            foreach (Textbausteine::liste('mail', ['vorname' => $d['p_vorname'], 'nachname' => $d['p_nachname']]) as $t) $vorlagen .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t['text']) . '" title="' . dk_h($t['text']) . '">' . dk_h($t['titel']) . '</button>';
             $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['antworten'] && !$m['verlauf'] ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'
                     . ($chips !== '' ? '<p class="dk-klein">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips">' . $chips . '</div>' : '')
+                    . ($vorlagen !== '' ? '<div class="vg-chips" role="group" aria-label="Texte der Praxis">' . $vorlagen . '</div>' : '')
                     . '<textarea name="text" rows="9" maxlength="' . Mailarchiv::ANTWORT_MAX . '" required aria-label="Text der Antwort" data-dk-antworttext>' . dk_h("Guten Tag,\n\nvielen Dank für Ihre Nachricht. ") . '</textarea>'
+                    . '<div class="dk-klein">' . nl2br(dk_h($k->signatur())) . '<br>' . Textbausteine::link('Signatur ändern', 'signatur') . ($k->darfTexte() ? ' · ' : '') . Textbausteine::link('Texte ändern', '', 'mail') . '</div>'
                     . '<label class="dk-haken"><input type="checkbox" name="erledigt" value="1" checked> Danach als erledigt ablegen</label>'
-                    . '<button class="button primary mit-icon">' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen. Darunter steht „Mit freundlichen Grüßen“ und der Name der Praxis.</small>', '', 'data-nicht-merken') . '</details>';
+                    . '<button class="button primary mit-icon">' . self::ico('senden') . 'Senden</button><small class="muted">Nicht verschlüsselt: keine Befunde oder Diagnosen.</small>', '', 'data-nicht-merken') . '</details>';
         }
         if ($d['status'] !== 'neu') $o .= '<details class="dk-alspdf"><summary>' . self::ico('pdf') . 'So kommt die E-Mail als PDF in die Akte</summary>' . self::seiten($d) . '</details>';
         return $o . '</div>' . self::seitenleiste($d, $personen, $k, 'eingang') . '</div></section>';

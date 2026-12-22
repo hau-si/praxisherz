@@ -14,7 +14,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Darunter „In die Akte“, „An Arzt“, „Erledigt“, rechts „Aufgabe“ und „Mehr“ mit allem Seltenen.
 - **Auf ein Fax antworten:** „Antworten“ öffnet ein Textfeld direkt auf dem Fax, von selbst im größten leeren Bereich (verschieben und Größe
   ändern mit Maus, Finger oder Pfeiltasten). Praxis, Datum und Name stehen automatisch darunter; reicht der Platz nicht, kommt die Antwort auf
-  eine eigene Seite davor. Textbausteine (Einstellungen → Antworten auf Faxe) und bis zu drei Vorschläge der KI füllen nur das Feld, gesendet
+  eine eigene Seite davor. Textbausteine (Praxis → Texte und Signatur, Weg „Fax“) und bis zu drei Vorschläge der KI füllen nur das Feld, gesendet
   wird nie von selbst. Fehlende Angaben stehen als „…“ im Text; solange eines da ist, lässt sich das Fax nicht senden. „Zurückfaxen“ geht an
   die Nummer des Absenders. In die Akte kommt danach nur die Antwort als Text (Vorwahl), das Fax mit Antwort, beides oder nichts – erst wenn
   das Fax angekommen ist. Klappt es nicht, bleibt das Dokument offen und meldet es rot; der Text bleibt zum erneuten Senden.

@@ -605,9 +605,10 @@ check(str_contains(ort(aktion($dir, 'erika', $felder)), 'fehler=') && str_contai
 check((int)$db->query("SELECT COUNT(*) FROM faxe WHERE dokument = $fx")->fetchColumn() === 1, 'nur ein Fax');
 $s = aufruf($dir, '/dokumente/kontakte', 'anna');
 check(is_array($jsonAus($s)['kontakte'] ?? null) && code(aufruf($dir, '/dokumente/kontakte', 'erika')) === 403, 'Telefonbuch zum Faxen nur mit Recht');
-// Textbausteine
-check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'antwort-bausteine', 'b' => []])), 'fehler=') && str_contains(ort(aktion($dir, 'admin', ['aktion' => 'antwort-bausteine', 'b' => [['titel' => 'Eigener Baustein', 'text' => 'Bitte melden.']]])), 'ok=bausteine#antworten')
-    && str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin'), 'value="Eigener Baustein"') && str_contains(aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna') . aufruf($dir, '/dokumente/einstellungen', 'admin'), 'Eigener Baustein'), 'Textbausteine ändert der Admin');
+// Textbausteine stehen in der Basis: hier nur der Weg dorthin, und nur mit Recht
+$menue = ['PRAXISHERZ_MENUE' => rawurlencode((string)json_encode(['apps' => [], 'basis' => ['texte']]))];
+check(str_contains(aufruf($dir, '/dokumente/einstellungen', 'admin', null, $menue), 'href="/verwaltung/texte?weg=fax"') && str_contains(aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna', null, $menue), 'href="/verwaltung/texte?weg=fax"')
+    && !str_contains(aufruf($dir, "/dokumente/?id=$fx&antwort=1", 'anna'), '/verwaltung/texte'), 'Textbausteine: Weg nach Praxis → Texte und Signatur');
 // Vidieren mit Aufgabe, Mehrere erledigen nennt, was liegen bleibt
 $db->exec("INSERT OR REPLACE INTO werte (schluessel, wert) VALUES ('dringend_arzt', '1')");
 $vk = $anlegen('scan', '', 'zwei', ", dringend = 1, kern = '{\"zu_tun\":[\"Labor kontrollieren\"]}'");

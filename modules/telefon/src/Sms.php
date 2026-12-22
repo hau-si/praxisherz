@@ -64,9 +64,9 @@ final class Sms {
 
     /**
      * SMS verschicken. Mit $akte kommt ein Eintrag in die T2med-Akte des aufgerufenen Patienten (nur wenn die Nummer zu ihm gehört
-     * oder ausdrücklich $fremd gesetzt ist). Liefert die Meldung für die Oberfläche.
+     * oder ausdrücklich $fremd gesetzt ist). $empfaenger: Name für „Zuletzt gesendet“ (Patientenkarte). Liefert die Meldung für die Oberfläche.
      */
-    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null): string {
+    public static function senden(\PraxisherzModul $k, T2med $t2med, string $an, string $text, bool $akte, string $kuerzel, ?int $jetzt = null, string $empfaenger = ''): string {
         $jetzt ??= time();
         $nummer = self::handy($an);
         if ($nummer === '') throw new \InvalidArgumentException('Bitte eine gültige Handynummer eingeben, z. B. 0170 1234567. An Festnetznummern geht keine SMS.');
@@ -75,12 +75,15 @@ final class Sms {
         $s = Akte::aktuell($k, $jetzt);
         $eigene = $s !== null && in_array($nummer, array_column(self::nummern($s['patient']), 'nummer'), true);
         $job = $k->smsSenden($nummer, $text);
-        $name = $eigene ? trim($s['patient']['vorname'] . ' ' . $s['patient']['nachname']) : '';
-        $liste = self::liste($k, $jetzt);
-        array_unshift($liste, ['job' => $job, 'zeit' => $jetzt, 'name' => $name]);
-        $inhalt = $k->verschluesseln((string)json_encode(array_slice($liste, 0, self::MAX), JSON_UNESCAPED_UNICODE), 'akte');
-        $tmp = self::datei($k) . '.neu';
-        if (file_put_contents($tmp, $inhalt) === strlen($inhalt)) { chmod($tmp, 0600); rename($tmp, self::datei($k)); }
+        $name = $eigene ? trim($s['patient']['vorname'] . ' ' . $s['patient']['nachname']) : mb_substr($empfaenger, 0, 120);
+        // Die SMS ist schon im Ausgang: Scheitert nur die Liste „Zuletzt gesendet“, darf das nicht wie ein gescheiterter Versand aussehen.
+        try {
+            $liste = self::liste($k, $jetzt);
+            array_unshift($liste, ['job' => $job, 'zeit' => $jetzt, 'name' => $name]);
+            $inhalt = $k->verschluesseln((string)json_encode(array_slice($liste, 0, self::MAX), JSON_UNESCAPED_UNICODE), 'akte');
+            $tmp = self::datei($k) . '.neu';
+            if (file_put_contents($tmp, $inhalt) === strlen($inhalt)) { chmod($tmp, 0600); rename($tmp, self::datei($k)); }
+        } catch (\Throwable $x) { error_log('telefon sms-liste: ' . get_class($x)); }
         $meldung = 'SMS wird verschickt (innerhalb einer Minute).';
         if (!$akte) return $meldung;
         if ($s === null) return $meldung . ' Kein Akteneintrag: Es ist kein Patient aus T2med aufgerufen.';

@@ -167,7 +167,7 @@ final class Einladungen {
 
     /**
      * Link per SMS und/oder E-Mail verschicken (über den Nachrichten-Ausgang der Basis); den SMS-Code immer in einer eigenen SMS.
-     * Texte ohne Gesundheitsangaben. @return list<string> was verschickt wurde (für die Meldung)
+     * Texte ohne Gesundheitsangaben; die übliche Einladung steht unter Praxis → Texte und Signatur, Einwilligung und Lehrpraxis fest hier. @return list<string> was verschickt wurde (für die Meldung)
      */
     public static function verschicken(\PraxisherzModul $k, array $e, array $wege, string $code, string $praxis): array {
         $praxis = $praxis !== '' ? $praxis : 'Ihre Praxis';
@@ -181,17 +181,21 @@ final class Einladungen {
         if (in_array('sms', $wege, true)) {
             $nr = self::handy((string)$e['telefon']);
             if ($nr === '') throw new \InvalidArgumentException('Für die SMS fehlt eine gültige Handynummer.');
-            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
-                : ($ohneGeb ? ': Bitte füllen Sie den Fragebogen aus (gültig bis ' : ': Bitte füllen Sie vor Ihrem Termin den Fragebogen aus (gültig bis ')) . $bis . '): ' . $link), 'zeit' => time()];
+            $text = $einw || $ohneGeb ? mb_substr($praxis, 0, 60) . ($einw ? ': Dokumente können wir Ihnen nur mit Ihrer Einwilligung elektronisch schicken. Bitte wählen Sie hier, wie Sie Rechnungen und Dokumente bekommen möchten (gültig bis '
+                : ': Bitte füllen Sie den Fragebogen aus (gültig bis ') . $bis . '): ' . $link
+                : $k->festerText('fragebogen_sms', ['praxis' => mb_substr($praxis, 0, 60), 'gueltig_bis' => $bis, 'link' => $link])['text'];
+            $jobs[] = ['art' => 'SMS', 'job' => $k->smsSenden($nr, $text), 'zeit' => time()];
             $gesendet[] = 'SMS';
         }
         if (in_array('email', $wege, true)) {
             if ((string)$e['email'] === '') throw new \InvalidArgumentException('Für die E-Mail fehlt die Adresse.');
-            $anfang = $einw ? "Guten Tag,\n\nDokumente wie Befunde, Arztbriefe und Atteste können wir Ihnen nur mit Ihrer Einwilligung elektronisch (per E-Mail) schicken. "
+            if ($einw || $ohneGeb) $text = ($einw ? "Guten Tag,\n\nDokumente wie Befunde, Arztbriefe und Atteste können wir Ihnen nur mit Ihrer Einwilligung elektronisch (per E-Mail) schicken. "
                 . "Bitte wählen Sie in " . self::welche($e) . ", wie Sie Rechnungen und Dokumente von uns bekommen möchten, und unterschreiben Sie:\n\n"
-                : "Guten Tag,\n\nbitte füllen Sie " . ($ohneGeb ? '' : 'vor Ihrem Termin ') . self::welche($e) . " aus:\n\n";
-            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], ($einw ? 'Versand von Rechnungen und Dokumenten – ' : 'Fragebogen von ') . mb_substr($praxis, 0, 100), $anfang . $link
-                . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal." . ($ohneGeb ? '' : ' Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt.') . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.\n\nMit freundlichen Grüßen\n" . $praxis)];
+                : "Guten Tag,\n\nbitte füllen Sie " . self::welche($e) . " aus:\n\n") . $link . "\n\nDer Link gilt bis zum " . $bis . " und nur einmal." . ($ohneGeb ? '' : ' Zur Sicherheit werden Sie nach Ihrem Geburtsdatum gefragt.')
+                . " Ihre Angaben werden auf Ihrem Gerät verschlüsselt; nur die Praxis kann sie lesen.";
+            $betreff = ($einw ? 'Versand von Rechnungen und Dokumenten – ' : 'Fragebogen von ') . mb_substr($praxis, 0, 100);
+            if (!$einw && !$ohneGeb) ['betreff' => $betreff, 'text' => $text] = $k->festerText('fragebogen_mail', ['praxis' => mb_substr($praxis, 0, 100), 'fragebogen' => self::welche($e), 'gueltig_bis' => $bis, 'link' => $link]);
+            $jobs[] = ['art' => 'E-Mail', 'zeit' => time(), 'job' => $k->mailSenden((string)$e['email'], $betreff, $text . "\n\n" . $k->signatur())];
             $gesendet[] = 'E-Mail';
         }
         if ($code !== '') {

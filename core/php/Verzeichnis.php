@@ -861,6 +861,8 @@ final class Verzeichnis {
         $db->beginTransaction();
         $db->prepare('UPDATE patienten SET einw = ?, einw_quelle = ?, einw_zeit = ?, einw_wer = ?, herkunft = ?, geaendert = ? WHERE rid = ?')
             ->execute([$stand, $stand === '' ? '' : $quelle, $stand === '' ? 0 : $zeit, $stand === '' ? '' : mb_substr($wer, 0, 80), (string)json_encode($h), $zeit, $rid]);
+        // Wer ablehnt oder widerruft, bekommt auch keine schon angeforderte Bitte um Einwilligung mehr.
+        if ($stand === 'nein') $db->prepare("UPDATE patienten SET anfrage = 0, anfrage_stand = '' WHERE rid = ?")->execute([$rid]);
         self::vermerk($db, $rid, $wer, match ($stand) { '' => 'Einwilligung zurückgesetzt', 'nein' => 'Einwilligung abgelehnt (' . self::EINW_QUELLE[$quelle] . ')',
             'geschickt' => 'Fragebogen zur Einwilligung geschickt', default => 'Einwilligung (' . self::EINW_QUELLE[$quelle] . ')' }, $zeit);
         $db->commit();
@@ -942,6 +944,95 @@ final class Verzeichnis {
             return $v && $v[0] === $wv[0] && $ohne(self::namensTeile('', (string)$z['nachname'])) === $wn;
         }));
         return count($treffer) === 1 ? self::eintrag((int)$treffer[0]['rid']) : null;
+    }
+
+    /** Angaben zu einem Patienten bereinigt: nummer ohne führende Nullen, vorname, nachname, geburtsdatum JJJJ-MM-TT. */
+    public static function angaben(array $p): array {
+        $t = static fn(string $k): string => self::text(is_scalar($p[$k] ?? null) ? (string)$p[$k] : '', 80);
+        $nr = ltrim($t('nummer'), '0');
+        return ['nummer' => preg_match('/^[1-9][0-9]{0,11}$/D', $nr) ? $nr : '', 'vorname' => $t('vorname'), 'nachname' => $t('nachname'), 'geburtsdatum' => self::datum($t('geburtsdatum'))];
+    }
+
+    /** Eintrag des Verzeichnisses in der Form von angaben(). */
+    private static function alsAngaben(array $e): array {
+        return self::angaben(['nummer' => $e['nummer'], 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']]);
+    }
+
+    /**
+     * Patient der Patientenkarte: nur sicher, sonst null. Mit Nummer auf beiden Seiten muss sie gleich sein und das Geburtsdatum passen (Zahlendreher
+     * in der Nummer); fehlt das Geburtsdatum, muss ein angegebener Name passen. Fehlt eine Nummer, zählt nur dieselbePerson() – finden() ist dafür zu großzügig.
+     */
+    public static function sicher(array $p): ?array {
+        $a = self::angaben($p);
+        $e = self::finden($a['nummer'], $a['vorname'], $a['nachname'], $a['geburtsdatum']);
+        if (!$e || $e['art'] !== 'patient') return null;
+        $b = self::alsAngaben($e);
+        if ($a['nummer'] === '' || $b['nummer'] === '') return self::dieselbePerson($a, $b) ? $e : null;
+        if ($a['nummer'] !== $b['nummer']) return null;
+        if ($a['geburtsdatum'] !== '' && $b['geburtsdatum'] !== '') return $a['geburtsdatum'] === $b['geburtsdatum'] ? $e : null;
+        $ich = self::namensTeile($a['vorname'], $a['nachname']); $er = self::namensTeile($b['vorname'], $b['nachname']);
+        return !$ich || !array_diff($ich, $er) || !array_diff($er, $ich) ? $e : null;
+    }
+
+    /** Gibt es im Verzeichnis noch jemanden mit diesem Namen und Geburtsdatum? Dann darf nur die Patientennummer zuordnen. */
+    public static function mehrdeutig(array $p): bool {
+        $a = self::angaben($p);
+        $db = self::db();
+        $ich = self::namensTeile($a['vorname'], $a['nachname']);
+        if (!$db || $a['geburtsdatum'] === '' || count($ich) < 2) return false;
+        $st = $db->prepare("SELECT nummer, vorname, nachname FROM patienten WHERE art = 'patient' AND geburt = ? LIMIT 500");
+        $st->execute([$a['geburtsdatum']]);
+        $n = 0;
+        foreach ($st->fetchAll() as $z) {
+            if (self::namensTeile((string)$z['vorname'], (string)$z['nachname']) === $ich && ($a['nummer'] === '' || ltrim((string)$z['nummer'], '0') !== $a['nummer'])) $n++;
+        }
+        return $n > ($a['nummer'] === '' ? 1 : 0);
+    }
+
+    /**
+     * Dieselbe Person? Zwei Patientennummern entscheiden allein; fehlt eine, müssen alle Namensteile UND das Geburtsdatum gleich sein. Nie raten:
+     * nur Name, nur Geburtsdatum oder ein ähnlicher Name genügen nicht.
+     */
+    public static function dieselbePerson(array $a, array $b): bool {
+        $a = self::angaben($a); $b = self::angaben($b);
+        if ($a['nummer'] !== '' && $b['nummer'] !== '') return $a['nummer'] === $b['nummer'];
+        if ($a['geburtsdatum'] === '' || $a['geburtsdatum'] !== $b['geburtsdatum']) return false;
+        $t = self::namensTeile($a['vorname'], $a['nachname']);
+        return count($t) > 1 && $t === self::namensTeile($b['vorname'], $b['nachname']);
+    }
+
+    /** So lange lässt sich eine Änderung des Rechnungswegs an der Patientenkarte zurücknehmen (samt Quelle und Zeit). */
+    public const RUECKWEG_FRIST = 900;
+
+    /** Bisheriger Rechnungsweg, solange „Rückgängig“ gilt: [Wunsch, Quelle, Zeit] oder null. */
+    public static function rechnungVorher(array $e, ?int $jetzt = null): ?array {
+        $h = self::herkunft($e);
+        $v = $h['wunsch_vorher'] ?? null;
+        // Viertes Feld = Zeit der Änderung an der Karte: Kam danach ein neuer Wunsch (z. B. aus dem Fragebogen), gibt es nichts zurückzunehmen.
+        return is_array($v) && count($v) === 4 && isset(self::RECHNUNG[$v[0]]) && ($h['wunsch'] ?? null) === ['hand', $v[3]] && $v[3] > ($jetzt ?? time()) - self::RUECKWEG_FRIST ? $v : null;
+    }
+
+    /** Wunsch, wie Rechnungen kommen (Patientenkarte): post, postdup oder mail; '' = nicht festgelegt. $zurueck = letzte Änderung zurücknehmen. */
+    public static function rechnungSetzen(int $rid, string $wunsch, string $wer, ?int $zeit = null, bool $zurueck = false): void {
+        $e = self::eintrag($rid);
+        if (!$e || $e['art'] !== 'patient') throw new \InvalidArgumentException('Diesen Patienten gibt es nicht mehr.');
+        $zeit ??= time();
+        $vorher = $zurueck ? self::rechnungVorher($e, $zeit) : null;
+        if ($zurueck && !$vorher) throw new \InvalidArgumentException('Das lässt sich nicht mehr zurücknehmen.');
+        if ($vorher) $wunsch = (string)$vorher[0];
+        if (!array_key_exists($wunsch, self::RECHNUNG)) throw new \InvalidArgumentException('Ungültige Auswahl.');
+        $db = self::schreiben();
+        $h = self::herkunft($e);
+        unset($h['wunsch_vorher']);
+        if ($vorher) $h['wunsch'] = [$vorher[1], $vorher[2]];
+        else {
+            if ((string)$e['rechnung'] !== '' && $wunsch !== '') $h['wunsch_vorher'] = [(string)$e['rechnung'], (string)($h['wunsch'][0] ?? 'hand'), (int)($h['wunsch'][1] ?? 0), $zeit];
+            $h['wunsch'] = ['hand', $zeit];
+        }
+        $db->beginTransaction();
+        $db->prepare('UPDATE patienten SET rechnung = ?, herkunft = ?, geaendert = ? WHERE rid = ?')->execute([$wunsch, (string)json_encode($h), $zeit, $rid]);
+        self::vermerk($db, $rid, $wer, 'Rechnungsversand geändert', $zeit);
+        $db->commit();
     }
 
     /** Module, die Einwilligungen ohne Rückfrage melden dürfen (der Patient hat dort selbst gewählt und unterschrieben). */

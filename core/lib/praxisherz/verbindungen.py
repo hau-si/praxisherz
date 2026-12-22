@@ -98,7 +98,7 @@ def load() -> dict:
     return {'t2med': data.get('t2med'), 'mail': data.get('mail'), 'mail_weitere': mail_weitere_normal(data.get('mail_weitere')),
             'mail_wahl': mail_wahl_normal(data.get('mail_wahl')), 'postfaecher': postfach.normal(data.get('postfaecher')),
             'sms': data.get('sms'), 'letterxpress': data.get('letterxpress'), 'uebersetzung': data.get('uebersetzung'),
-            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'),
+            'ablage': data.get('ablage', []), 'zeiten': data.get('zeiten'), 'google': data.get('google'), 'briefkopf': data.get('briefkopf'), 'texte': data.get('texte'),
             't2med_geraet': data.get('t2med_geraet'), 'ki': ki_dienst.normal(data.get('ki')), 'grenzen': grenzen_mod.normal(data.get('grenzen')),
             't2med_zugang': data.get('t2med_zugang') if isinstance(data.get('t2med_zugang'), dict) else {}}
 
@@ -739,6 +739,23 @@ def set_zeiten(config: dict, d: dict) -> None:
     config['zeiten'] = d
 
 
+# Felder des Pakets aus Texte::paket (PHP) – gleich halten (Test test_texte.py).
+TEXTE_FELDER = {'format', 'stand', 'liste', 'fest', 'signatur', 'praxis', 'uebernommen'}
+
+
+def set_texte(config: dict, d: dict) -> None:
+    """Texte und Signatur aus Praxis → Texte und Signatur (nur Vorlagen mit Platzhaltern, keine Patientendaten): Aufbau und Größe prüfen, dann verteilen."""
+    if not isinstance(d, dict) or set(d) != TEXTE_FELDER or d['format'] != 1 or not isinstance(d['liste'], list) or len(d['liste']) > 200:
+        raise Fehler('Texte und Signatur: Aufbau ungültig.')
+    if not isinstance(d['stand'], str) or not re.fullmatch(r'[0-9a-f]{32}', d['stand']) or not isinstance(d['signatur'], str) or not isinstance(d['praxis'], dict):
+        raise Fehler('Texte und Signatur: Aufbau ungültig.')
+    if any(not isinstance(t, dict) for t in d['liste']) or not isinstance(d['fest'], dict) or not isinstance(d['uebernommen'], list):
+        raise Fehler('Texte und Signatur: Aufbau ungültig.')
+    if len(json.dumps(d, ensure_ascii=False)) > ZEITEN_MAX:
+        raise Fehler('Texte und Signatur: zusammen zu lang.')
+    config['texte'] = d
+
+
 BRIEFKOPF_MAX = 300_000                                  # Bytes des Logos (Base64 passt damit in eine Formularanfrage der Basis)
 BRIEFKOPF_ARTEN = {'png': b'\x89PNG\r\n\x1a\n', 'jpeg': b'\xff\xd8\xff'}
 
@@ -920,6 +937,8 @@ def distribute(config: dict) -> list[str]:
             out['uebersetzung'] = {**config['uebersetzung'], 'url': deepl_url(config['uebersetzung']['api_key'])}
         if 'zeiten' in ids and config.get('zeiten'):
             out['zeiten'] = config['zeiten']
+        if 'texte' in ids and config.get('texte'):
+            out['texte'] = config['texte']
         if 'briefkopf' in ids and config.get('briefkopf'):
             out['briefkopf'] = config['briefkopf']
         if 'uebersetzung_lokal' in ids and (lokal := uebersetzung_lokal.fuer_modul()):
@@ -1488,6 +1507,7 @@ def view(config: dict, extra: dict | None = None) -> dict:
            'ablage': [{**{k: v for k, v in t.items() if k != 'passwort'}, 'passwort_gesetzt': bool(t.get('passwort')),
                        'fingerprint': ablage.fingerprint(t['hostkey']) if t.get('hostkey') else ''} for t in config['ablage']],
            'zeiten': {'stand': config['zeiten'].get('stand', '')} if config.get('zeiten') else None,
+           'texte': {'stand': config['texte'].get('stand', '')} if config.get('texte') else None,
            'briefkopf': {k: config['briefkopf'].get(k) for k in ('typ', 'stand', 'groesse')} if config.get('briefkopf') else None,
            'uebersetzung_lokal': uebersetzung_lokal.fuer_ansicht(),
            'virenschutz': virenschutz.fuer_ansicht(),
@@ -1816,6 +1836,11 @@ def dispatch(config: dict, req: dict) -> str:
         save(config)
         view(config, {'hinweise': distribute(config)})
         return 'Praxislogo gespeichert und an die Module verteilt.' if config.get('briefkopf') else 'Praxislogo entfernt.'
+    if action == 'texte':
+        set_texte(config, d)
+        save(config)
+        view(config, {'hinweise': distribute(config)})
+        return 'Texte und Signatur an die Module verteilt.'
     if action == 'zeiten':
         set_zeiten(config, d)
         save(config)

@@ -22,6 +22,9 @@ FAELLE = {
     'abmeldung': '/verwaltung/sicherheit?bereich=zugang',
     'lizenzschlüssel': '/verwaltung/lizenz',
     'passkeys': '/konto#k-passkeys',
+    'antworttexte': '/verwaltung/texte',
+    'textbausteine': '/verwaltung/texte',
+    'signatur e-mail': '/verwaltung/texte#signatur',
 }
 PHP = r'''require "core/php/Symbole.php"; require "core/php/View.php";
 $m = new ReflectionMethod(Praxisherz\Core\View::class, "suchIndex"); $m->setAccessible(true);

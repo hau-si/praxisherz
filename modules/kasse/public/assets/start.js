@@ -43,7 +43,7 @@ function patientKarte() {
   const d = a || p;
   karte.hidden = !d; document.querySelector('.start-right').classList.toggle('mit-patient', !!d || !!(window.Praxisherz && window.Praxisherz.patientWahl));
   wahlZeigen(!d);
-  if (!d) return;
+  if (!d) { if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(karte, null); return; }
   const ausT2med = !a || a.modus === 'patient';
   $('pk-name').textContent = d.name || 'Patient';
   if (!$('pk-geb').dataset.hinweis) $('pk-geb').textContent = d.geburt ? 'geb. ' + d.geburt.split('-').reverse().join('.') : '';
@@ -68,6 +68,10 @@ function patientKarte() {
   $('pk-weg').hidden = !p || !ausT2med;
   $('pk-zum').hidden = !p || aktiv === 'patient';
   $('pk-zum').title = p ? 'Zurück zu ' + p.name : '';
+  // Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ ergänzt die Basis (core.js). Die offene Rechnung nennt sie nicht noch einmal,
+  // den Rechnungsversand auch nicht, wenn er schon am Namen steht.
+  if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(karte, {nummer: d.nummer, nachname: d.name, geburtsdatum: d.geburt},
+    {von: 'kasse', marke: SUITE_CSRF, vorgang: a && a.versand && a.versand.rechnung || (/^[a-f0-9]{32}$/.test(String(aktiv)) ? aktiv : ''), ohne: v ? ['rechnung'] : []});
 }
 // Ohne Patienten aus T2med und ohne Rechnung rechts: Patient aus dem Telefonbuch oder von Hand wählen (Praxisherz.patientWahl, gleiche
 // Auswahl in allen Modulen). Die Wahl füllt Name und Geburtsdatum der freien Eingabe; in die Akte schreibt die freie Eingabe nie.
@@ -406,6 +410,13 @@ async function listeLaden(still) {
     const offen = items.filter(i => gruppe(i) === 'offen'), neueste = offen[0];
     const neu = neueste && bekannt && !bekannt.has(neueste.id);
     bekannt = new Set(items.map(i => i.id));
+    // Aus der Patientenkarte eines anderen Moduls: ?rechnung=<Kennung> öffnet genau diese Rechnung.
+    const gewuenscht = ersterLauf && !startHash ? new URLSearchParams(location.search).get('rechnung') : '';
+    if (gewuenscht) {
+      history.replaceState(null, '', location.pathname);
+      const r = items.find(i => i.id === gewuenscht);
+      if (r) { ersterLauf = false; oeffnen(r); anzeigen(); return; }
+    }
     // Im Tab ist schon ein Patient gewählt (Verzeichnis oder anderes Modul): seine offene Rechnung, sonst die freie Eingabe mit seinem Namen.
     const imTab = ersterLauf && !startSeite && PH && PH.derselbe ? PH.lesen() : null;
     if (imTab && imTab.quelle) {

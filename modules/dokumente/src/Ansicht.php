@@ -309,7 +309,9 @@ class Ansicht {
         $stand = (string)$d['p_stand'];
         return \PraxisherzModul::patientKarte(($name !== '' ? ['nachname' => (string)$d['p_nachname'], 'vorname' => (string)$d['p_vorname']] : ['name' => $d['p_geb'] !== '' ? 'Name unbekannt' : 'Kein Patient erkannt']) + ['info' => $info, 't2med' => $stand === 'gefunden',
             'quelle' => $stand === 'telefonbuch' ? 'telefonbuch' : ($stand === 'hand' ? 'hand' : ''), 'akte' => $d['p_nummer'] !== '' && $d['status'] !== 'papierkorb',
-            'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf,
+            'nummer' => (string)$d['p_nummer'], 'modul' => 'dokumente', 'csrf' => self::$csrf, 'geburtsdatum' => (string)$d['p_geb'], 'vorgang' => (string)$d['id'],
+            // Nur geraten (KI unsicher, mehrere Treffer) oder Papierkorb: nichts aus anderen Modulen zeigen
+            'sicher' => $d['status'] !== 'papierkorb' && $stand !== 'mehrdeutig' && !in_array('patient', Dokumente::unsicher($d), true),
             'etikett' => match ($stand) { 'ki' => 'Von der KI', 'mehrdeutig' => 'Mehrere Treffer', 'unbekannt' => 'Nicht in T2med', 'hand' => 'Von Hand', 'telefonbuch' => 'Verzeichnis', default => 'Patient' }], $mehr . $weg);
     }
 
@@ -329,11 +331,15 @@ class Ansicht {
                 . self::ico($erneut ? 'suche' : 'haken') . ($erneut ? 'Noch einmal suchen' : 'Patient stimmt') . '</button>', 'inline');
         }
         $auf = $name === '' && $d['art'] !== 'werbung' && in_array($status, ['offen', 'vidiert'], true);
-        if ($darf) $mehr .= '<button type="button" class="button secondary mit-icon" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+        // Noch kein Patient: Knopf mit Text; sonst rund neben Anrufen und SMS (Reihe wie in allen Modulen)
+        if ($darf) $mehr .= '<button type="button" class="' . ($name === '' ? 'button secondary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($auf ? 'true' : 'false') . '">' . self::ico('bearbeiten') . ($name === '' ? 'Patient eintragen' : '') . '</button>';
         // Mülltonne rechts: Patient vom Dokument nehmen (leeres Formular „patient“ = entfernt; danach kann neu gewählt werden)
         $weg = $darf && $name !== '' ? self::form('patient', $id, '<input type="hidden" name="nachname" value=""><input type="hidden" name="vorname" value=""><input type="hidden" name="geburtsdatum" value=""><input type="hidden" name="nummer" value="">'
             . \PraxisherzModul::patientWeg('Patient vom Dokument nehmen', 'data-loeschen="Patient entfernen?"', 'submit'), 'inline') : '';
         $o = self::patientKarte($d, $mehr, $weg);
+        // „Anrufen“ steht in der Karte (core.js); ein Anruf dort wird wie bisher als Telefonat am Dokument vermerkt (dokumente.js, ph-angerufen)
+        if (isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb' && self::patientTelefon($d) !== '')
+            $o .= self::form('telefonat', $id, '<input type="hidden" name="an" value="' . dk_h(mb_substr($name, 0, 80)) . '">', 'dk-telefonat');
         $passt = $d['p_stand'] === 'gefunden' && !(int)$d['dok_ok'] && $status !== 'papierkorb' ? Wissen::patientPasst($d) : '';
         if ($passt !== '') $o .= '<div class="dk-pruefen" role="alert"><p><strong>' . self::ico('warnung') . 'Bitte prüfen</strong> ' . dk_h($passt) . '</p>'
             . (self::ablegbar($d) && $hindernis === '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required form="dk-akte-form"> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '') . '</div>';
@@ -666,8 +672,6 @@ class Ansicht {
         // „Absender anrufen“ (Wunsch des Nutzers 19.12.2026): nie an die Faxnummer. Gewählt wird die Telefonnummer, die im Telefonbuch beim Absender steht;
         // fehlt sie, führt der Knopf zum Eintrag (oder zu einem neuen, mit Name und Faxnummer vorbelegt).
         $telefon = isset($k->menue()['apps']['/telefon/']) && $status !== 'papierkorb';
-        $ptel = $telefon ? self::patientTelefon($d) : '';
-        if ($ptel !== '') $weiter[] = self::anrufKnopf($ptel, Dokumente::patientName($d), 'Patient anrufen', $id);
         $faxnr = $d['quelle'] === 'fax' && preg_match('/^\+?[0-9]{5,20}$/D', (string)$d['herkunft']) ? (string)$d['herkunft'] : '';
         if ($faxnr !== '' && $status !== 'papierkorb') {
             $kontakt = Faxen::zurFaxnummer($faxnr);

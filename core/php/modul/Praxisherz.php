@@ -328,6 +328,72 @@ final class PraxisherzModul {
         return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
     }
 
+    // ---- Texte und Signatur der Praxis (Praxis → Texte und Signatur; Verbindung „texte“, core_api 18) -------------------
+
+    /** Texte::… der Basis (Vorgaben und Einsetzen, ohne Datenbank). */
+    private static function texteLaden(): void { require_once dirname(__DIR__) . '/Texte.php'; }
+
+    /**
+     * Texte zum Anklicken für einen Weg (sms|mail|fax) an einem Ort (Modul-ID oder „karte“), in der Reihenfolge der Praxis; ohne Verbindung die mitgelieferten.
+     * Der Text enthält noch Platzhalter: textEinsetzen(). @return list<array{id:string,titel:string,text:string,art:string,wege:list<string>,orte:list<string>}>
+     */
+    public function texte(string $weg, ?string $ort = null): array {
+        self::texteLaden();
+        $v = $this->verbindung('texte');
+        $liste = is_array($v['liste'] ?? null) ? \Praxisherz\Core\Texte::bereinigt($v['liste']) : \Praxisherz\Core\Texte::vorgabe();
+        return array_values(array_filter($liste, fn(array $t): bool => in_array($weg, $t['wege'], true) && in_array($ort ?? $this->id, $t['orte'], true)));
+    }
+
+    /** Hat die Basis die Texte dieses Moduls übernommen? Bis dahin gilt die alte Ablage des Moduls weiter (Schlüssel „texte“ der Auskunft). */
+    public function texteUebernommen(): bool { return in_array($this->id, (array)($this->verbindung('texte')['uebernommen'] ?? []), true); }
+
+    /** Platzhalter einsetzen; Name und Telefon der Praxis und das Datum kommen dazu. Angaben zum Patienten gibt das Modul in $werte mit. */
+    public function textEinsetzen(string $text, array $werte = []): string {
+        self::texteLaden();
+        [$name, $telefon] = $this->praxisKurz();
+        return \Praxisherz\Core\Texte::einsetzen($text, $werte + ['praxis' => $name, 'praxis_telefon' => $telefon, 'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y')]);
+    }
+
+    /**
+     * Fester Begleittext (Texte::FEST: rechnung_mail, dokument_mail, fragebogen_sms, fragebogen_mail) mit eingesetzten Werten. Wird er dabei länger, als der Weg
+     * erlaubt (SMS 320 Zeichen), gilt die mitgelieferte Fassung – verschicken geht vor. @return array{betreff:string,text:string}
+     */
+    public function festerText(string $id, array $werte = []): array {
+        self::texteLaden();
+        $vorgabe = \Praxisherz\Core\Texte::FEST[$id];
+        $t = $this->verbindung('texte')['fest'][$id] ?? null;
+        if (!is_array($t) || !is_string($t['text'] ?? null) || $t['text'] === '') $t = $vorgabe;
+        elseif ($vorgabe['weg'] === 'sms' && mb_strlen($this->textEinsetzen($t['text'], $werte)) > \Praxisherz\Core\Texte::ZEICHEN['sms']) $t = $vorgabe;
+        return ['betreff' => $this->textEinsetzen((string)($t['betreff'] ?? ''), $werte), 'text' => $this->textEinsetzen($t['text'], $werte)];
+    }
+
+    /** Signatur unter E-Mails an Patienten; ohne eigene „Mit freundlichen Grüßen“ und der Name der Praxis. */
+    public function signatur(): string {
+        self::texteLaden();
+        $s = $this->verbindung('texte')['signatur'] ?? '';
+        return is_string($s) && trim($s) !== '' ? trim($s) : \Praxisherz\Core\Texte::signaturVorgabe($this->praxisKurz()[0]);
+    }
+
+    /** Name und Telefon der Praxis, auch im Hintergrund (dort aus der Verbindung „texte“). @return array{0:string,1:string} */
+    private function praxisKurz(): array {
+        self::texteLaden();
+        $p = $this->praxis();
+        $v = (array)($this->verbindung('texte')['praxis'] ?? []);
+        $name = trim((string)($p['name'] ?? ''));
+        $telefon = \Praxisherz\Core\Texte::telefonAus((string)($p['contact'] ?? ''));
+        return [$name !== '' ? $name : trim((string)($v['name'] ?? '')), $telefon !== '' ? $telefon : (string)($v['telefon'] ?? '')];
+    }
+
+    /** Darf diese Person Texte und Signatur ändern (Recht der Basis „texte“)? */
+    public function darfTexte(): bool { $m = $this->menue(); return (bool)$m['admin'] || in_array('texte', (array)$m['basis'], true); }
+
+    /** Adresse zum Ändern: ein Text (Kennung), „signatur“, „neu“ oder die Liste eines Wegs. */
+    public static function texteAdresse(string $id = '', string $weg = ''): string {
+        if ($id === 'signatur') return '/verwaltung/texte#signatur';
+        $q = http_build_query(array_filter(['weg' => $weg, $id === 'neu' ? 'neu' : 'id' => $id === 'neu' ? '1' : $id]));
+        return '/verwaltung/texte' . ($q !== '' ? '?' . $q : '');
+    }
+
     /** Direkter Link zu einer Einstellung der Basis (Ziele::ALLE); wer dort kein Recht hat, liest „Bitte den Admin fragen“. */
     public function ziel(string $ziel, string $zusatz = '', ?string $text = null): string {
         $file = dirname(__DIR__) . '/Ziele.php';
@@ -2275,6 +2341,109 @@ final class PraxisherzPatienten {
     }
 }
 
+
+/**
+ * Patientenkarte in jedem Modul gleich (core_api 18, docs/MODUL-SCHNITTSTELLE.md „Patientenkarte“): Mit `[web] patient = true` fragt die Karte im
+ * Browser jedes Modul per POST <pfad>/patient-karte, was für diesen Patienten offen ist. Der Patient steht nur im Körper der Anfrage. Jedes Modul
+ * prüft selbst die Rechte der Person und nennt nur, was sie dort ohnehin sehen darf.
+ */
+final class PraxisherzKarte {
+    /** So viele Vorgänge nennt ein Modul höchstens einzeln; „anzahl“ sagt, wie viele es wirklich sind. */
+    public const MAX = 6;
+
+    /**
+     * Anfrage beantworten und beenden. $zeilen: fn(array $patient, string $vorgang): array – Liste aus zeile(), Dringendes zuerst. $mehr: fn(array $patient): array –
+     * weitere Felder (Telefon: anrufen, sms; Signatur: datenschutz). $aktionen: Name → fn(array $patient, array $eingabe): string (Meldung).
+     * $mehrzahl: Wort für mehrere Vorgänge des Moduls – die Karte fasst sie zusammen („3 Anliegen“).
+     */
+    public static function beantworten(PraxisherzModul $k, callable $zeilen, ?callable $mehr = null, array $aktionen = [], string $mehrzahl = 'Vorgänge'): never {
+        $senden = static function (array $d, int $code = 200): never {
+            http_response_code($code);
+            header('Content-Type: application/json; charset=utf-8');
+            header('Cache-Control: no-store');
+            echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+            exit;
+        };
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') $senden(['error' => 'Nur POST.'], 405);
+        if (!$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $senden(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $in = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 16384), true);
+        $in = is_array($in) ? $in : [];
+        $patient = self::patient(is_array($in['patient'] ?? null) ? $in['patient'] : []);
+        if ($patient === null) $senden(['error' => 'Patient nicht eindeutig.'], 422);
+        try {
+            $aktion = is_string($in['aktion'] ?? null) ? $in['aktion'] : '';
+            if ($aktion !== '') {
+                if (!isset($aktionen[$aktion])) $senden(['error' => 'Unbekannter Schritt.'], 422);
+                $meldung = (string)$aktionen[$aktion]($patient, $in);
+                // Der Schritt ist getan (z. B. SMS im Ausgang): Ein Fehler beim Nachladen darf das nicht verdecken – sonst schickt jemand noch einmal.
+                try { $dazu = $mehr ? $mehr($patient) : []; } catch (Throwable $e) {
+                    error_log($k->id . ' patient-karte: ' . get_class($e));
+                    $dazu = [];
+                }
+                $senden(['ok' => true, 'meldung' => $meldung] + $dazu);
+            }
+            $vorgang = is_scalar($in['vorgang'] ?? null) ? mb_substr((string)$in['vorgang'], 0, 80) : '';
+            $alle = array_values($zeilen($patient, $vorgang));
+            $senden(['zeilen' => array_slice($alle, 0, self::MAX), 'anzahl' => count($alle), 'mehrzahl' => $mehrzahl] + ($mehr ? $mehr($patient) : []));
+        } catch (InvalidArgumentException $e) {
+            $senden(['error' => $e->getMessage()], 422);
+        } catch (Throwable $e) {
+            error_log($k->id . ' patient-karte: ' . get_class($e));      // nie Angaben zum Patienten
+            $senden(['error' => $aktion !== '' && $e instanceof RuntimeException ? $e->getMessage() : 'Gerade nicht möglich.'], 500);
+        }
+    }
+
+    /**
+     * Angaben der Karte prüfen: nummer, vorname, nachname, geburtsdatum (JJJJ-MM-TT). Fehlt etwas, ergänzt es das Verzeichnis bei einem sicheren Treffer.
+     * null = weder Patientennummer noch Name mit Geburtsdatum oder zwei Patienten mit diesen Angaben (dann wird nichts gesucht – nie raten).
+     * nur_nummer = es gibt noch jemanden mit diesem Namen und Geburtsdatum: Vorgänge zählen nur mit gleicher Patientennummer.
+     */
+    public static function patient(array $p): ?array {
+        $v = PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        if (!class_exists($k, false)) return null;
+        $a = $k::angaben($p);
+        if ($a['nummer'] === '' && ($a['geburtsdatum'] === '' || count($k::namensTeile($a['vorname'], $a['nachname'])) < 2)) return null;
+        try {
+            $e = $v ? $v::sicher($a) : null;
+            // Vor dem Ergänzen mit den Angaben der Karte, danach (nur Nummer angegeben) mit denen des Eintrags
+            $mehrere = $v && $v::mehrdeutig($e ? ['nummer' => $a['nummer'], 'vorname' => $e['vorname'], 'nachname' => $e['nachname'], 'geburtsdatum' => $e['geburt']] : $a);
+        } catch (PDOException) { $e = null; $mehrere = false; }
+        if ($mehrere && $a['nummer'] === '') return null;
+        if ($e && $a['vorname'] === '') $a['nachname'] = '';          // ganzer Name in einem Feld (Kasse): die beiden Teile aus dem Verzeichnis
+        if ($e) foreach (['nummer' => 'nummer', 'vorname' => 'vorname', 'nachname' => 'nachname', 'geburtsdatum' => 'geburt'] as $f => $s) if ($a[$f] === '') $a[$f] = $k::angaben([$f => $e[$s]])[$f];
+        return $a + ['nur_nummer' => $mehrere];
+    }
+
+    /** Gehört ein Vorgang des Moduls sicher zu diesem Patienten? $e = nummer, vorname, nachname (oder ganzer Name in nachname), geburtsdatum. */
+    public static function passt(array $patient, array $e): bool {
+        PraxisherzPatienten::verzeichnis();
+        $k = 'Praxisherz\\Core\\Verzeichnis';
+        if (!class_exists($k, false)) return false;
+        if (($patient['nur_nummer'] ?? false) && $k::angaben($e)['nummer'] === '') return false;
+        return $k::dieselbePerson($patient, $e);
+    }
+
+    /**
+     * Eine Zeile „Offen für diesen Patienten“, ohne Namen; $link nur innerhalb des Moduls und ohne Angaben zum Patienten. $kurz = Wortlaut in der Karte
+     * (zwei, drei Wörter wie „Rezept 08:12“), $text = ganze Angabe im Titel und in der Liste. $stufe: '' = normal offen, warn = heute fällig, err = dringend.
+     */
+    public static function zeile(string $text, string $link, string $symbol, string $stufe = '', string $kurz = ''): array {
+        return ['text' => mb_substr($text, 0, 90), 'kurz' => mb_substr($kurz !== '' ? $kurz : $text, 0, 40), 'link' => $link, 'symbol' => $symbol, 'stufe' => in_array($stufe, ['warn', 'err'], true) ? $stufe : ''];
+    }
+
+    /** Zeit für den kurzen Wortlaut: heute nur die Uhrzeit, sonst „gestern“ oder das Datum. */
+    public static function wannKurz(int $zeit): string {
+        $w = self::wann($zeit);
+        return str_starts_with($w, 'heute ') ? substr($w, 6) : (string)strtok($w, ' ');
+    }
+
+    /** Zeit kurz wie überall: „heute 14:30“, „gestern 14:30“, „03.12.“. */
+    public static function wann(int $zeit): string {
+        return match (true) { $zeit <= 0 => '', date('Y-m-d', $zeit) === date('Y-m-d') => 'heute ' . date('H:i', $zeit), date('Y-m-d', $zeit) === date('Y-m-d', strtotime('-1 day')) => 'gestern ' . date('H:i', $zeit),
+            date('Y', $zeit) === date('Y') => date('d.m.', $zeit), default => date('d.m.Y', $zeit) };
+    }
+}
 
 /**
  * „Mit KI erstellen“ (core_api 12): gemeinsamer Ablauf für Module, die Vorlagen von der KI entwerfen lassen – beschreiben, prüfen,

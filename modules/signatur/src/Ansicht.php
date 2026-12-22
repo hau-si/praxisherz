@@ -124,7 +124,7 @@ final class Ansicht {
         foreach (Seite::ARTEN as $k => $l) $links .= '<button type="button" class="vg-chip" data-vg-art="' . $h($k) . '" aria-pressed="false">' . $h(strtok($l, ' -') ?: $l) . '</button>';
         $links .= '</div><div class="vg-liste">';
         foreach ($offene as $v) {
-            $links .= '<div class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
+            $links .= '<div id="v-' . (int)$v['id'] . '" class="vg-zeile us-vz ' . ($farbe[$v['status']] ?? 'grau') . ($v['status'] === 'am_pad' ? ' am-pad aktiv' : '') . '" data-status="' . $h($v['status']) . '" data-gruppe="' . $gruppe($v) . '" data-art="' . $h($v['art']) . '"'
                 . ' data-suche="' . $h(mb_strtolower($v['patient'] . ' ' . $v['titel'])) . '"' . ($gruppe($v) === 'offen' ? '' : ' hidden') . ($v['quelle'] === 'kasse' ? ' data-ref="' . $h((string)$v['quelle_ref']) . '"' : '') . '>'
                 . '<div class="vg-zeile-kopf"><span><strong>' . $h($v['patient']) . '</strong><small>' . $h($v['titel']) . ' · ' . $h(self::wann((int)$v['erstellt'])) . (in_array($v['status'], ['wartet', 'am_pad', 'fehler'], true) ? '' : ' · ' . $h(mb_strtolower(self::STATUS_KURZ[$v['status']] ?? $v['status']))) . '</small>' . (($v['kontext'] ?? '') !== '' ? ' ' . \PraxisherzModul::t2medMarke() : '') . '</span>'
                 // Marke nur, wo etwas zu tun oder im Gang ist; „wartet“ sagt schon der Reiter „Offen“.

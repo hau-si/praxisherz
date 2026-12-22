@@ -188,12 +188,18 @@ try {
             $antwort(['error' => 'Import nicht möglich (' . get_class($e) . ').'], 500);
         }
     }
+    if ($rel === '/patient-karte') PraxisherzKarte::beantworten($k, static fn(array $p, string $vorgang): array => \PraxisherzSignatur\Karte::zeilen($darfVorgang, sg_basis(), $p, $vorgang),
+        static fn(array $p): array => \PraxisherzSignatur\Karte::mehr($darfVorgang, sg_basis(), $p), ['widerrufen' => static fn(array $p): string => \PraxisherzSignatur\Karte::widerrufen($darfVorgang, $p)], 'Unterschriften');
     if ($rel === '/einwilligungen') {
         // Gültige/abgelaufene Einwilligungen eines Patienten (für die Dokumentliste). Nur Lesen, nur mit Recht auf Vorgänge.
         header('Content-Type: application/json; charset=utf-8');
         header('Cache-Control: no-store');
         if (!$darfVorgang) { http_response_code(403); echo '{"error":"Keine Berechtigung."}'; exit; }
-        $s = Seite::patientSchluessel(mb_substr(trim((string)($_GET['patient_id'] ?? '')), 0, 64), mb_substr((string)($_GET['name'] ?? ''), 0, 80), mb_substr((string)($_GET['geb'] ?? ''), 0, 20));
+        // Der Patient steht im Körper der Anfrage, nie in der Adresse (Protokolle des Webservers).
+        if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) { http_response_code(403); echo '{"error":"Nicht erlaubt."}'; exit; }
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 2000), true);
+        $feld = static fn(string $f, int $max): string => is_string($ein[$f] ?? null) ? mb_substr(trim($ein[$f]), 0, $max) : '';
+        $s = Seite::patientSchluessel($feld('patient_id', 64), $feld('name', 80), $feld('geb', 20));
         echo json_encode(['einwilligungen' => array_map(fn($e) => ['vorlage' => $e['vorlage_id'], 'bis' => date('d.m.Y', $e['bis']), 'gueltig' => $e['gueltig']], Seite::einwilligungen($s))], JSON_UNESCAPED_UNICODE);
         exit;
     }

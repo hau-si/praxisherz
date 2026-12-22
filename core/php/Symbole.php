@@ -197,6 +197,9 @@ final class Symbole {
      * hand = „Von Hand“), akte (true = Akte auch ohne T2med/Telefonbuch öffnen), etikett (Text des neutralen Feldes), nummer (Patientennummer;
      * mit modul und csrf öffnet ein Klick auf das linke Feld oder den Namen die Akte über /arbeitsplatz/akte), id, klasse.
      * $knoepfe: fertiges HTML rechts (Entfernen mit patientWeg()).
+     * Mit modul, csrf und Patientennummer bzw. Name und Geburtsdatum (geburtsdatum oder „geb. TT.MM.JJJJ“ in info) ergänzt core.js die Karte in jedem
+     * Modul gleich: Anrufen, SMS, Einwilligungen, „Offen für diesen Patienten“. ohne = was die Seite schon selbst hat (Liste aus anrufen, sms, offen,
+     * einwilligung), vorgang = Kennung des gerade geöffneten Vorgangs (wird nicht noch einmal genannt), sicher = false: Zuordnung nur geraten, nichts ergänzen.
      */
     public static function patientKarte(array $p, string $knoepfe = ''): string {
         $h = static fn($s): string => htmlspecialchars((string)$s, ENT_QUOTES);
@@ -208,6 +211,7 @@ final class Symbole {
         $akte = ($t2 || $buch || ($p['akte'] ?? false) === true) && preg_match('/^[1-9][0-9]{0,11}$/D', $nr) && preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul) && $csrf !== '';
         $klasse = trim('patient-karte' . ($akte ? ' mit-akte' : '') . ' ' . (string)($p['klasse'] ?? ''));
         $o = '<section class="' . $h($klasse) . '"' . (($p['id'] ?? '') !== '' ? ' id="' . $h($p['id']) . '"' : '')
+            . self::karteWer($p, $modul, $csrf)
             . ($akte ? ' data-pk-nummer="' . $h($nr) . '" data-pk-modul="' . $h($modul) . '" data-pk-csrf="' . $h($csrf) . '"' : '')
             . ' aria-label="Patient">';
         $etikett = ($p['etikett'] ?? '') === 'Telefonbuch' ? 'Verzeichnis' : ($p['etikett'] ??  ($buch ? 'Verzeichnis' : (($p['quelle'] ?? '') === 'hand' ? 'Von Hand' : 'Patient')));
@@ -218,6 +222,21 @@ final class Symbole {
         $o .= '<div class="pk-text">' . ($akte ? '<button type="button" class="pk-name pk-akte" title="Patientenakte in T2med öffnen">' . $name . '</button>' : $name)
             . '<span class="pk-info">' . $h(str_replace('Patientennummer ', 'Nr. ', (string)($p['info'] ?? ''))) . '</span></div>';
         return $o . ($knoepfe !== '' ? '<div class="pk-knoepfe">' . $knoepfe . '</div>' : '') . '</section>';
+    }
+
+    /** Attribute, mit denen core.js die Karte ergänzt; '' ohne sicheren Patienten (Karte bleibt, wie sie ist). Der Patient steht nur hier in der Seite. */
+    private static function karteWer(array $p, string $modul, string $csrf): string {
+        if (($p['sicher'] ?? true) === false || $csrf === '' || !preg_match('/^[a-z][a-z0-9-]{1,28}$/D', $modul)) return '';
+        $nr = ltrim(trim((string)($p['nummer'] ?? '')), '0');
+        if (!preg_match('/^[1-9][0-9]{0,11}$/D', $nr)) $nr = '';
+        $geb = (string)($p['geburtsdatum'] ?? '');
+        if ($geb === '' && preg_match('/geb\. (\d{1,2}\.\d{1,2}\.\d{4})/', (string)($p['info'] ?? ''), $m)) $geb = $m[1];
+        $nach = (string)($p['nachname'] ?? '') !== '' ? (string)$p['nachname'] : (string)($p['name'] ?? '');
+        $vor = (string)($p['nachname'] ?? '') !== '' ? (string)($p['vorname'] ?? '') : '';
+        if ($nr === '' && ($geb === '' || !preg_match('/\pL\S*[\s,]+\S*\pL/u', trim($vor . ' ' . $nach)))) return '';
+        $h = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES);
+        return ' data-pk-wer="' . $h((string)json_encode(['nummer' => $nr, 'vorname' => $vor, 'nachname' => $nach, 'geburtsdatum' => $geb], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE)) . '" data-pk-von="' . $h($modul) . '" data-pk-marke="' . $h($csrf) . '"'
+            . (($p['ohne'] ?? []) ? ' data-pk-ohne="' . $h(implode(' ', (array)$p['ohne'])) . '"' : '') . ((string)($p['vorgang'] ?? '') !== '' ? ' data-pk-vorgang="' . $h((string)$p['vorgang']) . '"' : '');
     }
 
     /** Knopf „Patient entfernen“ der Patientenkarte: Mülltonne mit Titel. $attr = weitere Attribute (fertiges HTML), $typ = button oder submit. */

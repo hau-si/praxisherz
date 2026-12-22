@@ -546,7 +546,7 @@
     k.addEventListener('click', function () {
       var feld = k.closest('form').querySelector('[data-dk-antworttext]');
       if (!feld) return;
-      feld.value = 'Guten Tag,\n\n' + k.dataset.dkAntwort;
+      feld.value = (/^Guten Tag/.test(k.dataset.dkAntwort) ? '' : 'Guten Tag,\n\n') + k.dataset.dkAntwort;
       k.parentNode.querySelectorAll('.vg-chip').forEach(function (x) { x.classList.toggle('on', x === k); });
       feld.focus();
     });
@@ -557,6 +557,8 @@
 // vermerkt (Formular des Knopfs) und rechts steht das Feld für die Notiz bereit. Schnellnotizen füllen das Feld.
 (function () {
   'use strict';
+  // Patient über die Patientenkarte angerufen (core.js): ebenfalls am Dokument vermerken
+  document.addEventListener('ph-angerufen', function () { var f = document.querySelector('form.dk-telefonat'); if (f) f.submit(); });
   document.addEventListener('click', function (e) {
     var k = e.target.closest ? e.target.closest('[data-dk-anrufen]') : null;
     if (k) {

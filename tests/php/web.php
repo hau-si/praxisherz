@@ -344,7 +344,7 @@ function test_rollen_matrix_speichern(): void {
     $b->post('/verwaltung/benutzer', ['login' => 'dora', 'display' => 'Dora']);
     $id = (int)$env->users->byLogin('dora')['id'];
     // Rolle MFA, aber „paid“ einzeln abgewählt und „catalog“ einzeln dazu
-    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten', 'core:patienten', 'kasse:catalog']]);
+    $b->post('/verwaltung/benutzer/' . $id, ['display' => 'Dora', 'active' => '1', 'rollen_gesendet' => '1', 'rolle' => ['MFA'], 'recht' => ['core:zeiten', 'core:patienten', 'core:texte', 'kasse:catalog']]);
     check($env->users->roles($id) === ['MFA'], 'Rolle nicht gespeichert');
     check($env->users->overrides($id) === ['kasse:catalog' => true, 'kasse:paid' => false], 'Einzeländerungen falsch: ' . json_encode($env->users->overrides($id)));
     $b->get('/verwaltung/benutzer/' . $id);
@@ -353,7 +353,7 @@ function test_rollen_matrix_speichern(): void {
     // (offen, wo etwas von der Rolle abweicht), Speichern oben und unten, Formular in zwei Spalten.
     $seite = $b->last->body;
     check(str_contains($seite, 'href="/verwaltung/gruppen"') && preg_match('#<details class="fold rechte-modul" open><summary><h3>Kasse <span class="tag ok">\d+ von \d+</span> <span class="tag warn">2 einzeln geändert</span>#', $seite) === 1
-        && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">2 von \d+</span></h3>#', $seite) === 1
+        && preg_match('#<details class="fold rechte-modul"><summary><h3>Praxisherz \(Basis\) <span class="tag ok">3 von \d+</span></h3>#', $seite) === 1
         && substr_count($seite, '<button>Speichern</button>') === 1 && str_contains($seite, '<button class="secondary">Speichern</button>') && str_contains($seite, 'class="box wide"') && str_contains($seite, '<div class="form-zwei">'), 'Benutzer bearbeiten: Reiter, Aufklappbereiche mit Zähler, zweimal Speichern, nur eines grün');
     $neu = $b->get('/verwaltung/benutzer/neu')->body;
     check(str_contains($neu, 'href="/verwaltung/gruppen"') && str_contains($neu, '<div class="form-zwei">') && str_contains($neu, 'hilfe-knopf'), 'Benutzer anlegen: Reiter, zwei Spalten, Erklärung hinter „?“');

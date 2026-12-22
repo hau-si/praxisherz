@@ -196,7 +196,7 @@ unlink("$dir/ax/telefon-schluessel.pem");       // ohne Modul Telefon
 Mailarchiv::antworten($k, $m4, "Guten Tag,\n\nder Befund kommt per Fax.", $anna, 'Praxis Dr. Beispiel', true);
 file_put_contents("$dir/ax/telefon-schluessel.pem", openssl_pkey_get_details($tk)['key']);
 $auftraege = array_map(fn($f) => json_decode((string)file_get_contents($f), true), glob("$dir/nachrichten/*.json") ?: []);
-check(count($auftraege) === 1 && $auftraege[0]['an'] === ['kollege@example.org'] && $auftraege[0]['betreff'] === 'Re: Rückfrage' && str_contains($auftraege[0]['text'], "Mit freundlichen Grüßen\nPraxis Dr. Beispiel")
+check(count($auftraege) === 1 && $auftraege[0]['an'] === ['kollege@example.org'] && $auftraege[0]['betreff'] === 'Re: Rückfrage' && str_contains($auftraege[0]['text'], "Mit freundlichen Grüßen\nIhr Praxisteam")
     && ($auftraege[0]['antwort_auf'] ?? '') === '<b2@example.org>', 'Antwort geht über die Basis: ' . json_encode($auftraege, JSON_UNESCAPED_UNICODE));
 check(Dokumente::eins($m4)['status'] === 'erledigt' && Mailarchiv::mail(Dokumente::eins($m4))['verlauf'][0]['wo'] === 'dokumente', 'beantwortet und erledigt');
 

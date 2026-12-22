@@ -8,7 +8,7 @@ namespace PraxisherzDokumente;
  */
 final class AntwortAnsicht extends Ansicht {
     public const MELDUNGEN = ['antwort-gesendet' => 'Die Antwort ist unterwegs. Das Ergebnis steht hier am Dokument, sobald sie angekommen ist.', 'dok-gesendet' => 'Das Fax ist unterwegs. Das Ergebnis steht hier am Dokument, sobald es angekommen ist.',
-        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'antwort-teil' => 'Vermerkt. Der Rest der Antwort fehlt noch in der Akte.', 'bausteine' => 'Textbausteine gespeichert.'];
+        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'antwort-teil' => 'Vermerkt. Der Rest der Antwort fehlt noch in der Akte.',];
 
     /** „Danach erledigt“: nur anbieten, wenn das Dokument danach wirklich erledigt wird; sonst steht der Grund da. $gesehen = Antwort einer Ärztin, eines Arztes. */
     private static function erledigtHaken(array $d, bool $an, bool $gesehen = false): string {
@@ -124,7 +124,7 @@ final class AntwortAnsicht extends Ansicht {
         $o .= '</div><form class="dk-rechts dk-af-karte" data-dk-af-form novalidate>';
         // Am Handy steht das Fax erst unter dem Textfeld: dort die Frage in Kürze darüber
         $o .= '<section class="dk-af-schreiben"><h3>' . self::ico('bearbeiten') . 'Antworten</h3>' . (trim((string)$d['zusammenfassung']) !== '' ? '<p class="dk-af-zus">' . nl2br(dk_h((string)$d['zusammenfassung'])) . '</p>' : '') . '<div data-dk-af-handfeld></div>'
-            . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen:</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . self::ki($d, $k) . '</section>';
+            . '<p class="dk-klein" data-dk-af-hinweis>Das Feld liegt im größten leeren Bereich. Text tippen oder einen Baustein wählen.</p><div class="vg-chips" aria-label="Textbausteine">' . $chips . '</div>' . (($l = Textbausteine::link('Bausteine ändern', '', 'fax')) !== '' ? '<p class="dk-klein">' . $l . '</p>' : '') . self::ki($d, $k) . '</section>';
         $o .= '<fieldset class="dk-af-wahl"><legend>Wohin schreiben</legend><div class="vg-chips"><label class="dk-chipwahl"><input type="radio" name="wo" value="fax" checked> Auf das Fax</label><label class="dk-chipwahl"><input type="radio" name="wo" value="eigen"> Eigene Seite davor</label></div>'
             . '<label class="dk-haken" data-dk-af-nur' . ($n > 1 ? '' : ' hidden') . '><input type="checkbox" name="nur" value="1"> <span data-dk-af-nurtext>Nur die beantwortete Seite senden</span></label></fieldset>';
         $o .= self::akteWahl($d, $k, $alt);
@@ -162,14 +162,10 @@ final class AntwortAnsicht extends Ansicht {
         return $o . '<p class="dk-klein">Geschrieben wird erst, wenn das Fax angekommen ist.</p></fieldset>';
     }
 
-    /** Einstellungen → Antworten auf Faxe: die Textbausteine. */
+    /** Einstellungen → Antworten auf Faxe: Die Textbausteine stehen in der Basis. */
     public static function einstFold(): string {
-        $l = Textbausteine::liste();
-        $zeilen = '';
-        for ($i = 0; $i < min(Textbausteine::MAX, count($l) + 2); $i++) $zeilen .= '<li><input name="b[' . $i . '][titel]" maxlength="' . Textbausteine::TITEL_MAX . '" value="' . dk_h($l[$i]['titel'] ?? '') . '" placeholder="Neuer Baustein" aria-label="Name des Bausteins ' . ($i + 1) . '">'
-            . '<textarea name="b[' . $i . '][text]" rows="2" maxlength="' . Textbausteine::TEXT_MAX . '" aria-label="Text des Bausteins ' . ($i + 1) . '">' . dk_h($l[$i]['text'] ?? '') . '</textarea></li>';
-        return '<details class="fold" id="antworten" data-symbol="bearbeiten"><summary><h2>Antworten auf Faxe</h2><span class="tag opt">' . count($l) . (count($l) === 1 ? ' Baustein' : ' Bausteine') . '</span></summary><div class="fold-body">'
-            . '<p class="muted">Diese Textbausteine stehen beim Antworten auf ein Fax zur Wahl. „…“ steht für eine Angabe, die beim Antworten noch einzutragen ist; vorher lässt sich das Fax nicht senden. Eine Zeile ohne Text und Namen entfällt.</p>'
-            . self::einstForm('antwort-bausteine', '<ol class="dk-bausteine">' . $zeilen . '</ol><button class="button primary">Speichern</button> <button class="button secondary" name="vorgabe" value="1" data-frage="Vorgaben wiederherstellen?">Vorgaben wiederherstellen</button>') . '</div></details>';
+        $n = count(Textbausteine::liste());
+        return '<details class="fold" id="antworten" data-symbol="bearbeiten"><summary><h2>Antworten auf Faxe</h2><span class="tag opt">' . $n . ($n === 1 ? ' Baustein' : ' Bausteine') . '</span></summary><div class="fold-body">'
+            . '<p>Die Textbausteine und die E-Mail-Signatur stehen für alle Module an einer Stelle.</p><p><a class="button secondary mit-icon" href="' . dk_h(\PraxisherzModul::texteAdresse('', 'fax')) . '">' . self::ico('bearbeiten') . 'Textbausteine ändern</a></p></div></details>';
     }
 }

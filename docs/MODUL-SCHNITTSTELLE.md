@@ -125,6 +125,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `mail` | `host`, `port`, `sicherheit` (`starttls`/`smtps`), `benutzer`, `passwort`, `absender` |
 | `postfaecher` (core_api 15) | `faecher`: Liste je Postfach zum Empfangen: `id` (8 Hex), `art` (`email`/`kim`), `an`, `name`, `adresse`, `protokoll` (`imap`/`pop3`), `host`, `port`, `sicher` (`tls`/`starttls`/`ohne`), `abdruck` (bestätigtes Zertifikat), `nutzer`, `passwort`, `ordner`, `alles` (vorhandene Nachrichten mit holen); bei KIM dazu `fachdienst`, `mandant`, `client`, `platz`, `smtp_port`, `smtp_fachdienst`. Umgang mit den Nachrichten und Merklisten führt das Modul selbst, je `id` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
+| `texte` (core_api 18) | Texte aus Praxis → Texte und Signatur, siehe „Texte und Signatur“; ohne Geheimnisse und Patientendaten |
 | `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
@@ -201,6 +202,29 @@ Patienten gehen nur **verschlüsselt** als Anhang (ZIP mit AES-256 oder PDF mit 
 Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>.anhang` neben `<auftrag>.json` (zuerst der Anhang, dann der
 Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
+
+## Texte und Signatur (Verbindung `texte`, ab `core_api = "18"`)
+
+Fertige Texte für SMS, E-Mail und Fax sowie die E-Mail-Signatur der Praxis stehen **einmal** in der Basis (Praxis → Texte und Signatur, Recht `core:texte`,
+Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signaturen und eigene Formulare dafür gibt es nicht.
+
+```php
+$k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
+$k->texte('sms', 'karte');              // … für die Patientenkarte
+$k->textEinsetzen($t['text'], ['anrede' => 'Guten Tag Max Mustermann']);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
+$k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
+$k->signatur();                         // unter jede E-Mail an Patienten, auch aus Hintergrunddiensten
+$k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Adresse zum Ändern (Text-ID, 'neu' mit Weg, 'signatur' oder Kennung eines festen Textes)
+```
+
+- Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
+- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen). Pflicht-Platzhalter wie `{{link}}`
+  oder `{{passwort}}` lassen sich nicht wegspeichern.
+  Bei SMS prüft das Speichern die Länge mit den längsten eingesetzten Werten (`laengen`), `einmal` erlaubt einen Platzhalter nur einmal; passt der fertige Text trotzdem nicht, nimmt `festerText()` die Vorgabe,
+  nie einen abgeschnittenen Link. Jeder Platzhalter braucht Beschriftung und Beispiel in `Texte::BEISPIELE` (Knopf und Vorschau). **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
+- Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
+- Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
+- Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
 
 ## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)
 
@@ -419,6 +443,48 @@ Auf der Startseite fragt die Basis mit `?team=1`. Ein Modul darf dann zusätzlic
 - Eine Zeile zeigt entweder einen Balken (`anteil` = erledigt, gesamt) oder Namen (`personen`, höchstens 12); `link` der Zeile ist freiwillig.
 - Nur Namen von Mitarbeitenden, **keine Patientendaten**. Die Basis legt diese Daten nicht im Browser ab.
 - Umgesetzt in Tasks (`Ansicht::teamKacheln`) und QM (`Dokumente::teamKacheln`).
+
+## Patientenkarte: Anrufen, SMS, Einwilligungen und „Offen für diesen Patienten“ (ab `core_api = "18"`)
+
+Jede Patientenkarte (`PraxisherzModul::patientKarte`, `Praxisherz.patientKarte`, `Praxisherz.patientWahl`; eigene Karten über
+`Praxisherz.karteWer(karte, {nummer, vorname, nachname, geburtsdatum}, {von: '<modul-id>', marke: csrf})`, `null` = kein Patient) ergänzt `core.js` selbst.
+Das Modul gibt der Karte nur mit:
+
+| Angabe | Bedeutung |
+|---|---|
+| `nummer`, `geburtsdatum` | Patientennummer bzw. Name **und** Geburtsdatum; ohne beides bleibt die Karte, wie sie ist |
+| `vorgang` | Kennung des gerade geöffneten Vorgangs; das eigene Modul nennt ihn nicht noch einmal |
+| `ohne` | Teile, die die Seite schon hat: `anrufen`, `sms`, `offen`, `einwilligung`, `rechnung` |
+| `sicher` = `false` | Patient nur vermutet (z. B. Vorschlag der KI): nichts ergänzen |
+
+**Ablauf:** Der Browser fragt zuerst die Basis (`POST /patienten/karte`: Module der Person mit `[web] patient = true` samt CSRF-Marke, dazu Einwilligungen aus dem
+Verzeichnis, nur mit dem Recht darauf), dann jedes Modul einmal: `POST <pfad>/patient-karte` mit Kopf `X-Praxisherz-Csrf` und
+`{"patient": {"nummer", "vorname", "nachname", "geburtsdatum"}, "vorgang": "…"}`. **Der Patient steht nie in einer Adresse**; Antworten bleiben nur im Speicher der Seite.
+Fehlt ein Modul oder antwortet es nicht, fehlt nur seine Zeile.
+
+**Antwort im Modul** (Route `/patient-karte` im Router, `module.toml`: `core_api = "18"` und `[web] patient = true`):
+
+```php
+PraxisherzKarte::beantworten($k, static fn(array $patient, string $vorgang): array => Karte::zeilen($rechte, $patient, $vorgang), mehrzahl: 'Anliegen');
+```
+
+- `beantworten` prüft POST, CSRF und die Angaben (weder Nummer noch Name mit Geburtsdatum ⇒ 422) und ergänzt sie bei einem sicheren Treffer aus dem Verzeichnis.
+  Gibt es im Verzeichnis zwei Patienten mit gleichem Namen und Geburtsdatum, antwortet es ohne Patientennummer mit 422; mit Nummer trägt `$patient` `nur_nummer = true`,
+  und `passt()` nimmt nur Vorgänge mit derselben Nummer (Module mit eigener Abfrage müssen `nur_nummer` selbst beachten, siehe Signatur `Karte::wo`).
+- Zeilen mit `PraxisherzKarte::zeile($text, $link, $symbol, '' | 'warn' | 'err', $kurz)`, höchstens `MAX` = 6, Wichtigstes zuerst: ohne Namen, Link in das eigene Modul genau an die Stelle, nur mit
+  Kennungen des Vorgangs. `$kurz` steht in der Karte (zwei, drei Wörter wie „Rezept 08:12“, Zeit über `wannKurz()`), `$text` im Titel und in der Liste. Stufe: '' = normal offen (ruhig),
+  `warn` = heute fällig, `err` = dringend oder fehlgeschlagen.
+- Je Modul **ein** kleines Feld: bei einem Vorgang der Link, bei mehreren „3 Anliegen“ (`mehrzahl`, ganze Zahl aus `anzahl`), das die Zeilen aufklappt.
+- **Rechte prüft das Modul selbst**: Ohne Recht eine leere Liste.
+- **Nie raten:** Zugehörigkeit nur über `PraxisherzKarte::passt($patient, $eintrag)` (gleiche Patientennummer, sonst Name und Geburtsdatum).
+- Schnell antworten: nur offene Vorgänge ansehen, nie T2med, einen Dienst oder ein anderes Modul fragen.
+
+Weitere Felder über den dritten Parameter: Telefon `anrufen` (Liste {nummer, anzeige, art}), `telefone` (Liste {nummer, name}, nur wenn an diesem Platz noch kein Telefon gewählt ist;
+Schritt `telefon` merkt die Wahl) und `sms` (Kennung der Nummer, Texte mit gefüllten Platzhaltern),
+Signatur `datenschutz` ({stufe, marke, kurz, text, seit, quelle, ansehen, anfragen, widerrufen}). Schritte (Telefon `sms`, Signatur `widerrufen`) über den vierten Parameter; sie kommen mit `aktion` an dieselbe Route.
+Die Handynummer schickt der Browser nie, nur die Kennung; gesendet wird an die Nummer im Verzeichnis. Nummern gibt es nur mit den Rechten `patienten` **und** `waehlen` bzw. `vorgaenge`.
+Jede SMS trägt `sendung` (32 Hex-Zeichen): Kommt dieselbe Sendung noch einmal, weil die Antwort verloren ging, meldet das Modul Erfolg und verschickt nichts. Scheitern die weiteren Felder nach
+einem Schritt, bleibt der Schritt trotzdem erfolgreich. Nach einem Anruf aus der Karte meldet sie das Ereignis `ph-angerufen` (Dokumente vermerkt damit das Telefonat).
 
 ## Verschlüsselung der Fragebogen-Antworten (Praxisserver ↔ Briefkasten ↔ Browser)
 

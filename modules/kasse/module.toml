@@ -6,7 +6,7 @@
 id = "kasse"
 name = "Kasse"
 version = "2.3.4-beta.151"
-core_api = "17"
+core_api = "18"
 description = "Kartenzahlung am SumUp Solo aus T2med, T2med-Rechnungseingang über den Drucker „vKasse“, GOÄ-Leistungen, Barzahlung, Belege per E-Mail, Druck und Post."
 
 [system]
@@ -23,6 +23,8 @@ entry = "public/index.php"
 einstellungen = "/settings.php"
 # Meldet der Startseite und der Seitenleiste der Basis, was ansteht (GET <pfad>/hinweise); ab Basis 0.22.0-beta.70.
 hinweise = true
+# Antwortet der Patientenkarte (POST <pfad>/patient-karte): was für den Patienten offen ist.
+patient = true
 
 # Startkontext für den zentralen Arbeitsplatz-Starter der Basis (Einrichtung → Arbeitsplätze): POST https://<server>/starter/kasse
 [[starters]]
@@ -114,6 +116,11 @@ required = false
 [[connections]]
 id = "mail"
 purpose = "Zahlungsbelege per E-Mail an Patienten senden"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Begleittext der Rechnung per E-Mail und Signatur aus Praxis → Texte und Signatur"
 required = false
 
 [[connections]]

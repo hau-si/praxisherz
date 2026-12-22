@@ -647,11 +647,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-lk-knoepfe form > .button { margin: 0; }
 .dk-lk-knoepfe .dk-lk-vermerk { position: static; }
 .dk-frage { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 10px; border-radius: 12px; background: #fbeeea; border: 1px solid #f3c9c3; color: #993d2b; font-size: 14px; font-weight: 700; }
-.dk-einstform:has(.dk-bausteine) { align-items: stretch; max-width: 900px; }
-.dk-einstform:has(.dk-bausteine) > .button { align-self: flex-start; }
-.dk-bausteine { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.dk-bausteine li { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 8px; align-items: start; }
-.dk-bausteine input, .dk-bausteine textarea { margin: 0; width: 100%; box-sizing: border-box; }
 @container (max-width: 699px) { .dk-innen > .dk-af-karte { display: flex; order: -1; } }
 /* Beim Antworten zählt das Fax: die Liste links tritt zurück, die Seite wird so groß, dass sich gut darauf schreiben lässt */
 @media (min-width: 761px) { .dk-raster:has(.dk-antwort) { grid-template-columns: minmax(0, 1fr); } .dk-raster:has(.dk-antwort) > .vg-spalte { display: none; } .dk-antwort .dk-innen > .dk-seiten { max-width: 1000px; } }
@@ -672,7 +667,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
   .dk-af-ab { position: static; }
   .dk-af-text { width: 100%; box-sizing: border-box; font-size: 16px; margin: 0 0 8px; }
   .dk-chipwahl { min-height: 40px; padding: 8px 14px; }
-  .dk-bausteine li { grid-template-columns: minmax(0, 1fr); }
   .dk-lk-vermerk > .dk-aktfeld { position: fixed; left: 16px; right: 16px; top: auto; bottom: 76px; width: auto; }
 }
 /* Knopfzeile am Dokument in einer Zeile: ist die Karte schmal, tragen „Senden“ und „Aufgabe“ nur ihr Symbol (Titel beim Überfahren) */
@@ -681,3 +675,6 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 @media (min-width: 761px) { .dk .vg-spalte > .vg-kopf { gap: 4px; } .dk .vg-spalte > .vg-kopf > strong { margin-right: auto; padding-right: 6px; } .dk .vg-spalte > .vg-kopf > .ib { width: 32px; height: 32px; margin: 0; } }
 /* Schmale Fenster: sechs Knöpfe mit Zählern in einer Reihe, ohne über den Rand zu stehen */
 @media (min-width: 761px) and (max-width: 1100px) { main.dk .seitenkopf > .start-tools { gap: 4px; } main.dk .seitenkopf > .start-tools a.button:not([data-nur-symbol]) { padding: 0 8px; gap: 4px; } }
+
+/* Telefonat aus der Patientenkarte: nur Träger für den Vermerk am Dokument (dokumente.js) */
+.dk-telefonat { display: none; }

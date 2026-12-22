@@ -16,7 +16,7 @@ Aktuelle Version und Änderungen: [Release-Notizen](RELEASE.md) (Zweig `beta`). 
 ## Was es kann
 
 - **Einladen:** in T2med beim Patienten „Fragebogen“ klicken (oder oben den Patienten im Verzeichnis, Praxis → Verzeichnis, suchen bzw. von Hand eingeben – mit Patientennummer wird auch ohne Aufruf aus der Akte abgelegt, wenn in der Basis der Device Flow für den Fragebogen eingeschaltet ist: Einrichtung → T2med → Zugang je Modul), Fragebogen wählen und mit einem Klick ausgeben: QR-Code sofort auf dem Bondrucker drucken
-  (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal.
+  (ohne Druckdialog), QR-Code am Unterschriftenpad zeigen (Modul Signatur; „Vom Pad nehmen“ beendet die Anzeige), per SMS oder per E-Mail. Gültigkeit einstellbar, jeder Link nur einmal. Den Text von SMS und E-Mail ändern Sie unter Praxis → Texte und Signatur.
 - **Mehrere Bögen auf einmal:** Kacheln nach Kategorien, mit Stern als Favorit und in eigener Reihenfolge (ziehen oder Alt + Pfeil). Mehrere Bögen in den Korb legen: der Patient bekommt einen Link und füllt sie nacheinander aus, jeder wird einzeln abgelegt. Häufige Zusammenstellungen „Als Gruppe merken“.
 - **Tablet im Wartezimmer:** Ein fest aufgestelltes Tablet (z. B. iPad) zeigt den Fragebogen ohne Scannen. Weg „Ans Tablet“ beim Ausgeben; am Tablet stehen nur
   die Anfangsbuchstaben, der Patient tippt sein Geburtsdatum ein. Danach kehrt das Tablet zum Ruhebild (Uhrzeit, Praxisname) zurück. Keine App nötig, läuft über das Internet.

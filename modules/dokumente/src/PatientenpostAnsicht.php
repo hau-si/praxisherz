@@ -12,7 +12,7 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
         return \PraxisherzModul::patientKarte(($p['nachname'] !== '' ? ['nachname' => $p['nachname'], 'vorname' => $p['vorname']] : ['name' => 'Kein Patient']) + ['info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
-            'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(),
+            'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(), 'geburtsdatum' => $p['geburtsdatum'],
             'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Verzeichnis', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
     }
 
@@ -66,7 +66,7 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         if ($f['status'] !== 'entwurf') return self::patientKarte($f);
         $ohne = $p['nachname'] === '';
-        $mehr = '<button type="button" class="button ' . ($ohne ? 'primary' : 'secondary') . ' mit-icon" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : 'Patient ändern') . '</button>';
+        $mehr = '<button type="button" class="' . ($ohne ? 'button primary mit-icon' : 'ib" title="Patient ändern" aria-label="Patient ändern') . '" data-dk-pkauf aria-expanded="' . ($ohne ? 'true' : 'false') . '">' . Ansicht::ico('bearbeiten') . ($ohne ? 'Patient eintragen' : '') . '</button>';
         return self::patientKarte($f, $mehr) . self::patientForm($f, $ohne);
     }
 
@@ -92,7 +92,7 @@ final class PatientenpostAnsicht {
                 . '<fieldset class="dk-fs"><legend>Anhang</legend>' . self::wahl('form', Patientenpost::FORM, $d['form'] !== '' ? $d['form'] : 'zip') . '</fieldset>'
                 . ($p['nachname'] !== '' && !$frei ? '<label class="dk-haken dk-warnhaken"><input type="checkbox" name="muendlich" value="1" required> Der Patient hat dem Versand per E-Mail mündlich zugestimmt <span class="dk-klein">(wird mit Ihrem Namen im Patientenverzeichnis vermerkt)</span></label>' : '')
                 . '<button class="button primary mit-icon"' . ($bereit['mail'] && $p['nachname'] !== '' ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Per E-Mail senden</button>'
-                . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“.</p>', 'dk-faxform')
+                . '<p class="dk-klein">Betreff und Text nennen weder Titel noch Inhalt des Dokuments; die Datei heißt „Dokument ' . date('d.m.Y') . '“. ' . Textbausteine::link('Begleittext ändern', 'dokument_mail') . '</p>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
             return $o;

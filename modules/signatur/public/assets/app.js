@@ -43,6 +43,8 @@
     var geb = String(d.geburtsdatum || ''), m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(geb);
     document.getElementById('n-gewaehlt-info').textContent = [geb ? 'geb. ' + (m ? m[3] + '.' + m[2] + '.' + m[1] : geb) : '', d.nummer ? 'Nr. ' + d.nummer : ''].filter(Boolean).join(' · ');
     akteSetzen(kasten, String(d.nummer || ''));
+    var marke = document.querySelector('meta[name="praxisherz-csrf"]');
+    if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(kasten, { nummer: d.nummer, vorname: nach ? vorn : '', nachname: nach || name.value, geburtsdatum: geb }, { von: 'signatur', marke: marke ? marke.content : '' });
     var zk = document.getElementById('n-zur-kasse');
     if (zk) {
       // Aus der Kasse: Rückweg dorthin. Direkt aus T2med: Übergabe an die Kasse mit dem T2med-Zugang (Zahlung wird dort in die Akte geschrieben).
@@ -75,11 +77,11 @@
     var zeilen = document.querySelectorAll('input[name="vorlage_id"][data-ablauf]');
     if (!zeilen.length) return;
     var wert = function (id) { var e = document.getElementById(id); return e ? e.value.trim() : ''; };
-    var q = new URLSearchParams({ patient_id: wert('n-patient-id'), name: wert('n-patient'), geb: wert('n-geburtsdatum') });
+    var q = { patient_id: wert('n-patient-id'), name: wert('n-patient'), geb: wert('n-geburtsdatum') }, marke = document.querySelector('meta[name="praxisherz-csrf"]');
     document.querySelectorAll('.us-gueltig').forEach(function (s) { s.hidden = true; s.textContent = ''; });
-    if (!q.get('patient_id') && !(q.get('name') && q.get('geb'))) return;
+    if (!q.patient_id && !(q.name && q.geb)) return;
     var basisEw = (location.pathname.match(/^\/[a-z0-9-]{1,31}/) || ['/signatur'])[0];
-    fetch(basisEw + '/einwilligungen?' + q.toString(), { credentials: 'same-origin' })
+    fetch(basisEw + '/einwilligungen', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-Praxisherz-Csrf': marke ? marke.content : '' }, body: JSON.stringify(q) })
       .then(function (r) { return r.ok ? r.json() : { einwilligungen: [] }; })
       .then(function (j) {
         (j.einwilligungen || []).forEach(function (e) {
@@ -126,6 +128,7 @@
       document.getElementById('n-gewaehlt-anzeige').hidden = true; document.getElementById('n-gewaehlt-weg').hidden = true; document.getElementById('n-gewaehlt-quelle').textContent = 'Patient'; document.getElementById('n-patient-feld').hidden = false;
       document.getElementById('n-gewaehlt-marke').classList.add('neutral');
       akteSetzen(document.getElementById('n-gewaehlt'), '');
+      if (window.Praxisherz && window.Praxisherz.karteWer) window.Praxisherz.karteWer(document.getElementById('n-gewaehlt'), null);
       var zk = document.getElementById('n-zur-kasse'); if (zk) zk.hidden = true;
       try { sessionStorage.removeItem(SP); sessionStorage.removeItem(ZURUECK); } catch (e) { /* ohne sessionStorage */ }
       if (PH) PH.vergessen();   // auch in den anderen Modulen dieses Tabs

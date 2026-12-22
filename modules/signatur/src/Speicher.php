@@ -7,7 +7,7 @@ final class Speicher {
     public static string $data = '/var/lib/praxisherz/signatur';
     private static ?\PDO $pdo = null;
     private static string $pfad = '';
-    public const VERSION = 22;
+    public const VERSION = 23;
 
     public static function pdo(): \PDO {
         $datei = self::$data . '/signatur.db';
@@ -257,6 +257,14 @@ final class Speicher {
             // Ersatzweg GDT nach mehr als 4 Stunden: Patientennummer aus dem Aufruf über FHIR und PC, an dem der Vorgang angelegt wurde.
             if (!in_array('nummer', array_column($pdo->query('PRAGMA table_info(tokens)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE tokens ADD COLUMN nummer TEXT NOT NULL DEFAULT ''");
             if (!in_array('platz', array_column($pdo->query('PRAGMA table_info(vorgaenge)')->fetchAll(), 'name'), true)) $pdo->exec("ALTER TABLE vorgaenge ADD COLUMN platz TEXT NOT NULL DEFAULT ''");
+        }
+        if ($v < 23) {
+            // Patientenkarte der Basis: Einwilligungen auch über Patientennummer bzw. Name mit Geburtsdatum finden (nur Prüfwerte), Widerruf mit Zeit.
+            $spalten = array_column($pdo->query('PRAGMA table_info(einwilligungen)')->fetchAll(), 'name');
+            foreach (["nummer_hash TEXT NOT NULL DEFAULT ''", "person_hash TEXT NOT NULL DEFAULT ''", 'widerrufen INTEGER NOT NULL DEFAULT 0'] as $s)
+                if (!in_array(explode(' ', $s)[0], $spalten, true)) $pdo->exec('ALTER TABLE einwilligungen ADD COLUMN ' . $s);
+            $setzen = $pdo->prepare('UPDATE einwilligungen SET nummer_hash = ?, person_hash = ? WHERE vorgang_id = ?');
+            foreach ($pdo->query('SELECT v.* FROM vorgaenge v JOIN einwilligungen e ON e.vorgang_id = v.id')->fetchAll() as $z) $setzen->execute([...Karte::vomVorgang($z), (int)$z['id']]);
         }
         $pdo->exec('PRAGMA user_version=' . self::VERSION);
         $pdo->commit();

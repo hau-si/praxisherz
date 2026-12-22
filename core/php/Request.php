@@ -13,7 +13,7 @@ final class Request {
         public readonly array $cookies = [],
         public readonly array $headers = [],
         public readonly string $remote = '',
-        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, höchstens 64 KB) und das Einlesen der Patientenliste
+        public readonly string $body = '',             // nur für JSON-Schnittstellen (/agent/…, /arbeitsplatz/akte, /patienten/karte, höchstens 64 KB) und das Einlesen der Patientenliste
         // Zertifikat, das ein Agent am Zertifikats-Port vorgelegt hat (nginx $ssl_client_escaped_cert, URL-kodiertes PEM).
         // null = Anfrage kam nicht über diesen Port; '' = dort ohne Zertifikat. Ein Browser kann den Wert nicht setzen (kein HTTP_-Kopf).
         public readonly ?string $agentZert = null,
@@ -24,7 +24,7 @@ final class Request {
         foreach ($_SERVER as $k => $v) if (str_starts_with($k, 'HTTP_') && is_string($v)) $headers[strtolower(str_replace('_', '-', substr($k, 5)))] = $v;
         $path = (string)parse_url((string)($_SERVER['REQUEST_URI'] ?? '/'), PHP_URL_PATH);
         $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-        $body = $method === 'POST' && (str_starts_with($path, '/agent/') || $path === '/arbeitsplatz/akte') ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
+        $body = $method === 'POST' && (str_starts_with($path, '/agent/') || in_array($path, ['/arbeitsplatz/akte', '/patienten/karte'], true)) ? (string)file_get_contents('php://input', false, null, 0, 65536) : '';
         // Liste aus T2med fürs Verzeichnis: roh in Teilen (Verzeichnis::TEIL_MAX), nur dieser Pfad
         if ($method === 'POST' && $path === '/verwaltung/patienten/einlesen') $body = (string)file_get_contents('php://input', false, null, 0, Verzeichnis::TEIL_MAX + 1);
         return new self($method, $path === '' ? '/' : $path,

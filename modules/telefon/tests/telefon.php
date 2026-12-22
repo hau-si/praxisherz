@@ -265,7 +265,7 @@ $html = Ansicht::start($lm, 'neu', Vorgaenge::anzahl(), $em[0], ['csrf' => $ks->
 check(str_contains($html, 'data-quelle="email"') && str_contains($html, 'data-quelle="anruf"') && str_contains($html, 'class="vg-chips tf-blasen"') && str_contains($html, 'data-gruppe="email"') && preg_match('/<button[^>]*data-gruppe="email"[^>]*>.*?E-Mail <span class="n">\d+<\/span>/s', $html) === 1 && !str_contains($html, 'data-art="">Alle') && str_contains($html, 'Bitte um Rückruf')
     && str_contains($html, 'ich brauche einen Termin.<br />') && !str_contains($html, '<a href="https://example.org/x"') && str_contains($html, 'befund.pdf') && str_contains($html, '2 Seiten')
     && str_contains($html, 'rechnung.exe') && str_contains($html, 'Absender nicht bestätigt') && str_contains($html, 'value="vorgang-anhaenge"') === false && str_contains($html, 'name="aktion" value="vorgang-mail"')
-    && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />' . "\n" . 'Praxis Beispiel')
+    && !str_contains($html, 'value="vorgang-sms"') && str_contains($html, 'rows="12"') && str_contains($html, 'maxlength="' . Vorgaenge::MAIL_MAX . '"') && str_contains($html, 'Mit freundlichen Grüßen<br />')
     && str_contains($html, 'Als Spam einordnen') && str_contains($html, '>Spam (1)</a>') && str_contains($html, 'von erika@example.org'), 'E-Mail-Anliegen auf der Seite: Blasen, Text ohne Verweise, Anhänge, Antwort per E-Mail statt SMS');
 $html = Ansicht::start($ls, 'spam', Vorgaenge::anzahl(), $ls[0], ['csrf' => $ks->csrf(), 'sms' => ['bereit' => true, 'mail_bereit' => true], 'ich' => 'admin', 'waehlen' => false], null, null);
 check(str_contains($html, 'Spam-Verdacht') && str_contains($html, 'Kurzlink · typische Werbewörter') && str_contains($html, 'Kein Spam') && !str_contains($html, 'value="vorgang-mail"') && str_contains($html, 'gewinn@example.org'), 'Spam-Ansicht ohne Antwortfeld');
@@ -285,11 +285,9 @@ Vorgaenge::spamSetzen($sId, false);
 array_map('unlink', glob("$dir/austausch-dok/spam-lernen/*.json"));
 // Antwort per E-Mail: geht an die Absenderadresse, mit Signatur; steht danach im Verlauf
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => true,
-    'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'Rezept@example.org'], ['id' => '0a1b2c3e', 'absender' => 'bogen@example.org']], 'standard' => '0a1b2c3e']]));
+    'konten' => [['id' => '', 'absender' => 'praxis@example.org'], ['id' => '0a1b2c3d', 'absender' => 'Rezept@example.org'], ['id' => '0a1b2c3e', 'absender' => 'bogen@example.org']], 'standard' => '0a1b2c3e'], 'texte' => ['liste' => [], 'signatur' => "Ihr Praxisteam\nTel. 030 000000", 'uebernommen' => ['telefon']]]));
 $km = new PraxisherzModul('telefon', $server, "$dir/verbindungen", "$dir/schluessel");
-Vorgaenge::signaturSpeichern("Ihr Praxisteam\nTel. 030 000000");
-check(Vorgaenge::signaturEigen() === "Ihr Praxisteam\nTel. 030 000000" && Vorgaenge::signatur('Praxis Beispiel') === "Ihr Praxisteam\nTel. 030 000000", 'Signatur gespeichert');
-wirft(fn() => Vorgaenge::signaturSpeichern(str_repeat('x', Vorgaenge::SIGNATUR_MAX + 1)), 'zu lange Signatur');
+$vorherModul = $GLOBALS['tf_test_modul'] ?? null; $GLOBALS['tf_test_modul'] = $km;   // Signatur der Praxis kommt aus der Basis
 $vorJobs = glob("$dir/nachrichten/*.json");
 Vorgaenge::mailSenden($km, $mId, "Guten Tag Frau Beispiel,\n\nwir rufen Sie heute zurück.", 'Praxis Beispiel');
 $neuJobs = array_values(array_diff(glob("$dir/nachrichten/*.json"), $vorJobs));
