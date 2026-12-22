@@ -367,10 +367,10 @@ try {
 
     // 7. Einstellungen: E-Mail-Rechnungen nur mit eingeschaltetem E-Mail-Versand; unbekannte Auswahl abgelehnt.
     check(isset(Settings::SCHEMA['versand']['fields']['passwort']['choices']['birthdate']) && isset(Settings::SCHEMA['versand']['fields']['standard']['choices']['post']), 'Einstellungen des Rechnungsversands fehlen');
-    // 8. Kasse zeigt den hinterlegten Weg: Abzeichen am Patientennamen, Schaltfläche „Wunsch“ vorgewählt (Entwurf A).
+    // 8. Kasse zeigt den hinterlegten Weg: Abzeichen am Patientennamen, „Verschicken“ nimmt ihn ohne Rückfrage nach dem Weg.
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
-    check(str_contains($js, "wunsch || (st.ablauf?.zahlart === 'cash' ? 'cash' : 'card')") && str_contains($js, 'versand: versandMarke(st)') && str_contains($js, "'wunsch-marke'"), 'Kasse wählt den hinterlegten Versandweg nicht vor');
-    check(str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/start.php'), 'id="pk-versand"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js'), "'? Versand'"), 'Abzeichen für den Versandweg fehlt in der Patientenkarte');
+    check(str_contains($js, "wahl.gespeichert ? wahl.weg : ''") && str_contains($js, 'versand: versandMarke(st)') && str_contains($js, "if (!weg) {\n          weg = await wegFragen();"), 'Kasse wählt den hinterlegten Versandweg nicht vor');
+    check(str_contains((string)file_get_contents(dirname(__DIR__) . '/seiten/start.php'), 'id="pk-versand"') && str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/start.js'), "'nicht festgelegt'"), 'Abzeichen für den Versandweg fehlt in der Patientenkarte');
     echo "OK: verschlüsselte Rechnung per E-Mail (Passwort per SMS oder Geburtsdatum), Versandweg je Patient, Duplikat, Sammelversand; nichts versendet.\n";
 } finally {
     foreach ($dirs as $d) loeschen($d);

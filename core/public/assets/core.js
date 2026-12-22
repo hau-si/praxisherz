@@ -2195,12 +2195,13 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
   var EINST_SYMBOLE = [
     ['checkliste', ['überblick', 'checkliste', '^aufgaben ']],
     ['ki', ['^ki ', 'künstliche intelligenz']],
+    ['karte', ['zahlung und druck']],
     ['drucken', ['drucke', 'etikett']],
     ['archiv', ['aufbewahr', 'löschfrist', 'archiv']],
     ['unterschrift', ['einwilligung', '^unterschrift ']],
-    ['euro', ['zahlung', 'tarif', 'gehalt']],
+    ['euro', ['zahlung', 'sumup', 'tarif', 'gehalt']],
+    ['rechnung', ['rechnungen aus']],
     ['herz', ['t2med', '^akte ', '4 stunden']],
-    ['rechnung', ['praxis rechnungen']],
     ['ordner', ['ordner und', 'mail ordner', 'netzwerkspeicher']],
     ['mail', ['e mail', 'postf', '^kim ']],
     ['sms', ['^sms ']],
@@ -2227,7 +2228,8 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     ['pad', ['^pad ', 'pads', 'tablet']],
     ['bildschirm', ['arbeitspl']],
     ['geraet', ['gerät']],
-    ['arztpraxis', ['google']],
+    ['arztpraxis', ['google', 'praxis und']],
+    ['senden', ['versand']],
     ['link', ['verbindung', 'briefkasten']],
     ['dokument', ['fortbildung', 'nachweis']],
     ['telefon', ['^telefon']],
@@ -3106,7 +3108,7 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   window.Praxisherz = window.Praxisherz || {};
   // „Einstellungen → …“: Seite und Anker
   var MODUL = {
-    '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung & Druck': 's-ablauf', 'Zahlung & T2med': 's-ablauf', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-invoice_inbox', 'Praxis & Rechnungen': 's-practice'}],
+    '/kasse': ['/kasse/einstellungen', {'Letterxpress': 's-letterxpress', 'E-Mail-Versand': 's-mail', 'Zahlung und Druck': 's-ablauf', 'SumUp': 's-sumup', 'T2med': 's-fhir', 'Drucker': 's-printing', 'Buchhaltung': 's-buchhaltung', 'Rechnungsversand': 's-versand', 'Rechnungseingang': 's-inbox-list', 'Rechnungen aus T2med': 's-invoice_inbox', 'Praxis und Rechnungen': 's-practice', 'Versand': 's-versand'}],
     '/personal': ['/personal/einstellungen', {'Zeiterfassung': 'zeit', 'Zeitmodelle': 'zeitmodelle', 'Urlaub': 'urlaub', 'Dienstplan': 'dienstplan', 'Fortbildungen und Nachweise': 'arten', 'Checklisten': 'checklisten', 'Erinnerungen': 'erinnerungen', 'Tarif': 'tarif'}],
     '/fragebogen': ['/fragebogen/einstellungen', {'Briefkasten': 'briefkasten', 'Tablets': 'tablets', 'Schutz und Zeiten': 'schutz'}],
     '/signatur': ['/signatur/einstellungen', {'Unterschriftenpads': 'pads'}],

@@ -86,7 +86,7 @@ try {
     check(!str_contains($js, 'renderClients') && !str_contains($js, 'CLIENT_STEPS'), 'settings.js: altes Starter-Paket der Kasse ist entfernt');
     [$code, $html] = page($root, staff_server(['inbox']) + ['REQUEST_URI' => '/kasse/settings.php']);
     check($code === 200 && str_contains($html, 'settings.js') && str_contains($html, 'id="letter-printer-help"'), 'Einstellungen für Mitarbeiter mit Recht nicht erreichbar');
-    // Drucker „vBriefversand“ als Ausklappzeile mit Schild (erledigt/fehlt), eingeordnet bei „Praxis & Rechnungen“ statt unter jedem Reiter.
+    // Drucker „vBriefversand“ als Ausklappzeile mit Schild (erledigt/fehlt), eingeordnet beim Versand.
     check(str_contains($html, 'id="letter-printer-fold"') && str_contains($html, 'id="letter-printer-tag"'), 'vBriefversand nicht einklappbar');
     $js = (string) file_get_contents(dirname(__DIR__) . '/public/assets/settings.js');
     check(str_contains($js, "'s-letterxpress', 'letter-printer-help'") && str_contains($js, "done ? 'erledigt' : 'fehlt'"), 'vBriefversand nicht in der Einrichtung eingeordnet');
@@ -98,9 +98,10 @@ try {
     check($code === 404, 'Unbekannte Adresse nicht abgewiesen');
     [$code, $css] = page($root, ['REQUEST_URI' => '/kasse/assets/style.css'] + $server);
     check($code === 200 && str_contains($css, '--teal'), 'Stylesheet nicht ausgeliefert');
-    // Eingebettete Kassenansicht: rechte Spalte ist schmal, Zahlungsarten in zwei Spalten mit Umbruch (sonst ragt die Schrift über die Knöpfe).
-    $embed = (string) file_get_contents(dirname(__DIR__) . '/public/assets/embed.css');
-    check(str_contains($embed, '.embed .pay-method { margin: 6px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }') && str_contains($embed, '.embed .pay-method span { white-space: normal;'), 'Zahlungsknöpfe der eingebetteten Ansicht zu schmal');
+    // Eingebettete Kassenansicht: Karte, Bar, Rechnung drucken und Verschicken liegen als eigene Knöpfe offen (keine Zahlungsart-Auswahl davor).
+    $ajs = (string) file_get_contents(dirname(__DIR__) . '/public/assets/app.js');
+    foreach (['invoice-pay', 'invoice-cash', 'invoice-later', 'invoice-print', 'invoice-send'] as $k) check(str_contains($ajs, $k), "Knopf $k fehlt an der Rechnung");
+    check(!str_contains($ajs, 'name="pay-method"') && !str_contains($ajs, 'zahlartWaehlen'), 'Zahlungsart steht wieder als Auswahl vor den Knöpfen');
     [$code] = page($root, ['REQUEST_URI' => '/kasse/assets/..%2fsrc%2fSuite.php'] + $server);
     check($code === 404, 'Datei außerhalb von assets ausgeliefert');
     // Dateien über PraxisherzDatei der Basis (Seiten hängen ?v=<Version> an): dann ein Jahr gültig; ppd als Anhang.
@@ -164,7 +165,7 @@ try {
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/assets/app.js'), "feld('manage-toggle').hidden = !st.katalog;"), 'app.js blendet „Leistungen verwalten“ ohne Recht nicht aus');
     check(str_contains((string)file_get_contents(dirname(__DIR__) . '/public/index.php'), "'/igel' => 'igel.php'") && str_contains((string)file_get_contents($seiten . 'igel.php'), 'id="s-catalog"') && !str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="s-catalog"'), 'IGeL-Liste liegt nicht auf eigener Seite');
     foreach (['start', 'vorgaenge', 'settings', 'igel'] as $seite) check(str_contains((string)file_get_contents($seiten . $seite . '.php'), 'Kopf::knoepfe('), 'Seitenkopf mit Symbolen fehlt: ' . $seite);
-    check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'start.php'), 'id="free-entry" class="ib haupt"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="checklist-fold"'), 'Aktualisieren-Knopf oder zuklappbare Einrichtungsliste fehlt');
+    check(str_contains((string)file_get_contents($seiten . 'start.php'), 'id="inv-refresh"') && str_contains((string)file_get_contents($seiten . 'start.php'), 'id="free-entry" class="ib haupt"') && str_contains((string)file_get_contents($seiten . 'settings.php'), 'id="s-checklist" data-symbol="checkliste"'), 'Aktualisieren-Knopf oder Überblick der Einrichtung fehlt');
     $kopf = \PraxisherzKasse\Kopf::knoepfe('igel', '/kasse/', true, true);
     check(substr_count($kopf, '<svg') === 4 && str_contains($kopf, 'aria-current="page"') && !str_contains(\PraxisherzKasse\Kopf::knoepfe('start', '/kasse/', false, false), 'IGeL'), 'Kopfknöpfe falsch');
     $js = (string)file_get_contents(dirname(__DIR__) . '/public/assets/vorgaenge.js');

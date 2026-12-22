@@ -55,12 +55,12 @@ async function api(action, body = {}) {
   return j;
 }
 const gruppeStatus = s => s === 'bezahlt' ? 'bezahlt' : s === 'storniert' ? 'storniert' : s === 'offen' ? 'offen' : /Letterxpress|Postversand/.test(s) ? 'post' : 'zurueck';
-// Zeitraum (Tag | Woche | Monat | Jahr) als Reiterzeile der Basis (nav.unter-reiter), Filter als kleine Chips.
+// Zeitraum (Tag | Woche | Monat | Jahr) als Umschalter der Basis (.zeitwahl), Filter als Blasen (.vg-chips).
 function chips(box, list, current, set) {
-  const reiter = box.classList.contains('unter-reiter');
+  const zeitraum = box.classList.contains('zeitwahl');
   box.replaceChildren(...list.map(([id, text]) => {
-    const b = mitSymbol(el('button', text, reiter ? '' : 'start-tab' + (id === current ? ' on' : '')), ZAHL_SYMBOL[id]);
-    b.type = 'button'; if (reiter && id === current) b.setAttribute('aria-current', 'page'); b.onclick = () => set(id); return b;
+    const b = mitSymbol(el('button', text, zeitraum ? '' : 'vg-chip' + (id === current ? ' on' : '')), ZAHL_SYMBOL[id]);
+    b.type = 'button'; if (zeitraum) { if (id === current) b.setAttribute('aria-current', 'true'); } else b.setAttribute('aria-pressed', String(id === current)); b.onclick = () => set(id); return b;
   }));
 }
 const sortWert = (r, k) => k === 'date' ? r.date + ' ' + r.time : k === 'invoice_cents' ? r.invoice_cents : String(r[k] || '');
@@ -72,15 +72,16 @@ function sortieren(rows) {
   });
 }
 function kopfZeile() {
-  for (const th of document.querySelectorAll('#vg-table th[data-key]')) {
+  document.querySelectorAll('#vg-table th[aria-sort]').forEach(th => th.removeAttribute('aria-sort'));
+  for (const th of document.querySelectorAll('#vg-table th [data-key]')) {
     th.dataset.label = th.dataset.label || th.textContent;
     const aktiv = th.dataset.key === sortKey;
-    th.setAttribute('aria-sort', aktiv ? (sortDir > 0 ? 'ascending' : 'descending') : 'none');
+    if (aktiv) th.closest('th').setAttribute('aria-sort', sortDir > 0 ? 'ascending' : 'descending');
     const b = el('button', th.dataset.label + (aktiv ? (sortDir > 0 ? ' ▲' : ' ▼') : ''), 'vg-sort'); b.type = 'button'; b.title = 'Nach „' + th.dataset.label + '“ sortieren';
     b.onclick = () => { if (sortKey === th.dataset.key) sortDir = -sortDir; else { sortKey = th.dataset.key; sortDir = th.dataset.key === 'date' || th.dataset.key === 'invoice_cents' ? -1 : 1; } zeigen(); };
     th.replaceChildren(b);
   }
-  $('vg-th-post').hidden = !data.rights.letter; $('vg-th-storno').hidden = !data.rights.storno; $('vg-th-buch').hidden = !data.buchhaltung;
+  $('vg-th-buch').hidden = !data.buchhaltung;
 }
 async function stornieren(r, zeile) {
   const hinweis = r.status === 'Überweisung offen' ? 'Es wurde noch nichts bezahlt; die offene Rechnung wird storniert.' : r.method === 'card' ? 'Die Kartenzahlung wird dabei NICHT automatisch erstattet (Rückzahlung am Terminal oder im SumUp-Konto).' : r.method === 'cash' ? 'Das Bargeld bitte dem Patienten zurückgeben.' : 'Eine Rückzahlung bitte selbst veranlassen.';
@@ -160,17 +161,19 @@ function zeigen() {
     summe += r.invoice_cents; paid += r.paid_cents;
     const tr = el('tr', '', r.status === 'storniert' ? 'vg-storno' : '');
     const c0 = el('td'); if (r.can_done && data.rights.paid) { const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = auswahl.has(r.id); cb.setAttribute('aria-label', 'Rechnung ' + r.number + ' auswählen'); cb.onchange = () => { cb.checked ? auswahl.add(r.id) : auswahl.delete(r.id); }; c0.append(cb); }
-    const status_td = el('td'); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
+    const status_td = el('td'); if (r.method) status_td.append(mitSymbol(el('span', ZAHLUNG[r.method] || '', 'vg-zahlung'), ZAHL_SYMBOL[r.method]), ' '); status_td.append(el('span', r.status, 'tag ' + (r.status === 'bezahlt' ? 'ok' : r.status === 'storniert' ? 'err' : r.post ? 'info' : 'warn')));
     if (r.storno) status_td.append(' ', el('span', r.storno, 'muted small'));
     if (r.ohne_unterschrift) { const o = el('span', 'ohne Unterschrift', 'tag warn'); o.title = 'Ohne Unterschrift kassiert, bestätigt von ' + r.ohne_unterschrift.von + ' um ' + r.ohne_unterschrift.zeit + ' Uhr'; status_td.append(' ', o, ' ', el('span', r.ohne_unterschrift.von, 'muted small')); }
+    const nummer = el('td', r.number, 'vg-nummer'); nummer.append(' ', el('small', r.art));
     const betrag = el('td', euro(r.invoice_cents), 'num');
     const ist = el('td', '', 'vg-t2med'); akteMarke(ist, r);
     if (r.art === 'T2med' && r.can_done) { const h = el('span', r.done_date ? '✓ abgerechnet ' + r.done_date.split('-').reverse().join('.') : 'nicht abgehakt', r.done_date ? 'tag ok' : 'muted small'); h.title = r.done_date ? 'In T2med als abgerechnet abgehakt' : 'Noch nicht als abgerechnet abgehakt („T2med: Auswahl abhaken“)'; ist.append(h); }
-    tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), el('td', r.art, 'tag ' + (r.art === 'T2med' ? 'info' : 'ok')), el('td', r.number), el('td', r.patient || '–'), mitSymbol(el('td', ZAHLUNG[r.method] || ''), ZAHL_SYMBOL[r.method]), status_td, betrag, ist);
-    tr.append(knoepfe(r));
+    tr.append(c0, el('td', r.date.split('-').reverse().join('.') + ' ' + r.time), nummer, el('td', r.patient || '–'), status_td, betrag, ist);
     if (data.buchhaltung) tr.append(buchung(r));
-    if (data.rights.letter) { const pk = el('td'); if (r.can_post) { const pb = el('button', 'Per Post senden', 'secondary small'); pb.type = 'button'; pb.setAttribute('aria-label', 'Rechnung ' + r.number + ' per Post senden'); pb.onclick = () => perPost(r, pb); pk.append(pb); } tr.append(pk); }
-    if (data.rights.storno) { const sk = el('td'); if (r.can_storno) { const sb = el('button', 'Stornieren', 'secondary small'); sb.type = 'button'; sb.setAttribute('aria-label', 'Rechnung ' + r.number + ' stornieren'); sb.onclick = () => stornieren(r, sb.closest('tr')); sk.append(sb); } tr.append(sk); }
+    const tun = knoepfe(r), rund = (zeichen, titel, klasse, fn) => { const k = el('button', '', 'ib' + klasse); k.type = 'button'; k.title = titel; k.setAttribute('aria-label', titel); k.append(sym(zeichen)); k.onclick = () => fn(k); tun.append(k); };
+    if (data.rights.letter && r.can_post) rund('brief', 'Rechnung ' + r.number + ' per Post senden', '', k => perPost(r, k));
+    if (data.rights.storno && r.can_storno) rund('storno', 'Rechnung ' + r.number + ' stornieren', ' rot', () => stornieren(r, tr));
+    tr.append(tun);
     body.append(tr);
   }
   $('vg-empty').hidden = rows.length > 0;

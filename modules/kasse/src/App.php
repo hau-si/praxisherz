@@ -1489,7 +1489,7 @@ final class App {
         if ($wunsch === 'nein' || ($wunsch === '' && !$this->printSettings()['t2med_spaeter']) || !$this->printSettings()['office']) return ['printed' => false, 'printed_at' => null, 'message' => ''];
         return $this->rechnungAusdrucken($rechnungId, false);
     }
-    /** Druck-Symbol an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
+    /** „Rechnung drucken“ an der Rechnung: Original sofort am Praxisdrucker; nach der Zahlung wird sie dann nicht noch einmal gedruckt. */
     public function rechnungVorab(array $visit, array $input): array {
         $rechnungId = $this->rechnungFuerBesuch($visit, $input);
         if (!$this->printSettings()['office']) throw new Problem('Der Praxisdrucker ist nicht eingerichtet (Einstellungen → Drucker).', 409);
@@ -2371,7 +2371,7 @@ final class App {
     }
     // --- Rechnung automatisch drucken ----------------------------------------------------
     /**
-     * Ablauf an der Kasse (Einstellungen → Zahlung & Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
+     * Ablauf an der Kasse (Einstellungen → Zahlung und Druck): T2med-Rechnung drucken (immer|bezahlt|nie), eigene Rechnungen
      * (nie|office|receipt), vorgewählte Zahlungsart (card|cash), nach der Zahlung (stehen|15|sofort).
      */
     public function ablauf(): array {
@@ -2406,7 +2406,7 @@ final class App {
     /** Rechnungsdruck dieser Zahlung nach der Einstellung der Praxis merken. */
     private function markAutoPrint(string $paymentId, array $input): void {
         $payment = $this->db->one('SELECT * FROM payments WHERE id=?', [$paymentId]);
-        // Nur die Einstellung der Praxis (Einstellungen → Zahlung & Druck); die Kasse fragt bei der Zahlung nicht mehr.
+        // Nur die Einstellung der Praxis (Einstellungen → Zahlung und Druck); die Kasse fragt bei der Zahlung nicht mehr.
         $druck = $this->printSettings();
         $wanted = !empty($payment['inbox_id']) ? $druck['t2med_auto'] : $druck['auto_print'];
         // T2med-Rechnung: Der Schalter „Danach“ an der Rechnung geht vor (ja | nein). Schon vorher gedruckt ⇒ autoPrint druckt nie erneut.

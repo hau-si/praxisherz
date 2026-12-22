@@ -1,5 +1,5 @@
 """Die wichtigsten Abläufe im echten Browser (Chromium über Playwright) gegen die Vorschau mit erfundenen Daten:
-Kassieren (bar), Anliegen im Telefon erledigen, Fragebogen schicken, Zusammenfassung am Dokument ändern. Ohne Playwright oder Browser übersprungen.
+Kassieren (bar; die vier Knöpfe der Rechnung), Anliegen im Telefon erledigen, Fragebogen schicken, Zusammenfassung am Dokument ändern. Ohne Playwright oder Browser übersprungen.
 Aufruf: python3 -B -m unittest -v tests/browser/test_ablaeufe.py"""
 import os
 import pathlib
@@ -43,8 +43,12 @@ class Ablaeufe(unittest.TestCase):
         cls.tmp = tempfile.mkdtemp(prefix='ph-browser-')
         cls.server = []
         cls.ports = {}
-        for name, ordner in (('kasse', 'kasse-vorschau'), ('module', 'modul-vorschau')):
+        # „versand“ = Kasse mit Praxisdrucker, Post und E-Mail (alles Testmodus)
+        for name, ordner in (('kasse', 'kasse-vorschau'), ('versand', 'kasse-vorschau'), ('module', 'modul-vorschau')):
             env = dict(os.environ, VORSCHAU_DATEN=f'{cls.tmp}/{name}')
+            env.pop('VORSCHAU_VERSAND', None)
+            if name == 'versand':
+                env['VORSCHAU_VERSAND'] = '1'
             subprocess.run(['php', f'scripts/{ordner}/init.php'], cwd=ROOT, env=env, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             port = freier_port()
             cls.server.append(subprocess.Popen(['php', '-S', f'127.0.0.1:{port}', f'scripts/{ordner}/router.php'], cwd=ROOT, env=env,
@@ -88,17 +92,125 @@ class Ablaeufe(unittest.TestCase):
         pg = self.seite('kasse', '/kasse/', 1280)
         self.warte_reiter(pg, 'Offen', 2)
         f = pg.frame_locator('iframe')
-        f.locator('.pay-method input[value=cash]').locator('visible=true').first.check(force=True)
-        knopf = f.locator('button.invoice-go')
-        self.assertIn('Bar', knopf.inner_text())
-        knopf.click()
+        f.locator('.invoice-cash').click()
         # Barzahlung behält die Rückfrage mit Patient und Betrag
         f.get_by_text('Ja, bar erhalten').click()
         f.get_by_text('Bezahlt ·').first.wait_for()
         self.assertIn('bar', f.locator('body').inner_text())
         f.get_by_text('Vorgang abschließen').first.click()
         self.warte_reiter(pg, 'Offen', 1)
-        self.assertIn('Bezahlt 4', self.reiter(pg))
+        self.assertIn('Bezahlt 4', ' '.join(pg.locator('#ablage').inner_text().split()))
+        self.assertEqual(self.fehler, [])
+
+    def aktionen(self, pg):
+        """Aufzeichnen, was die Kassenansicht an den Server schickt: Liste (Aktion, Angaben). Der Brief geht nie ins Netz."""
+        gesendet = []
+
+        def weiter(route):
+            d = route.request.post_data_json or {}
+            gesendet.append((d.get('action'), d))
+            if d.get('action') == 'invoice_letter':
+                time.sleep(0.3)
+                route.fulfill(status=200, content_type='application/json', body='{"message": "Testbrief übergeben.", "status": "sent"}')
+            else:
+                route.continue_()
+        pg.route('**/kasse/api.php', weiter)
+        return gesendet
+
+    def test_kasse_rechnung_vier_knoepfe(self):
+        pg = self.seite('versand', '/kasse/', 1440)
+        self.warte_reiter(pg, 'Offen', 2)
+        gesendet = self.aktionen(pg)
+        zahl = lambda name: sum(1 for a, _ in gesendet if a == name)  # noqa: E731
+        f = pg.frame_locator('iframe')
+        for k in ('.invoice-pay', '.invoice-cash', '.invoice-later', '.invoice-print', '.invoice-send'):   # alle ohne Aufklappen zu sehen
+            self.assertTrue(f.locator(k).is_visible(), k)
+        self.assertRegex(f.locator('.invoice-pay').inner_text(), r'\d+,\d\d\s€ mit Karte')
+        self.assertEqual(f.locator('.invoice button.primary').count(), 1)
+
+        # Rechnung drucken: Doppelklick druckt einmal, danach kein zweiter Ausdruck ohne Rückfrage
+        f.locator('.invoice-print').dblclick()
+        f.locator('.invoice-print', has_text='Noch einmal drucken').wait_for()
+        self.assertEqual(zahl('rechnung_vorab'), 1)
+        self.assertIn('Gedruckt um', f.locator('.invoice-danach').inner_text())
+        f.locator('.invoice-print').click()
+        f.get_by_text('Ja, noch einmal drucken').wait_for()
+        f.locator('.ks-frage').get_by_role('button', name='Abbrechen').click()
+        self.assertEqual(zahl('rechnung_vorab'), 1)
+
+        # Verschicken ohne gemerkten Weg: einmal fragen; Abbrechen schickt nichts
+        f.locator('.invoice-send').click()
+        f.get_by_role('button', name='Per Post').wait_for()
+        f.locator('.ks-frage').get_by_role('button', name='Abbrechen').click()
+        self.assertEqual(zahl('invoice_letter') + zahl('invoice_email'), 0)
+        f.locator('.invoice-send').click()
+        f.get_by_role('button', name='Per Post').click()
+        f.get_by_text('Testbrief übergeben.').first.wait_for()
+        self.assertEqual(zahl('invoice_letter'), 1)
+        self.assertTrue(next(d for a, d in gesendet if a == 'invoice_letter')['merken'])
+        # Weg bekannt: ein Klick genügt, auch ein Doppelklick schickt nur einmal
+        f.locator('.invoice-send', has_text='Verschicken (Post)').dblclick()
+        pg.wait_for_timeout(1500)
+        self.assertEqual(zahl('invoice_letter'), 2)
+        self.assertEqual(f.locator('.ks-frage').count(), 0)
+
+        # Karte: Doppelklick bucht nur einmal
+        f.locator('.invoice-pay').dblclick()
+        f.locator('#mock-success').click()   # Testmodus: das Kartengerät meldet Erfolg
+        f.get_by_text('Bezahlt ·').first.wait_for()
+        self.assertEqual(zahl('start_invoice'), 1)
+        f.get_by_text('Vorgang abschließen').first.click()
+        self.warte_reiter(pg, 'Offen', 1)
+        self.assertEqual(self.fehler, [])
+
+    def test_kasse_versand_gemerkt(self):
+        # Gemerkter Weg E-Mail (Versandt-Liste bleibt unberührt): ein Klick, nur die Warnung ohne schriftliche Einwilligung bleibt
+        pg = self.seite('versand', '/kasse/', 1440)
+        gesendet = self.aktionen(pg)
+        pg.locator('.vg-zeile .vg-zeile-kopf').last.click()
+        f = pg.frame_locator('iframe')
+        f.locator('.invoice-send').wait_for()
+        f.locator('.invoice-weg input[value=mail]').check()
+        f.locator('.invoice-versand-feld input[type=email]').fill('erika@example.org')
+        f.locator('.invoice-send', has_text='Verschicken (E-Mail)').click()
+        f.get_by_text('Keine schriftliche Einwilligung').wait_for()
+        self.assertEqual([a for a, _ in gesendet if a == 'invoice_email'], [])
+        f.get_by_text('Ja, senden').click()
+        f.locator('.invoice-letter-note, .invoice-mail-note, #message:not([hidden])').first.wait_for()
+        mails = [d for a, d in gesendet if a == 'invoice_email']
+        self.assertEqual(len(mails), 1)
+        self.assertTrue(mails[0]['muendlich'] and mails[0]['merken'])
+        self.assertEqual(self.fehler, [])
+
+    def test_kasse_freie_eingabe(self):
+        pg = self.seite('versand', '/kasse/', 1440)
+        gesendet = self.aktionen(pg)
+        pg.locator('#free-entry').click()
+        f = pg.frame_locator('iframe')
+        f.locator('.service input').first.check()
+        f.locator('#free-name').wait_for(state='attached')
+        for k in ('#pay', '#pay-cash'):   # „Überweisung“ nur mit hinterlegtem Konto
+            self.assertTrue(f.locator(k).is_visible(), k)
+        if f.locator('#free-name').is_visible():
+            f.locator('#free-name').fill('Max Mustermann')
+        f.locator('#pay-cash').click()
+        f.get_by_text('Ja, bar erhalten').wait_for()
+        self.assertEqual([a for a, _ in gesendet if a == 'start'], [])
+        f.get_by_text('Ja, bar erhalten').click()
+        f.get_by_text('Bezahlt ·').first.wait_for()
+        self.assertEqual(len([a for a, _ in gesendet if a == 'start']), 1)
+        self.assertEqual(self.fehler, [])
+
+    def test_kasse_einstellungen(self):
+        # Bereiche wie in allen Modulen: Symbol je Bereich, Punkt nur gelb oder rot, Meldung am Speichern-Knopf
+        pg = self.seite('kasse', '/kasse/einstellungen#s-ablauf', 1280)
+        leiste = pg.locator('.einst-nav')
+        leiste.wait_for()
+        self.assertEqual(leiste.locator('button').count(), leiste.locator('button svg.ico').count())
+        bereich = pg.locator('#group-zahlung')
+        self.assertTrue(bereich.is_visible())
+        bereich.locator('button[type=submit]').click()
+        bereich.locator('#message', has_text='gespeichert').wait_for()
         self.assertEqual(self.fehler, [])
 
     def test_anliegen_erledigen(self):

@@ -5,7 +5,7 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parents[2]
 # Module, deren Bereiche ihr Symbol noch über die Überschrift bekommen (Angabe data-symbol folgt mit der Etappe „Arbeitsmodule“).
-OHNE_ANGABE = {'kasse', 'telefon', 'signatur', 'fragebogen', 'sono'}
+OHNE_ANGABE = {'telefon', 'signatur', 'fragebogen', 'sono'}
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
@@ -17,8 +17,7 @@ BEREICHE = {
 }
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
 FAELLE = {
-    'Zahlung & T2med': 'euro', 'Einrichtung – Überblick': 'checkliste', 'Rechnungseingang': 'eingang', 'Praxis & Rechnungen': 'rechnung', 'Drucker': 'drucken',
-    'Buchhaltung': 'tabelle', 'Arbeitsplätze': 'bildschirm', 'Protokoll': 'verlauf', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'import',
+    'Zahlung und Druck': 'karte', 'Rechnungsversand': 'senden', 'Unterschriftenpads': 'pad', 'Pad-Software von signotec': 'import',
     'Gültigkeit von Einwilligungen': 'unterschrift', 'Drucken nach der Unterschrift': 'drucken', 'Ablage nach mehr als 4 Stunden': 'herz', 'Briefkasten': 'link',
     'Tablets': 'pad', 'Schutz und Zeiten': 'schloss', 'Eintragstypen in T2med': 'herz', 'Versand und Einwilligung': 'unterschrift', 'Scores': 'statistik',
     'Sonogeräte': 'geraet', 'Messwerte': 'tabelle', 'Bilder und Netzwerkordner': 'bild', 'Befund-PDF': 'pdf', 'Eintrag in T2med': 'herz',
@@ -72,6 +71,24 @@ class EinstSymbole(unittest.TestCase):
                     tags = re.findall(rf'<(?:details class="fold[^"]*"|section class="card[^"]*") id="{kennung}"[^>]*?(?=[>\'])', text)
                     self.assertTrue(tags, 'Bereich nicht gefunden')
                     self.assertTrue(all('data-symbol="' in t for t in tags), 'data-symbol fehlt')
+
+    def test_kasse(self):
+        # Die Kasse baut ihre Bereiche im Browser (settings.js, GROUPS); der Überblick steht in settings.php.
+        js = (WURZEL / 'modules/kasse/public/assets/settings.js').read_text(encoding='utf-8')
+        block = js.split('const GROUPS = [', 1)[1].split('\n];', 1)[0]
+        bereiche = re.findall(r"\{id: '([a-z0-9]+)', label: '([^']+)', symbol: '([a-z0-9-]+)'", block)
+        self.assertEqual(len(bereiche), block.count('{id: '), 'Bereich der Kasse ohne Symbol')
+        self.assertIn("'data-symbol': group.symbol", js)
+        self.assertIn('id="s-checklist" data-symbol="checkliste"', (WURZEL / 'modules/kasse/seiten/settings.php').read_text(encoding='utf-8'))
+        self.assertEqual(len({name for _, _, name in bereiche}), len(bereiche), 'Zwei Bereiche der Kasse mit demselben Symbol')
+        for kennung, titel, name in bereiche:
+            with self.subTest(bereich=kennung):
+                self.assertIn(name, self.bekannt)
+                self.assertEqual(name, symbol_zu(titel, self.tabelle))
+        # Jeder Abschnitt der Einstellungen ist einem Bereich zugeordnet (sonst wäre er unsichtbar)
+        php = (WURZEL / 'modules/kasse/src/Settings.php').read_text(encoding='utf-8')
+        for abschnitt in re.findall(r"^        '([a-z_]+)' => \['label'", php, re.M):
+            self.assertIn(f"'s-{abschnitt}'", block, f'Abschnitt {abschnitt} steht in keinem Bereich')
 
     def test_bekannt_und_ohne_widerspruch(self):
         muster = re.compile(r'<(?:details|section) class="[^"]*"(?: id="[^"]*")? data-symbol="([^"]*)"(.{0,260})', re.S)

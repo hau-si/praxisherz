@@ -173,9 +173,9 @@ async def versand_bild(pg, name):
         await pg.evaluate("[...document.querySelectorAll('#versand-leiste button')].find(b=>/versenden/.test(b.textContent))?.click()")
     else:
         weg = 'mail' if name == 'kasse-versand-mail' else 'post'
-        await f.evaluate(f"[...document.querySelectorAll('.pay-method input')].find(i=>i.value==='{weg}')?.click()"); await pg.wait_for_timeout(1200)
+        await f.evaluate(f"document.querySelector('.invoice-weg input[value={weg}]')?.click()"); await pg.wait_for_timeout(1200)
         if weg == 'mail':
-            await f.evaluate("(()=>{const fs=[...document.querySelectorAll('.invoice-pay-box input')].filter(i=>i.offsetParent&&/email|tel|text/.test(i.type));"
+            await f.evaluate("(()=>{const fs=[...document.querySelectorAll('.invoice-line input')].filter(i=>i.offsetParent&&/email|tel|text/.test(i.type));"
                              "const set=(i,v)=>{i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))};if(fs[0])set(fs[0],'max.mustermann@example.org');if(fs[1])set(fs[1],'0170 1234567')})()")
     await pg.wait_for_timeout(1000)
 async def main():

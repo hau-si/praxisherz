@@ -25,11 +25,9 @@ class Schriftstufen(unittest.TestCase):
 
     def test_auch_em_rem_und_kurzform(self):
         """font: … und em/rem gelten genauso (1rem = 16 px); em ist nur mit ganzer Stufe oder als 1em erlaubt."""
-        # Die Kassenansicht im iframe hat noch eigene rem-Größen; sie wird mit der Etappe „Arbeitsmodule“ umgestellt.
-        ausnahmen = {'modules/kasse/public/assets/style.css'}
         for datei in [WURZEL / 'core/public/assets/core.css', *sorted(WURZEL.glob('modules/*/public/assets/*.css'))]:
             name = str(datei.relative_to(WURZEL))
-            if 'druck' in datei.name or 'etikett' in datei.name or name in ausnahmen:
+            if 'druck' in datei.name or 'etikett' in datei.name:
                 continue
             for nr, zeile in enumerate(datei.read_text(encoding='utf-8').split('\n'), 1):
                 werte = [(float(w), e) for w, e in re.findall(r'font-size: ?([0-9.]+)(rem|em)', zeile)]

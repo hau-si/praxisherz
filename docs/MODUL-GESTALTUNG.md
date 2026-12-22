@@ -154,12 +154,13 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 |---|---|---|
 | Einrichtungs-Überblick, Checklisten | `checkliste` | `überblick`, `checkliste`, `^aufgaben ` |
 | Künstliche Intelligenz | `ki` | `^ki `, `künstliche intelligenz` |
+| Ablauf an der Kasse | `karte` | `zahlung und druck` |
 | Drucker und Drucken | `drucken` | `drucke`, `etikett` |
 | Vidieren, Aufbewahrung, Löschfristen | `archiv` | `aufbewahr`, `löschfrist`, `archiv` |
 | Einwilligung und Unterschrift | `unterschrift` | `einwilligung`, `^unterschrift ` |
-| Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `tarif`, `gehalt` |
+| Zahlung, Gehalt, Tarif | `euro` | `zahlung`, `sumup`, `tarif`, `gehalt` |
+| Rechnungen | `rechnung` | `rechnungen aus` |
 | T2med und Patientenakte | `herz` | `t2med`, `^akte `, `4 stunden` |
-| Rechnungen | `rechnung` | `praxis rechnungen` |
 | Ordner, Ablage im Netzwerk | `ordner` | `ordner und`, `mail ordner`, `netzwerkspeicher` |
 | E-Mail, KIM und Postfächer | `mail` | `e mail`, `postf`, `^kim ` |
 | SMS | `sms` | `^sms ` |
@@ -186,7 +187,8 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
 | Unterschriftenpads und Tablets | `pad` | `^pad `, `pads`, `tablet` |
 | Arbeitsplätze | `bildschirm` | `arbeitspl` |
 | Geräte | `geraet` | `gerät` |
-| Google-Unternehmensprofil | `arztpraxis` | `google` |
+| Google-Unternehmensprofil | `arztpraxis` | `google`, `praxis und` |
+| Versand | `senden` | `versand` |
 | Verbindung ins Internet, Homepage | `link` | `verbindung`, `briefkasten` |
 | Fortbildungen und Nachweise | `dokument` | `fortbildung`, `nachweis` |
 | Telefon | `telefon` | `^telefon` |
@@ -253,9 +255,10 @@ gleiches Symbol**, auch wenn die Bereiche in den Modulen verschieden heißen. Ne
   „Jetzt drucken“ / „Gedruckt 14:32“ und darunter, was sonst geschieht („sonst danach von selbst“, „danach kein Ausdruck“, „danach nicht noch einmal“).
 - Ohne Klick druckt das Modul **danach von selbst**, wenn das in den **Einstellungen des Moduls vorgewählt** ist; der kleine Textknopf rechts (`.dw-x`,
   „nicht drucken“ / „danach drucken“) ändert das für diesen einen Vorgang.
+- **Kasse:** dieselbe Wirkung ohne `.dw`: Knopf „Rechnung drucken“ an der Rechnung und der Haken „Rechnung nach der Zahlung drucken“ bei der Zahlung (nach
+  einem Druck gesperrt, „Gedruckt um … Uhr“). Dort liegen „Karte“, „Bar“, „Rechnung drucken“ und „Verschicken“ immer direkt sichtbar, je ein Klick.
 - **Vorher gedruckt ⇒ danach nicht von selbst noch einmal. Vor jedem zweiten Druck wird nachgefragt.**
-- Die Stile stehen gleichlautend in `modules/kasse/public/assets/style.css` und `modules/signatur/public/assets/style.css` (die Kasse lädt `core.css` im iframe
-  nicht). Druckaufträge nie mit Patientendaten im Titel.
+- Die Stile von `.dw` stehen in `modules/signatur/public/assets/style.css`. Druckaufträge nie mit Patientendaten im Titel.
 
 ### Vorgangsspalte links (gewählt am 28.11.2026, Bauteil `vg-*` in `core.css`)
 

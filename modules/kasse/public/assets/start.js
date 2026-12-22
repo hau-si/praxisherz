@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const euro = cents => new Intl.NumberFormat('de-DE', {style: 'currency', currency: 'EUR'}).format(cents / 100);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e; };
 const FRISCH = 600;   // Sekunden: Rechnung gilt als „neu“, wenn sie in den letzten 10 Minuten aus T2med kam
-const FILTER = [['offen', 'Offen'], ['versandt', 'Versandt'], ['bezahlt', 'Bezahlt'], ['zurueckgestellt', 'Zurückgestellt'], ['alle', 'Alle']];
+const FILTER = [['offen', 'Offen'], ['versandt', 'Versandt'], ['zurueckgestellt', 'Zurückgestellt']], ABLAGE = [['bezahlt', 'Bezahlt'], ['alle', 'Alle']];
 // Gemeinsame Symbole der Basis (gleiche Zeichnungen wie core/php/Symbole.php, aus /assets/symbole.svg) – auch in der eingebetteten Ansicht ohne core.js.
 const sym = (name, klasse = 'ico') => { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), u = document.createElementNS(NS, 'use'); s.setAttribute('class', klasse); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); u.setAttribute('href', '/assets/symbole.svg#' + name); s.append(u); return s; };
 // Einheitliche Marke „T2med“ mit rotem Herz: Patient per FHIR aus T2med übergeben (in allen Modulen gleich, core.css .tag.t2med).
@@ -47,12 +47,11 @@ function patientKarte() {
   const ausT2med = !a || a.modus === 'patient';
   $('pk-name').textContent = d.name || 'Patient';
   if (!$('pk-geb').dataset.hinweis) $('pk-geb').textContent = d.geburt ? 'geb. ' + d.geburt.split('-').reverse().join('.') : '';
-  // Abzeichen am Namen: hinterlegter Versandweg des Patienten (grün) oder „?“, wenn nichts hinterlegt ist.
+  // Neben dem Geburtsdatum: gemerkter Versandweg des Patienten als Textlink; ein Klick ändert ihn.
   const v = a && a.versand, marke = $('pk-versand');
   marke.hidden = !v;
   if (v) {
-    marke.className = 'tag pk-versand ' + (v.weg ? 'ok' : 'offen');
-    marke.textContent = v.weg === 'mail' ? 'E-Mail' + ({sms: ' · SMS', birthdate: ' · Geburtsdatum'}[v.passwort] || '') : v.weg === 'post' ? 'Post' + (v.duplikat ? ' · Duplikat' : '') : '? Versand';
+    marke.textContent = 'Versand: ' + (v.weg === 'mail' ? 'E-Mail' + ({sms: ' mit SMS'}[v.passwort] || '') : v.weg === 'post' ? 'Post' + (v.duplikat ? ' mit Duplikat' : '') : 'nicht festgelegt');
     marke.title = v.weg === 'mail' ? 'Rechnungsversand: verschlüsselt per E-Mail' + ({sms: ', Passwort per SMS', birthdate: ', Passwort ist das Geburtsdatum'}[v.passwort] || '')
       : v.weg === 'post' ? 'Rechnungsversand: per Post' + (v.duplikat ? ' mit Duplikat' : '') : 'Für diesen Patienten ist kein Versandweg hinterlegt.';
   }
@@ -282,7 +281,7 @@ function symbolKnopf(symbol, titel, fn, rot) {
 }
 function zeilenKopf(i, klick) {
   const kopf = el('button', '', 'vg-zeile-kopf'); kopf.type = 'button'; kopf.onclick = klick;
-  const name = el('span', ''); name.append(el('strong', i.patient || 'Patient'), el('small', 'Rechnung ' + i.number));
+  const name = el('span', ''); name.append(el('strong', i.patient || 'Patient'), el('small', i.number + ' · ' + alter(i)));
   kopf.append(name, el('span', euro(i.amount_cents), 'vg-wert'));
   return kopf;
 }
@@ -291,9 +290,8 @@ function zeile(invoice) {
   const gesendet = versandt(invoice), farbe = gesendet ? 'blau' : invoice.parked ? 'gelb' : 'gruen';
   const box = el('div', '', 'vg-zeile ' + farbe + (invoice.id === aktiv ? ' aktiv' : '')); box.dataset.id = invoice.id;
   const marken = el('span', '', 'vg-marken');
-  if (frisch(invoice)) marken.append(el('span', 'neu · ' + alter(invoice), 'tag ok')); else marken.append(el('small', alter(invoice)));
   if (invoice.t2med) marken.append(t2medMarke('Patient ist mit T2med verbunden: Zahlungen werden in der Akte dokumentiert'));
-  if (invoice.parked) marken.append(el('span', 'zurückgestellt', 'tag warn'));
+  if (invoice.parked && filter === 'alle') marken.append(el('span', 'zurückgestellt', 'tag warn'));
   if (invoice.transfer) marken.append(el('span', 'überwiesen', 'tag info'));
   if (invoice.letter && invoice.letter.status === 'sent') marken.append(el('span', invoice.letter.duplikat ? 'per Post + Duplikat' : 'per Post', 'tag info'));
   if (invoice.mail && invoice.mail.status) marken.append(el('span', invoice.mail.status === 'sent' ? 'per E-Mail' : invoice.mail.status === 'simulated' ? 'E-Mail (Test)' : 'E-Mail unklar', invoice.mail.status === 'unknown' ? 'tag warn' : 'tag info'));
@@ -304,7 +302,7 @@ function zeile(invoice) {
     kasten.onchange = () => { if (kasten.checked) markiert.add(invoice.id); else markiert.delete(invoice.id); versandLeiste(); };
     marken.prepend(kasten);
     if (v.weg) {   // nur geplant: eindeutig von „per Post“/„per E-Mail“ (verschickt) unterscheiden
-      const t = mitSymbol(el('span', 'geplant: ' + (v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post + Duplikat' : 'Post'), 'tag versand-weg'), v.weg === 'mail' ? 'mail' : 'brief');
+      const t = el('small', v.weg === 'mail' ? 'E-Mail' : v.duplikat ? 'Post, Duplikat' : 'Post');
       t.title = 'Noch nicht verschickt. ' + (v.gespeichert ? 'Versandweg ist für diesen Patienten gespeichert.' : 'Kein Versandweg gespeichert – Vorgabe aus den Einstellungen (Sammelversand).')
         + ' Zum Verschicken das Kästchen anhaken und in der Leiste versenden.';
       marken.append(t);
@@ -333,9 +331,9 @@ function versandLeiste() {
   leiste.hidden = !versandMoeglich() || offene.length === 0;
   if (leiste.hidden) return;
   const alleAn = offene.length > 0 && offene.every(i => markiert.has(i.id));
-  const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'small secondary'); alle.type = 'button';
+  const alle = el('button', alleAn ? 'Keine markieren' : 'Alle markieren', 'secondary'); alle.type = 'button';
   alle.onclick = () => { for (const i of offene) { if (alleAn) markiert.delete(i.id); else markiert.add(i.id); } anzeigen(); };
-  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', 'small primary mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0;
+  const los = el('button', markiert.size ? markiert.size + ' versenden' : 'Versenden', (markiert.size ? 'primary' : 'secondary') + ' mit-icon'); los.type = 'button'; los.disabled = markiert.size === 0;
   los.prepend(sym('senden'));
   los.onclick = async () => {
     const wahl = items.filter(i => markiert.has(i.id)), plan = w => wahl.filter(i => (i.versand || {}).weg === w);
@@ -351,12 +349,13 @@ function versandLeiste() {
     try { const r = await api('versand_senden', {ids: wahl.map(i => i.id), muendlich: ohne > 0}); markiert.clear(); meldung(r.message, r.fehler === 0); } catch (error) { meldung(error.message); }
     await liste();
   };
-  leiste.replaceChildren(alle, el('span', markiert.size ? markiert.size + ' markiert' : 'Sammelversand', 'muted small'), los);
+  los.title = 'Markierte Rechnungen auf dem gemerkten Weg je Patient verschicken';
+  leiste.replaceChildren(alle, los);
 }
 function zeileErledigt(item) {
   const box = el('div', '', 'vg-zeile ' + (item.storno ? 'rot' : item.open_transfer ? 'gelb' : 'grau') + (item.id === aktiv ? ' aktiv' : '')); box.dataset.id = item.id;
   const marken = el('span', '', 'vg-marken');
-  marken.append(el('small', alter(item)), mitSymbol(el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'), ZAHL_SYMBOL[item.method]));
+  marken.append(mitSymbol(el('span', item.open_transfer ? 'Überweisung offen' : ART[item.method] || item.method, item.open_transfer ? 'tag warn' : 'tag ok'), ZAHL_SYMBOL[item.method]));
   if (item.t2med) marken.append(el('span', 'T2med', 'tag info'));
   if (item.storno) marken.append(el('span', 'storniert · ' + item.storno.number, 'tag err'));
   const fuss = el('div', '', 'vg-fuss'); fuss.append(marken);
@@ -368,10 +367,13 @@ function anzeigen() {
   for (const i of alle) if (art === 'alle' || (art === 't2med') === istT2med(i)) { zaehl[gruppe(i)]++; }
   zaehl.alle = alle.filter(i => art === 'alle' || (art === 't2med') === istT2med(i)).length;
   $('kinds').replaceChildren(...ARTEN.map(([id, text]) => { const b = el('button', text, 'vg-chip' + (id === art ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-pressed', String(id === art)); b.onclick = () => { art = id; anzeigen(); }; return b; }));
-  $('tabs').replaceChildren(...FILTER.map(([id, text]) => {
-    const b = el('button', text, 'vg-tab' + (id === filter ? ' on' : '')); b.append(el('span', String(zaehl[id]), 'n')); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(id === filter));
+  const knopf = (klasse, trenner) => ([id, text]) => {
+    const b = el('button', text + trenner, klasse + (id === filter ? ' on' : '')); b.append(el('span', String(zaehl[id]), 'n')); b.type = 'button'; b.setAttribute('aria-pressed', String(id === filter));
     b.onclick = () => { filter = id; anzeigen(); }; return b;
-  }));
+  };
+  $('tabs').replaceChildren(...FILTER.map(knopf('vg-tab', '')));
+  const [bezahlt, gesamt] = ABLAGE.map(knopf('', '\u00a0'));   // Abgelegtes: eigene Zeile unter den Reitern, genauso ein Klick
+  $('ablage').replaceChildren('Ablage: ', bezahlt, el('span', '·'), gesamt);
   const sichtbar = alle.filter(i => imFilter(i) && suche.every(t => ((i.patient || '') + ' ' + i.number).toLowerCase().includes(t)));
   $('inbox').replaceChildren(...sichtbar.map(zeile));
   $('inbox-empty').hidden = sichtbar.length > 0;

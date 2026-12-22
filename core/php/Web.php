@@ -5094,7 +5094,7 @@ final class Web {
             . '<p><code class="secret">' . V::h(Starter::adresse()) . '</code></p>'
             . '<p>Die Einstiege in einzelne Funktionen sind zusätzliche Deep Links derselben Adresse mit dem Parameter <code>aktion</code>. T2med legt sie in der Drittanbieter-Verwaltung an; sie erscheinen in der Funktionsleiste.</p>'
             . '<table><thead><tr><th>Modul</th><th>Bezeichnung</th><th>Aktion</th><th>Deep Link</th></tr></thead><tbody>' . $rows . '</tbody></table>'
-            . '<p class="muted small">Anleitung mit Bildern für die Kasse: Kasse → Einstellungen → Zahlung &amp; T2med.</p></div>';
+            . '<p class="muted small">Anleitung mit Bildern für die Kasse: Kasse → Einstellungen → T2med.</p></div>';
     }
 
     public const SETUP_DATEI = 'Praxisherz-Setup.exe';

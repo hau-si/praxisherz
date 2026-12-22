@@ -43,7 +43,7 @@ final class Module {
             ['title' => Suite::gdt() ? (Suite::connected('t2med') ? 'T2med über FHIR und GDT angebunden' : 'T2med über GDT angebunden') : (Suite::connected('t2med') ? 'T2med-Verbindung von Praxisherz vorhanden' : 'T2med-Verbindung fehlt'), 'state' => Suite::gdt() || Suite::connected('t2med') ? 'done' : 'open',
                 'hint' => 'Einrichtung → T2med von Praxisherz (Adresse, API-Key, Zertifikat); der Link im Bereich „T2med-Anbindung“ führt direkt dorthin', 'link' => $link('s-fhir')],
             ['title' => $config->get('fhir', 'mode') === 'live' ? 'T2med-Anbindung live' : 'T2med-Anbindung noch im Testmodus', 'state' => $config->get('fhir', 'mode') === 'live' ? 'done' : 'open',
-                'hint' => 'Einstellungen → Zahlung & T2med', 'link' => $link('s-fhir')],
+                'hint' => 'Einstellungen → T2med', 'link' => $link('s-fhir')],
             ['title' => $config->get('sumup', 'mode') === 'live' ? 'SumUp live verbunden' : 'SumUp: noch Testmodus', 'state' => $config->get('sumup', 'mode') === 'live' ? 'done' : 'open',
                 'hint' => 'API-Key, Händlercode und Reader-ID eintragen, dann auf Live stellen', 'link' => $link('s-sumup')],
         ];
@@ -76,9 +76,9 @@ final class Module {
             $items[] = ['title' => 'Ablage: Ziel im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz, dann hier wählen', 'link' => $link('s-invoice_export')];
         }
         $items[] = ['title' => 'Rechnung per Post über Letterxpress versenden', 'state' => $config->get('letterxpress', 'enabled', false) ? 'done' : 'open', 'optional' => true,
-            'hint' => 'Einstellungen → Praxis & Rechnungen (Sammelversand aus T2med über den Drucker „vBriefversand“)', 'link' => $link('s-letterxpress')];
+            'hint' => 'Einstellungen → Versand (Sammelversand aus T2med über den Drucker „vBriefversand“)', 'link' => $link('s-letterxpress')];
         $items[] = ['title' => 'Rechnungen im Netzwerkspeicher ablegen (z. B. für die Steuerberatung)', 'state' => $config->get('invoice_export', 'enabled', false) ? 'done' : 'open', 'optional' => true,
-            'hint' => 'Einstellungen → Praxis & Rechnungen', 'link' => $link('s-invoice_export')];
+            'hint' => 'Einstellungen → Praxis und Rechnungen', 'link' => $link('s-invoice_export')];
         $datevZiel = (string)$config->get('buchhaltung', 'datev_ziel', '');
         if ($config->get('buchhaltung', 'datev', false) && $datevZiel !== '' && !isset(Suite::targets()[$datevZiel])) {
             $items[] = ['title' => 'Buchhaltung: Ziel der DATEV-Datei im Netzwerkspeicher fehlt', 'state' => 'error', 'hint' => 'Einrichtung → Verbindungen von Praxisherz, dann hier wählen', 'link' => $link('s-buchhaltung')];

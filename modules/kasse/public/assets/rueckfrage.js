@@ -1,6 +1,7 @@
 // Kasse: Rückfrage bei Geld (Entwurf B, Wahl des Nutzers 02.12.2026): Unter der Zeile bzw. dem Knopf klappt ein Feld auf mit
 // Überschrift, Zusammenfassung (Patient, Betrag, Folge) und zwei Textknöpfen. Kein Browser-Fenster.
 // ksRueckfrage(anker, {titel, zeilen: [[Bezeichnung, Wert], …], ja, rot, grund}) → Promise mit {grund} bei „Ja“, sonst null.
+// Mit wahl: [[wert, Text], …] statt „Ja“ ein Knopf je Möglichkeit → {wahl: wert}.
 window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   document.querySelectorAll('.ks-frage, .ks-frage-zeile').forEach((alt) => { if (alt.ksZu) alt.ksZu(); else alt.remove(); });
   const feld = document.createElement('div');
@@ -19,7 +20,12 @@ window.ksRueckfrage = (anker, opt) => new Promise((fertig) => {
   const knoepfe = document.createElement('p'); knoepfe.className = 'ks-frage-knoepfe';
   const ja = document.createElement('button'); ja.type = 'button'; ja.className = opt.rot ? 'danger' : 'primary'; ja.textContent = opt.ja || 'Ja';
   const nein = document.createElement('button'); nein.type = 'button'; nein.className = 'secondary'; nein.textContent = 'Abbrechen';
-  knoepfe.append(ja, nein); feld.append(knoepfe);
+  const auswahl = (opt.wahl || []).map(([wert, text]) => {
+    const k = document.createElement('button'); k.type = 'button'; k.className = 'secondary'; k.textContent = text; k.onclick = () => zu({wahl: wert}); return k;
+  });
+  if (auswahl.length === 1) auswahl[0].className = 'primary';
+  if (auswahl.length) nein.className = 'text-button';
+  knoepfe.append(...(auswahl.length ? auswahl : [ja]), nein); feld.append(knoepfe);
   let huelle = feld;
   if (anker && anker.tagName === 'TR') {   // in Tabellen: eigene Zeile über die ganze Breite
     huelle = document.createElement('tr'); huelle.className = 'ks-frage-zeile';

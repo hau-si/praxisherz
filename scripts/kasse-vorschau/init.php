@@ -5,7 +5,17 @@ $daten = getenv('VORSCHAU_DATEN') ?: '/tmp/kasse-vorschau';
 if (!is_dir($daten)) mkdir($daten, 0755, true);
 \PraxisherzKasse\Suite::$data = $daten;
 \PraxisherzKasse\Suite::$helper = dirname(__DIR__, 2) . '/core/php/modul/Praxisherz.php';
+// VORSCHAU_VERSAND=1: Drucken und Verschicken an der Rechnung zeigen (Praxisdrucker, Letterxpress und E-Mail im Testmodus, erfundene Werte; für tests/browser).
+$versand = (bool)getenv('VORSCHAU_VERSAND');
+if ($versand) {
+    if (!is_dir("$daten/verbindungen")) mkdir("$daten/verbindungen", 0755, true);
+    file_put_contents("$daten/verbindungen/kasse.json", json_encode(['letterxpress' => ['username' => 'beispiel', 'api_key' => 'beispiel', 'modus' => 'test'],
+        'mail' => ['host' => 'mail.example.org', 'port' => 587, 'sicherheit' => 'starttls', 'benutzer' => 'praxis', 'passwort' => 'beispiel', 'absender' => 'praxis@example.org']]));
+    $_SERVER['PRAXISHERZ_DRUCKER'] = rawurlencode(json_encode(['buero' => 'Buero']));
+}
+require_once \PraxisherzKasse\Suite::$helper;
 $_SERVER += ['PRAXISHERZ_BENUTZER' => 'anna', 'PRAXISHERZ_ROLLE' => 'admin', 'PRAXISHERZ_RECHTE' => '', 'PRAXISHERZ_CSRF' => 'x', 'PRAXISHERZ_PFAD' => '/kasse'];
+if ($versand) \PraxisherzKasse\Suite::use(new \PraxisherzModul('kasse', $_SERVER, "$daten/verbindungen"), $daten);
 \PraxisherzKasse\Suite::ensureGrundwerte();
 ks_app()->db->migrate();   // im Betrieb legt das Installationsprogramm die Tabellen an
 // Beispieldaten für die Bildschirmfotos: Leistungen und drei Rechnungen im Eingang (alles erfunden).
@@ -33,5 +43,10 @@ if (!$app->db->one("SELECT 1 AS x FROM payments LIMIT 1")) {
         $app->db->query('INSERT INTO payments(id,visit_id,request_id,request_hash,reference,reader_id,amount_cents,services_json,payment_status,created_at,paid_at,transaction_id,t2med_invoice,payment_method,t2med_done_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
             [bin2hex(random_bytes(16)), $v, bin2hex(random_bytes(8)), 'h' . $i, 'POS-' . $i, 'reader', $cents, '[]', $st, $at, $st === 'successful' ? $at + 60 : null, $st === 'successful' ? 'TX' . (1000 + $i) : null, $nr, $method, $i === 1 ? $at + 120 : null]);
     }
+}
+if ($versand) {
+    $app->db->query('UPDATE invoice_inbox SET pdf=?', [(string)file_get_contents(dirname(__DIR__, 2) . '/modules/kasse/tests/fixtures/t2med-beispielrechnung.pdf')]);
+    foreach (['office_printing' => ['enabled' => true], 'letterxpress' => ['enabled' => true], 'mail' => ['enabled' => true], 'versand' => ['email' => true, 'passwort' => 'birthdate']] as $bereich => $werte)
+        \PraxisherzKasse\Settings::save($app->db, ks_base_config(), $bereich, $werte);
 }
 echo "Daten in $daten\n";

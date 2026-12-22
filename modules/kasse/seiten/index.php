@@ -63,7 +63,7 @@ $bodyDaten = ' data-base="' . $base . '" data-signatur="' . ks_h($signatur) . '"
 $knopf = static fn(string $id, string $klasse, string $text): string => "<button id=\"$id\" class=\"$klasse\" hidden>$text</button>";
 /** Statuszeile unter einem Knopf (role=status, zunächst versteckt). */
 $status = static fn(string $id): string => "<p id=\"$id\" class=\"muted\" role=\"status\" hidden></p>";
-$zahlarten = [['card', 'karte', 'Karte', ''], ['cash', 'bar', 'Bar', ''], ['transfer', 'ueberweisung', 'Überweisung', 'pay-transfer-label']];
+$zahlarten = [['pay', 'karte', 'Karte'], ['pay-cash', 'bar', 'Bar'], ['pay-transfer', 'ueberweisung', 'Überweisung']];   // je ein Klick (app.js: kassieren)
 $rahmenarten = [
     'standard' => 'Ärztlich · Schwelle 2,3 / max. 3,5',
     'technical' => 'Technisch (A, E, O) · Schwelle 1,8 / max. 2,5',
@@ -172,7 +172,7 @@ if ($rahmen) { ?>
     <div class="total">
       <span>Gesamt</span><strong id="total">0,00 €</strong>
     </div>
-    <button id="sign-send" type="button" class="secondary wide" hidden>✍ Zur Unterschrift (Signatur)</button>
+    <button id="sign-send" type="button" class="secondary wide" hidden><?= $sym('unterschrift') ?><span>Zur Unterschrift</span></button>
     <p id="sign-note" class="muted small" hidden></p>
     <div class="reader-busy" id="reader-busy" hidden>
       <h2 id="reader-title">Terminal belegt</h2>
@@ -182,13 +182,12 @@ if ($rahmen) { ?>
       <button class="text-button" id="reader-status">Status prüfen</button>
       <button class="text-button" id="reader-nicht-bezahlt" hidden>Am Terminal geprüft: nicht bezahlt</button>
     </div>
-    <div id="pay-method" class="pay-method" role="radiogroup" aria-label="Zahlungsart">
-<?php foreach ($zahlarten as [$wert, $symbol, $text, $labelId]) { ?>
-      <label<?= $labelId !== '' ? ' id="' . $labelId . '" hidden' : '' ?>><input type="radio" name="pay-method" value="<?= $wert ?>"<?= $wert === 'card' ? ' checked' : '' ?>><span><?= $sym($symbol, 'pay-ico') ?> <?= $text ?></span></label>
+    <div class="pay-knoepfe" role="group" aria-label="Zahlung">
+<?php foreach ($zahlarten as [$id, $symbol, $text]) { ?>
+      <button id="<?= $id ?>" type="button" class="<?= $id === 'pay' ? 'primary' : 'secondary' ?> wide"<?= $id === 'pay-transfer' ? ' hidden' : '' ?> disabled><?= $sym($symbol) ?><span><?= $text ?></span></button>
 <?php } ?>
     </div>
     <p id="pay-method-note" class="muted small" hidden></p>
-    <button id="pay" class="primary wide" disabled>Karte</button>
   </div>
 </section>
 

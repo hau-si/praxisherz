@@ -25,11 +25,11 @@ final class Settings {
             'max_amount_cents' => ['type' => 'money', 'label' => 'Höchstbetrag pro Zahlung (Euro)'],
         ]],
         // Ablauf an der Kasse (Entwurf A, Wahl des Nutzers 11.12.2026): früher Häkchen „Rechnung nach der Zahlung drucken“ in der Kasse.
-        'ablauf' => ['label' => 'Zahlung & Druck (Ablauf an der Kasse)', 'fields' => [
+        'ablauf' => ['label' => 'Zahlung und Druck', 'fields' => [
             'zahlart' => ['type' => 'choice', 'label' => 'Vorgewählte Zahlungsart', 'default' => 'card', 'choices' => ['card' => 'Karte', 'cash' => 'Bar']],
-            'rechnung' => ['type' => 'choice', 'label' => 'T2med-Rechnung auf dem Praxisdrucker drucken', 'default' => 'immer', 'choices' => [
-                'immer' => 'Nach Karte und Bar und bei „Später (Überweisung)“', 'bezahlt' => 'Nur nach Karte und Bar', 'nie' => 'Nie von selbst (nur über das Druck-Symbol)']],
-            'eigene' => ['type' => 'choice', 'label' => 'Eigene Rechnung (IGeL, freie Eingabe) nach der Zahlung drucken', 'default' => 'nie', 'choices' => [
+            'rechnung' => ['type' => 'choice', 'label' => 'T2med-Rechnung drucken', 'default' => 'immer', 'choices' => [
+                'immer' => 'Nach Karte und Bar und bei Überweisung', 'bezahlt' => 'Nur nach Karte und Bar', 'nie' => 'Nie von selbst (nur über „Rechnung drucken“)']],
+            'eigene' => ['type' => 'choice', 'label' => 'Eigene Rechnung (IGeL) drucken', 'default' => 'nie', 'choices' => [
                 'nie' => 'Nicht drucken', 'office' => 'Auf dem Praxisdrucker', 'receipt' => 'Auf dem Bondrucker']],
             'weiter' => ['type' => 'choice', 'label' => 'Nach der Zahlung', 'default' => '15', 'choices' => [
                 '15' => 'Nach 15 Sekunden zur nächsten offenen Rechnung', 'sofort' => 'Gleich zur nächsten offenen Rechnung', 'stehen' => 'Fertig-Anzeige stehen lassen']],
@@ -74,12 +74,12 @@ final class Settings {
         'invoice_inbox' => ['label' => 'T2med-Rechnungen übernehmen', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen über den Drucker „vKasse“ übernehmen'],
             'max_age_days' => ['type' => 'int', 'label' => 'Offene Rechnungen anbieten für (Tage)', 'default' => 14],
-            'label_number' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor der Rechnungsnummer (einer pro Zeile)', 'optional' => true],
-            'label_date' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor dem Rechnungsdatum', 'optional' => true],
-            'label_total' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor der Gesamtsumme', 'optional' => true],
-            'label_transfer' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor dem Überweisungsbetrag (Gegenprobe)', 'optional' => true],
+            'label_number' => ['type' => 'list', 'label' => 'Textschnipsel vor der Rechnungsnummer (einer pro Zeile)', 'optional' => true],
+            'label_date' => ['type' => 'list', 'label' => 'Textschnipsel vor dem Rechnungsdatum', 'optional' => true],
+            'label_total' => ['type' => 'list', 'label' => 'Textschnipsel vor der Gesamtsumme', 'optional' => true],
+            'label_transfer' => ['type' => 'list', 'label' => 'Textschnipsel vor dem Überweisungsbetrag (Gegenprobe)', 'optional' => true],
             'number_prefix' => ['type' => 'list', 'label' => 'Kürzel der Rechnungsnummern (einer pro Zeile, z. B. IG)', 'optional' => true],
-            'label_patient' => ['type' => 'list', 'label' => 'Eigene Textschnipsel vor Patient und Geburtsdatum', 'optional' => true],
+            'label_patient' => ['type' => 'list', 'label' => 'Textschnipsel vor Patient und Geburtsdatum', 'optional' => true],
         ]],
         'letterxpress' => ['label' => 'Letterxpress (Rechnung per Post)', 'fields' => [
             'enabled' => ['type' => 'bool', 'label' => 'Rechnungen per Post über Letterxpress versenden', 'help' => 'Benutzername, API-Key und Test/Live stehen zentral unter Einrichtung → Verbindungen → Letterxpress.'],
@@ -90,7 +90,7 @@ final class Settings {
         ]],
         'versand' => ['label' => 'Rechnungsversand (verschlüsselte E-Mail, Sammelversand)', 'fields' => [
             'email' => ['type' => 'bool', 'label' => 'Rechnungen als verschlüsseltes PDF per E-Mail senden', 'default' => false,
-                'help' => 'Braucht den E-Mail-Versand (oben). Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
+                'help' => 'Braucht den Abschnitt „E-Mail-Versand“. Die Rechnung geht als PDF mit Passwort an den Patienten; ohne Passwort lässt sie sich nicht öffnen.'],
             'form' => ['type' => 'choice', 'label' => 'Form der Rechnung in der E-Mail', 'default' => 'pdf', 'choices' => RechnungMail::FORMEN,
                 'help' => 'ZIP-Datei: Der Patient entpackt einmal mit dem Passwort und kann das PDF danach ohne Passwort weitergeben, z. B. an seine Versicherung. Manche Geräte brauchen dafür ein Entpackprogramm (AES-Verschlüsselung).'],
             'passwort' => ['type' => 'choice', 'label' => 'Passwort', 'default' => 'sms', 'choices' => RechnungMail::WEGE,

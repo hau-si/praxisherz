@@ -30,34 +30,17 @@ function el(tag, text, cls, attrs) {
   for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, v);
   return node;
 }
-// Hilfe-Symbol mit Erklärung, Beispiel und Bedeutung der Auswahlmöglichkeiten (Maus, Tastatur, Antippen).
+// Rundes „?“ der Basis (core.js zeigt den Text): Erklärung, Bedeutung der Auswahlmöglichkeiten, Beispiel.
 function tip(field) {
-  if (!field.tip && !field.example && !field.options) return null;
-  const box = el('span', null, 'tip-box', {role: 'tooltip'});
-  if (field.tip) box.append(el('span', field.tip, 'tip-text'));
-  if (field.options && field.choices) for (const [value, text] of Object.entries(field.options)) {
-    const line = el('span', null, 'tip-option'); line.append(el('strong', (field.choices[value] || value) + ': '), document.createTextNode(text)); box.append(line);
-  }
-  if (field.example) { const line = el('span', null, 'tip-example'); line.append(el('strong', 'Beispiel: '), el('code', field.example)); box.append(line); }
-  const button = el('button', '?', 'tip', {type: 'button', 'aria-label': 'Hilfe zu ' + field.label});
-  button.onclick = event => { event.preventDefault(); const open = !button.classList.contains('open');
-    document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); button.classList.toggle('open', open); };
-  button.append(box);
-  const place = () => requestAnimationFrame(() => fitTip(button, box));
-  button.addEventListener('mouseenter', place); button.addEventListener('focus', place); button.addEventListener('click', place);
-  return button;
+  const teile = [];
+  if (field.tip) teile.push(field.tip);
+  if (field.options && field.choices) for (const [value, text] of Object.entries(field.options)) teile.push((field.choices[value] || value) + ': ' + text);
+  if (field.example) teile.push('Beispiel: ' + field.example);
+  if (!teile.length) return null;
+  const knopf = el('button', null, 'hilfe-knopf', {type: 'button', 'aria-expanded': 'false', title: 'Erklärung zeigen', 'aria-label': 'Hilfe zu ' + field.label, 'data-hilfe': teile.join('\n\n')});
+  knopf.append(sym('hilfe'));
+  return knopf;
 }
-/** Tooltip im sichtbaren Bereich halten: am rechten (oder linken) Rand nach innen schieben, Pfeil bleibt beim Symbol. */
-function fitTip(button, box) {
-  box.style.left = '-12px'; box.style.removeProperty('--arrow');
-  const margin = 8, rect = box.getBoundingClientRect(), width = document.documentElement.clientWidth;
-  let shift = 0;
-  if (rect.right > width - margin) shift = width - margin - rect.right;
-  if (rect.left + shift < margin) shift = margin - rect.left;
-  if (shift) { box.style.left = (-12 + shift) + 'px'; box.style.setProperty('--arrow', Math.max(10, 16 - shift) + 'px'); }
-}
-document.addEventListener('click', event => { if (!event.target.closest('.tip')) document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); });
-document.addEventListener('keydown', event => { if (event.key === 'Escape') document.querySelectorAll('.tip.open').forEach(t => t.classList.remove('open')); });
 
 async function api(action, data = {}) { return rawApi(action, data); }
 // Verlangt das Speichern erst Passwort und Code, bleiben die Eingaben im Tab liegen und stehen nach der Rückkehr wieder im Formular
@@ -87,7 +70,7 @@ function eingabenZurueck() {
   if (!form) return;
   form.dispatchEvent(new Event('change', {bubbles: true}));
   location.hash = 's-' + m.bereich;
-  message('Bestätigt. Ihre Eingaben sind noch da – bitte noch einmal auf „Speichern“ klicken.' + (m.geheim ? ' Passwörter und Schlüssel bitte neu eintragen.' : ''));
+  gespeichert(m.bereich, 'Bestätigt. Ihre Eingaben sind noch da – bitte noch einmal auf „Speichern“ klicken.' + (m.geheim ? ' Passwörter und Schlüssel bitte neu eintragen.' : ''));
 }
 async function rawApi(action, data = {}) {
   const response = await fetch(BASE + 'settings-api.php', {method: 'POST', credentials: 'same-origin',
@@ -99,12 +82,19 @@ async function rawApi(action, data = {}) {
   if (!response.ok) throw new Error(result.error || 'Fehler ' + response.status);
   return result;
 }
+let meldungAnker = null;   // zuletzt gedrückter Knopf: Die Meldung erscheint in dessen Karte (wie in den anderen Modulen), sonst oben
 function message(text, error) {
-  if (text && $('lade')) $('lade').hidden = true; const m = $('message'); m.hidden = !text; m.textContent = text || ''; m.classList.toggle('error', !!error);
-  // Seite bleibt stehen: Ist die Meldung oben nicht im Bild, schwebt sie kurz unten (Stil .schwebt aus core.css)
+  if (text && $('lade')) $('lade').hidden = true;
+  const m = $('message'), reihe = meldungAnker && meldungAnker.isConnected ? meldungAnker.closest('.row-buttons') || meldungAnker : null;
+  if (reihe && text) reihe.insertAdjacentElement('afterend', m);
+  m.hidden = !text; m.textContent = text || ''; m.classList.toggle('error', !!error); m.classList.toggle('notice', !error); m.setAttribute('role', error ? 'alert' : 'status');
+  if (reihe && text) m.scrollIntoView({block: 'nearest'});
+  // Seite bleibt stehen: Ist die Meldung nicht im Bild, schwebt sie kurz unten (Stil .schwebt aus core.css)
   clearTimeout(message.uhr); m.classList.remove('schwebt');
   if (text && m.getBoundingClientRect().bottom < 0) { m.classList.add('schwebt'); message.uhr = setTimeout(() => m.classList.remove('schwebt'), error ? 20000 : 8000); }
 }
+/** Nach dem Speichern sind die Karten neu gezeichnet: Meldung an den neuen Knopf dieses Abschnitts. */
+function gespeichert(bereich, text) { meldungAnker = document.querySelector('#s-' + CSS.escape(bereich) + ' form button[type=submit]'); message(text); }
 function show(view) { if ($('lade')) $('lade').hidden = true; for (const id of ['settings']) if ($(id)) $(id).hidden = id !== view; }
 
 function values(form, section) {
@@ -126,6 +116,7 @@ function applyVisibility(form, section) {
 }
 function render(data) {
   csrf = data.csrf || csrf;
+  $('settings').before($('message'));   // Karten werden neu gezeichnet: die Meldung vorher herausnehmen
   $('mode').hidden = false;
   $('mode').textContent = data.mode === 'live' ? (data.fhir_mode === 'live' ? 'LIVE' : 'LIVE · T2MED TESTMODUS') : 'TESTMODUS'; $('mode').classList.toggle('test', /TESTMODUS/.test($('mode').textContent));
   $('mode').classList.toggle('live', data.mode === 'live');
@@ -138,9 +129,9 @@ function render(data) {
     if (section.id === 'buchhaltung') { root.append(renderBuchhaltung(section)); continue; }
     const card = el('section', null, 'card settings-card', {id: 's-' + section.id, 'data-generated': '1'});
     card.append(el('h2', section.label));
-    const form = el('form', null, 'settings-form');
+    const form = el('form', null, 'settings-form form-zwei');
     for (const field of section.fields) {
-      const row = el('div', null, 'field', {'data-field': field.key});
+      const row = el('div', null, 'field' + (field.type === 'bool' || field.type === 'pem' ? ' breit' : ''), {'data-field': field.key});
       const id = 'f-' + section.id + '-' + field.key;
       let input;
       if (field.type === 'bool') {
@@ -203,7 +194,7 @@ function render(data) {
     };
     form.onsubmit = event => { event.preventDefault(); busy(save, async () => {
       const result = await api('save', {section: section.id, values: values(form, section)});
-      render(result); message(result.message); location.hash = 's-' + section.id;
+      render(result); location.hash = 's-' + section.id; gespeichert(section.id, result.message);
     }); };
     card.append(form); root.append(card);
     applyVisibility(form, section);
@@ -276,15 +267,20 @@ function printerFold(id, done) {
   fold.ontoggle = () => { if (String(fold.open) !== fold.dataset.auto) fold.dataset.touched = '1'; };
 }
 
-// ---- Reiter: laufende Arbeit, Praxisangaben, Drucker, einmalige Einrichtung ---------------
-// Einmalige Einrichtung in einklappbaren Themenblöcken (alles Weitere steht in den Reitern daneben).
+// ---- Bereiche der Einstellungen (links wie in allen Modulen, Praxisherz.einst) ---------------
+// symbol = data-symbol (Tabelle in docs/MODUL-GESTALTUNG.md); satz = ein grauer Satz unter der Überschrift.
 const GROUPS = [
-  {id: 'praxis', label: 'Praxis & Rechnungen', cards: ['s-practice', 's-tax', 's-app', 's-mail', 's-letterxpress', 'letter-printer-help', 's-versand', 's-invoice_export']},
-  {id: 'zahlung', label: 'Zahlung & T2med', cards: ['s-ablauf', 's-sumup', 's-fhir', 's-invoice_inbox', 'invoice-printer-help']},
-  {id: 'drucker', label: 'Drucker', cards: ['s-printing', 's-office_printing']},
-  {id: 'buchhaltung', label: 'Buchhaltung (DATEV, Lexware Office)', cards: ['s-buchhaltung']},
-  {id: 'netz', label: 'Arbeitsplätze', cards: ['s-clients']},
-  {id: 'sicherheit', label: 'Protokoll', cards: ['s-audit']},
+  {id: 'zahlung', label: 'Zahlung und Druck', symbol: 'karte', satz: 'Was an der Kasse vorgewählt ist und was von selbst gedruckt wird.', cards: ['s-ablauf']},
+  {id: 'sumup', label: 'SumUp', symbol: 'euro', satz: 'Kartenzahlung am SumUp Solo; im Testmodus wird nichts abgebucht.', cards: ['s-sumup', 's-app']},
+  {id: 't2med', label: 'T2med', symbol: 'herz', satz: 'Aufruf aus der Patientenakte und Eintrag der Zahlung.', cards: ['s-fhir']},
+  {id: 'uebernahme', label: 'Rechnungen aus T2med', symbol: 'rechnung', satz: 'Welche gedruckten Rechnungen die Kasse annimmt und woran sie die Angaben erkennt.', cards: ['s-invoice_inbox', 'invoice-printer-help']},
+  {id: 'eingang', label: 'Rechnungseingang', symbol: 'eingang', satz: 'Nur Rechnungen, die „vKasse“ angenommen, aber nicht übernommen hat; alle anderen stehen auf der Startseite.', cards: ['s-inbox-list']},
+  {id: 'praxis', label: 'Praxis und Rechnungen', symbol: 'arztpraxis', satz: 'Angaben auf Belegen und eigenen Rechnungen.', cards: ['s-practice', 's-tax', 's-numbers', 's-bank', 's-invoice_export']},
+  {id: 'versand', label: 'Versand', symbol: 'senden', satz: 'Rechnungen und Belege per Post oder E-Mail.', cards: ['s-versand', 's-letterxpress', 'letter-printer-help', 's-mail']},
+  {id: 'drucker', label: 'Drucker', symbol: 'drucken', satz: 'Welche Drucker die Kasse verwendet.', cards: ['s-printing', 's-office_printing']},
+  {id: 'buchhaltung', label: 'Buchhaltung', symbol: 'tabelle', satz: '', cards: ['s-buchhaltung']},
+  {id: 'netz', label: 'Arbeitsplätze', symbol: 'bildschirm', satz: '', cards: ['s-clients']},
+  {id: 'sicherheit', label: 'Protokoll', symbol: 'verlauf', satz: 'Änderungen an dieser Seite mit Zeit, Gerät und Benutzer.', cards: ['s-audit']},
 ];
 // Die Einstellungsseite hat nur noch einen Bereich (keine Reiter mehr); die Leistungsliste liegt auf der eigenen Seite „IGeL“.
 const TABS = [
@@ -312,11 +308,10 @@ function layoutTabs(data) {
     const feld = $('panel-' + tab.id); const panel = feld.querySelector(':scope > .einst-inhalt') || feld; const lead = $('s-checklist'); if (lead) panel.append(lead);
     for (const group of tab.groups) {
       let box = $('group-' + group.id);
-      if (!box) { box = el('details', null, 'setup-group fold', {id: 'group-' + group.id}); const sum = el('summary'); sum.append(el('span', '○', 'mark-icon'), el('strong', group.label), el('span', '', 'tag', {id: 'tag-' + group.id})); box.append(sum); }
+      if (!box) { box = el('details', null, 'setup-group fold' + (group.cards.length === 1 ? ' einzeln' : ''), {id: 'group-' + group.id, 'data-symbol': group.symbol}); const sum = el('summary'); sum.append(el('strong', group.label), el('span', '', 'tag', {id: 'tag-' + group.id})); box.append(sum); if (group.satz) box.append(el('p', group.satz, 'muted small bereich-satz')); }
       panel.append(box);
       for (const id of group.cards) { const card = $(id); if (card) box.append(card); }
     }
-    const eingang = $('s-inbox-list'); if (eingang) panel.append(eingang);
   }
   const open = renderChecklist(data);
   rankGroups();
@@ -330,26 +325,16 @@ function layoutTabs(data) {
     if (tabOf(hash)) setTimeout(() => $(hash)?.scrollIntoView({block: 'start'}), 50);
   } else activate(activeTab);
 }
-// Themenblöcke wie in der Basis: Rot (erneut nötig/Fehler) zuerst, dann Offenes, dann Fertiges; Rotes und Offenes ist aufgeklappt.
+// Zustand je Bereich: Schild und Punkt nur, wenn etwas zu tun ist (gelb offen, rot erneut nötig oder fehlerhaft); die Reihenfolge links ordnet die Basis.
 let lastItems = [];
 function rankGroups() {
-  const feld = $('panel-einrichtung'); if (!feld) return;
-  const panel = feld.querySelector(':scope > .einst-inhalt') || feld;
-  const rows = [];
   for (const group of GROUPS) {
-    const box = $('group-' + group.id); if (!box) continue;
+    const tag = $('tag-' + group.id); if (!tag) continue;
     const mine = lastItems.filter(i => !i.optional && !i.info && group.cards.includes(i.card));
     const bad = mine.filter(i => i.error).length, need = mine.filter(i => !i.done).length;
-    const rank = bad ? 0 : need ? 1 : 2;
-    box.dataset.rank = String(rank);
-    const mark = box.querySelector('.mark-icon'), tag = $('tag-' + group.id);
-    mark.textContent = bad ? '!' : need ? '○' : '✓'; mark.className = 'mark-icon ' + (bad ? 'error' : need ? 'open' : 'done');
-    tag.textContent = bad ? bad + ' rot' : need ? need + ' offen' : 'fertig'; tag.className = 'tag ' + (bad ? 'err' : need ? 'warn' : 'ok');
-    if (rank < 2 && !box.dataset.touched) box.open = true;
-    rows.push([rank, GROUPS.indexOf(group), box]);
+    tag.hidden = !need;
+    tag.textContent = bad ? 'bitte ansehen' : need ? need + ' offen' : ''; tag.className = 'tag' + (bad ? ' err' : need ? ' warn' : '');
   }
-  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  for (const [, , box] of rows) panel.append(box);
 }
 function activate(id) {
   activeTab = id;
@@ -447,12 +432,12 @@ function renderChecklist(data) {
   lastOpenCards = required.filter(i => !i.done).map(i => i.card);
   lastItems = items;
   badge('einrichtung', open);
-  const fold = $('checklist-fold'), tag = $('checklist-tag');
-  if (tag) { tag.textContent = open ? open + ' offen' : 'fertig'; tag.className = 'tag ' + (open ? 'warn' : 'ok'); }
-  if (fold && !fold.dataset.touched) { fold.open = open > 0; fold.dataset.auto = String(open > 0); fold.ontoggle = () => { if (String(fold.open) !== fold.dataset.auto) fold.dataset.touched = '1'; }; }
+  const tag = $('checklist-tag');
+  tag.hidden = !open; tag.textContent = open + ' offen'; tag.className = 'tag' + (open ? ' warn' : '');
   return open;
 }
 async function busy(button, action) {
+  meldungAnker = button;
   button.disabled = true;
   try { await action(); } catch (error) { message(error.message, true); } finally { button.disabled = false; }
 }
@@ -522,6 +507,10 @@ async function loadCatalog() {
 function catField(labelText, input, hint) {
   const f = el('div', null, 'field'); f.append(el('label', labelText), input); if (hint) f.append(el('small', hint, 'muted')); return f;
 }
+function bearbeitenKnopf(name) {
+  const k = el('button', null, 'ib', {type: 'button', title: 'Bearbeiten', 'aria-label': '„' + name + '“ bearbeiten'});
+  k.append(sym('bearbeiten')); return k;
+}
 function renderCatalog(data) {
   catalogData = data;
   const box = $('catalog-box'); box.replaceChildren();
@@ -529,7 +518,7 @@ function renderCatalog(data) {
   // Liste
   if (!data.services.length) box.append(el('p', 'Noch keine Leistungen angelegt.', 'leerstand'));
   else {
-    const table = el('table', null, 'fw-table'), head = el('tr');
+    const table = el('table', null, 'fw-table leistungen'), head = el('tr');
     for (const h of ['Bezeichnung', 'GOÄ', 'Faktor', 'Preis', 'MwSt.', 'Unterschrift', '']) head.append(el('th', h));
     table.append(head);
     for (const sv of data.services) {
@@ -537,7 +526,9 @@ function renderCatalog(data) {
       const name = el('td', sv.label + (sv.on_request ? ' (auf Verlangen)' : ''));
       const factor = sv.goae_code && sv.factor ? sv.factor.replace('.', ',') + (sv.fee_type !== 'standard' ? ' · ' + (feeLabels[sv.fee_type] || '') : '') : '–';
       tr.append(name, el('td', sv.goae_code || '–'), el('td', factor), el('td', eur(sv.price_cents)), el('td', sv.vat ? 'ja' : '–'), el('td', sv.signature ? 'ja' : '–'));
-      const actions = el('td'); const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
+      // Am Handy steht jede Leistung in zwei Zeilen (rahmen.css): Beschriftung vor dem Wert, leere Angaben entfallen
+      [...tr.children].forEach((td, i) => { if (td.textContent === '–') td.classList.add('leer'); if ([1, 2, 4, 5].includes(i)) td.dataset.spalte = ['', 'GOÄ', 'Faktor', '', 'MwSt.', 'Unterschrift'][i]; });
+      const actions = el('td', null, 'knoepfe'); const edit = bearbeitenKnopf(sv.label);
       edit.onclick = () => fillCatalogForm(sv);
       // Knöpfe A (docs/MODUL-GESTALTUNG.md): runder Mülleimer, core.js fragt an der Stelle nach (data-loeschen)
       const del = el('button', '', 'ib rot', {type: 'button', title: 'Aus der Auswahl löschen (frühere Zahlungen bleiben erhalten)', 'aria-label': '„' + sv.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
@@ -634,7 +625,7 @@ function renderCatalog(data) {
     const sum = data.services.filter(s => g.services.includes(s.id)).reduce((t, s) => t + s.price_cents, 0);
     const row = el('div', null, 'manage-row');
     row.append(el('span', g.label + ' · ' + eur(sum) + ' (' + data.services.filter(s => g.services.includes(s.id)).map(s => s.label).join(', ') + ')'));
-    const edit = el('button', 'Bearbeiten', 'secondary small-button', {type: 'button'});
+    const edit = bearbeitenKnopf(g.label);
     const del = el('button', '', 'ib rot', {type: 'button', title: 'Kombination löschen (die Einzelleistungen bleiben erhalten)', 'aria-label': 'Kombination „' + g.label + '“ löschen', 'data-loeschen': 'Wirklich löschen?'});
     del.replaceChildren(sym('loeschen'));
     del.onclick = () => busy(del, async () => apply(await api('catalog_group_delete', {id: g.id})));
@@ -1012,7 +1003,7 @@ function renderBuchhaltung(section) {
     const werte = {};
     for (const f of section.fields) { const i = form.elements[f.key]; if (i) werte[f.key] = f.type === 'bool' ? i.checked : i.value; }
     const result = await api('save', {section: 'buchhaltung', values: werte});
-    render(result); message(result.message); location.hash = 's-buchhaltung';
+    render(result); location.hash = 's-buchhaltung'; gespeichert('buchhaltung', result.message);
   }); };
   card.append(form);
   buchLaden(buchJahr);
