@@ -345,7 +345,7 @@ $py = 'import sys; from pathlib import Path; from zoneinfo import ZoneInfo; sys.
 exec(implode(' ', array_map('escapeshellarg', ['python3', '-c', $py, dirname(__DIR__) . '/kienzlefon', "$dir/daten/kienzlefon/telepraxis-public.pem", "$dir/daten/kienzlefon/vorgaenge"])), $aus, $rc);
 $o = aufruf($dir, '/telefon/vorgaenge', 'vorgaenge');
 check($rc === 0 && str_contains($o, 'Max Mustermann') && str_contains($o, 'Impfung') && str_contains($o, 'Neu<span class="n">1</span>') && str_contains($o, 'data-anzahl='), 'Anliegen auf der Seite');
-check(str_contains($o, 'class="vg-zeile gruen aktiv"') && str_contains($o, 'href="/telefon/?bereich=neu&amp;id=20261126_091400_000001"'), 'Zeile links, erstes Anliegen gewählt');
+check(str_contains($o, 'class="vg-zeile grau aktiv"') && str_contains($o, 'href="/telefon/?bereich=neu&amp;id=20261126_091400_000001"'), 'Zeile links, erstes Anliegen gewählt');
 check(str_contains(aufruf($dir, '/telefon/', 'vorgaenge'), 'Anliegen<span class="zaehler" title="neue Anliegen">1</span></a>'), 'Zähler am Knopf Anliegen');
 check(str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), '<span class="zaehler"') === false, 'Ohne Recht kein Zähler');
 check(str_contains(aufruf($dir, '/telefon/vorgaenge', 'sprachmenue', 'benutzer', ['aktion' => 'vorgang-erledigt', 'praxisherz-csrf' => $csrf, 'id' => '20261126_091400_000001']), '#CODE=403'), 'Erledigen ohne Recht');

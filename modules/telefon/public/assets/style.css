@@ -7,24 +7,22 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .button.mit-icon svg { flex: none; }
 .tf-tabelle { width: 100%; border-collapse: collapse; }
 .tf-tabelle td, .tf-tabelle th { vertical-align: middle; text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
-.tf details.fold { border: 1px solid var(--line); border-radius: 12px; background: #ffffff; margin: 0 0 8px; padding: 0 14px; }
-.tf details.fold > summary { padding: 11px 0; cursor: pointer; }
-.tf details.fold > summary h2 { display: inline; font-size: 16px; }
-.tf details.fold[open] > summary { border-bottom: 1px solid #eef4f1; margin-bottom: 8px; }
+.tf .einst-inhalt > details.fold { border: 1px solid var(--line); border-radius: 16px; background: #ffffff; margin: 0 0 12px; padding: 4px 24px; }
+.tf details.fold > summary h2 { margin-top: 0; margin-bottom: 0; font-size: 16px; }
 .tf-body { padding: 4px 0 12px; }
 .tf-form { display: grid; gap: 8px; max-width: 620px; margin: 10px 0; }
 .tf-form label { display: grid; gap: 3px; font-weight: 600; }
 .tf-form label.check { display: flex; gap: 8px; align-items: center; font-weight: 400; }
 .tf-form small { font-weight: 400; }
-.tf-form fieldset { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 12px; display: grid; gap: 8px; }
-.tf-form legend { font-weight: 700; padding: 0 4px; }
-.tf-form > button { justify-self: start; margin-top: 4px; }
+.tf-form fieldset { display: grid; gap: 8px; min-width: 0; }
+.tf-form > button { justify-self: start; margin-top: 12px; }
 .tf-schmal { max-width: 360px; }
 .tf-liste { display: grid; gap: 6px; margin-bottom: 8px; }
 .tf-zeile { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .tf-knoepfe { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .tf-knoepfe form, .tf-inline { display: inline-flex; gap: 6px; align-items: center; margin: 0; }
 .tf-inline input[name="name"] { width: 14em; }
+.tf-inline > button { margin: 0; }
 .tf-inline label.check { display: inline-flex; gap: 4px; align-items: center; font-weight: 400; }
 .tf-zugang dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; }
 .tf-zugang dt { font-weight: 600; }
@@ -55,22 +53,21 @@ main.modul { max-width: 1400px; margin: 0; padding: 32px 40px 48px; }   /* docs/
 .tf-dl .tf-dl { margin-top: 0; }
 .tf-gruppen { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .tf-gruppe h2 { display: flex; gap: 8px; align-items: center; margin: 0 0 2px; }
-.tf-rot h2 { color: #c0392b; }
 .tf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tf-chips form { margin: 0; }
+.tf-chips form, .tf-chips form > button { margin: 0; }
 .tf-chip { display: inline-block; border: 1px solid #eef4f1; border-radius: 999px; padding: 4px 12px; background: #eef4f1; color: #315f53; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .tf-chip.an { background: #12695d; border-color: #12695d; color: #ffffff; }
 .tf-rot .tf-chip.an { background: #fbeeea; border-color: #c0392b; color: #7f1d1d; }
-.tf-chip.aus { opacity: .5; cursor: not-allowed; border-style: dashed; }
+.tf-chip.aus { cursor: not-allowed; border-style: dashed; border-color: #8a9b96; background: #ffffff; color: #5c6e69; font-weight: 400; }
 button.tf-chip.aus { cursor: pointer; }
-button.tf-chip.aus:hover { opacity: 1; }
+button.tf-chip.aus:hover { color: #12695d; border-color: #12695d; }
 .tf-chip:focus-visible { outline: 2px solid #12695d; outline-offset: 2px; }
 .tf-form .tf-tabelle input.tf-taste { width: 5em; }
 .tf-dringend { border-left: 4px solid #c0392b; }
 .tf-bearbeiter { margin-top: 4px; font-size: 14px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .tf-bearbeiter form { display: inline; margin: 0; }
 .tf button.link { background: none; border: 0; padding: 0; color: #12695d; text-decoration: underline; cursor: pointer; font: inherit; font-size: 13px; }
-.tf-abgehakt > .tf-dl { opacity: .55; text-decoration: line-through; }
+.tf-abgehakt > .tf-dl { color: #5c6e69; text-decoration: line-through; }
 .tf-neu-hinweis { padding: 10px 14px; border-radius: 10px; background: #fff0ca; }
 .tf-ton ul { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .tf-ton li { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
@@ -107,10 +104,10 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-hinweis { position: fixed; z-index: 60; right: 20px; bottom: 20px; max-width: 420px; padding: 10px 14px; border-radius: 10px; box-shadow: 0 8px 24px #24463d33; font-weight: 600; }
 .tf-laden { margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #e5f3ed; font-weight: 600; }
 .tf-laden.fehler { background: #fbeeea; color: var(--error); }
-.tf-leiste { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 10px 16px; margin: 0 0 12px; }
+.tf-leiste { margin: 0 0 12px; }
 .tf-leiste-link { margin-left: auto; font-weight: 600; }
 .tf-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 12px; }
-.tf-kpi .card { margin: 0; display: grid; gap: 2px; }
+.tf-kpi .card { margin: 0; display: grid; gap: 2px; align-content: start; }
 .tf-kpi strong { font-size: 28px; color: #16503f; }
 .tf-statgrid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 12px; }
 .tf-statgrid .card { margin: 0 0 12px; }
@@ -120,7 +117,7 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-bt.we .tf-b { background: #b9c7c3; }
 .tf-bz, .tf-bl { font-size: 12px; color: var(--muted); }
 .tf-anliegen { width: 100%; border-collapse: collapse; }
-.tf-anliegen td { padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.tf-anliegen td { vertical-align: middle; padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .tf-anliegen td:nth-child(2) { width: 55%; }
 .tf-rb { display: block; height: 10px; border-radius: 6px; background: var(--teal); }
 .tf-muster { border-collapse: separate; border-spacing: 3px; }
@@ -136,7 +133,7 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-muster tr > th:first-child { width: 28px; text-align: left; }
 .tf-muster td, .tf-muster th { border: 0; padding: 0; }
 /* Startseite „Anliegen“ (Entwurf A, Telefon beta.47): Live-Leiste, links die Vorgangsspalte (vg-* aus core.css), rechts das Anliegen */
-.tf-leiste-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; background: #ffffff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; margin: 6px 0 14px; }
+.tf-leiste-live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 6px 0 16px; }
 #tf-leiste-stand { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
 .tf-l-teil { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .tf-l-teil.rot { color: #c0392b; }
@@ -144,7 +141,7 @@ ol.tf-zeilen li > span:first-child { margin-right: auto; }
 .tf-punkt.an { background: #2e9a6b; } .tf-punkt.aus { background: #c0392b; }
 .tf-leiste-live .tf-waehlfeld { flex: 0 1 340px; margin-left: auto; }
 .tf-l-mein { font-size: 13px; color: var(--muted); }
-.tf-arbeit { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 16px; align-items: start; }
+.tf-arbeit { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .tf-spalte { position: sticky; top: 12px; max-height: calc(100vh - 40px); }
 a.vg-zeile { display: block; color: inherit; text-decoration: none; }
 a.vg-zeile[hidden] { display: none; }
@@ -171,11 +168,11 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-kandidaten li > span.tf-kand-knoepfe form { margin: 0; }
 .tf-kandidaten.tf-gewaehlt li { background: #e5f3ed; border-radius: 8px; padding: 6px 10px; }
 .tf-psuche { margin: 6px 0 2px; }
+.tf-psuche .tf-inline { display: none; }   /* nur versteckte Felder, das Skript schickt sie ab */
 .tf-psuche[hidden] { display: none; }
 .tf-psuche label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 0; }
 .tf-psuche input { font-size: 16px; }
 .tf-patient > p.notice.nahe { margin: 6px 0 0; }
-.tf-panders summary { cursor: pointer; font-size: 13px; color: #5c6e69; }
 @media (max-width: 1000px) { .tf-arbeit { grid-template-columns: 1fr; } .tf-spalte { position: static; max-height: none; } .tf-leiste-live .tf-waehlfeld { margin-left: 0; flex: 1 1 100%; } }
 .tf button.mit-icon { display: inline-flex; align-items: center; gap: 8px; }
 .tf-spalte .vg-reiter { gap: 12px; }
@@ -196,7 +193,7 @@ a.vg-zeile.aktiv:hover { background: #e5f3ed; }
 .tf-bereich > h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 0; }
 /* Sprachablauf als Kette von oben nach unten: links die Bausteine, rechts der gewählte Bereich */
 .tf-ablauf-seite { display: grid; grid-template-columns: 400px minmax(0, 1fr); gap: 16px; align-items: start; }
-.tf-ablauf { display: flex; flex-direction: column; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: #fbfcfb; }
+.tf-ablauf { display: flex; flex-direction: column; }
 .tf-knoten { display: flex; gap: 10px; align-items: flex-start; padding: 9px 11px; border: 1px solid var(--line); border-left: 4px solid #cad8d2; border-radius: 10px; background: #ffffff; color: inherit; text-decoration: none; }
 .tf-knoten > svg { flex: none; margin-top: 2px; }
 .tf-knoten > span { min-width: 0; }
@@ -265,7 +262,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zustell form { display: inline; margin-left: 8px; }
 .tf-mail-bezug { margin: 8px 0; font-size: 14px; }
 .tf-mail-bezug svg { width: 16px; height: 16px; vertical-align: -3px; }
-.tf-ae { min-width: 0; border: 1px solid #dce5e2; border-radius: 10px; padding: 12px 16px; background: #fbfcfb; margin: 12px 0; display: grid; gap: 10px; }
+.tf-ae { min-width: 0; display: grid; gap: 10px; }
 .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; }
 .tf-ae-kopf strong { display: inline-flex; align-items: center; gap: 6px; }
 .tf-ae-wahl { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
@@ -288,7 +285,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-mein-wahl .tf-mein select { width: 100%; }
 .tf-seite-stand { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; }
 .tf-seite-heute { margin: 0; font-size: 13px; }
-.tf-detail > .tf-patient { background: #f3faf7; border: 1px solid #bfe0d2; border-radius: 14px; padding: 10px 14px; margin: 0 0 12px; }
+.tf-detail > .tf-patient { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 14px 20px; margin: 0 0 12px; }
 .tf-detail > .tf-patient h3 { margin: 0 0 2px; font-size: 13px; color: #5c6e69; }
 .tf-detail > .tf-patient p { margin: 2px 0; }
 .tf-tabs { margin-top: 14px; }
@@ -315,9 +312,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Tasten und Kurzwahlen, Firmware */
 .tf-tastentabelle td:first-child { width: 48px; color: #5c6e69; }
 .tf-tastentabelle select, .tf-tastentabelle input { width: 100%; min-width: 0; margin: 0; }
-@media (min-width: 761px) { .tf-tastentabelle td:nth-child(2) { width: 34%; } }
-#tf-anrufe-live .tf-akte, #tf-anrufe-live .tf-inline button { min-height: 0; padding: 4px 10px; font-size: 13px; margin: 0; vertical-align: middle; }
-#tf-anrufe-live .tf-inline { vertical-align: middle; }
+@media (min-width: 761px) { .tf-tastentabelle td:nth-child(2) { width: 40%; } .tf-tastentabelle td:nth-child(3) { width: 24%; } .tf-tastentabelle td { padding: 6px 4px; } .tf-tastentabelle select, .tf-tastentabelle input { padding-left: 8px; padding-right: 8px; } }
 .tf-tasten-wahl { margin: 8px 0 12px; }
 .tf-tasten-wahl a.vg-chip { text-decoration: none; }
 .tf-firmware { margin-top: 14px; }
@@ -330,8 +325,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-folgen { margin-top: 12px; }
 /* Rufgruppen → Klingeln nacheinander: verschiebbare Reihe */
 .tf-klingeln-art { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 8px; }
-.tf-klreihe { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; max-width: 640px; }
-.tf-klreihe li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; background: #ffffff; }
+.tf-klreihe { list-style: none; margin: 8px 0; padding: 0; display: grid; max-width: 640px; }
+.tf-klreihe li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--line); padding: 6px 4px; background: #ffffff; }
 .tf-klreihe li.zieht { opacity: .5; }
 .tf-klreihe .tf-griff { cursor: grab; color: #5c6e69; display: inline-flex; }
 .tf-klreihe .tf-klreihe-name { flex: 1; min-width: 0; }
@@ -369,7 +364,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-patient.mit-karte .tf-nr-merken { display: block; margin: 6px 2px 0; }
 /* Knopfzeile am Anliegen (Entwurf B): Hauptschritte unter dem Kopf, runde Symbole oben rechts */
 /* Startseite seit 19.12.2026: Liste links, Anliegen breit; Wählen und Zustand als schmale Leiste oben (Rest auf der Seite „Anrufe“) */
-.tf-arbeit.tf-zwei { grid-template-columns: 340px minmax(0, 1fr); }
+.tf-arbeit.tf-zwei { grid-template-columns: var(--liste, 340px) minmax(0, 1fr); }
 .tf-leiste-live .tf-ws { margin: 0; }
 .tf-leiste-live .tf-waehlfeld { display: flex; gap: 6px; }
 .tf-leiste-live .tf-waehlfeld input { min-width: 0; margin: 0; }
@@ -380,11 +375,12 @@ a.tf-knoten:hover { background: #f1f5f4; }
 /* Symbol je Art des Anliegens (Liste links und Kopf des Anliegens) */
 .tf-art { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; border-radius: 8px; background: #eef4f1; color: #5c6e69; }
 .tf-art svg { width: 18px; height: 18px; }
-.tf-art-rz { background: #e5f3ed; color: #12695d; }
-.tf-art-ue { background: #e6eefb; color: #1f4f82; }
-.tf-art-tm { background: #fff8e6; color: #886100; }
-.tf-art-rr { background: #fbeeea; color: #993d2b; }
-.vg-zeile .vg-zeile-kopf { align-items: center; gap: 10px; }
+/* Name und Marke in einer Zeile, darunter Art und Zeit über die ganze Breite */
+.tf-spalte .vg-zeile .vg-zeile-kopf { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 8px; }
+.tf-spalte .vg-zeile .vg-zeile-kopf > .tf-zeile-text { display: contents; }
+.tf-spalte .vg-zeile .tf-zeile-text > strong { grid-column: 1; grid-row: 1; }
+.tf-spalte .vg-zeile .tf-zeile-text > small { grid-column: 1 / -1; grid-row: 2; }
+.tf-spalte .vg-zeile .vg-zeile-kopf > .tag { grid-column: 2; grid-row: 1; }
 .vg-zeile .tf-zeile-text { flex: 1; min-width: 0; }
 .tf-zeile-wer { color: #12695d; font-weight: 600; }
 .tf-anl-kopf { display: flex; gap: 12px; align-items: center; min-width: 0; }
@@ -397,7 +393,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-zw-links { min-width: 0; }
 .tf-zw-wege { display: grid; gap: 10px; min-width: 0; position: sticky; top: 12px; }
 .tf-weg { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0; }
-.tf-weg.tf-sms { background: #f3faf7; border-color: #bfe0d2; }
+.tf-weg.tf-sms { background: #f3faf7; border: 0; }
 .tf-weg h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 14px; }
 .tf-weg h3 svg { width: 16px; height: 16px; }
 .tf-weg .tf-form { max-width: none; margin: 0; gap: 6px; }
@@ -406,7 +402,7 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf-sms-an { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: #5c6e69; }
 .tf-sms-an input { margin: 0; padding: 4px 8px; min-height: 0; height: 32px; font-size: 14px; }
 .tf-weg .tf-ae-kopf { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 0 0 6px; font-size: 13px; }
-.tf-weg.tf-ae { background: #fbfcfb; padding: 12px; }
+.tf-weg.tf-ae { border-width: 1px 0 0; border-radius: 0; background: none; padding: 14px 0 0; }
 .tf-ae-ziel { margin: 0 0 6px; font-size: 13px; }
 .vg-zeile .tf-zeile-text strong, .vg-zeile .tf-zeile-text small { display: block; }
 .tf-weg .tf-ae-wahl { margin: 0; font-size: 13px; }
@@ -443,23 +439,22 @@ a.tf-knoten:hover { background: #f1f5f4; }
 
 /* E-Mail-Anliegen: Blasen nach Herkunft, Nachricht, Anhänge, Antwort per E-Mail */
 /* eigener Name: .tf-gruppen ist das Raster der Rufgruppen (Spalten ab 280 px) – damit war jede Blase eine ganze Zeile breit */
-.tf-blasen { gap: 4px; }
-.tf-blasen .vg-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: 12px; white-space: nowrap; }
-/* ohne Symbol: vier Blasen passen so in eine Zeile der 380 px breiten Spalte */
-.tf-blasen .vg-chip svg { display: none; }
-.tf-blasen .vg-chip .n { font-weight: 700; }
-/* angewählt = gefüllt (.on der Basis), abgewählt = blass, nie durchgestrichen */
-.tf-blasen .vg-chip:not(.on) { opacity: .55; }
-.tf-mail-text { background: #ffffff; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+/* angewählt = hell mit Häkchen, abgewählt = weiß und grau, nie durchgestrichen; höchstens zwei niedrige Zeilen, die Liste bleibt oben */
+.vg-chips.tf-blasen { gap: 3px; }
+.vg-chips.tf-blasen .vg-chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 6px 2px 4px; border: 1px solid #cad8d2; background: #ffffff; color: #5c6e69; font-weight: 400; white-space: nowrap; }
+.vg-chips.tf-blasen .vg-chip.on { border-color: #e5f3ed; background: #e5f3ed; color: #315f53; font-weight: 600; }
+.tf-blasen .vg-chip svg { width: 11px; height: 11px; flex: none; }
+.tf-blasen .vg-chip:not(.on) svg { visibility: hidden; }
+.tf-mail-text { margin: 0 0 16px; }
 .tf-mail-text h3, .tf-mail-anh h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 15px; }
 .tf-mail-text h3 svg, .tf-mail-anh h3 svg { width: 16px; height: 16px; flex: none; }
 .tf-mail-inhalt { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; max-height: 520px; overflow-y: auto; }
-.tf-mail-anh { background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 12px; padding: 12px; margin: 0 0 12px; }
+.tf-mail-anh { background: #f3faf7; border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; }
 .tf-mail-anh ul { margin: 0 0 8px; padding-left: 20px; }
 .tf-mail-anh p { margin: 0; }
 .tf-mail-gesperrt { color: #c0392b; }
 .tf-mail-ueb { max-width: none; margin: 0; gap: 4px; }
-.tf-weg.tf-mail { background: #f3faf7; border-color: #bfe0d2; }
+.tf-weg.tf-mail { background: #f3faf7; border: 0; }
 .tf-mail-an { margin: 0; font-size: 13px; color: #5c6e69; overflow-wrap: anywhere; }
 .tf-mail textarea { min-height: 240px; }
 .tf-mail-sig { font-size: 13px; color: #5c6e69; border-left: 2px solid #dce5e2; padding-left: 8px; }
@@ -478,8 +473,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 @media (max-width: 760px) { .tf-dw-zeile { grid-template-columns: 1fr; } }
 
 /* Codecs einer Leitung: drei Auswahlfelder nebeneinander */
-.tf-codecs { border: 1px solid #e3ebe8; border-radius: 8px; padding: 8px 12px; margin: 12px 0; }
-.tf-codecs label { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 12px 6px 0; }
+.tf-codecs > :is(p, small) { grid-column: 1 / -1; }
+.tf-codecs { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 
 /* ===== Entwurf A „Telefon“ (21.12.2026): Leiste, Liste mit Ablage, Knopfzeile, Einstellungen mit Übersicht ===== */
 .tf-leiste-live { gap: 10px; }
@@ -487,7 +482,8 @@ a.tf-knoten:hover { background: #f1f5f4; }
 .tf .tf-mein button[hidden] { display: none; }
 .tf-leiste-live form, .tf-leiste-live button.tf-annahme { margin: 0; }
 .tf-leiste-live > .tf-suche { flex: 1 1 240px; max-width: none; margin: 0; }
-.tf-leiste-live > .tf-suche input { width: 100%; margin: 0; }
+.tf-leiste-live > .tf-suche input[type="search"] { width: 100%; margin: 0; padding-left: 38px; }
+.tf-leiste-live > .tf-suche > svg { position: absolute; left: 12px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: #5c6e69; pointer-events: none; }
 .tf-leiste-mein > summary svg, .tf-l-teil svg, .tf-annahme svg { width: 16px; height: 16px; flex: none; }
 .tf-leiste-mein > summary { display: inline-flex; align-items: center; gap: 6px; }
 .tf-leiste-mein.fehlt > summary { color: #12695d; font-weight: 700; }
@@ -497,9 +493,7 @@ form.tf-ws { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
 button.tf-annahme { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 7px 14px; border: 1px solid #dce5e2; border-radius: 999px; background: #ffffff; color: #315f53; font-size: 14px; font-weight: 700; }
 button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695d; }
 
-.tf-ablage { border-top: 1px solid #e3ebe8; padding-top: 8px; font-size: 13px; color: #5c6e69; }
-.tf-ablage a { color: #315f53; }
-.tf-ablage a[aria-current] { font-weight: 700; text-decoration: none; }
+.tf-ablage { border-top: 1px solid #e3ebe8; padding-top: 8px; }
 .tf-ablage-titel { margin: 6px 0 0; }
 .tf-zurueck { display: none; align-items: center; gap: 6px; margin: 0 0 10px; font-weight: 700; text-decoration: none; color: #12695d; }
 .tf-zurueck svg { width: 18px; height: 18px; }
@@ -522,7 +516,7 @@ button.tf-annahme.an { background: #eef4f1; border-color: #bfe0d2; color: #12695
 .tf-aktionen .tf-auf-pop { left: auto; right: 0; }
 .tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-wv button, .tf-aktionen .tf-wv summary, .tf-aktionen details.tf-auf > summary { min-height: 38px; padding: 7px 10px; font-size: 14px; }
 .tf-aktionen .tf-auf-pop button, .tf-aktionen .tf-wv-pop button { min-height: 38px; }
-details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border-radius: 10px; background: #eef4f1; color: #315f53; font-weight: 700; }
+details.tf-auf > summary { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-weight: 700; }
 .tf-aktionen .tf-erledigt-akte { display: inline-flex; align-items: center; gap: 8px; }
 .tf-aktionen .tf-erledigt-akte .check { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; white-space: nowrap; }
 .tf-aktionen button small, .tf-weg-knopf button small { font-weight: 400; margin-left: 4px; }
@@ -530,6 +524,7 @@ details.tf-auf { position: relative; margin: 0; }
 details.tf-auf > summary { list-style: none; cursor: pointer; }
 details.tf-auf > summary::-webkit-details-marker { display: none; }
 .tf-auf-pop { position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; width: min(340px, 86vw); padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #ffffff; box-shadow: 0 10px 28px rgba(20, 50, 45, .16); }
+details.tf-auf:not([open]) > .tf-auf-pop { display: none; }
 .tf-auf-pop p { margin: 0 0 8px; }
 .tf-auf-pop .tf-form { max-width: none; margin: 0; }
 
@@ -545,12 +540,12 @@ details.tf-ae[open] > summary { margin-bottom: 8px; }
 .tf-fehlt svg { width: 16px; height: 16px; vertical-align: -3px; }
 
 /* Mehrere Anliegen in einer Meldung: je eine Kachel */
-.tf-einzelne { display: grid; gap: 10px; margin-bottom: 12px; }
-.tf-einzeln { border: 1px solid #dce5e2; border-radius: 12px; padding: 10px 12px; }
+.tf-einzelne { display: grid; margin-bottom: 12px; }
+.tf-einzeln { border-top: 1px solid #e3ebe8; padding: 14px 0; }
+.tf-einzeln:first-child { border-top: 0; padding-top: 0; }
 .tf-einzeln > header { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .tf-einzeln > header h3 { margin: 0; font-size: 15px; flex: 1; }
 .tf-einzeln > header form { margin: 0; }
-.tf-einzeln.tf-abgehakt { background: #fbfcfb; }
 .tf-einzeln.tf-abgehakt .tf-dl { color: #5c6e69; }
 button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 4px 8px; border: 0; background: none; color: #315f53; font-size: 13px; font-weight: 700; }
 .tf-haken-feld { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid #5c6e69; border-radius: 4px; background: #ffffff; }
@@ -561,6 +556,14 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 
 /* rechts antworten nur, wenn wirklich Platz ist (gemessen am Anliegen, nicht am Fenster) */
 @container (max-width: 620px) { .tf-zw { grid-template-columns: minmax(0, 1fr); } .tf-zw-wege { position: static; } }
+/* mittlere Breite (Fenster um 1280 px): alle Schritte in einer Zeile, „Mehr“ nur als Zeichen */
+@container (min-width: 521px) and (max-width: 640px) {
+  .card.tf-vorgang { padding: 20px; }
+  .tf-aktionen, .tf-akt-ende { gap: 6px; }
+  .tf-aktionen > button, .tf-aktionen > form > button:not(.ib), .tf-aktionen .tf-akt-ende > details.tf-auf > summary { padding: 7px 9px !important; gap: 6px !important; }
+  .tf-akt-ende > .tf-mehr > summary > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@container (max-width: 420px) { .card.tf-vorgang { padding: 20px 16px; } }
 /* in der schmalen Karte bricht der Name um, statt abgeschnitten zu werden */
 .tf-patient .pk-text strong { white-space: normal; overflow-wrap: anywhere; }
 /* „Wieder vorlegen“ klappt an der ganzen Knopfzeile auf, nicht am Knopf: so ragt es in keiner Breite aus der Karte */
@@ -568,22 +571,22 @@ button.tf-haken { display: inline-flex; align-items: center; gap: 6px; min-heigh
 .tf-aktionen .tf-wv-pop { left: 0; right: auto; width: min(360px, 100%); max-width: 100%; box-sizing: border-box; }
 
 /* Liste zum Öffnen (Einstellungen): Zeile = Link */
-.tf-karten-kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.tf-karten-kopf h2 { margin: 0; }
-.tf-eintraege { display: grid; gap: 8px; }
-.tf-eintrag { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #dce5e2; border-radius: 12px; color: inherit; text-decoration: none; background: #ffffff; }
-a.tf-eintrag:hover { background: #fbfcfb; }
-.tf-eintrag.an { border-color: #12695d; }
+.tf-eintraege { display: grid; }
+.tf-eintrag { display: flex; align-items: center; gap: 12px; padding: 12px 8px; border-top: 1px solid #e3ebe8; color: inherit; text-decoration: none; }
+.tf-eintrag:first-child { border-top: 0; }
+a.tf-eintrag:hover { background: #f1f5f4; }
+.tf-eintrag.an { background: #e5f3ed; }
 .tf-eintrag > span:not(.ib):not(.tag) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tf-eintrag small { display: block; color: #5c6e69; font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.tf-offen { margin: 14px 0; padding: 14px 16px; border: 1px solid #dce5e2; border-radius: 12px; }
+.tf-offen { margin: 14px 0; padding: 16px 0 0; border-top: 1px solid #dce5e2; }
 .tf-offen h3 { margin: 0 0 8px; }
 .tf-abstand { margin-top: 14px; }
 .tf-einst .einst-nav a svg { width: 18px; height: 18px; flex: none; }
 .tf-einst .einst-nav a > span { flex: 1; }
 .tf-zust { display: inline-flex; align-items: center; gap: 6px; color: #5c6e69; font-size: 12px; font-weight: 400; white-space: nowrap; }
 .progress[hidden] { display: none; }
-.tf-zeitraum { margin: 4px 0 12px; }
+.tf-zeitraum { margin: 0 0 16px; }
+@media (max-width: 440px) { .tf-zeitraum { display: flex; } .tf-zeitraum a { flex: 1; padding: 10px 4px; text-align: center; } }
 .tf-sms-seite.tf-sms-eins { grid-template-columns: minmax(0, 760px); }
 @media (min-width: 761px) { .tf-einst { grid-template-columns: 270px minmax(0, 1fr); } }
 
@@ -628,13 +631,13 @@ a.tf-eintrag:hover { background: #fbfcfb; }
 /* Ruhiges Anliegen (Zeichnungen konkret-3 und konkret-4): eine Knopfzeile, links hören und lesen, rechts Kurz gesagt, Akte, Bearbeitung */
 .tf-akt-ende { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .tf-aktionen .tf-mehr > .tf-auf-pop { width: min(320px, 100%); box-sizing: border-box; display: grid; gap: 4px; }
-.tf-mehr .tf-auf-pop > form > button, .tf-mehr .tf-wv-haupt { width: 100%; justify-content: flex-start; background: none; }
+.tf-mehr .tf-auf-pop > form > button, .tf-mehr .tf-wv-haupt { width: 100%; justify-content: flex-start; border-color: transparent; background: none; }
 .tf-mehr .tf-auf-pop > form > button:hover, .tf-mehr .tf-wv-haupt:hover { background: #eef4f1; }
 .tf-aktionen .tf-mehr .tf-wv { display: flex; flex-wrap: wrap; position: relative; padding-right: 40px; }
 .tf-mehr .tf-wv-form { flex: 1; }
 .tf-mehr .tf-wv-mehr { flex: 1 1 100%; display: block; margin-right: -40px; }
 .tf-mehr .tf-wv-mehr > summary { position: absolute; top: 0; right: 0; border-radius: 10px; border: 0; }
-.tf-aktionen .tf-mehr .tf-wv-pop { position: static; width: 100%; max-width: none; margin-top: 6px; box-shadow: none; }
+.tf-aktionen .tf-mehr .tf-wv-pop { position: static; width: 100%; max-width: none; margin: 6px 0; padding: 4px 10px 12px; border: 0; border-bottom: 1px solid #e3ebe8; border-radius: 0; box-shadow: none; }
 .tf-mehr button.danger { background: none; border: 0; color: #b42318; }
 .tf-schritte { border-top: 1px solid #e3ebe8; margin-top: 4px; padding-top: 8px; font-size: 13px; color: #5c6e69; }
 .tf-schritte summary, .tf-aeltere summary { cursor: pointer; }
@@ -661,8 +664,8 @@ a.tf-eintrag:hover { background: #fbfcfb; }
 /* Aufnahme */
 .tf-kacheln { margin-top: 14px; }
 .tf-kachel { min-width: 0; margin: 0 0 14px; }
-.tf-spieler { padding: 12px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
-.tf-kachel.spielt .tf-spieler { border-color: #a3d0c2; background: #f3faf7; }
+.tf-spieler { padding: 12px; border-radius: 12px; background: #f3faf7; }
+.tf-kachel.spielt .tf-spieler { background: #e5f3ed; }
 .tf-kachel-kopf { display: block; font-size: 13px; color: #5c6e69; }
 .tf-spieler-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .tf-spieler-knoepfe button.secondary { margin: 0; min-height: 38px; padding: 6px 8px; font-size: 13px; white-space: nowrap; }
@@ -679,7 +682,7 @@ a.tf-eintrag:hover { background: #fbfcfb; }
 .vg-zeile-kopf > .tag { flex: 0 1 auto; white-space: normal; }
 .tf-spieler-fuss { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12px; color: #5c6e69; }
 .tf-kachel > .tf-kachel-text { margin-top: 10px; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
-.tf-kachel.schmal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; margin: 0; padding: 6px 10px; border: 1px solid #dce5e2; border-radius: 10px; background: #fbfcfb; }
+.tf-kachel.schmal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; margin: 0; padding: 6px 10px; border-radius: 10px; background: #f3faf7; }
 .tf-kachel.schmal .tf-play { width: 34px; height: 34px; grid-row: 1 / 3; }
 .tf-kachel.schmal .tf-ton-zeit { grid-column: 3; grid-row: 1 / 3; }
 .tf-kachel.schmal + .tf-kachel.schmal { margin-top: 6px; }
@@ -688,10 +691,10 @@ a.tf-eintrag:hover { background: #fbfcfb; }
 .tf-kachel.schmal .tf-kachel-text { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
 .tf-ton-zeit { font-size: 12px; color: #5c6e69; white-space: nowrap; }
 /* Texte der KI, direkt änderbar */
-.tf-ki-box { border: 1px solid #b7d3ef; background: #e6eefb; border-radius: 12px; padding: 12px 14px; }
+.tf-ki-box { background: #f3faf7; border-radius: 12px; padding: 12px 14px; }
 .tf-ki-box h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; }
 .tf-ki-box h3 .ib { margin-left: auto; width: 30px; height: 30px; }
-.tag.tf-ki-tag { background: #ffffff; color: #1f4f82; }
+.tag.tf-ki-tag { background: #ffffff; color: #315f53; }
 .tf-ki-text { margin: 0; overflow-wrap: anywhere; }
 [data-ki-zeigen] { cursor: text; border-radius: 6px; }
 [data-ki-zeigen]:hover { outline: 1px dashed #8a9b96; outline-offset: 3px; }
@@ -712,7 +715,8 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-angaben td.tf-kopie { width: 1%; white-space: nowrap; text-align: right; }
 .tf-angaben td.tf-kopie button { margin: 0; }
 /* Bearbeitung: nur was Menschen getan haben */
-.tf-bearbeitung { padding: 12px 14px; border: 1px solid #dce5e2; border-radius: 12px; background: #fbfcfb; }
+.tf-bearbeitung { padding: 14px 0 0; border-top: 1px solid #dce5e2; }
+.tf-bearbeitung:first-child { border-top: 0; padding-top: 0; }
 .tf-bearbeitung h3 { margin: 0 0 8px; font-size: 15px; }
 .tf-verlauf-liste { list-style: none; margin: 0 0 8px 5px; padding: 0 0 0 14px; border-left: 2px solid #dce5e2; }
 .tf-verlauf-liste li { position: relative; margin: 0 0 10px; }
@@ -756,9 +760,9 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 /* Letzte Anrufer (Seite „Anrufe“) und Anrufe ohne Gespräch am Anliegen */
 .tf-tagesliste .tf-zeilen li { justify-content: flex-start; }
 .tf-tagesliste time { flex: none; width: 48px; color: #5c6e69; }
-.tf-tagesliste .tf-wer { flex: 1; min-width: 0; }
-.tf-tagesliste .tf-wer strong, .tf-tagesliste .tf-wer small { display: block; overflow-wrap: anywhere; }
-.tf-tagesliste .tf-wer small { color: #5c6e69; font-size: 13px; }
+.tf-wer { flex: 1; min-width: 0; }
+.tf-wer strong, .tf-wer small { display: block; overflow-wrap: anywhere; }
+.tf-wer small { color: #5c6e69; font-size: 13px; }
 .tf-tagesliste .tf-tag { padding: 12px 0 4px; font-weight: 600; color: #5c6e69; font-size: 13px; }
 .tf-tagesliste .tf-tag:first-child { padding-top: 0; }
 .tf-erg.rot { color: #993d2b; font-weight: 600; }
@@ -783,3 +787,27 @@ table.tf-angaben { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
 .tf-anruf-zeile.gut { background: #eef4f1; color: #315f53; }
 .tf-anruf-zeile.vielleicht { background: #e6eefb; color: #1f4f82; align-items: center; flex-wrap: wrap; }
 .tf-anruf-zeile.vielleicht > span { min-width: 200px; }
+/* schmale Liste (bis 1150 px Fensterbreite): Reiter und Ablage bleiben je in einer Zeile */
+@media (min-width: 1001px) and (max-width: 1150px) { .tf-spalte .vg-reiter { gap: 8px; } .tf-spalte .vg-ablage { gap: 2px 3px; } }
+.tf-wer > .tag { margin-right: 4px; }
+#tf-anrufe-live .tf-zeilen li:last-child { border-bottom: 0; }
+#tf-anrufe-live .tf-geraet { flex: none; }
+#tf-anrufe-live .tf-geraet + .tf-wer { text-align: right; }
+@media (max-width: 1150px) {
+  .tf-mein-wort { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tf-leiste-live > .tf-suche { flex-basis: 170px; }
+}
+/* core.css macht Bereiche der Einstellungen zu festen Karten; hier sind es Aufklappzeilen (Leiste vom Server): anklickbar und mit Pfeil */
+.tf-einst > .einst-inhalt > details.fold > summary { pointer-events: auto; padding: 14px 0; }
+.tf-einst > .einst-inhalt > details.fold > summary h2 { margin: 0 auto 0 0; }
+.tf-einst > .einst-inhalt > details.fold > summary::before { display: block !important; }
+/* Zustand der Anlage am Handy: je Leitung und Telefon ein Block, rechts der Zustand */
+@media (max-width: 760px) {
+  .tf-zustandstab, .tf-zustandstab tbody { display: block; }
+  .tf-zustandstab tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 8px 0; border-bottom: 1px solid #e3ebe8; }
+  .tf-zustandstab tr:first-child { display: none; }
+  .tf-zustandstab td { display: block; grid-column: 1; padding: 0; border: 0; font-size: 13px; color: #5c6e69; }
+  .tf-zustandstab td:first-child { font-size: 15px; font-weight: 650; color: #1d2b27; }
+  .tf-zustandstab td:last-child { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
+  .tf-zustandstab td[data-was]::before { content: attr(data-was) ": "; }
+}

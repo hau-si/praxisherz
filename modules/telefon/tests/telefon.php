@@ -438,7 +438,7 @@ check($a['sprachmenue'] === 1 && array_column($a['warteschlange'], 'nummer') ===
 check(Anrufe::nummerNormal('+49 30 123-456') === '030123456' && Anrufe::nummerNormal('+33 1 23456') === '0033123456' && Anrufe::nummerNormal('030;rm') === null && Anrufe::nummerNormal('12') === null, 'Nummern');
 $html = Ansicht::anrufeStand(['laeuft' => true] + $a, 'x', true);
 check(str_contains($html, '2 warten') === false && str_contains($html, '3 warten') && str_contains($html, 'value="01701234500"') && str_contains($html, 'ROT') && str_contains($html, 'tf-tel-klingelt')
-    && str_contains($html, 'Im Sprachmenü: 1') && str_contains($html, '+491701234567 · 4:12'), 'Live-Teil');
+    && str_contains($html, 'Im Sprachmenü: 1') && str_contains($html, '<strong>+491701234567</strong><small>4:12</small>'), 'Live-Teil');
 check(!str_contains(Ansicht::anrufeStand(['laeuft' => true] + $a, 'x', false), 'name="aktion" value="anrufen"'), 'Ohne Recht kein Rückruf-Knopf');
 check(str_contains(Ansicht::anrufeStand(['laeuft' => false, 'fehler' => 'Die Telefonanlage antwortet nicht.'], 'x', true), 'keine Verbindung'), 'Anlage aus');
 $gesendet = [];

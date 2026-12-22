@@ -650,7 +650,7 @@ final class EinstAnsicht extends Ansicht {
             $auf = !$neu || isset($_GET['neu']) || !$cfg['leitungen'];
             $weg = $neu ? '' : '<form method="post" action="' . $h(tf_basis()) . '/einstellungen?b=leitungen"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="leitung-loeschen"><input type="hidden" name="id" value="' . $h($e['id']) . '">'
                 . '<button class="danger mit-icon" type="submit" data-loeschen="Leitung löschen?">' . self::sym('loeschen') . 'Leitung löschen</button></form>';
-            $teile['leitungen'] = '<section class="card tf-bereich" id="leitungen"><div class="tf-karten-kopf"><h2>Leitungen</h2><a class="ib haupt" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;neu=1" title="Leitung hinzufügen" aria-label="Leitung hinzufügen">' . self::sym('plus') . '</a></div>'
+            $teile['leitungen'] = '<section class="card tf-bereich" id="leitungen"><div class="kartenkopf"><h2>Leitungen</h2><a class="ib haupt" href="' . $h(tf_basis()) . '/einstellungen?b=leitungen&amp;neu=1" title="Leitung hinzufügen" aria-label="Leitung hinzufügen">' . self::sym('plus') . '</a></div>'
                 . ($liste !== '' ? '<div class="tf-eintraege">' . $liste . '</div>' : '<p class="leerstand">Noch keine Leitung. Tragen Sie die Zugangsdaten Ihres Telefonanbieters ein.</p>')
                 . ($auf ? '<div class="tf-offen"><h3>' . ($neu ? 'Neue Leitung' : $h($e['name'] ?: $e['id'])) . '</h3>' . self::formular($csrf, 'leitung-speichern', $form, $neu ? 'Leitung hinzufügen' : 'Speichern') . $weg . '</div>' : '') . '</section>';
 
@@ -789,7 +789,7 @@ final class EinstAnsicht extends Ansicht {
                     $opt = '';
                     foreach (Anlage::TASTEN_ARTEN as $w => $text) $opt .= '<option value="' . $w . '"' . (($t['art'] ?? 'leer') === $w ? ' selected' : '') . '>' . $h($text) . '</option>';
                     $o .= '<tr><td>' . ($i + 1) . '</td><td><select name="art[]" aria-label="Art der Taste ' . ($i + 1) . '">' . $opt . '</select></td>'
-                        . '<td><input name="ziel[]" value="' . $h((string)($t['ziel'] ?? '')) . '" maxlength="30" list="tf-tasten-ziele" inputmode="tel" placeholder="Telefon oder Nummer" aria-label="Ziel der Taste ' . ($i + 1) . '"></td>'
+                        . '<td><input name="ziel[]" value="' . $h((string)($t['ziel'] ?? '')) . '" maxlength="30" list="tf-tasten-ziele" inputmode="tel" placeholder="Nummer" aria-label="Ziel der Taste ' . ($i + 1) . '"></td>'
                         . '<td><input name="name[]" value="' . $h((string)($t['name'] ?? '')) . '" maxlength="20" placeholder="Beschriftung" aria-label="Beschriftung der Taste ' . ($i + 1) . '"></td></tr>';
                 }
                 return $o . '</table>';
@@ -987,7 +987,7 @@ final class EinstAnsicht extends Ansicht {
         // Die Bereiche „alle“, „firmware“ und „einrichtung“ sind eigene Reiter der Leiste; gebaut wird nur der gewählte
         $titelTab = ['geraete' => 'Telefone', 'alle' => 'Tasten und Töne für alle Telefone', 'firmware' => 'Firmware', 'einrichtung' => 'Automatisch einrichten'][$tab];
         if ($tab !== 'geraete') $teile[$tab] = self::karte($tab, $titelTab, $tab === 'einrichtung' ? (($cfg['provisionierung']['aktiv'] ?? false) ? self::tag('ok', 'an') : self::tag('opt', 'aus')) : '', $inhalt);
-        else $teile['telefone'] = '<section class="card tf-bereich" id="telefone">' . ($gewaehlt !== null ? '' : '<div class="tf-karten-kopf"><h2>Telefone ' . ($cfg['nebenstellen'] ? '' : self::tag('err', 'fehlt')) . '</h2>'
+        else $teile['telefone'] = '<section class="card tf-bereich" id="telefone">' . ($gewaehlt !== null ? '' : '<div class="kartenkopf"><h2>Telefone ' . ($cfg['nebenstellen'] ? '' : self::tag('err', 'fehlt')) . '</h2>'
             . ($admin ? '<a class="ib haupt" href="' . $bu . '&amp;neu=1" title="Telefon anlegen" aria-label="Telefon anlegen">' . self::sym('plus') . '</a>' : '') . '</div>') . '<div class="tf-body">' . $inhalt . '</div></section>';
 
         if ($admin) {

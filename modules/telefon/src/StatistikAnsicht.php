@@ -9,9 +9,9 @@ final class StatistikAnsicht extends Ansicht {
         $h = 'tf_h';
         $b = $h(tf_basis());
         $o = '<div class="tf">' . self::kopfzeile('/statistik') . self::anrufeReiter('/statistik');
-        $o .= '<nav class="vg-reiter tf-zeitraum" aria-label="Zeitraum">';
+        $o .= '<nav class="zeitwahl tf-zeitraum" aria-label="Zeitraum">';
         foreach (['woche' => 'Letzte 7 Tage', 'monat' => 'Letzte 30 Tage', 'quartal' => 'Letzte 3 Monate'] as $z => $t) {
-            $o .= '<a class="vg-tab" href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="page"' : '') . '>' . $t . '</a>';
+            $o .= '<a href="' . $b . '/statistik?zeitraum=' . $z . '"' . ($z === $zeitraum ? ' aria-current="true"' : '') . '>' . $t . '</a>';
         }
         $o .= '</nav>';
         if (!$a['daten']) {
