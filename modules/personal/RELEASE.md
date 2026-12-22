@@ -1,5 +1,9 @@
 # Release-Notizen Personal (Modul `personal`)
 
+## 0.1.0-beta.68
+
+- Kennung „pe-heute“ behebt Skriptfehler auf Start- und Zeitenseite; Druckseiten zu Fortbildungen am Handy rollbar.
+
 ## 0.1.0-beta.67
 
 - Dienstplan ruhiger: Auf den Karten stehen nur noch Schicht und Arbeitsplatz, die genaue Zeit erscheint beim Darüberfahren, in der Tageskarte und

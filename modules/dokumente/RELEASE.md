@@ -1,5 +1,11 @@
 # Release-Notizen Dokumente
 
+## 0.1.0-beta.66
+
+- Früheres Fax-Telefonbuch kommt nicht von selbst zurück, entfallene Einträge stehen zur Entscheidung unter Ausgang → Verzeichnis, „Empfänger
+  merken“ holt sie zurück; alte Textbausteine bleiben 90 Tage aufgehoben; Überblick meldet nur eigene Links; unlesbare Postfach-Passwörter werden
+  bei der Übergabe an die Basis gekennzeichnet; beim Antworten auf ein Fax steht „Wohin schreiben“ oben.
+
 ## 0.1.0-beta.65
 
 - Fax-Bausteine, Begleittext und Signatur aus der Basis; offene Dokumente in der Patientenkarte, Anruf aus der Karte wird am Dokument vermerkt;

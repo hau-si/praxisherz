@@ -38,7 +38,7 @@ Oberfläche, Hilfetexte, Dokumentation und Commit-Nachrichten auf Deutsch.
 
 ## Hinweise für neue Sitzungen (Stand 10.12.2026)
 
-**Stand:** Basis 0.22.0-beta.441 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.65, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.67, Fragebogen (`fragebogen`) 0.1.0-beta.87, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.152, Terminzettel 1.3.0-beta.51, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.188, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
+**Stand:** Basis 0.22.0-beta.442 (Agent 2.20.0), Dokumente (`dokumente`) 0.1.0-beta.66, Sono (`sono`) 0.1.0-beta.51, Personal (`personal`) 0.1.0-beta.68, Fragebogen (`fragebogen`) 0.1.0-beta.87, Briefkasten 0.1.0-beta.17, Lizenzserver 0.1.0-beta.21, Kasse (`kasse`) 2.3.4-beta.153, Terminzettel 1.3.0-beta.52, Signatur 0.1.0-beta.105, Telefon 0.1.0-beta.189, QM (`qm`) 0.1.0-beta.30, Aufgaben (`tasks`) 0.1.0-beta.48, Homepage (`homepage`) 0.1.0-beta.51, Beispiel 0.2.1-beta.3; Zweig `beta` ist aktuell, `main` steht auf einem älteren Endstand
 (Basis 0.19.1). Der Nutzer testet auf einer echten Ubuntu-26.04-VM (Aktualisierung dort: `cd ~/praxisherz && git pull && sudo bash installer/install.sh`,
 oder in der Weboberfläche unter „Updates“). Die Adresse der VM gehört nicht ins Repository.
 
@@ -121,6 +121,18 @@ Teile dieses Abschnitts ersetzen ältere Angaben. Nur Tests und Chromium, nicht 
 
 - **Bereiche (Empfang, Labor …) gehören der Basis:** `core/php/Bereiche.php`, Einrichtung → Arbeitsplätze, Reiter „Bereiche“ (`?ansicht=bereiche`) und „PCs“ (Karte `#zuordnung`: Bereich und Telefon je PC), Aktionen `bereich-speichern|bereich-loeschen|pc-zuordnen` an `/verwaltung/arbeitsplaetze` (nur Admin). Module lesen über den Kopf `X-Praxisherz-Arbeitsplatz` (`$k->bereiche()`, `$k->arbeitsplatz()['bereich'|'telefon']`). Austausch im Ordner der Verbindung `arbeitsplatz` (`tasks/bereiche.json`, `telefon/telefone.json` → Basis; `telefon/pc-telefon.json` → Telefon), Format in `docs/MODUL-SCHNITTSTELLE.md`. **Neue Module, die Bereiche oder PCs brauchen, nur darüber; keine eigene Liste.**
 - **Regel:** Dienstplan (Personal) > eigene Wahl für heute > Wochenplan in Aufgaben (nur ohne Personal, `Dienstplan::aktiv`). Der Bereich des PCs ist nur ein Vorschlag mit einem Klick (`Einteilung::pcVorschlag`). Telefon: `pc-telefon.json` ersetzt „@<PC>“ in `plaetze.json`. Der Personal-Dienstplan bekommt die Bereiche weiter über `plaetze.json` von Aufgaben (ohne Aufgaben keine Bereiche im Dienstplan – offen). Nur Tests, nicht auf der VM.
+
+### Update ohne Abbruch und ohne Verluste (Basis beta.442, Telefon beta.189, Dokumente beta.66, Kasse beta.153, Personal beta.68, Terminzettel beta.52; Vorfall beim Nutzer 22.12.2026)
+
+- **Vorfall:** Update 429 → 441 blieb stehen, weil `unattended-upgrade` um 06:46 Dienste neu startete (needrestart) und `praxisherz-update-anwenden` mitten im Installer beendete. Jetzt `RefuseManualStop=yes` an den langen Diensten der Basis, Ausnahme in `/etc/needrestart/conf.d/praxisherz.conf` (Vorlage `needrestart-praxisherz.conf`), `update.unterbrochen_zuruecknehmen` beim Start ohne Anfrage. **Neuer langer Dienst der Basis ⇒ beides eintragen (Test `test_vorgaenge_ueberstehen_sicherheitsupdates`).** Von Hand: `sudo praxisherz-update start`. needrestart nicht mit echtem systemd geprüft.
+- Neue Modulseite mit eigenem Recht: in View::SUCHE_RECHTE eintragen (Modul, Anfang der Adresse, Rechte; leer = nur Admins des Moduls). Der Menü-Kopf liefert dafür „rechte“ je Anwendung, bei Modul-Admins fehlt der Eintrag.
+- Basis-Update: install.sh startet mit --aktualisieren nur praxisherz-module-auto; module.basis_abwarten wartet auf den Updater. Dort nie wieder „pruefen --sofort“ aufrufen, sonst sind die Module bei einem Rücksprung zu neu.
+- manifest.installiertes_verzeichnis statt check_list(installed_folders()) für das Modulverzeichnis; module.zu_neu nennt Module, die eine neuere Basis brauchen (Statusfeld zu_neu).
+- Überblick der Module: Links nur ins eigene Modul, andere werden geleert; die Auskunft gilt unabhängig von den Punkten.
+- Skripte in Modulen: [data-ton] steht auch am body der Basis, deshalb immer auf .tf-kachel einschränken. Kennung „heute“ gehört der Startseite.
+- Alte Texte: Telefon texte-uebernommen.json, Dokumente Einstellung antwort_bausteine_alt, je 90 Tage. Texte::wartend sperrt die Texte-Seite bis zur Übernahme; TexteSeite bekommt als letzten Wert, ob die Person Admin ist.
+- Verbindungen: config postfach_offen (Aktion postfach-offen-erledigt), dazu ein Punkt in Overview.
+- Dokumente: fax_melden.gemeldet −1 = früher schon übergeben, wird nie von selbst erneut gemeldet (Faxen::entfallen|entfallenSetzen); Faxen::merken setzt solche Zeilen auf 0, buchMelden löscht sie, sobald das Verzeichnis die Nummer kennt.
 
 ### Patientenkarte mit Einwilligungen, SMS und Offenem; Texte und Signatur zentral (Basis beta.441, core_api 18, Telefon beta.188, Dokumente beta.65, Kasse beta.152, Signatur beta.105, Fragebogen beta.87, Sono beta.51, QM beta.30; Wahl des Nutzers 21.12.2026: Entwürfe neu-2 und neu-3, „Offen für diesen Patienten“ ohne Klick sichtbar, „Kollegin fehlt“, gleich der nächste Vorgang, im Fax nur Kontakte mit Faxnummer)
 

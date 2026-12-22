@@ -1,5 +1,9 @@
 # Release-Notizen Telefon
 
+## 0.1.0-beta.189
+
+- Aufnahmen spielen wieder ab; alte Antworttexte und Signatur bleiben nach der Übernahme 90 Tage aufgehoben.
+
 ## 0.1.0-beta.188
 
 - Antworttexte und Signatur kommen aus der Basis; Anrufen und SMS in jeder Patientenkarte (Rechte „Patienten suchen“ und „Wählen“ bzw. „Anliegen“),

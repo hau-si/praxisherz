@@ -1,5 +1,17 @@
 # Basis – Release-Notizen
 
+## 0.22.0-beta.442
+
+- Update: Die Sicherheitsupdates von Ubuntu können ein laufendes Update, Modul-Updates oder eine Sicherung nicht mehr abbrechen. Wird ein Update
+  trotzdem unterbrochen, geht die Basis gleich auf die vorherige Version zurück, statt stehen zu bleiben.
+- Rückschrieb ohne Aufruf aus T2med wird seit beta.435 nur noch unter Einrichtung → T2med → Zugang je Modul geschaltet; frühere Schalter „ohne Akte“
+  in den Modulen gelten nicht mehr. Bitte dort einmal prüfen, wo „ohne Aufruf“ gesetzt ist.
+- Module werden nach einem Basis-Update erst nach bestandener Prüfung der neuen Basis aktualisiert; Rücksprung von Hand nur, wenn die installierten
+  Module damit laufen; Module, die eine neuere Basis brauchen, blockieren nichts und sind gekennzeichnet; der Überblick eines Moduls geht wegen
+  eines falschen Links nicht mehr verloren; nicht übernommene Postfächer bleiben unter Verbindungen und als Punkt in der Einrichtung gemeldet; Texte
+  und Signatur bis zur Übernahme gesperrt mit Hinweis; Suche zeigt nur erlaubte Ziele; Verzeichnis mit gewähltem Patienten, Datumsfelder der
+  Schließung und Speichern-Leiste der Texte behoben.
+
 ## 0.22.0-beta.441
 
 - Neue Seite Praxis → Texte und Signatur mit allen fertigen Texten für SMS, E-Mail und Fax und einer Signatur für alle Module (Recht „texte“,

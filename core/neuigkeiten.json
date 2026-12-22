@@ -1,5 +1,21 @@
 [
   {
+    "version": "0.22.0-beta.442",
+    "punkte": [
+      {
+        "titel": "Updates laufen zuverlässig durch",
+        "text": "Die Sicherheitsupdates von Ubuntu können ein Update von Praxisherz nicht mehr abbrechen.",
+        "link": ""
+      },
+      {
+        "titel": "Rückschrieb ohne Aufruf aus T2med",
+        "text": "Er wird nur noch unter Einrichtung → T2med → Zugang je Modul geschaltet. Bitte prüfen Sie dort einmal, bei welchen Modulen „ohne Aufruf“ gesetzt ist.",
+        "link": "/verwaltung/t2med?reiter=zugang",
+        "admin": true
+      }
+    ]
+  },
+  {
     "version": "0.22.0-beta.441",
     "punkte": [
       {

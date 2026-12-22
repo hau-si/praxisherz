@@ -1,5 +1,9 @@
 # Terminzettel – Release-Notizen
 
+## 1.3.0-beta.52
+
+- Links zu Druckern und Firewall nur noch für Admins.
+
 ## 1.3.0-beta.51
 
 - Bausteine in einer Karte, nur „Speichern“ ist grün, einheitliche Abstände.

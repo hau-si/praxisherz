@@ -1,5 +1,10 @@
 # Modul „Kasse“ (sumup) – Release-Notizen
 
+## 2.3.4-beta.153
+
+- Einstellungen ohne Admin-Bereiche und ohne roten Zähler für Mitarbeiter; Zähler der Seitenleiste und Patientenkarte bei schmalem Fenster
+  korrigiert.
+
 ## 2.3.4-beta.152
 
 - Begleittext der Rechnung aus der Basis; offene Rechnungen in der Patientenkarte („Noch 1 weitere Rechnung offen“), Anrufen und SMS neben den
