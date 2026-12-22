@@ -337,8 +337,7 @@ try {
                     Mailarchiv::vorschlagWeg($id);
                     dk_weiter($zurueck, 'mail-vorschlag-weg');
                 case 'mail-ki':
-                    Mailarchiv::einordnen($k, $id);
-                    dk_weiter($zurueck, 'mail-ki');
+                    dk_weiter($zurueck, Mailarchiv::einordnen($k, $id, Ki::ZEIT) ? 'mail-ki' : 'mail-ki-spaeter');
                 case 'mail-export':
                     Mailarchiv::exportieren($k, $id, $wer['name']);
                     dk_weiter($zurueck, 'mail-export');
@@ -457,11 +456,14 @@ try {
                     if (!empty($_POST['vergessen'])) Wissen::vergessen();
                     dk_weiter($base . '/einstellungen#regeln', 'gespeichert');
                 case 'neu-lesen':
-                    // Der Dienst liest es beim nächsten Lauf (höchstens eine Minute); die Seite wartet nicht auf die KI.
+                    // Der Dienst übernimmt das Ergebnis; die Seite wartet nicht auf die KI.
                     $d = Dokumente::eins($id);
                     if (!$d || !in_array($d['status'], ['offen', 'vidiert'], true) || !Ki::an()) throw new InvalidArgumentException('Dieses Dokument lässt sich gerade nicht neu lesen.');
                     Dokumente::setzen($id, ['status' => 'lesen', 'ki_versuche' => 0, 'ki_zeit' => 0, 'ki_stand' => '', 'ki_fehler' => '']);
+                    Ki::vorherWeg($id);
+                    Ki::vorherMerken($d);          // „neu lesen“ darf Vorhandenes überschreiben, aber nicht, was ab jetzt eingetragen wird
                     Dokumente::vermerken($id, $wer['name'], 'Neu lesen lassen');
+                    if ($k->kiRuht(Ki::laden()['anbieter'])) { Ki::erfassen($k, $id, true); dk_weiter($zurueck, 'neu-lesen-spaeter'); }
                     dk_weiter($zurueck, 'neu-lesen');
                 case 'aufgabe':
                     $f = Dokumente::aufgabeNeu($id, $text('text'), $text('fuer'), $text('faellig'), $wer, $personen);

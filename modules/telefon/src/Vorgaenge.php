@@ -732,13 +732,15 @@ final class Vorgaenge {
         });
     }
 
-    public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = []): void {
+    /** $schon = so viele Kommentare dieser Art kannte der Aufrufer; sind es inzwischen mehr, war ein anderer schneller, und es kommt keiner dazu. */
+    public static function kommentieren(\PraxisherzModul $k, string $id, string $text, string $art = '', ?string $name = null, array $dateien = [], ?int $schon = null): void {
         self::ortOderFehler($id);
         $text = trim(str_replace("\r", '', $text));
         if ($text === '' || mb_strlen($text) > 2000) throw new \InvalidArgumentException('Kommentar fehlt oder ist länger als 2000 Zeichen.');
-        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien): void {
+        self::gesperrt(static function () use ($k, $id, $text, $art, $name, $dateien, $schon): void {
             $ort = self::ortOderFehler($id);
             $liste = self::kommentare($k, $id, $ort);
+            if ($schon !== null && count(array_filter($liste, static fn($c): bool => is_array($c) && ($c['art'] ?? '') === $art)) > $schon) return;
             if (count($liste) >= 100) throw new \InvalidArgumentException('Höchstens 100 Kommentare je Vorgang.');
             $liste[] = ['von' => $k->benutzer(), 'name' => $name ?? ($k->name() ?: $k->benutzer()), 'zeit' => time(), 'text' => $text] + (in_array($art, ['frage', 'antwort', 'ki', 'kitext', 'kisms', 'mail'], true) ? ['art' => $art] : [])
                 + ($art === 'kitext' && $dateien ? ['dateien' => $dateien] : []);

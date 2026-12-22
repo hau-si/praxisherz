@@ -66,12 +66,22 @@ try {
     }
     if ($haken === 'ki') {
         // Dienst praxisherz-dokumente-ki (jede Minute, nur mit Marke ki.an).
-        [$ok, $fehler, $wartet] = Ki::lauf(dk_modul());
-        // E-Mail-Archiv: neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner), nur wenn die KI nicht gerade beschäftigt ist
+        // Dokumente erfassen und neue E-Mails einordnen (Art, Tags, Dringlichkeit, Ordner). Solange etwas wartet und die KI da ist, eine knappe
+        // Minute lang nachsehen, damit Ergebnisse gleich erscheinen; ist sie aus, bleibt alles in der Warteschlange der Basis.
+        $k = dk_modul();
+        $ende = time() + 50;
+        $ok = $fehler = $mok = $mfehler = 0;
+        while (true) {
+            $a = Ki::lauf($k);
+            $b = Mailarchiv::kiLauf($k);
+            [$ok, $fehler, $mok, $mfehler] = [$ok + $a[0], $fehler + $a[1], $mok + $b[0], $mfehler + $b[1]];
+            if ((!$a[2] && !$b[2]) || $k->kiRuht(Ki::laden()['anbieter']) || time() >= $ende) break;
+            sleep(4);
+        }
         // Antwortvorschläge für Anfragen von Pflegeheim und Pflegedienst vorbereiten (nur Vorschläge, gesendet wird nie von selbst)
-        if (!$wartet) Ki::antwortenVorbereiten(dk_modul());
-        if (!$wartet) { [$mok, $mfehler] = Mailarchiv::kiLauf(dk_modul()); if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n"; }
-        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen" . ($wartet ? ', KI beschäftigt' : '') . ".\n";
+        if (!$k->kiRuht(Ki::laden()['anbieter'])) Ki::antwortenVorbereiten($k);
+        if ($mok || $mfehler) echo "KI: $mok E-Mails eingeordnet, $mfehler fehlgeschlagen.\n";
+        if ($ok || $fehler) echo "KI: $ok erfasst, $fehler fehlgeschlagen.\n";
         exit(0);
     }
     if ($haken === 'akte') {

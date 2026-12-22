@@ -686,6 +686,37 @@ enthält die Meldung „beschäftigt“ – dann später erneut versuchen und ni
 anderen, haben kurze Fristen (Text 25 s, Ton 20 s), verfallen nach 20 s ohne Bearbeitung, werden getrennt gezählt (3000 je Stunde und Modul)
 und halten danach 20 s einen Platz des Anbieters frei. Nur dafür verwenden; alles andere bleibt ein gewöhnlicher Auftrag.
 
+**Warteschlange** (ab `core_api = "16"`; für alles, worauf niemand warten muss – **neue Hintergrundaufgaben immer so**): Ist die KI nicht da (Rechner
+aus, nur zu den Praxiszeiten an, ausgelastet, Stunden- oder Monatsgrenze erreicht), bleibt der Auftrag liegen und läuft von selbst, sobald es wieder
+geht – nach Rang der Module, innerhalb eines Moduls zuerst, worauf jemand am Bildschirm wartet, dann die ältesten. Das Modul fragt bei jedem Lauf
+nach, ohne zu warten:
+
+```php
+$auftrag = ['art' => 'text', 'anbieter' => $id, 'anweisung' => '…', 'text' => '…', 'modell' => '', 'json' => true];   // oder ['art' => 'ton', 'anbieter', 'datei', 'modell', 'sprache']
+$antwort = $k->kiSchlange('dok', (string)$nr, $auftrag);     // null = wartet noch, Text = fertig, RuntimeException = gescheitert (Fehlversuch)
+if ($antwort !== null) { /* prüfen und speichern */ $k->kiSchlangeWeg('dok', (string)$nr); }
+```
+
+- `$bereich` und `$vorgang` sind die feste Kennung; dieselbe Eingabe wird nie doppelt abgelegt, eine geänderte ersetzt den alten Auftrag. Mehrere
+  Teilaufträge eines Vorgangs unterscheidet `$teil`. Das Ergebnis bleibt liegen, bis das Modul gespeichert und `kiSchlangeWeg` gerufen hat.
+- **Warten ist kein Fehlversuch.** Der Vorgang bleibt für das Team sofort benutzbar, mit dem ruhigen Vermerk `$k->kiFolgt($anbieter)`
+  („KI folgt, sobald der KI-Rechner an ist.“); `$k->kiSchlangeWartet($bereich, $vorgang)` sagt, ob noch etwas wartet. Das späte Ergebnis darf
+  nichts überschreiben, was inzwischen von Hand eingetragen wurde.
+- Zu Beginn jedes Laufs `$k->kiSchlangeNur($bereich, [Kennungen, die es noch brauchen])`: Gelöschtes und Erledigtes verlässt die Schlange. Beim
+  Ausschalten der KI mit leerer Liste.
+- Knopf im Browser: `$k->kiSchlangeWarten($bereich, $vorgang, $auftrag, $teil, $sekunden)` wartet höchstens so lange, bei ausgeschaltetem Rechner
+  (`$k->kiRuht($anbieter)`) gar nicht; `null` = „kommt nach“, und der nächste Lauf des Moduls muss das Ergebnis abholen.
+- Grenzen: 300 Aufträge und 300 MB je Modul, 1 GB freier Platz; darüber liefert `kiSchlange` `null`, ohne abzulegen (der nächste Lauf reicht nach).
+  Nach drei Tagen (Tage, an denen ein Server mit Praxiszeiten planmäßig aus ist, zählen nicht; höchstens 30) endet ein Auftrag als Fehler. Scheitert er
+  bei erreichbarem Anbieter (Zeitablauf, HTTP 429 oder 5xx, abgebrochenes Hochladen), pausiert er immer länger, und andere kommen dazwischen dran.
+  Nach acht Fehlschlägen, zwischen denen der Anbieter andere Aufträge erledigt hat, endet er als Fehler, ohne solchen Vergleich nach 24 Zeitabläufen.
+  Ein Ausfall des Dienstes zählt nicht, und was er nicht angenommen hat, steht in keiner Stunden- oder Monatsgrenze.
+- Den Vergleichsstand für Eingetragenes festhalten, sobald feststeht, dass die KI kommt, nicht erst beim Einreihen. Wünsche per Knopf und das
+  Aufräumen mit `kiSchlangeNur` unter eine gemeinsame Sperre, sonst wirft ein laufender Dienst einen eben bestellten Auftrag weg.
+
+Format: `w-<40 Hex>.json` (dazu `.ton`; leere Datei `.vor` = jemand wartet am Bildschirm). Der Dienst schreibt alle 30 Sekunden `schlange.stand` in den
+Ordner des Moduls: `{"zeit", "anbieter": {"<id>": {"grund": aus|schlaeft|grenze|stunde|fehler|beschaeftigt, "ab": Unix-Zeit|0}}}`.
+
 Tests stellen den Dienst mit `PraxisherzModul::$kiNachbau = fn(array $auftrag, ?string $ton): string` nach. Personenfelder gehören nie in einen Auftrag.
 
 ### „Mit KI erstellen“ (ab `core_api = "12"`)

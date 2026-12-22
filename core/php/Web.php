@@ -3773,7 +3773,7 @@ final class Web {
         $body .= $this->uebersetzungLokalAbschnitt($st);
         $kiModule = [];
         foreach ($st['nutzung'] as $u) if (($u['verbindung'] ?? '') === 'ki') $kiModule[(string)$u['modul']] = (string)$u['name'];
-        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k));
+        $body .= KiSeite::abschnitt($st['ki'], $st['tests'], $this->con()->kiFehler(), $kiModule, $this->con()->kiRechnerStand(), fn(string $a, array $x = []) => $this->hidden($a, $x), fn(array $t, string $k) => $this->testLine($t, $k), $this->con()->kiSchlange());
         // Netzwerkspeicher
         $body .= '<section><h2>Netzwerkspeicher</h2>' . $this->ablageLiegt();
         foreach ($st['ablage'] as $t) {

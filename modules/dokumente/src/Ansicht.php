@@ -17,7 +17,7 @@ class Ansicht {
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
         'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
-        'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
+        'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'neu-lesen-spaeter' => 'Die KI ist gerade nicht da. Das Dokument wartet auf sie und wird von selbst neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
         'stapel' => 'Die gewählten Dokumente sind bearbeitet.', 'regel-weg' => 'Regel gelöscht.', 'vidiert-abgelegt' => 'Vidiert und in die T2med-Akte gelegt.',
         'wiedervorlage' => 'Auf Wiedervorlage gelegt. Bis dahin steht das Dokument unter „Später“.', 'wiedervorlage-weg' => 'Die Wiedervorlage ist aufgehoben.',
@@ -117,6 +117,7 @@ class Ansicht {
         if ($d['status'] === 'arzt') $marken .= '<span class="tag opt">' . dk_h($d['arzt_name'] !== '' ? 'Bei ' . $d['arzt_name'] : 'Bei den Ärzten') . '</span>';
         if ($d['status'] === 'vidiert' || ($d['vidiert_zeit'] && $d['status'] === 'offen')) $marken .= '<span class="tag ok">Vidiert</span>';
         if ($d['p_stand'] === 'gefunden') $marken .= '<span class="tag ok">T2med</span>';
+        elseif ($patient === '' && $d['ki_stand'] === 'wartet' && in_array($d['status'], ['offen', 'vidiert', 'arzt'], true)) $marken .= '<span class="tag opt" title="Die Angaben der KI kommen nach, sobald sie wieder da ist.">KI folgt</span>';
         elseif (!$wird && $d['art'] !== 'werbung' && $d['status'] !== 'erledigt') $marken .= '<span class="tag warn">' . ($patient === '' ? 'Ohne Patient' : 'Patient prüfen') . '</span>';
         if ((int)($d['aufgaben_offen'] ?? 0) > 0) $marken .= '<span class="tag warn">' . (int)$d['aufgaben_offen'] . ' Aufg.</span>';
         if ((int)$d['abgelegt'] && in_array($d['status'], ['offen', 'vidiert'], true)) $marken .= '<span class="tag ok">In der Akte</span>';
@@ -455,6 +456,11 @@ class Ansicht {
         return '<label class="dk-feld"><span>' . dk_h($text) . '</span><input name="' . $name . '" value="' . dk_h($wert) . '"' . ($attr !== '' ? ' ' . $attr : '') . '></label>';
     }
 
+    /** Ruhiger Vermerk an einem Dokument, das auf die KI wartet: Es lässt sich ganz normal bearbeiten. */
+    protected static function kiFolgt(): string {
+        return '<p class="dk-klein dk-kifolgt">' . self::ico('uhr') . dk_h(dk_modul()->kiFolgt(Ki::laden()['anbieter'])) . ' Was Sie selbst eintragen, bleibt.</p>';
+    }
+
     /** Hinweise über die ganze Breite: was jetzt zählt (Dringend, Vorlage, Wiedervorlage, Vidiert, Doppelt, Fehler). */
     protected static function hinweise(array $d, array $personen): string {
         $id = (int)$d['id'];
@@ -462,6 +468,7 @@ class Ansicht {
         $status = (string)$d['status'];
         $o = '';
         if ($status === 'lesen') $o .= '<p class="notice dk-kasten">' . ((int)$d['ki_versuche'] > 0 && $d['ki_fehler'] !== '' ? 'Die KI hat das Dokument noch nicht gelesen (' . dk_h($d['ki_fehler']) . '). Nächster Versuch in Kürze.' : 'Die KI liest das Dokument gerade. Sie können schon damit arbeiten.') . '</p>';
+        elseif ($d['ki_stand'] === 'wartet' && in_array($status, ['offen', 'vidiert', 'arzt'], true)) $o .= self::kiFolgt();
         if ((int)$d['dringend'] === 1 && $status !== 'papierkorb' && ($status !== 'erledigt' || Dokumente::dringendOffen($d))) {
             $o .= '<div class="dk-dringend" role="alert"><strong>' . self::ico('warnung') . 'Dringend</strong><p>' . dk_h($d['dringend_grund'] !== '' ? $d['dringend_grund'] : 'Als dringend markiert.') . '</p>'
                 . ($d['vidiert_zeit'] ? '<p class="dk-klein">Gesehen von ' . dk_h($d['vidiert_name']) . ', ' . dk_h(self::zeit((int)$d['vidiert_zeit'])) . '</p>' : (Speicher::wert('dringend_arzt') === '1' ? '<p class="dk-klein">Noch von keiner Ärztin, keinem Arzt gesehen – steht bis dahin unter „Zu vidieren“.</p>' : '')) . '</div>';
@@ -514,7 +521,7 @@ class Ansicht {
                 . self::feld('Warum dringend', 'dringend_grund', (string)$d['dringend_grund'], 'maxlength="160"')
                 . '<button class="button secondary">Speichern</button>');
         }
-        if ($mfa && Ki::an() && in_array($status, ['offen', 'vidiert'], true)) $o .= self::form('neu-lesen', $id, '<button class="dk-link" data-frage="Neu lesen lassen?" title="Die KI liest das Dokument neu und überschreibt Art, Absender und Zusammenfassung.">Von der KI neu lesen lassen</button>');
+        if ($mfa && Ki::an() && in_array($status, ['offen', 'vidiert'], true) && $d['ki_stand'] !== 'wartet') $o .= self::form('neu-lesen', $id, '<button class="dk-link" data-frage="Neu lesen lassen?" title="Die KI liest das Dokument neu und überschreibt Art, Absender und Zusammenfassung.">Von der KI neu lesen lassen</button>');
         $o .= '</details>';
         if (self::ablegbar($d)) $o .= self::akteKarte($d, $k);
 
