@@ -329,7 +329,7 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
   });
 })();
 
-// Antworttexte: Knopf am Anliegen setzt den Text ein; auf der Einstellungsseite fügt ein Platzhalter-Knopf {{…}} ins zuletzt benutzte Textfeld ein.
+// Antworttexte: Knopf am Anliegen setzt den Text ein.
 (() => {
   document.querySelectorAll('.tf-sms, .tf-mail').forEach((box) => {
     const feld = box.querySelector('textarea[name="text"]');
@@ -353,16 +353,6 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     fertig.addEventListener('change', zeigen);
     zeigen();
   });
-  let zuletzt = document.querySelector('.tf-antworttexte textarea');
-  document.querySelectorAll('.tf-antworttexte textarea').forEach((t) => t.addEventListener('focus', () => { zuletzt = t; }));
-  document.querySelectorAll('[data-platzhalter]').forEach((k) => k.addEventListener('click', () => {
-    if (!zuletzt) return;
-    const p = k.dataset.platzhalter;
-    const a = zuletzt.selectionStart ?? zuletzt.value.length;
-    zuletzt.value = zuletzt.value.slice(0, a) + p + zuletzt.value.slice(zuletzt.selectionEnd ?? a);
-    zuletzt.focus();
-    zuletzt.selectionStart = zuletzt.selectionEnd = a + p.length;
-  }));
 })();
 
 // Einstellungen: Frühere Links mit Anker (…/einstellungen#leitungen, …/rufgruppen#klingeln) führen in den passenden Bereich.

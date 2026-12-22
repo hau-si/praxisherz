@@ -35,7 +35,7 @@ final class Auskunft {
         $ki[] = ['aufgabe' => 'Gespräch mit der KI am Telefon', 'anbieter' => implode(', ', array_unique(array_filter(array_merge($namen, array_values($extern))))), 'modell' => implode(', ', $modelle), 'extern' => $l['an'] ? $extern !== [] : null,
             'an' => $l['an'] && $grund === '', 'grund' => $grund, 'link' => $hier . '?b=ki'];
         // Werte wie ERLEDIGT_TAGE, TON_TAGE, WAHLPROTOKOLL_TAGE in lib/anlage.py und AUFBEWAHREN in lib/telefon-ereignisse (Test tests/test_auskunft.py)
-        return ['fristen' => [
+        return (($t = Antworttexte::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
             ['was' => 'Erledigte Anliegen und Papierkorb', 'nach' => '7 Tagen', 'link' => ''],
             ['was' => 'Tonaufnahmen der Anliegen', 'nach' => '14 Tagen', 'link' => ''],
             ['was' => 'Wahlprotokoll (Rufnummern)', 'nach' => '30 Tagen', 'link' => ''],

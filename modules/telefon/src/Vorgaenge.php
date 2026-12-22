@@ -1230,25 +1230,6 @@ final class Vorgaenge {
 
     // ---- E-Mail-Anliegen (Auftrag des Nutzers 19./20.12.2026): Antwort per E-Mail, Anhänge in den Posteingang von Dokumente --------------
     public const MAIL_MAX = 6000;
-    public const SIGNATUR_MAX = 600;
-
-    /** Signatur unter jeder E-Mail-Antwort (Einstellungen → Antworttexte); leer = „Mit freundlichen Grüßen“ und der Praxisname. */
-    public static function signatur(string $praxis = ''): string {
-        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
-        $t = is_array($d) && is_string($d['text'] ?? null) ? trim($d['text']) : '';
-        return $t !== '' ? $t : "Mit freundlichen Grüßen\n" . ($praxis !== '' ? $praxis : 'Ihr Praxisteam');
-    }
-
-    public static function signaturEigen(): string {
-        $d = json_decode((string)@file_get_contents(Anlage::$data . '/mail-signatur.json'), true);
-        return is_array($d) && is_string($d['text'] ?? null) ? $d['text'] : '';
-    }
-
-    public static function signaturSpeichern(string $text): void {
-        $text = trim((string)preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+/u', '', str_replace("\r", '', $text)));
-        if (mb_strlen($text) > self::SIGNATUR_MAX) throw new \InvalidArgumentException('Die Signatur ist länger als ' . self::SIGNATUR_MAX . ' Zeichen.');
-        self::schreiben(Anlage::$data . '/mail-signatur.json', (string)json_encode(['text' => $text], JSON_UNESCAPED_UNICODE), 0600);
-    }
 
     /**
      * Absenderadresse für die Antwort (Regel, Wunsch des Nutzers 20.12.2026): die Adresse, an die der Patient geschrieben hat, wenn sie in
@@ -1329,7 +1310,7 @@ final class Vorgaenge {
         // unzustellbar zurück oder antwortet der Patient darauf, findet sich darüber dieses Anliegen wieder (markeMerken).
         $marke = bin2hex(random_bytes(8));
         $kopf = ['marke' => $marke, 'antwort_auf' => is_string($d['antwort_id'] ?? null) ? trim($d['antwort_id']) : ''];
-        $k->mailSenden($an, $betreff, $text . "\n\n" . self::signatur($praxis), null, $konto, $kopf);
+        $k->mailSenden($an, $betreff, $text . "\n\n" . Antworttexte::signatur(), null, $konto, $kopf);
         self::markeMerken($marke, $id);
         self::kommentieren($k, $id, mb_substr(($wahl['grund'] === 'absender' ? 'E-Mail an den Absender' : 'E-Mail an ' . $an) . ":\n" . $text, 0, 2000), 'mail');
         self::spamMelden($id, false);                // beantwortet = erwünscht

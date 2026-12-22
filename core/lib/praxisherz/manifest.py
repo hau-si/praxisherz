@@ -51,7 +51,7 @@ APPARMOR = frozenset({'gs', 'qpdf'})
 HOOKS = ('install', 'update', 'remove', 'busy', 'health')
 # Zentrale Verbindungen der Basis, die ein Modul anmelden kann (Zugangsdaten bekommen nur anmeldende Module).
 CONNECTIONS = ('t2med', 't2med_geraet', 'mail', 'ablage', 'letterxpress', 'nachrichten', 'uebersetzung', 'uebersetzung_lokal', 'zeiten', 'briefkopf',
-               'google_beitraege', 'ki', 'arbeitsplatz', 'patienten', 'postfaecher')
+               'google_beitraege', 'ki', 'arbeitsplatz', 'patienten', 'postfaecher', 'texte')
 SHARES = ('samba', 'ipp')
 # Aktion eines Einstiegs aus T2med (praxisherz://?aktion=<id>&…): Modul-ID oder „<modul-id>-…“.
 STARTER_AKTION = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,29})$')

@@ -83,7 +83,13 @@ def check_auskunft(raw: str, web_path: str | None) -> dict | None:
     roh = d.get('internet') if isinstance(d.get('internet'), dict) else {}
     internet = {k: roh[k] for k in ('homepage', 'impressum', 'datenschutz', 'termin')
                 if isinstance(roh.get(k), str) and len(roh[k]) <= 300 and re.fullmatch(r'https://[^\s"\'<>\\]+', roh[k])}
-    return {'internet': internet, 'fristen': [z for z in fristen if z['was']], 'ki': [z for z in ki if z['aufgabe']], 'mails': [z for z in mails if z['was']]}
+    out = {'internet': internet, 'fristen': [z for z in fristen if z['was']], 'ki': [z for z in ki if z['aufgabe']], 'mails': [z for z in mails if z['was']]}
+    # Bisher im Modul geführte Texte und Signatur (einmalige Übernahme nach Praxis → Texte und Signatur); die Basis prüft jeden Text noch einmal.
+    if isinstance(d.get('texte'), dict):
+        liste, signatur = d['texte'].get('liste'), d['texte'].get('signatur')
+        out['texte'] = {'liste': [t for t in liste[:60] if isinstance(t, dict)] if isinstance(liste, list) else None,
+                        'signatur': signatur[:1000] if isinstance(signatur, str) else ''}
+    return out
 
 
 def _write(path: Path, data: dict) -> None:

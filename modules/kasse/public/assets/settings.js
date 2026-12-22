@@ -186,6 +186,11 @@ function render(data) {
       form.append(t2medSetupHelp());
       if (data.aufrufzeiten && data.aufrufzeiten.eintraege.length) form.append(aufrufzeitenBox(data.aufrufzeiten));
     }
+    if (section.id === 'versand' && (data.connections || {}).texte) {
+      const zeile = el('p', 'Text der E-Mail und Signatur stehen unter Praxis → Texte und Signatur: ', 'muted small');
+      zeile.append(el('a', 'Text ändern', null, {href: '/verwaltung/texte?id=rechnung_mail'}));
+      form.insertBefore(zeile, buttons);
+    }
     if (section.id === 'invoice_inbox') form.insertBefore(ohneAufruf((data.connections || {}).ohne_aufruf), buttons);
     form.oninput = form.onchange = event => {
       // Anderes Druckermodell: Breite leeren, der Server setzt die passende Breite.

@@ -427,12 +427,19 @@ Speicher::pdo()->prepare('UPDATE faxe SET erstellt = ?, geaendert = ? WHERE id =
 check(Faxen::zahlen()['vergessen'] === 1 && str_contains(json_encode(Faxen::hinweise('/dokumente'), JSON_UNESCAPED_UNICODE), '1 Entwurf wartet') && Faxen::ENTWURF_TAGE === 30, 'nach zwei Stunden als Hinweis');
 
 // --- Textbausteine ---
-check(count(Textbausteine::liste()) === count(Textbausteine::VORGABE), 'Vorgaben');
-Textbausteine::speichern([['titel' => 'Kurz', 'text' => 'Bitte anrufen.'], ['titel' => '', 'text' => ''], ['titel' => '', 'text' => 'Ohne Namen gespeichert']]);
-check(Textbausteine::liste() === [['titel' => 'Kurz', 'text' => 'Bitte anrufen.'], ['titel' => 'Ohne Namen gespeichert', 'text' => 'Ohne Namen gespeichert']], 'gespeichert, leere entfallen');
-wirft(fn() => Textbausteine::speichern([['titel' => 'Leer', 'text' => '']]), 'ohne Text');
-Textbausteine::speichern([], true);
-check(Textbausteine::liste() === Textbausteine::VORGABE, 'Vorgaben wieder da');
+$merk = $GLOBALS['dk_test_modul'] ?? null;
+mkdir("$dir/bausteine", 0700);
+$GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/bausteine", "$dir/schluessel");
+check(array_column(Textbausteine::liste(), 'titel')[0] === 'Medikation wie bisher' && count(Textbausteine::liste()) === 6, 'Vorgaben der Basis');
+Speicher::setzen('antwort_bausteine', json_encode([['titel' => 'Kurz', 'text' => 'Bitte anrufen.'], ['titel' => 'Zwei', 'text' => 'Zweiter']]));
+Textbausteine::aufraeumen();
+check(array_column(Textbausteine::liste(), 'text') === ['Bitte anrufen.', 'Zweiter'] && Textbausteine::uebergabe()['liste'][1]['wege'] === ['fax'], 'eigene gelten, bis die Basis sie übernommen hat');
+file_put_contents("$dir/bausteine/dokumente.json", json_encode(['texte' => ['liste' => Textbausteine::uebergabe()['liste'], 'uebernommen' => ['dokumente']]]));
+$GLOBALS['dk_test_modul'] = new PraxisherzModul('dokumente', ['PRAXISHERZ_BENUTZER' => 'anna'], "$dir/bausteine", "$dir/schluessel");
+Textbausteine::aufraeumen();
+check(Speicher::wert('antwort_bausteine', '') === '' && array_column(Textbausteine::liste(), 'titel') === ['Kurz', 'Zwei'] && Textbausteine::uebergabe() === null, 'danach kommen sie aus der Basis');
+check(Textbausteine::link('x') === '', 'ohne Recht kein Link');
+$GLOBALS['dk_test_modul'] = $merk;
 
 // --- KI: nur Vorschläge, Erfundenes wird zur Lücke ---
 $quelle = 'Blutdruck 170/95, Ramipril 5 mg. Bitte bis 23.12.2026 melden.';

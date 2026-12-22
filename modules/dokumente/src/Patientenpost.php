@@ -219,18 +219,13 @@ final class Patientenpost {
     // ---- Senden ---------------------------------------------------------------------------------------------------
     private static function praxis(\PraxisherzModul $k): string { return trim($k->praxis()['name']) ?: 'Ihre Praxis'; }
 
-    /** Text der E-Mail: ohne Titel, Inhalt oder Namen des Patienten (E-Mail ist nicht Ende-zu-Ende verschlüsselt). */
-    public static function mailText(\PraxisherzModul $k, string $passwort, string $form): string {
-        $zeilen = ['Guten Tag,', '', $form === 'zip'
-            ? 'im Anhang finden Sie ein Dokument aus unserer Praxis in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie das Dokument (PDF) wie gewohnt öffnen, speichern und weitergeben.'
-            : 'im Anhang finden Sie ein Dokument aus unserer Praxis als PDF-Datei. Zum Schutz Ihrer Daten ist die Datei mit einem Passwort verschlüsselt.'];
-        if ($form === 'zip') $zeilen[] = 'Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.';
-        $zeilen[] = '';
-        $zeilen[] = $passwort === 'geb' ? 'Das Passwort ist Ihr Geburtsdatum mit acht Ziffern ohne Punkte (TTMMJJJJ; Beispiel: 5. März 1970 = 05031970).'
-            : 'Das Passwort erhalten Sie getrennt per SMS auf Ihr Handy.';
-        $zeilen[] = '';
-        $zeilen[] = 'Bitte antworten Sie nicht auf diese E-Mail mit Gesundheitsangaben; rufen Sie uns bei Fragen an.';
-        return implode("\n", [...$zeilen, '', 'Freundliche Grüße', self::praxis($k)]);
+    /** Betreff und Text der E-Mail (Praxis → Texte und Signatur, „Dokument im Anhang“): ohne Titel, Inhalt oder Namen des Patienten (E-Mail ist nicht Ende-zu-Ende verschlüsselt). */
+    public static function mail(\PraxisherzModul $k, string $passwort, string $form): array {
+        $t = $k->festerText('dokument_mail', ['praxis' => self::praxis($k),
+            'anhang' => $form === 'zip' ? 'Es steckt in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie das Dokument (PDF) wie gewohnt öffnen, speichern und weitergeben. Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.'
+                : 'Zum Schutz Ihrer Daten ist die PDF-Datei mit einem Passwort verschlüsselt.',
+            'passwort' => $passwort === 'geb' ? 'Das Passwort ist Ihr Geburtsdatum mit acht Ziffern ohne Punkte (TTMMJJJJ; Beispiel: 5. März 1970 = 05031970).' : 'Das Passwort erhalten Sie getrennt per SMS auf Ihr Handy.']);
+        return ['betreff' => $t['betreff'], 'text' => $t['text'] . "\n\n" . $k->signatur()];
     }
 
     /** Was dem Senden noch im Weg steht ('' = nichts). */
@@ -278,7 +273,8 @@ final class Patientenpost {
             ? ['name' => "Dokument $datum.zip", 'typ' => 'application/zip', 'daten' => self::zip($pdf, "Dokument $datum.pdf", $geheim)]
             : ['name' => "Dokument $datum.pdf", 'typ' => 'application/pdf', 'daten' => self::pdfVerschluesseln($pdf, $geheim)];
         if (strlen($anhang['daten']) > \PraxisherzModul::ANHANG_MAX) throw new \InvalidArgumentException('Das Dokument ist für eine E-Mail zu groß (höchstens ' . intdiv(\PraxisherzModul::ANHANG_MAX, 1048576) . ' MB).');
-        $job = $k->mailSenden($email, 'Dokument aus Ihrer Praxis', self::mailText($k, $passwort, $form), $anhang);
+        ['betreff' => $betreff, 'text' => $text] = self::mail($k, $passwort, $form);
+        $job = $k->mailSenden($email, $betreff, $text, $anhang);
         $f = Faxen::eins($id) ?? $f;
         $text = 'Per E-Mail an ' . $email . ' (' . ($form === 'zip' ? 'ZIP' : 'PDF') . ', Passwort ' . ($passwort === 'geb' ? '= Geburtsdatum' : 'per SMS an ' . $handy) . ')';
         // Kontakt (und bei Bestätigung die mündliche Einwilligung) ins Patientenverzeichnis

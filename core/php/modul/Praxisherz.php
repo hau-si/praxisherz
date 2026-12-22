@@ -328,6 +328,67 @@ final class PraxisherzModul {
         return '<p class="hilfe-zeile" id="ohne-aufruf"><span>Ohne Aufruf aus der Akte: ' . $this->ohneAufrufMarke() . ' ' . ($fehlt ? $this->ziel('t2med-geraet') . ' · ' : '') . $this->ziel('t2med-zugang', $this->id) . '</span>' . self::hilfe($wozu . ' Geschaltet wird das für alle Module an einer Stelle der Basis, nur mit dem Datum der Freigabe durch T2med. Der Patient muss mit Geburtsdatum und Patientennummer bzw. T2med-ID genau passen.') . '</p>';
     }
 
+    // ---- Texte und Signatur der Praxis (Praxis → Texte und Signatur; Verbindung „texte“, core_api 18) -------------------
+
+    /** Texte::… der Basis (Vorgaben und Einsetzen, ohne Datenbank). */
+    private static function texteLaden(): void { require_once dirname(__DIR__) . '/Texte.php'; }
+
+    /**
+     * Texte zum Anklicken für einen Weg (sms|mail|fax) an einem Ort (Modul-ID oder „karte“), in der Reihenfolge der Praxis; ohne Verbindung die mitgelieferten.
+     * Der Text enthält noch Platzhalter: textEinsetzen(). @return list<array{id:string,titel:string,text:string,art:string,wege:list<string>,orte:list<string>}>
+     */
+    public function texte(string $weg, ?string $ort = null): array {
+        self::texteLaden();
+        $v = $this->verbindung('texte');
+        $liste = is_array($v['liste'] ?? null) ? \Praxisherz\Core\Texte::bereinigt($v['liste']) : \Praxisherz\Core\Texte::vorgabe();
+        return array_values(array_filter($liste, fn(array $t): bool => in_array($weg, $t['wege'], true) && in_array($ort ?? $this->id, $t['orte'], true)));
+    }
+
+    /** Hat die Basis die Texte dieses Moduls übernommen? Bis dahin gilt die alte Ablage des Moduls weiter (Schlüssel „texte“ der Auskunft). */
+    public function texteUebernommen(): bool { return in_array($this->id, (array)($this->verbindung('texte')['uebernommen'] ?? []), true); }
+
+    /** Platzhalter einsetzen; Name und Telefon der Praxis und das Datum kommen dazu. Angaben zum Patienten gibt das Modul in $werte mit. */
+    public function textEinsetzen(string $text, array $werte = []): string {
+        self::texteLaden();
+        [$name, $telefon] = $this->praxisKurz();
+        return \Praxisherz\Core\Texte::einsetzen($text, $werte + ['praxis' => $name, 'praxis_telefon' => $telefon, 'praxis_telefon_satz' => $telefon !== '' ? ' (' . $telefon . ')' : '', 'datum' => date('d.m.Y')]);
+    }
+
+    /** Fester Begleittext (Texte::FEST: rechnung_mail, dokument_mail, fragebogen_sms, fragebogen_mail) mit eingesetzten Werten. @return array{betreff:string,text:string} */
+    public function festerText(string $id, array $werte = []): array {
+        self::texteLaden();
+        $t = $this->verbindung('texte')['fest'][$id] ?? null;
+        if (!is_array($t) || !is_string($t['text'] ?? null) || $t['text'] === '') $t = \Praxisherz\Core\Texte::FEST[$id];
+        return ['betreff' => $this->textEinsetzen((string)($t['betreff'] ?? ''), $werte), 'text' => $this->textEinsetzen($t['text'], $werte)];
+    }
+
+    /** Signatur unter E-Mails an Patienten; ohne eigene „Mit freundlichen Grüßen“ und der Name der Praxis. */
+    public function signatur(): string {
+        self::texteLaden();
+        $s = $this->verbindung('texte')['signatur'] ?? '';
+        return is_string($s) && trim($s) !== '' ? trim($s) : \Praxisherz\Core\Texte::signaturVorgabe($this->praxisKurz()[0]);
+    }
+
+    /** Name und Telefon der Praxis, auch im Hintergrund (dort aus der Verbindung „texte“). @return array{0:string,1:string} */
+    private function praxisKurz(): array {
+        self::texteLaden();
+        $p = $this->praxis();
+        $v = (array)($this->verbindung('texte')['praxis'] ?? []);
+        $name = trim((string)($p['name'] ?? ''));
+        $telefon = \Praxisherz\Core\Texte::telefonAus((string)($p['contact'] ?? ''));
+        return [$name !== '' ? $name : trim((string)($v['name'] ?? '')), $telefon !== '' ? $telefon : (string)($v['telefon'] ?? '')];
+    }
+
+    /** Darf diese Person Texte und Signatur ändern (Recht der Basis „texte“)? */
+    public function darfTexte(): bool { $m = $this->menue(); return (bool)$m['admin'] || in_array('texte', (array)$m['basis'], true); }
+
+    /** Adresse zum Ändern: ein Text (Kennung), „signatur“, „neu“ oder die Liste eines Wegs. */
+    public static function texteAdresse(string $id = '', string $weg = ''): string {
+        if ($id === 'signatur') return '/verwaltung/texte#signatur';
+        $q = http_build_query(array_filter(['weg' => $weg, $id === 'neu' ? 'neu' : 'id' => $id === 'neu' ? '1' : $id]));
+        return '/verwaltung/texte' . ($q !== '' ? '?' . $q : '');
+    }
+
     /** Direkter Link zu einer Einstellung der Basis (Ziele::ALLE); wer dort kein Recht hat, liest „Bitte den Admin fragen“. */
     public function ziel(string $ziel, string $zusatz = '', ?string $text = null): string {
         $file = dirname(__DIR__) . '/Ziele.php';

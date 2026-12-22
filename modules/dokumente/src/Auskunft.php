@@ -15,7 +15,7 @@ final class Auskunft {
         $a = $z['anbieter'];
         $ki = ['anbieter' => $a['name'] ?? '', 'modell' => $a ? (Ki::modell($a, (string)Ki::laden()['modell']) ?: (string)($a['modell'] ?? '')) : '', 'extern' => $a['extern'] ?? null, 'an' => $z['an'], 'grund' => $z['grund']];
         $aus = Speicher::wert('mail_sortieren', 'vorschlag') === 'aus';
-        return ['fristen' => [
+        return (($t = Textbausteine::uebergabe()) !== null ? ['texte' => $t] : []) + ['fristen' => [
             ['was' => 'Erledigte Dokumente', 'nach' => $tage(Speicher::wert('aufbewahren')), 'link' => $hier . '#ablauf'],
             ['was' => 'Papierkorb', 'nach' => $tage((string)Dokumente::PAPIERKORB_TAGE), 'link' => ''],
             ['was' => 'Gesendete und fehlgeschlagene Faxe', 'nach' => $tage(Speicher::wert('fax_tage')), 'link' => $hier . '#fax'],

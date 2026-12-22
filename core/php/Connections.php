@@ -33,6 +33,7 @@ final class Connections {
                 'module' => array_filter((array)($s['mail_wahl']['module'] ?? []), 'is_string')],
             'letterxpress' => is_array($s['letterxpress'] ?? null) ? $s['letterxpress'] : null, 'uebersetzung' => is_array($s['uebersetzung'] ?? null) ? $s['uebersetzung'] : null,
             'zeiten' => is_array($s['zeiten'] ?? null) ? $s['zeiten'] : null, 'zeiten_fehler' => is_array($s['zeiten_fehler'] ?? null) ? $s['zeiten_fehler'] : null, 'briefkopf' => is_array($s['briefkopf'] ?? null) ? $s['briefkopf'] : null,
+            'texte' => is_array($s['texte'] ?? null) ? $s['texte'] : null,
             'virenschutz' => is_array($s['virenschutz'] ?? null) ? $s['virenschutz'] + ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0] : ['zustand' => 'aus', 'meldung' => '', 'zeit' => 0, 'signaturen' => 0],
             'uebersetzung_lokal' => is_array($s['uebersetzung_lokal'] ?? null) ? $s['uebersetzung_lokal'] : ['zustand' => 'aus', 'meldung' => '', 'sprachen' => [], 'sprachen_neu' => [], 'auswahl' => []],
             'google' => is_array($s['google'] ?? null) ? $s['google'] : null,
@@ -298,6 +299,9 @@ final class Connections {
 
     /** Öffnungszeiten (fertig ausgerechnetes Paket aus Zeiten::paket) an die Module verteilen lassen. */
     public function saveZeiten(array $paket): void { $this->write(['action' => 'zeiten', 'daten' => $paket]); }
+
+    /** Texte und Signatur (Paket aus Texte::paket) an die Module verteilen lassen. */
+    public function saveTexte(array $paket): void { $this->write(['action' => 'texte', 'daten' => $paket]); }
 
     // ---- Google-Unternehmensprofil (wie Gmail: eigener Client der Praxis, Code aus der Adresszeile) ------------------------
     private const GOOGLE_KEY = 'google_profil_offen';

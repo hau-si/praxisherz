@@ -34,23 +34,23 @@ class ReceiptMailer {
     }
 
     public function message(string $email, string $pdf, string $reference): PHPMailer {
-        return $this->aufbauen($email, 'Ihr Zahlungsbeleg', ['im Anhang finden Sie Ihren Zahlungsbeleg als PDF-Datei.'], $pdf, 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf');
+        return $this->aufbauen($email, 'Ihr Zahlungsbeleg', "Guten Tag,\n\nim Anhang finden Sie Ihren Zahlungsbeleg als PDF-Datei.", $pdf, 'Zahlungsbeleg-' . preg_replace('/[^A-Za-z0-9_-]/', '', $reference) . '.pdf');
     }
 
     public static function rechnungsDatei(string $nummer, string $endung): string {
         return 'Rechnung-' . preg_replace('/[^A-Za-z0-9_-]/', '', $nummer) . '.' . $endung;
     }
 
-    /** Rechnung als verschlüsseltes PDF oder als ZIP-Datei mit Passwort; $hinweis sagt, wie der Patient zum Passwort kommt (nie das Passwort selbst). */
+    /** Rechnung als verschlüsseltes PDF oder als ZIP-Datei mit Passwort, Text aus Praxis → Texte und Signatur; $hinweis sagt, wie der Patient zum Passwort kommt (nie das Passwort selbst). */
     public function invoiceMessage(string $email, string $anhang, string $nummer, string $hinweis, bool $zip = false): PHPMailer {
-        $text = $zip
-            ? ['im Anhang finden Sie Ihre Rechnung in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie die Rechnung (PDF) wie gewohnt öffnen, speichern und weitergeben.',
-                'Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.']
-            : ['im Anhang finden Sie Ihre Rechnung als PDF-Datei. Zum Schutz Ihrer Daten ist die Datei mit einem Passwort verschlüsselt.'];
-        return $this->aufbauen($email, 'Ihre Rechnung', array_merge($text, ['', $hinweis]), $anhang, self::rechnungsDatei($nummer, $zip ? 'zip' : 'pdf'), $zip ? 'application/zip' : 'application/pdf');
+        $t = Suite::modul()->festerText('rechnung_mail', ['passwort' => $hinweis, 'anhang' => $zip
+            ? 'Sie steckt in einer ZIP-Datei mit Passwort. Nach dem Entpacken können Sie die Rechnung (PDF) wie gewohnt öffnen, speichern und weitergeben. Öffnet Ihr Gerät die ZIP-Datei nicht, hilft ein Entpackprogramm, das ZIP-Dateien mit AES-Verschlüsselung unterstützt.'
+            : 'Zum Schutz Ihrer Daten ist die PDF-Datei mit einem Passwort verschlüsselt.']);
+        return $this->aufbauen($email, $t['betreff'], $t['text'], $anhang, self::rechnungsDatei($nummer, $zip ? 'zip' : 'pdf'), $zip ? 'application/zip' : 'application/pdf');
     }
 
-    private function aufbauen(string $email, string $betreff, array $zeilen, string $pdf, string $dateiname, string $art = 'application/pdf'): PHPMailer {
+    /** Unter jedem Text steht die Signatur der Praxis (Praxis → Texte und Signatur). */
+    private function aufbauen(string $email, string $betreff, string $text, string $pdf, string $dateiname, string $art = 'application/pdf'): PHPMailer {
         if (!$this->wert('enabled', false)) throw new Problem('Der E-Mail-Versand ist noch nicht eingerichtet (Einstellungen → E-Mail-Versand).', 409);
         self::loadLibrary();
         $gueltig = filter_var($email, FILTER_VALIDATE_EMAIL) !== false && !preg_match('/[\r\n]/', $email);
@@ -63,7 +63,7 @@ class ReceiptMailer {
         $nachricht->setFrom($this->wert('from_address'), $absender);
         $nachricht->addAddress($email);
         $nachricht->Subject = $betreff;
-        $nachricht->Body = implode("\r\n", array_merge(['Guten Tag,', ''], $zeilen, ['', 'Freundliche Grüße', $absender]));
+        $nachricht->Body = str_replace("\n", "\r\n", $text . "\n\n" . Suite::modul()->signatur());
         $nachricht->addStringAttachment($pdf, $dateiname, 'base64', $art);
         return $nachricht;
     }

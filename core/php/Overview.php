@@ -282,6 +282,7 @@ final class Overview {
             $a = is_array($d) && is_array($d['auskunft'] ?? null) ? $d['auskunft'] : null;
             $path = rtrim((string)($m['web']['path'] ?? ''), '/');
             if ($a !== null) $a['internet'] = array_filter((array)($a['internet'] ?? []), static fn($w, $k) => isset(PraxisInternet::FELDER[$k]) && is_string($w) && PraxisInternet::gueltig($w), ARRAY_FILTER_USE_BOTH);
+            if ($a !== null && isset($a['texte']) && !is_array($a['texte'])) unset($a['texte']);
             if ($a !== null) foreach ($felder as $art => $namen) {
                 $zeilen = [];
                 foreach (array_slice((array)($a[$art] ?? []), 0, 30) as $z) {

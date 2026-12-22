@@ -1660,3 +1660,35 @@ form.box.wide > h2 { margin: 28px 0 12px; }
   nav.unter-reiter a, nav.unter-reiter button { padding: 6px 8px; gap: 4px; }
   nav.unter-reiter .zaehler { margin-left: 2px; padding: 0 5px; }
 }
+
+/* Praxis → Texte und Signatur: Liste links (Titel, Wege, Orte, Stift), rechts der gewählte Text und die E-Mail-Signatur */
+.tx { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.tx > .card, .tx-rechts > .card { margin: 0; }
+.tx-rechts { display: grid; gap: 16px; }
+.tx-rechts > .card { position: relative; }
+.tx-zeilen { list-style: none; margin: 12px 0 0; padding: 0; }
+.tx-zeile { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.tx-zeile.an { background: var(--gruen-1); }
+.tx-zeile > a { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(90px, 170px) auto; gap: 14px; align-items: center; padding: 8px; color: inherit; text-decoration: none; }
+.tx-zeile > a:hover strong { text-decoration: underline; }
+.tx-zeile strong { overflow-wrap: anywhere; }
+.tx-wege, .tx-orte { color: var(--grau-9); font-size: 14px; }
+.tx-zwischen { margin: 20px 0 0; font-size: 14px; color: var(--grau-9); }
+.tx-form { display: grid; gap: 10px; justify-items: start; }
+.tx-form > label, .tx-form > textarea, .tx-form > fieldset, .tx-form > p { width: 100%; margin: 0; }
+.tx-form textarea { width: 100%; box-sizing: border-box; }
+.tx-zahl { margin-top: -6px; }
+.tx-zahl.zuviel { color: var(--rot-10); font-weight: 700; }
+.card .tx-wahl { border: 0; padding: 0; margin: 0; }
+.card .tx-wahl legend { padding: 0; margin: 0 0 4px; font-size: 14px; }
+.tx-wahl label.vg-chip { display: inline-flex; align-items: center; gap: 4px; margin: 0; padding: 6px 12px; font-size: 14px; }
+.tx-wahl label.vg-chip input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.tx-wahl label.vg-chip .ico { display: none; width: 14px; height: 14px; }
+.tx-wahl label.vg-chip:has(input:checked) { background: var(--teal); color: var(--weiss); }
+.tx-wahl label.vg-chip:has(input:checked) .ico { display: block; }
+.tx-wahl label.vg-chip:has(input:focus-visible) { outline: 2px solid var(--gruen-8); outline-offset: 2px; }
+.tx-form:has(input[value="fax"]:checked) .tx-nur-patient, .tx-form:not(:has(input[value="fax"]:checked)) .tx-nur-fax, .tx-form:not(:has(input[value="telefon"]:checked)) .tx-art { display: none; }
+.tx-weg { position: absolute; top: 20px; right: 20px; margin: 0; }
+.tx-rechts h2 { padding-right: 44px; }
+@media (max-width: 1100px) { .tx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tx-zeile > a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; } .tx-zeile .tx-wege, .tx-zeile .tx-orte { grid-column: 1; } .tx-zeile .ib { grid-column: 2; grid-row: 1 / span 3; } }
+@media (max-width: 760px) { .tx { grid-template-columns: minmax(0, 1fr); } .tx-auf .tx-rechts { order: -1; } .tx:not(.tx-auf) #text { display: none; } }

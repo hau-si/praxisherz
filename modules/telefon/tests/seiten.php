@@ -539,15 +539,19 @@ $o = aufruf($dir, '/telefon/anrufe', 'anrufe,patienten,statistik');
 check(str_contains($o, 'id="tf-suche"') && str_contains($o, '/telefon/statistik') && str_contains($o, 'tf-leiste'), 'Feld in der Leiste, Reiter Statistik, Zahlen');
 check(!str_contains(aufruf($dir, '/telefon/anrufe', 'anrufe'), 'id="tf-suche"'), 'kein Suchfeld ohne Recht');
 check(str_contains(aufruf($dir, '/telefon/statistik', 'statistik'), 'Noch keine Anrufe') && str_contains(aufruf($dir, '/telefon/statistik', 'anrufe'), '#CODE=403'), 'Statistik-Seite und Recht');
-// Antworttexte (Einstellungen) mit dem Recht „vorgaenge“
-$o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge');
-check(str_contains($o, 'Signatur für E-Mails') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/antworttexte', 'statistik'), '#CODE=403'), 'Seite Antworttexte und Recht');
+// Antworttexte und Signatur stehen in der Basis (Praxis → Texte und Signatur); alte Adressen leiten um, Rückfragen und Akteneintrag bleiben hier
+foreach (['' => '/verwaltung/texte', '?t=m0000001' => '/verwaltung/texte', '?t=signatur' => '/verwaltung/texte', '?t=rueckfragen' => '/telefon/rueckfragen', '?t=akte' => '/telefon/rueckfragen?b=akte'] as $q => $z) {
+    $o = aufruf($dir, '/telefon/antworttexte' . $q, 'vorgaenge');
+    check(str_contains($o, '#CODE=303') && !str_contains($o, '<textarea'), "alte Adresse antworttexte$q → $z");
+}
+$o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge');
+check(str_contains($o, 'name="kurz"') && str_contains($o, 'href="/verwaltung/texte?weg=sms"') === false && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/rueckfragen', 'statistik'), '#CODE=403'), 'Seite Rückfragen und Recht');
 $o = aufruf($dir, '/telefon/sms', 'vorgaenge');
 check(str_contains($o, 'SMS an Patienten') && str_contains($o, '#CODE=200') && str_contains(aufruf($dir, '/telefon/sms', 'statistik'), '#CODE=403'), 'Seite SMS und Recht: ' . substr($o, -300));
 check(!str_contains($o, 'id="tf-sms-wahl"') && str_contains(aufruf($dir, '/telefon/sms', 'vorgaenge,patienten'), 'id="tf-sms-wahl" class="tf-sms-wahl" data-nr=""'), 'SMS: Patientenwahl nur mit Recht patienten');
 check(str_contains(aufruf($dir, '/telefon/sms?nr=4711', 'vorgaenge,patienten'), 'data-nr="4711"'), 'SMS: gewählte Patientennummer bleibt (Verzeichnis leer ⇒ keine Nummern)');
-$o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge', 'benutzer', ['aktion' => 'antworttexte-speichern', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'TEL', 'id' => [''], 'titel' => ['Neu'], 'art' => ['rezept'], 'text' => ['{{anrede}}, fertig.']]);
-check(str_contains($o, 'Gespeichert.') && str_contains((string)file_get_contents("$dir/daten/antworttexte.json"), 'fertig'), 'Antworttexte speichern: ' . substr($o, -300));
+$o = aufruf($dir, '/telefon/rueckfragen?b=akte', 'vorgaenge', 'benutzer', ['aktion' => 'akte-einst', 'praxisherz-csrf' => $csrf, 'kuerzel' => 'WEB']);
+check(str_contains($o, 'Gespeichert.') && json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'], 'Kürzel speichern: ' . substr($o, -300));
 $o = aufruf($dir, '/telefon/einstellungen?b=verzeichnis', '', 'admin');
 check(str_contains($o, 'id="verzeichnis"') && str_contains($o, 'href="/verwaltung/patienten"') && !str_contains($o, 'praxisherz://'), 'Einstellungen: Telefonbuch steht in der Basis');
 $o = aufruf($dir, '/telefon/einstellungen', '', 'admin', ['aktion' => 'verzeichnis-speichern', 'praxisherz-csrf' => str_repeat('a', 32), 'ortsvorwahl' => '030', 'anrufername' => '1']);
@@ -641,13 +645,13 @@ $o = aufruf($dir, '/telefon/?bereich=neu&id=' . $hand[1][0], 'vorgaenge', 'benut
 check(str_contains($o, 'Kommentar gespeichert. Dieses') && preg_match('#Dieses Anliegen hat [^<]+ inzwischen erledigt \(heute \d\d:\d\d\)#', $o) && preg_match('#<section class="card tf-vorgang.*#s', $o, $m) && str_contains($m[0], 'name="id" value="' . $hand[1][0] . '"')
     && str_contains($m[0], 'Wieder öffnen') && str_contains($o, '?bereich=erledigt" aria-current="page"'), 'von einer Kollegin erledigt: das eigene Anliegen bleibt stehen');
 check(str_contains(aufruf($dir, '/telefon/?bereich=neu&id=20200101_000000_000000', 'vorgaenge', 'benutzer', [], 0, $personen), 'Dieses Anliegen gibt es nicht mehr.'), 'gelöschtes Anliegen');
-$o = aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
+$o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => "Ja\nNein", 'v' => ['drbeispiel' => 'admin']], 0, $personen);
 check(str_contains($o, "Ja\nNein</textarea>") && !str_contains($o, 'name="v[') && !is_file("$dir/daten/vertretung.json"), 'Kurzantworten mit Recht „vorgaenge“, Vertretung nur Admins');
-aufruf($dir, '/telefon/antworttexte?t=rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);
+aufruf($dir, '/telefon/rueckfragen', 'vorgaenge', 'benutzer', ['aktion' => 'rueckfragen-speichern', 'praxisherz-csrf' => $csrf, 'kurz' => ''], 0, $personen);
 // Einstellungen am Handy: ohne Admin bleibt die Leiste (nur erlaubte Punkte), kein Verweis auf eine gesperrte Übersicht
-$o = aufruf($dir, '/telefon/antworttexte', 'vorgaenge,sprachmenue,rufgruppen');
+$o = aufruf($dir, '/telefon/rueckfragen', 'vorgaenge,sprachmenue,rufgruppen');
 check(str_contains($o, 'tf-einst-kurz') && !str_contains($o, 'Alle Einstellungen') && str_contains($o, 'data-b="zeiten"') && !str_contains($o, 'data-b="leitungen"'), 'Einstellungen ohne Admin: Leiste statt Übersicht');
-$o = aufruf($dir, '/telefon/antworttexte', '', 'admin');
+$o = aufruf($dir, '/telefon/rueckfragen', '', 'admin');
 check(!str_contains($o, 'tf-einst-kurz') && str_contains($o, '/telefon/einstellungen?b=uebersicht">'), 'Einstellungen als Admin: Weg zur Übersicht');
 // Leeres Verzeichnis: Weg zum Einlesen nur für Admins
 check(!str_contains(aufruf($dir, '/telefon/', 'vorgaenge,patienten'), 'data-einlesen') && str_contains(aufruf($dir, '/telefon/', '', 'admin'), 'data-einlesen="/verwaltung/patienten?ansicht=einlesen"'), 'Einlesen nur für Admins verlinkt');
@@ -670,7 +674,7 @@ foreach (['b=telefone&t=alle' => 'Tasten für alle Telefone', 'b=tasten' => 'Tas
     $o = aufruf($dir, '/telefon/einstellungen' . ($q !== '' ? '?' . $q : ''), '', 'admin');
     check(str_contains($o, '#CODE=200') && str_contains($o, $text), "Einstellungen ?$q");
 }
-foreach (['Telefonieren', 'Anliegen', 'Technik', 'Übersicht', 'Telefone', 'Warteschlange', 'Sprachmenü', 'Zeiten und Ansagen', 'Antworttexte', 'KI-Hilfe', 'Leitungen und Rufnummern', 'Fax-Leitung', 'Netz und Wartung'] as $t) check(str_contains($o, $t), "Leiste: $t");
+foreach (['Telefonieren', 'Anliegen', 'Technik', 'Übersicht', 'Telefone', 'Warteschlange', 'Sprachmenü', 'Zeiten und Ansagen', 'Rückfragen und Akte', 'Texte und Signatur', 'KI-Hilfe', 'Leitungen und Rufnummern', 'Fax-Leitung', 'Netz und Wartung'] as $t) check(str_contains($o, $t), "Leiste: $t");
 // Handy: ohne ?id= steht die Liste, mit ?id= das Anliegen mit „Zurück zur Liste“
 $o = aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer', [], 0, $personen);
 check(str_contains($o, 'tf-arbeit tf-zwei"') && preg_match('/[?&]id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)|&amp;id=([0-9]{8}_[0-9]{6}_[A-Za-z0-9-]+)/', $o, $mm) === 1, 'Liste ohne gewähltes Anliegen');
@@ -683,7 +687,7 @@ aufruf($dir, '/telefon/?bereich=bearbeitung', 'vorgaenge,patienten', 'benutzer',
 $z = (string)@file_get_contents("$dir/daten/zuordnung-zwischen.json");
 check($z !== '' && !str_contains($z, 'Mustermann') && !str_contains($z, '4711') && (fileperms("$dir/daten/zuordnung-zwischen.json") & 0777) === 0600, 'Zuordnung ohne Namen gemerkt');
 // Zugang zu T2med nur in der Basis: kein eigener Schalter mehr, dafür der Weg dorthin
-$o = aufruf($dir, '/telefon/antworttexte?t=akte', 'vorgaenge', 'admin');
+$o = aufruf($dir, '/telefon/rueckfragen?b=akte', 'vorgaenge', 'admin');
 check(!str_contains($o, 'name="ohne_akte"') && str_contains($o, '/verwaltung/t2med?reiter=zugang'), 'Akteneintrag: Zugang zu T2med steht in der Basis');
 // Letzte Anrufer, Rückrufliste und Fenster des Agenten (Fachlogik in tests/anrufer.php)
 $o = aufruf($dir, '/telefon/anrufe', 'anrufe');

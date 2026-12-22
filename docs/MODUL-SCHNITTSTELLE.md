@@ -125,6 +125,7 @@ Verbindungen. Ändert der Admin etwas, wird die Datei neu geschrieben; Module le
 | `mail` | `host`, `port`, `sicherheit` (`starttls`/`smtps`), `benutzer`, `passwort`, `absender` |
 | `postfaecher` (core_api 15) | `faecher`: Liste je Postfach zum Empfangen: `id` (8 Hex), `art` (`email`/`kim`), `an`, `name`, `adresse`, `protokoll` (`imap`/`pop3`), `host`, `port`, `sicher` (`tls`/`starttls`/`ohne`), `abdruck` (bestätigtes Zertifikat), `nutzer`, `passwort`, `ordner`, `alles` (vorhandene Nachrichten mit holen); bei KIM dazu `fachdienst`, `mandant`, `client`, `platz`, `smtp_port`, `smtp_fachdienst`. Umgang mit den Nachrichten und Merklisten führt das Modul selbst, je `id` |
 | `ablage` | `ausgang` (Ordner für Aufträge), `ziele` (Liste mit `id` und `name`, **ohne** Zugangsdaten) |
+| `texte` (core_api 18) | Texte aus Praxis → Texte und Signatur, siehe „Texte und Signatur“; ohne Geheimnisse und Patientendaten |
 | `zeiten` | Öffnungszeiten aus Praxis → Öffnungszeiten (keine Geheimnisse): `format` (1), `stand` (Prüfsumme, ändert sich mit jedem Inhalt), `feiertage` (`von`, `bis`, `tage` mit `datum`/`name`: alle gewählten Feiertage vom Vorjahr bis zwei Jahre voraus, auch vergangene und solche in einer Schließung), `praxis`, `woche` (`sprech`/`telefon` je Tag `mo`…`so` als Liste „08:00-12:00“; Telefonzeiten schon aufgelöst), `ereignisse` (kommende Schließungen, Sonderöffnungen und gewählte Feiertage der nächsten drei Jahre: `id`, `art` = `urlaub`/`fortbildung`/`geschlossen`/`sonder`/`feiertag`, `titel`, `von`, `bis`, `zeiten`, `homepage`, `telefon`, `google` (soll dort erscheinen), `personal` (true = Praxisurlaub: das Modul Personal trägt den Zeitraum bei allen Mitarbeitern als Urlaub ein; nur Art `urlaub`, ganztags), `satz` (Text für die Homepage), `hinweis`, `ansage` (Text zum Vorlesen), `vertretung` (Liste mit `von`, `bis`, `praxen` mit `name`, `strasse`, `ort`, `telefon`, `zusatz`)), `praxen` (alle Vertretungspraxen aus Praxis → Öffnungszeiten mit `id`, `name`, `strasse`, `ort`, `telefon`, `zusatz`; Module pflegen keine eigene Liste; E-Mail, Fax und HZV gehen nicht mit), `vertreten` (seit Basis 0.22.0-beta.374: Zeiträume ab heute, in denen wir andere Praxen vertreten – `von`, `bis`, `praxis` = Name; unsere Praxis ist dabei geöffnet). Die Basis schreibt die Datei nach jeder Änderung und spätestens beim nächsten Öffnen der Seite an einem neuen Tag neu; Module vergleichen `stand` und reagieren z. B. mit einer `.path`-Einheit auf die Datei |
 
 ```php
@@ -201,6 +202,27 @@ Patienten gehen nur **verschlüsselt** als Anhang (ZIP mit AES-256 oder PDF mit 
 Geburtsdatum (so im Modul Dokumente). Im Ausgang liegt der Anhang als `<auftrag>.anhang` neben `<auftrag>.json` (zuerst der Anhang, dann der
 Auftrag); der Dienst löscht beide nach dem Versand oder Fehlschlag, verwaiste Anhänge nach einem Tag.
 Eigene Dienste des Moduls, die Nachrichten ablegen, tragen `-/var/spool/praxisherz/nachrichten/<id>` in `ReadWritePaths` ein.
+
+## Texte und Signatur (Verbindung `texte`, ab `core_api = "18"`)
+
+Fertige Texte für SMS, E-Mail und Fax sowie die E-Mail-Signatur der Praxis stehen **einmal** in der Basis (Praxis → Texte und Signatur, Recht `core:texte`,
+Klasse `core/php/Texte.php`). Module lesen nur; eigene Textlisten, eigene Signaturen und eigene Formulare dafür gibt es nicht.
+
+```php
+$k->texte('sms');                       // Texte zum Anklicken für diesen Weg (sms|mail|fax), die im eigenen Modul erscheinen sollen, in der Reihenfolge der Praxis
+$k->texte('sms', 'karte');              // … für die Patientenkarte
+$k->textEinsetzen($t['text'], ['anrede' => 'Guten Tag Max Mustermann']);   // Platzhalter; praxis, praxis_telefon und datum setzt die Hilfe selbst ein
+$k->festerText('rechnung_mail', ['anhang' => '…', 'passwort' => '…']);     // fester Begleittext: ['betreff' => …, 'text' => …]
+$k->signatur();                         // unter jede E-Mail an Patienten, auch aus Hintergrunddiensten
+$k->darfTexte() ? PraxisherzModul::texteAdresse($t['id']) : '';            // Adresse zum Ändern (Text-ID, 'neu' mit Weg, 'signatur' oder Kennung eines festen Textes)
+```
+
+- Ein Text: `id`, `titel`, `text`, `art` (`alle|rezept|ueberweisung|termin|rueckruf|sonstiges|email`), `wege` (Liste aus `sms|mail|fax`), `orte` (Liste aus `telefon|dokumente|karte`).
+- Feste Begleittexte (`Texte::FEST`): `rechnung_mail` (Kasse), `dokument_mail` (Dokumente), `fragebogen_sms`, `fragebogen_mail` (Fragebogen). Pflicht-Platzhalter wie `{{link}}`
+  oder `{{passwort}}` lassen sich nicht wegspeichern. **Neuer Begleittext an Patienten ⇒ dort eintragen**; neuer Ort zum Anklicken ⇒ `Texte::ORTE`.
+- Ohne Verbindung (noch nicht verteilt) gelten die mitgelieferten Texte, die Aufrufe funktionieren also immer.
+- Im Modul bleiben Texte, die fachlich dorthin gehören: Bewerbungen, Homepage, Kurzantworten der Ärzte, Einwilligung und Lehrpraxis im Fragebogen, Codes und Passwörter per SMS, KIM an Kolleginnen und Kollegen.
+- Texte enthalten nie Patientendaten; eingesetzt wird erst im Modul, und eingesetzte Werte werden nicht noch einmal als Platzhalter gelesen.
 
 ## Beiträge im Google-Unternehmensprofil (seit Basis 0.22.0-beta.241)
 

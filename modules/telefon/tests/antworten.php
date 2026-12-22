@@ -24,8 +24,8 @@ $k = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1', 'PRAXISHER
 $praxis = ['name' => 'Praxis Dr. med. Erika Beispiel', 'contact' => 'Tel. 01234 56789 · praxis@example.org'];
 
 // ---- Antworttexte ----
-$d = Antworttexte::laden();
-check($d['kuerzel'] === 'TEL' && count($d['texte']) === 7, 'Muster beim ersten Öffnen');
+$GLOBALS['tf_test_modul'] = $k;
+check(Antworttexte::kuerzel() === 'TEL' && count(Antworttexte::liste('sms')) === 7 && array_column(Antworttexte::liste('mail'), 'titel') === ['Bitte zurückrufen', 'Erledigt'], 'Texte der Basis je Weg: ' . json_encode(array_column(Antworttexte::liste('mail'), 'titel'), JSON_UNESCAPED_UNICODE));
 $rezept = ['id' => 'r1', 'typ' => 'rezeptbestellung', 'daten' => ['quelle' => 'homepage', 'vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '01.02.1960',
     'telefon' => '0170 1234567', 'medikamente' => "Ramipril – 5 mg N3\nMetformin – 1000 mg", 'abgabe' => 'E-Rezept auf die Versichertenkarte'], 'stand' => Vorgaenge::stand('r1')];
 $fuer = Antworttexte::fuer($rezept, $praxis);
@@ -35,35 +35,30 @@ check($fuer[3]['text'] === 'Guten Tag Max Mustermann, bitte rufen Sie uns wegen 
 check(Antworttexte::einsetzen('{{anrede}}: {{medikamente}} am {{datum}} {{fachrichtung}}.', $rezept, $praxis, strtotime('2026-11-30 10:00')) === 'Guten Tag Max Mustermann: Ramipril – 5 mg N3, Metformin – 1000 mg am 30.11.2026.', 'Platzhalter, leere fallen weg');
 check(Antworttexte::einsetzen('{{anrede}}, x', ['typ' => 'termin', 'daten' => ['vorname' => 'unbekannt']], []) === 'Guten Tag, x', 'ohne Namen');
 check(Antworttexte::art('rueckruf_tel_grund') === 'rueckruf' && Antworttexte::art('ueb_req') === 'ueberweisung' && Antworttexte::art('mehrere_anliegen') === 'sonstiges', 'Arten');
-check(Antworttexte::art('email') === 'email' && isset(Antworttexte::ARTEN['email']), 'Art E-Mail');
-$nurMail = ['kuerzel' => 'TEL', 'texte' => [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S'], ['id' => 'b', 'titel' => 'Mail', 'art' => 'email', 'text' => 'M'], ['id' => 'c', 'titel' => 'Rezept', 'art' => 'rezept', 'text' => 'R']]];
-check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Mail', 'Sonst'], 'E-Mail-Anliegen: Texte für E-Mail zuerst, dann Sonstiges');
-check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], $nurMail), 'titel') === ['Sonst'], 'Sonstiges: keine E-Mail-Texte');
-Antworttexte::speichern(['kuerzel' => 'WEB', 'id' => ['m0000001', 'm0000002', ''], 'titel' => ['Karte', 'Abholen', 'Überweisung da'], 'art' => ['rezept', 'rezept', 'ueberweisung'],
-    'text' => ['{{anrede}}, E-Rezept ist auf der Karte.', 'weg', 'Ihre Überweisung zur {{fachrichtung}} liegt bereit.'], 'weg' => ['m0000002']]);
-$d = Antworttexte::laden();
-check($d['kuerzel'] === 'WEB' && array_column($d['texte'], 'titel') === ['Karte', 'Überweisung da'] && $d['texte'][0]['id'] === 'm0000001' && preg_match('/^[0-9a-f]{8}$/', $d['texte'][1]['id']) === 1, 'gespeichert, gelöscht, neu');
+check(Antworttexte::art('email') === 'email', 'Art E-Mail');
+$nurMail = [['id' => 'a', 'titel' => 'Sonst', 'art' => 'sonstiges', 'text' => 'S'], ['id' => 'b', 'titel' => 'Mail', 'art' => 'email', 'text' => 'M'], ['id' => 'c', 'titel' => 'Rezept', 'art' => 'rezept', 'text' => 'R']];
+check(array_column(Antworttexte::fuer(['typ' => 'email', 'daten' => []], ['name' => 'Praxis'], 'mail', null, $nurMail), 'titel') === ['Mail', 'Sonst', 'Rezept'], 'Antwort per E-Mail: Texte für E-Mail zuerst, dann Sonstiges');
+check(array_column(Antworttexte::fuer(['typ' => 'sonstiges', 'daten' => []], ['name' => 'Praxis'], 'sms', null, $nurMail), 'titel') === ['Sonst'], 'SMS an Sonstiges: nur passende');
+wirft(fn() => Antworttexte::kuerzelSpeichern('T E L'), 'Kürzel', 'Kürzel');
+// Frühere Texte dieses Moduls: gelten, bis die Basis sie übernommen hat, dann räumt das Modul sie weg – das Kürzel bleibt
+$alt = ['kuerzel' => 'WEB', 'texte' => [['id' => 'm0000001', 'titel' => 'Karte', 'art' => 'rezept', 'text' => '{{anrede}}, E-Rezept ist auf der Karte.'],
+    ['id' => 'abcd1234', 'titel' => 'Für alle', 'art' => 'alle', 'text' => 'Text für alle'], ['id' => 'abcd1235', 'titel' => 'Nur Mail', 'art' => 'email', 'text' => 'Mail']]];
+file_put_contents("$dir/daten/antworttexte.json", json_encode($alt));
+file_put_contents("$dir/daten/mail-signatur.json", json_encode(['text' => "Ihr Praxisteam\nTel. 030 000000"]));
+check(array_column(Antworttexte::liste('sms'), 'titel') === ['Karte', 'Für alle'] && array_column(Antworttexte::liste('mail'), 'titel') === ['Für alle', 'Nur Mail'] && Antworttexte::signatur() === "Ihr Praxisteam\nTel. 030 000000", 'vor der Übernahme gilt die alte Ablage');
+$ue = Antworttexte::uebergabe();
+check(count($ue['liste']) === 3 && $ue['liste'][0]['wege'] === ['sms'] && $ue['liste'][1]['wege'] === ['sms', 'mail'] && $ue['liste'][2]['wege'] === ['mail'] && $ue['signatur'] === "Ihr Praxisteam\nTel. 030 000000", 'Übergabe an die Basis');
+Antworttexte::aufraeumen();
+check(Antworttexte::uebergabe() === $ue, 'vorher wird nichts gelöscht');
+mkdir("$dir/uebernommen", 0700);
+file_put_contents("$dir/uebernommen/telefon.json", json_encode(['texte' => ['format' => 1, 'liste' => $ue['liste'], 'signatur' => $ue['signatur'], 'praxis' => ['name' => 'Praxis Beispiel', 'telefon' => ''], 'uebernommen' => ['telefon']]]));
+$GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER' => 'mfa1'], "$dir/uebernommen", "$dir/schluessel");
+check(Antworttexte::uebergabe() === null && array_column(Antworttexte::liste('sms'), 'titel') === ['Karte', 'Für alle'], 'nach der Übernahme aus der Basis');
+Antworttexte::aufraeumen();
+check(json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'] && !is_file("$dir/daten/mail-signatur.json") && Antworttexte::kuerzel() === 'WEB', 'alte Ablage weg, Kürzel bleibt');
 check(decoct(fileperms("$dir/daten/antworttexte.json") & 0777) === '600', 'Datei 0600');
-wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['X'], 'art' => ['alle'], 'text' => ['{{geheim}}'], 'id' => ['']]), 'unbekannter Platzhalter', 'Platzhalter');
-wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['X'], 'art' => ['alle'], 'text' => [str_repeat('a', 321)], 'id' => ['']]), 'zu lang', 'länger');
-wirft(fn() => Antworttexte::speichern(['kuerzel' => 'T E L', 'titel' => [], 'art' => [], 'text' => []]), 'Kürzel', 'Kürzel');
-wirft(fn() => Antworttexte::speichern(['kuerzel' => 'TEL', 'titel' => ['<b>'], 'art' => ['alle'], 'text' => ['x'], 'id' => ['']]), 'Zeichen', 'ungültige Zeichen');
-$seiteAt = static function (string $t) { $_GET['t'] = $t; $o = Ansicht::antworttexte(Antworttexte::laden(), 'tok', null, null); unset($_GET['t']); return $o; };
-$html = $seiteAt('');
-check(str_contains($html, 'href="/telefon/antworttexte?t=m0000001"') && str_contains($html, 'antworttexte?t=neu') && str_contains($html, 'Kürzel WEB') && !str_contains($html, '<textarea'), 'Seite Antworttexte: Liste');
-$html = $seiteAt('m0000001');
-check(str_contains($html, 'data-platzhalter="{{medikamente}}"') && str_contains($html, 'name="titel[]" maxlength="60" value="Karte"') && str_contains($html, 'data-loeschen="Antworttext löschen?"') && substr_count($html, 'name="text[]"') === 1, 'ein Antworttext geöffnet');
-check(str_contains($seiteAt('akte'), 'value="WEB"') && str_contains($seiteAt('signatur'), 'name="signatur"'), 'Akteneintrag und Signatur als eigene Einträge');
-// Einzeln speichern: die übrigen Texte und das Kürzel bleiben
-$vorherAt = Antworttexte::laden();
-Antworttexte::speichern(['einzeln' => '1', 'id' => ['m0000001'], 'titel' => ['Karte neu'], 'art' => ['rezept'], 'text' => ['Liegt auf der Karte.']]);
-Antworttexte::speichern(['einzeln' => '1', 'id' => [''], 'titel' => ['Drittes'], 'art' => ['alle'], 'text' => ['Text drei']]);
-Antworttexte::speichern(['einzeln' => '1', 'kuerzel' => 'ABC']);
-$d2 = Antworttexte::laden();
-check($d2['kuerzel'] === 'ABC' && array_column($d2['texte'], 'titel') === ['Karte neu', 'Überweisung da', 'Drittes'] && $d2['texte'][1] === $vorherAt['texte'][1], 'einzeln ändern, anlegen, Kürzel');
-Antworttexte::speichern(['einzeln' => '1', 'weg' => [$d2['texte'][2]['id']]]);
-check(count(Antworttexte::laden()['texte']) === 2, 'einzeln löschen');
-file_put_contents("$dir/daten/antworttexte.json", json_encode($vorherAt));
+Antworttexte::kuerzelSpeichern('TEL');
+$GLOBALS['tf_test_modul'] = $k;
 
 // ---- Akteneintrag: Aufruf aus T2med, Patient prüfen, Eintrag schreiben ----
 final class AkteT2med extends T2med {
@@ -178,7 +173,7 @@ $v = Vorgaenge::liste($k, 'offen')[0];
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => ['patient' => $p], 'akte_neu' => true,
     'sms' => ['bereit' => true, 'praxis' => $praxis['name'], 'praxis_daten' => $praxis, 'stand' => []]], null, null);
 check(str_contains($html, 'In die Akte') && str_contains($html, 'tf-ae-ziel') && substr_count($html, 'patient-karte') <= 1 && str_contains($html, 'geschrieben') && str_contains($html, '<h2 class="tf-name">Rezept</h2>') && str_contains($html, 'Homepage 30.11.'), 'Akteneintrag am Anliegen');
-check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, E-Rezept ist auf der Karte."') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS: Rezept ist fertig'), 'SMS-Karte erst auf Klick, mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
+check(str_contains($html, 'data-sms-text="Guten Tag Max Mustermann, Ihr E-Rezept liegt auf Ihrer Versichertenkarte') && str_contains($html, 'Senden und erledigt') && str_contains($html, 'value="+491701234567"') && str_contains($html, '<section class="tf-weg tf-sms">') && str_contains($html, 'id="tf-schreiben" hidden') && str_contains($html, 'SMS: Rezept ist fertig'), 'SMS-Karte erst auf Klick, mit Handynummer: ' . substr($html, strpos($html, 'tf-sms'), 600));
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['csrf' => 'tok', 'ich' => 'mfa1', 'waehlen' => false, 'akte' => [], 'sms' => ['bereit' => false]], null, null);
 check(str_contains($html, 'SMS an Patienten') && str_contains($html, 'Zum Schreiben muss die Akte in T2med offen sein') && !str_contains($html, 'value="vorgang-akte"'), 'ohne Aufruf: Anleitung');
 check(!str_contains($html, 'name="akte"'), 'ohne Patient: kein Haken „Auch in die Akte“');
@@ -243,7 +238,7 @@ check($ziel === 'sms' && $ps['telefone'] === ['030 1234567', '0170 1234567'], 'A
 $nummern = Sms::nummern($ps);
 check(array_column($nummern, 'nummer') === ['+491701234567', '+49301234567'] && $nummern[0]['mobil'] && !$nummern[1]['mobil'], 'Handynummer zuerst');
 mkdir("$dir/nachrichten", 0770);
-$kontext = ['patient' => $ps, 'bereit' => false, 'praxis' => $praxis, 'texte' => Antworttexte::muster(), 'gesendet' => [], 'text' => '', 'an' => '', 'csrf' => 'tok'];
+$kontext = ['patient' => $ps, 'bereit' => false, 'praxis' => $praxis, 'texte' => Antworttexte::liste('sms'), 'gesendet' => [], 'text' => '', 'an' => '', 'csrf' => 'tok'];
 $html = Ansicht::sms($kontext, null, null);
 check(str_contains($html, 'Mustermann, Max') && str_contains($html, 'noch nicht eingerichtet') && !str_contains($html, 'name="text"'), 'Seite ohne eingerichtete SMS');
 wirft(fn() => Sms::senden($k, $t, '0170 1234567', 'Ihr Rezept ist fertig.', false, 'TEL'), 'ohne Nachrichten-Ausgang', 'nicht eingerichtet');
@@ -306,8 +301,10 @@ $post = end($to->aufrufe);
 check($to->gesucht[0][0] === 'geraet-token' && $to->gesucht[0][1] === ['nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '1960-02-01', 'nummer' => '04711']
     && $post[1] === 'geraet-token' && $post[3]['entry'][0]['resource']['identifier'][0]['value'] === 'ctx-ohne' && $post[3]['entry'][0]['resource']['valueString'] === 'Rezept bestellt', 'Eintrag ohne Aufruf: ' . json_encode($post));
 check(Akte::ohneAkteAn($k), 'mit Zugang der Basis an');
-$html = Ansicht::antworttexte(Antworttexte::laden() + ['admin' => true, 'ohne_akte' => false], 'tok', null, null);
-check(!str_contains($html, 'name="ohne_akte"') && str_contains($html, 'href="/verwaltung/t2med?reiter=zugang#zugang-telefon"') && !str_contains(Ansicht::antworttexte(Antworttexte::laden(), 'tok', null, null), 'reiter=zugang'), 'kein eigener Schalter mehr, Verweis auf die Basis nur für Admins');
+Ansicht::$bereich = 'akte';
+$html = Ansicht::rueckfragen(['admin' => true, 'kuerzel' => 'WEB'], 'tok', null, null);
+check(!str_contains($html, 'name="ohne_akte"') && str_contains($html, 'value="WEB"') && str_contains($html, 'href="/verwaltung/t2med?reiter=zugang#zugang-telefon"') && !str_contains(Ansicht::rueckfragen(['kuerzel' => 'WEB'], 'tok', null, null), 'reiter=zugang'), 'kein eigener Schalter mehr, Verweis auf die Basis nur für Admins');
+Ansicht::$bereich = '';
 // ---- Zugang „GDT“: Eintrag ohne Aufruf nur an den PC dieses Browsers ----
 @mkdir("$dir/gdt-erg", 0770);
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['t2med_zugang' => ['weg' => 'gdt', 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]]));

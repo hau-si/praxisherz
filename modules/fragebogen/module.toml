@@ -6,7 +6,7 @@
 id = "fragebogen"
 name = "Fragebogen"
 version = "0.1.0-beta.86"
-core_api = "17"
+core_api = "18"
 description = "Fragebögen per QR-Code, SMS oder E-Mail an Patienten schicken; die Antworten kommen Ende-zu-Ende-verschlüsselt zurück und gehen als PDF in die T2med-Akte."
 
 [system]
@@ -102,6 +102,11 @@ purpose = "Patient aus T2med übernehmen und den ausgefüllten Fragebogen als PD
 [[connections]]
 id = "t2med_geraet"
 purpose = "Ausgefüllte Fragebögen auch ohne geöffnete Akte ablegen (Einstellung, nur nach Freigabe durch T2med)"
+required = false
+
+[[connections]]
+id = "texte"
+purpose = "Text der Einladung per SMS oder E-Mail und Signatur aus Praxis → Texte und Signatur"
 required = false
 
 [[connections]]

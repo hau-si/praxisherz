@@ -21,7 +21,7 @@ use Praxisherz\Core\{Auth, Modules, Oidc, Response, Starter, Web};
 const K_OFFEN = 'offen';            // bewusst ohne Anmeldung erreichbar (Anmeldeseite, Passwort vergessen, Hilfe zum Zertifikat …)
 const K_SCHLUESSEL = 'schluessel';  // Schnittstelle mit eigenem Schlüssel (Agent, Starter, OpenID Connect, Prüfung für nginx); ohne Cookie-Sitzung
 const K_ANGEMELDET = 'angemeldet';  // jede vollständig angemeldete Person
-const K_ZEITEN = 'zeiten';          // Basis-Recht der MFA (core:zeiten bzw. core:patienten) oder Basis-Admin
+const K_ZEITEN = 'zeiten';          // Basis-Recht der MFA (core:zeiten, core:patienten bzw. core:texte) oder Basis-Admin
 const K_ADMIN = 'admin';            // nur Basis-Admin (mit frischer Bestätigung)
 
 /** Bekannte, noch nicht behobene Lücken: „rolle METHODE /pfad“ → Grund. Soll leer sein. */
@@ -119,6 +119,11 @@ const ROUTEN = [
     ],
     '/verwaltung/zeiten/aushang.pdf' => [['GET', '/verwaltung/zeiten/aushang.pdf?e=beispiel', K_ZEITEN]],
     '/verwaltung/zeiten/vertretung.pdf' => [['GET', '/verwaltung/zeiten/vertretung.pdf?p=x', K_ZEITEN, ['ok' => 404]]],
+    // -- Texte und Signatur: Basis-Recht core:texte (Gruppe MFA hat es auch) --
+    '/verwaltung/texte' => [
+        ['GET', '/verwaltung/texte', K_ZEITEN], ['GET', '/verwaltung/texte?weg=fax&neu=1', K_ZEITEN],
+        ['POST', '/verwaltung/texte', K_ZEITEN, ['post' => ['aktion' => 'signatur', 'signatur' => 'Ihr Praxisteam'], 'ok' => 303]],
+    ],
     // -- Patientenverzeichnis: Basis-Recht core:patienten (Gruppe MFA hat es auch) --
     '/verwaltung/patienten*' => [
         ['GET', '/verwaltung/patienten', K_ZEITEN], ['GET', '/verwaltung/patienten?art=fest', K_ZEITEN], ['GET', '/verwaltung/patienten?ansicht=einlesen', K_ZEITEN],
@@ -248,7 +253,7 @@ function rr_umgebung_bauen(): array {
     // Mitarbeiterin der Gruppe MFA: hat von Haus aus das Basis-Recht core:zeiten.
     [$zid] = $env->user('dora');
     $env->users->setRoles($zid, ['MFA']);
-    check($env->users->basisRechte($zid) === ['zeiten', 'patienten'], 'Gruppe MFA ohne Rechte core:zeiten und core:patienten');
+    check($env->users->basisRechte($zid) === ['zeiten', 'patienten', 'texte'], 'Gruppe MFA ohne Rechte core:zeiten, core:patienten und core:texte');
     $rollen = ['admin' => $admin];
     foreach (['mitarbeiterin' => 'carla', 'zeiten' => 'dora'] as $rolle => $login) {
         $b = new Browser($env); $web($b);

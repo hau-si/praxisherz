@@ -3198,3 +3198,53 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   };
   document.querySelectorAll('select[data-fest-wahl]').forEach((w) => { anwenden(w, true); w.addEventListener('change', () => anwenden(w, false)); });
 })();
+
+/* Praxis → Texte und Signatur: Reihenfolge ziehen, Platzhalter an der Schreibmarke einfügen, Zeichen zählen (kleinste Grenze der gewählten Wege). */
+(() => {
+  const liste = document.querySelector('[data-tx-ordnen]');
+  if (liste && liste.children.length > 1) {
+    const ids = () => [...liste.children].map((z) => z.dataset.id);
+    const senden = async (alt, frage) => {
+      const p = new URLSearchParams({csrf: liste.dataset.csrf, aktion: 'ordnen'});
+      ids().forEach((i) => p.append('ids[]', i));
+      try {
+        const a = await fetch(liste.dataset.txOrdnen, {method: 'POST', body: p, headers: {Accept: 'application/json'}});
+        const d = await a.json();
+        if (!d.ok) throw new Error(d.fehler || '');
+        if (frage) window.Praxisherz.rueckgaengig('Reihenfolge gespeichert.', () => { setzen(alt); senden(null, false); });
+      } catch (e) {
+        if (alt) setzen(alt);
+        window.Praxisherz.meldung(e.message && !/JSON|fetch/i.test(e.message) ? e.message : 'Die Reihenfolge ließ sich nicht speichern.', false, liste);
+      }
+    };
+    const setzen = (folge) => folge.forEach((i) => { const z = [...liste.children].find((x) => x.dataset.id === i); if (z) liste.append(z); });
+    [...liste.children].forEach((z) => z.prepend(window.Praxisherz.griff()));
+    window.Praxisherz.ziehen(liste, {zeile: '.tx-zeile', griff: '.zieh-griff', name: (z) => z.querySelector('strong').textContent, fertig: (e) => {
+      const alt = ids();
+      liste.insertBefore(e.zeile, e.vor);
+      if (e.taste) e.zeile.querySelector('a').focus();
+      senden(alt, true);
+    }});
+  }
+  document.querySelectorAll('.tx-form').forEach((form) => {
+    const feld = form.querySelector('[data-tx-text]');
+    if (!feld) return;
+    const zahl = form.querySelector('[data-tx-zahl]');
+    const zaehlen = () => {
+      const max = Number(feld.dataset.txGrenze) || Math.min(...[...form.querySelectorAll('[data-tx-max]:checked')].map((w) => Number(w.dataset.txMax)), 2000);
+      const n = [...feld.value.trim()].length;
+      zahl.textContent = n + ' von ' + max + ' Zeichen';
+      zahl.classList.toggle('zuviel', n > max);
+    };
+    form.addEventListener('input', zaehlen);
+    form.addEventListener('change', zaehlen);
+    zaehlen();
+    let ziel = feld;
+    form.querySelectorAll('[data-tx-text], [name=betreff]').forEach((f) => f.addEventListener('focus', () => { ziel = f; }));
+    form.querySelectorAll('[data-tx-platzhalter]').forEach((k) => k.addEventListener('click', () => {
+      ziel.setRangeText(k.dataset.txPlatzhalter, ziel.selectionStart ?? ziel.value.length, ziel.selectionEnd ?? ziel.value.length, 'end');
+      ziel.focus();
+      zaehlen();
+    }));
+  });
+})();

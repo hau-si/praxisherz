@@ -38,14 +38,15 @@ function tf_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_
 
 function tf_modul(): PraxisherzModul {
     static $k;
+    // Tests legen ein Objekt mit eigenem Schlüsselordner an (tests/seiten.php); im Betrieb gibt es das nicht.
+    if (($GLOBALS['tf_test_modul'] ?? null) instanceof PraxisherzModul) return $GLOBALS['tf_test_modul'];
     if (!$k) {
         if (!class_exists('PraxisherzModul', false)) {
             $helfer = (string)(getenv('PRAXISHERZ_SUITE_HILFE') ?: '/opt/praxisherz/core/current/php/modul/Praxisherz.php');
             if (!is_file($helfer)) throw new RuntimeException('Praxisherz nicht gefunden.');
             require_once $helfer;
         }
-        // Tests legen vorab ein Objekt mit eigenem Schlüsselordner an (tests/seiten.php); im Betrieb gibt es das nicht.
-        $k = ($GLOBALS['tf_test_modul'] ?? null) instanceof PraxisherzModul ? $GLOBALS['tf_test_modul'] : new PraxisherzModul('telefon');
+        $k = new PraxisherzModul('telefon');
     }
     return $k;
 }

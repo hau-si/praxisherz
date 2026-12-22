@@ -28,6 +28,8 @@ final class Ziele {
         'zeiten-feiertage' => ['Praxis → Öffnungszeiten → Feiertage', '/verwaltung/zeiten?ansicht=feiertage', 'zeiten', 'Bundesland wählen'],
         'verzeichnis' => ['Praxis → Verzeichnis', '/verwaltung/patienten', 'patienten', 'Verzeichnis öffnen'],
         'verzeichnis-einlesen' => ['Praxis → Verzeichnis → Liste einlesen', '/verwaltung/patienten?ansicht=einlesen', 'patienten', 'Patienten einlesen'],
+        'texte' => ['Praxis → Texte und Signatur', '/verwaltung/texte', 'texte', 'Texte und Signatur öffnen'],
+        'signatur-mail' => ['Praxis → Texte und Signatur → E-Mail-Signatur', '/verwaltung/texte#signatur', 'texte', 'Signatur ändern'],
         'ortsvorwahl' => ['Praxis → Verzeichnis → Ortsvorwahl', '/verwaltung/patienten?ansicht=einstellungen#ortsvorwahl', 'patienten', 'Ortsvorwahl eintragen'],
         'benutzer' => ['Praxis → Benutzer und Gruppen', '/verwaltung/benutzer', 'admin', 'Rechte vergeben'],
         'drucker' => ['Praxis → Drucker', '/verwaltung/drucker', 'admin', 'Drucker öffnen'],
@@ -94,7 +96,7 @@ final class Ziele {
         return preg_match('/^[a-z0-9][a-z0-9_-]{0,40}$/D', $zusatz) ? sprintf($a, $zusatz) : (string)strtok($a, '#');
     }
 
-    /** @param list<string> $basis Rechte der Basis dieser Person (zeiten, patienten) */
+    /** @param list<string> $basis Rechte der Basis dieser Person (zeiten, patienten, texte) */
     public static function darf(string $ziel, bool $admin, array $basis = []): bool {
         $recht = self::ALLE[$ziel][2] ?? 'admin';
         return $admin || $recht === '' || in_array($recht, $basis, true);

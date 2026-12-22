@@ -660,7 +660,7 @@ final class Mailarchiv {
         if ($text === '' || mb_strlen($text) > self::ANTWORT_MAX) throw new \InvalidArgumentException('Der Text fehlt oder ist länger als ' . self::ANTWORT_MAX . ' Zeichen.');
         $betreff = trim((string)$d['betreff']);
         $betreff = mb_substr(preg_match('/^(re|aw):/i', $betreff) ? $betreff : ($betreff !== '' ? 'Re: ' . $betreff : 'Ihre Nachricht' . ($praxis !== '' ? ' an ' . $praxis : '')), 0, 150);
-        $k->mailSenden($m['von'], $betreff, $text . "\n\nMit freundlichen Grüßen\n" . ($praxis !== '' ? $praxis : 'Ihre Praxis'), null, '', ['antwort_auf' => $m['antwort_id']]);
+        $k->mailSenden($m['von'], $betreff, $text . "\n\n" . $k->signatur(), null, '', ['antwort_auf' => $m['antwort_id']]);
         $m['verlauf'][] = ['zeit' => time(), 'name' => (string)$wer['name'], 'text' => $text, 'wo' => 'dokumente'];
         self::mailSetzen($id, $m, ['text' => mb_substr($d['text'] . "\n\nAntwort der Praxis:\n" . $text, 0, 60000)]);
         Dokumente::vermerken($id, (string)$wer['name'], 'Per E-Mail beantwortet');

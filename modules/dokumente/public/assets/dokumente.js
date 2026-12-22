@@ -546,7 +546,7 @@
     k.addEventListener('click', function () {
       var feld = k.closest('form').querySelector('[data-dk-antworttext]');
       if (!feld) return;
-      feld.value = 'Guten Tag,\n\n' + k.dataset.dkAntwort;
+      feld.value = (/^Guten Tag/.test(k.dataset.dkAntwort) ? '' : 'Guten Tag,\n\n') + k.dataset.dkAntwort;
       k.parentNode.querySelectorAll('.vg-chip').forEach(function (x) { x.classList.toggle('on', x === k); });
       feld.focus();
     });

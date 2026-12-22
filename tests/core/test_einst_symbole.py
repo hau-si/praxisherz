@@ -104,7 +104,7 @@ class EinstSymbole(unittest.TestCase):
         for kennung, titel, symbol in punkte:
             with self.subTest(bereich=kennung):
                 self.assertIn(symbol, self.bekannt)
-                if kennung in {'telefone', 'antworttexte', 'ki', 'fax'}:
+                if kennung in {'telefone', 'ki', 'fax'}:
                     self.assertEqual(symbol, symbol_zu(titel, self.tabelle))
 
     def test_bekannt_und_ohne_widerspruch(self):
