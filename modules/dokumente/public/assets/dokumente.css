@@ -1,15 +1,21 @@
 /* Modul Dokumente: Liste links, Dokument in der Mitte, Erfassung und Aktionen rechts. Nur die Farbstufen und Größen der Basis. */
 .dk-raster { display: grid; grid-template-columns: var(--liste, 340px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .dk-arbeit { min-width: 0; }
-.dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.dk-flaeche { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
 .dk .vg-spalte { position: sticky; top: 12px; max-height: calc(100vh - 24px); }
 .dk .vg-kopf { min-height: 52px; box-sizing: border-box; align-items: center; }   /* gleich hoch auf allen Seiten, mit und ohne Knöpfe */
-.dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: #fbfcfb; }
+.dk a.vg-zeile { display: block; color: inherit; text-decoration: none; background: none; padding: 9px 8px 9px 12px; }
+.dk a.vg-zeile > strong { display: block; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.dk a.vg-zeile > small, .dk a.vg-zeile > .dk-ztext { display: block; margin-top: 2px; overflow-wrap: anywhere; }
+.dk-ztext { font-size: 13px; }
+.dk a.vg-zeile > .vg-marken { margin-top: 5px; }
 .dk a.vg-zeile:hover { background: #eef4f1; }
 .dk a.vg-zeile.aktiv { background: #e5f3ed; }
 .dk a.vg-zeile[hidden], .dk [hidden] { display: none; }
 .dk .vg-zeile-kopf { display: flex; }
 .dk .vg-reiter a.vg-tab { text-decoration: none; }
+.dk .vg-kopf { gap: 6px; }
+@media (min-width: 1001px) and (max-width: 1250px) { .dk .vg-kopf { gap: 3px; } .dk .vg-reiter { gap: 8px; } .dk .vg-reiter .vg-tab .n { margin-left: 2px; } }
 .dk .vg-spalte form { margin: 0; }
 .dk label.ib { cursor: pointer; }
 .dk-datei { position: absolute; left: 0; width: 1px !important; min-width: 0 !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
@@ -21,7 +27,7 @@
 .dk-dokkopf .button { flex: none; }
 .dk-dokkopf h2 { margin: 0; font-size: 20px; overflow-wrap: anywhere; min-width: 0; }
 .dk-dokkopf p { margin: 2px 0 0; font-size: 13px; }
-.dk-seiten { display: flex; flex-direction: column; gap: 14px; background: #e3ebe8; border-radius: 12px; padding: 10px; }
+.dk-seiten { display: flex; flex-direction: column; gap: 14px; }
 .dk-seite { margin: 0; }
 .dk-seite img { display: block; width: 100%; height: auto; min-height: 120px; background: #ffffff; border: 1px solid #cad8d2; border-radius: 4px; }
 .dk-seite figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c6e69; }
@@ -58,7 +64,7 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-vorlage p, .dk-vidiert p { margin: 4px 0 0; }
 .dk-dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: 14px; }
 .dk-dl dt { color: #5c6e69; } .dk-dl dd { margin: 0; }
-.dk-zus { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.dk-zus { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
 /* Liste ausgeblendet (Knopf am Dokument, gemerkt im Browser): das Dokument bekommt die Breite */
 .dk-raster.dk-ohne-liste { grid-template-columns: minmax(0, 1fr); }
 .dk-raster.dk-ohne-liste > .vg-spalte { display: none; }
@@ -100,16 +106,26 @@ html.dk-lesen .dk-lesekopf { display: grid; grid-template-columns: minmax(200px,
 .dk-reihe form { margin: 0; display: inline-flex; flex-direction: row; }
 button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: #12695d; font-size: 13px; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .dk-ablegen { padding-bottom: 4px; }
-.dk-aufgaben { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-aufgaben { list-style: none; margin: 0; padding: 0; }
+.dk-aufgaben > li { padding: 10px 0; border-top: 1px solid #e3ebe8; }
+.dk-aufgaben > li:first-child { border-top: 0; padding-top: 0; }
+.dk-aufgaben > li:last-child { padding-bottom: 0; }
+.dk-aufgabe form.inline { margin: 0; flex: none; }
+.dk-aufgabe > .tag { flex: none; }
+/* schmale rechte Spalte: der Text über die ganze Breite, das Schild darunter */
+.dk-rechts .dk-aufgabe { flex-wrap: wrap; }
+.dk-rechts .dk-aufgabentext { flex: 1 1 calc(100% - 88px); }
+.dk-rechts .dk-aufgabe > .tag { order: 1; margin-left: 38px; }
 .dk-aufgabe { display: flex; align-items: flex-start; gap: 8px; }
 .dk-aufgabe.fertig .dk-aufgabentext { color: #5c6e69; text-decoration: line-through; }
 .dk-aufgabentext { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 14px; overflow-wrap: anywhere; }
-.dk-aufgabentext small { font-size: 12px; color: #5c6e69; text-decoration: none; }
+.dk-aufgabentext small { font-size: 13px; color: #5c6e69; text-decoration: none; }
 .dk-verlauf > summary { cursor: pointer; list-style: none; }
 .dk-verlauf > summary::-webkit-details-marker { display: none; }
 .dk-verlauf > summary h3 { margin: 0; }
 .dk-verlauf ul { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
 .dk-verlauf li span { color: #5c6e69; }
+.dk-unter.dk-verlauf ul { margin: 0; max-height: 300px; overflow-y: auto; }
 .dk-einstform { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; max-width: 640px; margin: 0 0 12px; }
 .dk-warnung { border: 1px solid #ecd28a; background: #fff8e6; color: #6b4d00; border-radius: 12px; padding: 12px 14px; width: 100%; }
 .dk-warnung p { margin: 4px 0 8px; font-size: 14px; }
@@ -131,6 +147,12 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-fs { border: 0; margin: 10px 0 0; padding: 0; }
 .dk-fs legend { font-size: 13px; font-weight: 600; color: #4f635e; padding: 0; margin: 0 0 4px; }
 .dk-wahl { display: flex; flex-direction: column; gap: 2px; }
+/* Ausgang: rechts eine Karte mit Abschnitten statt vieler Kästen */
+.dk-ausgang > .dk-rechts { background: #ffffff; border: 1px solid #dce5e2; border-radius: 16px; padding: 20px; box-sizing: border-box; gap: 16px; }
+.dk-ausgang > .dk-rechts > .card { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dk-ausgang > .dk-rechts > .dk-fold { border-top: 1px solid #dce5e2; padding-top: 12px; }
+.dk-ausgang > .dk-rechts > .dk-fold > summary h3 { font-size: 15px; display: flex; align-items: center; gap: 6px; }
+.dk-ausgang > .dk-rechts > :is(.dk-dringend, .dk-vorlage, .dk-vidiert) { border: 0; border-radius: 10px; }
 /* Fax-Ausgang */
 .dk-fxchips { margin: 0 0 4px; }
 .dk-empf { align-items: end; }
@@ -173,21 +195,27 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 @media (max-width: 760px) { .dk-drei { grid-template-columns: 1fr; } .dk-post-zeile { flex-direction: column; align-items: flex-start; } }
 
 /* Filter, Mehrfachauswahl, Doppelte, Patientenprüfung, Regeln, Auswertung */
-.dk-filter { margin: 6px 0 0; }
-.dk-filter > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #12695d; display: inline-flex; align-items: center; gap: 6px; list-style: none; }
+.dk .vg-spalte form[role=search] { position: relative; }
+.dk .vg-spalte form[role=search]:has(.dk-filter) input[type=search] { padding-right: 48px; }
+.dk-filter { margin: 0; }
+.dk-filter > summary { position: absolute; right: 5px; top: 5px; }
+.dk-filter > summary .tag { position: absolute; right: -4px; top: -6px; pointer-events: none; }
+.dk-filter[open] > summary .ib { background: #eef4f1; }
+.dk-nurlesen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dk-filter > summary { cursor: pointer; display: inline-flex; list-style: none; }
 .dk-filter > summary::-webkit-details-marker { display: none; }
 .dk-filter > div { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 0; }
 .dk-ueberall { margin: 6px 0 0; }
 .dk-stapel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; padding: 8px 10px; border: 1px solid #dce5e2; border-radius: 10px; font-size: 14px; }
 .dk-stapel[hidden] { display: none; }
+.dk-stapel .button { margin: 0; }
 .dk-stapel .loeschen-frage { max-width: 100%; box-sizing: border-box; white-space: normal; border-radius: 12px; }
 .dk-wahlmodus .dk-zeile { cursor: copy; }
 .dk-zeile.gewaehlt { outline: 2px solid #12695d; outline-offset: -2px; }
-.dk-doppelt, .dk-pruefen { border: 1px solid #dce5e2; border-radius: 12px; padding: 12px 14px; font-size: 14px; }
-.dk-pruefen { border-color: #f3c9c3; background: #fbeeea; color: #7f1d1d; margin: 0 0 8px; }
-.dk-doppelt strong, .dk-pruefen strong { display: flex; align-items: center; gap: 6px; }
-.dk-doppelt p, .dk-pruefen p { margin: 4px 0 8px; }
-.dk-pruefen p { margin-bottom: 0; }
+.dk-doppelt, .dk-pruefen { font-size: 14px; }
+.dk-pruefen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; border: 0; border-radius: 10px; padding: 8px 12px; background: #fbeeea; color: #7f1d1d; margin: 0; }
+.dk-pruefen strong { display: inline-flex; align-items: center; gap: 6px; vertical-align: bottom; }
+.dk-pruefen p { margin: 0; }
 .dk-regeln { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dk-regeln li { display: flex; align-items: center; gap: 8px; border: 1px solid #dce5e2; border-radius: 10px; padding: 8px 12px; }
 .dk-regeln li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -224,20 +252,23 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-frueher li small { display: block; color: #5c6e69; font-size: 13px; }
 .dk-frueher li p { margin: 2px 0 0; }
 
-/* Tagesübersicht „Neu für Sie“ */
+/* Tagesübersicht „Neu für Sie“: Zeilen mit Trennlinie in einer Karte, der Streifen zeigt Dringendes */
 .dk-uekopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .dk-uekopf h2, .dk-uekopf p { margin: 0; }
-.dk-ueliste { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.dk-uezeile { display: grid; grid-template-columns: 240px minmax(0, 1fr) 220px; gap: 16px; border: 1px solid #dce5e2; border-left: 6px solid #2d6aa8; border-radius: 12px; padding: 14px 16px; background: #ffffff; }
-.dk-uezeile.rot { border-left-color: #993d2b; }
+.dk-ueliste { list-style: none; margin: 16px 0 0; padding: 0; }
+.dk-uezeile { display: grid; grid-template-columns: 220px minmax(0, 1fr) 320px; gap: 24px; border-top: 1px solid #dce5e2; padding: 20px 0 20px 16px; position: relative; }
+.dk-uezeile::before { content: ""; position: absolute; left: 0; top: 20px; bottom: 20px; width: 4px; border-radius: 2px; background: #2d6aa8; }
+.dk-uezeile.rot::before { background: #c0392b; }
 .dk-uewer { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
 .dk-uewer strong { font-size: 16px; }
 .dk-uewer small { color: #5c6e69; font-size: 13px; overflow-wrap: anywhere; }
-.dk-uefrage { margin: 0 0 8px; font-style: italic; }
+.dk-uetext > .dk-uefrage { margin: 0 0 10px; background: #e6eefb; color: #1f4f82; }
+.dk-uewer .tag { white-space: normal; }
 .dk-uetext .dk-kernk { margin-top: 10px; }
 .dk-ueknoepfe { display: flex; flex-direction: column; gap: 8px; }
 .dk-ueknoepfe form { display: flex; flex-direction: column; gap: 8px; margin: 0; }
-@media (max-width: 900px) { .dk-uezeile { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1250px) { .dk-uezeile { grid-template-columns: 200px minmax(0, 1fr); } .dk-uezeile > .dk-ueknoepfe { grid-column: 2; } }
+@media (max-width: 760px) { .dk-uezeile { grid-template-columns: minmax(0, 1fr); gap: 12px; } .dk-uezeile > .dk-ueknoepfe { grid-column: 1; } }
 
 /* Medikation nach Art, Aufgabe aus „Zu tun“ */
 .dk-kern.medikation { list-style: none; padding-left: 0; }
@@ -265,13 +296,11 @@ button.dk-link { min-height: 0; padding: 0; border: 0; background: none; color: 
 .dk-pk .pk-knoepfe form.inline { margin: 0; }
 .dk-pkhinweis { margin: 0; }
 .dk-vier { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
-.dk-aktionen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 10px; padding: 0 0 10px; border-bottom: 1px solid #dce5e2; position: relative; }
+.dk-aktionen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; padding: 0; position: relative; }
 .dk-aktionen form.inline { margin: 0; }
 .dk-aktionen .button, .dk-aktionen button.button, .dk-aktknopf { min-height: 36px; padding: 6px 12px; font-size: 14px; }
 .dk-akt { position: static; }
 .dk-aktknopf { display: inline-flex; align-items: center; gap: 8px; box-sizing: border-box; border: 1px solid #cad8d2; border-radius: 10px; background: #ffffff; color: #315f53; font-weight: 600; cursor: pointer; list-style: none; user-select: none; }
-.dk .dk-aktionen form.inline > button.button.secondary { border: 1px solid #cad8d2; background: #ffffff; }
-.dk .vg-marken .tag svg { vertical-align: -3px; margin-right: 4px; }
 .dk-aktknopf::-webkit-details-marker { display: none; }
 .dk-aktknopf .ico { width: 18px; height: 18px; }
 .dk-akt[open] > .dk-aktknopf { outline: 2px solid #12695d; outline-offset: 1px; }
@@ -341,14 +370,14 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 .dk-mregeln { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
 .dk-mregeln li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; }
 .dk-mregeln form { margin: 0; }
-.dk-ki { background: #eef4f1; border: 1px solid #dce5e2; border-radius: 10px; padding: 8px 10px; margin: 8px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dk-ki { background: #eef4f1; border-radius: 10px; padding: 8px 12px; margin: 0 0 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .dk-ki p { margin: 0; flex: 1; min-width: 160px; font-size: 14px; }
 .dk-ki svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; }
-.dk-kizeile { margin: 8px; }
+.dk-kizeile { margin: 0; }
 .dk-mailkarte { margin-bottom: 16px; }
 .dk-mailkarte header h2 { margin: 0 0 4px; font-size: 18px; }
 .dk-mailkarte header p { margin: 0 0 6px; }
-.dk-mailtext { font-size: 15px; line-height: 1.5; margin: 10px 0; padding: 10px 12px; background: #fbfcfb; border: 1px solid #dce5e2; border-radius: 10px; max-height: 420px; overflow-y: auto; overflow-wrap: anywhere; }
+.dk-mailtext { font-size: 15px; line-height: 1.5; margin: 10px 0; max-height: 420px; overflow-y: auto; overflow-wrap: anywhere; }
 .dk-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .dk-anhaenge { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
 .dk-anhaenge li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
@@ -378,11 +407,11 @@ main.modul > main.modul.dk { padding: 0 !important; max-width: none; margin: 0; 
 
 /* Dokument nach Entwurf A (21.12.2026): eine Karte mit großem Titel, Knopfzeile, Hinweisen; darunter links die Seiten, rechts die Zusammenfassung.
    Umgebrochen wird nach der Breite der Karte, nicht des Fensters (Seitenleiste und Liste nehmen unterschiedlich viel Platz). */
-.dk-dok { padding: 16px; container-type: inline-size; }
+.dk-dok { padding: 20px 24px 24px; container-type: inline-size; }
 .dk-titelzeile { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .dk-titelzeile h2:has(.dk-titelfeld) { flex: 1; }
 .dk-dokkopf .dk-titelzeile .ib { flex: none; }
-button.dk-titel { min-height: 0; margin: 0; padding: 0 0 2px; border: 0; border-bottom: 2px dashed #cad8d2; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: text; }
+button.dk-titel { min-height: 0; margin: 0; padding: 0 0 2px; border: 0; border-bottom: 2px dashed transparent; border-radius: 0; background: none; box-shadow: none; color: inherit; font: inherit; font-weight: 700; text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: text; }
 button.dk-titel:hover { border-bottom-color: #12695d; background: none; }
 input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inherit; font-size: 20px; font-weight: 700; padding: 4px 8px; }
 .dk-aktende { gap: 8px; }
@@ -390,24 +419,67 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-grund svg { width: 18px; height: 18px; flex: none; }
 .dk-kifolgt { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
 .dk-kifolgt svg { width: 16px; height: 16px; flex: none; }
-.dk-gesehen { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 10px; border: 1px solid #b7d3ef; background: #e6eefb; border-radius: 12px; }
+.dk-gesehen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 16px; padding: 0 0 16px; border-bottom: 1px solid #dce5e2; }
 .dk-gesehen input[name=notiz] { flex: 1 1 240px; min-width: 0; margin: 0; }
 .dk-gesehen .vg-chips { flex-basis: 100%; margin: 0; }
 .dk-hinweise { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
-.dk-hinweise > * { margin: 0; padding: 10px 14px; }
+.dk-hinweise > * { margin: 0; }
+/* Hinweise am Dokument: eine Zeile mit Symbol; die Farbe sagt, wie eilig es ist */
+.dk .dk-hin { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border: 0; border-radius: 10px; font-size: 14px; line-height: 1.4; }
+.dk .dk-hin > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dk .dk-hin strong { display: inline; font-size: 14px; }
+.dk .dk-hin small { font-size: 13px; color: inherit; margin-left: 4px; }
+.dk .dk-hin svg { width: 18px; height: 18px; flex: none; }
+.dk .dk-hin form { margin: 0; flex: none; }
+.dk-hin.dk-doppelt { background: #f1f5f4; }
+.dk-hin.dk-vertretung { background: #f1f5f4; color: #5c6e69; }
+.dk .dk-hin button.dk-link { min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.dk .dk-hin button.dk-link.rot { color: #993d2b; }
 .dk-innen { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
 .dk-innen > .dk-rechts { gap: 0; position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
 @container (min-width: 860px) { .dk-innen { grid-template-columns: minmax(0, 1fr) 300px; } }
 @container (min-width: 1100px) { .dk-innen { grid-template-columns: minmax(0, 1fr) 360px; } }
-.dk-zusk { margin: 0 0 12px; padding: 14px; border-radius: 12px; background: #e5f3ed; }
+.dk-zusk { margin: 0 0 12px; padding: 14px 16px; border-radius: 12px; background: #eef4f1; }
+.dk-zuskopf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.dk-zuskopf .tag { background: #ffffff; }
+.dk .dk-gesehen .button, .dk-ueknoepfe .button, .dk-ausgang > .dk-rechts .button { margin: 0; }
+.dk-zuskopf .tag[hidden] { display: none; }
+.dk-zuskopf .ib { margin-left: auto; }
+.dk-zusk .dk-zuskopf h3 { margin: 0; }
+.dk-zuskopf .tag:not(.opt) { order: 1; flex-basis: 100%; background: none; padding: 0; white-space: normal; }
+p[data-dk-zustext] { cursor: text; border-radius: 6px; }
+p[data-dk-zustext]:hover { background: #ffffff; box-shadow: 0 0 0 6px #ffffff; }
+p.dk-zus.leer { color: #5c6e69; }
+[data-dk-zusfeld] textarea { width: 100%; box-sizing: border-box; margin: 0; min-height: 120px; font: inherit; font-size: 14px; line-height: 1.5; resize: vertical; }
+[data-dk-zusfeld] .dk-klein { margin: 6px 0 0; }
+button.dk-link[data-dk-zuski] { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; }
+button.dk-link[data-dk-zuski][hidden] { display: none; }
+button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
+/* Bearbeitung: was Menschen mit dem Dokument gemacht haben, das Neueste zuerst */
+.dk-bearb { border-top: 1px solid #dce5e2; padding: 12px 0; }
+.dk-bearb h3 { margin: 0 0 8px; font-size: 15px; }
+.dk-bearb ol { list-style: none; margin: 0; padding: 0; }
+.dk-bearb li { position: relative; padding: 0 0 12px 20px; }
+.dk-bearb li:last-child { padding-bottom: 0; }
+.dk-bearb li::before { content: ""; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 999px; background: #1f6f5c; }
+.dk-bearb li:not(:last-child)::after { content: ""; position: absolute; left: 3px; top: 16px; bottom: -4px; width: 2px; background: #dce5e2; }
+.dk-bearb p { margin: 0; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.dk-bearb small { font-size: 13px; color: #5c6e69; }
+/* Unter der Liste: Erledigt und Papierkorb */
+.dk-ablage { display: flex; gap: 16px; flex: none; border-top: 1px solid #dce5e2; padding-top: 10px; font-size: 13px; }
+.dk-ablage a { display: inline-flex; align-items: center; gap: 6px; color: #315f53; text-decoration: none; }
+.dk-ablage a:hover { text-decoration: underline; }
+.dk-ablage a[aria-current] { font-weight: 700; color: #12695d; }
+.dk-ablage svg { width: 16px; height: 16px; }
+.dk-ablage .n { color: #5c6e69; }
 .dk-zusk h3, .dk-telk h3 { margin: 0 0 6px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
 .dk-zusk .dk-kernk { margin-top: 10px; }
 .dk-zusk .dk-kernk h4 { color: #315f53; }
-.dk-telk { margin: 0 0 12px; padding: 14px; border: 1px solid #dce5e2; border-radius: 12px; }
+.dk-telk { margin: 0; padding: 12px 0; border-top: 1px solid #dce5e2; }
 .dk-telk form { margin: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .dk-innen .dk-fold { border-top: 1px solid #dce5e2; padding: 10px 0; }
 .dk-innen .dk-fold > summary { min-height: 28px; }
-.dk-innen .dk-fold > summary h3 { font-size: 14px; color: #315f53; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dk-innen .dk-fold > summary h3 { flex: none; max-width: 100%; font-size: 15px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dk-innen .dk-fold > summary h3::before { color: #12695d; }
 .dk-innen .dk-fold > .dk-klein { margin: 0 0 8px; }
 .dk-innen .dk-fold form:not(.inline) { margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
@@ -454,8 +526,15 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
   /* Schmale Karte: Zusammenfassung vor die Seiten, alles Zugeklappte dahinter */
   .dk-innen { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .dk-innen > .dk-rechts { display: contents; }
-  .dk-innen .dk-zusk, .dk-innen .dk-telk { order: -1; margin: 0; }
+  .dk-innen .dk-zusk, .dk-innen .dk-telk, .dk-innen .dk-bearb { order: -1; margin: 0; }
   .dk-innen .dk-fold { padding: 10px 0 0; }
+}
+@container (max-width: 520px) {
+  .dk-dokkopf { flex-wrap: wrap; }
+  .dk-dokkopf > .dk-dokname { order: -1; flex: 1 1 100%; }
+  .dk .dk-hin { flex-wrap: wrap; }
+  .dk .dk-hin > span { flex-basis: calc(100% - 30px); }
+  .dk .dk-hin > form { margin-left: 26px; }
 }
 @container (max-width: 520px) { .dk-aktfeld, .dk-mehr > .dk-aktfeld { width: 100%; } }
 @media (max-width: 1600px) { .dk-raster.dk-mail { grid-template-columns: 190px 280px minmax(0, 1fr); } }
@@ -481,12 +560,13 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
   .dk .vg-reiter .vg-tab { flex: none; white-space: nowrap; }
   a.dk-zurliste { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; text-decoration: none; }
   .dk-zurliste svg { width: 18px; height: 18px; }
+  .dk-ablage a { min-height: 44px; }
   .dk .ib[data-dk-listeknopf] { display: none; }
   .dk .patient-karte { flex-wrap: wrap; }
   .dk .pk-knoepfe { width: 100%; justify-content: flex-start; }
 }
 @media (max-width: 760px) {
-  .dk-dok { padding: 12px; }
+  .dk-dok { padding: 16px; }
   .dk-dokkopf { flex-wrap: wrap; }
   .dk-dokkopf .dk-dokname { flex: 1 1 100%; }
   html.dk-lesen .dk-arbeit { padding-bottom: 72px; }
@@ -552,10 +632,9 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 .dk-empf-liste small { color: #5c6e69; white-space: nowrap; }
 .dk-empf[data-dk-empf] { width: 100%; }
 .dk-aktfeld .vg-chips { margin: 0; }
-.dk-faxweg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #e6eefb; border: 1px solid #b7d3ef; color: #1f4f82; }
+.dk-faxweg { display: flex; align-items: center; gap: 8px; margin: 0; padding: 8px 12px; border-radius: 10px; background: #e6eefb; color: #1f4f82; font-size: 14px; }
 .dk-faxweg svg { flex: none; }
-.dk .dk-aktionen > a.button.secondary { border: 1px solid #cad8d2; background: #ffffff; }
-.dk-faxfehler { padding: 10px 12px; border-radius: 12px; background: #fbeeea; border: 1px solid #f3c9c3; }
+.dk-faxfehler { padding: 10px 12px; border-radius: 10px; background: #fbeeea; font-size: 14px; }
 .dk-faxfehler > strong { display: flex; align-items: center; gap: 6px; color: #993d2b; }
 .dk-faxfehler p { margin: 4px 0 8px; }
 .dk-faxschritte { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -577,7 +656,11 @@ input.dk-titelfeld { width: 100%; box-sizing: border-box; margin: 0; font: inher
 /* Beim Antworten zählt das Fax: die Liste links tritt zurück, die Seite wird so groß, dass sich gut darauf schreiben lässt */
 @media (min-width: 761px) { .dk-raster:has(.dk-antwort) { grid-template-columns: minmax(0, 1fr); } .dk-raster:has(.dk-antwort) > .vg-spalte { display: none; } .dk-antwort .dk-innen > .dk-seiten { max-width: 1000px; } }
 /* Knopfleiste auch bei 1280 Punkt Breite in einer Zeile */
-@media (min-width: 761px) and (max-width: 1400px) { .dk .start-tools { gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } .dk .start-tools .zaehler { margin-left: 0; } }
+@media (min-width: 761px) { .dk .start-tools .zaehler { margin-left: 0; } }
+@media (min-width: 761px) and (max-width: 1420px) { .dk .start-tools { width: 100%; gap: 6px; } .dk .start-tools .button { padding-left: 11px; padding-right: 11px; gap: 6px; } }
+/* Ab 1421 Punkt steht die Leiste auf jeder Seite neben dem Titel, immer rechtsbündig an derselben Stelle: dafür sind die Knöpfe etwas enger */
+@media (min-width: 1421px) { main.dk > .seitenkopf { flex-wrap: nowrap; } main.dk > .seitenkopf h1 { white-space: nowrap; } .dk .start-tools { flex-wrap: nowrap; } }
+@media (min-width: 1421px) and (max-width: 1680px) { .dk .start-tools { gap: 5px; } .dk .start-tools .button { padding-left: 9px; padding-right: 9px; gap: 6px; font-size: 13px; white-space: nowrap; } }
 @media (max-width: 760px) {
   .dk-antwort .dk-innen { display: flex; flex-direction: column; }
   /* Schreiben, dann das Fax mit dem Ergebnis, erst danach Akte, Empfänger und Senden */

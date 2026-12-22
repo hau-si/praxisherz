@@ -500,7 +500,7 @@ final class Mailarchiv {
         $modus = self::sortieren();
         $m['vorschlag'] = $imEingang && $ziel > 0 && $modus === 'vorschlag' ? $ziel : 0;
         self::mailSetzen($id, $m, array_intersect_key($hand, ['zusammenfassung' => 1, 'dringend' => 1, 'dringend_grund' => 1]) + ['zusammenfassung' => $a['zusammenfassung'], 'dringend' => $a['dringend'] ? 1 : (int)$d['dringend'], 'dringend_grund' => $a['dringend'] ? $a['grund'] : (string)$d['dringend_grund'],
-            'ki_stand' => 'ok', 'ki_fehler' => '', 'ki_zeit' => time(), 'ki_versuche' => (int)$d['ki_versuche'] + 1]);
+            'ki_stand' => 'ok', 'ki_fehler' => '', 'ki_zeit' => time(), 'ki_versuche' => (int)$d['ki_versuche'] + 1] + (isset($hand['zusammenfassung']) ? ['zus_ki' => (string)$a['zusammenfassung']] : ['zus_ki' => '', 'zus_von' => '']));
         Ki::vorherWeg($id);
         $k->kiSchlangeWeg(self::KI_BEREICH, (string)$id);
         Dokumente::vermerken($id, '', 'Von der KI eingeordnet: ' . self::ARTEN[$a['art']] . ($a['dringend'] ? ' (dringend)' : ''));

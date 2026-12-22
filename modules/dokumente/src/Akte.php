@@ -49,7 +49,7 @@ final class Akte {
         if ($d['p_nachname'] === '' || $d['p_geb'] === '') throw new \InvalidArgumentException('Für die Suche in T2med braucht es Nachname und Geburtsdatum.');
         if (self::gdt($k)) {
             // GDT kennt keine Suche: Die Patientennummer (aus dem Telefonbuch oder von Hand) entscheidet, in welche Akte T2med das Ergebnis legt.
-            if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Mit dem Zugang „GDT“ braucht es die Patientennummer aus T2med (Patient aus dem Telefonbuch wählen oder Nummer eintragen).');
+            if (!preg_match('/^[1-9][0-9]{0,11}$/D', (string)$d['p_nummer'])) throw new \InvalidArgumentException('Mit dem Zugang „GDT“ braucht es die Patientennummer aus T2med (Patient aus dem Verzeichnis wählen oder Nummer eintragen).');
             Dokumente::setzen($id, ['p_stand' => 'gefunden', 'p_pid' => 'gdt', 'p_treffer' => '']);
             Dokumente::vermerken($id, $wer, 'Für T2med übernommen (GDT, Patientennummer ' . $d['p_nummer'] . ')');
             return 'gefunden';

@@ -24,22 +24,20 @@ final class MailAnsicht extends Ansicht {
     private static function zeileMail(array $d, bool $aktiv, string $ziel, bool $mitOrt, array $ordner): string {
         $m = Mailarchiv::mail($d);
         $dringend = (int)$d['dringend'] === 1 && !in_array($d['status'], ['erledigt', 'papierkorb'], true);
-        $farbe = $dringend ? 'rot' : match ($d['status']) { 'arzt' => 'blau', 'erledigt', 'papierkorb' => 'grau', default => ($m['art'] === 'werbung' ? 'grau' : 'gelb') };
-        // Höchstens drei Schilder: Dringend, der Stand (wer kümmert sich?), dann das Nächstwichtige. Die Schlagworte der KI stehen in der geöffneten E-Mail.
+        $farbe = $dringend ? 'rot' : match ($d['status']) { 'arzt' => 'blau', 'erledigt', 'papierkorb' => 'grau', default => 'grau' };
+        // Schilder nur für Dringendes; wer sich kümmert, Ordner, Aufgaben und Anhänge stehen in einer ruhigen grauen Zeile
         $l = [];
-        if ($dringend) $l[] = '<span class="tag err">Dringend</span>';
-        if ($d['status'] === 'arzt') $l[] = '<span class="tag opt">' . dk_h($d['arzt_name'] !== '' ? 'Bei ' . $d['arzt_name'] : 'Bei den Ärzten') . '</span>';
-        elseif ($m['verlauf']) $l[] = '<span class="tag ok">beantwortet</span>';
-        elseif ($m['telefon'] === 'offen' && $m['kennung'] !== '') $l[] = '<span class="tag" title="Diese E-Mail steht im Telefon bei den Anliegen und wird dort beantwortet.">bei den Anliegen</span>';
-        if (($d['wieder'] ?? '') !== '' && in_array($d['status'], ['offen', 'vidiert'], true)) $l[] = '<span class="tag opt">ab ' . dk_h(substr(Dokumente::datumText((string)$d['wieder']), 0, 6)) . '</span>';
-        if ($mitOrt) $l[] = '<span class="tag opt">' . dk_h($d['status'] === 'erledigt' ? 'Erledigt' : ($ordner[(int)$d['mail_ordner']] ?? 'Eingang')) . '</span>';
-        if ((int)($d['aufgaben_offen'] ?? 0) > 0) $l[] = '<span class="tag warn">' . (int)$d['aufgaben_offen'] . ((int)$d['aufgaben_offen'] === 1 ? ' Aufgabe' : ' Aufgaben') . '</span>';
-        if ($m['export'] > 0) $l[] = '<span class="tag ok">exportiert</span>';
-        if ($m['anhaenge']) $l[] = '<span class="tag opt">' . count($m['anhaenge']) . (count($m['anhaenge']) === 1 ? ' Anhang' : ' Anhänge') . '</span>';
-        $marken = implode('', array_slice($l, 0, 3));
+        if ($d['status'] === 'arzt') $l[] = $d['arzt_name'] !== '' ? 'bei ' . $d['arzt_name'] : 'bei den Ärzten';
+        elseif ($m['verlauf']) $l[] = 'beantwortet';
+        elseif ($m['telefon'] === 'offen' && $m['kennung'] !== '') $l[] = 'bei den Anliegen';
+        if (($d['wieder'] ?? '') !== '' && in_array($d['status'], ['offen', 'vidiert'], true)) $l[] = 'ab ' . substr(Dokumente::datumText((string)$d['wieder']), 0, 6);
+        if ($mitOrt) $l[] = $d['status'] === 'erledigt' ? 'Erledigt' : ($ordner[(int)$d['mail_ordner']] ?? 'Eingang');
+        if ((int)($d['aufgaben_offen'] ?? 0) > 0) $l[] = (int)$d['aufgaben_offen'] . ((int)$d['aufgaben_offen'] === 1 ? ' Aufgabe' : ' Aufgaben');
+        if ($m['export'] > 0) $l[] = 'exportiert';
+        if ($m['anhaenge']) $l[] = count($m['anhaenge']) . (count($m['anhaenge']) === 1 ? ' Anhang' : ' Anhänge');
         return '<a class="vg-zeile dk-zeile dk-mzeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '" draggable="true" data-dk-mail="' . (int)$d['id'] . '"' . ($aktiv ? ' aria-current="true"' : '') . '>'
             . '<span class="vg-zeile-kopf"><span><strong>' . dk_h($d['absender'] !== '' ? $d['absender'] : 'Unbekannter Absender') . '</strong><small>' . dk_h($d['betreff'] !== '' ? $d['betreff'] : '(ohne Betreff)') . '</small></span>'
-            . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span><span class="vg-fuss"><span class="vg-marken">' . $marken . '</span></span></a>';
+            . '<small>' . dk_h(self::kurz((int)$d['eingang'])) . '</small></span>' . ($l ? '<small>' . dk_h(self::infozeile($l)) . '</small>' : '') . ($dringend ? '<span class="vg-marken"><span class="tag err">Dringend</span></span>' : '') . '</a>';
     }
 
     /** Ordnerbaum links: jeder Eintrag ist Ziel zum Ablegen (data-dk-ziel). */
@@ -80,8 +78,8 @@ final class MailAnsicht extends Ansicht {
         foreach ($v as [, $o]) $je[(string)$o['name']] = ($je[(string)$o['name']] ?? 0) + 1;
         $teile = [];
         foreach ($je as $name => $n) $teile[] = $n . ' → ' . dk_h($name);
-        return '<div class="dk-ki dk-kizeile"><p><strong>' . self::ico('stern') . 'Vorschlag der KI:</strong> ' . implode(' · ', $teile) . '</p>'
-            . self::form('mail-sortieren', 0, '<button class="button primary">Alle so einsortieren</button>', 'inline') . '</div>';
+        return '<div class="dk-ki dk-kizeile"><p><strong>' . self::ico('ki') . 'Vorschlag der KI:</strong> ' . implode(' · ', $teile) . '</p>'
+            . self::form('mail-sortieren', 0, '<button class="button secondary">Alle so einsortieren</button>', 'inline') . '</div>';
     }
 
     /** Post, die in keine Patientenakte gehört: Patientenkarte und „In die Akte“ erscheinen dort erst, wenn schon ein Patient eingetragen ist. */
@@ -96,8 +94,9 @@ final class MailAnsicht extends Ansicht {
         $adresse = (bool)filter_var($m['von'], FILTER_VALIDATE_EMAIL);
         $kann = $mfa && $aktiv && $adresse && $telefon === '' && $k->nachrichtenBereit()['mail'];
         // Erster Knopf: Anliegen von Patienten werden im Telefon beantwortet (dort stehen Signatur, Antworttexte und wer sich kümmert), alles andere hier.
-        $vorn = $telefon === 'link' && $mfa && $aktiv ? '<a class="button primary mit-icon" href="/telefon/?id=' . dk_h($m['kennung']) . '">' . self::ico('telefon') . 'Im Telefon beantworten</a>'
-            : ($kann ? '<a class="button primary mit-icon" href="#dk-antwort" data-dk-antworten>' . self::ico('mail') . 'Antworten</a>' : '');
+        $gruen = self::vidierbar($d) ? 'secondary' : 'primary';                 // ein grüner Knopf je Karte: für Ärztin oder Arzt ist es „Gesehen“
+        $vorn = $telefon === 'link' && $mfa && $aktiv ? '<a class="button ' . $gruen . ' mit-icon" href="/telefon/?id=' . dk_h($m['kennung']) . '">' . self::ico('telefon') . 'Im Telefon beantworten</a>'
+            : ($kann ? '<a class="button ' . $gruen . ' mit-icon" href="#dk-antwort" data-dk-antworten>' . self::ico('mail') . 'Antworten</a>' : '');
         // Seltenes für „Mehr“: Ordner ohne Ziehen (Tastatur, Handy), Regel aus dieser E-Mail
         $extra = [];
         if ($mfa && $d['status'] !== 'arzt') {
@@ -119,10 +118,10 @@ final class MailAnsicht extends Ansicht {
         if ($mfa && $aktiv && $adresse && $telefon === '' && !$kann) $o .= '<p class="dk-grund">' . self::ico('info') . '<span>' . self::fehlt('Zum Antworten fehlt noch der E-Mail-Versand der Praxis.', '/verwaltung/verbindungen?v=mail') . '</span></p>';
         // Vorschlag der KI für diese E-Mail
         $vor = $aktiv ? Mailarchiv::ordnerEins($m['vorschlag']) : null;
-        if ($vor && $mfa) $o .= '<div class="dk-ki"><p><strong>' . self::ico('stern') . 'Vorschlag der KI:</strong> Ordner „' . dk_h((string)$vor['name']) . '“</p>'
+        if ($vor && $mfa) $o .= '<div class="dk-ki"><p><strong>' . self::ico('ki') . 'Vorschlag der KI:</strong> Ordner „' . dk_h((string)$vor['name']) . '“</p>'
             . self::form('mail-vorschlag', $id, '<button class="button secondary">Übernehmen</button>', 'inline') . self::form('mail-vorschlag-weg', $id, '<button class="dk-link">Nein, hier lassen</button>', 'inline') . '</div>';
         if ($aktiv && $d['ki_stand'] === 'wartet' && Ki::an($k)) $o .= self::kiFolgt();
-        elseif ($mfa && $aktiv && $d['ki_stand'] !== 'ok' && Ki::an($k)) $o .= self::form('mail-ki', $id, '<button class="button secondary mit-icon" data-wartet="KI liest …" title="Art, Schlagworte, Dringlichkeit, Zusammenfassung und Antwortvorschläge von der KI holen">' . self::ico('stern') . 'Von der KI einordnen lassen</button>'
+        elseif ($mfa && $aktiv && $d['ki_stand'] !== 'ok' && Ki::an($k)) $o .= self::form('mail-ki', $id, '<button class="button secondary mit-icon" data-wartet="KI liest …" title="Art, Schlagworte, Dringlichkeit, Zusammenfassung und Antwortvorschläge von der KI holen">' . self::ico('ki') . 'Von der KI einordnen lassen</button>'
             . ($d['ki_fehler'] !== '' ? '<span class="dk-klein"> Letzter Versuch: ' . dk_h((string)$d['ki_fehler']) . '</span>' : ''), 'dk-mki');
 
         $o .= '<div class="dk-innen"><div class="dk-mailinhalt">';
@@ -149,7 +148,7 @@ final class MailAnsicht extends Ansicht {
             . (($x['wo'] ?? '') === 'telefon' ? ' · im Telefon' : '') . '</p><p>' . nl2br(dk_h((string)($x['text'] ?? ''))) . '</p></div>';
         if ($kann) {
             $chips = '';
-            foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('stern') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
+            foreach ($m['antworten'] as $t) $chips .= '<button type="button" class="vg-chip" data-dk-antwort="' . dk_h($t) . '" title="' . dk_h($t) . '">' . self::ico('ki') . ' ' . dk_h(mb_strlen($t) > 60 ? mb_substr($t, 0, 58) . '…' : $t) . '</button>';
             $o .= '<details class="dk-mantworten" id="dk-antwort"' . ($m['antworten'] && !$m['verlauf'] ? ' open' : '') . '><summary>' . self::ico('mail') . 'Antwort schreiben</summary>'
                 . self::form('mail-antwort', $id, '<p class="dk-klein">an <strong>' . dk_h($m['von']) . '</strong></p>'
                     . ($chips !== '' ? '<p class="dk-klein">Vorschläge der KI – bitte vor dem Senden prüfen:</p><div class="vg-chips">' . $chips . '</div>' : '')

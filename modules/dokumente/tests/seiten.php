@@ -110,7 +110,7 @@ $s = aufruf($dir, $fehler, 'anna');
 check(str_contains($s, 'role="alert"') && str_contains($s, 'TT.MM.JJJJ'), 'Fehlermeldung wird angezeigt');
 check(!str_contains(aufruf($dir, '/dokumente/?fehler=Boese&s=' . str_repeat('a', 32), 'anna'), 'Boese'), 'fremde Meldung wird nicht angezeigt');
 $s = aufruf($dir, '/dokumente/?id=1&ok=gespeichert', 'anna');
-check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-pk-nummer="4711"') && str_contains($s, 'Akte öffnen') && str_contains($s, 'title="Patient vom Dokument nehmen"')
+check(str_contains($s, 'KH Klinikum Beispielstadt') && str_contains($s, 'name="kurz"') && str_contains($s, "Mustermann, Max") && str_contains($s, "class=\"dk-hin dk-dringend\"") && str_contains($s, 'Neue Krebsdiagnose') && str_contains($s, 'data-pk-nummer="4711"') && str_contains($s, 'Akte öffnen') && str_contains($s, 'title="Patient vom Dokument nehmen"')
     && str_contains($s, "Gespeichert.") && str_contains($s, "patient-karte") && str_contains($s, "data-dringend=\"1\""), 'Angaben, Patient und Dringend in der Ansicht');
 $s = aufruf($dir, '/dokumente/hinweise', 'anna');
 $h = json_decode(strstr($s, "\n#CODE", true), true)['hinweise'];
@@ -130,7 +130,36 @@ check(str_contains($s, 'data-dk-lesekopf') && str_contains($s, 'data-dk-gesehen'
 check(str_contains($s, 'class="dk-gesehen"') && str_contains($s, 'data-dk-notiz="Termin vereinbaren"') && str_contains($s, 'Als PDF herunterladen') && !str_contains($s, 'value="aufgabe"') && !str_contains($s, 'data-dk-titel=') && !str_contains($s, 'data-dk-pkauf') && str_contains($s, 'class="dk-pk"><section class="patient-karte'), 'Ärztin: Patient oben, Zeile „Gesehen“ mit Vermerken, keine Aktionen der Anmeldung');
 $sa = aufruf($dir, '/dokumente/?id=1', 'anna');
 check(str_contains($sa, 'class="dk-pk"><section class="patient-karte') && str_contains($sa, 'data-dk-pkauf') && str_contains($sa, 'data-dk-pkform') && strpos($sa, 'data-dk-aktionen') < strpos($sa, 'class="dk-seiten') && strpos($sa, 'data-dk-aktionen') > strpos($sa, 'dk-dokkopf')
-    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-fold dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+    && substr_count($sa, '<details class="dk-akt') === 4 && str_contains($sa, 'data-dk-sendefeld') && preg_match('#dk-akt rechts"><summary class="dk-aktknopf" title="Aufgabe" aria-label="Aufgabe">.*?Aufgabe</span></summary>.*?dk-mehr"><summary class="dk-aktknopf">.*?Mehr</summary>.*Später wieder zeigen.*An den Patienten schicken.*Als PDF herunterladen.*In den Papierkorb#s', $sa) === 1 && !str_contains($sa, '<h3>Weiter</h3>') && !str_contains($sa, '<h3>Patient <span') && str_contains($sa, 'dk-unter dk-verlauf') && str_contains($sa, 'class="dk-foldinfo"'), 'Anmeldung: Patient oben, Aktionen über dem Seitenbild, rechts Ausklappzeilen');
+// Zusammenfassung direkt am Dokument ändern, Text der KI wiederherstellen; „Bearbeitung“ zeigt nur Menschen, das Neueste zuerst.
+$zus = static fn(string $wer, array $j, string $marke = CSRF): string => aufruf($dir, '/dokumente/zusammenfassung', $wer, null, ['HTTP_X_PRAXISHERZ_CSRF' => $marke], (string)json_encode($j));
+$antw = static fn(string $s): array => (array)json_decode(explode("\n#CODE", $s)[0], true);
+$zdb = new PDO("sqlite:$dir/daten/dokumente.db");
+$zdb->exec("UPDATE dokumente SET zusammenfassung = 'Text der KI.', ki_stand = 'ok' WHERE id = 1");
+check(code($zus('anna', ['id' => 1, 'text' => 'x'], 'falsch')) === 403 && code($zus('erika', ['id' => 1, 'text' => 'x'])) === 403 && code($zus('anna', ['id' => 1])) === 422 && code($zus('anna', ['id' => 99, 'text' => 'x'])) === 422
+    && code(aufruf($dir, '/dokumente/zusammenfassung', 'anna')) === 405, 'Zusammenfassung: Marke, Recht, Eingaben');
+$z = $antw($zus('anna', ['id' => 1, 'text' => "  Neu: Kolonkarzinom.\nOP geplant. "]));
+check($z['ok'] === true && $z['text'] === "Neu: Kolonkarzinom.\nOP geplant." && $z['ki'] === true && $z['marke'] === 'geändert von Anna Muster' && str_contains((string)$z['akte'], 'OP geplant.'), 'Zusammenfassung geändert, geht so in die Akte');
+$zus('anna', ['id' => 1, 'text' => 'Noch einmal <b>anders</b>.']);
+$sz = aufruf($dir, '/dokumente/?id=1', 'anna');
+check(str_contains($sz, 'Noch einmal &lt;b&gt;anders&lt;/b&gt;.') && str_contains($sz, 'geändert von Anna Muster') && !str_contains($sz, 'data-dk-zuski hidden') && !str_contains($sz, '<textarea name="zusammenfassung"')
+    && substr_count(explode('class="dk-bearb"', $sz)[1], 'Zusammenfassung geändert') === 1, 'Änderung sichtbar, mehrmaliges Nachbessern steht einmal in der Bearbeitung');
+check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'angaben', 'id' => '1', 'art' => 'krankenhaus', 'absender' => 'Klinikum Beispielstadt', 'datum' => '08.12.2026', 'dringend' => '1', 'dringend_grund' => 'Neue Krebsdiagnose'])), 'ok=gespeichert')
+    && str_contains(aufruf($dir, '/dokumente/?id=1', 'anna'), 'Noch einmal &lt;b&gt;'), 'Angaben speichern lässt die Zusammenfassung stehen');
+$z = $antw($zus('anna', ['id' => 1, 'ki' => true]));
+check($z['text'] === 'Text der KI.' && $z['ki'] === false && $z['marke'] === 'KI' && $antw($zus('anna', ['id' => 1, 'ki' => true]))['text'] === 'Text der KI.', 'Text der KI wiederhergestellt');
+$sz = aufruf($dir, '/dokumente/?id=1', 'anna');
+$bearb = explode('</ol></section>', explode('class="dk-bearb"', $sz)[1])[0];
+check(str_starts_with(explode('<li>', $bearb)[1], '<p><strong>Anna Muster:</strong>') && !str_contains($bearb, 'eingegangen') && !str_contains($bearb, 'KI gelesen') && !str_contains($bearb, 'in T2med gesucht')
+    && strpos($bearb, 'wieder der Text der KI') < strpos($bearb, 'Angaben geändert') && str_contains($sz, 'Technischer Verlauf') && str_contains(explode('Technischer Verlauf', $sz)[1], 'eingegangen'), 'Bearbeitung: nur Menschen, Neuestes zuerst; der Rest unter „Mehr“');
+$zdb->exec("INSERT INTO dokumente (quelle, status, eingang, geaendert, datei, absender, betreff, art) VALUES ('scan', 'offen', 1, 1, '', 'Praxis Muster', 'Ohne Bearbeitung', 'sonstiges')");
+$leerId = (int)$zdb->lastInsertId();
+$zdb->exec("INSERT INTO verlauf (dokument, zeit, wer, text) VALUES ($leerId, 1, '', 'Scan eingegangen'), ($leerId, 2, 'KI', 'In den Ordner gelegt')");
+check(!str_contains(aufruf($dir, '/dokumente/?id=' . $leerId, 'anna'), 'dk-bearb'), 'ohne Bearbeitung kein Abschnitt');
+$zdb->exec("DELETE FROM verlauf WHERE dokument = $leerId");
+$zdb->exec("DELETE FROM dokumente WHERE id = $leerId");
+$zdb->exec("UPDATE sqlite_sequence SET seq = $leerId - 1 WHERE name = 'dokumente'");       // die nächsten Schritte zählen weiter wie zuvor
+$zdb = null;
 check(str_contains($sa, 'data-dk-psuche') && str_contains($sa, 'data-dk-psuche-feld value="Mustermann Max"') && str_contains($sa, 'data-dk-phandfelder') && str_contains($sa, 'name="quelle" value=""'), 'Patient: Suchfeld für das Telefonbuch, Felder von Hand dahinter');
 check(preg_match('/name="datum" value="2026-12-08" type="date"/', $sa) === 1, 'Datum des Dokuments als Datumsfeld (Tasten h, g, m, + und −)');
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'patient', 'id' => '1', 'nachname' => 'Mustermann', 'vorname' => 'Max', 'geburtsdatum' => '01.04.1970', 'nummer' => '4711', 'quelle' => 'telefonbuch'])), 'ok=')
@@ -151,7 +180,7 @@ check(str_contains($s, 'Termin vorziehen?') && str_contains($s, '<span class="za
 check(str_contains(ort(aktion($dir, 'erika', ['aktion' => 'vidieren', 'id' => '1', 'notiz' => 'Bitte Termin diese Woche'])), 'ok=vidiert'), 'vidieren');
 check(str_contains(aufruf($dir, '/dokumente/vidieren', 'erika'), 'Nichts zu vidieren.'), 'danach ist nichts mehr zu vidieren');
 $s = aufruf($dir, '/dokumente/?id=1', 'anna');
-check(str_contains($s, 'Bitte Termin diese Woche') && str_contains($s, 'Gesehen von Dr. med. Erika Beispiel') && str_contains($s, 'value="erledigen"'), 'Vermerk bei der Anmeldung');
+check(str_contains($s, 'Bitte Termin diese Woche') && str_contains($s, 'Vidiert von Dr. med. Erika Beispiel') && str_contains($s, '<strong>Dr. med. Erika Beispiel:</strong> Vidiert') && str_contains($s, 'value="erledigen"'), 'Vermerk bei der Anmeldung');
 
 // --- Aufgaben ---
 check(str_contains(ort(aktion($dir, 'anna', ['aktion' => 'aufgabe', 'id' => '1', 'text' => 'Patient anrufen, Termin vereinbaren', 'fuer' => '', 'faellig' => '2026-01-01'])), 'ok=aufgabe'), 'Aufgabe anlegen');
@@ -227,7 +256,7 @@ check(preg_match('/^\{"stand":"1-\d+"\}/', $s) === 1, 'Stand: ' . $s);
 // --- Fax-Ausgang ---
 check(code(aufruf($dir, '/dokumente/ausgang', 'erika')) === 403 && code(aufruf($dir, '/dokumente/ausgang/stand', 'erika')) === 403, 'Ausgang nur mit dem Recht „fax“');
 $s = aufruf($dir, '/dokumente/ausgang', 'anna');
-check(code($s) === 200 && str_contains($s, 'Nichts zu senden.') && str_contains($s, 'data-dk-hochladen="/dokumente/ausgang/hochladen"') && str_contains($s, 'Telefonbuch') && str_contains($s, 'vFax'), 'leerer Ausgang');
+check(code($s) === 200 && str_contains($s, 'Nichts zu senden.') && str_contains($s, 'data-dk-hochladen="/dokumente/ausgang/hochladen"') && str_contains($s, 'Verzeichnis') && str_contains($s, 'vFax'), 'leerer Ausgang');
 check(str_contains($s, 'aria-current="page">') && preg_match('/style="|onclick=|<style/i', $s) === 0, 'Ausgang: Knopfleiste, keine Inline-Stile');
 check(str_contains(aufruf($dir, '/dokumente/', 'anna'), 'href="/dokumente/ausgang"'), 'Knopf „Ausgang“ im Posteingang');
 $kopfFax = ['HTTP_X_PRAXISHERZ_CSRF' => CSRF, 'HTTP_X_DOKUMENTE_DATEI' => rawurlencode('Befundanforderung.pdf')];
@@ -324,7 +353,7 @@ check(str_contains($o, 'ok=pp-gesendet') && count(glob("$dir/nachrichten/*.json"
 $s = aufruf($dir, '/dokumente/ausgang?id=2', 'anna');
 check(str_contains($s, 'E-Mail wird verschickt') && str_contains($s, 'max.mustermann@example.org') && str_contains($s, 'ZIP mit Passwort, Passwort per SMS'), 'unterwegs');
 $s = aufruf($dir, '/dokumente/ausgang', 'anna');
-check(str_contains($s, 'E-Mail</span>'), 'Marke „E-Mail“ in der Liste');
+check(str_contains($s, '<small>E-Mail · '), 'Weg „E-Mail“ in der grauen Zeile der Liste');
 // Einstellungen
 $s = aufruf($dir, '/dokumente/einstellungen', 'admin');
 check(str_contains($s, 'id="fax"') && str_contains($s, 'name="drucker[0][name]" value="vFax"') && str_contains($s, 'Telefonanlage verbunden') && str_contains($s, 'name="fax_ausland"'), 'Einstellungen: Fax');
@@ -482,7 +511,7 @@ $mj = json_decode((string)$mdb->query("SELECT mail FROM dokumente WHERE id = $ma
 $mdb->prepare('UPDATE dokumente SET mail = ? WHERE id = ?')->execute([json_encode(['telefon' => 'offen'] + $mj), $mailId]);
 $uri = '/dokumente/emails?o=' . $om[1] . '&id=' . $mailId;
 $s = aufruf($dir, $uri, 'anna', null, $mitTelefon);
-check(str_contains($s, 'href="/telefon/?id=20261220_080500_mail-0a1b2c3d4e5f"') && str_contains($s, 'Im Telefon beantworten</a>') && !str_contains($s, 'value="mail-antwort"') && str_contains($s, 'bei den Anliegen</span>'), 'im Telefon beantworten');
+check(str_contains($s, 'href="/telefon/?id=20261220_080500_mail-0a1b2c3d4e5f"') && str_contains($s, 'Im Telefon beantworten</a>') && !str_contains($s, 'value="mail-antwort"') && str_contains($s, "bei\u{a0}den\u{a0}Anliegen"), 'im Telefon beantworten');
 check(str_contains(ort(aufruf($dir, '/dokumente/aktion', 'anna', ['aktion' => 'mail-antwort', 'id' => (string)$mailId, 'text' => 'Guten Tag', 'csrf' => CSRF, 'zurueck' => '/dokumente/emails'], $mitTelefon)), 'Anliegen+im+Telefon'), 'Antwort von hier gesperrt');
 // Zugang zum Telefon, aber nicht zu den Anliegen: Hinweis statt Link, Antwort weiter gesperrt
 file_put_contents("$dir/austausch/anliegen-personen.json", json_encode(['personen' => ['erika']]));
@@ -548,7 +577,7 @@ $vorher = count(glob("$dir/austausch/queue/*") ?: []);
 $ein['text'] = 'Grüße, bitte wie bisher.';
 check($jsonAus($s = $sende($ein)) === ['ok' => true] && $jsonAus($sende($ein)) === ['ok' => true] && count(glob("$dir/austausch/queue/*") ?: []) === $vorher + 1, 'gesendet, der zweite Klick sendet nicht: ' . $s);
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');
-check(str_contains($s, 'Fax unterwegs</span>') && str_contains($s, 'dk-faxweg') && str_contains($s, 'Danach wird das Dokument erledigt.') && !str_contains($s, 'data-dk-antworten'), 'Marke „Fax unterwegs“');
+check(str_contains($s, "Fax\u{a0}unterwegs") && str_contains($s, 'dk-faxweg') && str_contains($s, 'Danach wird das Dokument erledigt.') && !str_contains($s, 'data-dk-antworten'), 'Liste: „Fax unterwegs“');
 $db->exec("UPDATE faxe SET status = 'fehler', grund = 'BUSY' WHERE dokument = $fx");
 $db->exec("UPDATE dokumente SET fax_stand = 'fehler' WHERE id = $fx");
 $s = aufruf($dir, "/dokumente/?id=$fx", 'anna');

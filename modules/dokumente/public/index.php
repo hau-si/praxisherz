@@ -188,6 +188,23 @@ try {
         $d = Dokumente::eins($ein['id']);
         $json(['ok' => true, 'titel' => Dokumente::titel($d), 'vorschlag' => Dokumente::titelVorschlag($d), 'akte' => $d['akte_text'] === '' ? Akte::eintragText($d) : null, 'stand' => Dokumente::stand()]);
     }
+    if ($rel === '/zusammenfassung') {
+        // Zusammenfassung am Dokument geändert (anklicken, tippen, Feld verlassen) oder den Text der KI wiederhergestellt.
+        if ($methode !== 'POST') $json(['error' => 'Nur POST.'], 405);
+        if (!$r['eingang']) $json(['error' => 'Dafür fehlt Ihnen das Recht.'], 403);
+        if ($fremd || !$k->csrfGueltig($_SERVER['HTTP_X_PRAXISHERZ_CSRF'] ?? null)) $json(['error' => 'Sitzung abgelaufen. Bitte die Seite neu laden.'], 403);
+        $ein = json_decode((string)file_get_contents(PHP_SAPI === 'cli' ? 'php://stdin' : 'php://input', false, null, 0, 32768), true);
+        $wieder = is_array($ein) && ($ein['ki'] ?? false) === true;
+        if (!is_array($ein) || !is_int($ein['id'] ?? null) || (!$wieder && !is_string($ein['text'] ?? null))) $json(['error' => 'Ungültige Anfrage.'], 422);
+        try {
+            Dokumente::zusammenfassungSpeichern($ein['id'], $wieder ? null : $ein['text'], $wer['name']);
+        } catch (InvalidArgumentException $e) {
+            $json(['error' => $e->getMessage()], 422);
+        }
+        $d = Dokumente::eins($ein['id']);
+        $json(['ok' => true, 'text' => $d['zusammenfassung'], 'von' => $d['zus_von'], 'ki' => $d['zus_ki'] !== '', 'marke' => $d['zus_von'] !== '' ? 'geändert von ' . $d['zus_von'] : ($d['ki_stand'] === 'ok' && $d['zusammenfassung'] !== '' ? 'KI' : ''),
+            'akte' => $d['akte_text'] === '' ? Akte::eintragText($d) : null, 'stand' => Dokumente::stand()]);
+    }
     if (preg_match('#^/scan-fehler/([A-Za-z0-9._%-]{1,800})$#D', $rel, $m)) {
         // Nicht lesbare Datei aus dem Scaneingang: nur herunterladen, nie im Browser anzeigen.
         if ($methode !== 'GET') { http_response_code(405); exit; }

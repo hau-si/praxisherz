@@ -271,6 +271,8 @@ final class Ki {
                 'p_stand' => $p['nachname'] !== '' || $p['vorname'] !== '' ? 'ki' : ''];
         }
         if ($d['status'] === 'lesen') $felder['status'] = 'offen';
+        // Hat jemand die Zusammenfassung schon selbst geschrieben, bleibt sie; der Text der KI liegt daneben bereit.
+        $felder += isset($hand['zusammenfassung']) ? ['zus_ki' => (string)$a['angaben']['zusammenfassung']] : ['zus_ki' => '', 'zus_von' => ''];
         $felder = $hand + $felder;
         Dokumente::setzen($id, $felder);
         Dokumente::vermerken($id, '', 'Von der KI gelesen' . ($a['angaben']['dringend'] ? ' (dringend)' : ''));

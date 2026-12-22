@@ -229,7 +229,7 @@ final class Dokumente {
     /** Art, Absender, Datum, Betreff, Zusammenfassung, dringend prüfen (Formular der Anmeldung und Antwort der KI). */
     public static function angaben(array $p): array {
         $art = (string)($p['art'] ?? '');
-        $text = trim(mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/u', '', str_replace("\r", '', is_scalar($p['zusammenfassung'] ?? null) ? (string)$p['zusammenfassung'] : '')), 0, 1500));
+        $text = trim(mb_substr((string)preg_replace('/[\x00-\x08\x0b-\x1f\x7f]/u', '', str_replace("\r", '', is_scalar($p['zusammenfassung'] ?? null) ? (string)$p['zusammenfassung'] : '')), 0, self::ZUS_MAX));
         $dringend = in_array($p['dringend'] ?? false, [true, 1, '1', 'true', 'ja'], true);
         return ['art' => isset(self::ARTEN[$art]) ? $art : 'sonstiges', 'absender' => self::zeile($p['absender'] ?? '', 120), 'kurz' => self::zeile($p['kurz'] ?? '', 40), 'datum' => self::datum(self::zeile($p['datum'] ?? '', 10)),
             'betreff' => self::zeile($p['betreff'] ?? '', self::BETREFF_MAX), 'zusammenfassung' => $text, 'dringend' => $dringend ? 1 : 0, 'dringend_grund' => $dringend ? self::zeile($p['dringend_grund'] ?? '', 160) : ''];
@@ -238,6 +238,7 @@ final class Dokumente {
     public static function angabenSpeichern(int $id, array $p, string $wer): void {
         $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
         $a = self::angaben($p);
+        if (!isset($p['zusammenfassung'])) unset($a['zusammenfassung']);          // wird an Ort und Stelle geändert (zusammenfassungSpeichern)
         // Was die Anmeldung selbst bestätigt hat, gilt nicht mehr als unsichere Angabe der KI.
         $kern = self::kern($d);
         if ($kern['sicher']['absender'] !== '' || $kern['sicher']['datum'] !== '') {
@@ -267,7 +268,7 @@ final class Dokumente {
         $buch = !$leer && ($p['quelle'] ?? '') === 'telefonbuch' && $nummer !== '';
         Ki::vorHand($d);
         self::setzen($id, ['p_nachname' => $nach, 'p_vorname' => $vor, 'p_geb' => self::datum($geb), 'p_nummer' => $nummer, 'p_pid' => '', 'p_stand' => $leer ? '' : ($buch ? 'telefonbuch' : 'hand'), 'p_treffer' => '']);
-        self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Telefonbuch gewählt' : 'Patient von Hand eingetragen'));
+        self::vermerken($id, $wer, $leer ? 'Patient entfernt' : ($buch ? 'Patient aus dem Verzeichnis gewählt' : 'Patient von Hand eingetragen'));
         if (!$leer && !$buch && $nummer === '') Telefonbuch::ergaenzen($id);
     }
 
@@ -293,6 +294,39 @@ final class Dokumente {
         if ($titel === (string)$d['titel_hand']) return;
         self::setzen($id, ['titel_hand' => $titel]);
         self::vermerken($id, $wer, $titel === '' ? 'Titel: wieder der Vorschlag' : 'Titel geändert');
+    }
+
+    public const ZUS_MAX = 1500;
+
+    /**
+     * Zusammenfassung direkt am Dokument geändert. Der Text der KI bleibt in zus_ki, zus_von nennt, wer zuletzt geändert hat; steht wieder genau der
+     * Text der KI da, gilt er auch wieder als ihrer. $text null = Text der KI wiederherstellen.
+     */
+    public static function zusammenfassungSpeichern(int $id, ?string $text, string $wer): void {
+        $d = self::eins($id) ?? throw new \InvalidArgumentException('Dokument nicht gefunden.');
+        if (in_array($d['status'], ['neu', 'papierkorb'], true)) throw new \InvalidArgumentException('Die Zusammenfassung lässt sich gerade nicht ändern.');
+        $alt = (string)$d['zusammenfassung'];
+        $ki = $d['zus_von'] === '' && $d['ki_stand'] === 'ok' ? $alt : (string)$d['zus_ki'];
+        if ($text === null && $ki === '') throw new \InvalidArgumentException('Es gibt keinen Text der KI zu diesem Dokument.');
+        $neu = $text === null ? $ki : self::angaben(['zusammenfassung' => $text])['zusammenfassung'];
+        if ($neu === $alt) return;
+        Ki::vorHand($d);
+        $wiederKi = $ki !== '' && $neu === $ki;
+        self::setzen($id, ['zusammenfassung' => $neu, 'zus_ki' => $wiederKi ? '' : $ki, 'zus_von' => $wiederKi ? '' : mb_substr($wer !== '' ? $wer : 'Praxis', 0, 80)]);
+        $vermerk = $wiederKi ? 'Zusammenfassung: wieder der Text der KI' : 'Zusammenfassung geändert';
+        // Mehrmals nacheinander nachgebessert ist eine Änderung, keine zehn
+        $l = self::verlauf($id);
+        $letzter = end($l);
+        if (!$letzter || $letzter['text'] !== $vermerk || $letzter['wer'] !== mb_substr($wer, 0, 80) || (int)$letzter['zeit'] < time() - 900) self::vermerken($id, $wer, $vermerk);
+    }
+
+    /** Einträge ohne Person: Dienste und Automatik, die sich mit einem Namen vermerken. */
+    public const OHNE_PERSON = ['', 'KI', 'Regel', 'Telefon'];
+
+    /** Was Menschen mit dem Dokument gemacht haben, das Neueste zuerst: ohne Eingang, KI, Suche in T2med und (wenn die Telefonate eigens dastehen) ohne diese. */
+    public static function bearbeitung(array $d): array {
+        $ohne = 'Patient in T2med gesucht|Für T2med übernommen|Hochgeladen|Fotografiert|Neu lesen lassen' . (self::telefonate($d) ? '|Angerufen|Notiz zum Telefonat' : '');
+        return array_reverse(array_values(array_filter(self::verlauf((int)$d['id']), static fn(array $v): bool => !in_array($v['wer'], self::OHNE_PERSON, true) && !preg_match('/^(' . $ohne . ')/u', (string)$v['text']))));
     }
 
     /** Titel ohne Eingriff von Hand. */
@@ -333,7 +367,7 @@ final class Dokumente {
         }
         self::setzen($id, ['status' => 'arzt', 'arzt' => $arzt, 'arzt_name' => $name, 'arzt_von' => mb_substr($wer['name'], 0, 80), 'arzt_frage' => self::zeile($frage, 300), 'arzt_zeit' => time(),
             'vidiert_von' => '', 'vidiert_name' => '', 'vidiert_zeit' => 0, 'vidiert_notiz' => '']);
-        self::vermerken($id, $wer['name'], 'Vorgelegt: ' . ($name !== '' ? $name : 'alle Ärztinnen und Ärzte'));
+        self::vermerken($id, $wer['name'], 'Vorgelegt: ' . ($name !== '' ? $name : 'alle Ärztinnen und Ärzte') . ($frage !== '' ? ' – „' . self::zeile($frage, 200) . '“' : ''));
     }
 
     /**
@@ -372,7 +406,7 @@ final class Dokumente {
         self::setzen($id, ($d['status'] === 'erledigt' && $status === 'vidiert' ? ['erledigt' => 0, 'erledigt_von' => ''] : []) + ['status' => $status, 'vidiert_von' => $wer['login'], 'vidiert_name' => mb_substr($wer['name'], 0, 80), 'vidiert_zeit' => time(),
             'vidiert_notiz' => $notiz]);
         self::vermerken($id, $wer['name'], 'Vidiert' . ($fremd ? ' (dringend, vorgelegt war es ' . $d['arzt_name'] . ')' : ($d['status'] === 'arzt' && $d['arzt'] !== '' && $d['arzt'] !== $wer['login'] ? ' (in Vertretung für ' . $d['arzt_name'] . ')' : ''))
-            . ($d['status'] === 'erledigt' && $status === 'vidiert' ? ($mitAufgabe ? ' – mit Aufgabe, deshalb wieder offen' : ' – mit Vermerk, deshalb wieder offen') : ''));
+            . ($d['status'] === 'erledigt' && $status === 'vidiert' ? ($mitAufgabe ? ' – mit Aufgabe, deshalb wieder offen' : ' – mit Vermerk, deshalb wieder offen') : '') . ($notiz !== '' ? ': „' . mb_substr($notiz, 0, 180) . '“' : ''));
     }
 
     /**

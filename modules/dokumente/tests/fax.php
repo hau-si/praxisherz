@@ -51,7 +51,7 @@ check(str_contains(wirft(fn() => Faxen::empfaenger([['name' => 'Teuer', 'nummer'
 // --- Telefonbuch ---
 $labor = Faxen::kontaktSpeichern(0, ['name' => 'Labor Beispiel', 'nummer' => '030 9876543', 'notiz' => 'Befunde', 'favorit' => '1']);
 $heim = Faxen::kontaktSpeichern(0, ['name' => 'Seniorenheim Am Beispielpark', 'nummer' => '030 5550100']);
-check(str_contains(wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => 'Noch ein Labor', 'nummer' => '+49309876543']), 'doppelt'), 'schon im Telefonbuch'), 'Nummer nur einmal');
+check(str_contains(wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => 'Noch ein Labor', 'nummer' => '+49309876543']), 'doppelt'), 'schon im Verzeichnis'), 'Nummer nur einmal');
 wirft(fn() => Faxen::kontaktSpeichern(0, ['name' => '', 'nummer' => '030 1']), 'Name und Nummer nötig');
 check(array_column(Faxen::kontakte(), 'name') === ['Labor Beispiel', 'Seniorenheim Am Beispielpark'] && count(Faxen::kontakte('beispielpark')) === 1 && count(Faxen::kontakte('0305550')) === 1 && count(Faxen::kontakte('xyz')) === 0, 'Telefonbuch: Favoriten zuerst, Suche nach Name und Nummer');
 check(Faxen::empfaenger([['name' => 'labor beispiel', 'nummer' => '']])[0]['nummer'] === '49309876543', 'nur der Name: Nummer aus dem Telefonbuch');
@@ -265,7 +265,7 @@ $seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['id' => (string)$kf2], $k)
 check(str_contains($seite, 'value="kim-senden"') && str_contains($seite, 'list="kim-buch"') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, 'value="Rückfrage"')
     && str_contains($seite, 'data-frage="Per KIM senden?"') && str_contains($seite, 'Per KIM</span>') && str_contains($seite, 'name="weg" value="fax"'), 'Ansicht Entwurf per KIM');
 $seite = PraxisherzDokumente\FaxAnsicht::ausgang('', ['bereich' => 'gesendet', 'id' => (string)$kf], $k);
-check(str_contains($seite, 'An das KIM-Clientmodul übergeben') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, 'KIM</span>'), 'Ansicht gesendet per KIM');
+check(str_contains($seite, 'An das KIM-Clientmodul übergeben') && str_contains($seite, 'wb-zwiesel@heim.kim.telematik') && str_contains($seite, '<small>KIM · '), 'Ansicht gesendet per KIM');
 PraxisherzDokumente\Patientenpost::wegSetzen($kf2, 'fax', 'Anna Muster');
 check(Faxen::eins($kf2)['weg'] === 'fax', 'Weg zurück auf Fax');
 Post::$programm = null;

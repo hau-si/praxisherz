@@ -194,7 +194,7 @@ final class Faxen {
         $pdo = Speicher::pdo();
         $s = $pdo->prepare('SELECT id FROM fax_kontakte WHERE nummer = ? AND id != ?');
         $s->execute([$n, $id]);
-        if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Telefonbuch.');
+        if ($s->fetchColumn() !== false) throw new \InvalidArgumentException('Diese Faxnummer steht schon im Verzeichnis.');
         $symbol = (string)($p['symbol'] ?? '');
         // Telefonnummer zum Anrufen (Wunsch des Nutzers 19.12.2026): „Absender anrufen“ wählt nie die Faxnummer, nur diese.
         $roh = self::zeile($p['telefon'] ?? '', 40);
@@ -500,7 +500,7 @@ final class Faxen {
             if ((string)$c['nummer'] === $e['nummer']) return;
             $andere = (string)$c['nummer'];
         }
-        if ($andere !== '') throw new \InvalidArgumentException('„' . $e['name'] . '“ hat im Telefonbuch eine andere Faxnummer (' . self::anzeige($andere) . '). Bitte den Empfänger aus der Liste wählen oder Name und Nummer prüfen.');
+        if ($andere !== '') throw new \InvalidArgumentException('„' . $e['name'] . '“ hat im Verzeichnis eine andere Faxnummer (' . self::anzeige($andere) . '). Bitte den Empfänger aus der Liste wählen oder Name und Nummer prüfen.');
     }
 
     /** Stand aller Faxe eines Dokuments an ihm vermerken: Fehler vor unterwegs vor gesendet (Marke in der Liste). */

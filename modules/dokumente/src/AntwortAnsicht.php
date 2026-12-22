@@ -44,7 +44,7 @@ final class AntwortAnsicht extends Ansicht {
         return '<div class="dk-empf" data-dk-empf="' . dk_h(self::u('/kontakte')) . '"><p class="dk-empf-wer" data-dk-empf-wer' . ($da ? '' : ' hidden') . '><strong data-dk-empf-name>' . dk_h($e['name'] !== '' ? $e['name'] : 'Absender ohne Namen') . '</strong><b data-dk-empf-nr>' . dk_h(Faxen::anzeige($e['nummer'])) . '</b>'
             . '<button type="button" class="dk-link" data-dk-empf-aendern>Empfänger ändern</button></p>'
             . '<div class="dk-empf-felder" data-dk-empf-felder' . ($da ? ' hidden' : '') . '>' . ($da ? '' : '<p class="dk-klein">' . dk_h($leer) . '</p>')
-            . '<label class="dk-feld"><span>Empfänger</span><input name="name" maxlength="80" autocomplete="off" value="' . dk_h($e['name']) . '" placeholder="Name im Telefonbuch suchen" data-dk-empf-fname></label><ul class="dk-empf-liste" data-dk-empf-liste hidden></ul>'
+            . '<label class="dk-feld"><span>Empfänger</span><input name="name" maxlength="80" autocomplete="off" value="' . dk_h($e['name']) . '" placeholder="Name im Verzeichnis suchen" data-dk-empf-fname></label><ul class="dk-empf-liste" data-dk-empf-liste hidden></ul>'
             . '<label class="dk-feld"><span>Faxnummer</span><input name="nummer" type="tel" inputmode="tel" maxlength="30" autocomplete="off" required value="' . dk_h(Faxen::anzeige($e['nummer'])) . '" data-dk-empf-fnr></label></div></div>';
     }
 
@@ -68,11 +68,6 @@ final class AntwortAnsicht extends Ansicht {
                 . '<button class="button primary mit-icon">' . self::ico('senden') . 'Jetzt faxen</button>', '', 'data-dk-senden');
         }
         return '<details class="dk-akt rechts" data-dk-sendefeld><summary class="dk-aktknopf" title="Dieses Dokument faxen" aria-label="Senden">' . self::ico('senden') . '<span class="dk-aktwort">Senden</span></summary><div class="dk-aktfeld">' . $innen . '</div></details>';
-    }
-
-    /** Marke in der Liste. */
-    public static function marke(array $d): string {
-        return match ($d['fax_stand'] ?? '') { 'wartet' => '<span class="tag opt">Fax unterwegs</span>', 'gesendet' => '<span class="tag ok">Fax angekommen</span>', 'fehler' => '<span class="tag err">Fax nicht angekommen</span>', default => '' };
     }
 
     /** Meldungen am Dokument: Fax unterwegs, gescheitert (rot, mit den nächsten Schritten) und eine Antwort, die noch in die Akte gehört. */

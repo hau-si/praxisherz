@@ -8,12 +8,12 @@ namespace PraxisherzDokumente;
  * in der Mitte das Dokument, rechts Empfänger, Stand und Versuche. Dazu der Bereich „Fax“ der Einstellungen.
  */
 final class FaxAnsicht {
-    public const BEREICHE = ['offen' => 'Zu senden', 'gesendet' => 'Gesendet', 'buch' => 'Telefonbuch'];
+    public const BEREICHE = ['offen' => 'Zu senden', 'gesendet' => 'Gesendet', 'buch' => 'Verzeichnis'];
     /** Feste Nummern im zentralen Verzeichnis der Basis: dort werden die Einträge des Telefonbuchs gepflegt. */
     public const ZENTRAL = '/verwaltung/patienten';
     public const MELDUNGEN = ['fax-entwurf' => 'Als Entwurf im Ausgang abgelegt. Jetzt Empfänger wählen.', 'fax-gesendet' => 'Das Fax ist unterwegs.', 'fax-mehrere' => 'Die Faxe sind unterwegs.',
         'fax-erneut' => 'Das Fax wird erneut gesendet.', 'fax-abbruch' => 'Das Fax wird abgebrochen.', 'fax-weg' => 'Gelöscht.', 'fax-zurueck' => 'Das Fax liegt wieder bei den Entwürfen.',
-        'kim-gesendet' => 'Per KIM gesendet: an das Clientmodul übergeben.', 'kontakt' => 'Im Telefonbuch gespeichert.', 'kontakt-weg' => 'Aus dem Telefonbuch gelöscht.', 'fax-hochgeladen' => 'Hochgeladen. Jetzt Empfänger wählen.',
+        'kim-gesendet' => 'Per KIM gesendet: an das Clientmodul übergeben.', 'kontakt' => 'Im Verzeichnis gespeichert.', 'kontakt-weg' => 'Aus dem Verzeichnis gelöscht.', 'fax-hochgeladen' => 'Hochgeladen. Jetzt Empfänger wählen.',
         'pp-entwurf' => 'Im Ausgang abgelegt. Jetzt E-Mail und Passwortweg prüfen.', 'pp-gesendet' => 'Die E-Mail ist unterwegs; das Passwort folgt per SMS bzw. ist das Geburtsdatum.',
         'pp-nochmal' => 'Wieder ein Entwurf. Beim Senden gibt es ein neues Passwort.',
         'pp-einwilligung' => 'Angefordert. Das Modul Fragebogen schickt dem Patienten in der nächsten Minute den Fragebogen „Versand und Einwilligung“ (per E-Mail, sonst per SMS).'];
@@ -24,21 +24,15 @@ final class FaxAnsicht {
 
     private static function zeile(array $f, bool $aktiv, string $ziel): string {
         $farbe = ['entwurf' => 'gelb', 'wartet' => 'blau', 'fehler' => 'rot', 'gesendet' => 'gruen', 'abgebrochen' => 'grau'][$f['status']] ?? 'grau';
-        $marke = match ($f['status']) {
-            'entwurf' => '<span class="tag warn">Entwurf</span>',
-            'wartet' => '<span class="tag opt">' . dk_h(self::STAND[$f['stand']] ?? 'Unterwegs') . '</span>',
-            'fehler' => '<span class="tag err">Nicht gesendet</span>',
-            'gesendet' => '<span class="tag ok">Gesendet</span>',
-            default => '<span class="tag">Abgebrochen</span>',
-        };
+        // Eine ruhige graue Zeile; ein Schild trägt nur, was nicht geklappt hat
         $n = count(Faxen::versuche($f));
-        if ($n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry')) $marke .= '<span class="tag">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span>';
-        $marke .= '<span class="tag">' . (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten') . '</span>';
-        $marke = ($f['weg'] === 'mail' ? '<span class="tag opt">' . Ansicht::ico('mail') . 'E-Mail</span>' : ($f['weg'] === 'kim' ? '<span class="tag opt">' . Ansicht::ico('schloss') . 'KIM</span>' : '<span class="tag">' . Ansicht::ico('fax') . 'Fax</span>')) . $marke;
         $wann = (int)($f['fertig'] ?: ($f['auftrag_zeit'] ?: $f['erstellt']));
-        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><span class="vg-zeile-kopf"><span><strong>'
-            . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><small>' . dk_h($f['titel']) . '</small></span><small>' . dk_h(Ansicht::kurz($wann)) . '</small></span>'
-            . '<span class="vg-fuss"><span class="vg-marken">' . $marke . '</span></span></a>';
+        $info = [['mail' => 'E-Mail', 'kim' => 'KIM'][$f['weg']] ?? 'Fax', match ($f['status']) { 'entwurf' => 'Entwurf', 'wartet' => self::STAND[$f['stand']] ?? 'Unterwegs', default => '' }, Ansicht::kurz($wann),
+            $n > 1 || ($n === 1 && $f['status'] === 'wartet' && $f['stand'] === 'retry') ? $n . ($n === 1 ? ' Versuch' : ' Versuche') : '', (int)$f['seiten'] . ((int)$f['seiten'] === 1 ? ' Seite' : ' Seiten')];
+        $marke = ['fehler' => '<span class="tag err">Nicht gesendet</span>', 'abgebrochen' => '<span class="tag">Abgebrochen</span>'][$f['status']] ?? '';
+        return '<a class="vg-zeile dk-zeile ' . $farbe . ($aktiv ? ' aktiv' : '') . '" href="' . dk_h($ziel) . '"' . ($aktiv ? ' aria-current="true"' : '') . '><strong>'
+            . dk_h($f['name'] !== '' ? $f['name'] : ($f['weg'] === 'mail' ? 'Noch kein Patient' : 'Noch kein Empfänger')) . '</strong><span class="dk-ztext">' . dk_h($f['titel']) . '</span><small>' . dk_h(Ansicht::infozeile($info)) . '</small>'
+            . ($marke !== '' ? '<span class="vg-marken">' . $marke . '</span>' : '') . '</a>';
     }
 
     public static function ausgang(string $meldung, array $q, \PraxisherzModul $k): string {
@@ -58,7 +52,7 @@ final class FaxAnsicht {
         foreach (self::BEREICHE as $b => $text) $o .= '<a class="vg-tab' . ($b === $bereich ? ' on' : '') . '" href="' . dk_h(self::u(['bereich' => $b === 'offen' ? '' : $b])) . '">' . $text
             . '<span class="n">' . (int)$z[['offen' => 'offen', 'gesendet' => 'fertig', 'buch' => 'buch'][$b]] . '</span></a>';
         $o .= '</nav><form method="get" action="' . dk_h(self::u()) . '" role="search">' . ($bereich !== 'offen' ? '<input type="hidden" name="bereich" value="' . dk_h($bereich) . '">' : '')
-            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Ausgang durchsuchen') . '" aria-label="' . ($bereich === 'buch' ? 'Telefonbuch durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
+            . '<input type="search" name="q" value="' . dk_h($suche) . '" placeholder="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '" aria-label="' . ($bereich === 'buch' ? 'Verzeichnis durchsuchen' : 'Ausgang durchsuchen') . '"></form>'
             . '<p class="dk-hochstand" data-dk-hochstand hidden></p><div class="vg-liste">';
 
         if ($bereich === 'buch') return (!empty($q['neu']) || !empty($q['k']) ? str_replace('class="dk-raster dk-nur"', 'class="dk-raster dk-mit"', $o) : $o) . self::buch($q, $suche, $param);
@@ -163,7 +157,7 @@ final class FaxAnsicht {
                 . self::empfZeile(0, (string)$f['name'], Faxen::anzeige((string)$f['nummer']))
                 . '<details class="dk-auf"><summary>' . Ansicht::ico('plus') . 'Weitere Empfänger (jeder bekommt ein eigenes Fax)</summary>' . $weitere . '</details>'
                 . ($andere !== '' ? '<details class="dk-auf"><summary>' . Ansicht::ico('dokument') . 'Weitere Entwürfe anhängen</summary><p class="dk-klein">Angehakte Entwürfe werden hinten angefügt und als ein Fax gesendet.</p>' . $andere . '</details>' : '')
-                . '<label class="dk-haken"><input type="checkbox" name="merken" value="1"> Neue Empfänger ins Telefonbuch aufnehmen</label>'
+                . '<label class="dk-haken"><input type="checkbox" name="merken" value="1"> Neue Empfänger ins Verzeichnis aufnehmen</label>'
                 . '<button class="button primary mit-icon"' . (Faxen::bereit() ? '' : ' disabled') . '>' . Ansicht::ico('senden') . 'Fax senden</button>', 'dk-faxform')
                 . '<div class="dk-reihe">' . Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Entwurf löschen" aria-label="Entwurf löschen" data-loeschen="Entwurf löschen?">' . Ansicht::ico('loeschen') . '</button>')
                 . '<span class="dk-klein">Entwürfe verschwinden nach ' . Faxen::ENTWURF_TAGE . ' Tagen.</span></div></section>';
@@ -190,7 +184,7 @@ final class FaxAnsicht {
             if (is_file(Faxen::berichtPfad($f))) $o .= '<a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/ausgang/bericht/' . $id)) . '">' . Ansicht::ico('pdf') . ($status === 'gesendet' ? 'Sendebericht' : 'Fehlerbericht') . '</a>';
             if (Faxen::akteOffen($f)) $o .= '<a class="button secondary mit-icon" href="' . dk_h(Ansicht::u('/', ['id' => (int)$f['dokument']])) . '" title="Die angekommene Antwort gehört noch in die Akte. Erst danach lässt sich das Fax löschen.">' . Ansicht::ico('ordner') . 'Zum Dokument (noch nicht in der Akte)</a></div>';
             else $o .= Ansicht::form('fax-loeschen', $id, '<button class="ib rot" title="Fax löschen" aria-label="Fax löschen" data-loeschen="Fax und Bericht löschen?">' . Ansicht::ico('loeschen') . '</button>') . '</div>';
-            $o .= '<details class="card dk-karte dk-fold"><summary><h3>Technische Einzelheiten</h3><span class="dk-foldinfo">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span></summary>' . (self::versuche($f) ?: '<p class="muted">Kein Versuch aufgezeichnet.</p>')
+            $o .= '<details class="dk-fold"><summary><h3>Technische Einzelheiten</h3><span class="dk-foldinfo">' . $n . ($n === 1 ? ' Versuch' : ' Versuche') . '</span></summary>' . (self::versuche($f) ?: '<p class="muted">Kein Versuch aufgezeichnet.</p>')
                 . ($status === 'fehler' && $f['fehlertext'] !== '' ? '<p class="dk-klein">Meldung der Gegenstelle: ' . dk_h((string)$f['fehlertext']) . '</p>' : '') . '</details>';
         }
         return str_replace('<!--stand-->', '', $o) . self::verlaufKarte($f) . '</aside>';
@@ -231,7 +225,7 @@ final class FaxAnsicht {
     public static function verlaufKarte(array $f): string {
         $verlauf = Faxen::verlauf($f);
         if (!$verlauf) return '';
-        $o = '<details class="card dk-karte dk-verlauf"><summary><h3>Verlauf</h3></summary><ul>';
+        $o = '<details class="dk-fold dk-verlauf"><summary><h3>Verlauf</h3><span class="dk-foldinfo">' . count($verlauf) . (count($verlauf) === 1 ? ' Eintrag' : ' Einträge') . '</span></summary><ul>';
         foreach ($verlauf as $v) $o .= '<li><span>' . dk_h(Ansicht::zeit((int)($v['z'] ?? 0))) . '</span> ' . dk_h((string)($v['t'] ?? '')) . (($v['w'] ?? '') !== '' ? ' <small>(' . dk_h((string)$v['w']) . ')</small>' : '') . '</li>';
         return $o . '</ul></details>';
     }
@@ -247,7 +241,7 @@ final class FaxAnsicht {
         $o = '';
         foreach ($liste as $x) $o .= '<a class="vg-zeile dk-zeile ' . ((int)$x['favorit'] ? 'gelb' : 'grau') . ($c && (int)$c['id'] === (int)$x['id'] ? ' aktiv' : '') . '" href="' . dk_h(self::u($param(['k' => (int)$x['id']]))) . '"><span class="vg-zeile-kopf"><span><strong>' . self::kontaktSymbol($x) . dk_h($x['name'])
             . '</strong><small>' . dk_h(Faxen::anzeige($x['nummer'])) . ($x['notiz'] !== '' ? ' · ' . dk_h($x['notiz']) : '') . '</small></span>' . ((int)$x['favorit'] ? '<small title="Favorit">' . Ansicht::ico('stern-voll') . '</small>' : '') . '</span></a>';
-        if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Das Telefonbuch ist leer.') . '</p>';
+        if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Das Verzeichnis ist leer.') . '</p>';
         $o .= '</div></aside>';
         $id = $c ? (int)$c['id'] : 0;
         Ansicht::$zurueck = self::u($param($id ? ['k' => $id] : []));

@@ -5,8 +5,10 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Was es kann
 
 - **Groß lesen mit Zusammenfassung:** Das Dokument nutzt den ganzen Bildschirm aus, die Zusammenfassung steht rechts oben immer im Blick.
+  Sie ist dort direkt änderbar (anklicken, tippen, Feld verlassen = gespeichert); der Text der KI lässt sich wiederherstellen.
   Der Lesemodus (Knopf über dem Dokument oder Taste L) zeigt das Dokument über das ganze Fenster, zwei Seiten nebeneinander, oben Patient,
   „Dringend“ und Zusammenfassung; Pfeiltasten blättern zum nächsten Dokument, Enter = „Gesehen und weiter“, Esc zurück.
+- **Bearbeitung:** Rechts steht, was Anmeldung und Ärztinnen, Ärzte mit dem Dokument gemacht haben, das Neueste zuerst. Eingang, KI und Aufbereitung stehen unter „Mehr → Technischer Verlauf“.
 - **Titel mit einem Klick ändern:** Der große Titel über dem Dokument lässt sich anklicken und umschreiben (Enter speichert, Esc bricht ab).
   Ein eigener Titel bleibt, auch wenn KI, Regeln oder Benennung etwas anderes vorschlagen, und steht so in der Akte; der Dateiname bleibt.
   Darunter „In die Akte“, „An Arzt“, „Erledigt“, rechts „Aufgabe“ und „Mehr“ mit allem Seltenen.
@@ -77,7 +79,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
   Mehrere E-Mails wählen Sie mit Strg + Klick oder über den Knopf im Listenkopf (auch am Handy); Regeln sortieren bestimmte Absender gleich ein, Rechnungen gehen auf Wunsch von selbst
   in den Rechnungsausgang, Spam liegt in einem eigenen Ordner.
 - **E-Mail an Patienten (ebenfalls im Ausgang):** auf den Drucker „vPatient“ drucken, in den Netzwerkordner „Patienten-Ausgang“ legen, am Dokument
-  „Mehr → An den Patienten schicken“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Telefonbuch oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
+  „Mehr → An den Patienten schicken“ wählen oder einen Fax-Entwurf umschalten. Patient aus dem Verzeichnis oder von Hand, E-Mail und Handy eintragen; das Dokument geht als
   ZIP-Datei oder PDF mit Passwort, das Passwort per SMS (erst nach der E-Mail) oder als Geburtsdatum (TTMMJJJJ). Betreff und Dateiname verraten den Inhalt nicht.
 - **Ablage in T2med:** das Dokument als PDF in die Akte, auf Wunsch mit einem Karteieintrag aus Titel, Zusammenfassung und Vermerk.
 - **Einwilligung beim E-Mail-Versand:** E-Mail, Handy und Passwortweg kommen aus Praxis → Patienten. Ohne schriftliche Einwilligung erscheint ein Hinweis mit „Fragebogen zur Einwilligung schicken“ (ein Klick); senden geht dann nur mit dem Haken „mündlich zugestimmt“.
@@ -110,7 +112,7 @@ Posteingang der Praxis für Faxe, gescannte Post und hochgeladene Dateien – un
 ## Rechte
 
 - **Posteingang bearbeiten** (`eingang`, für MFA vorgewählt): Dokumente sehen, Angaben ändern, Aufgaben, vorlegen, ablegen, erledigen.
-- **Faxe senden** (`fax`, für MFA vorgewählt): „Antworten“ und „Senden“ am Dokument, Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Telefonbuch, auch E-Mails an Patienten und Senden per KIM.
+- **Faxe senden** (`fax`, für MFA vorgewählt): „Antworten“ und „Senden“ am Dokument, Bereich „Ausgang“ mit Entwürfen, Senden, Berichten und Verzeichnis, auch E-Mails an Patienten und Senden per KIM.
 - **Dokumente vidieren** (`vidieren`): vorgelegte und dringende Dokumente ansehen, als gesehen vermerken und dabei Aufgaben geben.
 - Einstellungen nur Admins. Aufgaben abhaken dürfen alle mit Zugang zum Modul.
 

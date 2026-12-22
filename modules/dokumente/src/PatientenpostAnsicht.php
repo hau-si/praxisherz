@@ -11,9 +11,9 @@ final class PatientenpostAnsicht {
     private static function patientKarte(array $f, string $mehr = ''): string {
         $p = Patientenpost::patient($f);
         $info = implode(' · ', array_filter([$p['geburtsdatum'] !== '' ? 'geb. ' . Dokumente::datumText($p['geburtsdatum']) : '', $p['nummer'] !== '' ? 'Nr. ' . $p['nummer'] : '']));
-        return \PraxisherzModul::patientKarte(['name' => $p['nachname'] !== '' ? Patientenpost::patientName($p) : 'Kein Patient', 'info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
+        return \PraxisherzModul::patientKarte(($p['nachname'] !== '' ? ['nachname' => $p['nachname'], 'vorname' => $p['vorname']] : ['name' => 'Kein Patient']) + ['info' => $info, 'quelle' => $p['nachname'] === '' ? '' : ($p['quelle'] === 'telefonbuch' ? 'telefonbuch' : 'hand'),
             'akte' => $p['nummer'] !== '', 'nummer' => $p['nummer'], 'modul' => 'dokumente', 'csrf' => self::csrf(),
-            'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Telefonbuch', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
+            'etikett' => $p['nachname'] === '' ? 'Patient' : (['telefonbuch' => 'Verzeichnis', 'dokument' => 'Aus dem Dokument'][$p['quelle']] ?? 'Von Hand')], $mehr);
     }
 
     private static function csrf(): string { return dk_modul()->csrf(); }
@@ -23,7 +23,7 @@ final class PatientenpostAnsicht {
         $p = Patientenpost::patient($f);
         $id = (int)$f['id'];
         return '<section class="card dk-karte dk-pkform" data-dk-pkform' . ($auf ? '' : ' hidden') . '><h3>' . ($p['nachname'] === '' ? 'Patient eintragen' : 'Patient ändern') . '</h3>'
-            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Telefonbuch suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
+            . '<div class="dk-psuche" data-dk-psuche hidden><label class="dk-feld"><span>Im Verzeichnis suchen</span><input type="search" data-dk-psuche-feld value="' . dk_h(trim($p['nachname'] . ' ' . $p['vorname'])) . '" maxlength="100" autocomplete="off" placeholder="Name, Geburtsdatum oder Patientennummer"></label>'
             . '<p class="dk-klein" data-dk-pstand aria-live="polite"></p><button type="button" class="dk-link" data-dk-phand>Von Hand eintragen</button></div>'
             . Ansicht::form('pp-patient', $id, '<input type="hidden" name="quelle" value="" data-dk-pquelle><div data-dk-phandfelder><div class="dk-vier">'
                 . Ansicht::feld('Nachname', 'nachname', $p['nachname'], 'maxlength="80" required') . Ansicht::feld('Vorname', 'vorname', $p['vorname'], 'maxlength="80"')
