@@ -75,7 +75,7 @@ check(!isset($t['af_hinweis'], $t['af_frage'], $t['af_einwilligung'], $t['bw_ein
 check(praxisherz_texte_bereinigen(null) === [] && praxisherz_texte_bereinigen('x') === [], 'keine Texte');
 update_option('praxisherz_texte', $t);
 $h = praxisherz_anfrage_knopf();
-check(!str_contains($h, '<img') && !str_contains($h, '" onclick="x') && str_contains($h, '&quot; onclick=&quot;x</button>') && str_contains($h, 'Danke &amp;amp; bis bald') && str_contains($h, '<span>Online Anfrage</span>'), 'maskiert ausgegeben');
+check(!str_contains($h, '<img') && !str_contains($h, '" onclick="x') && str_contains($h, '&quot; onclick=&quot;x</button>') && str_contains($h, 'Danke &amp; bis bald') && str_contains($h, '<span>Online Anfrage</span>'), 'maskiert ausgegeben');
 check(str_contains($h, '<input type="checkbox" name="einwilligung" required> <span>' . esc_html(PRAXISHERZ_TEXTE['af_einwilligung'][0])), 'Einwilligung nie leer, Haken bleibt Pflicht');
 check(praxisherz_urlaub_anzeige(['monate' => 99, 'vertretung' => 'nein']) === ['monate' => 12, 'vertretung' => true] && praxisherz_urlaub_anzeige(null) === ['monate' => 12, 'vertretung' => true], 'Urlaubsliste geprüft');
 // Texte für das Skript: aus data-texte, sonst Standard
@@ -87,6 +87,28 @@ $aus = json_decode((string)stream_get_contents($rohr[1]), true);
 $fehler = stream_get_contents($rohr[2]);
 proc_close($node);
 check($aus === ['" onclick="x', '{n} Anliegen senden', 'S', 'S'], 'Texte im Skript: ' . json_encode($aus) . $fehler);
+
+// Zeichencodes im Text (&quot; bleibt bei esc_attr stehen) dürfen das JSON in den Attributen nicht zerstören
+$code = 'Offen &quot;heute&quot; & "morgen" \'x\' &#34;';
+update_option('praxisherz_texte', praxisherz_texte_bereinigen(['af_fehler' => $code, 'oe_offen' => $code]));
+$offen = praxisherz_oeffnung_bereinigen(['woche' => ['mo' => [['08:00', '12:00']]], 'notdienst' => 'Notdienst &quot;116117&quot;']);
+Texte::speichern('oeffnung', ['t' => ['oe_offen' => $code]]);
+check(Ansicht::karte($offen) !== '' && preg_match('/data-oeffnung="([^"]*)"/', praxisherz_oeffnung_karte($offen), $m) === 1 && preg_match('/data-oeffnung="([^"]*)"/', Ansicht::karte($offen), $m2) === 1 && $m[1] === $m2[1], 'Karte im Modul und Plugin gleich');
+check((json_decode(html_entity_decode($m[1], ENT_QUOTES), true)['texte']['offen'] ?? null) === $code, 'Öffnungszeiten: JSON bleibt lesbar');
+preg_match('/data-texte="([^"]*)"/', praxisherz_anfrage_knopf(), $m);
+check((json_decode(html_entity_decode($m[1], ENT_QUOTES), true)['fehler'] ?? null) === $code, 'Anfrage: JSON bleibt lesbar');
+Texte::speichern('oeffnung', ['t' => ['oe_offen' => '']]);
+// Sätze um Vorgangsnummer, weiteres Anliegen, Verschlüsselung und Stellen
+update_option('praxisherz_texte', praxisherz_texte_bereinigen(['af_schloss' => '', 'af_nummer' => 'Deine Nummer:', 'af_weiter' => 'Noch etwas', 'af_weiter_klein' => '', 'af_ohne_skript' => 'Ruf uns an.', 'st_kontakt' => 'Frag nach', 'st_alle' => 'Zur Liste']));
+$h = praxisherz_anfrage_knopf();
+check(str_contains($h, '<p>Deine Nummer: <b class="ph-af-nummer">') && str_contains($h, 'class="ph-af-neu">Noch etwas</button>') && str_contains($h, '<noscript><p>Ruf uns an.</p>') && !str_contains($h, 'ph-af-schloss') && !str_contains($h, 'ph-af-klein"'), 'weitere Sätze der Anfrage');
+foreach (['remove_query_arg' => '"/stellen"', 'add_query_arg' => '"/stellen?ph_stelle=" . $a[1]'] as $f => $r) if (!function_exists($f)) eval("function $f(...\$a) { return $r; }");
+update_option('praxisherz_stellen', praxisherz_stellen_bereinigen(['schluessel' => $schl, 'stellen' => [['id' => 7, 'titel' => 'MFA', 'kontakt' => 'Erika Beispiel']]]));
+$_GET['ph_stelle'] = '7';
+$h = $GLOBALS['wp_kurzcodes']['praxisherz_stellen']([]);
+check(str_contains($h, '&larr; Zur Liste</a>') && str_contains($h, '<p>Frag nach Erika Beispiel</p>'), 'weitere Sätze der Stelle: ' . $h);
+unset($_GET['ph_stelle']);
+delete_option('praxisherz_stellen');
 
 // ---- Angaben am Kurzcode gehen vor ----
 $kc = $GLOBALS['wp_kurzcodes'];
@@ -137,6 +159,17 @@ check(Homepage::uebertragen($k)['ok'] && Texte::kasten()['ziel'] === '#neu' && $
 Texte::speichern('kasten', ['ziel' => '', 'lage' => 'anfang']);
 check(Homepage::uebertragen($k)['ok'] && $wp()['praxisherz_hinweise_kasten_ziel'] === '' && Texte::geaendert('kasten') === 0, 'zurück auf automatisch');
 check(!Texte::kastenUebernehmen(['ziel' => '#x', 'lage' => 'vor']), 'danach keine Übernahme mehr');
+// Andere Homepage: deren Platz wird übernommen, nicht mit dem der ersten überschrieben (nach dem Trennen und bei geänderter Adresse)
+foreach (['#aktuelles' => true, '#zweite' => false] as $ziel => $trennen) {
+    if ($trennen) Homepage::trennen();
+    file_put_contents($optionen, json_encode(['praxisherz_hinweise_kasten_ziel' => $ziel, 'praxisherz_hinweise_kasten_lage' => 'nach'] + $wp()));
+    Homepage::einrichten($k, 'http://' . ($trennen ? 'localhost' : '127.0.0.1') . ":$port", $trennen ? $schluessel : '');
+    check(Texte::kasten() === null && Texte::pluginZuAlt() === '?', "neue Homepage: Platz und Plugin-Stand vergessen ($ziel)");
+    $s = Homepage::uebertragen($k);
+    check($s['ok'] && Texte::kasten() === ['ziel' => $ziel, 'lage' => 'nach'] && $wp()['praxisherz_hinweise_kasten_ziel'] === $ziel, "Platz der neuen Homepage übernommen ($ziel): " . $s['meldung']);
+}
+Homepage::einrichten($k, "http://127.0.0.1:$port/", $schluessel);
+check(Texte::kasten()['ziel'] === '#zweite', 'gleiche Adresse: Platz bleibt');
 // Ältere Übertragung ohne Texte und bösartiger Platz: Standard bzw. bisheriger Platz
 $GLOBALS['wp_optionen_speicher'] = ['praxisherz_hinweise_schluessel' => $schluessel, 'praxisherz_hinweise_kasten_ziel' => '#bleibt'];
 $senden = static function (array $d) use ($schluessel) {

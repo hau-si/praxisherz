@@ -55,16 +55,21 @@ final class Texte {
                 'af_einwilligung' => ['Einwilligung (am Pflichthaken)', 'Ich bin Patientin oder Patient der Praxis und willige ein, dass meine Angaben verschlüsselt an die Praxis übertragen und dort bearbeitet werden.', 800, 2],
                 'af_senden' => ['Knopf zum Absenden', 'Anfrage senden', 40, 0],
                 'af_senden_mehrere' => ['Knopf bei mehreren Anliegen ({n} = Anzahl)', '{n} Anliegen senden', 40, 0],
+                'af_schloss' => ['Neben dem Knopf', 'verschlüsselt übertragen', 60, 1],
             ],
             'Nach dem Absenden' => [
                 'af_fertig' => ['Bestätigung', 'Vielen Dank, Ihre Anfrage ist angekommen.', 150, 0],
+                'af_nummer' => ['Vor der Vorgangsnummer', 'Ihre Vorgangsnummer:', 80, 0],
                 'af_fertig_text' => ['Satz hinter der Vorgangsnummer', 'Wir melden uns, wenn sie bearbeitet ist.', 300, 1],
+                'af_weiter' => ['Knopf für ein weiteres Anliegen', '+ Weiteres Anliegen', 40, 0],
+                'af_weiter_klein' => ['Erklärung unter dem Knopf', '„Weiteres Anliegen“ behält Name, Geburtsdatum und Telefon – Sie füllen nur das neue Anliegen aus.', 200, 1],
             ],
             'Meldungen, wenn etwas nicht geht' => [
                 'af_wahl' => ['Kein Anliegen angekreuzt', 'Bitte oben mindestens ein Anliegen ankreuzen.', 200, 0],
                 'af_fehler' => ['Senden gescheitert', 'Die Anfrage ließ sich nicht senden. Bitte erneut versuchen oder rufen Sie uns an.', 300, 0],
                 'af_voll' => ['Zu viele offene Anfragen', 'Zurzeit sind keine Online-Anfragen möglich. Bitte rufen Sie uns an.', 300, 0],
                 'af_viele' => ['Zu viele Anfragen von einem Anschluss', 'Von diesem Anschluss kamen heute schon viele Anfragen. Bitte rufen Sie uns an.', 300, 0],
+                'af_ohne_skript' => ['Browser ohne JavaScript', 'Für die Online-Anfrage bitte JavaScript einschalten oder rufen Sie uns an.', 300, 0],
             ],
         ],
         'bewertung' => [
@@ -101,6 +106,8 @@ final class Texte {
                 'st_aufgaben' => ['Überschrift Aufgaben', 'Ihre Aufgaben', 60, 0],
                 'st_profil' => ['Überschrift Profil', 'Ihr Profil', 60, 0],
                 'st_bieten' => ['Überschrift Angebot', 'Wir bieten', 60, 0],
+                'st_kontakt' => ['Vor der Ansprechperson', 'Ihre Ansprechperson:', 60, 0],
+                'st_alle' => ['Link zurück zur Liste', 'Alle Stellen', 60, 0],
             ],
             'Bewerbungsformular' => [
                 'bw_titel' => ['Überschrift', 'Jetzt bewerben', 80, 0],

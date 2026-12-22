@@ -504,7 +504,7 @@ final class Ansicht {
         $titel ??= Texte::text('oe_titel');
         $d['texte'] = [];
         foreach (['offen', 'pause', 'zu', 'dienst'] as $k) $d['texte'][$k] = Texte::text('oe_' . $k);
-        $o = '<div class="ph-oeffnung" data-oeffnung="' . self::h((string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '">'
+        $o = '<div class="ph-oeffnung" data-oeffnung="' . self::h((string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_APOS)) . '">'
             . ($titel !== '' ? '<h3 class="ph-oe-titel">' . self::h($titel) . '</h3>' : '')
             . '<div class="ph-oe-status" hidden></div><div class="ph-oe-dienst" hidden></div><table class="ph-oe-woche"><tbody>';
         foreach (Oeffnung::gruppen($d['woche']) as $g) {

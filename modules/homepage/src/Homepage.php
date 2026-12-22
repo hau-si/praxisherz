@@ -41,6 +41,7 @@ final class Homepage {
             throw new \InvalidArgumentException('Der Schlüssel hat nicht das richtige Format (64 Zeichen 0–9 und a–f). Bitte aus WordPress neu kopieren.');
         }
         if ($schluessel === '' && Speicher::wert('schluessel') === '') throw new \InvalidArgumentException('Bitte den Schlüssel aus WordPress eintragen.');
+        if ($url !== self::adresse()) self::vergessen();
         Speicher::setzen('url', $url);
         if ($schluessel !== '') Speicher::setzen('schluessel', $k->verschluesseln($schluessel, 'wordpress'));
     }
@@ -49,6 +50,13 @@ final class Homepage {
         Speicher::setzen('url', '');
         Speicher::setzen('schluessel', '');
         Speicher::setzen('stand', '');
+        self::vergessen();
+    }
+
+    /** Was nur zur bisherigen Homepage gehört: Platz des Kastens (die nächste meldet ihren eigenen, einmalige Übernahme) und Stand des Plugins. */
+    private static function vergessen(): void {
+        Speicher::setzen('kasten', '');
+        Speicher::setzen('plugin_wp', '');
     }
 
     /** Letzte Übertragung: ['zeit' => int, 'ok' => bool, 'meldung' => string, 'anzahl' => int] oder null. */

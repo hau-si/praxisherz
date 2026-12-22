@@ -428,6 +428,7 @@ Teil der unterschriebenen Übertragung an `/praxisherz/v1/hinweise`:
 - `kasten`: `{"ziel": CSS-Selektor oder "", "lage": "vor"|"anfang"|"ende"|"nach"}`; fehlt, bis das Modul den Platz kennt.
 
 Die Antwort enthält `kasten` mit dem geltenden Platz; das Modul übernimmt ihn beim ersten Mal (früher in WordPress eingestellt), danach gilt nur Praxisherz.
+Beim Trennen und bei einer anderen Adresse vergisst das Modul den Platz; die neue Homepage meldet wieder ihren eigenen.
 `auto` in der Antwort (automatische Aktualisierung an/aus) wird nur angezeigt und lässt sich bewusst nicht von außen schalten.
 
 ## Erklärungen am Pad (Personal ↔ Signatur)

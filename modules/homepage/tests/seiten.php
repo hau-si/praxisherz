@@ -192,7 +192,7 @@ $o = $text('anfrage', ['t' => ['af_einwilligung' => ' ']]);
 check(str_contains(urldecode(ort($o)), 'Einwilligung darf nicht leer sein') && str_ends_with(ort($o), '#texte-anfrage'), 'leere Einwilligung: ' . ort($o));
 check(str_contains(ort($text('stellen', ['t' => ['bw_einwilligung' => 'Ich willige in die Verarbeitung meiner Angaben ein.']])), 'ok=texte-recht'), 'Hinweis bei geänderter Einwilligung');
 check(str_contains(ort($text('gibtsnicht', [])), 'fehler=') && str_contains(ort($text('kasten', ['ziel' => '#a', 'lage' => 'vor'])), 'fehler='), 'unbekannter Teil, Kasten noch in WordPress');
-db($dir)->exec("INSERT INTO einstellungen (name, wert) VALUES ('kasten', '{\"ziel\":\"#aktuelles\",\"lage\":\"vor\"}')");
+db($dir)->exec("INSERT OR REPLACE INTO einstellungen (name, wert) VALUES ('kasten', '{\"ziel\":\"#aktuelles\",\"lage\":\"vor\"}')");
 $o = aufruf($dir, '/homepage/einrichtung', '', 'admin');
 check(str_contains($o, 'name="ziel"') && str_contains($o, 'value="#aktuelles"') && str_contains($o, '<option value="vor" selected>'), 'Platz des Kastens nach der Übernahme');
 aufruf($dir, '/homepage/einrichtung', '', 'admin', ['aktion' => 'texte', 'id' => 'oeffnung', 't' => ['oe_titel' => 'Sprechzeiten', 'oe_offen' => 'Wir sind da'], 'praxisherz-csrf' => $csrf]);
