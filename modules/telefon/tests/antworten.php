@@ -317,7 +317,8 @@ $to->aufrufe = [];
 wirft(fn() => Akte::schreibenOhneAkte($kg(null), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT ohne erkannten PC', 'Diesen PC erkennen');
 wirft(fn() => Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => false]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL'), 'GDT mit Agent ohne Verbindung', 'meldet sich nicht');
 check(glob("$dir/gdt-erg/gdt-*.json") === [], 'GDT: bis hier nichts geschickt');
-Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]), $to, $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL');
+// Ist nur GDT an, bekommt das Modul keine FHIR-Verbindung (keine Adresse) – der Eintrag geht trotzdem
+Akte::schreibenOhneAkte($kg(['id' => str_repeat('d', 16), 'name' => 'PC-Empfang', 'online' => true]), new T2med([]), $id, $v, [$tb], '4711', 'Rückruf erledigt', 'TEL');
 $g = glob("$dir/gdt-erg/gdt-*.json");
 $j = json_decode((string)file_get_contents($g[0] ?? '/dev/null'), true);
 check(count($g) === 1 && ($j['platz'] ?? '') === str_repeat('d', 16) && ($j['patient']['nummer'] ?? '') === '4711' && str_contains((string)($j['text'] ?? ''), 'Rückruf erledigt') && $to->aufrufe === [],

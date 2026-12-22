@@ -341,7 +341,7 @@
       kop.addEventListener('click', function () { kopieren(text, leiste); });
       leiste.appendChild(kop);
       liste.appendChild(leiste);
-      if (!stand.patient.t2med) liste.appendChild(el('p', 'muted klein', 'Zum Ablegen in T2med den Patienten dort mit „Scores“ oder „Fragebogen“ öffnen – oder den Text kopieren.'));
+      if (!stand.patient.t2med && !stand.patient.ablegbar) liste.appendChild(el('p', 'muted klein', 'Zum Ablegen in T2med den Patienten dort mit „Scores“ oder „Fragebogen“ öffnen – oder den Text kopieren.'));
     }
 
     // -- Suche, Kategorien, Liste

@@ -4,6 +4,7 @@ $root = dirname(__DIR__, 2);
 $ziel = rtrim(getenv('VORSCHAU_DATEN') ?: '/tmp/modul-vorschau', '/');
 foreach (['signatur', 'terminzettel', 'qm', 'tasks', 'personal', 'telefon', 'homepage', 'austausch', 'schluessel'] as $m) if (!is_dir("$ziel/$m")) mkdir("$ziel/$m", 0755, true);
 putenv("PRAXISHERZ_DATEN=$ziel/signatur");
+putenv("PRAXISHERZ_SUITE_HILFE=$root/core/php/modul/Praxisherz.php");       // Vorgänge merken den PC, an dem sie angelegt werden
 require $root . '/modules/signatur/src/bootstrap.php';
 use PraxisherzSignatur\{Pad, Seite, Speicher};
 Speicher::$data = "$ziel/signatur";
@@ -35,7 +36,7 @@ if (!is_file("$ziel/signatur/vorschau/1.png") && function_exists('imagecreatetru
 }
 
 // QM: Handbuch mit erfundenen Dokumenten in allen Zuständen
-require $root . '/core/php/modul/Praxisherz.php';
+require_once $root . '/core/php/modul/Praxisherz.php';
 require $root . '/modules/qm/src/bootstrap.php';
 $_SERVER['PRAXISHERZ_PFAD'] = '/qm';
 PraxisherzQm\Speicher::$data = "$ziel/qm";

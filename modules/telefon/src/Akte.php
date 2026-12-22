@@ -332,7 +332,7 @@ final class Akte {
         $p = self::ohneAkteTreffer($v, $treffer, $gewaehlt);
         if ($p === null || ltrim(trim((string)$p['nummer']), '0') !== ltrim(trim($nummer), '0'))
             throw new \InvalidArgumentException('Der Patient ist im Verzeichnis nicht eindeutig. Bitte die Akte in T2med öffnen und „SMS an Patienten“ klicken.');
-        self::inDieAkte($k, $t2med, $id, $kuerzel, self::eintragText($text), $jetzt, ['basis' => $t2med->basisUrl(),
+        self::inDieAkte($k, $t2med, $id, $kuerzel, self::eintragText($text), $jetzt, ['basis' => '',
             'patient' => ['nachname' => (string)$p['nachname'], 'vorname' => (string)$p['vorname'], 'geburtsdatum' => (string)$p['geburt'], 'nummer' => (string)$p['nummer']]]);
     }
 
@@ -341,10 +341,10 @@ final class Akte {
      * PC dieses Browsers (Wunsch des Nutzers 16.12.2026). Der Weg steht danach im Verlauf des Anliegens.
      */
     private static function inDieAkte(\PraxisherzModul $k, T2med $t2med, string $id, string $kuerzel, string $text, int $jetzt, array $a): void {
-        $basis = (string)$a['basis'];
+        $basis = (string)$a['basis'];           // '' = Adresse der Basis, erst beim Schreiben gelesen: Ist nur GDT an, gibt es keine
         $r = \PraxisherzRueckweg::ablegen($k, $a + ['fhir' => $t2med, 'daten' => Anlage::$data, 'aktion' => Sms::AKTION, 'titel' => 'Telefon', 'jetzt' => $jetzt,
             'platz' => static fn(): string => \PraxisherzGdt::platzHier($k),
-            'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis, $kontext, $token, $kuerzel, $text, $jetzt)]]]);
+            'teile' => [['name' => 'Akteneintrag', 'gdt' => ['text' => $text], 'fhir' => static fn($f, string $kontext, string $token) => $f->eintragSchreiben($basis !== '' ? $basis : $f->basisUrl(), $kontext, $token, $kuerzel, $text, $jetzt)]]]);
         Vorgaenge::akteVermerken($k, $id, $jetzt, $r['text']);
     }
 

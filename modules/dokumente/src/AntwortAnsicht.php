@@ -8,7 +8,7 @@ namespace PraxisherzDokumente;
  */
 final class AntwortAnsicht extends Ansicht {
     public const MELDUNGEN = ['antwort-gesendet' => 'Die Antwort ist unterwegs. Das Ergebnis steht hier am Dokument, sobald sie angekommen ist.', 'dok-gesendet' => 'Das Fax ist unterwegs. Das Ergebnis steht hier am Dokument, sobald es angekommen ist.',
-        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'bausteine' => 'Textbausteine gespeichert.'];
+        'dok-fax-erneut' => 'Das Fax wird noch einmal gesendet.', 'dok-fax-weg' => 'Die Meldung ist weg.', 'antwort-akte' => 'Die Antwort liegt in der T2med-Akte.', 'antwort-ohne' => 'Die Antwort wird nicht in die Akte geschrieben.', 'antwort-teil' => 'Vermerkt. Der Rest der Antwort fehlt noch in der Akte.', 'bausteine' => 'Textbausteine gespeichert.'];
 
     /** „Danach erledigt“: nur anbieten, wenn das Dokument danach wirklich erledigt wird; sonst steht der Grund da. $gesehen = Antwort einer Ärztin, eines Arztes. */
     private static function erledigtHaken(array $d, bool $an, bool $gesehen = false): string {
@@ -97,8 +97,8 @@ final class AntwortAnsicht extends Ansicht {
                 $passt = $d['p_stand'] === 'gefunden' ? Wissen::patientPasst($d) : '';
                 $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . 'Antwort angekommen, aber noch nicht in der Akte</strong><p>' . dk_h($f['akte_fehler']) . '</p>'
                     . (self::$r['eingang'] || self::$r['vidieren'] ? self::form('antwort-akte', $id, $fid . ($passt !== '' ? '<label class="dk-haken"><input type="checkbox" name="trotzdem" value="1" required> Der Patient stimmt – ich habe das Dokument geprüft</label>' : '')
-                        . '<button class="button primary mit-icon"' . ($f['akte_fehler'] === Akte::UNKLAR ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>')
-                        . self::form('antwort-ohne', $id, $fid . '<button class="dk-link"' . ($f['akte_fehler'] === Akte::UNKLAR ? '' : ' data-frage="Wirklich nicht in die Akte?"') . '>' . ($f['akte_fehler'] === Akte::UNKLAR ? 'Steht schon in der Akte' : 'Nicht in die Akte') . '</button>', 'inline') : '') . '</div>';
+                        . '<button class="button primary mit-icon"' . (Akte::antwortUnklar($f) ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . 'Antwort in die Akte</button>')
+                        . self::form('antwort-ohne', $id, $fid . '<button class="dk-link"' . (Akte::antwortUnklar($f) ? '' : ' data-frage="Wirklich nicht in die Akte?"') . '>' . (Akte::antwortUnklar($f) ? 'Steht schon in der Akte' : 'Nicht in die Akte') . '</button>', 'inline') : '') . '</div>';
             }
         }
         return $o;

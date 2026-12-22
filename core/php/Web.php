@@ -4935,7 +4935,7 @@ final class Web {
                 if (!$geraetDa) { $ohneAnmeldung = true; $teile[] = '<span class="tag warn">Anmeldung bei T2med fehlt</span> ' . V::ziel('t2med-geraet'); }
             }
             $zeilen .= '<tr id="zugang-' . $id . '"><td><strong>' . V::h($name) . '</strong></td><td data-t="1 GDT">' . $haken('gdt', $z['gdt'], 'GDT') . '</td><td data-t="2 FHIR mit Aufruf">' . ($klick ? $haken('fhir', $z['aufruf'], 'FHIR mit Aufruf aus der Akte') : '<span class="muted small">Dieses Modul wird nicht aus T2med geöffnet.</span>')
-                . '</td><td data-t="3 Device Flow, ohne Aufruf">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
+                . '</td><td data-t="3 Device Flow (zusätzlich, nur mit Freigabe)">' . $ohne . '</td><td data-t="Zustand">' . implode(' ', $teile) . '</td></tr>';
         }
         $gdtModule = array_filter(array_keys($module), fn($mid) => T2medZugang::von($stand, $mid)['gdt']);
         $o .= '<form method="post" action="/verwaltung/verbindungen">' . $this->hidden('t2med-zugang', ['zurueck' => 'zugang'])
@@ -4955,7 +4955,7 @@ final class Web {
             . '<li>In T2med „Externe Aufträge“ → „Geräteverwaltung“ öffnen (Administratorrechte) und die Datei importieren. Name, GDT-IDs, Kürzel und Dateinamen sind schon eingetragen; Austauschordner ist <code>' . V::h(T2medZugang::ORDNER) . '</code>.</li>'
             . '<li>Prüfen, dass auf dem PC der Praxisherz-Agent läuft (<a href="/hilfe/arbeitsplatz#plaetze">Arbeitsplätze ansehen</a>, Agent ab 2.10.1) und dort jemand angemeldet ist: Das Symbol in der Taskleiste liest den Auftrag von T2med und öffnet das Modul im Browser.</li>'
             . '<li>In T2med in der Akte das Gerät aufrufen. Praxisherz öffnet das Modul mit dem Patienten; was das Modul danach in die Akte gibt, kommt als Ergebnis des Geräts zurück (Befundtext, PDF als Anhang).</li></ol>'
-            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den nächsten PC mit laufendem Agent. '
+            . '<p class="muted small">Ergebnisse gehen an den PC, von dem der Auftrag kam; ohne Auftrag (z. B. Dokumente, Fragebogen von unterwegs) an den PC, an dem Sie arbeiten oder der Vorgang angelegt wurde. '
             . 'Hat T2med das vorige Ergebnis noch nicht übernommen, wartet das nächste (höchstens einen Tag). Noch nicht mit T2med unter Windows geprüft.</p></details>';
         V::$status['Zugang je Modul'] = [!$ohneAnmeldung, count($module) . ' Module', 'Anmeldung fehlt'];
         return $o;

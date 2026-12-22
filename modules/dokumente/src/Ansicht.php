@@ -15,7 +15,7 @@ class Ansicht {
 
     public const MELDUNGEN = ['gespeichert' => 'Gespeichert.', 'vorgelegt' => 'Vorgelegt.', 'vidiert' => 'Vidiert.', 'vidiert-aufgabe' => 'Vidiert, die Aufgabe steht an der Anmeldung.', 'vidiert-abgelegt-aufgabe' => 'Vidiert und in die T2med-Akte gelegt. Die Aufgabe steht an der Anmeldung.', 'zurueck' => 'Die Vorlage ist zurückgeholt.', 'erledigt' => 'Erledigt.',
         'geoeffnet' => 'Das Dokument ist wieder offen.', 'papierkorb' => 'In den Papierkorb gelegt. Dort bleibt es 7 Tage.', 'wieder' => 'Wiederhergestellt.', 'geloescht' => 'Endgültig gelöscht.',
-        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
+        'aufgabe' => 'Aufgabe angelegt.', 'aufgabe-geplant' => 'Aufgabe angelegt – sie erscheint erst am Tag der Fälligkeit unter „Aufgaben“.', 'foto' => 'Das Foto liegt im Posteingang und wird jetzt aufbereitet.', 'aufgabe-ok' => 'Aufgabe geändert.', 'gedreht' => 'Seite gedreht.', 'seite-weg' => 'Seite entfernt.', 'abgelegt' => 'Das Dokument liegt in der T2med-Akte.', 'akte-teil' => 'Vermerkt. Der Rest fehlt noch in der Akte: bitte den Knopf oben drücken.', 'akte-text' => 'Text für die Akte gespeichert.', 'telefonat' => 'Telefonat vermerkt. Notiz bitte rechts eintragen.', 'telefonat-notiz' => 'Notiz zum Telefonat gespeichert.',
         'gefunden' => 'Patient in T2med gefunden.', 'mehrdeutig' => 'Mehrere Patienten passen. Bitte wählen Sie.', 'unbekannt' => 'Kein passender Patient in T2med gefunden.',
         'gewaehlt' => 'Patient zugeordnet.', 'neu-lesen' => 'Das Dokument wird neu gelesen.', 'neu-lesen-spaeter' => 'Die KI ist gerade nicht da. Das Dokument wartet auf sie und wird von selbst neu gelesen.', 'hochgeladen' => 'Hochgeladen. Das Dokument wird jetzt aufbereitet.',
         'geteilt' => 'Geteilt. Die abgetrennten Seiten stehen als eigenes Dokument in der Liste und werden neu gelesen.', 'angehaengt' => 'Zusammengefügt. Das angehängte Dokument liegt noch 7 Tage im Papierkorb.',
@@ -486,7 +486,9 @@ class Ansicht {
                 . ($mfa && $status !== 'neu' ? self::form('papierkorb', $id, '<button class="button secondary" data-loeschen="' . self::papierkorbFrage($d, 'Dieses in den Papierkorb?') . '">Dieses in den Papierkorb</button>') : '') . '</div>';
         }
         $o .= AntwortAnsicht::faxHinweise($d);
-        if ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Das Dokument kam nicht in T2med an: ' . dk_h($d['fehler']) . ($status !== 'papierkorb' && !(int)$d['abgelegt'] ? ' Bitte noch einmal „In die Akte“ drücken.' : '') . '</p>';
+        if (($u = Akte::unklar($d)) !== null && !$u['frisch'] && in_array($status, ['offen', 'vidiert'], true)) $o .= '<div class="dk-pruefen" role="alert"><strong>' . self::ico('warnung') . ($u['teil'] === 'dok_ok' ? 'Unklar, ob das Dokument in der Akte steht' : 'Unklar, ob der Eintrag in der Akte steht') . '</strong><p>' . dk_h($d['fehler'] !== '' ? $d['fehler'] : Akte::DOK_UNKLAR) . '</p>'
+            . (self::$r['eingang'] ? '<p class="dk-klein">Steht es dort nicht, drücken Sie noch einmal „' . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '“.</p>' . self::form('akte-steht', $id, '<button class="button secondary mit-icon">' . self::ico('haken') . 'Steht schon in der Akte</button>', 'inline') : '') . '</div>';
+        elseif ($d['fehler'] !== '') $o .= '<p class="error dk-kasten">Das Dokument kam nicht in T2med an: ' . dk_h($d['fehler']) . ($status !== 'papierkorb' && !(int)$d['abgelegt'] ? ' Bitte noch einmal „In die Akte“ drücken.' : '') . '</p>';
         return $o === '' ? '' : '<div class="dk-hinweise">' . $o . '</div>';
     }
 
@@ -572,7 +574,7 @@ class Ansicht {
                 // Gehört noch eine angekommene Antwort in die Akte, ist deren Knopf im Kasten der nächste Schritt, nicht dieser
                 $antwortFehlt = (bool)array_filter(Faxen::zumDokument($id), Faxen::akteOffen(...));
                 // Ein Klick (Wunsch des Nutzers 21.12.2026): der Knopf schickt das Formular „Text für die Akte“ rechts ab – mit dem Text, der dort steht.
-                $o .= '<button form="dk-akte-form" class="button ' . ($geht && !$antwortFehlt ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . '>' . self::ico('ordner') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '</button>';
+                $o .= '<button form="dk-akte-form" class="button ' . ($geht && !$antwortFehlt ? 'primary' : 'secondary') . ' mit-icon"' . ($geht ? '' : ' disabled') . (Akte::unklar($d) !== null ? ' data-frage="In T2med nachgesehen?"' : '') . '>' . self::ico('ordner') . ((int)$d['dok_ok'] ? 'Eintrag nachholen' : 'In die Akte') . '</button>';
                 if ($fehlt !== null) $grund = self::fehlt($fehlt['text'], $fehlt['link'], $fehlt['knopf']);
                 elseif (!$geht) $grund = Dokumente::patientName($d) === '' || $d['p_geb'] === '' ? 'Zum Ablegen fehlt noch der Patient. <button type="button" class="dk-link" data-dk-pkauf>Patient eintragen</button>'
                     : ($d['p_stand'] === 'unbekannt' ? 'Zum Ablegen fehlt der Patient aus T2med. <button type="button" class="dk-link" data-dk-pkauf>Patient ändern</button>' : ($d['p_stand'] === 'mehrdeutig' ? 'Bitte oben den richtigen Patienten wählen.' : 'Bitte oben „Patient stimmt“ drücken.'));
@@ -676,7 +678,7 @@ class Ansicht {
             . '<p class="dk-klein">Dieser Text wird zum Karteieintrag in T2med, zusammen mit dem Dokument. Telefonate mit Notiz kommen von selbst dazu.</p>';
         $o .= self::form('ablegen', $id, '<label class="dk-feld"><span>Karteieintrag</span><textarea name="akte_text" rows="8" maxlength="' . Dokumente::AKTE_TEXT_MAX . '"' . ($eigen ? '' : ' data-dk-aktetext') . '>' . dk_h(Akte::eintragText($d)) . '</textarea></label>'
             . ((int)$d['eintrag_ok'] ? '<p class="dk-klein">Der Eintrag liegt schon in der Akte.</p>' : '<label class="dk-haken"><input type="checkbox" name="eintrag" value="1" checked> Text als Karteieintrag mitschicken</label>')
-            . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Text speichern</button>', 'dk-ablegen', 'id="dk-akte-form"');
+            . '<button class="button secondary" name="nur" value="speichern" formnovalidate>Text speichern</button>' . (($u = Akte::unklar($d)) !== null ? '<input type="hidden" name="nachgesehen" value="' . $u['zeit'] . '">' : ''), 'dk-ablegen', 'id="dk-akte-form"');
         if ($eigen) $o .= self::form('akte-vorschlag', $id, '<button class="dk-link" data-frage="Vorschlag wiederherstellen?">Vorschlag wiederherstellen</button>');
         return $o . '</details>';
     }

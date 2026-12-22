@@ -287,7 +287,7 @@ try {
             $tage = Scores::einstellungen()['angaben_tage'];
             $angaben = [];
             foreach (Mappe::angaben($k, $p['schluessel']) as $n => $a) $angaben[$n] = $a + ['alt' => $a['z'] < $jetzt - $tage * 86400];
-            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p) && $p['schluessel'] !== ''],
+            return ['patient' => ['name' => $p['name'], 'geburtsdatum' => $p['geburtsdatum'], 'geschlecht' => $p['geschlecht'], 'alter' => $p['alter'], 't2med' => $p['kontext'] !== '', 'merkbar' => $p['schluessel'] !== '', 'ablegbar' => Mappe::ablegbar($p, $k) && $p['schluessel'] !== ''],
                 'angaben' => $angaben, 'verlauf' => Mappe::verlauf($k, $p['schluessel']), 'heute' => date('Y-m-d', $jetzt)];
         };
         try {

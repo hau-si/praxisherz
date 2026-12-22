@@ -337,7 +337,7 @@ final class Antwort {
             $grund = Akte::antwortHindernis($k, $d, $trotzdem);
             if ($grund !== '') throw new \InvalidArgumentException($grund . ' Oder „Nichts“ für die Akte wählen.');
             // Per GDT geht der Eintrag später an diesen PC; kennt Praxisherz ihn nicht, bleibt nach der Übertragung der Knopf „Antwort in die Akte“.
-            if (Akte::gdt($k)) { try { $platz = Akte::gdtPlatz($k); } catch (\Throwable) { $platz = null; } }
+            if (Akte::gdt($k)) { try { $platz = ['id' => \PraxisherzGdt::platzHier($k), 'name' => (string)($k->arbeitsplatz()['name'] ?? '')]; } catch (\Throwable) { $platz = null; } }
         }
         $empf = ['name' => $s('name'), 'nummer' => $s('nummer')];
         Faxen::empfaenger([$empf]);                                  // vor der Arbeit am PDF: fehlende oder gesperrte Nummer
