@@ -80,6 +80,13 @@ $env6 = new Env(); $t6 = new Texte($env6->db);
 $t6->uebernehmen([$melden('telefon', ['liste' => array_map(static fn($t) => ['text' => str_repeat('a', 1900), 'wege' => ['mail']] + $t, $viele('SMS', 199)), 'signatur' => '']), $melden('dokumente', ['liste' => $viele('Fax', 3), 'signatur' => ''])]);
 check($t6->nichtUebernommen() === ['telefon'] && $t6->offen(['telefon', 'dokumente']) === ['telefon'] && in_array('Fax 3', array_column($t6->laden()['liste'], 'titel'), true), 'zu viel: nichts halb übernommen, das andere Modul schon');
 check(str_contains((new Praxisherz\Core\TexteSeite($t6, 'x', 'Praxis', ['telefon', 'dokumente']))->seite('', '', false, null), 'ließen sich nicht übernehmen'), 'Hinweis auf der Seite');
+// Modul noch nicht übernommen (altes Modul oder Übernahme steht aus): Hinweis, Texte und Signatur gesperrt; Begleittexte bleiben änderbar
+$env7 = new Env(); $t7 = new Texte($env7->db);
+$s7 = static fn(array $module): string => (new Praxisherz\Core\TexteSeite($t7, 'x', 'Praxis', $module))->seite('', '', false, null);
+check(str_contains($s7(['telefon', 'karte']), 'Die bisherigen Texte aus Telefon sind noch nicht hier') && !str_contains($s7(['telefon']), 'data-tx-ordnen') && !str_contains($s7(['telefon']), '<button class="primary tx-speichern">'), 'wartendes Modul sperrt');
+$ohneAdmin = (new Praxisherz\Core\TexteSeite($t7, 'x', 'Praxis', ['telefon'], '', false))->seite('', '', false, null);
+check(str_contains($s7(['telefon']), 'href="/verwaltung/module"') && str_contains($ohneAdmin, 'den Admin fragen') && !str_contains($ohneAdmin, '/verwaltung/module'), 'Verweis auf die Module nur für Admins');
+check(!str_contains($s7(['karte', 'kasse']), 'data-tx-wartet') && str_contains($s7(['kasse']), '<button class="primary tx-speichern">') && $t6->wartend(['telefon', 'dokumente']) === [], 'ohne Telefon und Dokumente nichts gesperrt; gescheiterte Übernahme sperrt nicht (dort muss man kürzen können)');
 $wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} ' . str_repeat('a', 250)), 'Einladung mit längstem Link zu lang', 'Zeichen kürzen');
 $wirft(fn() => $t5->festSpeichern('fragebogen_sms', '', '{{link}} und {{link}}'), 'Link zweimal', 'nur einmal');
 $t5->festSpeichern('fragebogen_sms', '', '{{link}} ' . str_repeat('a', 190));

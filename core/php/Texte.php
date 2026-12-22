@@ -242,7 +242,7 @@ final class Texte {
 
     /**
      * Einmal je Modul: Seine bisherigen Texte (Schlüssel „texte“ der Auskunft, docs/MODULE-TOML.md) treten an die Stelle der mitgelieferten – mit Reihenfolge
-     * und Arten. Was hier schon geändert oder angelegt wurde, bleibt; gleicher Titel und Text steht nur einmal da. Danach löscht das Modul seine alte Ablage.
+     * und Arten. Was hier schon geändert oder angelegt wurde, bleibt; gleicher Titel und Text steht nur einmal da. Danach legt das Modul seine alte Ablage beiseite (90 Tage).
      * Passt etwas nicht (zu viele oder zu lange Texte), wirft es Problem: Nichts ist übernommen, das Modul behält seine Ablage (nichtUebernommen()).
      */
     public function uebernehmen(array $auskunft): bool {
@@ -261,6 +261,9 @@ final class Texte {
 
     /** Module, deren Texte nicht übernommen werden konnten (zusammen zu viele oder zu lang). @return list<string> */
     public function nichtUebernommen(): array { return array_values(array_diff(array_filter(explode(',', (string)$this->db->setting(self::GESCHEITERT))), $this->laden()['uebernommen'])); }
+
+    /** Module, die noch mit ihren eigenen Texten arbeiten: noch nicht aktualisiert oder noch nicht übernommen. Bis dahin ändert die Seite nichts. @param list<string> $installiert @return list<string> */
+    public function wartend(array $installiert): array { return array_values(array_diff($this->offen($installiert), $this->nichtUebernommen())); }
 
     private function einModul(array $da): bool {
         return $this->aendern(function (array &$d) use ($da): bool {

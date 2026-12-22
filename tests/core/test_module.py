@@ -40,8 +40,8 @@ class Modulverwaltung(unittest.TestCase):
         # Statt praxisherz-web: Modulverzeichnis mit dem echten Prüfprogramm schreiben (wie „praxisherz-web module“).
         web = self.t / 'praxisherz-web'
         web.write_text('#!/usr/bin/python3 -IB\nimport json, sys\nsys.path.insert(0, %r)\nfrom praxisherz import manifest\n'
-                       'r = manifest.check_list(manifest.installed_folders(%r))\nopen(%r, "w").write(json.dumps(r))\n'
-                       % (str(ROOT / 'core' / 'lib'), str(self.t / 'opt'), str(self.t / 'modules.json')))
+                       'r, _ = manifest.installiertes_verzeichnis(%r, %r)\nopen(%r, "w").write(json.dumps(r))\n'
+                       % (str(ROOT / 'core' / 'lib'), str(self.t / 'opt'), str(self.t / 'modules.json'), str(self.t / 'modules.json')))
         web.chmod(0o755)
         env = {'PRAXISHERZ_MODULE_STATE': self.t / 'state', 'PRAXISHERZ_MODULE_REQUEST': self.t / 'anfragen' / 'module.json',
                'PRAXISHERZ_MODULE_PROGRAMME': self.t / 'opt', 'PRAXISHERZ_MODULE_MITGELIEFERT': self.t / 'mitgeliefert', 'PRAXISHERZ_MODULE_DATEN': self.t / 'daten',
@@ -419,13 +419,75 @@ class Modulverwaltung(unittest.TestCase):
         lader = importlib.machinery.SourceFileLoader('praxisherz_module_bin', str(ROOT / 'core' / 'bin' / 'praxisherz-module'))
         prog = importlib.util.module_from_spec(importlib.util.spec_from_loader('praxisherz_module_bin', lader))
         lader.exec_module(prog)
-        with mock.patch.object(prog.mo, 'check', return_value={}), mock.patch.object(prog.mo, 'auto_update') as auto_update:
+        with mock.patch.object(prog.mo, 'check', return_value={}), mock.patch.object(prog.mo, 'auto_update') as auto_update, \
+                mock.patch.object(prog.mo, 'basis_abwarten', return_value=True) as warten:
             self.assertEqual(prog.main(['pruefen']), 0)
             auto_update.assert_not_called()
             self.assertEqual(prog.main(['automatisch']), 0)
             auto_update.assert_called_once()
             self.assertEqual(prog.main(['pruefen', '--sofort']), 0)
             self.assertEqual(auto_update.call_count, 2)
+            warten.return_value = False
+            self.assertEqual(prog.main(['automatisch']), 0)
+            self.assertEqual(auto_update.call_count, 2, 'Basis noch nicht fertig: Module bleiben')
+
+    def fremdes_modul(self, core_api: str) -> Path:
+        """Zweites eingespieltes Modul mit einer Schnittstelle, die diese Basis nicht kennt (wie nach einem Rücksprung der Basis)."""
+        d = self.t / 'opt' / 'zukunft' / 'releases' / '2.0.0' / 'zukunft'
+        d.mkdir(parents=True)
+        (d / 'module.toml').write_text(f'[module]\nid = "zukunft"\nname = "Zukunft"\nversion = "2.0.0"\ncore_api = "{core_api}"\n\n[system]\nuser = "ph-zukunft"\n'
+                                       'data = "/var/lib/praxisherz/zukunft"\n\n[web]\npath = "/zukunft"\nunbekannt = true\n')
+        (self.t / 'opt/zukunft/current').symlink_to('releases/2.0.0/zukunft')
+        return d
+
+    def test_modul_mit_zu_neuer_schnittstelle(self):
+        self.fremdes_modul('999')
+        eintrag = {'module': {'id': 'zukunft', 'name': 'Zukunft', 'version': '2.0.0', 'core_api': '999'},
+                   'web': {'path': '/zukunft'}, 'starters': [], 'printers': [], 'firewall': []}
+        (self.t / 'modules.json').write_text(json.dumps({'modules': [eintrag]}))
+        shutil.copytree(self.t / 'mitgeliefert/test-kasse', self.t / 'mitgeliefert/zukunft')      # die Basis brächte eine ältere Fassung mit
+        toml = self.t / 'mitgeliefert/zukunft/module.toml'
+        toml.write_text(module_toml('1.0.0').replace('test-kasse', 'zukunft').replace('/testkasse', '/zukunft'))
+        # Es hält andere Module nicht auf und behält seinen Eintrag im Verzeichnis
+        self.assertIn('installiert', self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'}))
+        self.assertEqual([m['module']['id'] for m in json.loads((self.t / 'modules.json').read_text())['modules']], ['zukunft', 'test-kasse'])
+        # und wird weder als verfügbar angeboten noch durch die ältere Fassung ersetzt
+        s = self.mo.check()
+        self.assertEqual(s['available'], [])
+        self.assertEqual(s['zu_neu'], [{'id': 'zukunft', 'name': 'Zukunft', 'version': '2.0.0'}])
+        with self.assertRaisesRegex(self.mo.Fehler, 'braucht eine neuere Basis'):
+            self.mo.dispatch({'action': 'installieren', 'id': 'zukunft'})
+        self.assertTrue((self.t / 'opt/zukunft/current/module.toml').is_file())
+
+    def test_meldung_bei_zu_neuer_schnittstelle(self):
+        self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})
+        with self.assertRaisesRegex(self.mo.Fehler, r'^Zukunft 2\.0\.0 braucht zuerst die neue Basis'):
+            self.mo.validate(self.fremdes_modul('999'), 'zukunft')
+
+    def test_warten_auf_das_update_der_basis(self):
+        """Module gehen erst auf den neuen Stand, wenn der Updater die neue Basis geprüft hat – und gar nicht, wenn sie zurückgesprungen ist."""
+        import fcntl
+        up = self.mo.update
+        kern = self.t / 'kern'
+        (kern / 'current').mkdir(parents=True)
+        version = (ROOT / 'core/VERSION').read_text()
+        (kern / 'current/VERSION').write_text(version)
+        with mock.patch.object(up, 'CORE', kern):
+            self.assertTrue(self.mo.basis_abwarten(0, 0))
+            up.set_status(state='running')
+            self.assertFalse(self.mo.basis_abwarten(0, 0), 'Updater arbeitet noch')
+            up.set_status(state='done')
+            with open(up.STATE / '.sperre', 'w') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                self.assertFalse(self.mo.basis_abwarten(0, 0), 'Sperre des Updaters')
+            self.assertTrue(self.mo.basis_abwarten(0, 0))
+            (kern / 'current/VERSION').write_text('0.0.1\n')
+            self.assertFalse(self.mo.basis_abwarten(0, 0), 'zurückgesprungen')
+        install = (ROOT / 'installer/install.sh').read_text(encoding='utf-8')
+        teil = install[install.index('if [ -n "$update" ] && [ -z "$nosystemd" ]; then'):]
+        teil = teil[:teil.index('\nelse\n')]
+        self.assertIn('systemctl start --no-block praxisherz-module-auto.service', teil)
+        self.assertNotIn('--sofort', teil)
 
     def test_nicht_waehrend_beschaeftigt(self):
         self.mo.dispatch({'action': 'installieren', 'id': 'test-kasse'})

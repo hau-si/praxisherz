@@ -53,6 +53,8 @@ html:has(main.dk) { scrollbar-gutter: stable; }
 .dk-klein { margin: 0; font-size: 13px; color: #5c6e69; }
 .dk-buchzeile { display: flex; gap: 12px; margin: 0 0 6px; font-size: 14px; }
 .dk-buchwartet { padding: 8px 12px; }
+.dk-frueher { padding: 8px 12px; font-size: 14px; }
+.dk-frueher .dk-knopfzeile { justify-content: space-between; align-items: center; margin: 6px 0; }
 .dk-buchzeile span { flex: 0 0 96px; color: #5c6e69; }
 .dk-knopfzeile { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 10px; }
 .dk-kasten { margin: 0; }
@@ -614,8 +616,8 @@ button.dk-link[data-dk-zuski] svg { width: 16px; height: 16px; }
 .dk-af-ki .dk-klein { margin: 0 0 6px; }
 .dk-af-ki .vg-chips:empty { display: none; }
 .dk-af-ki .vg-chips { margin-bottom: 6px; }
-.dk-af-wahl { border: 0; margin: 0; padding: 0; min-width: 0; }
-.dk-af-wahl legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
+.dk-af-karte .dk-af-wahl { border: 0; margin: 0; padding: 0; min-width: 0; }
+.dk-af-karte .dk-af-wahl > legend { padding: 0; margin: 0 0 6px; font-size: 14px; font-weight: 700; }
 .dk-af-wahl .dk-klein, .dk-af-wahl .dk-grund { margin: 6px 0 0; }
 .dk-af-wahl .dk-haken { margin-top: 8px; }
 /* Empfänger und „Zurückfaxen“ bleiben am unteren Rand des Fensters sichtbar */

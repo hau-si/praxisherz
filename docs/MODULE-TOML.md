@@ -225,7 +225,7 @@ Der Haken gibt auf der Standardausgabe aus:
 ]}
 ```
 
-`state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen. Höchstens 30 Punkte.
+`state`: `done`, `open` oder `error`. `link` muss mit dem eigenen `web.path` beginnen (ein anderer entfällt). Höchstens 30 Punkte.
 
 ### Auskunft für „Einrichtung → Übersichten“ (freiwillig, erwünscht)
 
@@ -246,7 +246,7 @@ und wer welche automatische E-Mail bekommt. Die Werte kommen aus den **echten Ei
 - `internet` (freiwillig): `{"termin": "https://…"}` = Internetadressen, die das Modul **selbst** gespeichert hat (`homepage`, `impressum`, `datenschutz`, `termin`).
   Die Basis übernimmt sie einmal in Einrichtung → Praxisdaten → Internet und zeigt später dort, wenn ein Modul eine andere Adresse benutzt. Ohne eigenen Wert nichts melden.
 - `texte` (nur zur einmaligen Übernahme): `{"liste": null | [{id, titel, text, art, wege, orte}], "signatur": "…"}` = Texte, die das Modul **selbst** gespeichert hat;
-  `liste` `null` = nie geändert. Nennt die Verbindung `texte` das Modul unter `uebernommen`, meldet es nichts mehr und löscht seine alte Ablage.
+  `liste` `null` = nie geändert. Nennt die Verbindung `texte` das Modul unter `uebernommen`, meldet es nichts mehr und legt seine alte Ablage 90 Tage beiseite; nennt sie es später nicht mehr (Rücksprung der Basis), meldet es sie wieder.
 - Je Liste höchstens 30 Zeilen (`texte` 60), ganze Ausgabe höchstens 64 KB, `link` nur im eigenen `web.path`. Ungültige Zeilen fallen weg. In den Modulen liegt das in
   `src/Auskunft.php`; **neue Aufbewahrungsfrist, KI-Aufgabe oder automatische E-Mail ⇒ dort eintragen.** Die Ablage ist nur für die Basis lesbar.
 

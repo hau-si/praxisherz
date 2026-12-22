@@ -241,6 +241,18 @@ final class FaxAnsicht {
         if (!$liste) $o .= '<p class="leerstand">' . Ansicht::ico($suche !== '' ? 'suche' : 'adressbuch') . ($suche !== '' ? 'Nichts gefunden.' : 'Noch keine Einträge mit Faxnummer.') . '</p>';
         $wartet = $suche === '' ? Faxen::wartend() : [];
         if ($wartet) $o .= '<p class="dk-klein dk-buchwartet">Kommt gleich ins Verzeichnis: ' . dk_h(implode(', ', array_slice($wartet, 0, 5))) . (count($wartet) > 5 ? ' und ' . (count($wartet) - 5) . ' weitere' : '') . '.</p>';
+        Ansicht::$zurueck = self::u($param([]));
+        $frueher = $suche === '' ? Faxen::entfallen() : [];
+        if ($frueher) {
+            $o .= '<details class="dk-frueher"><summary>Früheres Fax-Telefonbuch: ' . count($frueher) . ' nicht im Verzeichnis</summary><p class="dk-klein">Diese Empfänger wurden dort gelöscht oder haben jetzt eine andere Nummer.</p>';
+            foreach ($frueher as $x) {
+                $nr = '<input type="hidden" name="nummer" value="' . dk_h($x['nummer']) . '">';
+                $o .= '<div class="dk-knopfzeile"><span>' . dk_h($x['name']) . ' <small>' . dk_h(Faxen::anzeige($x['nummer'])) . '</small></span>'
+                    . Ansicht::form('fax-frueher', 0, $nr . '<button class="ib" name="an" value="1" title="Wieder ins Verzeichnis" aria-label="' . dk_h($x['name']) . ' wieder ins Verzeichnis">' . Ansicht::ico('plus') . '</button>'
+                        . '<button class="ib rot" name="an" value="0" title="Endgültig entfernen" aria-label="' . dk_h($x['name']) . ' endgültig entfernen" data-loeschen="Endgültig entfernen?">' . Ansicht::ico('loeschen') . '</button>', 'inline') . '</div>';
+            }
+            $o .= '</details>';
+        }
         $o .= '</div></aside><section class="card dk-arbeit dk-buch">' . Ansicht::zurListe(self::u(['bereich' => 'buch']));
         Ansicht::$zurueck = self::u($param($c ? ['k' => $c['id']] : []));
         if (!$c) return $o . '<p class="leerstand">' . Ansicht::ico('adressbuch') . 'Noch keine Einträge mit Faxnummer.</p>'

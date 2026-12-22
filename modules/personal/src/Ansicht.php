@@ -1039,7 +1039,7 @@ final class Ansicht {
         $heute = self::heute();
         $mx = Nachweise::matrix($heute);
         $o = self::druckKopf('Fortbildungen und Nachweise – Stand ' . Personal::d($heute), $praxis, 'Fortbildungen und Nachweise im Team', '<p>Stand ' . Personal::d($heute) . ' · je Person der jüngste Eintrag jeder Art</p>')
-            . '<table class="nw-tage nw-matrix"><thead><tr><th>Name</th>';
+            . '<div class="nw-rollen"><table class="nw-tage nw-matrix"><thead><tr><th>Name</th>';
         foreach ($mx['arten'] as $a) $o .= '<th>' . pe_h($a['name']) . '</th>';
         $o .= '</tr></thead><tbody>';
         foreach ($mx['personen'] as $p) {
@@ -1050,7 +1050,7 @@ final class Ansicht {
             }
             $o .= '</tr>';
         }
-        return $o . '</tbody></table><p class="nw-klein">Erzeugt mit Praxisherz, Modul Personal. Stand aller Einträge am ' . Personal::d($heute) . '.</p></body></html>';
+        return $o . '</tbody></table></div><p class="nw-klein">Erzeugt mit Praxisherz, Modul Personal. Stand aller Einträge am ' . Personal::d($heute) . '.</p></body></html>';
     }
 
     /** Druckseite: alle Einträge einer Person in einem Kalenderjahr mit Stundensumme (Kammer, NäPA, Arbeitgeber). */
@@ -1058,7 +1058,7 @@ final class Ansicht {
         $liste = Nachweise::imJahr((int)$m['id'], $jahr);
         $stunden = 0.0;
         $o = self::druckKopf('Fortbildungsnachweis ' . $jahr . ' – ' . $m['name'], $praxis, 'Fortbildungsnachweis ' . $jahr, '<p><strong>' . pe_h($m['name']) . '</strong>' . ($m['beruf'] !== '' ? ' · ' . pe_h((string)$m['beruf']) : '') . ($m['personalnr'] !== '' ? ' · Personalnummer ' . pe_h((string)$m['personalnr']) : '') . '</p>')
-            . '<table class="nw-tage"><thead><tr><th>Datum</th><th>Fortbildung / Nachweis</th><th>Bereich</th><th>Anbieter</th><th class="z">Stunden</th></tr></thead><tbody>';
+            . '<div class="nw-rollen"><table class="nw-tage"><thead><tr><th>Datum</th><th>Fortbildung / Nachweis</th><th>Bereich</th><th>Anbieter</th><th class="z">Stunden</th></tr></thead><tbody>';
         foreach ($liste as $n) {
             if ($n['bereich'] === 'fortbildung') $stunden += (float)$n['stunden'];
             $o .= '<tr><td>' . Personal::d((string)$n['datum']) . '</td><td>' . pe_h((string)$n['art_name']) . ((string)$n['notiz'] !== '' ? '<br><span class="nw-klein">' . pe_h((string)$n['notiz']) . '</span>' : '') . '</td><td>' . Nachweise::BEREICHE[$n['bereich']] . '</td><td>' . pe_h((string)$n['anbieter']) . '</td>'

@@ -43,6 +43,7 @@ final class Connections {
             't2med_zugang' => is_array($s['t2med_zugang'] ?? null) ? $s['t2med_zugang'] : [],
             'ablage' => array_values(array_filter((array)($s['ablage'] ?? []), 'is_array')), 'tests' => (array)($s['tests'] ?? []), 'guthaben' => (array)($s['guthaben'] ?? []),
             'hostkeys' => (array)($s['hostkeys'] ?? []), 'zertifikate' => (array)($s['zertifikate'] ?? []), 'nutzung' => array_values(array_filter((array)($s['nutzung'] ?? []), 'is_array')),
+            'postfach_offen' => array_values(array_filter((array)($s['postfach_offen'] ?? []), fn($o) => is_array($o) && is_string($o['id'] ?? null) && is_string($o['text'] ?? null))),
             'hinweise' => array_values(array_filter((array)($s['hinweise'] ?? []), 'is_string')), 'letzte' => is_array($s['letzte'] ?? null) ? View::frisch($s['letzte']) : null,
             'sftp_schluessel' => (string)($s['sftp_schluessel'] ?? ''), 'pending' => $this->wartend() !== [] || $this->arbeitet(), 'service' => is_file(self::$unit)];
     }
@@ -406,7 +407,7 @@ final class Connections {
 
     /** Postfach entfernen, prüfen oder sein Zertifikat bestätigen ('' = vergessen). */
     public function postfach(string $was, string $id, string $abdruck = ''): void {
-        if (!in_array($was, ['postfach-entfernen', 'postfach-pruefen', 'postfach-zertifikat'], true) || !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Das Postfach gibt es nicht mehr. Bitte die Seite neu laden.', 422);
+        if (!in_array($was, ['postfach-entfernen', 'postfach-offen-erledigt', 'postfach-pruefen', 'postfach-zertifikat'], true) || !preg_match('/^[0-9a-f]{8}$/D', $id)) throw new Problem('Das Postfach gibt es nicht mehr. Bitte die Seite neu laden.', 422);
         if ($abdruck !== '' && !preg_match('/^[0-9a-f]{64}$/D', $abdruck)) throw new Problem('Abdruck des Zertifikats ungültig.', 422);
         $this->write(['action' => $was, 'id' => $id] + ($was === 'postfach-zertifikat' ? ['abdruck' => $abdruck] : []));
     }

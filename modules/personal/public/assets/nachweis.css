@@ -21,6 +21,10 @@ p { margin: 6px 0; }
   body { margin: 0; max-width: none; padding: 0; }
   .nw-tage .we td { background: none; }
 }
+/* Am Bildschirm rollt eine breite Tabelle für sich; gedruckt wird sie ganz. */
+@media screen and (max-width: 760px) {
+  .nw-rollen { overflow-x: auto; }
+}
 /* Zeugnis und Fortbildungsübersicht (gleiche Druckseiten) */
 .zg .zg-text { font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.55; margin-top: 20px; }
 .zg .zg-text p { margin: 0 0 12px; }

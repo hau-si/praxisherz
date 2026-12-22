@@ -92,11 +92,12 @@ final class Ansicht {
         $auftraege = Seite::druckauftraege();
         $angekommen = $auftraege['letzter'] !== [];
         $fertig = $queue !== '' && $angekommen;
+        $admin = tz_modul()->menue()['admin'];        // Drucker und Firewall öffnen nur Admins der Basis
         $schritt = static fn(int $nr, bool $ok, string $text, string $knopf = ''): string => '<li class="tz-schritt' . ($ok ? ' ok' : '') . '"><span class="tz-nr" aria-hidden="true">' . ($ok ? \PraxisherzModul::symbol('haken') : $nr) . '</span><span>' . $text . '</span>' . $knopf . '</li>';
         $probe = '<form method="post" action="' . $h($base) . '/"><input type="hidden" name="praxisherz-csrf" value="' . $h($csrf) . '"><input type="hidden" name="aktion" value="testdruck">'
             . '<button class="secondary klein"' . ($queue === '' ? ' disabled' : '') . '>Probedruck</button></form>';
         $einrichtung = '<details class="card tz-einr" id="einrichtung"' . ($fertig ? '' : ' open') . '><summary><h2>Einrichtung</h2>' . ($fertig ? '<span class="tag ok">eingerichtet</span>' : '<span class="tag err">noch offen</span>') . '</summary><ol class="tz-schritte">'
-            . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker: <strong>' . $h($queue) . '</strong>, Papierbreite ' . Seite::bonBreite() . ' mm' : 'Bondrucker zuordnen (Praxis → Drucker → „Wofür welcher Drucker?“)', '<a class="button secondary small" href="/verwaltung/drucker?bereich=zuordnung">Zu den Druckern</a>')
+            . $schritt(1, $queue !== '', $queue !== '' ? 'Bondrucker: <strong>' . $h($queue) . '</strong>, Papierbreite ' . Seite::bonBreite() . ' mm' : 'Bondrucker zuordnen (Praxis → Drucker → „Wofür welcher Drucker?“)', $admin ? '<a class="button secondary small" href="/verwaltung/drucker?bereich=zuordnung">Zu den Druckern</a>' : ($queue === '' ? '<span class="muted">Bitte den Admin fragen</span>' : ''))
             . $schritt(2, $angekommen, $angekommen ? 'Terminliste aus T2med kommt an (Drucker „vTermine“)' : 'In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen und eine Terminliste drucken. Den Drucker richtet der Praxisherz-Agent am PC ein.', '<a class="button secondary small" href="/hilfe/arbeitsplatz">Arbeitsplätze</a>')
             . $schritt(3, false, 'Probedruck mit Beispieldaten', $probe) . '</ol>';
         $kopfHilfe = \PraxisherzModul::hilfe('In T2med wird die Terminliste (A6) an den virtuellen Drucker „vTermine“ geschickt. Das Ergebnis wird hier verarbeitet und über den Bondrucker gut lesbar ausgedruckt. Der Bondruck ist mit dem Modul automatisch aktiv.');
@@ -123,7 +124,7 @@ final class Ansicht {
             . '<li>Druckereigenschaften lassen sich nicht öffnen („Das Handle ist ungültig“) oder der Druck bleibt aus: Die Windows-Einrichtung ist veraltet, z. B. nach Neueinrichtung des Servers. Drucker entfernen und mit dem PowerShell-Skript oben neu einrichten (es startet den Druckspooler neu und entfernt den alten Drucker). Eine Meldung beim Löschen alter Anschlüsse („Anschluss unbekannt“) ist harmlos. Möglichst die IP-Adresse statt des Namens verwenden.</li>'
             . '<li>Mac: Drucker hinzufügen → <strong>vTermine</strong> wählen, als Treiber die Datei <a href="' . $h($base) . '/assets/vTermine-PDF.ppd" download>vTermine-PDF.ppd</a> verwenden.</li>'
             . '<li>In T2med unter Einstellungen → Kalender → Terminliste (DIN A6) den Drucker „vTermine“ wählen.</li>'
-            . '<li>Voraussetzung: Die <a href="/verwaltung/firewall">Firewall</a> der Basis (Einrichtung → Sicherheit) lässt Drucken (IPP, Port 631) aus dem Praxisnetz zu; der virtuelle Drucker ist per IPP immer freigegeben (Samba ist nur optional unter Praxis → Drucker).</li></ol></details></div></details></details>';
+            . '<li>Voraussetzung: Die ' . ($admin ? '<a href="/verwaltung/sicherheit">Firewall</a>' : 'Firewall') . ' der Basis (Einrichtung → Sicherheit' . ($admin ? '' : ', bitte den Admin fragen') . ') lässt Drucken (IPP, Port 631) aus dem Praxisnetz zu; der virtuelle Drucker ist per IPP immer freigegeben (Samba ist nur optional unter Praxis → Drucker).</li></ol></details></div></details></details>';
         // Solange etwas fehlt, steht die Einrichtung oben und offen; danach zugeklappt unter dem Zettel.
         return $html . ($fertig ? $gitter . $einrichtung : $einrichtung . $gitter) . '</div>';
     }

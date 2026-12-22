@@ -11,15 +11,25 @@ use Praxisherz\Core\View as V;
 final class TexteSeite {
     public const PFAD = '/verwaltung/texte';
 
+    /** @var list<string> Module, deren bisherige Texte noch nicht hier sind: Bis dahin gelten sie dort, und hier lässt sich nichts ändern, was sie später verdrängen würde. */
+    private array $wartet;
+
     /** @param list<string> $module installierte Module und „karte“ */
-    public function __construct(private Texte $t, private string $csrf, private string $praxis, private array $module, private string $telefon = '') {}
+    public function __construct(private Texte $t, private string $csrf, private string $praxis, private array $module, private string $telefon = '', private bool $admin = true) { $this->wartet = $t->wartend($module); }
 
     public static function adresse(string $weg = '', string $id = '', bool $neu = false): string {
         $q = http_build_query(array_filter(['weg' => $weg, 'id' => $id, 'neu' => $neu ? '1' : '']));
         return self::PFAD . ($q !== '' ? '?' . $q : '');
     }
 
+    /** @param list<string> $module */
+    public static function wartetText(array $module): string {
+        $namen = implode(' und ', array_map(static fn($m) => Texte::ORTE[$m] ?? $m, $module));
+        return 'Die bisherigen Texte aus ' . $namen . ' sind noch nicht hier. Bis dahin gelten sie dort weiter; ändern lassen sich Texte und Signatur, sobald sie übernommen sind (meist nach wenigen Minuten).';
+    }
+
     private function form(string $aktion, string $weg, string $id, string $inhalt, string $extra = '', bool $offen = false): string {
+        if ($this->wartet && in_array($aktion, ['speichern', 'loeschen', 'signatur'], true)) $inhalt = str_replace('<button ', '<button disabled ', $inhalt);
         if ($offen) $extra .= ' data-tx-offen';                       // nach einer Fehlermeldung: Eingaben sind noch nicht gespeichert
         return '<form method="post" action="' . self::PFAD . '"' . $extra . '>' . V::csrf($this->csrf) . '<input type="hidden" name="aktion" value="' . $aktion . '"><input type="hidden" name="weg" value="' . $weg . '">'
             . '<input type="hidden" name="id" value="' . V::h($id) . '">' . $inhalt . '</form>';
@@ -38,11 +48,12 @@ final class TexteSeite {
         }
         $weg0 = array_intersect($this->t->nichtUebernommen(), $this->module);
         $o = $weg0 ? '<p class="error">Die bisherigen Texte aus ' . implode(' und ', array_map(static fn($m) => Texte::ORTE[$m] ?? $m, $weg0)) . ' ließen sich nicht übernehmen: Zusammen sind es zu viele oder zu lange Texte. Dort ist noch alles gespeichert. Bitte hier Texte löschen oder kürzen, dann kommen sie von selbst.</p>' : '';
+        if ($this->wartet) $o .= '<p class="notice" data-tx-wartet>' . self::wartetText($this->wartet) . ' Ist das Modul noch nicht auf dem neuen Stand, bitte ' . ($this->admin ? 'unter <a href="/verwaltung/module">Einrichtung → Module</a> aktualisieren' : 'den Admin fragen') . '.</p>';
         $o .= '<div class="tx' . ($selbst ? ' tx-auf' : '') . '"><section class="card tx-liste"><div class="tx-kopf"><nav class="vg-chips" aria-label="Texte für">';
         foreach (['' => 'Alle'] + Texte::WEGE as $w => $name) $o .= '<a class="vg-chip' . ($w === $weg ? ' on" aria-current="true' : '') . '" href="' . V::h(self::adresse($w)) . '">' . $name . '</a>';
         $o .= '</nav>' . '<a class="ib haupt" href="' . V::h(self::adresse($weg, '', true)) . '" title="Neuer Text" aria-label="Neuer Text">' . V::icon('st:plus') . '</a>' . '</div>';
         if ($liste) {
-            $o .= '<ol class="tx-zeilen" data-tx-ordnen="' . self::PFAD . '" data-csrf="' . V::h($this->csrf) . '">';
+            $o .= '<ol class="tx-zeilen"' . ($this->wartet ? '' : ' data-tx-ordnen="' . self::PFAD . '"') . ' data-csrf="' . V::h($this->csrf) . '">';
             foreach ($liste as $t) $o .= $this->zeile($t['id'], $t['titel'], $t['wege'], $this->orte($t['orte']), $wahl !== null && $wahl['id'] === $t['id'], $weg, $t['text']);
             $o .= '</ol>';
         } else $o .= '<p class="leerstand">Noch kein Text' . ($weg !== '' ? ' für ' . Texte::WEGE[$weg] : '') . '. <a href="' . V::h(self::adresse($weg, '', true)) . '">Text anlegen</a></p>';
@@ -89,7 +100,7 @@ final class TexteSeite {
             . '<fieldset class="tx-wahl"><legend>Zeigen in</legend><div class="vg-chips">' . $orte . '</div></fieldset>'
             . (in_array('telefon', $this->module, true) ? '<label class="tx-art">Im Telefon bei<select name="art">' . $arten . '</select></label>' : '<input type="hidden" name="art" value="' . V::h($t['art']) . '">')
             . '<p class="muted tx-nur-fax">„…“ steht für eine Angabe, die beim Antworten noch einzutragen ist.</p>'
-            . '<button class="primary tx-speichern">Speichern</button>', ' class="tx-form"' . ($id === '' ? ' data-tx-neu' : ''), ($eingabe['aktion'] ?? '') === 'speichern')
+            . '<div class="tx-leiste"><button class="primary tx-speichern">Speichern</button></div>', ' class="tx-form"' . ($id === '' ? ' data-tx-neu' : ''), ($eingabe['aktion'] ?? '') === 'speichern')
             . ($id !== '' ? $this->form('loeschen', $weg, $id, '<button class="ib rot" title="Text löschen" aria-label="Text löschen" data-loeschen="Text löschen?">' . V::icon('st:papierkorb') . '</button>', ' class="tx-weg"') : '') . '</section>';
     }
 
@@ -116,7 +127,7 @@ final class TexteSeite {
         $pflicht = implode(', ', array_map(static fn($p) => '„' . Texte::BEISPIELE[$p][0] . '“', $f['pflicht']));
         return '<section class="card" id="text"><h2>' . V::h($f['titel']) . '</h2><p class="muted">' . V::h($f['ort']) . ' schickt diesen Text als ' . Texte::WEGE[$f['weg']] . ' mit. ' . V::h($pflicht) . ' muss darin stehen.</p>'
             . $this->form('fest', $weg, $id, ($f['weg'] === 'mail' ? '<label>Betreff<input name="betreff" maxlength="150" required value="' . V::h($t['betreff']) . '"></label>' : '')
-                . $this->textfeld('text', 'Text', $t['text'], $f['weg'] === 'sms' ? 5 : 11, Texte::ZEICHEN[$f['weg']], $f['laengen'] ?? []) . '<div class="vg-chips" role="group" aria-label="Platzhalter einfügen">' . $ph . '</div><button class="primary tx-speichern">Speichern</button>', ' class="tx-form"', ($eingabe['aktion'] ?? '') === 'fest')
+                . $this->textfeld('text', 'Text', $t['text'], $f['weg'] === 'sms' ? 5 : 11, Texte::ZEICHEN[$f['weg']], $f['laengen'] ?? []) . '<div class="vg-chips" role="group" aria-label="Platzhalter einfügen">' . $ph . '</div><div class="tx-leiste"><button class="primary tx-speichern">Speichern</button></div>', ' class="tx-form"', ($eingabe['aktion'] ?? '') === 'fest')
             . ($t['eigen'] ? $this->form('fest-vorgabe', $weg, $id, '<button class="secondary" data-frage="Vorgabe wiederherstellen?">Vorgabe wiederherstellen</button>') : '') . '</section>';
     }
 

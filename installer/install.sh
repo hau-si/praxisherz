@@ -422,7 +422,14 @@ if [ -n "$auto_names" ]; then
   echo "Einrichtung → Server festlegen."
 fi
 /opt/praxisherz/core/current/bin/praxisherz-ueberblick sammeln >/dev/null || echo 'Hinweis: Einrichtungs-Überblicke der Module nicht lesbar.'
-/opt/praxisherz/core/current/bin/praxisherz-module pruefen --sofort >/dev/null 2>&1 || true   # Angebot für Einrichtung → Module (GitHub darf fehlen)
+# Angebot für Einrichtung → Module (GitHub darf fehlen) und Module auf den neuen Stand
+if [ -n "$update" ] && [ -z "$nosystemd" ]; then
+  # Vom Updater gestartet: Er prüft die neue Basis erst nach diesem Skript und springt sonst zurück. Der Dienst wartet darauf (module.basis_abwarten).
+  /opt/praxisherz/core/current/bin/praxisherz-module pruefen >/dev/null 2>&1 || true
+  systemctl start --no-block praxisherz-module-auto.service || true
+else
+  /opt/praxisherz/core/current/bin/praxisherz-module pruefen --sofort >/dev/null 2>&1 || true
+fi
 if [ -n "$restore" ]; then
   # Nach der Komplett-Wiederherstellung: gesicherte Module wieder installieren, Drucker anlegen, den Rest auflisten.
   schritt='Module und Drucker nach der Wiederherstellung'; echo '== Module und Drucker nach der Wiederherstellung'

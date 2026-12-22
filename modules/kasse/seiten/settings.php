@@ -24,6 +24,7 @@ ob_start();
 <p id="warning" class="inline-error" hidden></p>
 <div id="tab-panels"></div>
 <div id="sections" hidden></div>
+<?php if (Suite::isAdmin()): // Überblick, Arbeitsplätze und Drucker sind Sache der Admins ?>
 <section class="card settings-card" id="s-checklist" data-symbol="checkliste"><h2>Überblick <span class="tag" id="checklist-tag" hidden></span></h2><p class="muted">Diese Schritte sind nur einmal nötig, geordnet nach dem Ort, an dem sie erledigt werden. Ein Klick auf einen Punkt öffnet die passende Einstellung.</p><div id="checklist"></div></section>
 <section class="card settings-card" id="s-clients"><h2>Arbeitsplätze: Praxisherz-Agent</h2>
 <p>Den Starter, mit dem T2med die Kasse öffnet, das Zertifikat von Praxisherz und die Drucker „vKasse“ und „vBriefversand“ richtet der Praxisherz-Agent auf jedem Windows-PC selbst ein (<a href="/hilfe/arbeitsplatz" target="_top">Einrichtung → Arbeitsplätze</a>). Ein Paket für alle Module.</p>
@@ -35,12 +36,15 @@ ob_start();
 <section class="card settings-card printer-card" id="letter-printer-help" hidden><details class="fold" id="letter-printer-fold"><summary><span class="mark-icon open" id="letter-printer-mark" aria-hidden="true">○</span><h2>Drucker „vBriefversand“</h2><span class="tag" id="letter-printer-tag"></span></summary>
 <div id="letter-printer-status"></div>
 </details></section>
+<?php endif; ?>
 <section class="card settings-card" id="s-inbox-list"><h2>Rechnungseingang <?= \PraxisherzKasse\Kopf::hilfe('Die Rechnungsliste steht unter „Vorgänge“ (Startseite der Kasse). Hier erscheinen nur Rechnungen, die der Drucker „vKasse“ angenommen, aber nicht übernommen hat.') ?></h2>
 <div class="row-buttons"><button id="inbox-load" class="secondary" type="button">Aktualisieren</button></div>
 <div id="inbox-box"><p class="muted">Wird geladen …</p></div></section>
+<?php if (Suite::isAdmin()): ?>
 <section class="card settings-card" id="s-audit"><h2>Sicherheitsprotokoll <?= \PraxisherzKasse\Kopf::hilfe('Änderungen an dieser Einstellungsseite mit Zeit, Adresse des Geräts und Benutzer – nie mit Passwörtern oder Werten. Anmeldungen protokolliert Praxisherz (Einrichtung → Sicherheit, Protokoll).') ?></h2>
 <div class="row-buttons"><button id="audit-load" class="secondary" type="button">Letzte Vorgänge anzeigen</button></div>
 <pre id="audit-list" class="audit-list" hidden></pre></section>
+<?php endif; ?>
 </div>
 <?php
 $inhalt = (string)ob_get_clean();

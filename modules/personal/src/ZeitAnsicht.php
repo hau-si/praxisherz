@@ -275,7 +275,7 @@ final class ZeitAnsicht {
         $heute = Zeiten::heute();
         if ($monat === '') $monat = substr($heute, 0, 7);
         $bis = date('Y-m-t', (int)strtotime($monat . '-01 12:00:00'));
-        $o = '<section class="card" id="heute"><div class="pe-monatkopf"><h2>Heute im Team</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
+        $o = '<section class="card" id="pe-heute"><div class="pe-monatkopf"><h2>Heute im Team</h2><span class="pe-rechts-auto"><a class="button secondary small mit-icon" href="' . pe_h(Ansicht::u('/zeiten.csv', ['monat' => $monat])) . '">' . Ansicht::ico('export')
             . 'Monat ' . pe_h(Zeiten::monatText($monat)) . ' als Tabelle</a></span></div>';
         if (!Zeiten::an()) $o .= '<p class="notice warn">Die Zeiterfassung ist ausgeschaltet. <a href="' . pe_h(Ansicht::u('/einstellungen')) . '#zeit">Einschalten</a></p>';
         $leute = array_values(array_filter(Personal::liste(true, $heute), fn($m) => (int)$m['zeit'] === 1));

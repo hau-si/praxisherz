@@ -761,9 +761,47 @@ def installed_folders(programs: str | os.PathLike = '/opt/praxisherz') -> list[P
     return out
 
 
-def check_list(folders: list) -> dict:
-    """Die genannten Modulordner prüfen, dazu Konflikte zwischen ihnen (Ergebnis wie check_all)."""
-    errors, manifests = [], []
+def roh(folder: str | os.PathLike) -> dict:
+    """Name, Version und Schnittstelle aus einer module.toml, die diese Basis (noch) nicht versteht; zu_neu = braucht eine neuere Basis."""
+    out = {'id': Path(folder).resolve().name, 'name': '', 'version': '', 'zu_neu': False}
+    try:
+        with open(Path(folder) / 'module.toml', 'rb') as f:
+            t = tomllib.loads(f.read(MAX_BYTES).decode('utf-8')).get('module')
+    except (OSError, ValueError):
+        t = None
+    t = t if isinstance(t, dict) else {}
+    api = t.get('core_api')
+    out['name'] = shown(t.get('name') or out['id'])
+    out['version'] = t['version'] if isinstance(t.get('version'), str) and VERSION.match(t['version']) else ''
+    out['zu_neu'] = isinstance(api, str) and bool(API.match(api)) and int(api) > max(int(v) for v in supported_api())
+    return out
+
+
+def installiertes_verzeichnis(programs: str | os.PathLike, registry: str | os.PathLike) -> tuple[dict, list[str]]:
+    """Modulverzeichnis aus den installierten Modulen; liefert (Verzeichnis, Meldungen).
+
+    Ein Modul, das diese Basis nicht (mehr) versteht (z. B. nach einem Rücksprung der Basis), hält die anderen nicht auf: Es behält seinen
+    bisherigen Eintrag, ohne Eintrag fehlt es. Konflikte zwischen den Modulen lösen weiter `Invalid` aus."""
+    try:
+        bisher = {m['module']['id']: m for m in registry_lesen(registry)['modules']}
+    except Unsicher:
+        bisher = {}
+    gut, behalten, meldungen = [], [], []
+    for folder in installed_folders(programs):
+        try:
+            check_folder(folder)
+            gut.append(folder)
+        except Invalid as e:
+            mid = folder.parent.name
+            if mid in bisher:
+                behalten.append(bisher[mid])
+            meldungen.append(f'{mid}: ' + '; '.join(e.errors) + (' (bisheriger Eintrag bleibt)' if mid in bisher else ' (übergangen)'))
+    return check_list(gut, behalten), meldungen
+
+
+def check_list(folders: list, bekannt: list | None = None) -> dict:
+    """Die genannten Modulordner prüfen, dazu Konflikte zwischen ihnen und mit schon bekannten Einträgen (Ergebnis wie check_all)."""
+    errors, manifests = [], list(bekannt or [])
     for folder in folders:
         folder = Path(folder)
         try:

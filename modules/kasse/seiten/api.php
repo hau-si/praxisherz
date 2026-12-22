@@ -62,10 +62,10 @@ ks_json_antworten(static function (): array {
         'inbox_visit' => static fn(): array => $link($app->inboxVisit($text('invoice_id')), 'kassieren'),
         'inbox_tag' => static fn(): array => $app->inboxTag($text('invoice_id'), $text('tag', 12), (bool)($eingabe['on'] ?? false)),
         'day_stats' => static fn(): array => $app->dayStats(),
-        // Rote Zahl am Zahnrad: offene Pflichtpunkte und Fehler des Einrichtungs-Überblicks (nur mit Einstellungsrechten).
+        // Rote Zahl am Zahnrad: offene Pflichtpunkte und Fehler des Einrichtungs-Überblicks (nur für Admins: Nur sie können sie erledigen).
         'setup_count' => static function () use ($app): array {
             $offen = 0; $rot = 0;
-            foreach (Suite::settingsRights() ? Module::overview($app->config) : [] as $punkt) {
+            foreach (Suite::isAdmin() ? Module::overview($app->config) : [] as $punkt) {
                 $zustand = $punkt['state'] ?? '';
                 if ($zustand === 'error') { $rot++; $offen++; }
                 elseif ($zustand === 'open' && empty($punkt['optional'])) $offen++;

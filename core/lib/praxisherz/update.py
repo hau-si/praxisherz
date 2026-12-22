@@ -331,6 +331,16 @@ def busy_modules() -> list[str]:
     return out
 
 
+def _zu_neue_module(version: str) -> list[str]:
+    """Installierte Module, die mit der aufbewahrten Basis `version` nicht mehr laufen (deren core/API kennt ihre Schnittstelle nicht)."""
+    try:
+        kennt = {z.strip() for z in (CORE / 'releases' / version / 'API').read_text(encoding='utf-8').splitlines()}
+        module = manifest.registry_lesen(MODULES)['modules']
+    except (OSError, manifest.Unsicher):
+        return []
+    return [str(m['module'].get('name') or m['module']['id']) for m in module if str(m['module'].get('core_api')) not in kennt]
+
+
 def _ownership(root: Path) -> dict[str, list[int]]:
     """Besitzer (uid, gid) aller Dateien unter `root`, damit ein Rückschritt sie wieder so herstellt (copy2 behält den Besitzer nicht)."""
     out: dict[str, list[int]] = {}
@@ -506,6 +516,9 @@ def install(version: str, rollback_to_local: bool = False) -> None:
             target_snap = latest_snapshot(version)
             if target_snap is None:
                 raise Fehler(f'Für {version} gibt es keinen Daten-Schnappschuss; ein Rücksprung würde die Datenbank beschädigen.')
+            neuer = _zu_neue_module(version)
+            if neuer:
+                raise Fehler(f'Zurück auf {version} geht nicht: Folgende Module brauchen die neuere Basis und liefen danach nicht mehr: {", ".join(neuer)}.')
         else:
             if not release.newer(version, current):
                 raise Fehler(f'{version} ist nicht neuer als die installierte Version {current}.')

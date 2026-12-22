@@ -117,6 +117,37 @@ class Patientenkarte(unittest.TestCase):
                 self.fertig()
                 pg.close()
 
+    def test_verzeichnis_bietet_den_patienten_an(self):
+        """Praxis → Verzeichnis ohne geöffneten Eintrag: Karte des Patienten dieses Tabs, und das Skript läuft danach weiter (F1)."""
+        pg = self.neu()
+        pg.route('**/verwaltung/patienten', lambda r: r.fulfill(status=200, content_type='text/html; charset=utf-8', body='<!doctype html><html lang="de"><head>'
+                 '<script src="/assets/core.js" defer></script></head><body><main><h1>Verzeichnis</h1><div data-ph-angebot="/verwaltung/patienten"></div></main></body></html>'))
+        pg.goto(self.url + '/verwaltung/patienten')
+        pg.evaluate(f'() => window.Praxisherz.patient.waehlen({MAX})')
+        pg.reload(wait_until='networkidle')
+        self.assertEqual(pg.locator('[data-ph-angebot] .patient-karte').count(), 1)
+        pg.keyboard.press('F1')
+        pg.locator('.tasten-hilfe').wait_for()
+        self.assertEqual(self.fehler, [])
+
+    def test_aufnahme_mit_ton_bei_neuem(self):
+        """Die Basis setzt data-ton am body („Ton bei Neuem“): Die Aufnahme wird trotzdem nur einmal verdrahtet, Seiten ohne Aufnahme laufen durch."""
+        for pfad in (self.seiten()[2][1], '/telefon/anrufe'):
+            pg = self.neu()
+
+            def mit_ton(route):
+                a = route.fetch()
+                route.fulfill(response=a, body=a.text().replace('<body', '<body data-ton="1"', 1))
+            pg.route(self.url + pfad, mit_ton)
+            pg.add_init_script("HTMLMediaElement.prototype.play = function () { window.spielt = (window.spielt || 0) + 1; return Promise.resolve(); };")
+            pg.goto(self.url + pfad, wait_until='networkidle')
+            self.assertEqual(pg.locator('body[data-ton]').count(), 1)
+            if pfad != '/telefon/anrufe':
+                pg.locator('[data-ton-knopf]').first.click()
+                self.assertEqual(pg.evaluate('window.spielt'), 1)
+            self.assertEqual(self.fehler, [])
+            pg.close()
+
     def test_langer_name(self):
         """Ein langer Doppelname schiebt oder bricht um, verdeckt aber nie einen Knopf und läuft nicht aus der Karte."""
         lang = 'Oberhuber-Leutheusser-Beispielmann, Maximiliane-Friederike'

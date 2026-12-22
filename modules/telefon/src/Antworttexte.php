@@ -5,13 +5,25 @@ namespace PraxisherzTelefon;
 /**
  * Texte zum Anklicken an einem Anliegen und auf der Seite „SMS an Patienten“. Sie stehen zentral in der Basis (Praxis → Texte und Signatur) und kommen über
  * die Verbindung „texte“; hier werden nur die passenden ausgesucht und die Platzhalter eingesetzt. Dazu das Kürzel für Akteneinträge in T2med.
- * Bis die Basis die früheren Texte dieses Moduls übernommen hat (Auskunft, Schlüssel „texte“), gilt die alte Ablage; danach löscht aufraeumen() sie.
+ * Bis die Basis die früheren Texte dieses Moduls übernommen hat (Auskunft, Schlüssel „texte“), gilt die alte Ablage; danach legt aufraeumen() sie
+ * beiseite (AUFHEBEN Tage): Springt die Basis auf einen Stand vor der Übernahme zurück, werden die Texte von selbst noch einmal angeboten.
  */
 final class Antworttexte {
     public const MAX_TEXT = 320;
+    private const AUFHEBEN = 90;
 
     private static function datei(): string { return Anlage::$data . '/antworttexte.json'; }
     private static function dateiSignatur(): string { return Anlage::$data . '/mail-signatur.json'; }
+
+    private static function dateiAlt(): string { return Anlage::$data . '/texte-uebernommen.json'; }
+
+    /** Alte Ablage: texte (null = nie geändert) und signatur; nach der Übernahme aus der beiseitegelegten Datei. */
+    private static function ablage(): array {
+        $texte = self::lesen(self::datei())['texte'] ?? null;
+        $s = self::lesen(self::dateiSignatur())['text'] ?? null;
+        $b = self::lesen(self::dateiAlt());
+        return ['texte' => is_array($texte) ? $texte : ($b['texte'] ?? null), 'signatur' => is_string($s) ? $s : (is_string($b['signatur'] ?? null) ? $b['signatur'] : '')];
+    }
 
     private static function lesen(string $datei): array {
         $d = is_file($datei) ? json_decode((string)@file_get_contents($datei), true) : null;
@@ -29,17 +41,18 @@ final class Antworttexte {
         self::schreiben(['kuerzel' => $kuerzel] + self::lesen(self::datei()));
     }
 
-    private static function schreiben(array $d): void {
+    private static function schreiben(array $d, string $datei = ''): void {
+        $datei = $datei !== '' ? $datei : self::datei();
         $inhalt = (string)json_encode($d, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
-        $tmp = self::datei() . '.neu';
+        $tmp = $datei . '.neu';
         if (file_put_contents($tmp, $inhalt) !== strlen($inhalt)) throw new \RuntimeException('Die Einstellung ließ sich nicht speichern.');
         chmod($tmp, 0600);
-        rename($tmp, self::datei());
+        rename($tmp, $datei);
     }
 
     /** Frühere Texte dieses Moduls in der Form der Basis; null = nie geändert (die mitgelieferten gelten) oder schon übernommen. */
     private static function alt(): ?array {
-        $texte = tf_modul()->texteUebernommen() ? null : (self::lesen(self::datei())['texte'] ?? null);
+        $texte = tf_modul()->texteUebernommen() ? null : self::ablage()['texte'];
         if (!is_array($texte)) return null;
         $out = [];
         foreach ($texte as $t) {
@@ -54,14 +67,18 @@ final class Antworttexte {
     /** Für die einmalige Übernahme in die Basis (Auskunft); null = schon übernommen. @return ?array{liste:?array,signatur:string} */
     public static function uebergabe(): ?array {
         if (tf_modul()->texteUebernommen()) return null;
-        $s = self::lesen(self::dateiSignatur())['text'] ?? '';
-        return ['liste' => self::alt(), 'signatur' => is_string($s) ? trim($s) : ''];
+        return ['liste' => self::alt(), 'signatur' => trim(self::ablage()['signatur'])];
     }
 
-    /** Alte Ablage löschen, sobald die Basis sie übernommen hat (Haken anrufliste, jede Minute). */
+    /** Alte Ablage beiseitelegen, sobald die Basis sie übernommen hat, und nach AUFHEBEN Tagen löschen (Haken anrufliste, jede Minute). */
     public static function aufraeumen(): void {
         $d = self::lesen(self::datei());
-        if ((!isset($d['texte']) && !is_file(self::dateiSignatur())) || !tf_modul()->texteUebernommen()) return;
+        if (!isset($d['texte']) && !is_file(self::dateiSignatur())) {
+            if (is_file(self::dateiAlt()) && filemtime(self::dateiAlt()) < time() - self::AUFHEBEN * 86400) unlink(self::dateiAlt());
+            return;
+        }
+        if (!tf_modul()->texteUebernommen()) return;
+        self::schreiben(self::ablage(), self::dateiAlt());
         if (isset($d['texte'])) { unset($d['texte']); self::schreiben($d); }
         if (is_file(self::dateiSignatur())) unlink(self::dateiSignatur());
     }

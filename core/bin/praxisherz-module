@@ -3,7 +3,8 @@
 
   praxisherz-module anwenden                       Anfrage des Webinterfaces verarbeiten (praxisherz-module.path)
   praxisherz-module pruefen [--sofort]             Angebot (mitgeliefert, GitHub) und Bestand neu ermitteln; --sofort aktualisiert auch
-  praxisherz-module automatisch                    Module mit neuerer Version aktualisieren (nachts, praxisherz-module-auto.timer)
+  praxisherz-module automatisch                    Module mit neuerer Version aktualisieren (nachts und nach einem Update der Basis,
+                                                   praxisherz-module-auto)
   praxisherz-module liste                          installierte und verfügbare Module anzeigen
   praxisherz-module installieren ID [VERSION]      an der Konsole installieren bzw. aktualisieren
   praxisherz-module entfernen ID [--daten-loeschen]
@@ -22,12 +23,15 @@ def main(argv: list[str]) -> int:
     if argv in (['pruefen'], ['pruefen', '--sofort']):
         s = mo.check()
         # Der stündliche Dienst (praxisherz-module-pruefen, schreibgeschütztes System) ermittelt nur das Angebot.
-        # Installiert wird mit --sofort (Installer nach einem Basis-Update) oder nachts über „automatisch“.
+        # Installiert wird mit --sofort (Installer von Hand) oder über „automatisch“ (nachts, nach einem Basis-Update).
         if argv == ['pruefen', '--sofort']:
             mo.auto_update()
         return 1 if s.get('error') else 0
     if argv == ['automatisch']:
         # Nächtlicher Lauf (praxisherz-module-auto.timer): eigener Dienst ohne Schreibschutz, weil Module Pakete, Einheiten und nginx brauchen.
+        # Startet auch der Installer während eines Basis-Updates: dann erst, wenn die neue Basis geprüft ist (sie könnte noch zurückspringen).
+        if not mo.basis_abwarten():
+            return 0
         mo.check()
         mo.auto_update()
         mo.aufraeumen()

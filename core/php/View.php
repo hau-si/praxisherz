@@ -177,7 +177,7 @@ final class View {
             ['Fax: Drucker, Sperren, E-Mail bei neuem Fax', 'einstellungen#fax', 'fax faxdrucker vfax drucker ausland sperren sonderrufnummer aufbewahrung e-mail benachrichtigung faxeingang netzwerkordner fax-ausgang'],
             ['Scaneingang und Fax', 'einstellungen#eingaenge', 'scanner scannen netzwerkordner freigabe fax posteingang eingang'], ['Aufbereitung (leere Seiten, Texterkennung)', 'einstellungen#aufbereitung', 'ocr texterkennung drehen leere seiten verkleinern pdf'],
             ['KI für Dokumente', 'einstellungen#ki', 'ki künstliche intelligenz zusammenfassung erfassen dringend openai ionos stackit noirdoc lokal server modell'], ['Dokumente in die T2med-Akte', 'einstellungen#t2med', 't2med akte ablegen patient suchen eintrag kürzel'],
-            ['Papierkorb und Aufbewahrung', 'einstellungen#ablauf', 'löschen aufbewahren papierkorb tage vidieren dringend']], 'vorgaenge' => '?q=%s'],
+            ['Papierkorb und Aufbewahrung', 'einstellungen#ablauf', 'löschen aufbewahren papierkorb tage vidieren dringend']], 'vorgaenge' => ['Dokumente im Posteingang', '?q=%s']],
         'sono' => ['seiten' => [['Vorgänge (alle Untersuchungen)', 'vorgaenge', 'sono ultraschall sonographie voruntersuchung befund archiv abgeschlossen alt importiert übernommen liste tabelle zeitraum'], ['Fertige Untersuchungen', '?bereich=fertig', 'sono ultraschall sonographie voruntersuchung befund archiv abgeschlossen'], ['TIRADS-Rechner (Schilddrüsenknoten)', 'einstellungen#tirads', 'tirads eu-tirads knoten herd zyste schilddruese kontrolle feinnadelpunktion grenzwerte'], ['Neue Untersuchung', '?neu=1', 'ultraschall sonographie warteliste worklist auftrag patient anlegen echo abdomen carotis'],
             ['Bausteine', 'bausteine', 'befundbausteine normalbefund textbausteine organ abdomen echokardiographie carotis beinvenen urogenital schilddrüse struma knoten leistung leistungsziffern ziffern ebm goä kasse privat abrechnung aortenscreening aorta bauchaortenaneurysma schallbedingungen thorax thoraxsonographie lunge pleura pleuraerguss pneumothorax vorlage diagnose icd dauerdiagnose procedere kontrolle seite seitenangabe seitenlokalisation rechts links beidseits abschnitt tabelle sortieren'], ['Sonogeräte (Einrichten, Anleitung)', 'einstellungen#geraete', 'arbeitsplatz anmeldung gerät wählen vorwahl ohne festes gerät ultraschallgerät dicom ae-titel port worklist storage samsung siemens ge philips canon mindray esaote arbeitsplatz'],
             ['Messwerte zuordnen (Geräteprofil)', 'einstellungen#messwerte', 'messwerte profil exportieren importieren zuordnung standardwerte lvedd ef genormt echo samsung'], ['Bilder und Netzwerkordner', 'einstellungen#bilder', 'jpeg clips video mp4 einzelbilder nas ordner patientennummer aufbewahren auslagern speicherplatz behalten monate bilder holen zurückholen'],
@@ -220,16 +220,47 @@ final class View {
         return (string)json_encode((object)Ziele::wege(!empty($nav['admin']), (array)($nav['basis'] ?? []), $module), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
     }
 
+    /**
+     * Rechte für die Suchziele der Module: Modul → Anfang der Adresse → Rechte, von denen eines genügt ('' = nur Admins des Moduls). Es gilt der längste
+     * passende Anfang; ohne Zeile sieht das Ziel, wer das Modul öffnen darf. Neue Seite mit eigenem Recht ⇒ hier eintragen.
+     */
+    private const SUCHE_RECHTE = [
+        'kasse' => ['vorgaenge' => 'kassieren paid export storno periods', '?suche=' => 'kassieren', 'igel' => 'catalog', 'einstellungen' => 'inbox letter catalog', 'einstellungen#' => ''],
+        'signatur' => ['vorgaenge' => 'vorgaenge', 'editor' => 'vorlagen', 'einstellungen' => 'vorlagen', 'einstellungen#pad' => ''],
+        'telefon' => ['anrufe' => 'anrufe', 'sms' => 'vorgaenge', '?bereich=' => 'vorgaenge', '?suche=' => 'vorgaenge', 'anlage' => 'status nebenstellen', 'rufgruppen' => 'rufgruppen', 'rufgruppen?b=' => '', 'sprachmenue' => 'sprachmenue', 'statistik' => 'statistik',
+            'einstellungen' => 'nebenstellen', 'einstellungen?b=' => '', 'einstellungen?b=telefone' => 'nebenstellen', 'rueckfragen' => 'vorgaenge'],
+        'qm' => ['befragung' => 'befragung', 'neu' => 'schreiben', 'import' => 'schreiben'],
+        'homepage' => ['einrichtung' => ''],
+        'fragebogen' => ['vorlagen' => 'vorlagen', 'einstellungen' => '', 'bewertung' => 'bewertung', 'scores' => 'scores'],
+        'dokumente' => ['emails' => 'eingang', 'foto' => 'eingang', '?' => 'eingang', 'vidieren' => 'vidieren', 'aufgaben' => 'eingang vidieren', 'ausgang' => 'fax', 'einstellungen' => ''],
+        'sono' => ['vorgaenge' => 'auftrag befund', 'bausteine' => 'bausteine', 'einstellungen' => ''],
+        'personal' => ['team' => 'akte gehalt gespraeche fortbildungen zeiten bewerbungen', 'team?ansicht=zeiten' => 'zeiten', 'team?ansicht=gehalt' => 'gehalt', 'team?ansicht=fortbildungen' => 'fortbildungen', 'team?ansicht=lehrpraxis' => 'akte',
+            'team?ansicht=bewerbungen' => 'bewerbungen', 'team?reiter=zeugnis' => 'akte', 'urlaub?ansicht=antraege' => 'urlaub', 'terminal' => 'terminal', 'einstellungen' => 'akte gehalt fortbildungen zeiten urlaub dienstplan',
+            'einstellungen#arten' => 'fortbildungen', 'einstellungen#checklisten' => 'akte', 'einstellungen#erinnerungen' => 'akte', 'einstellungen#urlaub' => 'urlaub', 'einstellungen#tarif' => 'gehalt', 'einstellungen#zeit' => 'zeiten',
+            'einstellungen#dienstplan' => 'dienstplan'],
+        'tasks' => ['listen' => 'listen', 'raster' => 'listen', 'aufgabe' => 'listen'],
+    ];
+
+    /** Darf die Person das Suchziel öffnen? $rechte = null: Admin des Moduls (oder eine Basis, die die Rechte nicht mitgibt). @param list<string>|null $rechte */
+    private static function suchzielErlaubt(string $modul, string $ziel, ?array $rechte): bool {
+        if ($rechte === null) return true;
+        $noetig = null; $laenge = -1;
+        foreach (self::SUCHE_RECHTE[$modul] ?? [] as $anfang => $r) if (strlen($anfang) > $laenge && str_starts_with($ziel, $anfang)) { $laenge = strlen($anfang); $noetig = $r; }
+        return $noetig === null || array_intersect(explode(' ', $noetig), $rechte) !== [];
+    }
+
     /** Suchindex der Seitenleiste als JSON: Seiten, Einstellungen und Sprungziele in die Suche der Module. */
     private static function suchIndex(array $nav): string {
         $seiten = $einst = $vorg = [];
         $seiten[] = ['Mein Konto', '/konto', '', 'passwort e-mail authenticator passkey abmelden'];
         foreach (self::SUCHE_KONTO as $e) $einst[] = $e;
         foreach ((array)($nav['apps'] ?? []) as $href => $name) {
-            $id = (string)(((array)($nav['appmeta'][$href] ?? []))['id'] ?? '');
+            $meta = (array)($nav['appmeta'][$href] ?? []);
+            $id = (string)($meta['id'] ?? '');
+            $rechte = is_array($meta['rechte'] ?? null) ? $meta['rechte'] : null;
             $seiten[] = [(string)$name, (string)$href, 'Anwendung', ''];
-            foreach ((self::SUCHE_MODULE[$id]['seiten'] ?? []) as [$t, $unter, $w]) $einst[] = [$name . ': ' . $t, $href . $unter, (string)$name, $w];
-            if (isset(self::SUCHE_MODULE[$id]['vorgaenge'])) $vorg[] = [self::SUCHE_MODULE[$id]['vorgaenge'][0], $href . self::SUCHE_MODULE[$id]['vorgaenge'][1]];
+            foreach ((self::SUCHE_MODULE[$id]['seiten'] ?? []) as [$t, $unter, $w]) if (self::suchzielErlaubt($id, $unter, $rechte)) $einst[] = [$name . ': ' . $t, $href . $unter, (string)$name, $w];
+            if (isset(self::SUCHE_MODULE[$id]['vorgaenge']) && self::suchzielErlaubt($id, self::SUCHE_MODULE[$id]['vorgaenge'][1], $rechte)) $vorg[] = [self::SUCHE_MODULE[$id]['vorgaenge'][0], $href . self::SUCHE_MODULE[$id]['vorgaenge'][1]];
         }
         if (!empty($nav['admin'])) {
             foreach (self::MENU as $gruppe => $teile) foreach ($teile as $items) foreach ($items as $href => $label) $seiten[] = [$label, $href, $gruppe, ''];

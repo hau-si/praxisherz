@@ -1013,7 +1013,8 @@ class Nachrichten(Verbindungen):
         mail = {'id': '0a0b0c0d', 'art': 'email', 'name': 'Praxis', 'an': True, 'protokoll': 'imap', 'host': 'imap.example.org', 'port': 993,
                 'sicher': 'tls', 'abdruck': 'ab' * 32, 'nutzer': 'praxis@example.org',
                 'passwort': 'Mail-Passwort-1', 'ordner': 'INBOX', 'adresse': ''}
-        kim = {**self.KIM, 'id': '01020304', 'art': 'kim', 'name': 'KIM', 'port': 995, 'smtp_port': 465, 'smtp_fachdienst': 'smtp.kv.dox.kim.telematik:465'}
+        kim = {**self.KIM, 'id': '01020304', 'art': 'kim', 'name': 'KIM', 'port': 995, 'smtp_port': 465, 'smtp_fachdienst': 'smtp.kv.dox.kim.telematik:465',
+               'passwort_unlesbar': True}
         datei.write_text(json.dumps({'postfaecher': [mail, kim, {**mail, 'id': '99999999', 'host': 'kaputt host'}]}))
         with mock.patch.object(self.vb, 'DATEN', daten):
             st = self.request({'action': 'verteilen'})
@@ -1022,7 +1023,13 @@ class Nachrichten(Verbindungen):
         self.assertEqual((m['id'], m['adresse'], m['eigen'], m['abdruck'], m['passwort']), ('0a0b0c0d', 'praxis@example.org', False, 'ab' * 32,
                 'Mail-Passwort-1'), 'gehört zur Absenderadresse')
         self.assertEqual((k['id'], k['smtp_port']), ('01020304', 465))
-        self.assertIn('nicht übernommen', ' '.join(st['hinweise']))
+        offen = st['postfach_offen']
+        self.assertEqual(len(offen), 2, offen)
+        self.assertRegex(offen[0]['text'], 'KIM.*Passwort ließ sich aber nicht lesen')
+        self.assertRegex(offen[1]['text'], 'praxis@example.org.*nicht übernommen: Empfangen: Server')
+        self.assertNotIn('Mail-Passwort-1', json.dumps(st))
+        self.assertEqual(self.request({'action': 'verteilen'})['postfach_offen'], offen, 'bleibt stehen, bis es erledigt ist')
+        self.assertEqual(self.request({'action': 'postfach-offen-erledigt', 'id': offen[0]['id']})['postfach_offen'], offen[1:])
         with mock.patch.object(self.vb, 'DATEN', daten):                          # ein Verweis wird nicht verfolgt
             (daten / 'geheim').write_text('{}')
             datei.symlink_to(daten / 'geheim')

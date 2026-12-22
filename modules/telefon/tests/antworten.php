@@ -56,6 +56,11 @@ $GLOBALS['tf_test_modul'] = new PraxisherzModul('telefon', ['PRAXISHERZ_BENUTZER
 check(Antworttexte::uebergabe() === null && array_column(Antworttexte::liste('sms'), 'titel') === ['Karte', 'Für alle'], 'nach der Übernahme aus der Basis');
 Antworttexte::aufraeumen();
 check(json_decode((string)file_get_contents("$dir/daten/antworttexte.json"), true) === ['kuerzel' => 'WEB'] && !is_file("$dir/daten/mail-signatur.json") && Antworttexte::kuerzel() === 'WEB', 'alte Ablage weg, Kürzel bleibt');
+$GLOBALS['tf_test_modul'] = $k;                      // Basis auf einen Stand vor der Übernahme zurückgesprungen
+check(Antworttexte::uebergabe() === $ue, 'Texte und Signatur werden noch einmal angeboten');
+touch("$dir/daten/texte-uebernommen.json", time() - 91 * 86400);
+Antworttexte::aufraeumen();
+check(!is_file("$dir/daten/texte-uebernommen.json"), 'nach 90 Tagen endgültig weg');
 check(decoct(fileperms("$dir/daten/antworttexte.json") & 0777) === '600', 'Datei 0600');
 Antworttexte::kuerzelSpeichern('TEL');
 $GLOBALS['tf_test_modul'] = $k;

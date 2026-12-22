@@ -363,6 +363,7 @@ function test_postfaecher(): void {
         'ordner' => 'INBOX', 'fachdienst' => 'mail.kv.dox.kim.telematik:995', 'mandant' => 'M1', 'client' => 'C1', 'platz' => 'A1', 'smtp_port' => 0, 'smtp_fachdienst' => '', 'passwort_gesetzt' => true];
     [$env, $c] = con_env(['mail' => ['art' => 'smtp', 'host' => 'smtp.example.org', 'port' => 587, 'sicherheit' => 'starttls', 'benutzer' => 'praxis', 'absender' => 'Praxis@example.org', 'passwort_gesetzt' => true],
         'postfaecher' => [$fach, ['id' => '0e0e0e0e', 'adresse' => 'efax@example.org', 'an' => false] + $fach, $kim],
+        'postfach_offen' => [['id' => '0a0b0c0d', 'text' => 'Postfach „eFax“ aus Dokumente nicht übernommen: Passwort fehlt.']],
         'tests' => ['postfach:01020304' => ['ok' => false, 'meldung' => 'Zertifikat', 'zeit' => 1764000000, 'zertifikat' => str_repeat('ab', 32)]],
         'nutzung' => [['modul' => 'dokumente', 'name' => 'Dokumente', 'verbindung' => 'postfaecher', 'zweck' => 'Abruf', 'pflicht' => false]]]);
     [$b] = admin_browser($env);
@@ -380,6 +381,11 @@ function test_postfaecher(): void {
     $b->post('/verwaltung/verbindungen', ['aktion' => 'kim', 'id' => '01020304', 'an' => '1', 'passwort' => ' x '] + array_intersect_key($kim, array_flip(['adresse', 'host', 'port', 'sicher', 'fachdienst', 'mandant', 'client', 'platz'])));
     $a = req_v($env);
     check($a['action'] === 'kim' && $a['daten']['id'] === '01020304' && $a['daten']['an'] === true && $a['daten']['ohne_passwort'] === false && $a['daten']['passwort'] === ' x ', 'KIM speichern');
+    check(str_contains($b->get('/verwaltung/verbindungen')->body, 'Postfach „eFax“ aus Dokumente nicht übernommen'), 'nicht übernommenes Postfach steht auf der Seite');
+    $o = array_values(array_filter((new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c))->core(), fn($i) => $i['title'] === 'Postfach aus Dokumente neu eintragen'));
+    check(count($o) === 1 && $o[0]['state'] === 'error' && $o[0]['link'] === '/verwaltung/verbindungen', 'und als Punkt in der Einrichtung');
+    $b->post('/verwaltung/verbindungen', ['aktion' => 'postfach-offen-erledigt', 'id' => '0a0b0c0d']);
+    check(req_v($env) === ['action' => 'postfach-offen-erledigt', 'id' => '0a0b0c0d'], 'Hinweis erledigt');
     check($b->post('/verwaltung/verbindungen', ['aktion' => 'postfach-entfernen', 'id' => 'x'])->status === 422, 'falsche Kennung abgelehnt');
     $c2 = con_env(['postfaecher' => [$kim]])[1];
     check(!isset(\Praxisherz\Core\Avv::bedarf($c2->status())['mail']) && \Praxisherz\Core\Avv::bedarf(['postfaecher' => [$fach]] + $c2->status())['mail']['noetig'] === true, 'AVV: Empfang beim Anbieter ja, KIM nein');

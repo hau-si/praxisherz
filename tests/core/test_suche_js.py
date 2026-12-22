@@ -55,5 +55,22 @@ class Suche(unittest.TestCase):
         self.assertFalse([z for z in ziele if z.startswith('/verwaltung')], 'Einstellungen der Basis nur für Admins')
 
 
+    def test_module_nur_mit_recht(self):
+        php = '''require "core/php/Symbole.php"; require "core/php/View.php";
+$m = new ReflectionMethod(Praxisherz\\Core\\View::class, "suchIndex"); $m->setAccessible(true); $aus = [];
+foreach ([["telefon" => ["vorgaenge"], "personal" => ["eigenes"], "dokumente" => ["eingang"], "kasse" => ["kassieren"]], null] as $r) { $apps = $meta = [];
+  foreach (["telefon", "personal", "dokumente", "kasse"] as $id) { $apps["/$id/"] = $id; $meta["/$id/"] = ["id" => $id, "rechte" => $r[$id] ?? null]; }
+  $aus[] = json_decode($m->invoke(null, ["admin" => false, "apps" => $apps, "appmeta" => $meta])); }
+echo json_encode($aus);'''.replace('\\\\', '\\')
+        mfa, admin = json.loads(subprocess.run(['php', '-r', php], capture_output=True, text=True, check=True, cwd=WURZEL).stdout)
+        z = {e[1] for e in mfa['einstellungen']}
+        self.assertTrue({'/telefon/sms', '/telefon/?bereich=neu', '/personal/urlaub', '/dokumente/emails', '/kasse/vorgaenge'} <= z)
+        self.assertFalse({'/telefon/statistik', '/telefon/einstellungen?b=ki', '/personal/team?ansicht=gehalt', '/dokumente/vidieren',
+                           '/dokumente/einstellungen#ki', '/kasse/einstellungen', '/kasse/igel'} & z)
+        self.assertIn(['Dokumente im Posteingang', '/dokumente/?q=%s'], mfa['vorgaenge'])
+        a = {e[1] for e in admin['einstellungen']}
+        self.assertTrue(z < a and '/dokumente/einstellungen#ki' in a)
+
+
 if __name__ == '__main__':
     unittest.main()

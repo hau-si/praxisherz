@@ -1810,18 +1810,6 @@ document.querySelectorAll('details.zt-kopie').forEach(function (d) {
     var offen = document.querySelector('[data-ph-oeffnet]');
     if (offen) { try { P.oeffnen(JSON.parse(offen.getAttribute('data-ph-oeffnet') || 'null')); } catch (e) { /* unlesbar */ } }
   })();
-  // Verzeichnis ohne geöffneten Eintrag: den Patienten dieses Tabs anbieten (Karte wie in den Modulen; „Öffnen“ über die Patientennummer, sonst Suche nach dem Namen).
-  (function () {
-    var platz = document.querySelector('[data-ph-angebot]'), P = window.Praxisherz.patient, p = platz ? P.lesen() : null;
-    if (!p || !p.name || !window.Praxisherz.patientKarte) return;
-    var pfad = platz.getAttribute('data-ph-angebot') || '/verwaltung/patienten';
-    var auf = document.createElement('a'); auf.className = 'button pk-knopf'; auf.textContent = 'Öffnen'; auf.title = 'Eintrag im Verzeichnis öffnen';
-    auf.href = pfad + (p.nummer ? '?nr=' + encodeURIComponent(p.nummer) : '?q=' + encodeURIComponent(p.nachname || p.name));
-    var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
-    var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
-    platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
-      t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
-  })();
   // „Patient entfernen“ auf Seiten, die ihre Karte selbst zeichnen (Verzeichnis): data-ph-weg = Adresse danach.
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest ? e.target.closest('[data-ph-weg]') : null;
@@ -3644,4 +3632,17 @@ document.querySelectorAll('input[data-filtert]').forEach(function (feld) {
   function planen() { if (!geplant) { geplant = true; requestAnimationFrame(alle); } }
   if (window.MutationObserver) new MutationObserver(planen).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pk-wer', 'data-pk-ohne', 'data-pk-vorgang'] });
   planen();
+})();
+// Verzeichnis ohne geöffneten Eintrag: den Patienten dieses Tabs anbieten (Karte wie in den Modulen; „Öffnen“ über die Patientennummer, sonst Suche nach dem Namen).
+// Steht erst hier, weil patientKarte oben karteWer braucht.
+(function () {
+  var platz = document.querySelector('[data-ph-angebot]'), P = window.Praxisherz.patient, p = platz ? P.lesen() : null;
+  if (!p || !p.name || !window.Praxisherz.patientKarte) return;
+  var pfad = platz.getAttribute('data-ph-angebot') || '/verwaltung/patienten';
+  var auf = document.createElement('a'); auf.className = 'button pk-knopf'; auf.textContent = 'Öffnen'; auf.title = 'Eintrag im Verzeichnis öffnen';
+  auf.href = pfad + (p.nummer ? '?nr=' + encodeURIComponent(p.nummer) : '?q=' + encodeURIComponent(p.nachname || p.name));
+  var weg = window.Praxisherz.patientWeg(); weg.addEventListener('click', function () { P.vergessen(); platz.replaceChildren(); });
+  var g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(p.geburtsdatum || '');
+  platz.appendChild(window.Praxisherz.patientKarte({ name: p.name, nachname: p.nachname, vorname: p.vorname, info: [g ? 'geb. ' + g[3] + '.' + g[2] + '.' + g[1] : '', p.nummer ? 'Nr. ' + p.nummer : ''].filter(Boolean).join(' · '),
+    t2med: !p.quelle, quelle: p.quelle, knoepfe: [auf, weg] }));
 })();

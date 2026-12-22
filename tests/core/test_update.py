@@ -497,6 +497,16 @@ class Updater(Umgebung):
         self.request({'action': 'zurueck', 'version': '0.2.0'})
         self.assertIn('nicht aufbewahrt', self.status()['message'])
 
+    def test_von_hand_zurueck_nicht_ohne_die_module(self):
+        self.publish('0.4.0')
+        self.request({'action': 'installieren', 'version': '0.4.0'})
+        (self.t / 'core/releases/0.3.0/API').write_text('1\n2\n')
+        (self.t / 'modules.json').write_text(json.dumps({'modules': [{'module': {'id': 'alt', 'name': 'Alt', 'core_api': '2'}},
+                                                                           {'module': {'id': 'telefon', 'name': 'Telefon', 'core_api': '3'}}]}))
+        self.request({'action': 'zurueck', 'version': '0.3.0'})
+        self.assertEqual((self.status()['state'], self.current()), ('failed', '0.4.0'))
+        self.assertRegex(self.status()['message'], r'Zurück auf 0.3.0 geht nicht: Folgende Module .*: Telefon\.')
+
     def test_aufraeumen(self):
         for v in ('0.4.0', '0.5.0', '0.6.0', '0.7.0'):
             self.publish(v)
