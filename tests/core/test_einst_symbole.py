@@ -5,7 +5,7 @@ from pathlib import Path
 
 WURZEL = Path(__file__).resolve().parents[2]
 # Module, deren Bereiche ihr Symbol noch über die Überschrift bekommen (Angabe data-symbol folgt mit der Etappe „Arbeitsmodule“).
-OHNE_ANGABE = {'telefon', 'signatur', 'fragebogen', 'sono'}
+OHNE_ANGABE = {'fragebogen', 'signatur', 'sono'}
 # Einzelne neue Bereiche dieser Module mit Angabe stehen trotzdem schon in BEREICHE.
 # Dateien mit den Bereichen und ihre Kennungen; neuer Bereich ⇒ hier ergänzen.
 BEREICHE = {
@@ -13,6 +13,7 @@ BEREICHE = {
     'homepage': ['wordpress', 'texte', 'anfrage', 'stellen', 'bewertung', 'google'],
     'personal': ['zeit', 'zeitmodelle', 'urlaub', 'dienstplan', 'tarif', 'rechner', 'arten', 'checklisten', 'erinnerungen'],
     'sono': ['tirads'],
+    'telefon': [],   # Leiste vom Server, eigener Test (test_telefon_leiste)
     'tasks': ['aufgaben', 'zeitfenster', 'arbeitsplaetze', 'funktionen', 'wochenplan', 'benachrichtigung'],
 }
 # Überschriften der Module ohne Angabe: So müssen sie aus der Tabelle kommen.
@@ -89,6 +90,20 @@ class EinstSymbole(unittest.TestCase):
         php = (WURZEL / 'modules/kasse/src/Settings.php').read_text(encoding='utf-8')
         for abschnitt in re.findall(r"^        '([a-z_]+)' => \['label'", php, re.M):
             self.assertIn(f"'s-{abschnitt}'", block, f'Abschnitt {abschnitt} steht in keinem Bereich')
+
+    def test_telefon_leiste(self):
+        # Das Telefon baut die Leiste auf dem Server (Ansicht::BEREICHE): gleiche Symbole wie die Tabelle, wo sie das Thema kennt.
+        text = (WURZEL / 'modules/telefon/src/Ansicht.php').read_text(encoding='utf-8')
+        block = text.split('public const BEREICHE = [', 1)[1].split('\n    ];', 1)[0]
+        punkte = re.findall(r"\['([a-z]+)', '([^']+)', '([a-z-]+)', \[\[", block)
+        self.assertEqual(len(punkte), 11)
+        symbole = [s for _, _, s in punkte]
+        self.assertEqual(len(symbole), len(set(symbole)), 'Ein Symbol steht für zwei Bereiche')
+        for kennung, titel, symbol in punkte:
+            with self.subTest(bereich=kennung):
+                self.assertIn(symbol, self.bekannt)
+                if kennung in {'telefone', 'antworttexte', 'ki', 'fax'}:
+                    self.assertEqual(symbol, symbol_zu(titel, self.tabelle))
 
     def test_bekannt_und_ohne_widerspruch(self):
         muster = re.compile(r'<(?:details|section) class="[^"]*"(?: id="[^"]*")? data-symbol="([^"]*)"(.{0,260})', re.S)

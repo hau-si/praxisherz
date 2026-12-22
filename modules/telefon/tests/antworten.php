@@ -211,8 +211,8 @@ check(str_contains($html, 'Mehrere kommen in Frage') && substr_count($html, 'Die
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['darf_waehlen_patient' => false] + $c + ['patienten' => [['sicher' => false] + $tb, $tb2]], null, null);
 check(!str_contains($html, 'Diesen wählen') && !str_contains($html, 'data-tf-psuche'), 'ohne Recht keine Wahl');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb]], null, null);
-check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<details class="tf-panders"><summary>Anderen Patienten wählen</summary>') && str_contains($html, 'pk-marke pk-akte neutral buch')
-    && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Telefonbuch“, Suche zugeklappt');
+check(!str_contains($html, 'Diesen wählen') && str_contains($html, '<div class="tf-panders" id="tf-panders" hidden>') && str_contains($html, 'pk-marke pk-akte neutral buch')
+    && str_contains($html, '>Patient ändern</button>') && str_contains($html, '<strong>Mustermann, Max</strong>') && str_contains($html, 'passt: ') && !str_contains($html, 'title="Wahl aufheben"'), 'eindeutig: Karte „Verzeichnis“, „Patient ändern“ öffnet die Suche');
 zentral("$dir/patienten", static fn($z) => $z::speichern(0, ['vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '06.05.1962', 'nummer' => '815', 'tel' => ['0170 7654321']], 'patient'));
 wirft(fn() => Vorgaenge::patientWaehlen($k, $id, '999'), 'unbekannte Nummer', 'nicht (eindeutig) im Verzeichnis');
 check(Vorgaenge::patientWaehlen($k, $id, '0815') === 'Mustermann, Moritz (Nr. 815)', 'gewählt');
@@ -224,7 +224,7 @@ check(($gw['nummer'] ?? '') === '815' && str_contains(json_encode(Vorgaenge::kom
 check(Akte::ohneAkteTreffer($v, [$tb], $gw) === $gw && Akte::ohneAkteTreffer($v, [], ['geburt' => ''] + $gw) === null, 'gewählter Patient gilt ohne Aufruf (mit Geburtsdatum)');
 check(Akte::passtZu($v, ['nummer' => '815', 'vorname' => 'Moritz', 'nachname' => 'Mustermann', 'geburt' => '1962-05-06'], $gw) && !Akte::passtZu($v, $p, $gw) && Akte::passtZu($v, $p, null), 'Akte: gewählter Patient über die Nummer');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, $c + ['patienten' => [$tb], 'gewaehlt' => $gw], null, null);
-check(str_contains($html, 'patient-karte mit-akte tf-pk') && str_contains($html, 'pk-marke pk-akte neutral buch') && str_contains($html, 'data-pk-nummer="815"') && str_contains($html, 'Moritz Mustermann')
+check(str_contains($html, 'patient-karte mit-akte tf-pk') && str_contains($html, 'pk-marke pk-akte neutral buch') && str_contains($html, 'data-pk-nummer="815"') && str_contains($html, 'Mustermann, Moritz')
     && str_contains($html, 'gewählt von Anna Muster') && str_contains($html, 'title="Wahl aufheben"') && !str_contains($html, 'passt: ') && !str_contains($html, 'tag t2med'), 'gewählter Patient am Anliegen: Karte „Telefonbuch“ mit Mülltonne');
 $html = Ansicht::start([$v], 'neu', ['neu' => 1, 'bearbeitung' => 0], $v, ['akte' => ['patient' => $p], 'gewaehlt' => $gw] + $c, null, null);
 check(str_contains($html, 'anderer Patient') && str_contains($html, 'gewählt: Mustermann, Moritz, Nr. 815'), 'Akte des anderen Patienten: Warnung mit Wahl');
@@ -245,7 +245,7 @@ check(array_column($nummern, 'nummer') === ['+491701234567', '+49301234567'] && 
 mkdir("$dir/nachrichten", 0770);
 $kontext = ['patient' => $ps, 'bereit' => false, 'praxis' => $praxis, 'texte' => Antworttexte::muster(), 'gesendet' => [], 'text' => '', 'an' => '', 'csrf' => 'tok'];
 $html = Ansicht::sms($kontext, null, null);
-check(str_contains($html, 'Max Mustermann') && str_contains($html, 'noch nicht eingerichtet') && !str_contains($html, 'name="text"'), 'Seite ohne eingerichtete SMS');
+check(str_contains($html, 'Mustermann, Max') && str_contains($html, 'noch nicht eingerichtet') && !str_contains($html, 'name="text"'), 'Seite ohne eingerichtete SMS');
 wirft(fn() => Sms::senden($k, $t, '0170 1234567', 'Ihr Rezept ist fertig.', false, 'TEL'), 'ohne Nachrichten-Ausgang', 'nicht eingerichtet');
 @mkdir("$dir/verbindungen", 0700);
 file_put_contents("$dir/verbindungen/telefon.json", json_encode(['nachrichten' => ['ausgang' => "$dir/nachrichten", 'sms' => true, 'mail' => false]]));

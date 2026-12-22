@@ -503,8 +503,11 @@ if (typeof module !== 'undefined') module.exports = {smsZahl};
     k.setAttribute('aria-expanded', feld.hidden ? 'false' : 'true');
     if (feld.hidden) return;
     feld.scrollIntoView({block: 'nearest'});
-    const t = feld.querySelector('textarea');
-    if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) t.focus({preventScroll: true});
+    const t = feld.querySelector('textarea, input[type="search"]');
+    if (t && window.matchMedia('(hover: hover) and (min-width: 1001px)').matches) {
+      t.focus({preventScroll: true});
+      if (t.type === 'search') t.select();   // Name ist vorbelegt: gleich überschreiben, nicht davor schreiben
+    }
   }));
 })();
 

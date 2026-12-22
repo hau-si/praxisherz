@@ -290,6 +290,24 @@ class Ablaeufe(unittest.TestCase):
         self.assertIn(name, pg.locator('.vg-liste').inner_text())
         self.assertEqual(self.fehler, [])
 
+    def test_telefon_aufklappen(self):
+        # „Patient ändern“ öffnet das Suchfeld, „Mehr“ samt Wiedervorlage bleibt in der Karte, Aufklappzeilen der Einstellungen gehen mit der Maus auf
+        pg = self.seite('module', '/telefon/', 1440)
+        pg.get_by_role('button', name='Patient ändern').click()
+        such = pg.locator('#tf-panders input[type=search]')
+        such.wait_for()
+        self.assertNotEqual(such.input_value(), '')   # Name aus dem Anliegen vorbelegt …
+        pg.keyboard.type('muster')
+        self.assertEqual(such.input_value(), 'muster')   # … und beim Tippen ersetzt
+        pg.locator('.tf-mehr > summary').click()
+        pg.locator('.tf-mehr .tf-wv-mehr > summary').click()
+        karte, feld = pg.locator('.tf-vorgang').bounding_box(), pg.locator('.tf-mehr .tf-wv-pop').bounding_box()
+        self.assertLessEqual(feld['x'] + feld['width'], karte['x'] + karte['width'])
+        pg.goto(f"http://127.0.0.1:{self.ports['module']}/telefon/rufgruppen?b=reihenfolge", wait_until='networkidle')
+        pg.locator('#standards > summary').click()
+        pg.get_by_role('button', name='Standards speichern').wait_for()
+        self.assertEqual(self.fehler, [])
+
     def test_fragebogen_schicken(self):
         pg = self.seite('module', '/fragebogen/', 1440)
         pg.locator('.fb-kachel input[type=checkbox]').first.check()
