@@ -383,7 +383,7 @@ final class Ansicht {
                 . '<label>Neuer Befund zu diesen Bildern <select name="art" required>' . $arten . '</select></label> <button class="mit-icon" type="submit">' . self::ico('bearbeiten') . 'Befund anlegen</button>'
                 . '<p class="hinweis">Legt eine neue Untersuchung mit Kopien der Bilder an. Den Befund schreiben Sie dort wie gewohnt und übertragen ihn bei Bedarf an T2med (dafür den Patienten aus T2med in Sono öffnen).</p></form></section>';
         }
-        $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.') . '</p>'
+        $o .= '<div class="so-lesen">' . self::befundText($text) . '</div><p class="hinweis">' . sono_h(($s['kontext'] !== '' || $s['akte_weg'] !== '' ? 'An T2med übertragen' : 'Ohne T2med abgeschlossen') . ($s['uebertragen_von'] !== '' ? ' von ' . $s['uebertragen_von'] : '') . '.' . ($s['akte_weg'] !== '' ? ' ' . $s['akte_weg'] : '')) . '</p>'
             . '<div class="so-abschluss">' . self::untersuchungKnoepfe($s) . '<span class="so-knoepfe"><a class="button secondary mit-icon" href="' . sono_h(self::u('/pdf/' . (int)$s['id'])) . '" target="_blank" rel="noopener">' . self::ico('pdf') . 'PDF ansehen</a>';
         if ($befundRecht) {
             $o .= '<form method="post" action="' . sono_h(self::u('/')) . '" class="inline">' . self::csrfFeld() . '<input type="hidden" name="aktion" value="oeffnen"><input type="hidden" name="id" value="' . (int)$s['id'] . '">'

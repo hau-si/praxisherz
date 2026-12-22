@@ -38,7 +38,7 @@ if (($_SERVER['PRAXISHERZ_OEFFENTLICH'] ?? '') === 'starter') {
         $koerper = $roh(32768);
         $eingabe = strlen($koerper) <= 32768 ? json_decode($koerper, true) : null;
         if (!is_array($eingabe)) $json(['error' => 'Ungültige Anfrage.'], 400);
-        // Zugang „GDT“ (Einrichtung → T2med → Zugang je Modul): Auftrag als GDT-Datei statt FHIR-Kontext.
+        // Auftrag als GDT-Datei oder Aufruf mit FHIR-Kontext: beide gehen nebeneinander (Einrichtung → T2med → Zugang je Modul).
         if (PraxisherzGdt::istAufruf(sono_modul(), $eingabe)) $json(Start::ausGdt(sono_modul(), $eingabe, (string)($_SERVER['HTTP_HOST'] ?? '')));
         $json(Start::anlegen(sono_modul(), $eingabe, sono_fhir(), (string)($_SERVER['HTTP_HOST'] ?? '')));
     } catch (InvalidArgumentException | RuntimeException $e) {
@@ -314,7 +314,7 @@ try {
                     $teile = array_values(array_intersect(['pdf', 'eintrag'], is_array($_POST['teile'] ?? null) ? $_POST['teile'] : []));
                     if ($aktion === 'senden' && !$teile && !(int)(Studien::eins($id)['dok_ok'] ?? 0)) throw new InvalidArgumentException('Bitte wählen, was in die Akte soll (PDF, Sono-Eintrag oder beides).');
                     Uebertragung::abschliessen($k, sono_fhir(), $id, $wer, $aktion === 'senden', $teile);
-                    sono_weiter($hier, $aktion === 'senden' ? 'An T2med übertragen.' : 'Abgeschlossen.');
+                    sono_weiter($hier, $aktion === 'senden' ? trim('An T2med übertragen. ' . (string)(Studien::eins($id)['akte_weg'] ?? '')) : 'Abgeschlossen.');
                 case '/ oeffnen':
                     $darf($r['befund']);
                     Uebertragung::oeffnen($id);

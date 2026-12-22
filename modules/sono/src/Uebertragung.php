@@ -164,41 +164,19 @@ final class Uebertragung {
         return $k->t2medZugang(60);
     }
 
-    /** Kann diese Untersuchung jetzt an T2med gehen? '' = ja, sonst der Grund in Worten. */
+    /** Kann diese Untersuchung jetzt an T2med gehen (Aufruf aus der Akte, Device Flow oder GDT)? '' = ja, sonst der Grund in Worten. */
     public static function hindernis(\PraxisherzModul $k, array $s, ?int $jetzt = null): string {
-        if (self::gdt($k)) {
-            // Zugang „GDT“: an den Auftrag aus T2med (gleicher Patient) oder ohne Auftrag nach Patientennummer
-            if (\PraxisherzGdt::istKontext((string)$s['kontext']) && Start::patient((string)$s['kontext'], $jetzt) !== null) return self::hindernisAkte($s, $jetzt);
-            return trim((string)$s['nummer']) !== '' && trim((string)$s['nachname']) !== '' ? ''
-                : 'Ohne Patientennummer geht der Befund nicht per GDT an T2med. Bitte in T2med beim Patienten das Gerät „Praxisherz Sono“ aufrufen.';
-        }
         $grund = self::hindernisAkte($s, $jetzt);
-        // fehlt nur der (gültige) Aufruf aus der Akte, geht es auch über die Anmeldung ohne Aufruf aus der Akte
-        if ($grund !== '' && !str_contains($grund, 'anderen Patienten') && self::ohneAkte($k, $s) !== null) return '';
-        return $grund;
+        if ($grund === '' || str_contains($grund, 'anderen Patienten')) return $grund;
+        // fehlt nur der (gültige) Aufruf aus der Akte, geht es auch über den Device Flow oder per GDT nach Patientennummer
+        if (trim((string)$s['nachname']) !== '' && \PraxisherzRueckweg::moeglich($k, ['patient' => self::patientFuerT2med($s)]) !== []) return '';
+        return \PraxisherzGdt::an($k) ? 'Ohne Patientennummer geht der Befund nicht per GDT an T2med. Bitte den Patienten in T2med öffnen und dort „Sono“ aufrufen.' : $grund;
     }
 
-    /** Ist der Zugang „GDT“ gewählt (Einrichtung → T2med → Zugang je Modul)? */
-    public static function gdt(\PraxisherzModul $k): bool { return class_exists('PraxisherzGdt') && \PraxisherzGdt::aktiv($k); }
-
-    /**
-     * Zugang „GDT“: Befund (Text mit Diagnosen und Procedere) und PDF als Ergebnis des Geräts; die Bilder gehen nicht mit.
-     * Nie doppelt: dok_ok wie bei FHIR.
-     */
-    private static function gdtSenden(\PraxisherzModul $k, array $s, array $befund, string $pdf, int $id, ?int $jetzt): void {
-        if ((int)$s['dok_ok']) return;
-        $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
-        $text = Bausteine::text($s['art'], $befund);
-        $mehr = self::offen($s, $befund);
-        $akte = Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), true, true);
-        foreach ($mehr['diagnosen'] as $d) $akte .= "\nDiagnose: " . $d['icd'] . ' ' . ($d['text'] ?? '');
-        if ($mehr['procedere'] !== '') $akte .= "\nProcedere: " . $mehr['procedere'];
-        $patient = ['nummer' => (string)$s['nummer'], 'nachname' => (string)$s['nachname'], 'vorname' => (string)$s['vorname'],
+    /** Patient der Untersuchung für die Kette der Basis: Nummer und T2med-ID aus dem Aufruf bzw. Verzeichnis, Geburtsdatum als JJJJ-MM-TT. */
+    private static function patientFuerT2med(array $s): array {
+        return ['pid' => (string)$s['pid'], 'nummer' => trim((string)$s['nummer']), 'nachname' => (string)$s['nachname'], 'vorname' => (string)$s['vorname'],
             'geburtsdatum' => (string)(Studien::datum((string)$s['geburtsdatum']) ?? ''), 'geschlecht' => ['m' => 'male', 'w' => 'female', 'd' => 'other'][(string)($s['geschlecht'] ?? '')] ?? 'unknown'];
-        \PraxisherzGdt::zurueck($k, Speicher::$data, (string)$s['kontext'], $patient, 'sono', $akte, $pdf, $text['titel'] . ' ' . date('d.m.Y', $zeit), '', $jetzt);
-        Speicher::pdo()->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id]);
-        $merken = Speicher::pdo()->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
-        foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt ?? time()]);
     }
 
     /** Hindernis allein nach dem Aufruf aus der Akte (Kontext). */
@@ -212,7 +190,8 @@ final class Uebertragung {
 
     /**
      * Befund abschließen. $t2med = an T2med senden ($teile: 'pdf', 'eintrag'); sonst nur abschließen (PDF bleibt im Modul und im Netzwerkordner).
-     * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die zusätzlichen Bilder als PDF oder TIFF: tiff_ok, nur mit Einstellung „akte_bilder“); scheitert der Akteneintrag, bleibt die Untersuchung offen und der Knopf schickt nur ihn erneut.
+     * Das Dokument wird nie doppelt geschickt (dok_ok, ebenso die zusätzlichen Bilder als PDF oder TIFF: tiff_ok, nur mit Einstellung „akte_bilder“); scheitert der Akteneintrag, bleibt die
+     * Untersuchung offen und der Knopf schickt nur ihn erneut. Wege: PraxisherzRueckweg (Aufruf, Device Flow, GDT); „akte_weg“ sagt, wie es hineinkam.
      */
     public static function abschliessen(\PraxisherzModul $k, Fhir $fhir, int $id, string $wer, bool $t2med, array $teile = ['pdf', 'eintrag'], ?int $jetzt = null): void {
         $jetzt ??= time();
@@ -224,64 +203,15 @@ final class Uebertragung {
         $s['uebertragen_von'] = $wer;
         $pdf = self::pdf($k, $s, $befund);
         $pdo = Speicher::pdo();
-        if ($t2med && self::gdt($k)) {
+        $weg = '';
+        if ($t2med) {
             $grund = self::hindernis($k, $s, $jetzt);
             if ($grund !== '') throw new \RuntimeException($grund);
             try {
-                self::gdtSenden($k, $s, $befund, $pdf, $id, $jetzt);
-            } catch (\Throwable $e) {
-                $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
-                throw new \RuntimeException($e->getMessage());
-            }
-        } elseif ($t2med) {
-            $grund = self::hindernis($k, $s, $jetzt);
-            if ($grund !== '') throw new \RuntimeException($grund);
-            $token = self::hindernisAkte($s, $jetzt) === '' ? Start::token($k, $s['kontext'], $jetzt) : null;
-            if ($token === null && ($zugang = self::ohneAkte($k, $s)) !== null) {
-                // ohne gültigen Aufruf aus der Akte: Kontext über die Anmeldung der Basis (Suche, Prüfung der Patientennummer, Encounter)
-                try {
-                    if (Start::patient($s['kontext'], $jetzt) === null) {
-                        $r = $fhir->kontextOhneAkte($zugang, $s);
-                        $s['kontext'] = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
-                        $pdo->prepare('UPDATE studien SET kontext = ? WHERE id = ?')->execute([$s['kontext'], $id]);
-                    }
-                } catch (\Throwable $e) {
-                    $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
-                    throw new \RuntimeException($e->getMessage());
-                }
-                $token = (string)$zugang['token'];
-            }
-            if ($token === null) throw new \RuntimeException('Die Verbindung zur Patientenakte ist abgelaufen. Bitte in T2med erneut „Sono“ anklicken.');
-            $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
-            $titel = Bausteine::text($s['art'], $befund)['titel'];
-            try {
-                if (in_array('pdf', $teile, true) && !(int)$s['dok_ok']) {
-                    $fhir->dokumentAblegen($s['kontext'], $token, $pdf, $titel . ' ' . date('d.m.Y', $zeit), $jetzt);
-                    $pdo->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id]);
-                }
-                // Bilder zusätzlich (Einstellung „akte_bilder“); tiff_ok merkt beide Arten, damit nichts doppelt kommt
-                $art = in_array('pdf', $teile, true) && !(int)$s['tiff_ok'] ? self::bilderArt() : '';
-                $bildTitel = $titel . ' Bilder ' . date('d.m.Y', $zeit);
-                if ($art === 'pdf' && ($bp = self::bilderPdf($s, $bildTitel)) !== null) {
-                    $fhir->dokumentAblegen($s['kontext'], $token, $bp, $bildTitel, $jetzt);
-                    $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
-                } elseif ($art === 'tiff' && ($tiff = self::tiff($s)) !== null) {
-                    $fhir->bilderAblegen($s['kontext'], $token, $tiff, $bildTitel, $jetzt);
-                    $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id]);
-                }
-                if (in_array('eintrag', $teile, true)) {
-                    $kuerzel = Speicher::wert('akte_kuerzel', 's');
-                    $mehr = self::offen($s, $befund);
-                    // Leistung: mit eigenem Kürzel als eigene Freitextzeile, sonst als abgesetzte Zeile im Sono-Eintrag
-                    $lk = Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL);
-                    $text = Bausteine::text($s['art'], $befund);
-                    $leistung = $text['leistung'];
-                    $weitere = $text['anamnese'] !== '' ? [['art' => 'anamnese', 'kuerzel' => '', 'text' => $text['anamnese']]] : [];   // Anamnese immer als eigene Zeile
-                    if ($lk !== '' && $leistung) $weitere[] = ['kuerzel' => $lk, 'text' => $leistung['text']];
-                    $fhir->eintragAblegen($s['kontext'], $token, $kuerzel, Bausteine::akte($s['art'], $befund, Speicher::wert('akte_umfang', 'voll'), date('d.m.Y', $zeit), $lk === '', false), $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere);
-                    $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
-                    foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
-                    if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);
+                $r = self::inDieAkte($k, $fhir, $s, $befund, $pdf, $teile, $jetzt);
+                if ($r !== null) {
+                    $weg = $r['text'];
+                    if ($r['weg'] === 'geraet') $s['kontext'] = Start::ohneAkte($r['kontext'], $r['patient'], $jetzt);
                 }
             } catch (\Throwable $e) {
                 $pdo->prepare('UPDATE studien SET fehler = ? WHERE id = ?')->execute([mb_substr($e->getMessage(), 0, 300), $id]);
@@ -289,8 +219,61 @@ final class Uebertragung {
             }
         }
         self::pdfMerken($id, $pdf);
-        $pdo->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ?, uebertragen_von = ?, fehler = '', kontext = ?, pdf_abgelegt = 0 WHERE id = ?")
-            ->execute([$jetzt, mb_substr($wer, 0, 80), $t2med ? $s['kontext'] : '', $id]);
+        $pdo->prepare("UPDATE studien SET status = 'uebertragen', uebertragen = ?, uebertragen_von = ?, fehler = '', kontext = ?, akte_weg = ?, pdf_abgelegt = 0 WHERE id = ?")
+            ->execute([$jetzt, mb_substr($wer, 0, 80), $t2med ? $s['kontext'] : '', mb_substr($weg, 0, 600), $id]);
+    }
+
+    /**
+     * Befund in die Akte über die gemeinsame Kette der Basis (PraxisherzRueckweg): Aufruf aus T2med, sonst Device Flow, sonst GDT. Jeder Teil wird für
+     * sich gemerkt (dok_ok, tiff_ok, gesendet). Per GDT gehen PDF und Text (mit Diagnosen und Procedere im Text); kodierte Diagnosen und die
+     * zusätzlichen Bilder kann GDT nicht. null = nichts zu senden.
+     */
+    private static function inDieAkte(\PraxisherzModul $k, Fhir $fhir, array $s, array $befund, string $pdf, array $teile, int $jetzt): ?array {
+        $pdo = Speicher::pdo();
+        $id = (int)$s['id'];
+        $zeit = (int)($s['bilder_zeit'] ?: $s['erstellt']);
+        $text = Bausteine::text($s['art'], $befund);
+        $titel = $text['titel'];
+        $a = [];
+        if (in_array('pdf', $teile, true)) {
+            $a[] = ['name' => 'Befund-PDF', 'steht' => (bool)(int)$s['dok_ok'], 'gdt' => ['pdf' => $pdf],
+                'fhir' => static fn(Fhir $f, string $x, string $t) => $f->dokumentAblegen($x, $t, $pdf, $titel . ' ' . date('d.m.Y', $zeit), $jetzt),
+                'gesichert' => static fn() => $pdo->prepare('UPDATE studien SET dok_ok = 1 WHERE id = ?')->execute([$id])];
+            // Bilder zusätzlich (Einstellung „akte_bilder“); tiff_ok merkt beide Arten, damit nichts doppelt kommt
+            $art = !(int)$s['tiff_ok'] ? self::bilderArt() : '';
+            $bildTitel = $titel . ' Bilder ' . date('d.m.Y', $zeit);
+            $bilder = $art === 'pdf' ? self::bilderPdf($s, $bildTitel) : ($art === 'tiff' ? self::tiff($s) : null);
+            if ($bilder !== null) $a[] = ['name' => 'Bilder als eigenes Dokument', 'gdt' => null,
+                'fhir' => static fn(Fhir $f, string $x, string $t) => $art === 'pdf' ? $f->dokumentAblegen($x, $t, $bilder, $bildTitel, $jetzt) : $f->bilderAblegen($x, $t, $bilder, $bildTitel, $jetzt),
+                'gesichert' => static fn() => $pdo->prepare('UPDATE studien SET tiff_ok = 1 WHERE id = ?')->execute([$id])];
+        }
+        if (in_array('eintrag', $teile, true)) {
+            $kuerzel = Speicher::wert('akte_kuerzel', 's');
+            $umfang = Speicher::wert('akte_umfang', 'voll');
+            $mehr = self::offen($s, $befund);
+            // Leistung: mit eigenem Kürzel als eigene Freitextzeile, sonst als abgesetzte Zeile im Sono-Eintrag
+            $lk = Speicher::wert('leistung_kuerzel', Bausteine::LEISTUNG_KUERZEL);
+            $leistung = $text['leistung'];
+            $weitere = $text['anamnese'] !== '' ? [['art' => 'anamnese', 'kuerzel' => '', 'text' => $text['anamnese']]] : [];   // Anamnese immer als eigene Zeile
+            if ($lk !== '' && $leistung) $weitere[] = ['kuerzel' => $lk, 'text' => $leistung['text']];
+            $akte = Bausteine::akte($s['art'], $befund, $umfang, date('d.m.Y', $zeit), $lk === '', false);
+            $gdt = Bausteine::akte($s['art'], $befund, $umfang, date('d.m.Y', $zeit), true, true);
+            foreach ($mehr['diagnosen'] as $d) $gdt .= "\nDiagnose: " . $d['icd'] . ' ' . ($d['text'] ?? '');
+            if ($mehr['procedere'] !== '') $gdt .= "\nProcedere: " . $mehr['procedere'];
+            $a[] = ['name' => 'Akteneintrag', 'gdt' => ['text' => $gdt], 'nicht' => $mehr['diagnosen'] ? 'kodierte Diagnosen (stehen nur im Text)' : '',
+                'fhir' => static fn(Fhir $f, string $x, string $t) => $f->eintragAblegen($x, $t, $kuerzel, $akte, $jetzt, $mehr['diagnosen'], $mehr['procedere'], $weitere),
+                'gesichert' => static function () use ($pdo, $id, $s, $mehr, $jetzt): void {
+                    $merken = $pdo->prepare('INSERT INTO gesendet (studie, patient, art, schluessel, rel, zeit) VALUES (?, ?, ?, ?, ?, ?)');
+                    foreach ($mehr['diagnosen'] as $d) $merken->execute([$id, self::patientKennung($s), 'dx', $d['icd'], $d['rel'], $jetzt]);
+                    if ($mehr['procedere'] !== '') $merken->execute([$id, self::patientKennung($s), 'proc', sha1($mehr['procedere']), '', $jetzt]);
+                }];
+        }
+        if (!array_filter($a, static fn($t) => empty($t['steht']))) return null;
+        $p = Start::patient((string)$s['kontext'], $jetzt);
+        // Kontext aus einem früheren Device Flow gilt nicht als Aufruf: die Kette legt dafür einen neuen an.
+        return \PraxisherzRueckweg::ablegen($k, ['kontext' => !empty($p['ohne_akte']) ? '' : (string)$s['kontext'], 'token' => (string)(Start::token($k, (string)$s['kontext'], $jetzt) ?? ''), 'bis' => $p['bis'] ?? null,
+            'patient' => self::patientFuerT2med($s), 'daten' => Speicher::$data, 'aktion' => 'sono', 'titel' => $titel . ' ' . date('d.m.Y', $zeit), 'fhir' => $fhir, 'teile' => $a, 'jetzt' => $jetzt,
+            'abgelaufen' => 'Die Verbindung zur Patientenakte ist abgelaufen. Bitte in T2med erneut „Sono“ anklicken.']);
     }
 
     /** Abgeschlossene Untersuchung wieder öffnen (z. B. Tippfehler). In T2med bleibt, was schon dort ist; beim erneuten Senden kommt ein weiteres Dokument dazu. */

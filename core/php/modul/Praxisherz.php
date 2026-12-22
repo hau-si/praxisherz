@@ -1555,7 +1555,7 @@ final class PraxisherzRueckweg {
      *  platz                 Arbeitsplatz für die GDT-Datei oder Closure, die ihn liefert bzw. mit verständlicher Meldung wirft; '' = PC der Person bzw.
      *                        im Hintergrund der nächste Agent
      *  zugang                Closure statt $k->t2medZugang() (Tests), abgelaufen = eigene Meldung bei abgelaufenem Aufruf, jetzt
-     * Liefert ['weg' => fhir|geraet|gdt (letzter benutzter Weg), 'kontext' => zuletzt benutzter Kontext, 'kennung' => GDT-Datei, 'grund' => warum nicht
+     * Liefert ['weg' => fhir|geraet|gdt (letzter benutzter Weg), 'kontext' => zuletzt benutzter Kontext, 'patient' => Patient beim Device Flow, 'kennung' => GDT-Datei, 'grund' => warum nicht
      * der vorige Weg, 'satz' => für die Anzeige („per GDT, weil …“), 'nicht' => Liste (was fehlt), 'hinweise' => Liste, 'text' => alles in einem Satz].
      */
     public static function ablegen(PraxisherzModul $k, array $a): array {
@@ -1565,7 +1565,7 @@ final class PraxisherzRueckweg {
         $patient = self::patient($a, $kontext, $jetzt);
         $offen = array_values(array_filter($a['teile'] ?? [], static fn($t) => empty($t['steht'])));
         if (!$offen) throw new RuntimeException('Nichts an T2med zu übergeben.');
-        $e = ['weg' => '', 'kontext' => '', 'kennung' => '', 'grund' => '', 'satz' => '', 'nicht' => [], 'hinweise' => [], 'wege' => []];
+        $e = ['weg' => '', 'kontext' => '', 'patient' => [], 'kennung' => '', 'grund' => '', 'satz' => '', 'nicht' => [], 'hinweise' => [], 'wege' => []];
         $gruende = []; $fehler = [];
         $fhir = null;
         $zugriff = static function () use (&$fhir, $a, $k): object {
@@ -1590,7 +1590,11 @@ final class PraxisherzRueckweg {
                 $fehler[] = 'Die Anmeldung ohne Aufruf aus der Akte fehlt oder ist abgelaufen (Einrichtung → T2med → Anmeldung ohne Aufruf aus der Akte).';
             } else {
                 $neu = '';
-                try { $neu = (string)$zugriff()->kontextOhneAkte($zugang, $patient)['kontext']; }
+                try {
+                    $x = $zugriff()->kontextOhneAkte($zugang, $patient);
+                    $neu = (string)$x['kontext'];
+                    $e['patient'] = (array)($x['patient'] ?? []);
+                }
                 catch (\RuntimeException | \InvalidArgumentException $x) { $gruende[] = self::grund($x, 'geraet'); $fehler[] = $x->getMessage(); }
                 if ($neu !== '') self::perFhir($zugriff, $neu, (string)$zugang['token'], 'geraet', $offen, $e, $gruende, $fehler);
             }

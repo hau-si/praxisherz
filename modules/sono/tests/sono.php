@@ -347,6 +347,21 @@ check(str_contains(Uebertragung::hindernis($k, Studien::eins($fremd)), 'anderen 
 Studien::loeschen($fremd);
 Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$ga); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$ga);
 unlink("$dir/zugang/sono.json");
+// Ersatzweg GDT (Kette der Basis): Aufruf über FHIR abgelaufen, Patientennummer aus dem Aufruf; kodierte Diagnosen kann GDT nicht
+$vorVerb = (string)file_get_contents("$dir/verbindungen/sono.json");
+@mkdir("$dir/gdt-erg", 0770);
+file_put_contents("$dir/verbindungen/sono.json", json_encode(['t2med_zugang' => ['weg' => 'fhir', 'gdt' => true, 'aufruf' => true, 'ohne' => false, 'ordner' => "$dir/gdt-erg"]] + array_diff_key(json_decode($vorVerb, true), ['t2med_geraet' => 1])));
+$gw = Studien::anlegen(['vorname' => 'Max', 'nachname' => 'Mustermann', 'geburtsdatum' => '1970-04-01', 'nummer' => '4711', 'pid' => 'p-1'], 'abdomen', 0, 't2med', 'anna', 'ctx-alt');
+$bildAnlegen($gw, 1, 1);
+check(Uebertragung::hindernis($k, Studien::eins($gw)) === '' && str_contains(Uebertragung::hindernis($k, ['nummer' => ''] + Studien::eins($gw)), 'Ohne Patientennummer'), 'abgelaufen: mit GDT und Patientennummer übertragbar');
+$vorher = count($fhir->dokumente);
+Uebertragung::abschliessen($k, $fhir, $gw, 'Dr. med. Erika Beispiel', true);
+$gs = Studien::eins($gw);
+$gj = json_decode((string)file_get_contents(glob("$dir/gdt-erg/gdt-*.json")[0] ?? '/dev/null'), true);
+check($gs['status'] === 'uebertragen' && count($fhir->dokumente) === $vorher && str_contains($gs['akte_weg'], 'per GDT, weil der Zugang aus T2med abgelaufen war') && $gj['patient']['nummer'] === '4711' && $gj['pdf'] !== '' && $gj['text'] !== '', 'per GDT: ' . $gs['akte_weg']);
+check(str_contains(\PraxisherzSono\Ansicht::fertig($gs, Bausteine::text($gs['art'], Studien::befund($k, $gs)), true), 'per GDT, weil'), 'Anzeige an der Untersuchung');
+Speicher::pdo()->exec('DELETE FROM bilder WHERE studie = ' . (int)$gw); Speicher::pdo()->exec('DELETE FROM studien WHERE id = ' . (int)$gw);
+file_put_contents("$dir/verbindungen/sono.json", $vorVerb);
 $dr = Fhir::dokumentRessource('ctx-1', '%PDF-x', 'Sonographie', time());
 check($dr['resourceType'] === 'DocumentReference' && $dr['content'][0]['attachment']['contentType'] === 'application/pdf' && $dr['content'][0]['attachment']['data'] === base64_encode('%PDF-x'), 'DocumentReference');
 check(wirft(fn() => Start::anlegen($k, ['context_id' => 'ctx-1', 'oauth_token' => 'x', 'fhir_base_url' => 'https://t2med.example.org/aps/fhir/api/r4'], $fhir, 'böse host'), 'Servername') !== '', 'Servername geprüft');
