@@ -289,11 +289,11 @@ $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patie
 check($r->status === 303 && preg_match('/id=(\d+)/', (string)$r->header('Location'), $x) === 1, 'Patient anlegen: ' . $r->status . ' ' . substr($r->body, 0, 300));
 $mia = (int)$x[1];
 $p = $b->follow();
-check(str_contains($p->body, 'Mia Muster') && str_contains($p->body, 'Einwilligung in den Versand') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
+check(str_contains($p->body, 'Muster, Mia</strong>') && str_contains($p->body, 'Einwilligung in den Versand') && str_contains($p->body, 'Mündlich zugestimmt') && str_contains($p->body, 'Gespeichert.'), 'Patient angezeigt');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'einwilligung', 'rid' => (string)$mia, 'stand' => 'ja', 'quelle' => 'muendlich']);
 check($r->status === 303 && Verzeichnis::eintrag($mia)['einw_wer'] === 'Carla' && str_contains($b->follow()->body, 'vor jedem Versand per E-Mail kommt eine Warnung'), 'mündlich vermerkt mit Namen');
 $r = $b->post('/verwaltung/patienten', ['aktion' => 'speichern', 'art' => 'patient', 'rid' => (string)$mia, 'vorname' => 'Mia', 'nachname' => 'Muster', 'geburt' => '31.02.2003']);
-check($r->status === 422 && str_contains($r->body, 'TT.MM.JJJJ') && str_contains($r->body, 'Mia Muster'), 'Fehler bleibt auf der Seite: ' . $r->status);
+check($r->status === 422 && str_contains($r->body, 'TT.MM.JJJJ') && str_contains($r->body, 'Muster, Mia</strong>'), 'Fehler bleibt auf der Seite: ' . $r->status);
 $j = json_decode($b->get('/patienten/wahl?q=muster')->body, true);
 check($j['ok'] === true && $j['verzeichnis'] === true && $j['treffer'][0]['nummer'] === '6001' && !str_contains(json_encode($j), '2223334'), 'Patientenwahl der Module ohne Telefonnummern: ' . json_encode($j));
 // Liste einlesen über die Seite (roh in Teilen, CSRF im Kopf)
@@ -374,7 +374,7 @@ check(PraxisherzPatienten::verzeichnis() === null && PraxisherzPatienten::finden
 // ---- Regeln, Löschen mit Bestätigung, erneutes Einlesen (am Ende: löscht alle Patienten) ----
 Verzeichnis::$nurLesen = false; Verzeichnis::zuruecksetzen();
 check($b->post('/verwaltung/patienten', ['aktion' => 'regeln', 'abweichend' => 't2med', 'fehlende' => 'behalten', 'kontakt' => 'eigen'])->status === 403, 'Regeln nur Admin');
-check(str_contains($b->get('/verwaltung/patienten?ansicht=einstellungen')->body, 'Erneut einlesen: so geht es') && !str_contains($b->get('/verwaltung/patienten?ansicht=einstellungen')->body, 'value="regeln"'), 'Regeln für MFA nur zu lesen');
+check(str_contains($b->get('/verwaltung/patienten?ansicht=einstellungen')->body, '<summary>So geht es</summary>') && !str_contains($b->get('/verwaltung/patienten?ansicht=einstellungen')->body, 'value="regeln"'), 'Regeln für MFA nur zu lesen');
 [$ab] = admin_browser($env, 'adele');
 Verzeichnis::importAblegen($csv([$zeile('6001', 'Mia', 'Muster', '01.02.2003', '', '0170 2223334')]));
 Verzeichnis::abgleich(true, 't2med');

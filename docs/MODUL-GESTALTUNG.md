@@ -130,6 +130,15 @@ CSS (Basis: in `core.css`; Module tragen es bis auf Weiteres in ihrer eigenen St
 - **Ladezustand:** POST-Formulare bekommen ihn von selbst; eigene Abfragen setzen `aria-busy="true"` am Knopf.
 - **Geld-Rückfragen (Kasse):** Aufklappfeld unter der Zeile mit Patient, Betrag, Folge (`window.ksRueckfrage`).
 
+### Formulare mit mehreren Aktionen (Basis)
+
+- `div.verb-block` um `<form class="box">` und `<div class="actions">`: „Speichern“, Prüfen, Test und Entfernen stehen in einer Reihe, obwohl
+  es getrennte Formulare sind; Entfernen rückt nach rechts, die Rückmeldung (`p`) steht darunter.
+- `div.form-zwei` = zwei Spalten, `div.form-zwei.drei` = drei ab 1200 px Fensterbreite.
+- `h3.abschnitt` = Abschnitt in einer Karte mit feiner Linie darüber.
+- Mehr als fünf Bereiche einer Seite: Liste links vom Server (`div.einst-an` > `nav.einst-nav` mit `a.an[aria-current]` + `div.einst-inhalt`,
+  Beispiel Einrichtung → Sicherheit), nicht mehr Knöpfe im Seitenkopf.
+
 ### Symbole in den Einstellungen
 
 Jeder Bereich in `[data-einst]` zeigt links sein Symbol (18 px, grau; im gewählten Bereich grün). Angabe am Bereich:

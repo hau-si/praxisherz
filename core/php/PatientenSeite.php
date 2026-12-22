@@ -150,7 +150,7 @@ final class PatientenSeite {
     }
 
     private function fest(?array $e, array $d): string {
-        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($e ? self::symbol((string)$e['symbol']) : '') . V::h($e ? Verzeichnis::name($e) : 'Neuer Eintrag') . '</h3>'
+        $o = '<section class="card"><div class="kartenkopf"><h2>' . ($e ? self::symbol((string)$e['symbol']) : '') . V::h($e ? Verzeichnis::name($e) : 'Neuer Eintrag') . '</h2>'
             . ($e ? '<a class="ib haupt" href="' . self::adresse($d, ['id' => (int)$e['rid'], 'bneu' => 1]) . '" title="Bereich hinzufügen (z. B. Wohnbereich, Station, Stockwerk)" aria-label="Bereich hinzufügen">' . V::icon('plus') . '</a>' : '') . '</div>';
         $gruppen = '';
         foreach (array_keys($d['gruppen']) as $g) $gruppen .= '<option value="' . V::h((string)$g) . '">';
@@ -171,7 +171,7 @@ final class PatientenSeite {
         $b = null;
         foreach ($e['bereiche'] as $x) if ((int)$x['bid'] === $bid) $b = $x;
         $zurueck = self::adresse($d, ['id' => (int)$e['rid']]);
-        $o = '<section class="card"><div class="kartenkopf"><h3>' . ($b ? self::symbol((string)$b['symbol']) . V::h((string)$b['name']) : 'Neuer Bereich') . '</h3>'
+        $o = '<section class="card"><div class="kartenkopf"><h2>' . ($b ? self::symbol((string)$b['symbol']) . V::h((string)$b['name']) : 'Neuer Bereich') . '</h2>'
             . '<a class="vz-gehoert" href="' . $zurueck . '">gehört zu: ' . V::h(Verzeichnis::name($e)) . '</a></div>';
         if ($bid > 0 && !$b) return $o . '<p class="muted">Diesen Bereich gibt es nicht mehr.</p></section>';
         $o .= $this->form('bereich-speichern', '<input type="hidden" name="art" value="fest"><input type="hidden" name="rid" value="' . (int)$e['rid'] . '"><input type="hidden" name="bid" value="' . (int)($b['bid'] ?? 0) . '"><div class="vz-zwei">'
@@ -201,8 +201,8 @@ final class PatientenSeite {
             $tab = (string)$e['geburt'] !== '' ? ' data-ph-oeffnet="' . V::h((string)json_encode(['quelle' => (string)$e['nummer'] !== '' ? 'telefonbuch' : 'hand', 'vorname' => (string)$e['vorname'], 'nachname' => (string)$e['nachname'],
                 'geburtsdatum' => (string)$e['geburt'], 'nummer' => (string)$e['nummer']], JSON_UNESCAPED_UNICODE)) . '"' : '';
             $o .= '<div class="patient-karte"' . $tab . '><div class="pk-marke ' . $quelle[0] . '">' . V::icon($e['quelle'] === 't2med' ? 'adressbuch' : 'person') . '<span>' . $quelle[1] . '</span></div>'
-                . '<div class="pk-text"><strong>' . V::h(trim($e['vorname'] . ' ' . $e['nachname'])) . '</strong><span>' . V::h(implode(' · ', array_filter([
-                    $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Patientennummer ' . $e['nummer'] : 'ohne Patientennummer',
+                . '<div class="pk-text"><strong>' . V::h(Verzeichnis::name($e)) . '</strong><span>' . V::h(implode(' · ', array_filter([
+                    $e['geburt'] !== '' ? 'geb. ' . self::datum((string)$e['geburt']) : '', $e['nummer'] !== '' ? 'Nr. ' . $e['nummer'] : 'ohne Patientennummer',
                     (int)$e['hand'] === 1 ? 'hier geändert' : '']))) . '</span></div>'
                 . '<div class="pk-knoepfe"><button type="button" class="pk-knopf pk-weg pk-symbol" data-ph-weg="' . self::adresse($d) . '" title="Patient entfernen (der Eintrag im Verzeichnis bleibt)" aria-label="Patient entfernen">' . V::icon('loeschen') . '</button></div></div>';
         }
@@ -213,7 +213,7 @@ final class PatientenSeite {
             . 'Die Nummer kommt aus T2med und entscheidet, zu welchem Patienten in T2med Dokumente, Einträge und „Akte öffnen“ gehören. Ändern Sie sie nur, wenn sie in T2med auch so lautet.</p>'
             . V::checkbox('nummer_aendern', '1', 'Ich habe die Nummer in T2med geprüft – ändern erlauben', false) . '</details>';
         $handyVorschlag = $e && $e['handy'] === '' ? Verzeichnis::handyVon($e) : '';
-        $o .= '<section class="card"><h3>' . ($e ? 'Patient' : 'Neuer Patient') . '</h3>' . $this->form('speichern', '<input type="hidden" name="art" value="patient"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '">'
+        $o .= '<section class="card"><h2>' . V::icon('person') . ' ' . ($e ? 'Patient' : 'Neuer Patient') . '</h2>' . $this->form('speichern', '<input type="hidden" name="art" value="patient"><input type="hidden" name="rid" value="' . (int)($e['rid'] ?? 0) . '">'
             . '<div class="vz-zwei">' . V::input('vorname', 'Vorname', 'text', (string)($e['vorname'] ?? ''), 'maxlength="80"') . V::input('nachname', 'Nachname', 'text', (string)($e['nachname'] ?? ''), 'maxlength="80" required')
             . V::input('geburt', 'Geburtsdatum', 'text', self::datum((string)($e['geburt'] ?? '')), 'maxlength="10" placeholder="TT.MM.JJJJ" inputmode="numeric"') . '<div>' . $nrFeld . '</div></div>'
             . '<h4>Kontakt</h4><div class="vz-zwei"><div><label>Handy (für SMS)<input type="tel" name="handy" maxlength="40" value="' . V::h((string)($e['handy'] ?? '')) . '" placeholder="' . V::h($handyVorschlag !== '' ? $handyVorschlag . ' (aus den Telefonnummern)' : '0170 1234567') . '"></label>' . ($e ? self::her($e, 'handy') : '') . '</div>'
@@ -325,12 +325,12 @@ final class PatientenSeite {
 
     /** Einstellungen: Ortsvorwahl, alle Patienten löschen (nur Admin). */
     public function einstellungen(array $st, array $nutzer): string {
-        $o = '<section class="card" id="ortsvorwahl"><h3>Ortsvorwahl</h3>' . $this->form('einstellungen', '<label>Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
+        $o = '<section class="card" id="ortsvorwahl"><h2>' . V::icon('telefon') . ' Ortsvorwahl</h2>' . $this->form('einstellungen', '<label class="feld-kurz">Ortsvorwahl der Praxis ' . V::hilfe('Für Nummern ohne Vorwahl (z. B. „1234567“ in der Liste aus T2med): Damit erkennt das Telefon auch diese Anrufer.')
             . '<input type="text" name="ortsvorwahl" id="ortsvorwahl-feld" maxlength="6" inputmode="numeric" value="' . V::h(Verzeichnis::einstellungen()['ortsvorwahl']) . '" placeholder="z. B. 030"></label><button class="primary">Speichern</button>') . '</section>';
-        $o .= '<section class="card"><h3>Wer das Verzeichnis nutzt</h3><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
+        $o .= '<section class="card"><h2>' . V::icon('team') . ' Wer das Verzeichnis nutzt</h2><p>' . ($nutzer ? 'Lesen dürfen die Module: ' . V::h(implode(', ', $nutzer)) . '. Sie ändern nur Kontaktdaten, Wünsche und Einwilligungen und vermerken das im Verlauf.'
             : 'Noch kein Modul nutzt das Verzeichnis.') . '</p><p class="muted">' . self::zahl($st['patienten']) . ' Patienten, ' . self::zahl($st['fest']) . ' feste Nummern.</p></section>';
         $o .= $this->regelnKarte();
-        if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card" id="alle-loeschen"><h3>Alle Patienten löschen</h3><p>Entfernt alle ' . self::zahl($st['patienten'])
+        if ($this->admin && $st['patienten'] > 0) $o .= '<section class="card" id="alle-loeschen"><h2>' . V::icon('loeschen') . ' Alle Patienten löschen</h2><p>Entfernt alle ' . self::zahl($st['patienten'])
             . ' Patienten mit Kontaktdaten, Wünschen und Einwilligungen; feste Nummern bleiben. Das lässt sich nicht rückgängig machen (nur über die Sicherung).</p>'
             . $this->form('alle-loeschen', '<label>Zur Bestätigung „' . self::LOESCHEN_TEXT . '“ eintippen<input type="text" name="bestaetigung" maxlength="40" autocomplete="off" required pattern="\\s*' . self::LOESCHEN_TEXT . '\\s*" '
                 . 'title="Genau „' . self::LOESCHEN_TEXT . '“ eintippen" placeholder="' . self::LOESCHEN_TEXT . '"></label><button class="danger">Löschen</button>') . '</section>';
@@ -340,13 +340,13 @@ final class PatientenSeite {
     /** So geht erneutes Einlesen, und die Regeln dafür (ändern nur Admins). */
     private function regelnKarte(): string {
         $r = Verzeichnis::regeln();
-        $o = '<section class="card" id="regeln"><h3>Erneut einlesen: so geht es</h3><ul>'
+        $o = '<section class="card" id="regeln"><h2>' . V::icon('aktualisieren') . ' Erneut einlesen</h2><details class="how"><summary>So geht es</summary><ul>'
             . '<li>Neue Liste aus T2med einfach wieder unter „Liste einlesen“ hochladen (z. B. einmal im Monat). Erkannt wird jeder Patient an seiner <strong>Patientennummer</strong>.</li>'
             . '<li><strong>Neu</strong> in T2med: wird ergänzt. <strong>Unverändert</strong> seit dem letzten Einlesen: bleibt, wie er ist – auch mit Ihren Änderungen.</li>'
             . '<li><strong>In T2med geändert</strong> und hier nicht von Hand bearbeitet: Name, Geburtsdatum, Telefonnummern und E-Mail kommen aus T2med.</li>'
             . '<li><strong>Konflikt:</strong> hier von Hand bearbeitet und in T2med anders – es gilt die Regel unten (oder Ihre Wahl beim Einlesen).</li>'
             . '<li>Handynummer für SMS, Wünsche (Rechnung, Dokumente, Passwort), Einwilligungen und Verlauf ändert das Einlesen nie.</li>'
-            . '<li>Vor dem Übernehmen zeigt Praxisherz immer, was sich ändern würde; eingelesen wird erst nach Ihrer Bestätigung.</li></ul>';
+            . '<li>Vor dem Übernehmen zeigt Praxisherz immer, was sich ändern würde; eingelesen wird erst nach Ihrer Bestätigung.</li></ul></details>';
         if (!$this->admin) {
             $o .= '<p class="muted">Regeln: ' . V::h(implode(' · ', array_map(fn($k) => Verzeichnis::REGELN[$k][$r[$k]], array_keys(Verzeichnis::REGELN)))) . ' (ändern können Admins).</p>';
             return $o . '</section>';

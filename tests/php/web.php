@@ -302,14 +302,17 @@ function test_verwaltung_braucht_bestaetigung_und_csrf(): void {
     check(str_contains($b->get('/konto')->body, 'Authenticator-App</h2><span class="tag ok fold-status">eingerichtet</span>'), 'Konto: Statusschild der Authenticator-App fehlt');
     // Sicherheit (Entwurf A): Reiter Firewall | Zugang | Passwörter | Protokoll, je Reiter ein Bereich.
     $page = $b->get('/verwaltung/sicherheit')->body;
-    check(str_contains($page, '<header class="seitenkopf">') && str_contains($page, 'href="/verwaltung/sicherheit" aria-current="page"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=zugang"')
+    check(str_contains($page, 'class="einst-nav"') && str_contains($page, 'href="/verwaltung/sicherheit" aria-current="page"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=zugang"')
         && str_contains($page, 'href="/verwaltung/sicherheit?bereich=passwoerter"') && str_contains($page, 'href="/verwaltung/sicherheit?bereich=protokoll"') && str_contains($page, 'Firewall <span class="tag'), 'Sicherheit: Reiter oder Firewall fehlen');
+    // Sieben Bereiche als Liste links (wie in den Einstellungen der Module): jeder mit Symbol und ein Klick entfernt
+    preg_match('#<nav class="einst-nav" aria-label="Sicherheit">(.*?)</nav>#s', $page, $leiste);
+    check(substr_count($leiste[1] ?? '', '<a href="/verwaltung/sicherheit') === 7 && substr_count($leiste[1], '<svg') === 7, 'Sicherheit: Bereiche links mit Symbolen');
     check(str_contains($b->get('/verwaltung/sicherheit?bereich=zugang')->body, 'name="idle_einheit"') && str_contains($b->get('/verwaltung/sicherheit?bereich=protokoll')->body, 'class="log"'), 'Sicherheit: Zugang oder Protokoll fehlen');
     $page = $b->get('/verwaltung/sicherheit?bereich=passwoerter')->body;
     check(str_contains($page, 'id="passwoerter"') && str_contains($page, 'name="staerke"') && str_contains($page, 'Mindestlänge'), 'Sicherheit: Abschnitt Passwörter fehlt');
     check($b->post('/verwaltung/passwortregeln', ['min' => '4', 'klassen' => '1', 'staerke' => '0'])->status === 422, 'Mindestlänge 4 angenommen');
     $pr = $b->post('/verwaltung/passwortregeln', ['min' => '6', 'klassen' => '1', 'staerke' => '0']);
-    check($pr->status === 200 && str_contains($pr->body, 'Warnung:') && str_contains($pr->body, 'Passwörter<span class="zaehler">1</span>'), 'Zu lockere Regeln ohne Warnung');
+    check($pr->status === 200 && str_contains($pr->body, 'Warnung:') && str_contains($pr->body, '<span>Passwörter</span><span class="einst-pkt gelb"'), 'Zu lockere Regeln ohne Warnung');
     check($b->post('/verwaltung/passwortregeln', ['min' => '14', 'klassen' => '2', 'staerke' => '2', 'schwach' => '1', 'login' => '1'])->status === 200 && PasswordPolicy::load($env->db)['min'] === 14, 'Passwortregeln nicht gespeichert');
     check(str_contains($b->get('/konto')->body, 'data-staerke="1"') && str_contains($b->get('/konto')->body, 'data-min="14"'), 'Konto: Stärkebalken fehlt');
     check($b->post('/verwaltung/passwortregeln', ['min' => '10', 'klassen' => '1', 'staerke' => '0', 'schwach' => '1', 'login' => '1'])->status === 200, 'Regeln zurücksetzen');
@@ -771,6 +774,18 @@ function test_restzeit_der_sitzung_und_hintergrundabfragen(): void {
     check(str_contains($js, "'X-Praxisherz-Hintergrund': '1'") && str_contains($js, "fetch('/sitzung/stand'") && str_contains($js, 'Angemeldet bleiben'), 'core.js: Hintergrund-Kennung und Leiste');
 }
 
+function test_symbolnamen_der_basis(): void {
+    // V::icon() zeigt bei einem unbekannten Namen still vier Kacheln: Der Stift hieß in Listen „st:stift“ und sah deshalb wie ein Modul aus.
+    $r = new ReflectionClass(\Praxisherz\Core\View::class);
+    [$alias, $eigene, $kopf] = [$r->getConstant('ALIAS'), $r->getConstant('ICONS'), $r->getConstant('HEADINGS')];
+    $da = fn(string $n): bool => isset(\Praxisherz\Core\Symbole::ALLE[$alias[$n] ?? $n]) || isset($eigene[$n]);
+    foreach (glob(dirname(__DIR__, 2) . '/core/php/*.php') ?: [] as $datei) {
+        preg_match_all("/V::icon\\('([^']+)'\\)/", (string)file_get_contents($datei), $m);
+        foreach (array_unique($m[1]) as $name) check($da($name), 'Symbol „' . $name . '“ in ' . basename($datei) . ' gibt es nicht');
+    }
+    foreach ($kopf as $wort => $name) check($da($name), 'Symbol „' . $name . '“ für „' . $wort . '“ gibt es nicht');
+}
+
 function test_diagnose_paket(): void {
     // Diagnose-Paket: nur Technik; Adressen, E-Mail-Adressen und Rechnernamen aus freiem Text werden unkenntlich.
     check(\Praxisherz\Core\Diagnose::sauber("Fehler bei 192.0.2.17:443 und 2001:db8:0:1::5, max@example.org, praxisherz.praxis.internal, core-0.22.0.tar.gz\x07") === 'Fehler bei [Adresse]:443 und [Adresse], [E-Mail], [Name], core-0.22.0.tar.gz' && \Praxisherz\Core\Diagnose::sauber('um 12:30:45 Uhr') === 'um 12:30:45 Uhr',
@@ -785,7 +800,7 @@ function test_diagnose_paket(): void {
     $env = new Env();
     [$b] = admin_browser($env);
     $seite = $b->get('/verwaltung/sicherheit?bereich=diagnose')->body;
-    check(str_contains($seite, '<h2>Diagnose-Paket</h2>') && str_contains($seite, 'href="/verwaltung/sicherheit/diagnose.txt" download') && str_contains($seite, '<pre class="diagnose"') && str_contains($seite, 'Praxisherz – Diagnose-Paket'), 'Reiter Diagnose zeigt den Inhalt vorab');
+    check(str_contains($seite, 'Diagnose-Paket</h2>') && str_contains($seite, 'href="/verwaltung/sicherheit/diagnose.txt" download') && str_contains($seite, '<pre class="diagnose"') && str_contains($seite, 'Praxisherz – Diagnose-Paket'), 'Reiter Diagnose zeigt den Inhalt vorab');
     $r = $b->get('/verwaltung/sicherheit/diagnose.txt');
     check($r->status === 200 && str_starts_with((string)$r->header('Content-Type'), 'text/plain') && str_contains((string)$r->header('Content-Disposition'), 'praxisherz-diagnose-' . date('Y-m-d') . '.txt')
         && str_contains($r->body, '== Versionen ==') && !str_contains($r->body, 'admin'), 'Download als Textdatei, ohne Anmeldenamen');

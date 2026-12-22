@@ -248,7 +248,7 @@ ol.checklist .open .mark-icon { background: var(--rot-1); color: var(--rot-7); b
 ol.checklist .error .mark-icon { background: var(--rot-7); color: var(--weiss); }
 ol.checklist .info .mark-icon { background: var(--soft); color: var(--teal); }
 .chips { display: inline-flex; gap: 6px; margin-left: 6px; vertical-align: middle; }
-.tag.opt { background: var(--blau-1); color: var(--blau-6); }
+.tag.opt { background: var(--grau-3); color: var(--grau-9); }
 
 /* Neu starten im Fuß der Seitenleiste; „Start“ ist das Logo oben */
 .side-foot details.menu-fold { margin-bottom: 8px; }
@@ -736,13 +736,13 @@ button.dreh, form.inline > button.dreh { width: 42px; height: 42px; min-height: 
 button.dreh:hover { background: var(--gruen-2); }
 button.dreh .ico { width: 20px; height: 20px; }
 /* Module (Entwurf B, 28.11.2026): eine Liste, Update und „aktuell“ als eine Pille */
-.autozeile { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; flex-wrap: wrap; }
+.autozeile { display: flex; gap: 12px; align-items: center; margin: 0 0 14px; }
 .autozeile form { margin: 0; }
 button.schalter { position: relative; width: 44px; height: 24px; min-height: 0; padding: 0; border-radius: 999px; background: var(--grau-7); }
 button.schalter.an { background: var(--teal); }
 button.schalter::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--weiss); transition: left .15s; }
 button.schalter.an::after { left: 23px; }
-.upd-banner { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: var(--blau-1); border: 1px solid var(--blau-1); margin: 0 0 14px; }
+.upd-banner { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-radius: 12px; background: var(--weiss); border: 1px solid var(--line); margin: 0 0 14px; }
 .card.mod-liste { padding: 6px 18px; }
 .mod-zeile { display: grid; grid-template-columns: 38px minmax(0, 1fr) 130px 150px 280px 32px; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--grau-3); }
 .mod-zeile:last-child { border-bottom: 0; }
@@ -758,8 +758,8 @@ button.schalter.an::after { left: 23px; }
 .pkt.an { background: var(--gruen-6); } .pkt.aus { background: var(--rot-8); }
 .pille { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid; }
 .pille .ico { width: 15px; height: 15px; }
-.pille.ok { background: var(--gruen-2); color: var(--gruen-10); border-color: var(--gruen-4); }
-.pille.neu { background: var(--blau-1); color: var(--blau-5); border-color: var(--blau-2); }
+.pille.ok { background: var(--weiss); color: var(--grau-9); border-color: var(--grau-6); }
+.pille.neu { background: var(--teal); color: var(--weiss); border-color: var(--teal); }
 @media (max-width: 900px) { .mod-zeile { grid-template-columns: 38px minmax(0, 1fr) 32px; } .mod-zeile .mod-ver, .mod-zeile .mod-zustand { display: none; } .mod-zeile .mod-rechts { grid-column: 2 / 4; justify-self: start; } }
 .mod-zeile .mod-menu { bottom: auto; top: 38px; }
 
@@ -782,16 +782,24 @@ a.card.verb-kachel:hover, .card.verb-kachel.mit-avv:hover { border-color: var(--
 a.card.verb-kachel .tag, a.verb-ziel .tag { justify-self: start; }
 .card.verb-kachel.fehler { border-color: var(--rot-4); }
 /* AVV je Verbindung (Entwurf B): Leiste unten an der Kachel bzw. oben in der geöffneten Verbindung */
-.avv-leiste { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; margin: 14px -24px 0; padding: 12px 24px; border-top: 1px solid var(--line); background: var(--soft); }
-.avv-leiste.offen { background: var(--gelb-1); }
-.avv-leiste > b { font-size: 12px; letter-spacing: .06em; color: var(--muted); }
-.avv-leiste > .tag { justify-self: start; }
-.avv-leiste > .muted { grid-column: 1 / -1; font-size: 12px; }
-.avv-leiste .avv-kn { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.avv-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 14px -24px 0; padding: 10px 24px; border-top: 1px solid var(--line); }
+.avv-leiste .todo-dot { margin: 0; }
+.avv-leiste .avv-text { flex: 1 1 100px; min-width: 0; font-size: 13px; }
+.avv-leiste .avv-text b { font-weight: 600; }
+.avv-leiste:not(.offen) .avv-text b { color: var(--muted); font-weight: 500; }
+.avv-leiste .avv-kn { display: flex; gap: 6px; flex-wrap: wrap; }
 .avv-leiste .avv-kn form.inline { margin: 0; }
-.avv-leiste label.ib { cursor: pointer; margin: 0; }
-.avv-leiste label.ib input { display: none; }
-.avv-einzeln .avv-leiste { margin: 0 0 16px; border: 1px solid var(--line); border-radius: 12px; }
+.avv-leiste .avv-kn .ico { width: 16px; height: 16px; }
+.avv-leiste label { cursor: pointer; margin: 0; }
+.avv-leiste label > input[type=file] { display: none !important; }
+.avv-leiste label.button { display: inline-flex; align-items: center; padding: 4px 12px; border: 1px solid var(--grau-6); border-radius: 10px; background: var(--weiss); color: var(--gruen-10); font-size: 13px; font-weight: 650; }
+.avv-leiste label.button:hover { background: var(--grau-3); }
+.avv-einzeln .avv-kn :is(.button, button) { min-height: 36px; gap: 6px; }
+.avv-meldung { flex: 1 0 100%; font-size: 13px; }
+.verb-kachel:not(.avv-einzeln) .avv-text small { display: none; }
+.avv-einzeln .avv-leiste { margin: 0 0 14px; padding: 4px 0 14px; border-top: 0; border-bottom: 1px solid var(--line); }
+.avv-einzeln .avv-text { flex-basis: 220px; font-size: 15px; }
+.avv-einzeln .avv-text small { margin-left: 4px; }
 .verb-kachel .t-ico { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--soft); color: var(--teal); }
 .verb-kachel .t-ico .ico { width: 20px; height: 20px; }
 .mod-zeile.platz-zeile { grid-template-columns: 38px minmax(0, 1fr) 130px 190px 120px 32px; }
@@ -946,8 +954,9 @@ a.ziel { font-weight: 650; text-underline-offset: 2px; } .ziel-fragen { color: v
 .t2-form { max-width: none; }
 /* Formularfelder in zwei Spalten (Drucker-Zuordnung, T2med); schmal: untereinander */
 .form-zwei { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
+@media (min-width: 1200px) { .form-zwei.drei { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 20px; } }
 @media (max-width: 900px) { .form-zwei { grid-template-columns: 1fr; } }
-.dr-liste > .kartenkopf { padding: 14px 18px 4px; } table.dr-gefunden form.inline select { max-width: 260px; } table.dr-gefunden form.inline input { max-width: 220px; }
+.dr-liste > .kartenkopf { padding: 14px 0 4px; } table.dr-gefunden form.inline select { max-width: 260px; } table.dr-gefunden form.inline input { max-width: 220px; }
 .kartenkopf { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .kartenkopf h2 { margin: 0; }
 .kartenkopf > .hilfe-knopf { margin-right: auto; }
@@ -1123,11 +1132,11 @@ p.leerstand svg.ico { width: 22px; height: 22px; color: var(--grau-8); }
 .karte-box svg.ico { flex: 0 0 34px; width: 34px; height: 34px; color: var(--teal); }
 .karte-box p { margin: 4px 0; }
 .tabelle-rahmen { position: relative; overflow-x: auto; }
-.karten-pcs select, .karten-pcs input[type=number] { margin: 0; width: auto; min-width: 0; max-width: 8rem; padding-top: 4px; padding-bottom: 4px; font-size: 14px; }
-.karten-pcs input[type=number] { width: 5.5rem; }
-.karten-pcs td { vertical-align: middle; padding-top: 6px; padding-bottom: 6px; }
-.karten-pcs th { white-space: nowrap; }
-.karten-pcs label.check { margin: 0; white-space: nowrap; }
+.karten-pc { display: grid; grid-template-columns: 170px repeat(3, minmax(0, 1fr)); gap: 10px 16px; padding: 14px 0; border-top: 1px solid var(--line); }
+.karten-pc > .kp-name { grid-row: 1 / 3; }
+.karten-pc small { display: block; margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.karten-pc select, .karten-pc input[type=number] { margin: 0; width: 100%; min-width: 0; min-height: 36px; padding-top: 4px; padding-bottom: 4px; font-size: 14px; }
+.karten-pc label.check { display: inline-flex; margin: 6px 14px 0 0; white-space: nowrap; }
 .karten-pc-fuss { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .karten-pc-fuss form { margin: 0; }
 .karten-pc-fuss .ib { width: 28px; height: 28px; }
@@ -1350,7 +1359,14 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 6px; border: 1px soli
 .bereich-form input[name=name] { flex: 1 1 220px; max-width: 360px; }
 
 /* Verbindungen → E-Mail: je Adresse ein Formular; Felder von „Senden“ und „Empfangen“ erscheinen mit ihrem Haken */
-.mail-weg legend { font-weight: 700; padding: 0 6px; }
+/* Senden und Empfangen als Abschnitte mit feiner Linie; der Haken ist die Überschrift */
+main fieldset.mail-weg { margin: 24px 0 0; padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; min-width: 0; }
+.mail-weg legend { float: left; width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-weight: 700; padding: 18px 0 0; }
+.mail-weg legend::after { content: none; }
+.mail-weg legend small { font-weight: 400; }
+.mail-weg:has(> legend input:checked) .mail-hinweis { display: none; }
+.mail-weg legend .check { font-weight: 700; font-size: 15px; }
+.mail-weg > .mail-felder { clear: both; padding-top: 4px; }
 .mail-weg legend .check, .mail-eigen > .check { margin: 0; }
 .mail-weg:not(:has(> legend input:checked)) > .mail-felder, .mail-eigen:not(:has(> .check input:checked)) > .mail-felder { display: none; }
 .mail-pruef { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
@@ -1469,4 +1485,76 @@ a.vg-chip { text-decoration: none; }
   table.t2-zugang td { display: block; border: 0; padding: 6px 0; }
   table.t2-zugang td[data-t]::before { content: attr(data-t); display: block; font-size: 13px; font-weight: 600; color: var(--muted); }
   table.t2-zugang label.t2-stufe { min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+}
+
+/* Verbindungen: „Speichern“, Prüfen, Test und Entfernen stehen in einer Reihe unter dem Formular. Die Formulare bleiben getrennt, nur ihre Kästen fallen weg. */
+.verb-block { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; clear: both; }
+.verb-block > form.box, .verb-block > .actions { display: contents; }
+.verb-block > form.box > :not(button) { flex: 1 0 100%; min-width: 0; }
+.verb-block > form.box > button, .verb-block > .actions > form.inline { margin: 24px 0 4px; }
+.verb-block > .actions > form.grp { flex-wrap: nowrap; }
+.verb-block > .actions > form.grp input { width: 15rem; min-width: 0; }
+.verb-block > .actions > form.inline:has(.danger) { margin-left: auto; }
+.verb-block > p { flex: 1 0 100%; order: 5; margin: 8px 0 0; font-size: 13px; }
+.mail-pruef { margin-top: 10px; font-size: 13px; }
+@media (max-width: 760px) { .verb-block > .actions > form.grp { flex: 1 0 100%; flex-wrap: wrap; } .verb-block > .actions > form.grp input { width: 100%; } .verb-block > .actions > form.inline:not(.grp), .verb-block > form.box > button { margin-top: 14px; } }
+details.fold > summary > :is(h3, h4):has(> .ico) { display: inline-flex; align-items: center; gap: 8px; }
+details.fold[open] > .verb-block:last-child { margin-bottom: 18px; }
+
+/* Seiten der Basis: Abschnitte in einer Karte, Haken in zwei Spalten, Abstand vor „Speichern“ */
+h3.abschnitt { margin: 24px 0 8px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 15px; }
+form > h3.abschnitt:first-of-type { margin-top: 8px; padding-top: 0; border-top: 0; }
+@media (min-width: 900px) { .haken-zwei { columns: 2; column-gap: 24px; } .haken-zwei > * { break-inside: avoid; } }
+main form[action^="/verwaltung/"] > p:last-child:has(> button) { margin: 20px 0 0; }
+#uhr-hilfe > form { margin: 0 0 14px; }
+#uhr-hilfe input[type=datetime-local] { max-width: 260px; }
+.zt-grid.zt-vorlage { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+@media (min-width: 1101px) { .zt-vorlage:has(> div > section .zt-liste) { grid-template-columns: var(--liste) minmax(0, 1fr); } }
+.zt-vorlage .vg-chips { margin: 0 0 12px; }
+p.zt-jahre { margin: 0 0 12px; }
+.bereich-knoepfe .ib { vertical-align: middle; }
+details.zt-kopie > summary { gap: 6px; background: var(--weiss); border: 1px solid var(--grau-6); }
+details.zt-kopie > summary .ico { width: 15px; height: 15px; }
+.card > h2 > .ico, details.fold > summary > h2 > .ico { width: 20px; height: 20px; color: var(--teal); vertical-align: -3px; }
+main form[action^="/verwaltung/"]:has(> button) + p { margin-top: 16px; }
+.zt-vorlage > :last-child { min-width: 0; }
+p.zt-senden { margin: 20px 0 12px; }
+[data-passkey-login] + p { margin-top: 20px; }
+.mod-zeile form > button.pille { margin: 0; }
+section.card:has(> details.fold:only-child) { padding: 4px 24px; }
+.bereich-tabelle td.bereich-knoepfe { text-align: right; }
+.vz-liste { padding: 14px; }
+@media (min-width: 1000px) { #regeln > form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 24px; } #regeln > form > button { grid-column: 1 / -1; justify-self: start; } }
+@media (max-width: 1100px) { .zt-grid.zt-vorlage, .zt-grid.zt-breit { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1200px) {
+  .mod-zeile:not(.dienst-zeile, .platz-zeile) { grid-template-columns: 38px minmax(0, 1fr) 100px auto auto 32px; gap: 10px; }
+  .mod-zeile.platz-zeile { grid-template-columns: 38px minmax(0, 1fr) 200px 32px; gap: 2px 14px; }
+  .mod-zeile.platz-zeile > .mod-ver { grid-column: 2; } .mod-zeile.platz-zeile > .mod-zustand { grid-column: 3; grid-row: 1; } .mod-zeile.platz-zeile > .mod-desc { grid-column: 3; grid-row: 2; } .mod-zeile.platz-zeile > .mod-more { grid-column: 4; grid-row: 1; }
+  .karten-pc { grid-template-columns: repeat(2, minmax(0, 1fr)); } .karten-pc > .kp-name { grid-column: 1 / -1; grid-row: auto; }
+  .konto-raster { grid-template-columns: minmax(0, 1fr); }
+  #karte .form-zwei { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .mod-zeile:not(.dienst-zeile, .platz-zeile) { grid-template-columns: 38px minmax(0, 1fr) 32px; gap: 10px 14px; }
+  .mod-zeile:not(.dienst-zeile) > .mod-desc { grid-column: 2; }
+  .mod-zeile .mod-more { grid-column: 3; grid-row: 1; }
+  .mod-zeile.platz-zeile { grid-template-columns: 38px minmax(0, 1fr) 32px; gap: 4px 14px; }
+  .mod-zeile.platz-zeile > .mod-zustand { display: flex; grid-column: 2; grid-row: auto; } .mod-zeile.platz-zeile > .mod-desc { grid-column: 2; grid-row: auto; } .mod-zeile.platz-zeile > .mod-more { grid-column: 3; }
+}
+@media (max-width: 760px) {
+  .autozeile { align-items: flex-start; }
+  .bereich-tabelle th:last-child:empty { display: none; }
+  section.card > table td { overflow-wrap: break-word; white-space: normal; }
+  .bereich-tabelle :is(td, th) { padding: 10px 4px; } .bereich-tabelle td.bereich-knoepfe { width: 90px; padding: 0; }
+  /* Zeiten am Handy: je Tag ein Block mit zwei breiten Feldern, daneben nur das Kopier-Symbol */
+  table.zt-woche, table.zt-woche tbody, table.zt-matrix, table.zt-matrix tbody { display: block; }
+  table.zt-woche tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  table.zt-woche :is(th, td) { border: 0; padding: 4px 8px 4px 0; }
+  table.zt-woche th[scope=row] { grid-column: 1 / -1; width: auto; padding: 4px 0 0; }
+  table.zt-woche tr:first-child th:first-child { display: none; }
+  table.zt-woche details.zt-kopie > summary span { display: none; } table.zt-woche details.zt-kopie > summary { min-height: 44px; min-width: 44px; padding: 4px; justify-content: center; }
+  table.zt-woche td:last-child { padding-right: 0; }
+  table.zt-matrix tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--line); } table.zt-matrix tr:first-child { display: none; }
+  table.zt-matrix td { display: block; padding: 4px 0; border: 0; } table.zt-matrix td[data-t]::before { content: attr(data-t); display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .zt-zs .n { position: sticky; left: 0; z-index: 1; }
 }

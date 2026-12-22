@@ -56,30 +56,30 @@ final class KiSeite {
      */
     public static function abschnitt(array $ki, array $tests, array $stand, array $module, array $rechner, callable $hidden, callable $testLine, array $schlange = []): string {
         $anbieter = array_values(array_filter((array)($ki['anbieter'] ?? []), 'is_array'));
-        $o = '<section><h2>KI-Anbieter</h2><p class="muted">Hier tragen Sie einen oder mehrere KI-Dienste ein. In den Modulen (z. B. Telefon, Dokumente) wählen Sie dann je Aufgabe, '
-            . 'welcher Anbieter sie erledigt. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
-            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.</p>'
+        $o = '<section><h2>KI-Anbieter</h2><p class="muted hilfe-zeile">Welcher Anbieter welche Aufgabe erledigt, wählen Sie in den Einstellungen der Module.'
+            . V::hilfe('Hier tragen Sie einen oder mehrere KI-Dienste ein. Adresse und Schlüssel kennt nur ein eigener Dienst der Basis; die Module geben ihm ihre Aufträge. '
+            . 'Wie viele Anfragen ein Anbieter gleichzeitig bekommt, stellen Sie bei ihm ein; wer zuerst bedient wird, steht unten bei „Reihenfolge“.') . '</p>'
             . self::rechnerKarten($ki, $rechner, $hidden);
         foreach ($anbieter as $a) {
             $id = (string)($a['id'] ?? '');
             $extern = (bool)($a['extern'] ?? true);
             $fehler = $stand[$id] ?? null;
             $o .= '<details class="fold"' . ($fehler ? ' open' : '') . '><summary><h3>' . V::h((string)($a['name'] ?? '')) . ' '
-                . ($extern ? '<span class="tag warn">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
+                . ($extern ? '<span class="tag opt">extern</span>' : '<span class="tag ok">im Praxisnetz</span>')
                 . (($a['zeiten'] ?? '') === 'praxis' ? ' <span class="tag">nur Praxiszeiten, ab ' . (int)($a['vorlauf'] ?? 30) . ' Min. vorher</span>' : '')
                 . (isset($schlange[$id]) ? ' <span class="tag warn">' . self::anzahl($schlange[$id]['n']) . '</span>' : '') . '</h3></summary>'
                 . (isset($schlange[$id]) ? '<p class="notice">' . V::h(self::schlangeText($schlange[$id], $extern)) . '</p>' : '')
                 . ($fehler ? '<p class="error">Anfragen der Module scheitern' . ($fehler['seit'] ? ' (seit ' . V::h(V::date($fehler['seit'])) . ')' : '') . ': ' . V::h($fehler['meldung']) . '</p>' : '')
-                . self::formular($a, $hidden)
+                . '<div class="verb-block">' . self::formular($a, $hidden)
                 . (is_array($a['bestaetigt'] ?? null) ? '<p class="muted">Datenschutz-Hinweise bestätigt von ' . V::h((string)($a['bestaetigt']['name'] ?? '')) . ' am '
                     . V::h(V::date((int)($a['bestaetigt']['zeit'] ?? 0))) . ' für ' . V::h((string)($a['bestaetigt']['ziel'] ?? '')) . '.</p>' : '')
                 . $testLine($tests, 'ki:' . $id)
                 . '<div class="actions"><form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('pruefen', ['art' => 'ki', 'id' => $id])
                 . '<button title="Schickt eine kurze Testfrage ohne Praxisdaten">Verbindung prüfen</button></form> '
                 . '<form method="post" action="/verwaltung/verbindungen" class="inline">' . $hidden('ki-entfernen', ['id' => $id])
-                . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></details>';
+                . '<button class="danger" data-loeschen="KI-Anbieter entfernen?">Entfernen</button></form></div></div></details>';
         }
-        $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden) . '</details>'
+        $o .= '<details class="fold"' . (!$anbieter ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KI-Anbieter hinzufügen</h3></summary>' . self::formular([], $hidden) . '</details>'
             . self::liste('ki-ionos-text', self::IONOS_TEXT) . self::liste('ki-ionos-ton', self::IONOS_TON) . self::liste('ki-stackit-text', self::STACKIT_TEXT);
         if (count($module) > 1) {
             $o .= '<details class="fold"><summary><h3>Reihenfolge</h3></summary><p class="muted">Wenn mehrere Module gleichzeitig etwas von der KI wollen, kommt zuerst das Modul, das weiter oben steht '
@@ -130,7 +130,7 @@ final class KiSeite {
             $n = (int)($r['wartend'] ?? 0);
             $auto = ($einst[$host]['aus'] ?? false) === true;
             $letzte = is_array($r['letzte'] ?? null) ? $r['letzte'] : null;
-            $o .= '<div class="card ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
+            $o .= '<div class="ki-rechner" id="rechner-' . V::h(preg_replace('/[^a-z0-9]/', '-', $host)) . '">'
                 . '<div class="ki-rechner-kopf"><span class="ki-rechner-punkt ' . ($an ? 'an' : 'aus') . '">' . Symbole::svg('geraet') . '</span><div>'
                 . '<h3>KI-Rechner ' . V::h($host) . ' ' . ($an ? '<span class="tag ok">läuft</span>' : '<span class="tag">aus</span>') . '</h3>'
                 . '<p class="muted">' . ($n ? self::anzahl($n) : 'Nichts wartet') . ' · für ' . V::h(implode(', ', array_map('strval', (array)($r['anbieter'] ?? [])))) . '</p></div></div>'

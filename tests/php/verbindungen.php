@@ -687,7 +687,7 @@ function test_avv(): void {
     $br->web = fn() => $br->defaultWeb(null, null, $c);
     $p = $br->get('/verwaltung/verbindungen')->body;
     check(str_contains($p, 'class="card verb-kachel mit-avv"><a class="verb-ziel" href="/verwaltung/verbindungen?v=sms"') && str_contains($p, 'data-avv-hochladen="sms"')
-        && str_contains($p, 'Vertrag mit seven.io noch nicht hinterlegt') && str_contains($p, '✓ nicht nötig'), 'AVV-Leiste fehlt');
+        && str_contains($p, '<b>Vertrag (AVV) fehlt</b> <small>mit seven.io</small>') && str_contains($p, 'Vertrag (AVV) nicht nötig'), 'AVV-Leiste fehlt');
     $o = new \Praxisherz\Core\Overview($env->db, $env->users, $env->modules, null, null, $c, null, $env->config);
     $punkt = fn() => array_values(array_filter($o->core(), fn($i) => str_starts_with($i['title'], 'Verträge zur Auftragsverarbeitung')))[0] ?? null;
     check(($punkt()['state'] ?? '') === 'open' && str_contains($punkt()['hint'], 'SMS') && str_contains($punkt()['hint'], 'Netzwerkspeicher'), 'AVV offen im Überblick');
@@ -697,7 +697,7 @@ function test_avv(): void {
     $r = $br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'sms']);
     check($r->status === 303 && str_contains($br->get('/verwaltung/verbindungen')->body, 'Als erledigt vermerkt.'), 'Erledigt ohne Rückmeldung');
     $p = $br->get('/verwaltung/verbindungen')->body;
-    check(str_contains($p, '✓ erledigt') && str_contains($p, '(ohne Datei)') && str_contains($p, '>ignoriert<'), 'Stand der AVV');
+    check(str_contains($p, 'Vertrag (AVV) erledigt') && str_contains($p, 'ohne Datei') && str_contains($p, 'Vertrag (AVV) ignoriert'), 'Stand der AVV');
     check(($punkt()['state'] ?? '') === 'done', 'AVV erledigt im Überblick');
     check($br->post('/verwaltung/verbindungen', ['aktion' => 'avv-erledigt', 'v' => 'fremd'])->status === 422, 'unbekannte Verbindung angenommen');
 
@@ -714,7 +714,7 @@ function test_avv(): void {
     check(json_decode($r->body, true) === ['ok' => true, 'fertig' => true], 'letzter Teil');
     check(is_file($env->dir . '/avv/sms.pdf') && (string)file_get_contents($env->dir . '/avv/sms.pdf') === $pdf && (fileperms($env->dir . '/avv/sms.pdf') & 0777) === 0600, 'PDF gespeichert');
     $p = $br->get('/verwaltung/verbindungen')->body;
-    check(str_contains($p, '✓ hinterlegt') && str_contains($p, 'böse_b_.pdf') && !str_contains($p, '<b>.pdf') && str_contains($p, '/verwaltung/verbindungen/avv?v=sms'), 'hinterlegter AVV');
+    check(str_contains($p, 'Vertrag (AVV) hinterlegt') && str_contains($p, 'böse_b_.pdf') && !str_contains($p, '<b>.pdf') && str_contains($p, '/verwaltung/verbindungen/avv?v=sms'), 'hinterlegter AVV');
     $d = $br->get('/verwaltung/verbindungen/avv?v=sms');
     check($d->status === 200 && $d->body === $pdf, 'AVV ansehen');
     check($br->get('/verwaltung/verbindungen/avv?v=mail')->status === 404 && $br->get('/verwaltung/verbindungen/avv?v=../x')->status === 404, 'fremde Datei geliefert');

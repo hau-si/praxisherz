@@ -70,7 +70,7 @@ final class MailSeite {
     /** $offen: Kennung der Adresse, die aufgeklappt sein soll (`?a=`); $gmail: Abschnitt „Gmail-Konto verbinden“. */
     public function mail(string $offen, string $fehler, string $gmail): string {
         $adressen = self::adressen($this->st);
-        $o = '<section><h2>E-Mail</h2>' . $fehler . '<p class="hilfe-zeile">Jede E-Mail-Adresse der Praxis steht hier einmal: zum Senden, zum Empfangen oder für beides.'
+        $o = '<section><h2>E-Mail</h2>' . $fehler . '<p class="muted hilfe-zeile">Jede E-Mail-Adresse der Praxis steht hier einmal: zum Senden, zum Empfangen oder für beides.'
             . V::hilfe('Gesendet werden Anmeldecodes, Links zum Passwort, Rechnungen, Einladungen und Antworten. Empfangene E-Mails holt das Modul Dokumente jede Minute ab. Was damit geschieht (Anliegen, Ordner, Löschen, Spam), stellen Sie dort ein.') . '</p>';
         foreach ($adressen as $a) $o .= $this->zeile($a, $offen, count($adressen) === 1);
         $voll = count($this->st['mail_weitere']) >= self::WEITERE_MAX;
@@ -93,15 +93,21 @@ final class MailSeite {
         $ids = ['konto' => $konto, 'fach' => $fid];
         return '<details class="fold" id="adr-' . V::h($fid !== '' ? $fid : $konto) . '"' . ($auf ? ' open' : '') . '><summary><h3>' . V::h($titel) . $marken . '</h3></summary>'
             . ($gmail ? (empty($k['verbunden']) ? '<p class="error">Gmail: noch nicht angemeldet (unten „Gmail-Konto zum Senden verbinden“).</p>' : '<div class="status-ok">Mit Google verbunden: ' . V::h((string)$k['absender']) . '</div>') : '')
-            . $this->formular($a)
-            . ($k ? $this->pruefzeile('Senden', $kid) : '') . ($f && !empty($f['an']) ? $this->pruefzeile('Empfangen', 'postfach:' . $fid) . $this->zertifikat($f) . $this->weiter($fid) : '')
+            . '<div class="verb-block">' . $this->formular($a)
             . '<div class="actions">' . $this->form('mail-pruefen', $ids, '<button>Verbindung prüfen</button>') . ' '
             . ($k ? $this->form('testmail', ['id' => $konto === 'haupt' ? '' : $konto], '<input type="email" name="an" placeholder="empfaenger@example.org" required maxlength="254" aria-label="Empfänger der Testnachricht"> <button>Testnachricht senden</button>', 'inline grp') . ' ' : '')
-            . $this->form('mail-adresse-entfernen', $ids, '<button class="danger" data-loeschen="Adresse entfernen?">Entfernen</button>') . '</div></details>';
+            . $this->form('mail-adresse-entfernen', $ids, '<button class="danger" data-loeschen="Adresse entfernen?">Entfernen</button>') . '</div></div>'
+            . ($k ? $this->pruefzeile('Senden', $kid) : '') . ($f && !empty($f['an']) ? $this->pruefzeile('Empfangen', 'postfach:' . $fid) . $this->zertifikat($f) . $this->weiter($fid) : '')
+            . '</details>';
     }
 
+    /** Ergebnis der letzten Prüfung; „noch nicht geprüft“ steht schon beim Haken (ungeprueft). */
     private function pruefzeile(string $was, string $key): string {
-        return '<div class="mail-pruef"><strong>' . $was . '</strong>' . ($this->testLine)($this->st['tests'], $key) . '</div>';
+        return !is_array($this->st['tests'][$key] ?? null) ? '' : '<div class="mail-pruef"><strong>' . $was . '</strong>' . ($this->testLine)($this->st['tests'], $key) . '</div>';
+    }
+
+    private function ungeprueft(bool $an, string $key): string {
+        return $an && !is_array($this->st['tests'][$key] ?? null) ? ' <small>noch nicht geprüft</small>' : '';
     }
 
     /** Weg zu dem, was mit Eingegangenem geschieht. */
@@ -132,19 +138,21 @@ final class MailSeite {
         $sec = (string)($k['sicherheit'] ?? 'starttls');
         $nutzer = $k && !$gmail ? (string)($k['benutzer'] ?? '') : ($f && !$eigen ? (string)$f['nutzer'] : '');
         $pw = ($k && !$gmail && !empty($k['passwort_gesetzt'])) || ($f && !$eigen && !empty($f['passwort_gesetzt']));
-        $o = '<div class="form-zwei">' . V::input('adresse', 'E-Mail-Adresse', 'email', (string)($a['adresse'] ?? ''), 'required maxlength="254" placeholder="praxis@example.org"' . ($gmail ? ' readonly' : ''))
+        $kid = ($a['konto'] ?? '') === 'haupt' ? 'mail' : 'mail:' . ($a['konto'] ?? '');
+        $o = '<div class="form-zwei drei">' . V::input('adresse', 'E-Mail-Adresse', 'email', (string)($a['adresse'] ?? ''), 'required maxlength="254" placeholder="praxis@example.org"' . ($gmail ? ' readonly' : ''))
             . ($gmail ? '' : V::input('benutzer', 'Benutzername (leer = E-Mail-Adresse)', 'text', $nutzer, 'maxlength="254" autocomplete="off" spellcheck="false"')
                 . self::passwort('passwort', 'Passwort', $pw)) . '</div>';
         // Senden
-        $o .= '<fieldset class="mail-weg"><legend>' . V::checkbox('senden', '1', 'Senden', $a === null || $k !== null) . '</legend><div class="mail-felder">'
-            . ($gmail ? '<p class="muted">Gesendet wird über die Anmeldung bei Google.</p>' : '<div class="form-zwei">'
+        $o .= '<fieldset class="mail-weg"><legend>' . V::checkbox('senden', '1', 'Senden', $a === null || $k !== null) . $this->ungeprueft($k !== null, $kid) . '</legend><div class="mail-felder">'
+            . ($gmail ? '<p class="muted">Gesendet wird über die Anmeldung bei Google.</p>' : '<div class="form-zwei drei">'
                 . V::input('host', 'SMTP-Server', 'text', (string)($k['host'] ?? ''), 'maxlength="253" spellcheck="false" placeholder="smtp.example.org"')
                 . V::input('port', 'Port', 'number', (string)($k['port'] ?? '587'), 'min="1" max="65535"')
                 . self::wahl('sicherheit', 'Verschlüsselung', ['starttls' => 'STARTTLS (meist 587)', 'smtps' => 'SSL/TLS (meist 465)'], $sec) . '</div>') . '</div></fieldset>';
         // Empfangen
-        $o .= '<fieldset class="mail-weg"><legend>' . V::checkbox('empfangen', '1', 'Empfangen', $f !== null && !empty($f['an'])) . '</legend><div class="mail-felder">'
+        $o .= '<fieldset class="mail-weg"><legend>' . V::checkbox('empfangen', '1', 'Empfangen', $f !== null && !empty($f['an']))
+            . ($f !== null && !empty($f['an']) ? $this->ungeprueft(true, 'postfach:' . $f['id']) : '<small class="mail-hinweis">Haken setzen, dann erscheinen hier Server, Protokoll und Port</small>') . '</legend><div class="mail-felder">'
             . ($this->abrufer() ? '' : '<p class="muted">Zum Abrufen fehlt das Modul Dokumente. <a href="/verwaltung/module">Modul installieren</a></p>')
-            . '<div class="form-zwei">' . V::input('e_host', 'Server zum Empfangen', 'text', (string)($f['host'] ?? ($gmail ? 'imap.gmail.com' : '')), 'maxlength="120" spellcheck="false" placeholder="imap.example.org"')
+            . '<div class="form-zwei drei">' . V::input('e_host', 'Server zum Empfangen', 'text', (string)($f['host'] ?? ($gmail ? 'imap.gmail.com' : '')), 'maxlength="120" spellcheck="false" placeholder="imap.example.org"')
             . self::wahl('e_protokoll', 'Protokoll', ['imap' => 'IMAP (empfohlen)', 'pop3' => 'POP3'], (string)($f['protokoll'] ?? 'imap'))
             . V::input('e_port', 'Port (IMAP 993, POP3 995)', 'number', (string)($f['port'] ?? '993'), 'min="1" max="65535"')
             . self::wahl('e_sicher', 'Verschlüsselung', self::SICHER, (string)($f['sicher'] ?? 'tls'))
@@ -179,7 +187,7 @@ final class MailSeite {
     // ---- KIM --------------------------------------------------------------------------------------------------------
     public function kim(string $offen): string {
         $alle = array_values(array_filter($this->st['postfaecher'] ?? [], fn($f) => ($f['art'] ?? '') === 'kim'));
-        $o = '<section><h2>KIM</h2><p class="hilfe-zeile">Arztbriefe und Befunde über KIM empfangen und senden.'
+        $o = '<section><h2>KIM</h2><p class="muted hilfe-zeile">Arztbriefe und Befunde über KIM empfangen und senden.'
             . V::hilfe('Praxisherz holt die Nachrichten beim KIM-Clientmodul im Praxisnetz ab (z. B. von kv.dox); das Clientmodul entschlüsselt sie über Konnektor und Praxisausweis. '
                 . 'Übernommen werden nur Befunde (Arztbriefe und KIM-Mails mit PDF oder Bild). Rückmeldungen zur eAU, Abrechnung, DMP und Labordaten bleiben für T2med liegen.') . '</p>';
         foreach ($alle as $f) {
@@ -187,9 +195,9 @@ final class MailSeite {
             $kaputt = !empty($f['an']) && $this->kaputt('postfach:' . $fid);
             $o .= '<details class="fold" id="kim-' . V::h($fid) . '"' . ($kaputt || count($alle) === 1 || $offen === $fid ? ' open' : '') . '><summary><h3>' . V::h((string)$f['adresse'])
                 . ' <span class="tag ' . (empty($f['an']) ? '">aus' : ($kaputt ? 'err">Fehler' : 'ok">✓ Empfangen')) . '</span>' . ((int)($f['smtp_port'] ?? 0) > 0 ? ' <span class="tag ok">✓ Senden</span>' : '') . '</h3></summary>'
-                . $this->kimFormular($f) . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . $this->zertifikat($f) . $this->weiter($fid)
-                . '<div class="actions">' . $this->form('postfach-pruefen', ['id' => $fid], '<button>Verbindung prüfen</button>') . ' '
-                . $this->form('postfach-entfernen', ['id' => $fid], '<button class="danger" data-loeschen="KIM-Konto entfernen?">Entfernen</button>') . '</div></details>';
+                . '<div class="verb-block">' . $this->kimFormular($f) . '<div class="actions">' . $this->form('postfach-pruefen', ['id' => $fid], '<button>Verbindung prüfen</button>') . ' '
+                . $this->form('postfach-entfernen', ['id' => $fid], '<button class="danger" data-loeschen="KIM-Konto entfernen?">Entfernen</button>') . '</div></div>'
+                . $this->pruefzeile('Empfangen', 'postfach:' . $fid) . $this->zertifikat($f) . $this->weiter($fid) . '</details>';
         }
         return $o . '<details class="fold" id="kim-neu"' . (!$alle || $offen === 'neu' ? ' open' : '') . '><summary><h3>' . V::icon('plus') . ' KIM-Adresse hinzufügen</h3></summary>' . $this->kimFormular(null) . '</details></section>';
     }

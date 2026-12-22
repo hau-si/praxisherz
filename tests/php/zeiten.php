@@ -208,7 +208,7 @@ function test_seite_und_recht(): void {
     check(substr_count($kal, 'class="button primary mit-icon"') + substr_count($kal, 'class="button secondary mit-icon" href="/verwaltung/zeiten?ansicht=') === 3
         && str_contains($kal, 'class="plus-menue"') && str_contains($kal, 'href="/verwaltung/zeiten?neu=1"') && str_contains($kal, 'href="/verwaltung/zeiten?wir=1"'), 'Kopf: Kalender, Zeiten, Einstellungen und das „+“ mit Auswahl');
     check(str_contains($kal, 'Nächste Schließungen') && str_contains($kal, 'class="zt-deckung"') && str_contains($kal, '>Weihnachtsurlaub</a>') && str_contains($kal, 'Praxistagen vertreten')
-        && str_contains($kal, '?ansicht=vertretung#u-') && str_contains($kal, '<h2>Wir vertreten</h2>') && str_contains($kal, 'class="zt-grid zt-kal"'), 'Kalender: Karten mit Abdeckung und Weg zum Anfragen');
+        && str_contains($kal, '?ansicht=vertretung#u-') && str_contains($kal, 'Wir vertreten</h2>') && str_contains($kal, 'class="zt-grid zt-kal"'), 'Kalender: Karten mit Abdeckung und Weg zum Anfragen');
     check(str_contains($m->get('/verwaltung/zeiten?wir=1')->body, 'id="zt-art-vt" checked'), '„+“ → Wir vertreten wählt den Teil vor');
     // Ebenen aus dem Modul Personal: ohne Datei keine Chips; mit Datei Striche, Wortlaut am Tag und in der Auswahl; Ungültiges fällt weg
     $eo = sys_get_temp_dir() . '/ph-kal-' . bin2hex(random_bytes(4));

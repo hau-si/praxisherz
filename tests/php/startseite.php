@@ -138,7 +138,7 @@ function test_ton_bei_neuem(): void {
     $b->post('/anmelden', ['login' => 'bert', 'password' => 'Wiesen-Blume-Fahrrad-7']);
     check(str_contains($b->get('/')->body, ' data-ton="1"'), 'Vorgabe: Ton an');
     $k = $b->get('/konto')->body;
-    check(str_contains($k, '<div id="hinweise"><details class="fold"><summary><h2>Hinweise</h2><span class="tag fold-status ok">Ton an</span>') && str_contains($k, 'action="/konto/hinweise"') && str_contains($k, 'data-ton-probe'), 'Mein Konto: Schalter und Probe');
+    check(str_contains($k, '<div id="hinweise"><details class="fold"><summary><h2>') && str_contains($k, 'Hinweise</h2><span class="tag fold-status ok">Ton an</span>') && str_contains($k, 'action="/konto/hinweise"') && str_contains($k, 'data-ton-probe'), 'Mein Konto: Schalter und Probe');
     $menue = fn() => (new PraxisherzModul('kasse', ['PRAXISHERZ_MENUE' => (string)$b->get('/_auth/kasse')->header('X-Praxisherz-Menue'), 'REQUEST_URI' => '/kasse/']));
     check($menue()->menue()['ton'] === true && str_contains($menue()->rahmen('Kasse', '<p>x</p>'), ' data-ton="1"'), 'Modulseiten tragen data-ton');
     $r = $b->post('/konto/hinweise', []);
